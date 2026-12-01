@@ -9,8 +9,9 @@ namespace App\Identity;
 
 use App\Identity\Rules\Username;
 use App\Models\User;
-use App\Privacy\BlindIndex;
 use App\Privacy\EmailConfirmation;
+use App\Privacy\EmailNormalizer;
+use App\Privacy\PiiKeys;
 
 /**
  * Finds the account a sign-in name means (task 11, Spec 16.16): with an "@"
@@ -40,16 +41,32 @@ final class LoginResolver
     }
 
     /**
-     * The part of a throttle key that names the sign-in: an HMAC with the
-     * blind index key, never the name itself. With CACHE_STORE=database the
-     * key is stored in cache.key; a plain name or address there would be
-     * personal data in clear text (Sichtprüfung R1).
+     * The part of a throttle key that names the sign-in (Go audit #5.1,
+     * Sichtprüfung R1, security review of task 11):
+     *
+     * - when an account matches, the account itself: an HMAC of its id. Its
+     *   username and its confirmed address (in any spelling) then count
+     *   against one limit, so the two names of an account do not double the
+     *   attempts;
+     * - otherwise an HMAC of the normalised input (an address as BlindIndex
+     *   normalises it: NFC, lower case, IDN; a username as Username does).
+     *
+     * Never the name, the address or the id itself: with the database cache
+     * store the key is stored in cache.key. The lookup runs for every
+     * attempt, matched or not, and changes nothing in the answer: the
+     * response, the status and the timebox are the same either way.
      */
     public static function throttleKey(string $login): string
     {
-        $login = trim($login);
-        $normal = str_contains($login, '@') ? $login : Username::normalise($login);
+        $key = app(PiiKeys::class)->blindIndex;
+        $user = app(self::class)->resolve($login);
+        if ($user !== null) {
+            return 'account:'.hash_hmac('sha256', 'user|'.$user->getKey(), $key);
+        }
 
-        return BlindIndex::of($normal);
+        $login = trim($login);
+        $normal = str_contains($login, '@') ? EmailNormalizer::normalize($login) : 'username|'.Username::normalise($login);
+
+        return 'name:'.hash_hmac('sha256', $normal, $key);
     }
 }

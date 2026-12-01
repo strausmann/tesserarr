@@ -13,6 +13,7 @@ use App\Identity\PlaceholderHash;
 use App\Models\User;
 use App\Privacy\BlindIndex;
 use App\Settings\Settings;
+use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -176,13 +177,34 @@ it('throttles per login and address, per login across addresses and per address 
     signIn('someone-else', 'wrong', '198.51.100.7')->assertTooManyRequests();
 });
 
+it('counts attempts by username and by confirmed address against one limit of the account', function () {
+    // Security review of task 11: the two names of an account must not double its attempts.
+    User::factory()->withConfirmedEmail('sam@example.org')->create(['username' => 'sam']);
+
+    foreach (['sam', 'sam@example.org', 'SAM', 'Sam@Example.org', 'sam'] as $name) {
+        signIn($name, 'wrong')->assertStatus(302);
+    }
+
+    signIn('sam@example.org', 'wrong')->assertTooManyRequests();
+    signIn('sam', 'wrong')->assertTooManyRequests();
+});
+
+it('shares one limit across spellings of an unknown address', function () {
+    foreach (['nobody@example.org', 'Nobody@Example.org', ' NOBODY@EXAMPLE.ORG ', 'nobody@EXAMPLE.org', 'NoBody@example.ORG'] as $spelling) {
+        signIn($spelling, 'wrong')->assertStatus(302);
+    }
+
+    signIn('nobody@example.org', 'wrong')->assertTooManyRequests();
+    // The answer before the limit was the same as for a known account (see above): no hint which exists.
+});
+
 it('stores no login name or address in cache keys', function () {
     // As in production (CACHE_STORE=database). The limiter is a singleton
     // made with the store of the test environment and holds the named
     // limiters, so only its store is replaced.
     config(['cache.default' => 'database']);
     $database = Cache::store('database');
-    (fn () => $this->cache = $database)->call(app(Illuminate\Cache\RateLimiter::class));
+    (fn () => $this->cache = $database)->call(app(RateLimiter::class));
     User::factory()->withConfirmedEmail('sam@example.org')->create(['username' => 'samwise']);
 
     signIn('sam@example.org', 'wrong');
@@ -191,6 +213,9 @@ it('stores no login name or address in cache keys', function () {
 
     $keys = DB::table('cache')->pluck('key')->implode("\n");
     expect(strtolower($keys))->not->toContain('sam@example.org')
+        // The account's key is an HMAC of its id, never the id (security review of task 11).
+        ->not->toContain('user|')
+        ->not->toContain('username|')
         ->not->toContain('samwise')
         ->not->toContain('nobody')
         ->not->toContain('example.org')
