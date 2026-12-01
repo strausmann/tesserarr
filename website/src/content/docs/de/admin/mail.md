@@ -5,7 +5,7 @@ description: Einladungen und Wiederherstellungslinks per SMTP oder JMAP verschic
 
 Tesserarr verschickt drei Arten von Mails: Einladungen, Wiederherstellungs-Einladungen und die Links, die eine
 Konto-Adresse bestätigen. Alle gehen von **einem Absenderkonto** hinaus, das du auf der Seite **Mail-Einstellungen**
-einrichtest (`/settings/mail`, **Mail & PGP** unter „Verwaltung“ in der Navigation, außerdem verlinkt im Einladungsdialog; sie fragt noch einmal nach deinem Passwort). Mail ist freiwillig: Ohne sie gibst du Links selbst weiter, und Konten melden sich ohne Adresse an.
+einrichtest (`/settings/mail`, **Mail & PGP** unter „Verwaltung“ in der Navigation, außerdem verlinkt im Einladungsdialog; eine Änderung fragt vor dem Speichern nach einem frischen Passkey oder Authenticator-Code). Mail ist freiwillig: Ohne sie gibst du Links selbst weiter, und Konten melden sich ohne Adresse an.
 
 Jede Mail läuft über die Warteschlange, verschlüsselt (der Auftrag enthält Empfänger und Link). Weder Adresse noch Link
 landen in einem Log, im Protokoll oder in einer Fehlermeldung; eine gescheiterte Zustellung wird nur mit Art und Code

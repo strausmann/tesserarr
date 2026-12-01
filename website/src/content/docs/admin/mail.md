@@ -4,7 +4,7 @@ description: Send invitations and recovery links by mail over SMTP or JMAP, PGP/
 ---
 
 Tesserarr sends three kinds of mail: invitations, recovery invitations and the links that confirm an account address.
-It sends them from **one sending account**, which you set up on the page **Mail settings** (`/settings/mail`, **Mail & PGP** under Administration in the navigation, also linked from the invitation dialog; it asks for your password again). Mail is optional:
+It sends them from **one sending account**, which you set up on the page **Mail settings** (`/settings/mail`, **Mail & PGP** under Administration in the navigation, also linked from the invitation dialog; saving a change asks for a fresh passkey or authenticator code). Mail is optional:
 without it, links are passed on by hand and accounts sign in without an address.
 
 Every mail goes through the queue, encrypted (the job holds the recipient and the link). Neither the address nor the

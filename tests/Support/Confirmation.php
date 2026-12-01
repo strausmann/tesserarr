@@ -22,7 +22,7 @@ function confirmedFor(User $user, SecurityAction ...$actions): array
 {
     $proofs = [];
     foreach ($actions as $action) {
-        $proofs[$action->value] = (new ConfirmationProof(ProofKind::Passkey, (int) $user->getKey(), $action, CarbonImmutable::now()))
+        $proofs[$action->value] = (new ConfirmationProof(ProofKind::Passkey, (int) $user->getKey(), $action, CarbonImmutable::now(), bin2hex(random_bytes(16))))
             ->toSession((string) config('app.key'));
     }
 

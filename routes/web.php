@@ -20,7 +20,6 @@ use App\Http\Controllers\Invite\FirstFactorController;
 use App\Http\Controllers\Invite\SetupController;
 use App\Http\Controllers\Tokens\TokenPageController;
 use Dedoc\Scramble\Scramble;
-use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Support\Facades\Route;
 use Scalar\Controllers\ScalarController;
 
@@ -107,9 +106,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // API tokens (Tokens.dc.html, task 9): self-service for the own tokens
     // (seeing and revoking them); the form with tokens.manage_own, every
-    // token with tokens.manage_all. Behind a fresh password confirmation,
-    // like the issuing itself (K13). Issuing and revoking go through /api/v1/app.
-    Route::get('tokens', TokenPageController::class)->middleware(RequirePassword::class)->name('tokens.index');
+    // token with tokens.manage_all. Issuing and revoking go through /api/v1/app;
+    // issuing needs a fresh second factor (ConfirmationProof, task 11). The page
+    // itself shows no secret (a token is shown once, when it is issued), so it
+    // has no password gate: an account without a password could not open it.
+    Route::get('tokens', TokenPageController::class)->name('tokens.index');
 
     Route::get('audit', AuditLogController::class)->middleware('can:audit.view')->name('audit.index');
 

@@ -12,6 +12,7 @@ use App\Mfa\ProofKind;
 use App\Mfa\SecurityAction;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use PragmaRX\Google2FA\Google2FA;
 use Tests\Support\Passkeys\VirtualAuthenticator;
@@ -180,4 +181,18 @@ it('tells the dialog whether a fresh proof is there already', function () {
     $this->actingAs($user)->getJson('/confirmation/issue_token')->assertOk()->assertJson(['confirmed' => false]);
     $this->withSession(confirmedFor($user, SecurityAction::IssueToken))->getJson('/confirmation/issue_token')->assertJson(['confirmed' => true]);
     $this->getJson('/confirmation/not_an_action')->assertNotFound();
+});
+
+it('lets only one of two requests that loaded the same proof through', function () {
+    // Two parallel requests of one session both read the session before either
+    // saves it; here: the same session values sent twice.
+    $user = User::factory()->operator()->create();
+    $session = confirmedFor($user, SecurityAction::IssueToken);
+    $body = ['name' => 'Twice', 'permissions' => ['catalog.browse'], 'expires' => '90'];
+
+    $this->actingAs($user, 'web')->withSession($session)->postJson('/api/v1/app/tokens', $body, ['X-Requested-With' => 'tesserarr'])->assertSuccessful();
+    $this->withSession($session)->postJson('/api/v1/app/tokens', $body, ['X-Requested-With' => 'tesserarr'])
+        ->assertForbidden()->assertJson(['error' => 'confirmation_required']);
+
+    expect(DB::table('personal_access_tokens')->where('name', 'Twice')->count())->toBe(1);
 });

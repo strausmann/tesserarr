@@ -9,7 +9,9 @@ namespace App\Mfa;
 
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Session\Session;
+use Illuminate\Support\Str;
 
 /**
  * Keeps ConfirmationProofs in the session (Spec, "Bestätigung von
@@ -33,9 +35,11 @@ final class ConfirmationProofs
 
     private const FLOWS = 'confirmation.flows';
 
+    public function __construct(private readonly Cache $cache) {}
+
     public function issue(Session $session, User $user, SecurityAction $action, ProofKind $kind): ConfirmationProof
     {
-        $proof = new ConfirmationProof($kind, (int) $user->getKey(), $action, CarbonImmutable::now());
+        $proof = new ConfirmationProof($kind, (int) $user->getKey(), $action, CarbonImmutable::now(), Str::random(32));
         $session->put(self::PROOFS.'.'.$action->value, $proof->toSession(self::key()));
 
         return $proof;
@@ -46,8 +50,17 @@ final class ConfirmationProofs
     {
         $entry = $session->pull(self::PROOFS.'.'.$action->value);
         $proof = ConfirmationProof::fromSession($entry, self::key());
+        if ($proof === null || ! $proof->isValidFor((int) $user->getKey(), $action, CarbonImmutable::now())) {
+            return null;
+        }
 
-        return $proof !== null && $proof->isValidFor((int) $user->getKey(), $action, CarbonImmutable::now()) ? $proof : null;
+        // Two requests of one session can load the same proof before either
+        // saves the session (pull() only changes this request's copy). The
+        // marker is set with an atomic add in the shared cache: of two
+        // requests with one proof exactly one gets through.
+        $used = 'confirmation.used.'.hash('sha256', $proof->hash(self::key()));
+
+        return $this->cache->add($used, true, ConfirmationProof::TTL_SECONDS + 60) ? $proof : null;
     }
 
     /** Is there a valid proof of $action, without using it? */

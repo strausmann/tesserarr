@@ -54,8 +54,8 @@ The [API reference](/tesserarr/reference/api/) lists the permission each operati
 
 ## API tokens
 
-Under *API tokens* (`/tokens`) you create tokens for your own scripts and tools. The page asks for your password again
-first. Give the token a name, choose a preset or tick the permissions yourself, and choose when it expires (30 days,
+Under *API tokens* (`/tokens`) you create tokens for your own scripts and tools. Creating one asks for a fresh
+passkey or authenticator code first. Give the token a name, choose a preset or tick the permissions yourself, and choose when it expires (30 days,
 90 days, a year or never). You can tick only permissions you hold; the administrative ones are marked and are never
 part of a preset. `satellite.execute` is never on the token of an account.
 

@@ -26,6 +26,9 @@ final readonly class ConfirmationProof
         public int $userId,
         public SecurityAction $action,
         public CarbonImmutable $issuedAt,
+        // Random per proof: two proofs of one action in one second stay
+        // apart, and the used-up marker (ConfirmationProofs::consume) is per proof.
+        public string $nonce = '',
     ) {}
 
     public function expiresAt(): CarbonImmutable
@@ -41,10 +44,10 @@ final readonly class ConfirmationProof
     /** What the session stores beside the fields: an HMAC over them, checked on every use. */
     public function hash(string $key): string
     {
-        return hash_hmac('sha256', implode('|', [$this->kind->value, $this->userId, $this->action->value, $this->issuedAt->getTimestamp()]), $key);
+        return hash_hmac('sha256', implode('|', [$this->kind->value, $this->userId, $this->action->value, $this->issuedAt->getTimestamp(), $this->nonce]), $key);
     }
 
-    /** @return array{kind: string, user: int, action: string, issued: int, hash: string} */
+    /** @return array{kind: string, user: int, action: string, issued: int, nonce: string, hash: string} */
     public function toSession(string $key): array
     {
         return [
@@ -52,6 +55,7 @@ final readonly class ConfirmationProof
             'user' => $this->userId,
             'action' => $this->action->value,
             'issued' => $this->issuedAt->getTimestamp(),
+            'nonce' => $this->nonce,
             'hash' => $this->hash($key),
         ];
     }
@@ -60,7 +64,7 @@ final readonly class ConfirmationProof
     public static function fromSession(mixed $entry, string $key): ?self
     {
         if (! is_array($entry) || ! is_string($entry['kind'] ?? null) || ! is_int($entry['user'] ?? null)
-            || ! is_string($entry['action'] ?? null) || ! is_int($entry['issued'] ?? null) || ! is_string($entry['hash'] ?? null)) {
+            || ! is_string($entry['action'] ?? null) || ! is_int($entry['issued'] ?? null) || ! is_string($entry['nonce'] ?? null) || ! is_string($entry['hash'] ?? null)) {
             return null;
         }
         $kind = ProofKind::tryFrom($entry['kind']);
@@ -68,7 +72,7 @@ final readonly class ConfirmationProof
         if ($kind === null || $action === null) {
             return null;
         }
-        $proof = new self($kind, $entry['user'], $action, CarbonImmutable::createFromTimestamp($entry['issued']));
+        $proof = new self($kind, $entry['user'], $action, CarbonImmutable::createFromTimestamp($entry['issued']), $entry['nonce']);
 
         return hash_equals($proof->hash($key), $entry['hash']) ? $proof : null;
     }

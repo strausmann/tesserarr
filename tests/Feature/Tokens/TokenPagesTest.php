@@ -54,8 +54,12 @@ function tokenTestSessions(): string
         ->map(fn ($payload) => (string) base64_decode((string) $payload, true))->implode("\n");
 }
 
-it('asks for the password again before the token page', function () {
-    $this->actingAs($this->friend, 'web')->get('/tokens')->assertRedirect('/user/confirm-password');
+it('opens the token page without a password confirmation, also for an account without a password', function () {
+    // Issuing asks for a fresh second factor; the page shows no secret.
+    $passkeyOnly = User::factory()->withRole(Roles::USER)->create(['username' => 'kim', 'password' => null]);
+
+    $this->actingAs($passkeyOnly, 'web')->get('/tokens')->assertOk();
+    $this->actingAs($this->friend, 'web')->get('/tokens')->assertOk();
 });
 
 it('asks for a fresh second factor before a token is issued', function () {
