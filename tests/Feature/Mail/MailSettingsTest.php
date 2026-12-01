@@ -343,3 +343,14 @@ it('never redirects to an authorization endpoint that is not https', function (s
     $response->assertSessionHasErrors(['code' => __('mail.error.invalid_metadata')]);
     expect($response->headers->get('X-Inertia-Location'))->toBeNull();
 })->with(['javascript:alert(1)', 'data:text/html,x', 'http://mail.example.org/login', '/login']);
+
+it('never flashes the mail secret or the sender address into the session', function () {
+    $secret = bin2hex(random_bytes(8));
+
+    // password without a username fails validation: Laravel flashes the old input.
+    ($this->as)()->post('/settings/mail/secret', ['method' => 'password', 'secret' => $secret])->assertSessionHasErrors('username');
+    ($this->as)()->post('/settings/mail/discover', ['from_address' => 'sender@example.invalid', 'session_url' => 'http://not-https'])->assertSessionHasErrors('session_url');
+
+    $old = json_encode(session()->getOldInput());
+    expect($old)->not->toContain($secret)->not->toContain('sender@example.invalid');
+});
