@@ -160,6 +160,23 @@ describe('My account', () => {
         expect(button('account.email.use_suggestion')).toBeUndefined();
     });
 
+    it('says the mail account needs a new sign-in instead of "no mail"', async () => {
+        await render(
+            Index,
+            indexProps({
+                email: {
+                    ...noEmail,
+                    entry: { allowed: false, reason: 'reauth_required' },
+                },
+            }),
+        );
+
+        expect(field().disabled).toBe(true);
+        expect(document.getElementById('email-locked')?.textContent).toBe(
+            'account.email.disabled.reauth_required',
+        );
+    });
+
     it('locks a confirmed address until the change with a second factor exists', async () => {
         await render(
             Index,

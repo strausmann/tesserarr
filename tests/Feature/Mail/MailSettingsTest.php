@@ -327,6 +327,27 @@ it('serialises concurrent refreshes per account with an advisory lock', function
     expect(app(MailAccountTokenStore::class)->lock('1', $advisory))->toBe($before + 1);
 });
 
+it('reports an error, and saves nothing, when the account was disconnected while the new sign-in was verified', function () {
+    pendingDiscovery();
+    $session = Jmap::json('session.json');
+    $session['apiUrl'] = MAIL_HOST.'/jmap/';
+    $session['uploadUrl'] = MAIL_HOST.'/jmap/upload/{accountId}/';
+    Http::fake([MAIL_HOST.'/jmap/session' => function () use ($session) {
+        // A second tab disconnects the account while the new credentials are verified.
+        MailAccount::query()->whereKey(1)->delete();
+
+        return Http::response($session);
+    }]);
+    fakeJmapServer();
+    $connected = mailEntries($this->base, AuditAction::MailConnected)->count();
+
+    ($this->as)()->post('/settings/mail/secret', ['method' => 'token', 'secret' => 'EXAMPLE_token'])
+        ->assertSessionHasErrors(['secret' => 'The mail account was disconnected meanwhile. Set it up again.']);
+
+    expect(MailAccount::query()->count())->toBe(0)
+        ->and(mailEntries($this->base, AuditAction::MailConnected))->toHaveCount($connected);
+});
+
 it('writes the account from the settings page under the lock of the token refresh', function () {
     $held = [];
     MailAccount::saving(function () use (&$held) {
@@ -457,6 +478,27 @@ it('lets an account address be entered only once the account can send', function
     expect($policy->refusal())->toBe('no_transport');
     readySmtpAccount(25);
     expect($policy->refusal())->toBeNull();
+});
+
+it('says a mail account that needs a new sign-in needs a new sign-in, on both address pages', function () {
+    config(['mail.default' => 'tesserarr']);
+    app(Settings::class)->set(AccountEmailPolicy::SETTING, true, Actor::cli('test'));
+    readyJmapAccount('oauth', ['state' => MailAccount::REAUTH_REQUIRED]);
+    $user = User::factory()->withRole(Roles::USER)->create();
+    $reason = fn (Assert $page) => $page->where('email.entry.allowed', false)->where('email.entry.reason', 'reauth_required');
+
+    expect(app(AccountEmailPolicy::class)->refusal())->toBe('reauth_required');
+    ($this->as)($user)->get('/account')->assertInertia($reason);
+    ($this->as)()->get("/users/{$user->id}")->assertInertia($reason);
+    ($this->as)($user)->from('/account')->put('/account/email', ['email' => 'a@example.org'])
+        ->assertSessionHasErrors(['email' => 'The mail account needs a new sign-in. The operator can do that under Settings → Mail.']);
+
+    // Switched off stays the first reason, and a ready account lifts it.
+    app(Settings::class)->set(AccountEmailPolicy::SETTING, false, Actor::cli('test'));
+    expect(app(AccountEmailPolicy::class)->refusal())->toBe('switched_off');
+    app(Settings::class)->set(AccountEmailPolicy::SETTING, true, Actor::cli('test'));
+    readyJmapAccount('oauth', ['state' => MailAccount::READY, 'oauth_access_token' => 'EXAMPLE_access', 'oauth_expires_at' => now()->addHour()]);
+    expect(app(AccountEmailPolicy::class)->refusal())->not->toBe('reauth_required');
 });
 
 it('never hands the browser a sign-in page that is not https', function (string $url) {

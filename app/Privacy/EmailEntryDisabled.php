@@ -12,7 +12,7 @@ use RuntimeException;
 /** No account address can be entered now (AccountEmailPolicy). */
 final class EmailEntryDisabled extends RuntimeException
 {
-    /** @param  'switched_off'|'no_transport'|'confirmed_exists'  $reason */
+    /** @param  'switched_off'|'no_transport'|'reauth_required'|'confirmed_exists'  $reason */
     public function __construct(public readonly string $reason)
     {
         parent::__construct(__('account.email.disabled.'.$reason));

@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         confirmed: string | null;
         pending: string | null;
         pending_until: string | null;
-        entry: { allowed: boolean; reason: 'switched_off' | 'no_transport' | null };
+        entry: { allowed: boolean; reason: 'switched_off' | 'no_transport' | 'reauth_required' | null };
     };
 
     let {

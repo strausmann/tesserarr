@@ -34,12 +34,17 @@ final class AccountEmailPolicy
     /**
      * null when an address can be entered, else why not.
      *
-     * @return 'switched_off'|'no_transport'|null
+     * @return 'switched_off'|'reauth_required'|'no_transport'|null
      */
     public function refusal(): ?string
     {
         if ($this->settings->get(self::SETTING, false) !== true) {
             return 'switched_off';
+        }
+
+        if ($this->needsSignIn()) {
+            // Not "no mail account": the account exists and only needs a new sign-in.
+            return 'reauth_required';
         }
 
         return $this->hasTransport() ? null : 'no_transport';

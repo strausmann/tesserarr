@@ -430,8 +430,10 @@ final class MailSetup
     {
         // Read again under the lock: a worker may have changed the row (marked
         // it reauth_required) while the new sign-in was verified, and a stale
-        // model would leave out what it believes unchanged.
-        $this->locked(fn () => $account->setRawAttributes(MailAccount::current()->getAttributes(), true)->forceFill([
+        // model would leave out what it believes unchanged. And the account may
+        // be gone (disconnected in another tab): then the write would hit no
+        // row and the page would report a connection that does not exist.
+        $this->locked(fn () => $account->setRawAttributes($this->stored()->getAttributes(), true)->forceFill([
             'smtp_host' => null, 'smtp_port' => null, 'smtp_encryption' => null, 'smtp_username' => null, 'smtp_password' => null,
             'oauth_issuer' => null, 'oauth_metadata' => null, 'oauth_client_id' => null,
             'oauth_access_token' => null, 'oauth_refresh_token' => null, 'oauth_expires_at' => null,
@@ -442,6 +444,12 @@ final class MailSetup
             'state' => MailAccount::READY,
             'updated_by' => $by->type === Actor::USER ? $by->id : null,
         ])->save());
+    }
+
+    /** The stored account, for a write under the lock. */
+    private function stored(): MailAccount
+    {
+        return MailAccount::query()->find(1) ?? throw new MailSetupFailed('account_gone');
     }
 
     /**
