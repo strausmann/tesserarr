@@ -41,10 +41,21 @@ jobs:
         with:
           persist-credentials: false
 
+      # As in ci.yml: only main may run without the application; a manual run
+      # on any other branch without composer.json fails instead of passing.
       - name: Detect the application
         id: app
+        env:
+          TARGET: ${{ github.ref_name }}
         run: |
-          if [ -f composer.json ]; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -f composer.json ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif [ "$TARGET" = main ]; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::composer.json is missing. Only main may run without the application."
+            exit 1
+          fi
 
       - name: Set up PHP 8.5
         if: steps.app.outputs.exists == 'true'
@@ -77,4 +88,4 @@ jobs:
 
       - name: No-op (no application on this branch yet)
         if: steps.app.outputs.exists != 'true'
-        run: echo "No composer.json on this branch, the timing tests start with the milestone merge."
+        run: echo "No composer.json on main yet, the timing tests start with the milestone merge."
