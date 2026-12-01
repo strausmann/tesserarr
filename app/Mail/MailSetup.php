@@ -428,7 +428,10 @@ final class MailSetup
      */
     private function replace(MailAccount $account, array $fields, array $pending, Actor $by): void
     {
-        $this->locked(fn () => $account->forceFill([
+        // Read again under the lock: a worker may have changed the row (marked
+        // it reauth_required) while the new sign-in was verified, and a stale
+        // model would leave out what it believes unchanged.
+        $this->locked(fn () => $account->setRawAttributes(MailAccount::current()->getAttributes(), true)->forceFill([
             'smtp_host' => null, 'smtp_port' => null, 'smtp_encryption' => null, 'smtp_username' => null, 'smtp_password' => null,
             'oauth_issuer' => null, 'oauth_metadata' => null, 'oauth_client_id' => null,
             'oauth_access_token' => null, 'oauth_refresh_token' => null, 'oauth_expires_at' => null,

@@ -236,6 +236,35 @@ it('connects with a token or an app password only when the session may send', fu
     expect(MailAccount::current()->jmap_auth)->toBe('token')->and(MailAccount::current()->isReady())->toBeTrue();
 });
 
+it('makes a reconnected account ready even when a worker flagged the old sign-in meanwhile', function () {
+    readyJmapAccount('oauth', [
+        'oauth_metadata' => Tests\Support\authorizationServerFixture()->toArray(),
+        'oauth_client_id' => 'c',
+        'oauth_access_token' => 'EXAMPLE_access_old',
+        'oauth_refresh_token' => 'EXAMPLE_refresh_old',
+        'oauth_expires_at' => now()->addHour(),
+    ]);
+    pendingDiscovery();
+    $session = Jmap::json('session.json');
+    $session['apiUrl'] = MAIL_HOST.'/jmap/';
+    $session['uploadUrl'] = MAIL_HOST.'/jmap/upload/{accountId}/';
+    Http::fake([MAIL_HOST.'/jmap/session' => function () use ($session) {
+        // While the new credentials are verified, a worker's refresh of the
+        // old grant is refused (MailAccountTokenStore::markReauthRequired).
+        app(MailAccountTokenStore::class)->markReauthRequired('1');
+
+        return Http::response($session);
+    }]);
+    fakeJmapServer();
+
+    ($this->as)()->post('/settings/mail/secret', ['method' => 'token', 'secret' => 'EXAMPLE_token'])->assertSessionHasNoErrors();
+
+    $account = MailAccount::current();
+    expect($account->state)->toBe(MailAccount::READY)
+        ->and($account->jmap_auth)->toBe('token')
+        ->and($account->isReady())->toBeTrue();
+});
+
 it('refuses a token or an app password whose session may not send', function () {
     fakeMailDns();
     $session = Jmap::json('session-without-submission.json');
