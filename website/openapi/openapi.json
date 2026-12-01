@@ -39,6 +39,20 @@
                                         "examples": [
                                             "For Sam"
                                         ]
+                                    },
+                                    "email": {
+                                        "type": "string",
+                                        "description": "Send the link to this address. It is not stored with the invitation",
+                                        "examples": [
+                                            "sam@example.org"
+                                        ]
+                                    },
+                                    "pgp_public_key": {
+                                        "type": "string",
+                                        "description": "The recipient's armored OpenPGP public key; the mail is then PGP/MIME encrypted. Needs email",
+                                        "examples": [
+                                            "-----BEGIN PGP PUBLIC KEY BLOCK-----..."
+                                        ]
                                     }
                                 }
                             }
@@ -47,7 +61,7 @@
                 },
                 "responses": {
                     "201": {
-                        "description": "The new invitation and its link",
+                        "description": "The new invitation and its link. `mail` says what became of the mail: none (no email given), encrypted, plain, withheld (no key, and the instance withholds mail without one), no_address or no_transport (no mail account is set up)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -56,7 +70,8 @@
                                         {
                                             "id": 12,
                                             "url": "https://tesserarr.example.org/invite#EXAMPLE_invitation_token_000000000000000000",
-                                            "expires_at": "2026-12-04T18:00:00+00:00"
+                                            "expires_at": "2026-12-04T18:00:00+00:00",
+                                            "mail": "encrypted"
                                         }
                                     ],
                                     "properties": {
@@ -68,12 +83,24 @@
                                         },
                                         "expires_at": {
                                             "type": "string"
+                                        },
+                                        "mail": {
+                                            "type": "string",
+                                            "enum": [
+                                                "encrypted",
+                                                "plain",
+                                                "withheld",
+                                                "no_transport",
+                                                "no_address",
+                                                "none"
+                                            ]
                                         }
                                     },
                                     "required": [
                                         "id",
                                         "url",
-                                        "expires_at"
+                                        "expires_at",
+                                        "mail"
                                     ]
                                 }
                             }
@@ -99,11 +126,31 @@
                         }
                     },
                     "422": {
-                        "description": "days is out of range, or note is too long",
+                        "description": "days is out of range, note is too long, email is no address or the key cannot encrypt",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "string"
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Errors overview."
+                                        },
+                                        "errors": {
+                                            "type": "object",
+                                            "description": "A detailed description of each field that failed validation.",
+                                            "additionalProperties": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "errors"
+                                    ]
                                 }
                             }
                         }

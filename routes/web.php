@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Account\AccountController;
 use App\Http\Controllers\Account\EmailConfirmationController;
+use App\Http\Controllers\Account\PgpKeyController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
+use App\Http\Controllers\Admin\MailSettingsController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\DashboardController;
@@ -54,6 +56,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('account/activity', [AccountController::class, 'activity'])->name('account.activity');
     Route::put('account/email', [AccountController::class, 'updateEmail'])->defaults('audited', true)->name('account.email');
     Route::post('account/email/resend', [AccountController::class, 'resendEmail'])->defaults('audited', true)->name('account.email.resend');
+    Route::put('account/pgp-key', [PgpKeyController::class, 'update'])->defaults('audited', true)->name('account.pgp-key');
+    Route::delete('account/pgp-key', [PgpKeyController::class, 'destroy'])->defaults('audited', true)->name('account.pgp-key.destroy');
 
     // Administration (Users.dc.html, User-Detail.dc.html, Roles.dc.html, Audit.dc.html).
     Route::get('users', [UserController::class, 'index'])->middleware('can:users.view')->name('users.index');
@@ -80,6 +84,21 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // General settings (Settings-General.dc.html).
     Route::get('settings/general', [GeneralSettingsController::class, 'edit'])->middleware('can:settings.manage')->name('settings.general.edit');
     Route::put('settings/general', [GeneralSettingsController::class, 'update'])->middleware('can:settings.manage')->defaults('audited', true)->name('settings.general.update');
+
+    // Mail (task 10a, Settings-SignIn.dc.html): the sending account and the rule for recipients without a key.
+    Route::middleware(['can:settings.manage', RequirePassword::class])->group(function () {
+        Route::get('settings/mail', [MailSettingsController::class, 'edit'])->name('settings.mail.edit');
+        Route::put('settings/mail/smtp', [MailSettingsController::class, 'saveSmtp'])->defaults('audited', true)->name('settings.mail.smtp');
+        Route::post('settings/mail/discover', [MailSettingsController::class, 'discover'])->middleware('throttle:10,1')->defaults('audited', true)->name('settings.mail.discover');
+        Route::post('settings/mail/device', [MailSettingsController::class, 'startDevice'])->middleware('throttle:10,1')->defaults('audited', true)->name('settings.mail.device');
+        Route::post('settings/mail/device/poll', [MailSettingsController::class, 'pollDevice'])->middleware('throttle:30,1')->name('settings.mail.device.poll');
+        Route::post('settings/mail/code', [MailSettingsController::class, 'startCode'])->middleware('throttle:10,1')->defaults('audited', true)->name('settings.mail.code');
+        Route::get(MailSettingsController::CALLBACK, [MailSettingsController::class, 'callback'])->name('settings.mail.callback');
+        Route::post('settings/mail/secret', [MailSettingsController::class, 'connectSecret'])->middleware('throttle:10,1')->defaults('audited', true)->name('settings.mail.secret');
+        Route::put('settings/mail/policy', [MailSettingsController::class, 'savePolicy'])->defaults('audited', true)->name('settings.mail.policy');
+        Route::post('settings/mail/test', [MailSettingsController::class, 'test'])->middleware('throttle:6,1')->defaults('audited', true)->name('settings.mail.test');
+        Route::delete('settings/mail', [MailSettingsController::class, 'destroy'])->defaults('audited', true)->name('settings.mail.destroy');
+    });
 });
 
 // The interactive API reference (Scalar) and the OpenAPI document it reads,

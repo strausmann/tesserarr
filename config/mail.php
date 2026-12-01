@@ -2,10 +2,13 @@
 
 declare(strict_types=1);
 
-// The log mailer writes every message, recipient and links included, into
-// the log; it exists in the local environment only (task 8a). Anywhere else a
-// mailer must be configured, or no account address can be entered
-// (App\Privacy\AccountEmailPolicy).
+// The default mailer `tesserarr` sends over the account the operator sets up
+// on the mail settings page (task 10a, App\Mail\Transport\AccountTransport).
+// MAIL_MAILER chooses another one in an emergency: `smtp` with the MAIL_*
+// variables, or `jmap` with the TESSERARR_JMAP_* variables. The log mailer
+// writes every message, recipient and links included, into the log; it exists
+// in the local environment only (task 8a). Without a mailer that can send, no
+// account address can be entered (App\Privacy\AccountEmailPolicy).
 $local = env('APP_ENV') === 'local';
 
 return [
@@ -22,7 +25,7 @@ return [
     |
     */
 
-    'default' => env('MAIL_MAILER', $local ? 'log' : null),
+    'default' => env('MAIL_MAILER', 'tesserarr'),
 
     /*
     |--------------------------------------------------------------------------
@@ -44,6 +47,20 @@ return [
     */
 
     'mailers' => [
+
+        'tesserarr' => [
+            'transport' => 'tesserarr',
+        ],
+
+        // strausmann/laravel-jmap-client: a bearer token, or a user name and an app password.
+        'jmap' => [
+            'transport' => 'jmap',
+            'session_url' => env('TESSERARR_JMAP_SESSION_URL'),
+            'token' => env('TESSERARR_JMAP_TOKEN'),
+            'username' => env('TESSERARR_JMAP_USERNAME'),
+            'password' => env('TESSERARR_JMAP_PASSWORD'),
+            'timeout' => 15,
+        ],
 
         'smtp' => [
             'transport' => 'smtp',

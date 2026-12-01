@@ -1,0 +1,50 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { describe, expect, it } from 'vitest';
+import type { MailAccount } from './mail';
+import { mailState, pollDelay, sourceLabel } from './mail';
+
+const account = (over: Partial<MailAccount>): MailAccount => ({
+    transport: 'jmap',
+    state: 'ready',
+    from_address: 'tesserarr@example.org',
+    from_name: null,
+    smtp: {
+        host: null,
+        port: null,
+        encryption: null,
+        username: null,
+        password_set: false,
+    },
+    jmap: { session_url: null, auth: 'oauth', issuer: null, expires_at: null },
+    ...over,
+});
+
+describe('mail settings', () => {
+    it('calls an account without a transport not set up', () => {
+        expect(mailState(account({ transport: null, state: 'ready' }))).toBe(
+            'unconfigured',
+        );
+        expect(mailState(account({ state: 'reauth_required' }))).toBe(
+            'reauth_required',
+        );
+        expect(mailState(account({}))).toBe('ready');
+    });
+
+    it('polls at the server interval, never faster than a second or slower than a minute', () => {
+        expect(pollDelay({ interval: 5 })).toBe(5000);
+        expect(pollDelay({ interval: 0 })).toBe(1000);
+        expect(pollDelay({ interval: 600 })).toBe(60000);
+        expect(pollDelay({ interval: Number.NaN })).toBe(5000);
+    });
+
+    it('names the source of the session and falls back to manual', () => {
+        expect(sourceLabel('srv')).toBe('mail_settings.source.srv');
+        expect(sourceLabel('well-known')).toBe(
+            'mail_settings.source.well-known',
+        );
+        expect(sourceLabel(null)).toBe('mail_settings.source.manual');
+        expect(sourceLabel('<script>')).toBe('mail_settings.source.manual');
+    });
+});

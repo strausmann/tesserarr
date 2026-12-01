@@ -1,0 +1,94 @@
+<!--
+SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<script lang="ts">
+    import { page, router } from '@inertiajs/svelte';
+    import { t } from '@/lib/i18n';
+    import { fingerprintGroups, looksLikePublicKey } from '@/lib/pgp';
+
+    /**
+     * The own PGP public key (task 10a, pre-flight K21): mail to the account
+     * (a recovery link, a confirmation link) is encrypted to it. The key holds
+     * the address, so the server never sends it back; the section shows its
+     * fingerprint, in groups of four, to compare with the key in the mail
+     * program.
+     */
+    let { fingerprint }: { fingerprint: string | null } = $props();
+
+    const errors = $derived(((page.props as { errors?: Record<string, string> }).errors ?? {}) as Record<string, string>);
+    let armored = $state('');
+    let busy = $state(false);
+    let confirmRemove = $state(false);
+    const plausible = $derived(looksLikePublicKey(armored));
+
+    function save(): void {
+        busy = true;
+        router.put('/account/pgp-key', { pgp_public_key: armored }, {
+            preserveScroll: true,
+            onSuccess: () => (armored = ''),
+            onFinish: () => (busy = false),
+        });
+    }
+
+    function remove(): void {
+        busy = true;
+        router.delete('/account/pgp-key', {
+            preserveScroll: true,
+            onFinish: () => {
+                busy = false;
+                confirmRemove = false;
+            },
+        });
+    }
+</script>
+
+<section aria-labelledby="h-pgp" class="tr-panel">
+    <h2 id="h-pgp" class="tr-panel-title">{t('account.pgp.title')}</h2>
+    <p class="tr-sub">{t('account.pgp.lead')}</p>
+
+    {#if fingerprint}
+        <dl class="tr-email-state">
+            <div>
+                <dt class="tr-sub">{t('account.pgp.fingerprint')}</dt>
+                <dd><code class="tr-code tr-fingerprint">{fingerprintGroups(fingerprint)}</code></dd>
+            </div>
+        </dl>
+        <div class="tr-actions">
+            {#if confirmRemove}
+                <button type="button" class="tr-button tr-button--danger" disabled={busy} onclick={remove}>{t('account.pgp.remove_confirm')}</button>
+                <button type="button" class="tr-button" onclick={() => (confirmRemove = false)}>{t('account.pgp.cancel')}</button>
+            {:else}
+                <button type="button" class="tr-button" onclick={() => (confirmRemove = true)}>{t('account.pgp.remove')}</button>
+            {/if}
+        </div>
+    {/if}
+
+    <form
+        class="flex flex-col gap-3"
+        onsubmit={(event) => {
+            event.preventDefault();
+            save();
+        }}
+    >
+        <div class="tr-field">
+            <label for="pgp-key" class="tr-field-label">{fingerprint ? t('account.pgp.replace') : t('account.pgp.field')}</label>
+            <textarea
+                id="pgp-key"
+                class="tr-field-input tr-pgp-input"
+                rows="6"
+                autocomplete="off"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
+                placeholder="-----BEGIN PGP PUBLIC KEY BLOCK-----"
+                aria-describedby="pgp-hint{errors.pgp_public_key ? ' pgp-error' : ''}"
+                aria-invalid={errors.pgp_public_key ? 'true' : undefined}
+                bind:value={armored}
+            ></textarea>
+            <p id="pgp-hint" class="tr-field-hint">{t('account.pgp.hint')}</p>
+            {#if errors.pgp_public_key}<p id="pgp-error" class="tr-field-error">{errors.pgp_public_key}</p>{/if}
+        </div>
+        <button type="submit" class="tr-button tr-button--primary self-start" disabled={busy || !plausible}>{t('account.pgp.save')}</button>
+    </form>
+</section>

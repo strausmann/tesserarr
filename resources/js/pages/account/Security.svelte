@@ -10,7 +10,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      * The security section of "My account" (pre-flight K21). Task 8a shows
      * what is set up and leads to the page where passkeys, the authenticator
      * app and the password are managed; tasks 11 and 12 move that page's
-     * controls in here, 10a adds the PGP key, 16 the sign-in methods.
+     * controls in here, 10a adds the PGP key (PgpKey, below the section), 16
+     * the sign-in methods.
      */
     let { security }: { security: { passkeys: number; two_factor: boolean } } = $props();
 </script>

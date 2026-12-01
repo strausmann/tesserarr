@@ -32,6 +32,11 @@ final class PiiRotation
         'users' => ['email' => 'email_bidx', 'pending_email' => 'pending_email_bidx', 'pgp_public_key' => null],
         'identities' => ['email' => 'email_bidx'],
         'invitations' => ['note' => null],
+        // The sending account (task 10a): addresses, user names, passwords, tokens.
+        'mail_accounts' => [
+            'from_address' => null, 'smtp_username' => null, 'smtp_password' => null, 'jmap_username' => null,
+            'jmap_secret' => null, 'oauth_access_token' => null, 'oauth_refresh_token' => null, 'oauth_pending' => null,
+        ],
     ];
 
     public function __construct(

@@ -42,26 +42,72 @@ export function validityChoices(defaultDays: number): string[] {
 
 export const ISSUE_URL = '/api/v1/app/invitations';
 
-export type IssueRequest = { days: number; note?: string; user?: number };
+export type IssueRequest = {
+    days: number;
+    note?: string;
+    user?: number;
+    email?: string;
+    pgp_public_key?: string;
+    send_mail?: boolean;
+};
+
+/** What became of the mail of an invitation (App\\Mail\\MailDelivery, task 10a). */
+export type MailDelivery =
+    | 'none'
+    | 'encrypted'
+    | 'plain'
+    | 'withheld'
+    | 'no_address'
+    | 'no_transport';
+
+/** Where the link goes by mail: an address and a key for a new person, or the account's own address for a recovery. */
+export type MailRequest = { email?: string; key?: string; send?: boolean };
 
 export type IssueResult =
-    | { ok: true; invitation: InvitationRow; url: string }
+    | { ok: true; invitation: InvitationRow; url: string; mail: MailDelivery }
     | { ok: false; reason: 'validation'; errors: Record<string, string> }
     | { ok: false; reason: 'privilege_escalation' | 'signed_out' | 'failed' };
 
-/** The request body: the note only when it has text. */
+/** The request body: the note, the address and the key only when they have text. */
 export function issueRequest(
     days: string,
     note: string,
     user?: number,
+    mail: MailRequest = {},
 ): IssueRequest {
     const trimmed = note.trim();
+    const email = (mail.email ?? '').trim();
+    const key = (mail.key ?? '').trim();
 
     return {
         days: Number(days),
         ...(trimmed === '' ? {} : { note: trimmed }),
         ...(user === undefined ? {} : { user }),
+        ...(email === '' ? {} : { email }),
+        ...(email === '' || key === '' ? {} : { pgp_public_key: key }),
+        ...(mail.send === true ? { send_mail: true } : {}),
     };
+}
+
+const DELIVERIES: MailDelivery[] = [
+    'none',
+    'encrypted',
+    'plain',
+    'withheld',
+    'no_address',
+    'no_transport',
+];
+
+/** The delivery the server reported; an unknown value counts as "no mail". */
+export function mailDelivery(value: unknown): MailDelivery {
+    return DELIVERIES.includes(value as MailDelivery)
+        ? (value as MailDelivery)
+        : 'none';
+}
+
+/** The sentence the dialog shows about the mail, or null when none was asked for. */
+export function mailNotice(delivery: MailDelivery): string | null {
+    return delivery === 'none' ? null : `invitations.mail.${delivery}`;
 }
 
 /** Issues an invitation. Never throws. */
@@ -86,6 +132,7 @@ export async function issueInvitation(
             ok: true,
             invitation: body.invitation as InvitationRow,
             url: body.url,
+            mail: mailDelivery(body.mail),
         };
     }
     if (response.status === 422) {

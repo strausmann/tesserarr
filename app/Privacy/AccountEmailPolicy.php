@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Privacy;
 
+use App\Mail\MailAccount;
 use App\Settings\Settings;
 use Illuminate\Contracts\Config\Repository;
 
@@ -17,7 +18,8 @@ use Illuminate\Contracts\Config\Repository;
  * opened. Without either, accounts sign in by username only.
  *
  * "A transport" is the default mailer, if it is defined and not the `log`
- * mailer: the log mailer writes the message, address and link included, into
+ * mailer, and for the mailer `tesserarr` a sending account that is ready
+ * (task 10a). The log mailer: the log mailer writes the message, address and link included, into
  * the log, so it is defined only in the local environment (config/mail.php).
  */
 final class AccountEmailPolicy
@@ -56,7 +58,11 @@ final class AccountEmailPolicy
         }
 
         $mailer = $this->config->get("mail.mailers.{$name}");
+        if (! is_array($mailer) || ($mailer['transport'] ?? null) === 'log') {
+            return false;
+        }
 
-        return is_array($mailer) && ($mailer['transport'] ?? null) !== 'log';
+        // The account of the settings page (task 10a): only once mail can go out.
+        return ($mailer['transport'] ?? null) !== 'tesserarr' || MailAccount::current()->isReady();
     }
 }

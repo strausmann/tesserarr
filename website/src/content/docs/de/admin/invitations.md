@@ -4,7 +4,7 @@ description: Freunde einladen, eine Einladung widerrufen und den Zugang zu einem
 ---
 
 Jedes Konto beginnt mit einer Einladung (Entscheidung 0004). Du erzeugst sie in der Weboberfläche, mit `artisan` oder über
-die API und gibst den Link weiter, wie du willst. Der Versand per Mail aus Tesserarr kommt mit der Mail-Einrichtung.
+die API und gibst den Link weiter, wie du willst, oder lässt Tesserarr ihn per Mail verschicken ([Mail](/tesserarr/de/admin/mail/)), mit PGP/MIME verschlüsselt, wenn du den Schlüssel des Empfängers angibst.
 
 - Eine Einladung gilt **einmal**, für begrenzte Zeit (standardmäßig sieben Tage, allgemeine Einstellung „Gültigkeit
   neuer Einladungen“), und lässt sich widerrufen, bis sie eingelöst ist.

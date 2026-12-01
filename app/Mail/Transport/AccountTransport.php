@@ -1,0 +1,129 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+namespace App\Mail\Transport;
+
+use App\Mail\MailAccount;
+use App\Mail\MailAccountTokenStore;
+use Illuminate\Contracts\Container\Container;
+use Illuminate\Http\Client\Factory;
+use Strausmann\JmapClient\Auth\TokenEndpoint;
+use Strausmann\JmapClient\Auth\TokenRefresher;
+use Strausmann\JmapClient\Credentials\AppPassword;
+use Strausmann\JmapClient\Credentials\BearerToken;
+use Strausmann\JmapClient\Credentials\Credentials;
+use Strausmann\JmapClient\Discovery\HostGuard;
+use Strausmann\JmapClient\Exceptions\JmapException;
+use Strausmann\JmapClient\JmapClient;
+use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
+use Symfony\Component\Mailer\SentMessage;
+use Symfony\Component\Mailer\Transport\AbstractTransport;
+use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
+
+/**
+ * The mail transport `tesserarr` (config/mail.php, the default mailer): sends
+ * over the account the operator set up in the interface (mail_accounts),
+ * SMTP or JMAP. The account is read for every message, so a change on the
+ * settings page holds for the next mail in every worker; nothing is kept.
+ *
+ * A JMAP account signed in with OAuth gets its access token from the
+ * refresher, which renews it under a lock. When the account needs a new
+ * sign-in the mail fails (reauth_required); it never falls back to another
+ * transport. No transport log is written (Spec 16.16: mail transport log
+ * off): the SMTP transport gets no logger and no dispatcher, and a failure
+ * leaves as a TransportException that names its class and code only.
+ */
+final class AccountTransport extends AbstractTransport
+{
+    public function __construct(
+        private readonly Factory $http,
+        private readonly MailAccountTokenStore $tokens,
+        private readonly Container $container,
+    ) {
+        parent::__construct();
+    }
+
+    protected function doSend(SentMessage $message): void
+    {
+        $account = MailAccount::current();
+        if (! $account->isReady()) {
+            throw new TransportException($account->state === MailAccount::REAUTH_REQUIRED
+                ? 'The mail account needs a new sign-in (reauth_required).'
+                : 'No mail account is set up (mail_not_configured).');
+        }
+
+        if ($account->transport === MailAccount::JMAP) {
+            try {
+                $id = $this->jmapClient($account)->sendMessage($message->toString(), $message->getEnvelope());
+            } catch (JmapException $failed) {
+                throw new TransportException($failed->getMessage(), $failed->getCode());
+            }
+            $message->setMessageId($id);
+
+            return;
+        }
+
+        try {
+            $sent = $this->smtp($account)->send($message->getOriginalMessage(), $message->getEnvelope());
+        } catch (TransportExceptionInterface $failed) {
+            // The SMTP answer may name the recipient: only the class and the code.
+            throw new TransportException(sprintf('SMTP delivery failed (%s, code %d).', $failed::class, $failed->getCode()), (int) $failed->getCode());
+        }
+        if ($sent !== null) {
+            $message->setMessageId($sent->getMessageId());
+        }
+    }
+
+    public function smtp(MailAccount $account): EsmtpTransport
+    {
+        $implicit = $account->smtp_encryption === 'tls';
+        $smtp = new EsmtpTransport((string) $account->smtp_host, (int) ($account->smtp_port ?? ($implicit ? 465 : 587)), $implicit);
+        $smtp->setRequireTls($account->smtp_encryption === 'starttls');
+        $stream = $smtp->getStream();
+        if (method_exists($stream, 'setTimeout')) {
+            $stream->setTimeout(JmapClient::TIMEOUT);
+        }
+        if ($account->smtp_username !== null && $account->smtp_username !== '') {
+            $smtp->setUsername($account->smtp_username);
+            $smtp->setPassword((string) $account->smtp_password);
+        }
+
+        return $smtp;
+    }
+
+    public function jmapClient(MailAccount $account): JmapClient
+    {
+        return new JmapClient(
+            $this->http,
+            (string) $account->jmap_session_url,
+            $this->credentials($account),
+            $this->guard(),
+        );
+    }
+
+    private function credentials(MailAccount $account): Credentials
+    {
+        return match ($account->jmap_auth) {
+            'password' => new AppPassword((string) $account->jmap_username, (string) $account->jmap_secret),
+            'token' => new BearerToken((string) $account->jmap_secret),
+            default => new BearerToken((new TokenRefresher(new TokenEndpoint($this->http, $this->guard()), $this->tokens))
+                ->accessToken((string) $account->id, (string) $account->authorizationServer()?->tokenEndpoint, (string) $account->oauth_client_id)),
+        };
+    }
+
+    /** Read for each message: the operator may allow private hosts at any time. */
+    private function guard(): HostGuard
+    {
+        return $this->container->make(HostGuard::class);
+    }
+
+    public function __toString(): string
+    {
+        return 'tesserarr';
+    }
+}

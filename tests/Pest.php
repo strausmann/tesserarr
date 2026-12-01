@@ -29,6 +29,10 @@ pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Feature', 'Unit/Authorization', 'Unit/Invitations', 'Unit/Privacy', 'Unit/Tokens');
 
+// PGP/MIME (task 10a): the application renders the mail, no database is needed,
+// so the GnuPG interoperability job runs these without PostgreSQL.
+pest()->extend(TestCase::class)->in('Unit/Mail');
+
 // Races between child processes: they only see committed rows.
 pest()->extend(ConcurrencyTestCase::class)
     ->use(DatabaseTruncation::class)
@@ -36,6 +40,7 @@ pest()->extend(ConcurrencyTestCase::class)
 
 require_once __DIR__.'/Support/Routes.php';
 require_once __DIR__.'/Support/GeneralSettings.php';
+require_once __DIR__.'/Support/MailFixtures.php';
 
 /*
 |--------------------------------------------------------------------------

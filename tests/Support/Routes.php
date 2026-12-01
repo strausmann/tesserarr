@@ -95,6 +95,9 @@ const UNAUDITED_MUTATIONS = [
     'user/confirm-password' => 'confirmation of the own identity',
     // Answers whether a channel may be joined; no change.
     'broadcasting/auth' => 'channel authorisation',
+    // Asks the mail server once whether a device sign-in was confirmed; the
+    // sign-in it completes (or fails) is logged as mail.connect (task 10a).
+    'settings/mail/device/poll' => 'poll of a sign-in in progress',
     // Route::redirect answers every method with a redirect.
     'settings' => 'redirect',
     // Shows who invites and until when; nothing is used up. The redemption

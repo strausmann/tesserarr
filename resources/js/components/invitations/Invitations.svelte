@@ -4,13 +4,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script lang="ts">
     import ChevronRight from '@lucide/svelte/icons/chevron-right';
+    import { page } from '@inertiajs/svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
     import Field from '@/components/ui/Field.svelte';
     import Segmented from '@/components/ui/Segmented.svelte';
     import { locale, t } from '@/lib/i18n';
     import type { InvitationRow } from '@/lib/invitations';
-    import { daysLeft, issueInvitation, issueRequest, revokeInvitation, validityChoices } from '@/lib/invitations';
+    import { daysLeft, issueInvitation, issueRequest, mailNotice, revokeInvitation, validityChoices } from '@/lib/invitations';
+    import type { MailDelivery } from '@/lib/invitations';
 
     /**
      * The invitation part of the user list (Users.dc.html, task 10): the open
@@ -38,13 +40,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     } = $props();
 
     let creating = $state(false);
+    // The mail settings are reached from here (task 10a): the sidebar of the
+    // settings page has no room left for another stop (UI gate, 30 tab stops).
+    const canManageMail = $derived(((page.props as { permissions?: string[] }).permissions ?? []).includes('settings.manage'));
     let note = $state('');
+    let email = $state('');
+    let key = $state('');
     const choices = $derived(validityChoices(defaultDays));
     let validity = $state('7');
     let sending = $state(false);
     let createErrors = $state<Record<string, string>>({});
 
-    let issued = $state<{ invitation: InvitationRow; url: string } | null>(null);
+    let issued = $state<{ invitation: InvitationRow; url: string; mail: MailDelivery } | null>(null);
     let copied = $state(false);
 
     let selected = $state<InvitationRow | null>(null);
@@ -79,6 +86,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     function openCreate(): void {
         note = '';
+        email = '';
+        key = '';
         validity = String(defaultDays >= 1 && defaultDays <= 90 ? defaultDays : 7);
         createErrors = {};
         creating = true;
@@ -86,12 +95,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     async function create(): Promise<void> {
         sending = true;
-        const result = await issueInvitation(issueRequest(validity, note));
+        const result = await issueInvitation(issueRequest(validity, note, undefined, { email, key }));
         sending = false;
 
         if (result.ok) {
             creating = false;
-            issued = { invitation: result.invitation, url: result.url };
+            issued = { invitation: result.invitation, url: result.url, mail: result.mail };
+            key = '';
             copied = false;
             invitations = [result.invitation, ...invitations];
 
@@ -226,6 +236,39 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             bind:value={validity}
             hint={t('invitations.create.validity_hint')}
         />
+        <Field
+            purpose="email"
+            label={t('invitations.create.email')}
+            bind:value={email}
+            hint={t('invitations.create.email_hint')}
+            error={createErrors.email ?? null}
+        />
+        {#if canManageMail}
+            <a class="tr-about-link self-start" href="/settings/mail">{t('invitations.create.mail_settings')}</a>
+        {/if}
+        {#if email.trim() !== ''}
+            <details class="tr-details" open={createErrors.pgp_public_key !== undefined}>
+                <summary>{t('invitations.create.key')}</summary>
+                <div class="tr-field">
+                    <label for="invitation-key" class="tr-field-label">{t('invitations.create.key_field')}</label>
+                    <textarea
+                        id="invitation-key"
+                        class="tr-field-input tr-pgp-input"
+                        rows="5"
+                        autocomplete="off"
+                        autocapitalize="none"
+                        autocorrect="off"
+                        spellcheck="false"
+                        placeholder="-----BEGIN PGP PUBLIC KEY BLOCK-----"
+                        aria-describedby="invitation-key-hint"
+                        aria-invalid={createErrors.pgp_public_key ? 'true' : undefined}
+                        bind:value={key}
+                    ></textarea>
+                    <p id="invitation-key-hint" class="tr-field-hint">{t('invitations.create.key_hint')}</p>
+                    {#if createErrors.pgp_public_key}<p class="tr-field-error">{createErrors.pgp_public_key}</p>{/if}
+                </div>
+            </details>
+        {/if}
         {#if createErrors.days || createErrors.form}
             <p class="tr-error" role="alert">{createErrors.days ?? createErrors.form}</p>
         {/if}
@@ -253,6 +296,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </button>
         </div>
         <p role="status">{t('invitations.done.once')}</p>
+        {#if mailNotice(issued.mail)}
+            <p class={issued.mail === 'encrypted' || issued.mail === 'plain' ? 'tr-sub' : 'tr-field-error'} role="status">{t(mailNotice(issued.mail) ?? '')}</p>
+        {/if}
     {/if}
     {#snippet footer()}
         <button type="button" class="tr-button tr-button--primary" onclick={closeIssued}>{t('invitations.done.close')}</button>

@@ -73,6 +73,8 @@ final class AccountController extends Controller
                 'passkeys' => $user->passkeys()->count(),
                 'two_factor' => $user->two_factor_confirmed_at !== null,
             ],
+            // The key holds the address and stays on the server; the page shows its fingerprint.
+            'pgp' => ['fingerprint' => $user->pgp_fingerprint],
             'activity' => $this->presenter->present(
                 AuditPresenter::involving($user)->orderByDesc('id')->limit(self::RECENT_ACTIVITY)->get(),
             ),

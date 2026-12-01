@@ -6,6 +6,8 @@ import {
     daysLeft,
     issueInvitation,
     issueRequest,
+    mailDelivery,
+    mailNotice,
     revokeInvitation,
     tokenFromHash,
     tokenFromInput,
@@ -30,6 +32,39 @@ describe('issueRequest', () => {
         expect(issueRequest('1', ' Noa ')).toEqual({ days: 1, note: 'Noa' });
         expect(issueRequest('30', '', 12)).toEqual({ days: 30, user: 12 });
     });
+
+    it('adds the address, the key only with an address, and the recovery mail', () => {
+        expect(
+            issueRequest('7', '', undefined, {
+                email: ' sam@example.org ',
+                key: ' KEY ',
+            }),
+        ).toEqual({
+            days: 7,
+            email: 'sam@example.org',
+            pgp_public_key: 'KEY',
+        });
+        expect(
+            issueRequest('7', '', undefined, { email: '', key: 'KEY' }),
+        ).toEqual({ days: 7 });
+        expect(issueRequest('1', '', 12, { send: true })).toEqual({
+            days: 1,
+            user: 12,
+            send_mail: true,
+        });
+        expect(issueRequest('1', '', 12, { send: false })).toEqual({
+            days: 1,
+            user: 12,
+        });
+    });
+
+    it('reads the delivery the server reported and names its sentence', () => {
+        expect(mailDelivery('encrypted')).toBe('encrypted');
+        expect(mailDelivery('nonsense')).toBe('none');
+        expect(mailDelivery(undefined)).toBe('none');
+        expect(mailNotice('none')).toBeNull();
+        expect(mailNotice('withheld')).toBe('invitations.mail.withheld');
+    });
 });
 
 describe('issueInvitation', () => {
@@ -44,6 +79,7 @@ describe('issueInvitation', () => {
             ok: true,
             invitation: { id: 3 },
             url: `https://tesserarr.example.org/invite#${TOKEN}`,
+            mail: 'none',
         });
         const [url, init] = (send as unknown as ReturnType<typeof vi.fn>).mock
             .calls[0];

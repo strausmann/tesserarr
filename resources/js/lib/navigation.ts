@@ -65,6 +65,7 @@ const operator: NavGroup[] = [
                 href: '/settings/general',
                 permission: 'settings.manage',
             },
+
             { label: 'nav.users', href: '/users', permission: 'users.view' },
             { label: 'nav.roles', href: '/roles', permission: 'roles.manage' },
             {

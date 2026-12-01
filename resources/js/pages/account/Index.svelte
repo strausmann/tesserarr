@@ -11,6 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import AccountEmailForm from '@/components/account/AccountEmailForm.svelte';
     import type { EmailState } from '@/components/account/AccountEmailForm.svelte';
     import ActivityList from '@/components/account/ActivityList.svelte';
+    import PgpKey from '@/components/account/PgpKey.svelte';
     import type { ActivityEntry } from '@/components/account/ActivityList.svelte';
     import AppHead from '@/components/AppHead.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
@@ -31,6 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         identities,
         suggestion,
         security,
+        pgp = { fingerprint: null },
         activity,
     }: {
         account: { username: string; display_name: string };
@@ -38,6 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         identities: Identity[];
         suggestion: string | null;
         security: { passkeys: number; two_factor: boolean };
+        pgp?: { fingerprint: string | null };
         activity: ActivityEntry[];
     } = $props();
 
@@ -72,6 +75,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
         <Security {security} />
     </div>
+
+    <PgpKey fingerprint={pgp.fingerprint} />
 
     <section aria-labelledby="h-identities" class="tr-panel">
         <h2 id="h-identities" class="tr-panel-title">{t('account.identities.title')}</h2>

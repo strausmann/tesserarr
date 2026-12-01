@@ -1177,6 +1177,77 @@
         accent-color: var(--tr-accent);
     }
 
+    /* A checkbox with its label as one 44 px tall target (mail settings, task 10a). */
+    .tr-choice {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 44px;
+        cursor: pointer;
+        touch-action: manipulation;
+    }
+
+    .tr-choice input {
+        width: 22px;
+        height: 22px;
+        flex-shrink: 0;
+        accent-color: var(--tr-accent);
+    }
+
+    .tr-pgp-input {
+        min-height: 9rem;
+        padding-block: 10px;
+        font-size: 16px;
+        resize: vertical;
+    }
+
+    .tr-fingerprint {
+        word-break: break-word;
+    }
+
+    /* A way of doing something that most people do not need, folded away. */
+    .tr-details {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 12px 16px;
+        border-radius: var(--tr-control-radius);
+        background: var(--tr-sunken);
+    }
+
+    .tr-details > summary {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        font-weight: 700;
+        cursor: pointer;
+        touch-action: manipulation;
+        user-select: none;
+        -webkit-user-select: none;
+    }
+
+    .tr-details[open] > summary {
+        margin-bottom: 4px;
+    }
+
+    /* The code of a device sign-in: read aloud, typed in elsewhere, so large. */
+    .tr-device-code {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 16px;
+        border-radius: var(--tr-control-radius);
+        background: var(--tr-sunken);
+    }
+
+    .tr-device-code-value {
+        font-size: 1.75rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        font-variant-numeric: tabular-nums;
+        user-select: all;
+    }
+
     .tr-select {
         min-height: var(--tr-control-height);
         padding: 0 12px;

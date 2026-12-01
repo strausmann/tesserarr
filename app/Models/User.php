@@ -51,6 +51,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property string|null $pending_email_bidx
  * @property Carbon|null $pending_email_reserved_until
  * @property string|null $pgp_public_key (task 10a; decrypted)
+ * @property string|null $pgp_fingerprint (task 10a) the fingerprint of that key, upper-case hex
  * @property Carbon|null $email_verified_at the starter kit's column, unused
  * @property string|null $password
  * @property Carbon|null $locked_at
