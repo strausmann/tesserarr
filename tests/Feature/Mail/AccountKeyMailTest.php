@@ -9,11 +9,16 @@ use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Audit\AuditOutcome;
+use App\Authorization\Roles;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
+use App\Privacy\EmailClaimThrottled;
+use App\Privacy\EmailConfirmation;
 use App\Settings\Settings;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\Permission\Models\Role;
 use Tests\Support\Mail\SmtpSink;
 use Tests\Support\Mail\TestKeys;
 
@@ -117,4 +122,33 @@ it('names no key state for an account without a key', function () {
 
     $this->actingAs($user)->get('/account')->assertInertia(fn (Assert $page) => $page
         ->where('pgp.fingerprint', null)->where('pgp.state', null));
+});
+
+it('answers a caller without the permissions of the account the same, whatever its key', function (string $kind) {
+    readySmtpAccount(25);
+    $manager = User::factory()->withRole(Roles::USER)->create();
+    $role = Role::query()->create(['name' => 'manager', 'guard_name' => Roles::GUARD]);
+    $role->givePermissionTo(['users.view', 'users.manage']);
+    $manager->syncRoles([$role]);
+    [$public] = TestKeys::pair($kind);
+    $target = accountWithKey($public, User::factory()->operator()->create());
+
+    $response = $this->actingAs($manager)->putJson("/users/{$target->id}/email", ['email' => 'hijack@example.invalid']);
+
+    $response->assertForbidden()->assertJsonPath('error', 'privilege_escalation');
+    expect($response->json('message'))->not->toContain('PGP')
+        ->and(AuditEntry::query()->where('id', '>', $this->base)->where('action', AuditAction::EmailRequested->value)->exists())->toBeFalse();
+})->with(['normal', 'expired', 'revoked']);
+
+it('throttles before it looks at the key', function () {
+    readySmtpAccount(25);
+    [$public] = TestKeys::pair('expired');
+    $user = accountWithKey($public);
+    for ($i = 0; $i < EmailConfirmation::CHECKS_PER_HOUR; $i++) {
+        RateLimiter::hit('email-claim:'.$user->id, 3600);
+    }
+
+    expect(fn () => app(EmailConfirmation::class)->request($user, 'sam@example.invalid', Actor::user($user)))
+        ->toThrow(EmailClaimThrottled::class);
+    expect(AuditEntry::query()->where('id', '>', $this->base)->where('action', AuditAction::EmailRequested->value)->exists())->toBeFalse();
 });
