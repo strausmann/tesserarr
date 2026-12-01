@@ -21,7 +21,7 @@ holding the one-time **setup code** can become the first operator.
 The code is 32 random bytes; only its SHA-256 is stored. It is valid for 24 hours and once. Five attempts a minute per
 address and 20 an hour in total are allowed.
 
-Once the setup has made the first operator the first run is closed for good: the setup page answers 404, open codes are
+Once the first operator exists, made by the setup or with `artisan`, the first run is closed for good: the setup page answers 404, open codes are
 revoked and neither the start nor `tesserarr:setup-code` writes a code any more, even if every operator is locked later.
 The way back in goes through `artisan`: `tesserarr:user:unlock`, `tesserarr:invite:recovery` or a new invitation and
 `tesserarr:role:assign`.

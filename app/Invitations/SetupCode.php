@@ -50,7 +50,18 @@ final class SetupCode
     /** Is the first run still open: never completed, and no active operator? */
     public function isOpen(): bool
     {
-        return ! $this->completed() && $this->guard->activeOperators() === 0;
+        if ($this->completed()) {
+            return false;
+        }
+        if ($this->guard->activeOperators() > 0) {
+            // An operator made another way (artisan, or before task 11):
+            // the first run is over for good from now on (re-review N1).
+            self::record($this->db, null);
+
+            return false;
+        }
+
+        return true;
     }
 
     public function completed(): bool
@@ -65,12 +76,22 @@ final class SetupCode
      */
     public function complete(User $operator): void
     {
-        $this->db->table('app_settings')->upsert([[
+        self::record($this->db, (int) $operator->getKey());
+    }
+
+    /**
+     * Stores the end of the first run, once: an existing mark is kept. Also
+     * called by RoleGuard when a change makes the first active operator, by
+     * whatever path (re-review N1).
+     */
+    public static function record(ConnectionInterface $db, ?int $by): void
+    {
+        $db->table('app_settings')->insertOrIgnore([
             'key' => self::COMPLETED,
             'value' => json_encode(CarbonImmutable::now()->toIso8601String(), JSON_THROW_ON_ERROR),
-            'updated_by' => $operator->getKey(),
+            'updated_by' => $by,
             'updated_at' => now(),
-        ]], ['key'], ['value', 'updated_by', 'updated_at']);
+        ]);
     }
 
     /**

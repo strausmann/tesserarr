@@ -46,9 +46,26 @@ it('shows the setup page only while no operator exists', function () {
     User::factory()->operator()->create();
 
     $this->get('/')->assertRedirect(route('login'));
-    // A locked operator is no operator: the first run opens again.
+    // Once an operator existed the first run stays closed, also when every
+    // operator is locked later (re-review N1: an operator made before task 11
+    // or by artisan is seen on the first look and recorded).
     DB::table('users')->update(['locked_at' => now()]);
-    $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page->component('setup/Setup'));
+    $this->get('/')->assertRedirect(route('login'));
+    $this->get('/setup')->assertNotFound();
+});
+
+it('closes the first run for good when the first operator comes from the console', function () {
+    // Re-review N1: tesserarr:role:assign makes the first operator; nothing
+    // looks at the setup page in between, then every operator is locked by SQL.
+    User::factory()->create(['username' => 'alex']);
+    $this->artisan('tesserarr:role:assign', ['username' => 'alex', 'role' => 'operator'])->assertSuccessful();
+    expect(app(Settings::class)->get(SetupCode::COMPLETED))->not->toBeNull();
+
+    DB::table('users')->update(['locked_at' => now()]);
+
+    $this->get('/setup')->assertNotFound();
+    $this->get('/')->assertRedirect(route('login'));
+    $this->artisan('tesserarr:setup-code')->assertFailed();
 });
 
 it('refuses setup without the one-time code', function (string $code) {
