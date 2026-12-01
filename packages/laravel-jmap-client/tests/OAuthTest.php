@@ -256,6 +256,31 @@ it('maps a granted scope without mail to MissingMailScope', function () {
     expect(TokenSet::fromResponse(['access_token' => 'EXAMPLE_a'])->scope)->toBeNull();
 });
 
+it('keeps only a short error code of the server, never a text it chose', function (string $error, string $reason) {
+    CarbonImmutable::setTestNow('2026-12-01 10:00:00');
+    $http = Support::http([
+        'https://mail.example.org/auth/device' => Factory::response(Support::fixture('device-authorization.json')),
+        'https://mail.example.org/auth/token' => Factory::response(['error' => $error], 400),
+    ]);
+    $flow = new DeviceFlow(new TokenEndpoint($http, oauthGuard()));
+    $device = $flow->start(oauthServer(), 'swc1.EXAMPLE_client');
+    CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(5));
+
+    // The token endpoint (device poll) …
+    expect(fn () => $flow->poll(oauthServer(), 'swc1.EXAMPLE_client', $device))
+        ->toThrow(fn (OAuthFailed $e) => expect($e->reason)->toBe($reason)->and($e->getMessage())->not->toContain('@')->not->toContain(str_repeat('x', 41)));
+    // … and the redirect back from the authorization endpoint.
+    $code = new AuthorizationCodeFlow(new TokenEndpoint($http, oauthGuard()));
+    $request = $code->begin(oauthServer(), 'tesserarr', 'https://tesserarr.example.org/admin/mail/oauth/callback');
+    expect(fn () => $code->complete(oauthServer(), 'tesserarr', $request, ['state' => $request->state, 'error' => $error]))
+        ->toThrow(fn (OAuthFailed $e) => expect($e->reason)->toBe($reason));
+})->with([
+    'a code' => ['server_error', 'server_error'],
+    'an address' => ['denied for sam@example.invalid', 'unknown'],
+    'too long' => [str_repeat('x', 500), 'unknown'],
+    'markup' => ['<script>x</script>', 'unknown'],
+]);
+
 it('runs the authorization code flow with pkce s256 and checks the state', function () {
     $http = Support::http(['https://mail.example.org/auth/token' => Factory::response(Support::fixture('token.json'))]);
     $flow = new AuthorizationCodeFlow(new TokenEndpoint($http, oauthGuard()));
