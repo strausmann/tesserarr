@@ -18,4 +18,39 @@ Der Betreiber entscheidet, welche Anmeldewege es gibt. Du kannst mehrere gleichz
 
 Ein externer Anbieter meldet nur ein bestehendes Konto an. Ohne Einladung legt er nie eines an.
 
-**Stand:** Die Anmeldung kommt mit 0.1.0.
+## Eine Einladung einlösen
+
+1. Öffne den Link. Die Seite zeigt, wer dich einlädt und bis wann der Link gilt.
+2. Wähle **Los geht’s**. Die Einladung ist jetzt zehn Minuten für dich reserviert; niemand sonst kann sie solange nutzen.
+3. Wähle, wie du dich anmeldest:
+   - **Passkey** (empfohlen): Wähle einen Benutzernamen und bestätige mit Fingerabdruck, Gesicht oder Geräte-PIN. Dein
+     Konto hat dann gar kein Passwort.
+   - **Benutzername und Passwort**: Wähle einen Benutzernamen und ein Passwort.
+4. Du bist angemeldet.
+
+Brauchst du länger als zehn Minuten, entsteht nichts: Öffne den Link noch einmal. So reservieren lässt sich ein Link
+fünfmal.
+
+## Anmelden
+
+- **Mit Passkey anmelden** steht oben: Es braucht keinen Namen und zählt allein schon als zweiter Faktor.
+- Oder gib deinen **Benutzernamen oder deine E-Mail** und dein Passwort ein. Die E-Mail funktioniert erst, wenn du sie
+  auf deiner Kontoseite bestätigt hast; bis dahin nimm den Benutzernamen. Groß und klein zählt im Benutzernamen gleich.
+- Eine fehlgeschlagene Anmeldung sagt nur, dass sie fehlgeschlagen ist, nie, ob es den Namen gibt. Nach fünf Versuchen
+  in einer Minute für einen Namen von einer Adresse (20 je Stunde für ein Konto von überall, 30 je Minute von einer
+  Adresse) wartest du kurz.
+
+Auf dem Handy öffnet **Mit Benutzername anmelden** das Passwortformular.
+
+## Passkeys und die Adresse der Instanz
+
+Ein Passkey gehört zu einer Adresse (dem Host, den der Betreiber eingestellt hat). Unter einer anderen, zum Beispiel
+über die IP-Adresse, lehnt der Browser ab, und die Seite nennt dir die Adresse, auf der Passkeys funktionieren.
+
+## Eine Sicherheitsänderung bestätigen
+
+Einen Passkey hinzufügen oder entfernen, das Passwort, die bestätigte E-Mail-Adresse oder den PGP-Schlüssel ändern, die
+Authenticator-App einrichten oder entfernen und ein API-Token ausstellen fragen jeweils nach einer frischen Bestätigung:
+**Mit Passkey bestätigen** oder ein Code aus der Authenticator-App. Sie gilt für diese eine Änderung und fünf Minuten.
+Nur ein Konto, das weder Passkey noch Authenticator-App hat, bestätigt mit dem Passwort, und nur, um das erste davon
+einzurichten.

@@ -18,4 +18,30 @@ signs in an existing account; none creates one (decision record 0004).
 "When proven" reads only the `amr` claim of the current ID token and checks `auth_time` against `max_age`; a missing
 claim counts as not proven.
 
-**Status:** sign-in methods arrive with 0.1.0.
+## Password and passkey
+
+Both are on until you switch them off. A switched-off method answers 403 for every name alike, so nobody learns which
+accounts exist; the sign-in page and the invitation show only the methods that are on.
+
+- **Password:** the sign-in name is the user name or a **confirmed** account address. Every attempt checks one password
+  hash (a placeholder of the same cost when no account matches) and takes at least the sign-in timebox
+  (`TESSERARR_SIGN_IN_TIMEBOX_MS`). Limits: 5 attempts a minute per account and address, 20 an hour per account, 30 a
+  minute per address. Attempts by user name and by address count against the same account. No limit key contains a name
+  or an address: they are HMACs with the blind index key.
+- **Passkey:** user verification is required (fingerprint, face, PIN), the credential is discoverable, so no name is
+  typed. Passkeys are bound to `TESSERARR_PASSKEY_RP_ID` (default: the host of `APP_URL`).
+
+## Confirming security changes
+
+Security changes need a fresh second factor of the signed-in account for exactly that change, valid five minutes and
+once: adding, renaming or removing a passkey, setting or changing the password, setting up, replacing or removing TOTP,
+new recovery codes, changing the confirmed account address, the own PGP key, issuing an API token, and every change of
+the mail settings (the sending account, its credentials and the rule for recipients without a key). The mail settings
+page itself, the server lookup, the test mail and the steps that finish a sign-in already started need none.
+
+A passkey or a TOTP code confirms; the password only for an account that has neither, and only to set up the first one.
+There is no session-wide "confirm password" any more.
+
+## First run
+
+See [First run](/tesserarr/install/first-run/): while no operator exists, the setup code makes the first one.

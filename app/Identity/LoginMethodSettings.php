@@ -36,19 +36,6 @@ final class LoginMethodSettings
         return is_bool($value) ? $value : self::defaultEnabled($method);
     }
 
-    /** @return array<string, bool> keyed by LoginMethod value */
-    public function all(): array
-    {
-        $stored = $this->settings->many(array_map(self::key(...), LoginMethod::cases()));
-        $all = [];
-        foreach (LoginMethod::cases() as $method) {
-            $value = $stored[self::key($method)] ?? null;
-            $all[$method->value] = is_bool($value) ? $value : self::defaultEnabled($method);
-        }
-
-        return $all;
-    }
-
     public function emailAllowed(): bool
     {
         return $this->settings->get(AccountEmailPolicy::SETTING) === true;

@@ -15,29 +15,49 @@ import type {
  */
 export type StateFixture = (page: Page) => Promise<void>;
 
+/**
+ * On a phone the password form of the sign-in is folded behind "Mit
+ * Benutzername anmelden" (Login-Phone.dc.html); the artboard shows it open.
+ */
+export async function openPasswordForm(page: Page): Promise<void> {
+    const reveal = page.getByRole('button', {
+        name: 'Mit Benutzername anmelden',
+    });
+    if (await reveal.isVisible()) {
+        await reveal.click();
+    }
+}
+
 export const stateFixtures: Record<
     string,
     Partial<Record<ArtboardState, StateFixture>>
 > = {
+    // Task 11: the sign-in of Login.dc.html, checked in German.
     Login: {
         empty: async (page) => {
+            await openPasswordForm(page);
             await expect(
-                page.getByRole('textbox', { name: 'Username or email' }),
+                page.getByRole('textbox', { name: 'Benutzername oder E-Mail' }),
             ).toHaveValue('');
             await expect(
-                page.getByLabel('Password', { exact: true }),
+                page.getByLabel('Passwort', { exact: true }),
             ).toHaveValue('');
         },
         error: async (page) => {
+            await openPasswordForm(page);
             await page
-                .getByRole('textbox', { name: 'Username or email' })
+                .getByRole('textbox', { name: 'Benutzername oder E-Mail' })
                 .fill('nobody');
             await page
-                .getByLabel('Password', { exact: true })
+                .getByLabel('Passwort', { exact: true })
                 .fill('not-the-password');
-            await page.getByRole('button', { name: 'Log in' }).click();
+            await page
+                .getByRole('button', { name: 'Anmelden', exact: true })
+                .click();
             await expect(
-                page.getByText('These credentials do not match our records.'),
+                page.getByText(
+                    'Anmeldung fehlgeschlagen. Prüfe Namen und Passwort.',
+                ),
             ).toBeVisible();
         },
     },

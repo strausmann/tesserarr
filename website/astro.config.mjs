@@ -54,6 +54,7 @@ export default defineConfig({
         group("Install", [
           { slug: "install" },
           { slug: "install/getting-started" },
+          { slug: "install/first-run" },
           { slug: "install/configuration" },
           { slug: "install/reverse-proxy" },
           { slug: "install/tunnels" },

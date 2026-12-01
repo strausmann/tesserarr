@@ -11,6 +11,9 @@ import { account } from './artboards/account';
 import { audit } from './artboards/audit';
 import { dashboard } from './artboards/dashboard';
 import { friendHome } from './artboards/friend-home';
+import type { Page } from '@playwright/test';
+import { openPasswordForm } from './artboard';
+import { login } from './artboards/login';
 import { roles } from './artboards/roles';
 import { settingsGeneral } from './artboards/settings-general';
 import { tokens } from './artboards/tokens';
@@ -58,25 +61,29 @@ export type GatedView = {
      * German, so a view checked against their labels runs in `de-DE`.
      */
     locale?: string;
+    /** Opens what the artboard shows open but the page folds (task 11: the password form on a phone). */
+    prepare?: (page: Page) => Promise<void>;
 };
 
-// The sign-in of the starter kit stands for a guest page until task 11
-// rebuilds it. Dashboard and the friend's home are the views of task 7: each
-// takes the part of its artboard that exists without data, named below with
-// the task that adds the rest.
+// Dashboard and the friend's home are the views of task 7: each takes the
+// part of its artboard that exists without data, named below with the task
+// that adds the rest.
 export const gatedViews: GatedView[] = [
+    // Task 11: the sign-in (Login.dc.html) without "Mit Plex anmelden" (Plex
+    // arrives with task 14). The page adds "Angemeldet bleiben", which the
+    // artboard lacks (see PR).
     {
         name: 'Login',
         path: '/login',
         as: 'guest',
-        artboard: 'Login.dc.html',
+        artboard: login.artboard,
+        locale: 'de-DE',
+        prepare: openPasswordForm,
         expect: {
-            headings: ['Log in to your account'],
+            headings: login.expect.headings,
             controls: [
-                'textbox:Username or email',
-                'password:Password',
-                'checkbox:Remember me',
-                'button:Log in',
+                ...without(login.expect.controls, ['button:Mit Plex anmelden']),
+                'checkbox:Angemeldet bleiben',
             ],
             states: ['empty', 'error'],
         },
@@ -171,9 +178,10 @@ export const gatedViews: GatedView[] = [
         },
     },
     // Task 8a. My account as the frame page: the address, the sign-in methods
-    // and the language. Passkeys, the authenticator app and the recovery
-    // codes (their headings and buttons) move in with tasks 11 and 12; until
-    // then the page links to the security page of the starter kit.
+    // and the language. Task 11 brings the passkeys in ("Passkeys", "Passkey
+    // hinzufügen"); the authenticator app and the recovery codes (their
+    // headings and buttons) move in with task 12; until then the page links
+    // to the security page of the starter kit.
     {
         name: 'My account',
         path: '/account',
@@ -182,12 +190,10 @@ export const gatedViews: GatedView[] = [
         locale: 'de-DE',
         expect: {
             headings: without(account.expect.headings, [
-                'Passkeys',
                 'Authenticator-App (TOTP)',
                 'Wiederherstellungscodes',
             ]),
             controls: without(account.expect.controls, [
-                'button:Passkey hinzufügen',
                 'button:Neu einrichten',
                 'button:Entfernen',
                 'button:Neue Codes erzeugen',
