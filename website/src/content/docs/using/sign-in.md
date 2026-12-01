@@ -36,7 +36,8 @@ If you take longer than ten minutes, nothing is created: open the link again. A 
 - Or enter your **user name or e-mail** and your password. The e-mail works only once you confirmed it on your
   account page; until then use the user name. Upper and lower case do not matter in the user name.
 - A failed sign-in says only that it failed, never whether the name exists. After five attempts in a minute for one
-  name from one address (20 an hour for one account from anywhere, 30 a minute from one address) you wait a moment.
+  name from one address (20 an hour for one name, 30 a minute from one address) you wait a moment. After five failed
+  attempts on your account in a minute, even the right password fails for that minute; wait and try again.
 
 On a phone, **Sign in with username** opens the password form.
 

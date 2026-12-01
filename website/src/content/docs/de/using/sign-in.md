@@ -37,8 +37,9 @@ fünfmal.
 - Oder gib deinen **Benutzernamen oder deine E-Mail** und dein Passwort ein. Die E-Mail funktioniert erst, wenn du sie
   auf deiner Kontoseite bestätigt hast; bis dahin nimm den Benutzernamen. Groß und klein zählt im Benutzernamen gleich.
 - Eine fehlgeschlagene Anmeldung sagt nur, dass sie fehlgeschlagen ist, nie, ob es den Namen gibt. Nach fünf Versuchen
-  in einer Minute für einen Namen von einer Adresse (20 je Stunde für ein Konto von überall, 30 je Minute von einer
-  Adresse) wartest du kurz.
+  in einer Minute für einen Namen von einer Adresse (20 je Stunde für einen Namen, 30 je Minute von einer Adresse)
+  wartest du kurz. Nach fünf Fehlversuchen für dein Konto in einer Minute scheitert für diese Minute auch das richtige
+  Passwort; warte kurz und versuch es noch einmal.
 
 Auf dem Handy öffnet **Mit Benutzername anmelden** das Passwortformular.
 

@@ -25,9 +25,11 @@ accounts exist; the sign-in page and the invitation show only the methods that a
 
 - **Password:** the sign-in name is the user name or a **confirmed** account address. Every attempt checks one password
   hash (a placeholder of the same cost when no account matches) and takes at least the sign-in timebox
-  (`TESSERARR_SIGN_IN_TIMEBOX_MS`). Limits: 5 attempts a minute per account and address, 20 an hour per account, 30 a
-  minute per address. Attempts by user name and by address count against the same account. No limit key contains a name
-  or an address: they are HMACs with the blind index key.
+  (`TESSERARR_SIGN_IN_TIMEBOX_MS`). Limits answered with "too many attempts": 5 a minute for one typed name from one address,
+  20 an hour for one typed name, 30 a minute per address. Besides, an account allows 5 failed attempts a minute from one
+  address and 20 an hour, counted across its user name and its address; past that it fails like a wrong password, even
+  with the right one, until the window has passed. So the limit of one name never shows which address belongs to it.
+  No limit key contains a name or an address: they are HMACs with the blind index key.
 - **Passkey:** user verification is required (fingerprint, face, PIN), the credential is discoverable, so no name is
   typed. Passkeys are bound to `TESSERARR_PASSKEY_RP_ID` (default: the host of `APP_URL`).
 
