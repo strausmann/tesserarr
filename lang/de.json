@@ -394,6 +394,7 @@
     "mail_settings.hint.session_url": "Nur https, zum Beispiel https://mail.example.org/jmap/session",
     "mail_settings.lead": "Das Konto, von dem Tesserarr Einladungen, Wiederherstellungslinks und Bestätigungslinks verschickt.",
     "mail_settings.manual": "Session-Adresse selbst eingeben",
+    "mail_settings.override": "MAIL_MAILER steht auf :mailer: Mail geht über diesen Mailer und seine MAIL_*-Variablen hinaus, nicht über das Konto auf dieser Seite. Die Testmail hier prüft nur diese Seite. Entferne MAIL_MAILER, um über dieses Konto zu senden.",
     "mail_settings.policy.hint.send_plain": "Der Link geht im Klartext hinaus, wenn der Empfänger keinen Schlüssel hat.",
     "mail_settings.policy.hint.withhold": "Ohne Schlüssel keine Mail: Der Link wird zum Weitergeben angezeigt.",
     "mail_settings.policy.label": "Einladungs- und Wiederherstellungsmail",

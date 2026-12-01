@@ -197,6 +197,15 @@ describe('Mail settings page', () => {
         expect(inertia.router.put.mock.calls[0][1]).not.toHaveProperty('username');
     });
 
+    it('names the mailer that sends instead of the account on this page', async () => {
+        await render({ ...discovered(true), mailer_override: 'smtp' });
+        expect(document.getElementById('mail-override')?.textContent).toBe('mail_settings.override');
+        void unmount(app!);
+
+        await render({ ...discovered(true), mailer_override: null });
+        expect(document.getElementById('mail-override')).toBeNull();
+    });
+
     it('registers by itself when the server allows it', async () => {
         await render(discovered(true));
         const start = [...document.querySelectorAll('button')].find(

@@ -93,6 +93,9 @@ final class MailSettingsController extends Controller
             ],
             'callback_url' => url(self::CALLBACK),
             'own_address' => $user->confirmedEmail() !== null,
+            // MAIL_MAILER chose another mailer (config/mail.php): mail goes out
+            // over it, not over this account, and the test mail here proves nothing about it.
+            'mailer_override' => self::override(),
         ]);
     }
 
@@ -226,6 +229,14 @@ final class MailSettingsController extends Controller
         }
 
         return $status === null ? back() : back()->with('status', $status);
+    }
+
+    /** The name of the default mailer when it is not this page's account, or null. */
+    private static function override(): ?string
+    {
+        $default = config('mail.default');
+
+        return is_string($default) && $default !== 'tesserarr' ? $default : null;
     }
 
     private static function https(mixed $url): ?string

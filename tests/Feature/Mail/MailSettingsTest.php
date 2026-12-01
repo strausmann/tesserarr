@@ -84,6 +84,15 @@ it('shows the page to an operator without any secret', function () {
     expect($response->getContent())->not->toContain($stored);
 });
 
+it('says when MAIL_MAILER sends the mail instead of the account on this page', function () {
+    readySmtpAccount(25);
+    config(['mail.default' => 'tesserarr']);
+    ($this->as)()->get('/settings/mail')->assertInertia(fn (Assert $page) => $page->where('mailer_override', null));
+
+    config(['mail.default' => 'smtp']);
+    ($this->as)()->get('/settings/mail')->assertInertia(fn (Assert $page) => $page->where('mailer_override', 'smtp'));
+});
+
 it('asks for the password again before the page', function () {
     $this->actingAs($this->operator, 'web')->get('/settings/mail')->assertRedirect('/user/confirm-password');
 });

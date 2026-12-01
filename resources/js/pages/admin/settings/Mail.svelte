@@ -32,12 +32,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         policy,
         callback_url: callbackUrl,
         own_address: ownAddress,
+        mailer_override: mailerOverride = null,
     }: {
         account: MailAccount;
         pending: MailPending | null;
         policy: { without_key: 'send_plain' | 'withhold'; allow_private_hosts: boolean };
         callback_url: string;
         own_address: boolean;
+        mailer_override?: string | null;
     } = $props();
 
     const errors = $derived(((page.props as { errors?: Record<string, string> }).errors ?? {}) as Record<string, string>);
@@ -153,6 +155,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     <section aria-labelledby="h-account" class="tr-panel">
         <h2 id="h-account" class="tr-panel-title">{t('mail_settings.account.title')}</h2>
+        {#if mailerOverride}
+            <p id="mail-override" class="tr-field-error" role="alert">{t('mail_settings.override', { mailer: mailerOverride })}</p>
+        {/if}
         <dl class="tr-email-state">
             <div>
                 <dt class="tr-sub">{t('mail_settings.account.state')}</dt>

@@ -394,6 +394,7 @@
     "mail_settings.hint.session_url": "https only, for example https://mail.example.org/jmap/session",
     "mail_settings.lead": "The account Tesserarr sends invitations, recovery links and confirmation links from.",
     "mail_settings.manual": "Enter the session address myself",
+    "mail_settings.override": "MAIL_MAILER is set to :mailer: mail goes out over that mailer and its MAIL_* variables, not over the account on this page. The test mail here checks this page only. Remove MAIL_MAILER to send over this account.",
     "mail_settings.policy.hint.send_plain": "The link goes out in plain text when the recipient has no key.",
     "mail_settings.policy.hint.withhold": "No mail without a key: the link is shown to pass on another way.",
     "mail_settings.policy.label": "Invitation and recovery mail",
