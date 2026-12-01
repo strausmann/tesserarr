@@ -56,7 +56,7 @@ Authenticator-App einrichten oder entfernen und ein API-Token ausstellen fragen 
 Nur ein Konto, das weder Passkey noch Authenticator-App hat, bestätigt mit dem Passwort, und nur, um das erste davon
 einzurichten.
 
-Wird das Formular abgelehnt (etwa wegen eines falschen aktuellen Passworts), bleibt die Bestätigung für den korrigierten
-Versuch erhalten. Ein mit Passkey angelegtes Konto setzt sein erstes Passwort in den Sicherheitseinstellungen: Die
+Wird das Passwortformular abgelehnt (etwa wegen eines falschen aktuellen Passworts), bleibt die Bestätigung für den
+korrigierten Versuch erhalten; andere Änderungen verbrauchen sie mit dem Versuch. Ein mit Passkey angelegtes Konto setzt sein erstes Passwort in den Sicherheitseinstellungen: Die
 Bestätigung ersetzt dabei das aktuelle Passwort. Codes aus der Authenticator-App sind auf 5 je Minute und 20 je Stunde
 begrenzt; das Erreichen der Stundengrenze wird protokolliert.
