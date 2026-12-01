@@ -103,3 +103,17 @@ it('sends the notice encrypted to the key of the account', function () {
         ->and($received)->toContain('multipart/encrypted')->toContain('BEGIN PGP MESSAGE')
         ->not->toContain('passkey');
 });
+
+// Follow-up #208 (2): an account without a passkey is not told that a passkey still works.
+it('mentions the passkey only to an account that has one', function () {
+    Mail::fake();
+    $sam = User::factory()->withConfirmedEmail('sam@example.org')->create(['username' => 'sam']);
+
+    failAttempts(AccountThrottle::PER_HOUR);
+    Mail::assertQueued(SignInPausedMail::class, fn (SignInPausedMail $mail) => ! str_contains($mail->render(), 'passkey'));
+
+    $sam->passkeys()->forceCreate(['user_id' => $sam->id, 'name' => 'Phone', 'credential_id' => 'phone-sam', 'credential' => []]);
+    $this->travel(1)->hours();
+    failAttempts(AccountThrottle::PER_HOUR, from: 100);
+    Mail::assertQueued(SignInPausedMail::class, fn (SignInPausedMail $mail) => str_contains($mail->render(), 'passkey'));
+});

@@ -48,6 +48,7 @@ final class SignInPausedNotice
             $user->username,
             $until->setTimezone($zone !== '' ? $zone : 'UTC')->format('H:i'),
             $user->pgp_public_key,
+            $user->passkeys()->exists(),
         ));
     }
 }

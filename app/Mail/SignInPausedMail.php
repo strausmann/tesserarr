@@ -18,8 +18,8 @@ use SensitiveParameter;
 
 /**
  * Tells the holder that the password sign-in of the account is paused until
- * a time (task 11, SignInPausedNotice); a passkey still works. Names no
- * address and no attempt. Queued encrypted, PGP when the account has a key.
+ * a time (task 11, SignInPausedNotice); that a passkey still works only to
+ * an account that has one (#208). Names no address and no attempt. Queued encrypted, PGP when the account has a key.
  */
 final class SignInPausedMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
@@ -29,6 +29,7 @@ final class SignInPausedMail extends Mailable implements ShouldBeEncrypted, Shou
         public readonly string $username,
         public readonly string $until,
         #[SensitiveParameter] public readonly ?string $pgpKey = null,
+        public readonly bool $hasPasskey = false,
     ) {}
 
     public function envelope(): Envelope
