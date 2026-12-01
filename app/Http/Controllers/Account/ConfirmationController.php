@@ -43,15 +43,16 @@ final class ConfirmationController extends Controller
 
     public function __construct(private readonly ConfirmationProofs $proofs) {}
 
-    /** Which ways the account has to confirm $action. */
-    public function show(string $action, #[CurrentUser] User $user): JsonResponse
+    /** Which ways the account has to confirm $action, and whether a fresh proof for it is there already. */
+    public function show(Request $request, string $action, #[CurrentUser] User $user): JsonResponse
     {
         $action = self::action($action);
 
-        return response()->json(['action' => $action->value, 'kinds' => array_map(
-            fn (ProofKind $kind) => $kind->value,
-            $this->proofs->kindsFor($user, $action),
-        )]);
+        return response()->json([
+            'action' => $action->value,
+            'confirmed' => $this->proofs->has($request->session(), $user, $action),
+            'kinds' => array_map(fn (ProofKind $kind) => $kind->value, $this->proofs->kindsFor($user, $action)),
+        ]);
     }
 
     public function passkeyOptions(Request $request, string $action, #[CurrentUser] User $user, GenerateVerificationOptions $generate): JsonResponse

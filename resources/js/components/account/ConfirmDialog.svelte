@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { page } from '@inertiajs/svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
     import Field from '@/components/ui/Field.svelte';
-    import { confirmationKinds, confirmWithCode, confirmWithPasskey, confirmWithPassword, isCode } from '@/lib/confirmation';
+    import { confirmWithCode, confirmWithPasskey, confirmWithPassword, isCode } from '@/lib/confirmation';
     import type { ProofKind } from '@/lib/confirmation';
     import { currentConfirmation, settleConfirmation } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
@@ -39,15 +39,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         open = true;
-        loading = true;
         error = '';
         code = '';
         password = '';
-        void confirmationKinds(current.action).then((found) => {
-            kinds = found;
-            way = found[0] ?? null;
-            loading = false;
-        });
+        kinds = current.kinds;
+        way = current.kinds[0] ?? null;
+        loading = false;
     });
 
     function cancel(): void {

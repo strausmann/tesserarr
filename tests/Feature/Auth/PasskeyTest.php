@@ -99,3 +99,18 @@ it('throttles password and passkey login per username and address', function () 
     $this->postJson(route('passkey.login'), ['credential' => $credential])->assertTooManyRequests();
     $this->assertGuest();
 });
+
+it('accepts a passkey from an origin named in TESSERARR_PASSKEY_ORIGINS and none other', function () {
+    $user = User::factory()->create();
+    config(['passkeys.allowed_origins' => [rtrim((string) config('app.url'), '/'), 'http://localhost:8443']]);
+
+    $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::AddPasskey));
+    $options = $this->getJson(route('passkey.registration-options'))->json('options');
+    $this->postJson(route('passkey.store'), ['name' => 'Other port', 'credential' => (new VirtualAuthenticator('http://localhost:8443'))->register($options)])->assertSuccessful();
+
+    $this->withSession(confirmedFor($user, SecurityAction::AddPasskey));
+    $options = $this->getJson(route('passkey.registration-options'))->json('options');
+    $this->postJson(route('passkey.store'), ['name' => 'Foreign', 'credential' => (new VirtualAuthenticator('http://evil.example.org'))->register($options)])->assertUnprocessable();
+
+    expect($user->passkeys()->count())->toBe(1);
+});

@@ -46,23 +46,29 @@ const json = (
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
 
-/** The ways $action can be confirmed by the signed-in account. */
-export async function confirmationKinds(
+export type ConfirmationState = { confirmed: boolean; kinds: ProofKind[] };
+
+/** Whether a fresh proof for $action is there, and the ways the signed-in account can confirm it. */
+export async function confirmationState(
     action: SecurityAction,
     send: Send = fetch,
-): Promise<ProofKind[]> {
+): Promise<ConfirmationState> {
     const response = await json(send, `/confirmation/${action}`, 'GET');
     if (!response.ok) {
-        return [];
+        return { confirmed: false, kinds: [] };
     }
-    const body = (await response.json()) as { kinds?: unknown };
-
-    return Array.isArray(body.kinds)
+    const body = (await response.json()) as {
+        confirmed?: unknown;
+        kinds?: unknown;
+    };
+    const kinds = Array.isArray(body.kinds)
         ? (body.kinds.filter(
               (k) =>
                   k === 'passkey' || k === 'totp' || k === 'password_bootstrap',
           ) as ProofKind[])
         : [];
+
+    return { confirmed: body.confirmed === true, kinds };
 }
 
 /** The first message of a Laravel validation answer, under one of $fields. */

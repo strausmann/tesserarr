@@ -61,6 +61,9 @@ app_env=(
     # The keys for personal data (task 8a); the central instance does not start without them.
     -e TESSERARR_PII_KEY="base64:$(head -c 32 /dev/urandom | base64)" -e TESSERARR_BLIND_INDEX_KEY="base64:$(head -c 32 /dev/urandom | base64)"
     -e APP_URL="http://$app:8080"
+    # Passkeys need a secure context: e2e/login.spec.ts reaches the app through
+    # a forward on localhost, which Chromium treats as secure (task 11).
+    -e TESSERARR_PASSKEY_RP_ID=localhost -e TESSERARR_PASSKEY_ORIGINS=http://localhost:8080
     # The second instance answers to its own host name as well (TrustHosts).
     -e TESSERARR_TRUSTED_HOSTS="$next_app"
     -e DB_CONNECTION=pgsql -e DB_HOST="$db" -e DB_PORT=5432

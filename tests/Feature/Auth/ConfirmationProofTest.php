@@ -173,3 +173,11 @@ it('rejects a proof whose stored fields were changed', function () {
 
     $this->actingAs($user)->withSession(['confirmation.proofs' => ['pgp_key' => $entry]])->delete('/account/pgp-key')->assertSessionHasErrors('confirmation');
 });
+
+it('tells the dialog whether a fresh proof is there already', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->getJson('/confirmation/issue_token')->assertOk()->assertJson(['confirmed' => false]);
+    $this->withSession(confirmedFor($user, SecurityAction::IssueToken))->getJson('/confirmation/issue_token')->assertJson(['confirmed' => true]);
+    $this->getJson('/confirmation/not_an_action')->assertNotFound();
+});

@@ -24,7 +24,9 @@ export async function openPasswordForm(page: Page): Promise<void> {
         name: 'Mit Benutzername anmelden',
     });
     if (await reveal.isVisible()) {
-        await reveal.click();
+        // A programmatic click: the focus (and with it the start of the
+        // gate's Tab walk) stays at the top of the page.
+        await reveal.evaluate((el) => (el as HTMLButtonElement).click());
     }
 }
 

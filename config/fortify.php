@@ -150,7 +150,12 @@ return [
         // The host passkeys are bound to (task 11). They work only on this
         // host and its subdomains; the default is the host of APP_URL.
         'relying_party_id' => env('TESSERARR_PASSKEY_RP_ID') ?: parse_url((string) config('app.url'), PHP_URL_HOST),
-        'allowed_origins' => [config('app.url')],
+        // APP_URL, plus the origins in TESSERARR_PASSKEY_ORIGINS (comma-separated)
+        // for an instance opened under more than one address of the same host.
+        'allowed_origins' => array_values(array_filter([
+            rtrim((string) config('app.url'), '/'),
+            ...array_map(fn (string $o) => rtrim(trim($o), '/'), explode(',', (string) env('TESSERARR_PASSKEY_ORIGINS', ''))),
+        ])),
         'user_handle_secret' => env('PASSKEYS_USER_HANDLE_SECRET', config('app.key')),
         'timeout' => 60000,
     ],

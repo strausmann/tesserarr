@@ -194,7 +194,7 @@ const PAGE_RESOURCES = new Set([
  */
 export async function assertUiGate(
     page: Page,
-    view: Pick<GatedView, 'name' | 'path' | 'as' | 'expect'>,
+    view: Pick<GatedView, 'name' | 'path' | 'as' | 'expect' | 'prepare'>,
     viewport: Viewport,
     theme: Theme,
 ): Promise<void> {
