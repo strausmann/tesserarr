@@ -492,11 +492,15 @@ final class InvitationService
     private function firstOperator(IdentityClaim $claim, ?int $reservedId): User
     {
         $this->db->select('select pg_advisory_xact_lock(hashtext(?))', [RoleGuard::OPERATORS_LOCK]);
-        if ($this->guard->activeOperators() > 0) {
+        $setup = app(SetupCode::class);
+        if (! $setup->isOpen()) {
             throw new RedemptionRefused(InvitationNotRedeemable::SETUP_CLOSED);
         }
 
-        return $this->newAccount($claim, Roles::OPERATOR, $reservedId);
+        $operator = $this->newAccount($claim, Roles::OPERATOR, $reservedId);
+        $setup->complete($operator);
+
+        return $operator;
     }
 
     private function newAccount(IdentityClaim $claim, string $role, ?int $id = null): User

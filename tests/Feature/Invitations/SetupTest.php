@@ -12,6 +12,7 @@ use App\Invitations\InvitationKind;
 use App\Invitations\InvitationService;
 use App\Invitations\SetupCode;
 use App\Models\User;
+use App\Settings\Settings;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -153,4 +154,38 @@ it('keeps the first-factor step of the setup after a refused password and a relo
     $this->flushSession();
     $this->get('/setup')->assertOk()->assertInertia(fn (Assert $page) => $page->where('reservation', null));
     expect(User::query()->count())->toBe(0);
+});
+
+it('stays closed for good after the setup made the first operator, also when no operator is left', function () {
+    // Task review M2: closed is a stored fact, not a count of operators.
+    completeSetup(setupCode())->assertRedirect();
+    auth()->logout();
+    $this->flushSession();
+    expect(app(Settings::class)->get(SetupCode::COMPLETED))->not->toBeNull();
+
+    DB::table('users')->update(['locked_at' => now()]);
+
+    $this->get('/setup')->assertNotFound();
+    $this->get('/')->assertRedirect(route('login'));
+    $this->artisan('tesserarr:setup-code')->assertFailed();
+    expect(app(SetupCode::class)->issue(Actor::cli('test')))->toBeNull();
+});
+
+it('keeps a valid setup code on a restart and writes a new one only when none is valid', function () {
+    // Task review M3: a restart or a second web instance must not revoke the code someone is redeeming.
+    $logged = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $entry) use (&$logged) {
+        $logged[] = $entry->message;
+    });
+
+    $this->artisan('tesserarr:start')->assertSuccessful();
+    $this->artisan('tesserarr:start')->assertSuccessful()->expectsOutputToContain('A setup code is valid until');
+    expect(Invitation::query()->where('kind', 'setup')->count())->toBe(1)
+        ->and(Invitation::query()->where('kind', 'setup')->whereNull('revoked_at')->count())->toBe(1)
+        ->and(array_filter($logged, fn (string $m) => preg_match('/Setup code .*: [A-Za-z0-9_-]{43}$/', $m) === 1))->toHaveCount(1);
+
+    // Expired: the next start writes a new one.
+    DB::table('invitations')->where('kind', 'setup')->update(['expires_at' => DB::raw("now() - interval '1 minute'")]);
+    $this->artisan('tesserarr:start')->assertSuccessful();
+    expect(Invitation::query()->where('kind', 'setup')->count())->toBe(2);
 });

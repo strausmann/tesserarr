@@ -31,6 +31,8 @@ afterEach(function () {
     DB::table('passkeys')->delete();
     DB::table('identities')->delete();
     DB::table('invitations')->delete();
+    // The setup race completes the first run for good (SetupCode::COMPLETED).
+    DB::table('app_settings')->where('key', SetupCode::COMPLETED)->delete();
     DB::table('model_has_roles')->delete();
     DB::table('users')->delete();
     (new RolesSeeder)->run();

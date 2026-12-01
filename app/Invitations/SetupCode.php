@@ -11,6 +11,8 @@ use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Authorization\RoleGuard;
+use App\Models\User;
+use App\Settings\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\ConnectionInterface;
 
@@ -29,16 +31,46 @@ final class SetupCode
 {
     public const VALID_HOURS = 24;
 
+    /**
+     * Set once, when the setup made the first operator: from then on the
+     * first run is closed for good (Spec 9.1), also when the number of
+     * active operators falls to 0 later (a lock by SQL, a restore, a future
+     * delete path; task review M2). The way back is an invitation by
+     * `artisan`, as the spec says.
+     */
+    public const COMPLETED = 'setup.completed_at';
+
     public function __construct(
         private readonly ConnectionInterface $db,
         private readonly RoleGuard $guard,
         private readonly AuditLogger $audit,
+        private readonly Settings $settings,
     ) {}
 
-    /** Is the first run still open (no active operator)? */
+    /** Is the first run still open: never completed, and no active operator? */
     public function isOpen(): bool
     {
-        return $this->guard->activeOperators() === 0;
+        return ! $this->completed() && $this->guard->activeOperators() === 0;
+    }
+
+    public function completed(): bool
+    {
+        return $this->settings->get(self::COMPLETED) !== null;
+    }
+
+    /**
+     * Records that $operator was made by the setup. Written directly, in the
+     * transaction of the redemption: its audit entry (invitation.redeemed by
+     * the actor `setup`) is the record of it, not a separate setting change.
+     */
+    public function complete(User $operator): void
+    {
+        $this->db->table('app_settings')->upsert([[
+            'key' => self::COMPLETED,
+            'value' => json_encode(CarbonImmutable::now()->toIso8601String(), JSON_THROW_ON_ERROR),
+            'updated_by' => $operator->getKey(),
+            'updated_at' => now(),
+        ]], ['key'], ['value', 'updated_by', 'updated_at']);
     }
 
     /**
@@ -50,26 +82,59 @@ final class SetupCode
         return $this->db->transaction(function () use ($by): ?string {
             $this->db->select('select pg_advisory_xact_lock(hashtext(?))', [RoleGuard::OPERATORS_LOCK]);
             $this->revokeOpen();
+
+            return $this->isOpen() ? $this->make($by) : null;
+        }, 3);
+    }
+
+    /**
+     * For the start of a web process (task review M3): a new code only when
+     * none is valid, so a restart or a second instance does not revoke the
+     * code someone is redeeming. Null when a valid one exists (see
+     * openUntil()) or the first run is closed (then open codes are revoked).
+     */
+    public function issueUnlessOneIsValid(Actor $by): ?string
+    {
+        return $this->db->transaction(function () use ($by): ?string {
+            $this->db->select('select pg_advisory_xact_lock(hashtext(?))', [RoleGuard::OPERATORS_LOCK]);
             if (! $this->isOpen()) {
+                $this->revokeOpen();
+
                 return null;
             }
 
-            $plain = InvitationService::newToken();
-            $invitation = new Invitation;
-            $invitation->forceFill([
-                'token_hash' => Invitation::hashOf($plain),
-                'kind' => InvitationKind::Setup,
-                'created_by_actor' => ['type' => $by->type, 'id' => $by->id, 'label' => $by->label],
-                'expires_at' => CarbonImmutable::now()->addHours(self::VALID_HOURS),
-            ])->save();
-            $this->audit->record(AuditAction::InvitationIssued, $by, $invitation, [
-                'kind' => InvitationKind::Setup->value,
-                'invitation' => (int) $invitation->getKey(),
-                'expires_at' => $invitation->expires_at->toIso8601String(),
-            ]);
-
-            return $plain;
+            return $this->openUntil() === null ? $this->make($by) : null;
         }, 3);
+    }
+
+    /** Until when the valid setup code is valid; null when there is none. */
+    public function openUntil(): ?CarbonImmutable
+    {
+        $until = $this->db->table('invitations')->where('kind', InvitationKind::Setup->value)
+            ->whereNull('redeemed_at')->whereNull('revoked_at')
+            ->whereRaw('expires_at > now()')
+            ->max('expires_at');
+
+        return $until === null ? null : CarbonImmutable::parse((string) $until);
+    }
+
+    private function make(Actor $by): string
+    {
+        $plain = InvitationService::newToken();
+        $invitation = new Invitation;
+        $invitation->forceFill([
+            'token_hash' => Invitation::hashOf($plain),
+            'kind' => InvitationKind::Setup,
+            'created_by_actor' => ['type' => $by->type, 'id' => $by->id, 'label' => $by->label],
+            'expires_at' => CarbonImmutable::now()->addHours(self::VALID_HOURS),
+        ])->save();
+        $this->audit->record(AuditAction::InvitationIssued, $by, $invitation, [
+            'kind' => InvitationKind::Setup->value,
+            'invitation' => (int) $invitation->getKey(),
+            'expires_at' => $invitation->expires_at->toIso8601String(),
+        ]);
+
+        return $plain;
     }
 
     /** Revokes every open setup code; the number revoked. */

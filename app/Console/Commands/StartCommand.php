@@ -19,8 +19,10 @@ use Illuminate\Support\Facades\Log;
  *
  * - makes the placeholder hash of the sign-in with the current cost
  *   (PlaceholderHash), so the first failed sign-in does not pay for it;
- * - while no operator exists, writes a new setup code to the log (task 11),
- *   once per start; once one exists, revokes any open code and writes none.
+ * - while no operator exists and no setup code is valid, writes a new one
+ *   to the log (task 11); a valid one is kept (a restart or a second
+ *   instance does not revoke it); once the first run is closed, revokes any
+ *   open code and writes none.
  */
 final class StartCommand extends Command
 {
@@ -32,7 +34,15 @@ final class StartCommand extends Command
     {
         $placeholder->value();
 
-        $code = $setup->issue(Actor::cli('start'));
+        $code = $setup->issueUnlessOneIsValid(Actor::cli('start'));
+        $until = $code === null && $setup->isOpen() ? $setup->openUntil() : null;
+        if ($until !== null) {
+            // A code from an earlier start is still valid: kept, so a
+            // redemption in progress goes on (task review M3).
+            $note = 'First run: no operator yet. A setup code is valid until '.$until->toIso8601String().'; a new one with: artisan tesserarr:setup-code';
+            Log::notice($note);
+            $this->line($note);
+        }
         if ($code !== null) {
             // The one place a secret is written to the log, on purpose: before
             // the first operator exists there is no other way to hand it over.

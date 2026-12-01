@@ -6,7 +6,8 @@ description: Become the first operator with the one-time setup code.
 A new instance has no account. Until it has an operator, its start page is the **setup page**, and only the person
 holding the one-time **setup code** can become the first operator.
 
-1. Start the instance (`web`, `worker`, `scheduler`). The web container writes the code to its log once per start:
+1. Start the instance (`web`, `worker`, `scheduler`). The web container writes the code to its log when it starts and
+   no valid code exists (a restart keeps a valid code and only notes until when it is valid):
 
    ```text
    First run: no operator yet. Setup code (valid 24 hours, once): <43 characters>
@@ -20,5 +21,7 @@ holding the one-time **setup code** can become the first operator.
 The code is 32 random bytes; only its SHA-256 is stored. It is valid for 24 hours and once. Five attempts a minute per
 address and 20 an hour in total are allowed.
 
-Once an operator exists the setup page answers 404, open codes are revoked and the start writes no code any more. If
-every operator is locked, the first run opens again: lock carefully.
+Once the setup has made the first operator the first run is closed for good: the setup page answers 404, open codes are
+revoked and neither the start nor `tesserarr:setup-code` writes a code any more, even if every operator is locked later.
+The way back in goes through `artisan`: `tesserarr:user:unlock`, `tesserarr:invite:recovery` or a new invitation and
+`tesserarr:role:assign`.
