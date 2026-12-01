@@ -348,9 +348,10 @@ it('leaves no counter without expiry when a window runs out between an attempt a
     $user = User::factory()->create(['username' => 'sam']);
     $throttle = app(AccountThrottle::class);
 
-    expect($throttle->admit($user, 'sam', '192.0.2.10'))->toBeTrue();
+    $window = AccountThrottle::window();
+    expect($throttle->admit($user, 'sam', '192.0.2.10', $window))->toBeTrue();
     $this->travel(3601)->seconds(); // both windows over while the attempt runs
-    $throttle->succeeded($user, 'sam', '192.0.2.10');
+    $throttle->succeeded($user, 'sam', '192.0.2.10', $window);
 
     $storage = (fn () => $this->storage)->call(Cache::store()->getStore());
     $forever = collect($storage)->filter(fn (array $entry, string $key) => str_contains($key, 'sign-in-limit:') && $entry['expiresAt'] == 0);
@@ -363,7 +364,9 @@ it('leaves no counter without expiry when a window runs out between an attempt a
 
 it('keeps the hourly limit of an account after a successful sign-in in between', function () {
     // Security review, round 1: a success resets only the minute of this
-    // account from this address; the hour counts on across addresses.
+    // account from this address; the hour keeps its failures across
+    // addresses. Operator decision 01.12.2026: the hour holds failed attempts
+    // only, so the success itself does not count.
     $user = User::factory()->withConfirmedEmail('sam@example.org')->create(['username' => 'sam']);
     foreach (range(1, AccountThrottle::PER_HOUR - 1) as $i) {
         signIn('sam', 'wrong', "198.51.100.{$i}")->assertStatus(302);
@@ -374,8 +377,10 @@ it('keeps the hourly limit of an account after a successful sign-in in between',
     auth()->logout();
     $this->flushSession();
 
-    // The hour of the account is used up, from any address and under its
-    // other name (the username has its own visible limit), the right password included.
+    // The success did not count: one more failure still gets its check ...
+    expect(app(AccountThrottle::class)->failures($user, 'sam', AccountThrottle::window()))->toBe(AccountThrottle::PER_HOUR - 1);
+    signIn('sam@example.org', 'wrong', '203.0.113.2')->assertSessionHasErrors('login');
+    // ... and then the hour is used up, from any address, the right password included.
     signIn('sam@example.org', 'password', '203.0.113.3')->assertSessionHasErrors('login');
     $this->assertGuest();
 });

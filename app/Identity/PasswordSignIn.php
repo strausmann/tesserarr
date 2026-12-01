@@ -26,21 +26,30 @@ final class PasswordSignIn
         private readonly AccountThrottle $throttle,
         private readonly PlaceholderHash $placeholder,
         private readonly ConcurrencyBarrier $barrier,
+        private readonly SignInPausedNotice $notice,
     ) {}
 
     public function attempt(string $login, string $password, string $ip): ?User
     {
         $user = $this->resolver->resolve($login);
+        $window = AccountThrottle::window();
         // Tests release parallel attempts here, just before they are counted.
         $this->barrier->reached('sign-in.count');
-        $open = $this->throttle->admit($user, $login, $ip) && $user !== null && $user->password !== null;
+        $open = $this->throttle->admit($user, $login, $ip, $window) && $user !== null && $user->password !== null;
         $matches = Hash::check($password, $open ? (string) $user->password : $this->placeholder->value());
 
-        if (! $open || ! $matches || $user->locked_at !== null) {
-            return null;
-        }
-        $this->throttle->succeeded($user, $login, $ip);
+        if ($open && $matches && $user->locked_at === null) {
+            $this->throttle->succeeded($user, $login, $ip, $window);
 
-        return $user;
+            return $user;
+        }
+        // A known account that has used up its hour: its holder is told once
+        // per window, from the queue, so the answer here stays the same.
+        if ($user !== null && $this->throttle->failures($user, $login, $window) >= AccountThrottle::PER_HOUR
+            && $this->throttle->firstPause($user, $login, $window)) {
+            $this->notice->send($user, AccountThrottle::windowEnds($window));
+        }
+
+        return null;
     }
 }

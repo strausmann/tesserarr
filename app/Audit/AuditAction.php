@@ -58,4 +58,7 @@ enum AuditAction: string
     // Task 11 (task review M6): the hourly limit of TOTP codes in the
     // confirmation dialog was reached; logged once an hour per account.
     case ConfirmationThrottled = 'user.confirmation_throttled';
+    // Task 11 (operator decision 01.12.2026): the password sign-in of the
+    // account paused for the rest of the hour; once per window.
+    case SignInPaused = 'user.sign_in_paused';
 }

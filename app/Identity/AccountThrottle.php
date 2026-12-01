@@ -9,6 +9,7 @@ namespace App\Identity;
 
 use App\Models\User;
 use App\Privacy\PiiKeys;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Cache\Repository as Cache;
 
 /**
@@ -29,9 +30,10 @@ use Illuminate\Contracts\Cache\Repository as Cache;
  * name that finds no account is counted the same way, under the key of what
  * was typed, so counting tells nothing about whether an account exists. A
  * successful sign-in resets only the minute of this account from this
- * address (forget, never a decrement). The hour of the account counts every
- * attempt, the successful ones too, and runs out on its own: a success,
- * whoever brings it, opens no further guesses against the account.
+ * address (forget, never a decrement). The hour of the account holds its
+ * failed attempts (all attempts minus the successes, both counted up) and
+ * runs out on its own. When it is reached the holder is told once per window
+ * (SignInPausedNotice).
  *
  * Fixed windows, one key per window (the window's number is part of the
  * key), each stored for two windows: a counter is only ever written while
@@ -52,20 +54,59 @@ final class AccountThrottle
 
     public function __construct(private readonly Cache $cache) {}
 
-    /** Counts this attempt; whether it may check the password. */
-    public function admit(?User $user, string $login, string $ip): bool
+    /** The number of the current hour window; passed to the calls of one attempt. */
+    public static function window(): int
+    {
+        return intdiv(now()->getTimestamp(), 3600);
+    }
+
+    /** When the hour window $window ends. */
+    public static function windowEnds(int $window): CarbonImmutable
+    {
+        return CarbonImmutable::createFromTimestamp(($window + 1) * 3600);
+    }
+
+    /**
+     * Counts this attempt; whether it may check the password. The hour holds
+     * failed attempts only (operator decision, 01.12.2026): every attempt is
+     * counted here, before the check, and a success is counted apart and
+     * taken off (succeeded()), never by a decrement.
+     */
+    public function admit(?User $user, string $login, string $ip, int $window): bool
     {
         $subject = $this->subject($user, $login);
         $minute = $this->count($this->minute($subject, $ip), 60);
-        $hour = $this->count($this->hour($subject), 3600);
+        $attempts = $this->count($this->hour($subject, $window), 3600);
+        $failed = $attempts - $this->successes($subject, $window);
 
-        return $minute <= self::PER_MINUTE && $hour <= self::PER_HOUR;
+        return $minute <= self::PER_MINUTE && $failed <= self::PER_HOUR;
     }
 
-    /** A successful sign-in: the minute of this account from this address starts over; the hour stays. */
-    public function succeeded(User $user, string $login, string $ip): void
+    /** A successful sign-in: the minute of this account from this address starts over, the hour counts it as a success. */
+    public function succeeded(User $user, string $login, string $ip, int $window): void
     {
-        $this->cache->forget($this->minute($this->subject($user, $login), $ip));
+        $subject = $this->subject($user, $login);
+        $this->cache->forget($this->minute($subject, $ip));
+        $this->count($this->hour($subject, $window).'|ok', 3600);
+    }
+
+    /** The failed attempts of the account in $window. */
+    public function failures(User $user, string $login, int $window): int
+    {
+        $subject = $this->subject($user, $login);
+
+        return (int) ($this->cache->get($this->hour($subject, $window)) ?? 0) - $this->successes($subject, $window);
+    }
+
+    /** True once per window: whether the holder is to be told the password sign-in paused. */
+    public function firstPause(User $user, string $login, int $window): bool
+    {
+        return $this->cache->add($this->hour($this->subject($user, $login), $window).'|noticed', true, 2 * 3600);
+    }
+
+    private function successes(string $subject, int $window): int
+    {
+        return (int) ($this->cache->get($this->hour($subject, $window).'|ok') ?? 0);
     }
 
     private function minute(string $subject, string $ip): string
@@ -73,9 +114,9 @@ final class AccountThrottle
         return self::PREFIX.'account-address:'.$subject.'|'.$ip.'|'.intdiv(now()->getTimestamp(), 60);
     }
 
-    private function hour(string $subject): string
+    private function hour(string $subject, int $window): string
     {
-        return self::PREFIX.'account:'.$subject.'|'.intdiv(now()->getTimestamp(), 3600);
+        return self::PREFIX.'account:'.$subject.'|'.$window;
     }
 
     /**

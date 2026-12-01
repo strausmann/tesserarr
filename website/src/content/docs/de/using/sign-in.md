@@ -39,7 +39,8 @@ fünfmal.
 - Eine fehlgeschlagene Anmeldung sagt nur, dass sie fehlgeschlagen ist, nie, ob es den Namen gibt. Nach fünf Versuchen
   in einer Minute für einen Namen von einer Adresse (20 je Stunde für einen Namen, 30 je Minute von einer Adresse)
   wartest du kurz. Nach fünf Fehlversuchen für dein Konto in einer Minute scheitert für diese Minute auch das richtige
-  Passwort; warte kurz und versuch es noch einmal.
+  Passwort; warte kurz und versuch es noch einmal. Nach 20 Fehlversuchen in einer Stunde pausiert die Anmeldung mit
+  Passwort bis zum Ende dieser Stunde, und du bekommst eine Mail, bis wann; dein Passkey funktioniert weiter.
 
 Auf dem Handy öffnet **Mit Benutzername anmelden** das Passwortformular.
 
