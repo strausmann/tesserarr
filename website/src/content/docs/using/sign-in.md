@@ -52,3 +52,7 @@ Adding or removing a passkey, changing your password, your confirmed e-mail addr
 removing the authenticator app and issuing an API token each ask for a fresh confirmation: **Confirm with passkey**,
 or a code from your authenticator app. It is valid for that one change and five minutes. Only an account that has
 neither a passkey nor an authenticator app yet confirms with its password, and only to set up its first one.
+
+If the form is refused (for example a wrong current password), the confirmation stays for the corrected try. An account
+made with a passkey sets its first password in the security settings: the confirmation replaces the current password.
+Codes from the authenticator app are limited to 5 a minute and 20 an hour; reaching the hour is logged.

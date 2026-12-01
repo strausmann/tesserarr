@@ -55,3 +55,8 @@ Authenticator-App einrichten oder entfernen und ein API-Token ausstellen fragen 
 **Mit Passkey bestätigen** oder ein Code aus der Authenticator-App. Sie gilt für diese eine Änderung und fünf Minuten.
 Nur ein Konto, das weder Passkey noch Authenticator-App hat, bestätigt mit dem Passwort, und nur, um das erste davon
 einzurichten.
+
+Wird das Formular abgelehnt (etwa wegen eines falschen aktuellen Passworts), bleibt die Bestätigung für den korrigierten
+Versuch erhalten. Ein mit Passkey angelegtes Konto setzt sein erstes Passwort in den Sicherheitseinstellungen: Die
+Bestätigung ersetzt dabei das aktuelle Passwort. Codes aus der Authenticator-App sind auf 5 je Minute und 20 je Stunde
+begrenzt; das Erreichen der Stundengrenze wird protokolliert.
