@@ -354,3 +354,17 @@ it('never flashes the mail secret or the sender address into the session', funct
     $old = json_encode(session()->getOldInput());
     expect($old)->not->toContain($secret)->not->toContain('sender@example.invalid');
 });
+
+it('uses the client id the operator typed for a device sign-in when the server registers no clients', function () {
+    $metadata = Tests\Support\authorizationServerFixture()->toArray();
+    $metadata['registration_endpoint'] = null;
+    fakeMailDns();
+    Http::fake(['https://mail.example.org/auth/device' => Http::response(Jmap::fixture('device-authorization.json'))]);
+    pendingDiscovery(['metadata' => $metadata]);
+
+    ($this->as)()->get('/settings/mail')->assertInertia(fn (Assert $page) => $page->where('pending.registers', false));
+    ($this->as)()->post('/settings/mail/device', ['client_id' => 'tesserarr-device'])->assertSessionHasNoErrors();
+
+    Http::assertSent(fn (Request $r) => $r->url() === 'https://mail.example.org/auth/device' && $r['client_id'] === 'tesserarr-device');
+    Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/auth/register'));
+});

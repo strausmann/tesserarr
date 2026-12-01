@@ -77,6 +77,7 @@ final class MailSettingsController extends Controller
                 'source' => $pending['source'] ?? null,
                 'methods' => $pending['methods'] ?? [],
                 'issuer' => $pending['metadata']['issuer'] ?? null,
+                'registers' => is_string($pending['metadata']['registration_endpoint'] ?? null),
                 'device' => is_array($pending['device'] ?? null) ? [
                     'user_code' => $pending['device']['user_code'] ?? null,
                     // Shown as links: only absolute https URLs reach the page.

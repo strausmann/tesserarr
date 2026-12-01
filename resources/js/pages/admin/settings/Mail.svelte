@@ -258,7 +258,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         </div>
                     {:else}
                         {#if pending.methods.includes('device')}
-                            <button type="button" class="tr-button tr-button--primary self-start" disabled={busy !== ''} onclick={() => send('post', '/settings/mail/device', {}, 'device')}>
+                            {#if !pending.registers}
+                                <!-- No dynamic registration: the client the mail server's administrator registered. -->
+                                <Field purpose="identifier" label={t('mail_settings.field.client_id')} bind:value={clientId} hint={t('mail_settings.device.client_hint')} error={errors.client_id ?? null} />
+                            {/if}
+                            <button
+                                type="button"
+                                class="tr-button tr-button--primary self-start"
+                                disabled={busy !== '' || (!pending.registers && clientId.trim() === '')}
+                                onclick={() => send('post', '/settings/mail/device', pending?.registers ? {} : { client_id: clientId }, 'device')}
+                            >
                                 {busy === 'device' ? t('mail_settings.device.starting') : t('mail_settings.device.start')}
                             </button>
                         {/if}

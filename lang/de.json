@@ -359,6 +359,7 @@
     "mail_settings.code.lead": "Der Client muss diese Weiterleitungsadresse erlauben:",
     "mail_settings.code.start": "Beim Mailserver anmelden",
     "mail_settings.code.title": "Mit einem vom Mailserver-Admin registrierten Client",
+    "mail_settings.device.client_hint": "Dieser Mailserver registriert keine Clients selbst: Gib die Client-ID ein, die sein Admin für die Anmeldung per Code registriert hat.",
     "mail_settings.device.code": "Einzugebender Code",
     "mail_settings.device.copy": "Code kopieren",
     "mail_settings.device.lead": "Öffne die Anmeldeseite deines Mailservers, melde dich an und gib diesen Code ein:",

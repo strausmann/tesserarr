@@ -35,6 +35,24 @@ const account = {
     jmap: { session_url: null, auth: null, issuer: null, expires_at: null },
 };
 
+const discovered = (registers: boolean) => ({
+    account,
+    pending: {
+        step: 'discovered',
+        address: 'tesserarr@example.org',
+        name: null,
+        session_url: 'https://mail.example.org/jmap/session',
+        source: 'manual',
+        methods: ['device', 'token', 'password'],
+        issuer: 'https://mail.example.org',
+        registers,
+        device: null,
+    },
+    policy: { without_key: 'send_plain', allow_private_hosts: false },
+    callback_url: 'https://tesserarr.example.org/admin/mail/oauth/callback',
+    own_address: true,
+});
+
 const props = (verification: string | null, complete: string | null) => ({
     account,
     pending: {
@@ -45,6 +63,7 @@ const props = (verification: string | null, complete: string | null) => ({
         source: 'manual',
         methods: ['device', 'token', 'password'],
         issuer: 'https://mail.example.org',
+        registers: true,
         device: {
             user_code: 'WDJB-MJHT',
             verification_uri: verification,
@@ -73,6 +92,7 @@ const links = () =>
 
 beforeEach(() => {
     document.body.innerHTML = '';
+    inertia.router.post.mockReset();
     vi.useFakeTimers();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -124,5 +144,51 @@ describe('Mail settings page', () => {
 
         expect(links()).toContain('https://mail.example.org/device');
         expect(document.body.innerHTML).not.toContain('javascript:');
+    });
+
+    it('asks for the client id of a device sign-in when the server registers no clients', async () => {
+        await render(discovered(false));
+        const start = [...document.querySelectorAll('button')].find(
+            (b) => b.textContent?.trim() === 'mail_settings.device.start',
+        ) as HTMLButtonElement;
+        const field = [...document.querySelectorAll('input')].find((i) =>
+            i.labels?.[0]?.textContent?.includes(
+                'mail_settings.field.client_id',
+            ),
+        ) as HTMLInputElement;
+
+        expect(field).toBeDefined();
+        expect(start.disabled).toBe(true);
+        field.value = 'tesserarr-device';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        await tick();
+        start.click();
+
+        expect(inertia.router.post).toHaveBeenCalledWith(
+            '/settings/mail/device',
+            { client_id: 'tesserarr-device' },
+            expect.anything(),
+        );
+    });
+
+    it('registers by itself when the server allows it', async () => {
+        await render(discovered(true));
+        const start = [...document.querySelectorAll('button')].find(
+            (b) => b.textContent?.trim() === 'mail_settings.device.start',
+        ) as HTMLButtonElement;
+        start.click();
+
+        expect(inertia.router.post).toHaveBeenCalledWith(
+            '/settings/mail/device',
+            {},
+            expect.anything(),
+        );
+        expect(
+            [...document.querySelectorAll('input')].some((i) =>
+                i.labels?.[0]?.textContent?.includes(
+                    'mail_settings.field.client_id',
+                ),
+            ),
+        ).toBe(false);
     });
 });

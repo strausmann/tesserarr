@@ -359,6 +359,7 @@
     "mail_settings.code.lead": "The client must allow this redirect address:",
     "mail_settings.code.start": "Sign in at the mail server",
     "mail_settings.code.title": "With a client your mail server administrator registered",
+    "mail_settings.device.client_hint": "This mail server registers no clients by itself: enter the client ID its administrator registered for the device sign-in.",
     "mail_settings.device.code": "Code to enter",
     "mail_settings.device.copy": "Copy the code",
     "mail_settings.device.lead": "Open the sign-in page of your mail server, sign in and enter this code:",

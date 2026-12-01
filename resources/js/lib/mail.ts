@@ -40,6 +40,8 @@ export type MailPending = {
     source: string | null;
     methods: string[];
     issuer: string | null;
+    /** The server registers clients by itself (RFC 7591); without it the device sign-in needs a client ID. */
+    registers: boolean;
     device: DeviceCode | null;
 };
 
