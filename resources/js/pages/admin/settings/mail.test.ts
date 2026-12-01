@@ -181,7 +181,13 @@ describe('Mail settings page', () => {
                 transport: 'smtp',
                 state: 'ready',
                 from_address: 'tesserarr@example.org',
-                smtp: { host: 'smtp.example.org', port: 587, encryption: 'starttls', username: 'sender@example.org', password_set: true },
+                smtp: {
+                    host: 'smtp.example.org',
+                    port: 587,
+                    encryption: 'starttls',
+                    username: 'sender@example.org',
+                    password_set: true,
+                },
             },
         });
         const save = [...document.querySelectorAll('button')].find(
@@ -191,15 +197,23 @@ describe('Mail settings page', () => {
 
         expect(inertia.router.put).toHaveBeenCalledWith(
             '/settings/mail/smtp',
-            expect.objectContaining({ smtp_username: 'sender@example.org', host: 'smtp.example.org', port: 587 }),
+            expect.objectContaining({
+                smtp_username: 'sender@example.org',
+                host: 'smtp.example.org',
+                port: 587,
+            }),
             expect.anything(),
         );
-        expect(inertia.router.put.mock.calls[0][1]).not.toHaveProperty('username');
+        expect(inertia.router.put.mock.calls[0][1]).not.toHaveProperty(
+            'username',
+        );
     });
 
     it('names the mailer that sends instead of the account on this page', async () => {
         await render({ ...discovered(true), mailer_override: 'smtp' });
-        expect(document.getElementById('mail-override')?.textContent).toBe('mail_settings.override');
+        expect(document.getElementById('mail-override')?.textContent).toBe(
+            'mail_settings.override',
+        );
         void unmount(app!);
 
         await render({ ...discovered(true), mailer_override: null });
