@@ -12,6 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { page, router } from '@inertiajs/svelte';
     import { onMount } from 'svelte';
     import AppHead from '@/components/AppHead.svelte';
+    import FirstFactorStep from '@/components/invitations/FirstFactorStep.svelte';
     import Field from '@/components/ui/Field.svelte';
     import { locale, t } from '@/lib/i18n';
     import { tokenFromHash, tokenFromInput } from '@/lib/invitations';
@@ -21,19 +22,23 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // browser never sends: it is read here, taken out of the address bar and
     // posted in the body to see who invites. Nothing is used up by that.
     //
-    // Two steps in this version: the welcome with who invites and until when,
-    // and the choice of the sign-in method. The methods arrive with their
-    // tasks (password and passkey in 11, OIDC, Plex and the header in 13 to
-    // 15); each redeems the invitation in its own way.
+    // Two steps: the welcome with who invites and until when, then the first
+    // way to sign in. "Let's go" reserves the invitation for this session
+    // (ten minutes); the passkey or the password then makes the account
+    // (task 11). OIDC, Plex and the header add their ways (tasks 13 to 15).
     type Invitation = {
         kind: 'access' | 'recovery';
         inviter: string | null;
         expires_at: string;
         account: string | null;
     };
-    type Method = { key: string; label: string; hint: string };
+    type Reservation = { invitation: number; until: string };
 
-    let { invitation = null, methods = [] }: { invitation?: Invitation | null; methods?: Method[] } = $props();
+    let {
+        invitation = null,
+        methods = [],
+        reservation = null,
+    }: { invitation?: Invitation | null; methods?: string[]; reservation?: Reservation | null } = $props();
 
     const shared = $derived(page.props as { name?: string; errors?: Record<string, string> });
     const errors = $derived(shared.errors ?? {});
@@ -42,7 +47,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let pasted = $state('');
     let looking = $state(false);
     let step = $state(0);
-    let method = $state('');
+    let reserving = $state(false);
+    const shownStep = $derived(reservation ? 1 : step);
 
     const steps = 2;
 
@@ -57,6 +63,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             look(token);
         }
     });
+
+    function reserve(): void {
+        if (methods.length === 0) {
+            step = 1;
+
+            return;
+        }
+        reserving = true;
+        router.post('/invite/reserve', { token }, { preserveScroll: true, onFinish: () => (reserving = false) });
+    }
 
     function look(value: string): void {
         looking = true;
@@ -87,15 +103,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             aria-label={t('invitations.redeem.progress')}
             aria-valuemin="1"
             aria-valuemax={steps}
-            aria-valuenow={step + 1}
-            aria-valuetext={t('invitations.redeem.step', { step: String(step + 1), total: String(steps) })}
+            aria-valuenow={shownStep + 1}
+            aria-valuetext={t('invitations.redeem.step', { step: String(shownStep + 1), total: String(steps) })}
         >
             {#each Array.from({ length: steps }) as _, index (index)}
-                <span class:tr-steps-done={index <= step}></span>
+                <span class:tr-steps-done={index <= shownStep}></span>
             {/each}
         </div>
 
-        {#if step === 0}
+        {#if shownStep === 0}
             <section aria-labelledby="h-welcome" class="flex flex-col gap-4">
                 <h2 id="h-welcome" class="tr-redeem-title">
                     {invitation.kind === 'recovery'
@@ -124,36 +140,23 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     <dd class="font-bold">{until}</dd>
                 </dl>
                 <p class="tr-sub">{t('invitations.redeem.once')}</p>
-                <button type="button" class="tr-button tr-button--primary tr-redeem-next" onclick={() => (step = 1)}>
+                {#if errors.token}
+                    <p class="tr-error" role="alert">{errors.token}</p>
+                {/if}
+                <button type="button" class="tr-button tr-button--primary tr-redeem-next" disabled={reserving} onclick={reserve}>
                     {t('invitations.redeem.start')}
                 </button>
             </section>
+        {:else if reservation}
+            <FirstFactorStep invitation={reservation.invitation} {methods} needsUsername={invitation.kind !== 'recovery'} />
         {:else}
             <section aria-labelledby="h-method" class="flex flex-col gap-4">
                 <h2 id="h-method" class="tr-redeem-title">{t('invitations.redeem.method_title')}</h2>
-                {#if methods.length === 0}
-                    <p role="status">
-                        {invitation.inviter
-                            ? t('invitations.redeem.no_method_by', { name: invitation.inviter })
-                            : t('invitations.redeem.no_method')}
-                    </p>
-                {:else}
-                    <p class="tr-sub">{t('invitations.redeem.method_lead')}</p>
-                    <div role="radiogroup" aria-labelledby="h-method" class="flex flex-col gap-2">
-                        {#each methods as option (option.key)}
-                            <button
-                                type="button"
-                                role="radio"
-                                aria-checked={method === option.key}
-                                class="tr-choice"
-                                onclick={() => (method = option.key)}
-                            >
-                                <span class="font-bold">{option.label}</span>
-                                <span class="tr-sub">{option.hint}</span>
-                            </button>
-                        {/each}
-                    </div>
-                {/if}
+                <p role="status">
+                    {invitation.inviter
+                        ? t('invitations.redeem.no_method_by', { name: invitation.inviter })
+                        : t('invitations.redeem.no_method')}
+                </p>
                 <button type="button" class="tr-button self-start" onclick={() => (step = 0)}>
                     {t('invitations.redeem.back')}
                 </button>

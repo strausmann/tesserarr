@@ -16,6 +16,8 @@ use App\Mail\ConfirmEmailMail;
 use App\Mail\EmailChangeRequestedMail;
 use App\Mail\InvalidRecipientKey;
 use App\Mail\RecipientKey;
+use App\Mfa\ConfirmationProof;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Database\ConnectionInterface;
@@ -51,10 +53,9 @@ use Illuminate\Support\Facades\Mail;
  * (email.claim_rejected), and a user can check at most CHECKS_PER_HOUR
  * addresses an hour.
  *
- * A fresh second factor for changing the own address arrives with
- * ConfirmationProof in task 11 (pre-flight K14); until then an account
- * enters a first address only, on every path (refuseOwnChange()), and an
- * operator may change somebody else's.
+ * Changing the own confirmed address needs a fresh second factor
+ * (ConfirmationProof, task 11, pre-flight K14) and is possible on the own
+ * page only (refuseOwnChange()); an operator may change somebody else's.
  */
 final class EmailConfirmation
 {
@@ -95,7 +96,7 @@ final class EmailConfirmation
      * @throws EmailAlreadyClaimed when another account holds the address
      * @throws EmailKeyUnusable when the account's stored PGP key no longer encrypts
      */
-    public function request(User $user, string $email, Actor $by, ?callable $authorise = null): void
+    public function request(User $user, string $email, Actor $by, ?callable $authorise = null, ?ConfirmationProof $proof = null): void
     {
         $refusal = $this->policy->refusal();
         if ($refusal !== null) {
@@ -109,13 +110,13 @@ final class EmailConfirmation
         $before = $this->db->table('users')->where('id', $user->id)
             ->first(['email_confirmed_at', 'pending_email_bidx', 'pending_email_reserved_until']);
         if ($before !== null) {
-            self::refuseOwnChange($user, $by, $before->email_confirmed_at !== null && self::activeReservation($before, $email, $now) === null);
+            self::refuseOwnChange($user, $by, $before->email_confirmed_at !== null && self::activeReservation($before, $email, $now) === null, $proof);
         }
 
         $this->throttle($by);
 
         try {
-            $sent = $this->db->transaction(function () use ($user, $email, $bidx, $now, $by, $authorise): ?array {
+            $sent = $this->db->transaction(function () use ($user, $email, $bidx, $now, $by, $authorise, $proof): ?array {
                 if ($authorise !== null) {
                     $authorise();
                 }
@@ -151,7 +152,7 @@ final class EmailConfirmation
                 $linkBidx = $reserved ?? $bidx;
 
                 // Under the lock as well: the address may have been confirmed meanwhile.
-                self::refuseOwnChange($user, $by, $row->email_confirmed_at !== null && ! $ownReservation);
+                self::refuseOwnChange($user, $by, $row->email_confirmed_at !== null && ! $ownReservation, $proof);
 
                 $this->dropExpiredReservation($email, $now);
                 $this->refuseIfHeldUnderPreviousKey($email, $bidx, $user->id, $now);
@@ -382,16 +383,20 @@ final class EmailConfirmation
 
     /**
      * An account changes its own confirmed address only with a fresh second
-     * factor (ConfirmationProof, task 11; pre-flight K14), whatever the path:
-     * the own page, the operator's user page, a token. Until then it is
-     * refused. Entering a first address, and an operator changing somebody
-     * else's, stay possible.
+     * factor (ConfirmationProof for SecurityAction::ChangeEmail, task 11;
+     * pre-flight K14), whatever the path: the own page brings the proof, the
+     * operator's user page and a token cannot, so they are refused for the
+     * own address. Entering a first address, and an operator changing
+     * somebody else's, need no proof.
      *
      * @throws EmailEntryDisabled
      */
-    private static function refuseOwnChange(User $user, Actor $by, bool $confirmed): void
+    private static function refuseOwnChange(User $user, Actor $by, bool $confirmed, ?ConfirmationProof $proof): void
     {
-        if ($confirmed && in_array($by->type, [Actor::USER, Actor::TOKEN], true) && $by->id === (int) $user->getKey()) {
+        $own = in_array($by->type, [Actor::USER, Actor::TOKEN], true) && $by->id === (int) $user->getKey();
+        $proven = $proof !== null && $by->type === Actor::USER && $proof->userId === (int) $user->getKey()
+            && $proof->action === SecurityAction::ChangeEmail;
+        if ($confirmed && $own && ! $proven) {
             throw new EmailEntryDisabled('confirmed_exists');
         }
     }

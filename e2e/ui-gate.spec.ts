@@ -200,7 +200,8 @@ test.describe('the gate itself', () => {
 
     test('fails when an artboard control is missing', async ({ page }) => {
         const login = gatedViews.find((v) => v.name === 'Login')!;
-        await page.goto(login.path);
+        // The expectation holds the German labels of the artboard.
+        await page.goto(`${login.path}?lang=de`);
 
         await expect(
             assertArtboard(page, {

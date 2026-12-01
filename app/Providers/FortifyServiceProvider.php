@@ -4,25 +4,41 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
-use App\Identity\Rules\Username;
+use App\Audit\Actor;
+use App\Audit\AuditAction;
+use App\Audit\AuditLogger;
+use App\Identity\HashedLoginRateLimiter;
+use App\Identity\LoginMethod;
+use App\Identity\LoginMethodSettings;
+use App\Identity\LoginResolver;
+use App\Identity\PasswordSignIn;
 use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
-use Illuminate\Support\Str;
+use Illuminate\Support\Timebox;
 use Inertia\Inertia;
 use Laravel\Fortify\Fortify;
+use Laravel\Fortify\LoginRateLimiter;
+use Laravel\Passkeys\Contracts\PasskeyUser;
+use Laravel\Passkeys\Passkey;
+use Laravel\Passkeys\Passkeys;
 
 class FortifyServiceProvider extends ServiceProvider
 {
+    /** The request attribute that keeps the result of the password check. */
+    private const SIGN_IN_RESULT = 'tesserarr.sign-in.result';
+
     /**
      * Register any application services.
      */
     public function register(): void
     {
-        //
+        // Fortify counts failed attempts under a key of its own; ours names nobody.
+        $this->app->bind(LoginRateLimiter::class, HashedLoginRateLimiter::class);
     }
 
     /**
@@ -38,22 +54,53 @@ class FortifyServiceProvider extends ServiceProvider
     /**
      * Configure Fortify actions.
      *
-     * The login field is called "login" ("Username or email"). It is matched
-     * against the username, in its stored form (lower case, NFC); the
-     * address as a sign-in name arrives with task 11 (LoginResolver), never
-     * as a lookup by users.email (NoUserLookupByEmailRule). A locked account
-     * cannot sign in.
+     * The login field is called "login" ("Username or email"): a username,
+     * or a confirmed account address (LoginResolver, Spec 16.16). Every
+     * attempt checks exactly one password hash: the account's, or a
+     * placeholder of the current cost when no account matches or it has no
+     * password (PlaceholderHash), inside a Timebox of auth.timebox_duration
+     * that returns early on success only, so a failure takes the same time
+     * whichever way it failed. Fortify 1.43 runs a custom callback without a
+     * Timebox of its own (Actions/AttemptToAuthenticate.php), so this one
+     * brings it; the duration must stay above the time of one hash
+     * (LoginTimingTest, group `timing`). Every failure
+     * returns null: one message for an unknown name, an unconfirmed address,
+     * a wrong password and a locked account.
+     *
+     * A passkey signs in a locked account as little as a password.
      */
     private function configureActions(): void
     {
         Fortify::authenticateUsing(function (Request $request): ?User {
-            $user = User::query()
-                ->where('username', Username::normalise((string) $request->input(Fortify::username())))
-                ->whereNull('locked_at')
-                ->first();
+            // Fortify's pipeline calls this twice when the password is right
+            // (RedirectIfTwoFactorAuthenticatable, then AttemptToAuthenticate):
+            // the answer of the first call is kept for the second.
+            if ($request->attributes->has(self::SIGN_IN_RESULT)) {
+                $known = $request->attributes->get(self::SIGN_IN_RESULT);
 
-            return $user !== null && $user->password !== null && Hash::check((string) $request->input('password'), $user->password) ? $user : null;
+                return $known instanceof User ? $known : null;
+            }
+
+            $user = (new Timebox)->call(function (Timebox $timebox) use ($request): ?User {
+                $user = app(PasswordSignIn::class)->attempt(
+                    (string) $request->input(Fortify::username()),
+                    (string) $request->input('password'),
+                    (string) $request->ip(),
+                );
+                if ($user !== null) {
+                    $timebox->returnEarly();
+                }
+
+                return $user;
+            }, (int) config('auth.timebox_duration'));
+            $request->attributes->set(self::SIGN_IN_RESULT, $user);
+
+            return $user;
         });
+
+        Passkeys::authorizeLoginUsing(
+            fn (Request $request, PasskeyUser $user, Passkey $passkey): bool => $user instanceof User && $user->locked_at === null,
+        );
     }
 
     /**
@@ -63,6 +110,11 @@ class FortifyServiceProvider extends ServiceProvider
     {
         Fortify::loginView(fn (Request $request) => Inertia::render('auth/Login', [
             'status' => $request->session()->get('status'),
+            // Only the methods the operator switched on (Spec 9.2).
+            'methods' => [
+                'password' => app(LoginMethodSettings::class)->enabled(LoginMethod::Password),
+                'passkey' => app(LoginMethodSettings::class)->enabled(LoginMethod::Passkey),
+            ],
         ]));
 
         Fortify::twoFactorChallengeView(fn () => Inertia::render('auth/TwoFactorChallenge'));
@@ -79,16 +131,67 @@ class FortifyServiceProvider extends ServiceProvider
             return Limit::perMinute(5)->by($request->session()->get('login.id'));
         });
 
+        // Three limits on the password sign-in (Go audit #5.1): 5 a minute for
+        // one typed name from one address, 20 an hour for one typed name from
+        // any address, 30 a minute from one address for any name. Each key that
+        // names the sign-in is an HMAC of what was typed (LoginResolver::
+        // throttleKey). The two names of one account share AccountThrottle,
+        // which answers like a wrong password instead of 429 (task review I1).
         RateLimiter::for('login', function (Request $request) {
-            $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
+            $name = LoginResolver::throttleKey((string) $request->input(Fortify::username()));
 
-            return Limit::perMinute(5)->by($throttleKey);
+            return [
+                Limit::perMinute(5)->by('name-address:'.$name.'|'.$request->ip()),
+                Limit::perHour(20)->by('name:'.$name),
+                Limit::perMinute(30)->by('address:'.$request->ip()),
+            ];
         });
 
+        // Guesses at a factor of the own account (task 11): TOTP codes and the
+        // password in the confirmation dialog (task review M6, re-review N2)
+        // and the current password of the password form (re-review N3: a
+        // proof kept over a refused form gives no unlimited password checks).
+        // One budget per account for all three: 5 a minute and 20 an hour.
+        // Reaching the hour is logged once an hour per account: someone with
+        // the session keeps guessing.
+        RateLimiter::for('confirmation-guess', function (Request $request) {
+            $user = $request->user();
+            $id = $user instanceof User ? (string) $user->getKey() : 'guest|'.$request->ip();
+
+            return [
+                Limit::perMinute(5)->by('confirmation-guess:'.$id),
+                Limit::perHour(20)->by('confirmation-guess-hour:'.$id)->response(function (Request $request, array $headers) use ($user, $id) {
+                    if ($user instanceof User && Cache::add('confirmation-guess-logged:'.$id, true, 3600)) {
+                        app(AuditLogger::class)->record(AuditAction::ConfirmationThrottled, Actor::user($user), $user);
+                    }
+
+                    return $request->expectsJson() && ! $request->header('X-Inertia')
+                        ? response()->json(['message' => __('Too Many Attempts.')], 429, $headers)
+                        : back()->withErrors(['current_password' => __('Too Many Attempts.')])->withHeaders($headers);
+                }),
+            ];
+        });
+
+        // Redemption with a password or a passkey (task 11): 5 reservations an
+        // hour per address (besides the 5 an invitation allows).
+        RateLimiter::for('invite-reserve', fn (Request $request) => Limit::perHour(5)->by('address:'.$request->ip()));
+
+        // The setup code of the first run: 5 attempts a minute per address and
+        // 20 an hour in total (a code is 32 random bytes; this keeps the log quiet).
+        RateLimiter::for('setup', fn (Request $request) => [
+            Limit::perMinute(5)->by('address:'.$request->ip()),
+            Limit::perHour(20)->by('all'),
+        ]);
+
+        // The passkey sign-in has no name: 10 a minute per credential (or
+        // session) and address, 30 a minute per address.
         RateLimiter::for('passkeys', function (Request $request) {
-            return Limit::perMinute(10)->by(
-                ($request->input('credential.id') ?: $request->session()->getId()).'|'.$request->ip(),
-            );
+            $credential = $request->input('credential.id');
+
+            return [
+                Limit::perMinute(10)->by('credential-address:'.hash('sha256', is_string($credential) && $credential !== '' ? $credential : $request->session()->getId()).'|'.$request->ip()),
+                Limit::perMinute(30)->by('address:'.$request->ip()),
+            ];
         });
     }
 }

@@ -194,7 +194,7 @@ const PAGE_RESOURCES = new Set([
  */
 export async function assertUiGate(
     page: Page,
-    view: Pick<GatedView, 'name' | 'path' | 'as' | 'expect'>,
+    view: Pick<GatedView, 'name' | 'path' | 'as' | 'expect' | 'prepare'>,
     viewport: Viewport,
     theme: Theme,
 ): Promise<void> {
@@ -253,6 +253,9 @@ export async function assertUiGate(
             theme === 'dark',
         );
 
+        // A view whose artboard shows a folded part open (the password form of
+        // the sign-in on a phone) opens it first, as a person would.
+        await view.prepare?.(page);
         await assertArtboard(page, view.expect);
 
         const scroll = await page.evaluate(() => ({

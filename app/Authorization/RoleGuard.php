@@ -10,6 +10,7 @@ namespace App\Authorization;
 use App\Audit\Actor;
 use App\Concurrency\ConcurrencyBarrier;
 use App\Concurrency\InvariantGuard;
+use App\Invitations\SetupCode;
 use App\Models\User;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -76,7 +77,7 @@ final class RoleGuard
         $ceiling = match ($actor->type) {
             Actor::USER, Actor::TOKEN => $actor->user === null || $actor->user->isBlocked() ? [] : $actor->user->grantedPermissions(),
             Actor::CLI => Permission::assignableToUsers(),
-            Actor::SATELLITE, Actor::GUEST => [],
+            Actor::SATELLITE, Actor::GUEST, Actor::SETUP => [],
         };
 
         if ($owner !== null) {
@@ -217,6 +218,11 @@ final class RoleGuard
                 $before = $this->activeOperators();
                 $result = $change();
                 $this->barrier->reached('operators.check');
+                if ($before === 0 && $this->activeOperators() >= 1) {
+                    // The first active operator, by whatever path: the first
+                    // run is closed for good (re-review N1, Spec 9.1).
+                    SetupCode::record($this->db, null);
+                }
 
                 return [$before, $result];
             },
@@ -239,7 +245,8 @@ final class RoleGuard
         ))));
     }
 
-    private function activeOperators(): int
+    /** Accounts with the role operator that are not locked, counted now. */
+    public function activeOperators(): int
     {
         return (int) $this->db->table('users')
             ->join('model_has_roles', function ($join) {

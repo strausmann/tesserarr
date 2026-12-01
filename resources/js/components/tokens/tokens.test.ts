@@ -17,6 +17,11 @@ const inertia = vi.hoisted(() => ({
     },
 }));
 
+// The confirmation of security changes (task 11) has its own tests
+// (lib/confirmation.test.ts); here it is always given.
+vi.mock('@/lib/confirmation.svelte', () => ({
+    ensureConfirmed: vi.fn(async () => true),
+}));
 vi.mock('@inertiajs/svelte', async (original) => ({
     ...(await original<Record<string, unknown>>()),
     page: inertia.page,

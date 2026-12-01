@@ -24,21 +24,21 @@
     import { Button } from '@/components/ui/button';
     import { Label } from '@/components/ui/label';
     import ManageTwoFactor from '@/components/ManageTwoFactor.svelte';
-    import ManagePasskeys from '@/components/ManagePasskeys.svelte';
-    import type { Props as ManagePasskeysProps } from '@/components/ManagePasskeys.svelte';
+    import { confirmBeforeSubmit } from '@/lib/confirmation.svelte';
+    import { t } from '@/lib/i18n';
+
+    // Changing the password needs a fresh second factor (task 11): the first
+    // click asks for it, then the form is sent.
+    const confirmPassword = confirmBeforeSubmit('change_password', () => t('confirmation.action.change_password'));
     const canManageTwoFactor = $derived(Boolean(page.props.canManageTwoFactor));
     const requiresConfirmation = $derived(
         Boolean(page.props.requiresConfirmation),
     );
     const twoFactorEnabled = $derived(Boolean(page.props.twoFactorEnabled));
-    const canManagePasskeys = $derived(Boolean(page.props.canManagePasskeys));
-    const passkeys = $derived(
-        (Array.isArray(page.props.passkeys)
-            ? page.props.passkeys
-            : []) as ManagePasskeysProps['passkeys'],
-    );
 
-    let { passwordRules }: { passwordRules: string } = $props();
+
+    // Without a password yet (an account made with a passkey) the form sets the first one (task review M4).
+    let { passwordRules, hasPassword = true }: { passwordRules: string; hasPassword?: boolean } = $props();
 </script>
 
 <AppHead title="Security settings" />
@@ -60,17 +60,19 @@
         resetOnError={['password', 'password_confirmation', 'current_password']}
     >
         {#snippet children({ errors, processing })}
-            <div class="grid gap-2">
-                <Label for="current_password">Current password</Label>
-                <PasswordInput
-                    id="current_password"
-                    name="current_password"
-                    class="mt-1 block w-full"
-                    autocomplete="current-password"
-                    placeholder="Current password"
-                />
-                <InputError message={errors.current_password} />
-            </div>
+            {#if hasPassword}
+                <div class="grid gap-2">
+                    <Label for="current_password">Current password</Label>
+                    <PasswordInput
+                        id="current_password"
+                        name="current_password"
+                        class="mt-1 block w-full"
+                        autocomplete="current-password"
+                        placeholder="Current password"
+                    />
+                    <InputError message={errors.current_password} />
+                </div>
+            {/if}
 
             <div class="grid gap-2">
                 <Label for="password">New password</Label>
@@ -103,6 +105,7 @@
                     type="submit"
                     disabled={processing}
                     data-test="update-password-button"
+                    onclick={confirmPassword}
                 >
                     Save
                 </Button>
@@ -117,4 +120,4 @@
     {twoFactorEnabled}
 />
 
-<ManagePasskeys {canManagePasskeys} {passkeys} />
+<!-- Passkeys are managed on "My account" (task 11, Account.dc.html). -->

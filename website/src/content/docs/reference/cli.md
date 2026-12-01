@@ -167,6 +167,26 @@ tesserarr:settings:set <key> <value>
 | `key` | yes | a general setting such as ui.page_size |
 | `value` | yes | the new value |
 
+## `tesserarr:setup-code`
+
+First run: print a new one-time setup code (only while no operator exists)
+
+### Usage
+
+```text
+tesserarr:setup-code
+```
+
+## `tesserarr:start`
+
+Start of the web process: warm the sign-in, write the setup code of the first run to the log
+
+### Usage
+
+```text
+tesserarr:start
+```
+
 ## `tesserarr:token:issue`
 
 Issue an API token for an account, capped at what the account holds; the token is printed once

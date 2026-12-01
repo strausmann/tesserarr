@@ -10,6 +10,11 @@ const inertia = vi.hoisted(() => ({
     router: { post: vi.fn(), put: vi.fn(), delete: vi.fn() },
 }));
 
+// The confirmation of security changes (task 11) has its own tests
+// (lib/confirmation.test.ts); here it is always given.
+vi.mock('@/lib/confirmation.svelte', () => ({
+    ensureConfirmed: vi.fn(async () => true),
+}));
 vi.mock('@inertiajs/svelte', async (original) => ({
     ...(await original<Record<string, unknown>>()),
     page: inertia.page,
@@ -164,6 +169,7 @@ describe('Mail settings page', () => {
         await tick();
         start.click();
 
+        await vi.waitFor(() => expect(inertia.router.post).toHaveBeenCalled());
         expect(inertia.router.post).toHaveBeenCalledWith(
             '/settings/mail/device',
             { client_id: 'tesserarr-device' },
@@ -195,6 +201,7 @@ describe('Mail settings page', () => {
         ) as HTMLButtonElement;
         save.click();
 
+        await vi.waitFor(() => expect(inertia.router.put).toHaveBeenCalled());
         expect(inertia.router.put).toHaveBeenCalledWith(
             '/settings/mail/smtp',
             expect.objectContaining({
@@ -227,6 +234,7 @@ describe('Mail settings page', () => {
         ) as HTMLButtonElement;
         start.click();
 
+        await vi.waitFor(() => expect(inertia.router.post).toHaveBeenCalled());
         expect(inertia.router.post).toHaveBeenCalledWith(
             '/settings/mail/device',
             {},

@@ -1,0 +1,140 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Account;
+
+use App\Http\Controllers\Controller;
+use App\Http\SelfService;
+use App\Mfa\ConfirmationProofs;
+use App\Mfa\ProofKind;
+use App\Mfa\SecurityAction;
+use App\Models\User;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
+use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
+use Laravel\Passkeys\Actions\GenerateVerificationOptions;
+use Laravel\Passkeys\Actions\VerifyPasskey;
+use Laravel\Passkeys\Exceptions\InvalidPasskeyException;
+use Laravel\Passkeys\Support\WebAuthn;
+use Throwable;
+use Webauthn\PublicKeyCredential;
+use Webauthn\PublicKeyCredentialRequestOptions;
+
+/**
+ * Issues a ConfirmationProof for one security change (the "Confirm" dialog,
+ * Account.dc.html): with a passkey of the signed-in account (user
+ * verification required, the assertion must belong to this account), a TOTP
+ * code of its authenticator app (a code is used once per time window), or,
+ * for an account without either and only to set up the first second
+ * factor, its password. Self-service: it proves who one is and changes
+ * nothing; the change itself is checked by RequireConfirmation.
+ */
+#[SelfService]
+final class ConfirmationController extends Controller
+{
+    private const PASSKEY_OPTIONS = 'confirmation.passkey_options.';
+
+    public function __construct(private readonly ConfirmationProofs $proofs) {}
+
+    /** Which ways the account has to confirm $action, and whether a fresh proof for it is there already. */
+    public function show(Request $request, string $action, #[CurrentUser] User $user): JsonResponse
+    {
+        $action = self::action($action);
+
+        return response()->json([
+            'action' => $action->value,
+            'confirmed' => $this->proofs->has($request->session(), $user, $action),
+            'kinds' => array_map(fn (ProofKind $kind) => $kind->value, $this->proofs->kindsFor($user, $action)),
+        ]);
+    }
+
+    public function passkeyOptions(Request $request, string $action, #[CurrentUser] User $user, GenerateVerificationOptions $generate): JsonResponse
+    {
+        $action = $this->allowed($user, self::action($action), ProofKind::Passkey);
+        $options = $generate($user);
+        $request->session()->put(self::PASSKEY_OPTIONS.$action->value, WebAuthn::toJson($options));
+
+        return response()->json(['options' => WebAuthn::toBrowserArray($options)]);
+    }
+
+    public function passkey(Request $request, string $action, #[CurrentUser] User $user, VerifyPasskey $verify): JsonResponse
+    {
+        $action = $this->allowed($user, self::action($action), ProofKind::Passkey);
+        $request->validate(['credential' => ['required', 'array'], 'credential.type' => ['required', 'string', 'in:public-key']]);
+        $serialized = $request->session()->pull(self::PASSKEY_OPTIONS.$action->value);
+        if (! is_string($serialized)) {
+            throw ValidationException::withMessages(['credential' => __('confirmation.expired')]);
+        }
+
+        try {
+            $credential = WebAuthn::fromJson((string) json_encode($request->input('credential')), PublicKeyCredential::class);
+            $options = WebAuthn::fromJson($serialized, PublicKeyCredentialRequestOptions::class);
+            // The account as third argument: a passkey of another account is refused.
+            $verify($credential, $options, $user);
+        } catch (InvalidPasskeyException) {
+            throw ValidationException::withMessages(['credential' => __('confirmation.passkey_failed')]);
+        } catch (Throwable) {
+            throw ValidationException::withMessages(['credential' => __('confirmation.passkey_failed')]);
+        }
+
+        return $this->confirmed($request, $user, $action, ProofKind::Passkey);
+    }
+
+    public function totp(Request $request, string $action, #[CurrentUser] User $user, TwoFactorAuthenticationProvider $provider): JsonResponse
+    {
+        $action = $this->allowed($user, self::action($action), ProofKind::Totp);
+        $code = (string) $request->validate(['code' => ['required', 'string', 'regex:/\A[0-9]{6}\z/']])['code'];
+
+        // Fortify's provider remembers a used code for its time window, so
+        // the same code does not confirm twice.
+        if (! $provider->verify((string) decrypt((string) $user->two_factor_secret), $code)) {
+            throw ValidationException::withMessages(['code' => __('confirmation.code_failed')]);
+        }
+
+        return $this->confirmed($request, $user, $action, ProofKind::Totp);
+    }
+
+    public function password(Request $request, string $action, #[CurrentUser] User $user): JsonResponse
+    {
+        $action = $this->allowed($user, self::action($action), ProofKind::PasswordBootstrap);
+        $password = (string) $request->validate(['password' => ['required', 'string']])['password'];
+
+        if (! Hash::check($password, (string) $user->password)) {
+            throw ValidationException::withMessages(['password' => __('confirmation.password_failed')]);
+        }
+
+        return $this->confirmed($request, $user, $action, ProofKind::PasswordBootstrap);
+    }
+
+    private function confirmed(Request $request, User $user, SecurityAction $action, ProofKind $kind): JsonResponse
+    {
+        $proof = $this->proofs->issue($request->session(), $user, $action, $kind);
+
+        return response()->json([
+            'confirmed' => true,
+            'action' => $action->value,
+            'kind' => $kind->value,
+            'expires_at' => $proof->expiresAt()->toIso8601String(),
+        ]);
+    }
+
+    /** $action, when $user may confirm it with $kind; 403 otherwise. */
+    private function allowed(User $user, SecurityAction $action, ProofKind $kind): SecurityAction
+    {
+        abort_unless(in_array($kind, $this->proofs->kindsFor($user, $action), true), 403, __('confirmation.kind_not_available'));
+
+        return $action;
+    }
+
+    private static function action(string $value): SecurityAction
+    {
+        return SecurityAction::tryFrom($value) ?? abort(404);
+    }
+}

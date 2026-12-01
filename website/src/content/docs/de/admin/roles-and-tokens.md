@@ -55,8 +55,8 @@ Die [API-Referenz](/tesserarr/de/reference/api/) nennt für jede Operation das n
 
 ## API-Token
 
-Unter *API-Token* (`/tokens`) erzeugst du Token für deine eigenen Skripte und Werkzeuge. Die Seite fragt vorher noch
-einmal nach deinem Passwort. Gib dem Token einen Namen, wähle eine Vorgabe oder kreuze die Rechte selbst an und wähle,
+Unter *API-Token* (`/tokens`) erzeugst du Token für deine eigenen Skripte und Werkzeuge. Das Erzeugen fragt vorher
+nach einem frischen Passkey oder Authenticator-Code. Gib dem Token einen Namen, wähle eine Vorgabe oder kreuze die Rechte selbst an und wähle,
 wann es abläuft (nach 30 Tagen, 90 Tagen, einem Jahr oder nie). Ankreuzen kannst du nur Rechte, die du hast; die
 Verwaltungsrechte sind markiert und stecken in keiner Vorgabe. `satellite.execute` steht nie auf dem Token eines Kontos.
 

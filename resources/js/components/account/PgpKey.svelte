@@ -4,6 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script lang="ts">
     import { page, router } from '@inertiajs/svelte';
+    import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
     import { fingerprintGroups, looksLikePublicKey } from '@/lib/pgp';
 
@@ -32,7 +33,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let confirmRemove = $state(false);
     const plausible = $derived(looksLikePublicKey(armored));
 
-    function save(): void {
+    // The key decides whether mail to the account is encrypted: a fresh
+    // second factor for each change (task 11).
+    async function save(): Promise<void> {
+        if (!(await ensureConfirmed('pgp_key', t('confirmation.action.pgp_key')))) {
+            return;
+        }
         busy = true;
         router.put('/account/pgp-key', { pgp_public_key: armored }, {
             preserveScroll: true,
@@ -41,7 +47,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         });
     }
 
-    function remove(): void {
+    async function remove(): Promise<void> {
+        if (!(await ensureConfirmed('pgp_key', t('confirmation.action.pgp_key_remove')))) {
+            return;
+        }
         busy = true;
         router.delete('/account/pgp-key', {
             preserveScroll: true,

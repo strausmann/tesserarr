@@ -17,6 +17,7 @@ use App\Mail\MailAccountTokenStore;
 use App\Mail\MailSetup;
 use App\Mail\Transport\AccountTransport;
 use App\Mail\WithoutKeyPolicy;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Settings\Settings;
@@ -56,7 +57,10 @@ use function Tests\Support\readySmtpAccount;
 
 beforeEach(function () {
     $this->operator = User::factory()->operator()->withConfirmedEmail('operator@example.invalid')->create();
-    $this->as = fn (?User $user = null) => $this->actingAs($user ?? $this->operator, 'web')->withSession(['auth.password_confirmed_at' => now()->getTimestamp()]);
+    // A fresh second factor for one change of the mail settings (task 11),
+    // given again before each request.
+    $this->as = fn (?User $user = null) => $this->actingAs($user ?? $this->operator, 'web')
+        ->withSession(confirmedFor($user ?? $this->operator, SecurityAction::MailSettings));
     $this->base = (int) (AuditEntry::query()->max('id') ?? 0);
 });
 
@@ -103,8 +107,10 @@ it('never sends smtp credentials without tls, also when encryption is "if offere
     'starttls' => ['starttls', null, true],
 ]);
 
-it('asks for the password again before the page', function () {
-    $this->actingAs($this->operator, 'web')->get('/settings/mail')->assertRedirect('/user/confirm-password');
+it('opens the page without a confirmation, which only a change needs', function () {
+    // The confirmation of task 11 is for one change, not for the page (it
+    // shows no secret); the session-wide password confirmation is gone.
+    $this->actingAs($this->operator, 'web')->get('/settings/mail')->assertOk();
 });
 
 it('keeps the page from accounts without settings.manage', function () {

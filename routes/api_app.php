@@ -17,7 +17,6 @@ use App\Http\Controllers\Api\App\TokenController;
 use App\Http\Controllers\Api\App\UserController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Ui\CollapsedSectionController;
-use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Support\Facades\Route;
 
 Route::get('me', [MeController::class, 'app'])->name('me');
@@ -25,9 +24,10 @@ Route::put('me/ui/collapsed', CollapsedSectionController::class)->name('me.ui.co
 
 Route::get('users/{user}', [UserController::class, 'show'])->middleware('can:users.view')->name('users.show');
 
-// API tokens (task 9). Issuing needs a fresh password confirmation (K13).
+// API tokens (task 9). Issuing needs a fresh second factor for exactly that
+// (ConfirmationProof, task 11; it replaces the password confirmation of K13).
 Route::post('tokens', [TokenController::class, 'store'])
-    ->middleware(['can:tokens.manage_own', RequirePassword::class, 'throttle:20,1'])
+    ->middleware(['can:tokens.manage_own', 'throttle:20,1', 'confirmed:issue_token'])
     ->defaults('audited', true)->name('tokens.store');
 // Revoking an own token is self-service: possible also after tokens.manage_own was taken away.
 Route::delete('tokens/{token}', [TokenController::class, 'destroy'])->whereNumber('token')

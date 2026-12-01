@@ -35,9 +35,12 @@ const PUBLIC_ROUTES = [
     'login',
     'passkeys/login*',
     'auth/*',
-    // The link of an invitation (task 10): the token is the proof.
+    // The link of an invitation (task 10): the token is the proof; the
+    // redemption with a password or a passkey (task 11): the reservation is.
     'invite',
     'invite/*',
+    // The first run (task 11): the one-time setup code is the proof; 404 once an operator exists.
+    'setup',
     'two-factor-challenge',
     // The running version, without a session (task 7a, RoleBoot::routes).
     'api/v1/app/version',
@@ -92,6 +95,11 @@ const UNAUDITED_MUTATIONS = [
     'passkeys/login' => 'sign-in',
     // Proving who one is before a sensitive action changes nothing.
     'passkeys/confirm' => 'confirmation of the own identity',
+    // A fresh second factor for one security change (task 11): proves who one
+    // is, changes nothing; the change it allows is logged by its own route.
+    'confirmation/*/passkey' => 'confirmation of the own identity',
+    'confirmation/*/totp' => 'confirmation of the own identity',
+    'confirmation/*/password' => 'confirmation of the own identity',
     'user/confirm-password' => 'confirmation of the own identity',
     // Answers whether a channel may be joined; no change.
     'broadcasting/auth' => 'channel authorisation',
@@ -103,6 +111,10 @@ const UNAUDITED_MUTATIONS = [
     // Shows who invites and until when; nothing is used up. The redemption
     // itself is logged by the sign-in method that does it (task 10, K18).
     'invite' => 'reads an invitation',
+    // Hold an invitation (or the setup code) for one session for ten minutes
+    // (task 11); a refusal is logged, the redemption when it completes.
+    'invite/reserve' => 'reservation of a redemption in progress',
+    'setup' => 'reservation of the first run in progress',
     // Preferences of the own interface, not an administrative action.
     'settings/language' => 'own preference',
     'api/v1/app/me/ui/collapsed' => 'own preference',

@@ -1,5 +1,7 @@
 <script lang="ts">
-    import { Form } from '@inertiajs/svelte';
+    import { router } from '@inertiajs/svelte';
+    import { ensureConfirmed } from '@/lib/confirmation.svelte';
+    import { t } from '@/lib/i18n';
     import ShieldCheck from '@lucide/svelte/icons/shield-check';
     import { onDestroy } from 'svelte';
     import Heading from '@/components/Heading.svelte';
@@ -25,6 +27,23 @@
     let showSetupModal = $state(false);
 
     onDestroy(() => twoFactorAuth.clearTwoFactorAuthData());
+
+    // Setting up and removing TOTP need a fresh second factor (task 11).
+    let processing = $state(false);
+    async function start(): Promise<void> {
+        if (!(await ensureConfirmed('setup_totp', t('confirmation.action.setup_totp')))) {
+            return;
+        }
+        processing = true;
+        router.post(enable.url(), {}, { preserveScroll: true, onSuccess: () => (showSetupModal = true), onFinish: () => (processing = false) });
+    }
+    async function stop(): Promise<void> {
+        if (!(await ensureConfirmed('remove_totp', t('confirmation.action.remove_totp')))) {
+            return;
+        }
+        processing = true;
+        router.delete(disable.url(), { preserveScroll: true, onFinish: () => (processing = false) });
+    }
 </script>
 
 {#if canManageTwoFactor}
@@ -49,16 +68,9 @@
                             <ShieldCheck class="size-4" />Continue setup
                         </Button>
                     {:else}
-                        <Form
-                            {...enable.form()}
-                            onSuccess={() => (showSetupModal = true)}
-                        >
-                            {#snippet children({ processing })}
-                                <Button type="submit" disabled={processing}>
-                                    Enable 2FA
-                                </Button>
-                            {/snippet}
-                        </Form>
+                        <Button type="button" disabled={processing} onclick={start}>
+                            Enable 2FA
+                        </Button>
                     {/if}
                 </div>
             </div>
@@ -71,17 +83,9 @@
                 </p>
 
                 <div class="relative inline">
-                    <Form {...disable.form()}>
-                        {#snippet children({ processing })}
-                            <Button
-                                variant="destructive"
-                                type="submit"
-                                disabled={processing}
-                            >
-                                Disable 2FA
-                            </Button>
-                        {/snippet}
-                    </Form>
+                    <Button variant="destructive" type="button" disabled={processing} onclick={stop}>
+                        Disable 2FA
+                    </Button>
                 </div>
 
                 <TwoFactorRecoveryCodes />

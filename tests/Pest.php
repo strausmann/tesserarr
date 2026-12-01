@@ -41,6 +41,7 @@ pest()->extend(ConcurrencyTestCase::class)
 require_once __DIR__.'/Support/Routes.php';
 require_once __DIR__.'/Support/GeneralSettings.php';
 require_once __DIR__.'/Support/MailFixtures.php';
+require_once __DIR__.'/Support/Confirmation.php';
 
 /*
 |--------------------------------------------------------------------------

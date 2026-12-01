@@ -1,10 +1,12 @@
 <script lang="ts">
-    import { Form } from '@inertiajs/svelte';
+    import { router } from '@inertiajs/svelte';
+    import { ensureConfirmed } from '@/lib/confirmation.svelte';
+    import { t } from '@/lib/i18n';
     import Eye from '@lucide/svelte/icons/eye';
     import EyeOff from '@lucide/svelte/icons/eye-off';
     import LockKeyhole from '@lucide/svelte/icons/lock-keyhole';
     import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-    import { onMount, tick } from 'svelte';
+    import { tick } from 'svelte';
     import AlertError from '@/components/AlertError.svelte';
     import { Button } from '@/components/ui/button';
     import {
@@ -21,12 +23,26 @@
     let isRecoveryCodesVisible = $state(false);
     let recoveryCodeSectionRef = $state<HTMLDivElement | undefined>();
 
+    // Task 11: codes are shown only as new ones, after a fresh second factor
+    // (regenerate_recovery_codes); task 12 replaces these codes with its own.
+    async function showNewCodes(): Promise<void> {
+        if (!(await ensureConfirmed('regenerate_recovery_codes', t('confirmation.action.regenerate_recovery_codes')))) {
+            return;
+        }
+        router.post(regenerateRecoveryCodes.url(), {}, {
+            preserveScroll: true,
+            onSuccess: async () => {
+                await twoFactorAuth.fetchRecoveryCodes();
+                isRecoveryCodesVisible = true;
+            },
+        });
+    }
+
     async function toggleRecoveryCodesVisibility() {
-        if (
-            !isRecoveryCodesVisible &&
-            !twoFactorAuth.state.recoveryCodesList.length
-        ) {
-            await twoFactorAuth.fetchRecoveryCodes();
+        if (!isRecoveryCodesVisible && !twoFactorAuth.state.recoveryCodesList.length) {
+            await showNewCodes();
+
+            return;
         }
 
         isRecoveryCodesVisible = !isRecoveryCodesVisible;
@@ -37,11 +53,6 @@
         }
     }
 
-    onMount(async () => {
-        if (!twoFactorAuth.state.recoveryCodesList.length) {
-            await twoFactorAuth.fetchRecoveryCodes();
-        }
-    });
 </script>
 
 <Card class="w-full">
@@ -68,21 +79,9 @@
             </Button>
 
             {#if isRecoveryCodesVisible && twoFactorAuth.state.recoveryCodesList.length}
-                <Form
-                    {...regenerateRecoveryCodes.form()}
-                    options={{ preserveScroll: true }}
-                    onSuccess={() => twoFactorAuth.fetchRecoveryCodes()}
-                >
-                    {#snippet children({ processing })}
-                        <Button
-                            variant="secondary"
-                            type="submit"
-                            disabled={processing}
-                        >
-                            <RefreshCw class="size-4" /> Regenerate codes
-                        </Button>
-                    {/snippet}
-                </Form>
+                <Button variant="secondary" type="button" onclick={showNewCodes}>
+                    <RefreshCw class="size-4" /> Regenerate codes
+                </Button>
             {/if}
         </div>
         <div

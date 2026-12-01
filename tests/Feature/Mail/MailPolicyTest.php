@@ -12,6 +12,7 @@ use App\Mail\InvitationMail;
 use App\Mail\MailDelivery;
 use App\Mail\RecoveryInvitationMail;
 use App\Mail\WithoutKeyPolicy;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Settings\Settings;
 use Illuminate\Support\Facades\DB;
@@ -149,7 +150,7 @@ it('sets and removes the own pgp key, shows its fingerprint and never sends the 
     $user = User::factory()->create();
     $base = (int) (AuditEntry::query()->max('id') ?? 0);
 
-    $this->actingAs($user)->put('/account/pgp-key', ['pgp_public_key' => $public])->assertSessionHasNoErrors();
+    $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::PgpKey))->put('/account/pgp-key', ['pgp_public_key' => $public])->assertSessionHasNoErrors();
     $user->refresh();
     expect($user->pgp_fingerprint)->toMatch('/\A[0-9A-F]{40}\z/')
         ->and(DB::table('users')->where('id', $user->id)->value('pgp_public_key'))->not->toContain('BEGIN PGP');
@@ -158,7 +159,7 @@ it('sets and removes the own pgp key, shows its fingerprint and never sends the 
     $page->assertInertia(fn (Assert $p) => $p->where('pgp.fingerprint', $user->pgp_fingerprint));
     expect($page->getContent())->not->toContain('BEGIN PGP PUBLIC KEY');
 
-    $this->actingAs($user)->delete('/account/pgp-key')->assertSessionHasNoErrors();
+    $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::PgpKey))->delete('/account/pgp-key')->assertSessionHasNoErrors();
     expect($user->refresh()->pgp_public_key)->toBeNull()->and($user->pgp_fingerprint)->toBeNull();
 
     $logged = AuditEntry::query()->where('id', '>', $base)->whereIn('action', [AuditAction::PgpKeySet->value, AuditAction::PgpKeyRemoved->value])->get();
@@ -169,7 +170,7 @@ it('sets and removes the own pgp key, shows its fingerprint and never sends the 
 it('refuses a key that cannot encrypt for the own account', function (string $kind, string $reason) {
     [$public] = TestKeys::pair($kind);
 
-    $this->actingAs(User::factory()->create())->put('/account/pgp-key', ['pgp_public_key' => $public])
+    $this->actingAs($someone = User::factory()->create())->withSession(confirmedFor($someone, SecurityAction::PgpKey))->put('/account/pgp-key', ['pgp_public_key' => $public])
         ->assertSessionHasErrors(['pgp_public_key' => __("pgp.invalid.{$reason}")]);
 })->with([['expired', 'expired'], ['revoked', 'revoked'], ['sign-only', 'no_encryption_key']]);
 

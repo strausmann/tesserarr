@@ -27,6 +27,8 @@ interface ConcurrencyBarrier
         'email.claim',
         'identity.create',
         'login-methods.check',
+        // Task 11, security review round 1: parallel password attempts on one account.
+        'sign-in.count',
     ];
 
     public function reached(string $point): void;

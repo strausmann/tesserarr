@@ -9,6 +9,9 @@ namespace App\Testing;
 
 use App\Authorization\Roles;
 use App\Http\Controllers\Controller;
+use App\Mfa\ConfirmationProofs;
+use App\Mfa\ProofKind;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Runtime\E2eImage;
 use Illuminate\Http\RedirectResponse;
@@ -46,6 +49,10 @@ final class E2eLoginController extends Controller
         // counts as freshly confirmed, so the pages behind a password
         // confirmation (the token page) open in the browser tests.
         $request->session()->passwordConfirmed();
+        // They have no second factor either: their session holds a fresh
+        // proof for issuing a token, so the token page's fixtures can issue
+        // one (task 11, ConfirmationProof). Only in the e2e image.
+        app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::IssueToken, ProofKind::PasswordBootstrap);
 
         return redirect()->route($role === 'friend' ? 'friend.home' : 'dashboard');
     }

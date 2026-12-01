@@ -10,6 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import AppLogoIcon from '@/components/AppLogoIcon.svelte';
     import AboutDialog from '@/components/AboutDialog.svelte';
     import AppNavigation from '@/components/AppNavigation.svelte';
+    import ConfirmDialog from '@/components/account/ConfirmDialog.svelte';
     import UpdateNotice from '@/components/UpdateNotice.svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
     import { Toaster } from '@/components/ui/sonner';
@@ -108,5 +109,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {@render children?.()}
     </main>
     <UpdateNotice variant="toast" />
+    <!-- The one "Confirm" dialog of the app (task 11, lib/confirmation.svelte.ts). -->
+    <ConfirmDialog />
     <Toaster />
 </div>

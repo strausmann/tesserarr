@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Account\AccountController;
+use App\Http\Controllers\Account\ConfirmationController;
 use App\Http\Controllers\Account\EmailConfirmationController;
+use App\Http\Controllers\Account\PasskeyController;
 use App\Http\Controllers\Account\PgpKeyController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
@@ -14,9 +16,10 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FriendHomeController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Invitations\RedeemController;
+use App\Http\Controllers\Invite\FirstFactorController;
+use App\Http\Controllers\Invite\SetupController;
 use App\Http\Controllers\Tokens\TokenPageController;
 use Dedoc\Scramble\Scramble;
-use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Support\Facades\Route;
 use Scalar\Controllers\ScalarController;
 
@@ -44,6 +47,21 @@ Route::post('email/confirm', [EmailConfirmationController::class, 'confirm'])->m
 Route::get('invite', [RedeemController::class, 'show'])->name('invite.show');
 Route::post('invite', [RedeemController::class, 'check'])->middleware('throttle:10,1')->name('invite.check');
 
+// Redeeming with a password or a passkey (task 11): the invitation is held for
+// this session (reserve), then the first factor completes it and makes the
+// account. Public: the token, then the reservation of the session, is the proof.
+Route::middleware('guest')->group(function () {
+    Route::post('invite/reserve', [RedeemController::class, 'reserve'])->middleware('throttle:invite-reserve')->name('invite.reserve');
+    Route::get('invite/{invitation}', [RedeemController::class, 'reserved'])->whereNumber('invitation')->name('invite.reserved');
+    Route::post('invite/{invitation}/password', [FirstFactorController::class, 'password'])->whereNumber('invitation')->middleware('throttle:10,1')->defaults('audited', true)->name('invite.password');
+    Route::get('invite/{invitation}/passkey/options', [FirstFactorController::class, 'passkeyOptions'])->whereNumber('invitation')->middleware('throttle:10,1')->name('invite.passkey-options');
+    Route::post('invite/{invitation}/passkey', [FirstFactorController::class, 'passkey'])->whereNumber('invitation')->middleware('throttle:10,1')->defaults('audited', true)->name('invite.passkey');
+
+    // The first run (task 11): gone (404) once an operator exists.
+    Route::get('setup', [SetupController::class, 'show'])->name('setup.show');
+    Route::post('setup', [SetupController::class, 'store'])->middleware('throttle:setup')->name('setup.store');
+});
+
 Route::middleware(['auth', 'verified'])->group(function () {
     // The operator's start page; a friend is sent on to /shared.
     Route::get('dashboard', DashboardController::class)->name('dashboard');
@@ -56,8 +74,21 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('account/activity', [AccountController::class, 'activity'])->name('account.activity');
     Route::put('account/email', [AccountController::class, 'updateEmail'])->defaults('audited', true)->name('account.email');
     Route::post('account/email/resend', [AccountController::class, 'resendEmail'])->defaults('audited', true)->name('account.email.resend');
-    Route::put('account/pgp-key', [PgpKeyController::class, 'update'])->defaults('audited', true)->name('account.pgp-key');
-    Route::delete('account/pgp-key', [PgpKeyController::class, 'destroy'])->defaults('audited', true)->name('account.pgp-key.destroy');
+    // The key decides whether mail to the account is encrypted: a security
+    // change, confirmed with a fresh second factor (task 11).
+    Route::put('account/pgp-key', [PgpKeyController::class, 'update'])->middleware('confirmed:pgp_key')->defaults('audited', true)->name('account.pgp-key');
+    Route::delete('account/pgp-key', [PgpKeyController::class, 'destroy'])->middleware('confirmed:pgp_key')->defaults('audited', true)->name('account.pgp-key.destroy');
+
+    // Rename an own passkey (task 11); adding and removing are Fortify's routes.
+    Route::patch('user/passkeys/{passkey}', [PasskeyController::class, 'rename'])->middleware('confirmed:rename_passkey')->name('passkey.rename');
+
+    // A fresh second factor for one security change (task 11; Account.dc.html,
+    // the dialog "Bestätigen"). Proves who one is, changes nothing.
+    Route::get('confirmation/{action}', [ConfirmationController::class, 'show'])->name('confirmation.show');
+    Route::get('confirmation/{action}/passkey/options', [ConfirmationController::class, 'passkeyOptions'])->middleware('throttle:10,1')->name('confirmation.passkey-options');
+    Route::post('confirmation/{action}/passkey', [ConfirmationController::class, 'passkey'])->middleware('throttle:10,1')->name('confirmation.passkey');
+    Route::post('confirmation/{action}/totp', [ConfirmationController::class, 'totp'])->middleware('throttle:confirmation-guess')->name('confirmation.totp');
+    Route::post('confirmation/{action}/password', [ConfirmationController::class, 'password'])->middleware('throttle:confirmation-guess')->name('confirmation.password');
 
     // Administration (Users.dc.html, User-Detail.dc.html, Roles.dc.html, Audit.dc.html).
     Route::get('users', [UserController::class, 'index'])->middleware('can:users.view')->name('users.index');
@@ -75,9 +106,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // API tokens (Tokens.dc.html, task 9): self-service for the own tokens
     // (seeing and revoking them); the form with tokens.manage_own, every
-    // token with tokens.manage_all. Behind a fresh password confirmation,
-    // like the issuing itself (K13). Issuing and revoking go through /api/v1/app.
-    Route::get('tokens', TokenPageController::class)->middleware(RequirePassword::class)->name('tokens.index');
+    // token with tokens.manage_all. Issuing and revoking go through /api/v1/app;
+    // issuing needs a fresh second factor (ConfirmationProof, task 11). The page
+    // itself shows no secret (a token is shown once, when it is issued), so it
+    // has no password gate: an account without a password could not open it.
+    Route::get('tokens', TokenPageController::class)->name('tokens.index');
 
     Route::get('audit', AuditLogController::class)->middleware('can:audit.view')->name('audit.index');
 
@@ -86,18 +119,22 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('settings/general', [GeneralSettingsController::class, 'update'])->middleware('can:settings.manage')->defaults('audited', true)->name('settings.general.update');
 
     // Mail (task 10a, Settings-SignIn.dc.html): the sending account and the rule for recipients without a key.
-    Route::middleware(['can:settings.manage', RequirePassword::class])->group(function () {
+    // Every change of the sending account, its credentials or the rule needs a fresh second factor
+    // (`confirmed:mail_settings`, task 11). Not the page itself, the server lookup, the poll of a device
+    // sign-in and the return of a code sign-in (both continue a sign-in that a confirmed request started)
+    // and the test mail: they change nothing.
+    Route::middleware(['can:settings.manage'])->group(function () {
         Route::get('settings/mail', [MailSettingsController::class, 'edit'])->name('settings.mail.edit');
-        Route::put('settings/mail/smtp', [MailSettingsController::class, 'saveSmtp'])->defaults('audited', true)->name('settings.mail.smtp');
+        Route::put('settings/mail/smtp', [MailSettingsController::class, 'saveSmtp'])->middleware('confirmed:mail_settings')->defaults('audited', true)->name('settings.mail.smtp');
         Route::post('settings/mail/discover', [MailSettingsController::class, 'discover'])->middleware('throttle:10,1')->defaults('audited', true)->name('settings.mail.discover');
-        Route::post('settings/mail/device', [MailSettingsController::class, 'startDevice'])->middleware('throttle:10,1')->defaults('audited', true)->name('settings.mail.device');
+        Route::post('settings/mail/device', [MailSettingsController::class, 'startDevice'])->middleware(['throttle:10,1', 'confirmed:mail_settings'])->defaults('audited', true)->name('settings.mail.device');
         Route::post('settings/mail/device/poll', [MailSettingsController::class, 'pollDevice'])->middleware('throttle:30,1')->name('settings.mail.device.poll');
-        Route::post('settings/mail/code', [MailSettingsController::class, 'startCode'])->middleware('throttle:10,1')->defaults('audited', true)->name('settings.mail.code');
+        Route::post('settings/mail/code', [MailSettingsController::class, 'startCode'])->middleware(['throttle:10,1', 'confirmed:mail_settings'])->defaults('audited', true)->name('settings.mail.code');
         Route::get(MailSettingsController::CALLBACK, [MailSettingsController::class, 'callback'])->name('settings.mail.callback');
-        Route::post('settings/mail/secret', [MailSettingsController::class, 'connectSecret'])->middleware('throttle:10,1')->defaults('audited', true)->name('settings.mail.secret');
-        Route::put('settings/mail/policy', [MailSettingsController::class, 'savePolicy'])->defaults('audited', true)->name('settings.mail.policy');
+        Route::post('settings/mail/secret', [MailSettingsController::class, 'connectSecret'])->middleware(['throttle:10,1', 'confirmed:mail_settings'])->defaults('audited', true)->name('settings.mail.secret');
+        Route::put('settings/mail/policy', [MailSettingsController::class, 'savePolicy'])->middleware('confirmed:mail_settings')->defaults('audited', true)->name('settings.mail.policy');
         Route::post('settings/mail/test', [MailSettingsController::class, 'test'])->middleware('throttle:6,1')->defaults('audited', true)->name('settings.mail.test');
-        Route::delete('settings/mail', [MailSettingsController::class, 'destroy'])->defaults('audited', true)->name('settings.mail.destroy');
+        Route::delete('settings/mail', [MailSettingsController::class, 'destroy'])->middleware('confirmed:mail_settings')->defaults('audited', true)->name('settings.mail.destroy');
     });
 });
 
