@@ -200,10 +200,14 @@ export const stateFixtures: Record<
     'Sign-in settings': {
         filled: async (page) => {
             await expect(
-                page.getByRole('checkbox', { name: /Zweiter Faktor für alle Pflicht/ }),
+                page.getByRole('checkbox', {
+                    name: /Zweiter Faktor für alle Pflicht/,
+                }),
             ).toBeVisible();
             await expect(
-                page.getByRole('checkbox', { name: /Betreiber immer mit zweitem Faktor/ }),
+                page.getByRole('checkbox', {
+                    name: /Betreiber immer mit zweitem Faktor/,
+                }),
             ).toBeDisabled();
         },
     },

@@ -37,6 +37,26 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let copied = $state(false);
     let started = $state(false);
 
+    // The code field sits below the QR code. When the keyboard covers the page
+    // (iOS: only the visual viewport shrinks, the dialog follows --vvh), the
+    // field is brought back into the dialog's visible part, nearest first.
+    let codeInput = $state<HTMLInputElement | null>(null);
+    $effect(() => {
+        const view = window.visualViewport;
+        const field = codeInput;
+        if (!view || !field) {
+            return;
+        }
+        const keep = () => {
+            if (document.activeElement === field) {
+                field.scrollIntoView({ block: 'nearest' });
+            }
+        };
+        view.addEventListener('resize', keep);
+
+        return () => view.removeEventListener('resize', keep);
+    });
+
     const qr = $derived(setup === null ? '' : `data:image/svg+xml;utf8,${encodeURIComponent(setup.qr)}`);
 
     $effect(() => {
@@ -108,9 +128,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     <button type="button" class="tr-button" onclick={copyKey}>{copied ? t('account.totp.copied') : t('account.totp.copy')}</button>
                 </div>
             </div>
-            <form class="flex flex-col gap-4" onsubmit={submit}>
-                <Field purpose="one-time-code" label={t('confirmation.code')} bind:value={code} required placeholder={t('confirmation.code_placeholder')} />
-                <button type="submit" class="tr-button tr-button--primary" disabled={busy || !isCode(code)}>{t('account.totp.confirm')}</button>
+            <form id="totp-setup-form" class="flex flex-col gap-4" onsubmit={submit}>
+                <Field purpose="one-time-code" label={t('confirmation.code')} bind:value={code} bind:input={codeInput} required placeholder={t('confirmation.code_placeholder')} />
             </form>
             {#if replace}
                 <p class="tr-sub">{t('account.totp.replace_note')}</p>
@@ -120,4 +139,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <p class="tr-error" role="alert">{error}</p>
         {/if}
     </div>
+    {#snippet footer()}
+        <!-- In the footer, so it stays in sight above the on-screen keyboard (keyboard.spec.ts). -->
+        {#if setup}
+            <button type="submit" form="totp-setup-form" class="tr-button tr-button--primary" disabled={busy || !isCode(code)}>{t('account.totp.confirm')}</button>
+        {/if}
+    {/snippet}
 </Dialog>
