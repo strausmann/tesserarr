@@ -29,7 +29,8 @@ use Symfony\Component\HttpFoundation\Response;
  * Modes: `consume` (one request, the proof is used up), `begin` (the first
  * request of a change in several steps uses it up and opens the flow),
  * `within` (a later step, needs the open flow), `end` (the last step,
- * closes it). `within` may name several actions separated by `|`.
+ * closes it, once), `view` (one look at what a confirmed change made, see
+ * VIEW_AFTER). `within` may name several actions separated by `|`.
  */
 final class RequireConfirmation
 {
@@ -43,11 +44,17 @@ final class RequireConfirmation
         'two-factor.enable' => ['setup_totp', 'begin'],
         'two-factor.qr-code' => ['setup_totp', 'within'],
         'two-factor.secret-key' => ['setup_totp', 'within'],
-        'two-factor.confirm' => ['setup_totp', 'within'],
+        // The first code ends the set-up: secret and QR code are closed after it (task review M1).
+        'two-factor.confirm' => ['setup_totp', 'end'],
         'two-factor.disable' => ['remove_totp', 'consume'],
-        'two-factor.regenerate-recovery-codes' => ['regenerate_recovery_codes', 'begin'],
-        'two-factor.recovery-codes' => ['setup_totp|regenerate_recovery_codes', 'within'],
+        'two-factor.regenerate-recovery-codes' => ['regenerate_recovery_codes', 'consume'],
+        'two-factor.recovery-codes' => ['regenerate_recovery_codes', 'view'],
         'user-password.update' => ['change_password', 'consume'],
+    ];
+
+    /** Route name => the action whose result may be looked at once after it succeeded. */
+    public const VIEW_AFTER = [
+        'two-factor.regenerate-recovery-codes' => 'regenerate_recovery_codes',
     ];
 
     public function __construct(private readonly ConfirmationProofs $proofs) {}
@@ -68,7 +75,13 @@ final class RequireConfirmation
             return $this->refuse($request, $actions[0]);
         }
 
-        return $next($request);
+        $response = $next($request);
+        $view = self::VIEW_AFTER[(string) $request->route()?->getName()] ?? null;
+        if ($view !== null && $response->getStatusCode() < 400) {
+            $this->proofs->allowView($request->session(), $user, SecurityAction::from($view));
+        }
+
+        return $response;
     }
 
     /** @param  list<SecurityAction>  $actions */
@@ -81,6 +94,7 @@ final class RequireConfirmation
                 'begin' => $this->proofs->begin($session, $user, $action),
                 'within' => $this->proofs->within($session, $user, $action),
                 'end' => $this->proofs->end($session, $user, $action),
+                'view' => $this->proofs->view($session, $user, $action),
                 default => false,
             };
             if ($passed) {

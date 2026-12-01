@@ -196,3 +196,42 @@ it('lets only one of two requests that loaded the same proof through', function 
 
     expect(DB::table('personal_access_tokens')->where('name', 'Twice')->count())->toBe(1);
 });
+
+it('lets only one of two parallel last steps of a passkey registration through', function () {
+    // Task review M1 (G2): both requests carry the same open flow in their copy of the session.
+    $user = User::factory()->create();
+    $authenticator = new VirtualAuthenticator;
+    $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::AddPasskey));
+    $options = $this->getJson(route('passkey.registration-options'))->assertOk()->json('options');
+    $flows = ['confirmation.flows' => session('confirmation.flows'), 'passkey.registration_options' => session('passkey.registration_options')];
+    $credential = $authenticator->register($options);
+
+    $this->withSession($flows)->postJson(route('passkey.store'), ['name' => 'One', 'credential' => $credential])->assertSuccessful();
+    $this->withSession($flows)->postJson(route('passkey.store'), ['name' => 'Two', 'credential' => $credential])
+        ->assertForbidden()->assertJson(['error' => 'confirmation_required']);
+
+    expect($user->passkeys()->count())->toBe(1);
+});
+
+it('closes the set-up of the authenticator app with its first code', function () {
+    $user = User::factory()->create();
+    $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::SetupTotp));
+    $this->postJson('/user/two-factor-authentication')->assertSuccessful();
+    $this->getJson('/user/two-factor-secret-key')->assertOk();
+    $secret = decrypt($user->refresh()->two_factor_secret);
+
+    $this->postJson('/user/confirmed-two-factor-authentication', ['code' => app(Google2FA::class)->getCurrentOtp($secret)])->assertSuccessful();
+
+    // After the first code neither the secret nor the QR code are open any more.
+    $this->getJson('/user/two-factor-secret-key')->assertForbidden();
+    $this->getJson('/user/two-factor-qr-code')->assertForbidden();
+});
+
+it('shows new recovery codes once, right after making them', function () {
+    [$user, $secret] = accountWithTotp();
+    $this->actingAs($user)->getJson('/user/two-factor-recovery-codes')->assertForbidden();
+
+    $this->withSession(confirmedFor($user, SecurityAction::RegenerateRecoveryCodes))->postJson('/user/two-factor-recovery-codes')->assertSuccessful();
+    $this->getJson('/user/two-factor-recovery-codes')->assertOk()->assertJsonCount(8);
+    $this->getJson('/user/two-factor-recovery-codes')->assertForbidden();
+});

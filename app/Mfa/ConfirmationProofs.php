@@ -35,6 +35,8 @@ final class ConfirmationProofs
 
     private const FLOWS = 'confirmation.flows';
 
+    private const VIEWS = 'confirmation.views';
+
     public function __construct(private readonly Cache $cache) {}
 
     public function issue(Session $session, User $user, SecurityAction $action, ProofKind $kind): ConfirmationProof
@@ -83,21 +85,58 @@ final class ConfirmationProofs
         return true;
     }
 
-    /** Is the flow of $action open for $user? */
+    /** Is the flow of $action open for $user, and not ended by another request? */
     public function within(Session $session, User $user, SecurityAction $action): bool
+    {
+        $proof = $this->flow($session, $user, $action);
+
+        return $proof !== null && ! $this->cache->has($this->ended($proof));
+    }
+
+    /**
+     * Closes the flow of $action; true for exactly one request (task review
+     * M1). Two parallel last steps can both read the open flow from one
+     * session; the marker is set with an atomic add in the shared cache, so
+     * only one of them gets through, and later steps of that flow (within)
+     * find it ended, whatever their copy of the session says.
+     */
+    public function end(Session $session, User $user, SecurityAction $action): bool
+    {
+        $proof = $this->flow($session, $user, $action);
+        $session->forget(self::FLOWS.'.'.$action->value);
+
+        return $proof !== null && $this->cache->add($this->ended($proof), true, ConfirmationProof::TTL_SECONDS + 60);
+    }
+
+    /**
+     * After $action succeeded: one look at what it made (the new recovery
+     * codes), within the time of a proof. Used up by view().
+     */
+    public function allowView(Session $session, User $user, SecurityAction $action): void
+    {
+        $ticket = new ConfirmationProof(ProofKind::Passkey, (int) $user->getKey(), $action, CarbonImmutable::now(), Str::random(32));
+        $session->put(self::VIEWS.'.'.$action->value, $ticket->toSession(self::key()));
+    }
+
+    /** Uses the look allowed by allowView() up; true once. */
+    public function view(Session $session, User $user, SecurityAction $action): bool
+    {
+        $ticket = ConfirmationProof::fromSession($session->pull(self::VIEWS.'.'.$action->value), self::key());
+
+        return $ticket !== null && $ticket->isValidFor((int) $user->getKey(), $action, CarbonImmutable::now())
+            && $this->cache->add('confirmation.viewed.'.hash('sha256', $ticket->hash(self::key())), true, ConfirmationProof::TTL_SECONDS + 60);
+    }
+
+    private function flow(Session $session, User $user, SecurityAction $action): ?ConfirmationProof
     {
         $proof = ConfirmationProof::fromSession($session->get(self::FLOWS.'.'.$action->value), self::key());
 
-        return $proof !== null && $proof->isValidFor((int) $user->getKey(), $action, CarbonImmutable::now());
+        return $proof !== null && $proof->isValidFor((int) $user->getKey(), $action, CarbonImmutable::now()) ? $proof : null;
     }
 
-    /** Closes the flow of $action; true when it was open. */
-    public function end(Session $session, User $user, SecurityAction $action): bool
+    private function ended(ConfirmationProof $flow): string
     {
-        $open = $this->within($session, $user, $action);
-        $session->forget(self::FLOWS.'.'.$action->value);
-
-        return $open;
+        return 'confirmation.ended.'.hash('sha256', $flow->hash(self::key()));
     }
 
     /**
