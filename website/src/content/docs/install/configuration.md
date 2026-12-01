@@ -28,7 +28,10 @@ there, not here. Each release adds the variables of its features to this page.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `MAIL_MAILER` | none (`log` in the local environment only) | The mailer for confirmation links. Without a mailer no account address can be entered. The `log` mailer, which writes messages with their addresses into the log, exists only with `APP_ENV=local`. |
+| `MAIL_MAILER` | `tesserarr` | The mailer. `tesserarr` sends over the account set up on the mail settings page ([Mail](/tesserarr/admin/mail/)). In an emergency `smtp` takes the `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` and `MAIL_FROM_ADDRESS` variables of Laravel, `jmap` the four `TESSERARR_JMAP_*` variables below. The `log` mailer, which writes messages with their addresses into the log, exists only with `APP_ENV=local`. Without a mailer that can send, no account address can be entered. |
+| `TESSERARR_JMAP_SESSION_URL` | empty | Only with `MAIL_MAILER=jmap`: the JMAP session resource, https, for example `https://mail.example.org/.well-known/jmap`. |
+| `TESSERARR_JMAP_TOKEN` | empty | Only with `MAIL_MAILER=jmap`: a bearer token of the sending account. Secret. |
+| `TESSERARR_JMAP_USERNAME`, `TESSERARR_JMAP_PASSWORD` | empty | Only with `MAIL_MAILER=jmap` and no token: user name and app password (HTTP Basic). The password is secret. |
 
 ## Roles and network
 

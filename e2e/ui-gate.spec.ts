@@ -38,6 +38,18 @@ test.describe('the gate itself', () => {
         await assertUiGate(page, fixtureView('clean.html'), phone, 'light');
     });
 
+    // The app frame is checked once (e2e/app-shell.spec.ts), not per view.
+    test('passes 30 stops of content beside a full app frame of 20', async ({
+        page,
+    }) => {
+        await assertUiGate(
+            page,
+            fixtureView('frame-full.html'),
+            phone,
+            'light',
+        );
+    });
+
     test('fails on a horizontally scrolling page', async ({ page }) => {
         await expect(
             assertUiGate(page, fixtureView('overflow.html'), phone, 'light'),
@@ -74,9 +86,9 @@ test.describe('the gate itself', () => {
             /every tab stop shows a focus ring[\s\S]*Sixth/,
         ],
         [
-            'has more tab stops than the gate walks',
+            'has 31 tab stops in its own content',
             'too-many-stops.html',
-            /Tab comes back to the start within 30 stops \(walked 30/,
+            /at most 30 tab stops in the content of the view, outside the app frame \(has 31\)/,
         ],
         [
             'loads an image that answers 404',

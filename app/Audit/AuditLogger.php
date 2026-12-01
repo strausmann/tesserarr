@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace App\Audit;
 
 use App\Invitations\Invitation;
+use App\Mail\MailAccount;
 use App\Models\User;
 use App\Privacy\EmailNormalizer;
 use Illuminate\Database\Eloquent\Model;
@@ -95,6 +96,7 @@ final class AuditLogger
             $subject instanceof Role => 'role',
             $subject instanceof PersonalAccessToken => 'token',
             $subject instanceof Invitation => 'invitation',
+            $subject instanceof MailAccount => 'mail_account',
             default => $subject->getMorphClass(),
         };
     }

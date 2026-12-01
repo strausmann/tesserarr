@@ -4,7 +4,7 @@ description: Invite friends, revoke an invitation and restore access to an exist
 ---
 
 Every account starts with an invitation (decision record 0004). You create one in the web interface, with `artisan` or
-through the API, and hand the link on however you like. Sending it by mail from Tesserarr arrives with the mail setup.
+through the API, and hand the link on however you like, or let Tesserarr send it by mail ([Mail](/tesserarr/admin/mail/)), PGP/MIME encrypted when you add the recipient's key.
 
 - An invitation works **once**, for a limited time (seven days by default, the general setting "Validity of new invitations"),
   and can be revoked until it is used.

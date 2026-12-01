@@ -1,0 +1,13 @@
+{
+    "methodResponses": [
+        [
+            "error",
+            {
+                "type": "unknownMethod",
+                "description": "Unknown method EmailSubmission/set for alice@example.com"
+            },
+            "submit"
+        ]
+    ],
+    "sessionState": "75128aab4b1b"
+}

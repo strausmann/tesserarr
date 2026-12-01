@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Privacy;
 
+use App\Mail\MailAccount;
 use App\Settings\Settings;
 use Illuminate\Contracts\Config\Repository;
 
@@ -17,7 +18,8 @@ use Illuminate\Contracts\Config\Repository;
  * opened. Without either, accounts sign in by username only.
  *
  * "A transport" is the default mailer, if it is defined and not the `log`
- * mailer: the log mailer writes the message, address and link included, into
+ * mailer, and for the mailer `tesserarr` a sending account that is ready
+ * (task 10a). The log mailer: the log mailer writes the message, address and link included, into
  * the log, so it is defined only in the local environment (config/mail.php).
  */
 final class AccountEmailPolicy
@@ -32,12 +34,17 @@ final class AccountEmailPolicy
     /**
      * null when an address can be entered, else why not.
      *
-     * @return 'switched_off'|'no_transport'|null
+     * @return 'switched_off'|'reauth_required'|'no_transport'|null
      */
     public function refusal(): ?string
     {
         if ($this->settings->get(self::SETTING, false) !== true) {
             return 'switched_off';
+        }
+
+        if ($this->needsSignIn()) {
+            // Not "no mail account": the account exists and only needs a new sign-in.
+            return 'reauth_required';
         }
 
         return $this->hasTransport() ? null : 'no_transport';
@@ -48,6 +55,13 @@ final class AccountEmailPolicy
         return $this->refusal() === null;
     }
 
+    /** The account of the settings page carries the mail, and it needs a new sign-in. */
+    public function needsSignIn(): bool
+    {
+        return $this->config->get('mail.default') === 'tesserarr'
+            && MailAccount::current()->state === MailAccount::REAUTH_REQUIRED;
+    }
+
     public function hasTransport(): bool
     {
         $name = $this->config->get('mail.default');
@@ -56,7 +70,11 @@ final class AccountEmailPolicy
         }
 
         $mailer = $this->config->get("mail.mailers.{$name}");
+        if (! is_array($mailer) || ($mailer['transport'] ?? null) === 'log') {
+            return false;
+        }
 
-        return is_array($mailer) && ($mailer['transport'] ?? null) !== 'log';
+        // The account of the settings page (task 10a): only once mail can go out.
+        return ($mailer['transport'] ?? null) !== 'tesserarr' || MailAccount::current()->isReady();
     }
 }

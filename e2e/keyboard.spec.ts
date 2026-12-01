@@ -88,6 +88,35 @@ export const keyboardCases: KeyboardCase[] = [
         },
     },
     {
+        // Task 10a: the address the invitation is mailed to, below the note.
+        name: 'invitation mailed to an address',
+        path: '/users',
+        as: 'operator',
+        focus: async (page) => {
+            await page
+                .getByRole('button', { name: /^(Invite|Einladen)$/ })
+                .first()
+                .click();
+            const dialog = page.getByRole('dialog', {
+                name: /^(Invite a user|Nutzer einladen)$/,
+            });
+            const field = dialog.getByRole('textbox', {
+                name: /^(Send the link to \(optional\)|Link senden an \(optional\))$/,
+            });
+            await field.focus();
+            await page.keyboard.type('sam@example.org');
+
+            return {
+                field,
+                buttons: [
+                    dialog.getByRole('button', {
+                        name: /^(Create invitation|Einladung erstellen)$/,
+                    }),
+                ],
+            };
+        },
+    },
+    {
         // Task 10: the redemption page without a link in the address, where
         // the link is pasted (Invite-Phone.dc.html).
         name: 'pasted invitation link',

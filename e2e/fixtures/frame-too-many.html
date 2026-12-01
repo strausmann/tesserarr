@@ -1,0 +1,68 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<!-- Self-test page of the frame check (e2e/app-shell.spec.ts): an app frame (data-gate-frame) with 21 tab stops, one more than FRAME_STOPS. The check must fail for that reason. -->
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Gate fixture</title>
+        <script>
+            document.documentElement.classList.toggle(
+                'dark',
+                matchMedia('(prefers-color-scheme: dark)').matches,
+            );
+        </script>
+        <style>
+            body {
+                margin: 0;
+                font: 16px/1.5 sans-serif;
+                color: #111;
+                background: #fff;
+            }
+            main {
+                padding: 1rem;
+            }
+            button {
+                font: inherit;
+                padding: 0.5rem 1rem;
+            }
+            a:focus-visible,
+            button:focus-visible {
+                outline: 3px solid #1d4ed8;
+                outline-offset: 2px;
+            }
+        </style>
+    </head>
+    <body>
+        <nav aria-label="Frame" data-gate-frame>
+            <a href="#f1">Frame link 1</a>
+            <a href="#f2">Frame link 2</a>
+            <a href="#f3">Frame link 3</a>
+            <a href="#f4">Frame link 4</a>
+            <a href="#f5">Frame link 5</a>
+            <a href="#f6">Frame link 6</a>
+            <a href="#f7">Frame link 7</a>
+            <a href="#f8">Frame link 8</a>
+            <a href="#f9">Frame link 9</a>
+            <a href="#f10">Frame link 10</a>
+            <a href="#f11">Frame link 11</a>
+            <a href="#f12">Frame link 12</a>
+            <a href="#f13">Frame link 13</a>
+            <a href="#f14">Frame link 14</a>
+            <a href="#f15">Frame link 15</a>
+            <a href="#f16">Frame link 16</a>
+            <a href="#f17">Frame link 17</a>
+            <a href="#f18">Frame link 18</a>
+            <a href="#f19">Frame link 19</a>
+            <a href="#f20">Frame link 20</a>
+            <a href="#f21">Frame link 21</a>
+        </nav>
+        <main>
+            <h1>Gate fixture</h1>
+            <button type="button">Continue</button>
+        </main>
+    </body>
+</html>

@@ -24,7 +24,7 @@ Invite somebody: prints a link that makes one new account
 ### Aufruf
 
 ```text
-tesserarr:invite [--days [DAYS]] [--note [NOTE]]
+tesserarr:invite [--days [DAYS]] [--note [NOTE]] [--mail [MAIL]] [--pgp-key [PGP-KEY]]
 ```
 
 ### Optionen
@@ -33,6 +33,8 @@ tesserarr:invite [--days [DAYS]] [--note [NOTE]]
 | --- | --- | --- |
 | `--days` | how many days the link stays valid (default: the general setting, 7) |  |
 | `--note` | a label to recognise the invitation by, such as a name (at most 100 characters) |  |
+| `--mail` | also send the link to this address (it is not stored with the invitation) |  |
+| `--pgp-key` | a file with the recipient's armored OpenPGP public key, to encrypt the mail |  |
 
 ## `tesserarr:invite:recovery`
 
@@ -41,7 +43,7 @@ Issue a recovery invitation: a link that adds a sign-in method to an existing ac
 ### Aufruf
 
 ```text
-tesserarr:invite:recovery [--days [DAYS]] [--] <username>
+tesserarr:invite:recovery [--days [DAYS]] [--mail] [--] <username>
 ```
 
 ### Argumente
@@ -55,6 +57,7 @@ tesserarr:invite:recovery [--days [DAYS]] [--] <username>
 | Option | Beschreibung | Standard |
 | --- | --- | --- |
 | `--days` | how many days the link stays valid, 1 to 3 (default: one day) |  |
+| `--mail` | also send the link to the confirmed address of the account, encrypted to its PGP key when it has one |  |
 
 ## `tesserarr:invite:revoke`
 

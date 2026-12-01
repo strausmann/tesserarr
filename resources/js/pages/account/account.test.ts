@@ -160,6 +160,23 @@ describe('My account', () => {
         expect(button('account.email.use_suggestion')).toBeUndefined();
     });
 
+    it('says the mail account needs a new sign-in instead of "no mail"', async () => {
+        await render(
+            Index,
+            indexProps({
+                email: {
+                    ...noEmail,
+                    entry: { allowed: false, reason: 'reauth_required' },
+                },
+            }),
+        );
+
+        expect(field().disabled).toBe(true);
+        expect(document.getElementById('email-locked')?.textContent).toBe(
+            'account.email.disabled.reauth_required',
+        );
+    });
+
     it('locks a confirmed address until the change with a second factor exists', async () => {
         await render(
             Index,
@@ -216,6 +233,44 @@ describe('My account', () => {
         expect(document.querySelector('.tr-tag--bad')?.textContent).toBe(
             'audit.outcome.denied',
         );
+    });
+
+    it('warns when the stored key no longer encrypts, and only then', async () => {
+        await render(
+            Index,
+            indexProps({
+                pgp: { fingerprint: 'ABCD1234ABCD1234', state: 'expired' },
+            }),
+        );
+        expect(document.getElementById('pgp-state')?.textContent).toBe(
+            'account.pgp.state.expired',
+        );
+        expect(document.getElementById('pgp-state')?.getAttribute('role')).toBe(
+            'alert',
+        );
+        void unmount(app!);
+
+        await render(
+            Index,
+            indexProps({
+                pgp: {
+                    fingerprint: 'ABCD1234ABCD1234',
+                    state: 'no_encryption_key',
+                },
+            }),
+        );
+        expect(document.getElementById('pgp-state')?.textContent).toBe(
+            'account.pgp.state.unusable',
+        );
+        void unmount(app!);
+
+        await render(
+            Index,
+            indexProps({
+                pgp: { fingerprint: 'ABCD1234ABCD1234', state: 'usable' },
+            }),
+        );
+        expect(document.getElementById('pgp-state')).toBeNull();
     });
 
     it('keeps worst-case data inside the page: a 254-character address, unicode, many identities', async () => {

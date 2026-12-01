@@ -17,6 +17,8 @@ use App\Invitations\InvitationNotRevocable;
 use App\Invitations\InvitationRequest;
 use App\Invitations\InvitationService;
 use App\Invitations\InvitationView;
+use App\Mail\InvitationMailer;
+use App\Mail\MailDelivery;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -33,12 +35,16 @@ use Illuminate\Validation\ValidationException;
  */
 final class InvitationController extends Controller
 {
-    public function __construct(private readonly InvitationService $invitations) {}
+    public function __construct(
+        private readonly InvitationService $invitations,
+        private readonly InvitationMailer $mailer,
+    ) {}
 
     public function store(Request $request, #[CurrentUser] User $actor): JsonResponse
     {
-        $request->validate(['user' => ['nullable', 'integer', 'exists:users,id']]);
+        $request->validate(['user' => ['nullable', 'integer', 'exists:users,id'], 'send_mail' => ['nullable', 'boolean']]);
         [$ttl, $note] = InvitationRequest::read($request);
+        [$email, $key] = InvitationRequest::recipient($request);
         $for = $request->filled('user') ? User::query()->findOrFail((int) $request->integer('user')) : null;
 
         try {
@@ -58,9 +64,15 @@ final class InvitationController extends Controller
             ], 403);
         }
 
+        // A recovery invitation is mailed to the account's own address when asked to.
+        $delivery = $for !== null && ! $request->boolean('send_mail')
+            ? MailDelivery::None
+            : $this->mailer->send($issued, $email, $key, Actor::user($actor));
+
         return response()->json([
             'invitation' => InvitationView::of($issued->invitation),
             'url' => $issued->url,
+            'mail' => $delivery->value,
         ], 201)->header('Cache-Control', 'no-store, private');
     }
 

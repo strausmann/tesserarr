@@ -14,11 +14,14 @@ use App\Database\Backup\DatabaseDumper;
 use App\Database\Backup\PgDump;
 use App\Database\MigrationLock;
 use App\Database\PostgresMigrationLock;
+use App\Mail\MailSetup;
+use App\Mail\Transport\AccountTransport;
 use App\Privacy\PiiEncrypter;
 use App\Privacy\PiiKeys;
 use App\Privacy\RedactingLogManager;
 use App\Runtime\InstanceRole;
 use App\Runtime\RoleBoot;
+use App\Settings\Settings;
 use App\Settings\SettingsRegistry;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\Response;
@@ -28,6 +31,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
+use Illuminate\Mail\MailManager;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Env;
 use Illuminate\Support\Facades\Date;
@@ -40,6 +44,9 @@ use Illuminate\Validation\Rules\Password;
 use Laravel\Sanctum\Contracts\HasAbilities;
 use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
+use Strausmann\JmapClient\Discovery\DnsResolver;
+use Strausmann\JmapClient\Discovery\HostGuard;
+use Strausmann\JmapClient\Discovery\SystemDnsResolver;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -75,6 +82,16 @@ class AppServiceProvider extends ServiceProvider
         ));
         $this->app->singleton(PiiEncrypter::class, fn (Application $app) => new PiiEncrypter($app->make(PiiKeys::class)));
 
+        // Mail (task 10a): the DNS lookups of discovery and the guard against
+        // private hosts. The switch is read on every check: a controller and
+        // its services outlive the request under Octane (the route keeps the
+        // controller), and the operator may change the switch at any time.
+        $this->app->bind(DnsResolver::class, SystemDnsResolver::class);
+        $this->app->bind(HostGuard::class, fn (Application $app) => new HostGuard(
+            $app->make(DnsResolver::class),
+            fn (): bool => $app->make(Settings::class)->get(MailSetup::ALLOW_PRIVATE_HOSTS, false) === true,
+        ));
+
         // No address reaches a log, not even through the emergency logger.
         $this->app->singleton('log', fn (Application $app) => new RedactingLogManager($app));
     }
@@ -95,6 +112,11 @@ class AppServiceProvider extends ServiceProvider
         $this->refuseTokensOfBlockedOwners();
 
         $this->limitTheTokenApi();
+
+        // The default mailer sends over the account of the settings page.
+        $this->callAfterResolving('mail.manager', function (MailManager $mail): void {
+            $mail->extend('tesserarr', fn () => $this->app->make(AccountTransport::class));
+        });
 
         // The queue worker and the scheduler run for the whole process with one
         // "request" object; the settings read for one job or task are dropped

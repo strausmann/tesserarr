@@ -52,8 +52,10 @@ RUN install-php-extensions zip
 COPY --from=composer /usr/bin/composer /usr/bin/composer
 ENV COMPOSER_ALLOW_SUPERUSER=1
 
-# Dependencies first: this layer is reused until composer.lock changes.
+# Dependencies first: this layer is reused until composer.lock changes. The
+# path repository packages/laravel-jmap-client (task 10a) is part of them.
 COPY composer.json composer.lock ./
+COPY packages/ packages/
 RUN composer install --no-dev --no-scripts --no-autoloader --no-interaction --prefer-dist
 
 COPY . .
@@ -92,10 +94,16 @@ RUN npm run build
 FROM php-base AS test
 
 RUN install-php-extensions pcov zip
+# GnuPG for the interoperability check of the PGP/MIME mail (task 10a, the CI
+# job "PGP/MIME — GnuPG interop"): only in this stage, never in the runtime.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gnupg \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=composer /usr/bin/composer /usr/bin/composer
 ENV COMPOSER_ALLOW_SUPERUSER=1
 
 COPY composer.json composer.lock ./
+COPY packages/ packages/
 RUN composer install --no-scripts --no-autoloader --no-interaction --prefer-dist
 
 COPY . .

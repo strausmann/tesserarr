@@ -14,6 +14,7 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
+use SensitiveParameter;
 
 /**
  * Tells the confirmed address of an account that another address was entered
@@ -22,9 +23,12 @@ use Illuminate\Queue\SerializesModels;
  */
 final class EmailChangeRequestedMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
-    use Queueable, SerializesModels, TranslatesDeliveryFailures;
+    use ComposesAppMail, Queueable, SerializesModels, TranslatesDeliveryFailures;
 
-    public function __construct(public readonly string $username) {}
+    public function __construct(
+        public readonly string $username,
+        #[SensitiveParameter] public readonly ?string $pgpKey = null,
+    ) {}
 
     public function envelope(): Envelope
     {
@@ -34,5 +38,10 @@ final class EmailChangeRequestedMail extends Mailable implements ShouldBeEncrypt
     public function content(): Content
     {
         return new Content(text: 'mail.email-change-requested');
+    }
+
+    protected function recipientKey(): ?string
+    {
+        return $this->pgpKey;
     }
 }

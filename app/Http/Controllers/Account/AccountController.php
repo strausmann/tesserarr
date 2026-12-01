@@ -12,6 +12,8 @@ use App\Audit\AuditPresenter;
 use App\Http\Controllers\Controller;
 use App\Http\SelfService;
 use App\Identity\Identity;
+use App\Mail\InvalidRecipientKey;
+use App\Mail\RecipientKey;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Privacy\AccountEmailState;
@@ -19,6 +21,7 @@ use App\Privacy\EmailAlreadyClaimed;
 use App\Privacy\EmailClaimThrottled;
 use App\Privacy\EmailConfirmation;
 use App\Privacy\EmailEntryDisabled;
+use App\Privacy\EmailKeyUnusable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -73,6 +76,9 @@ final class AccountController extends Controller
                 'passkeys' => $user->passkeys()->count(),
                 'two_factor' => $user->two_factor_confirmed_at !== null,
             ],
+            // The key holds the address and stays on the server; the page shows
+            // its fingerprint and whether it still encrypts (expired, revoked …).
+            'pgp' => ['fingerprint' => $user->pgp_fingerprint, 'state' => self::keyState($user->pgp_public_key)],
             'activity' => $this->presenter->present(
                 AuditPresenter::involving($user)->orderByDesc('id')->limit(self::RECENT_ACTIVITY)->get(),
             ),
@@ -110,12 +116,27 @@ final class AccountController extends Controller
     {
         try {
             $this->confirmation->request($user, $email, Actor::user($user));
-        } catch (EmailEntryDisabled|EmailAlreadyClaimed|EmailClaimThrottled $e) {
+        } catch (EmailEntryDisabled|EmailAlreadyClaimed|EmailClaimThrottled|EmailKeyUnusable $e) {
             return back()->withErrors(['email' => $e->getMessage()]);
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('account.email.link_sent')]);
 
         return back();
+    }
+
+    /** usable, a reason of InvalidRecipientKey, or null without a key. */
+    private static function keyState(?string $armored): ?string
+    {
+        if ($armored === null) {
+            return null;
+        }
+        try {
+            RecipientKey::fromArmored($armored);
+        } catch (InvalidRecipientKey $invalid) {
+            return $invalid->reason;
+        }
+
+        return 'usable';
     }
 }

@@ -5,7 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <script lang="ts">
     import Dialog from '@/components/ui/Dialog.svelte';
     import { t } from '@/lib/i18n';
-    import { issueInvitation, issueRequest } from '@/lib/invitations';
+    import { issueInvitation, issueRequest, mailNotice } from '@/lib/invitations';
+    import type { MailDelivery } from '@/lib/invitations';
 
     /**
      * The last resort of Spec 9.3 on the user detail: a recovery invitation
@@ -23,14 +24,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let error = $state('');
     let sending = $state(false);
     let copied = $state(false);
+    // Also send the link to the account's confirmed address (task 10a).
+    let send = $state(false);
+    let mail = $state<MailDelivery>('none');
 
     async function issue(): Promise<void> {
         sending = true;
         error = '';
-        const result = await issueInvitation(issueRequest('1', '', userId));
+        const result = await issueInvitation(issueRequest('1', '', userId, { send }));
         sending = false;
         if (result.ok) {
             url = result.url;
+            mail = result.mail;
             copied = false;
         } else {
             error = t(`invitations.error.${result.reason === 'validation' ? 'failed' : result.reason}`);
@@ -54,6 +59,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {#if error}
         <p class="tr-error" role="alert">{error}</p>
     {/if}
+    <label class="tr-choice">
+        <input type="checkbox" bind:checked={send} />
+        <span>{t('invitations.recovery.send')}</span>
+    </label>
     <button type="button" class="tr-button self-start" aria-haspopup="dialog" disabled={sending} onclick={issue}>
         {t('invitations.recovery.issue')}
     </button>
@@ -68,6 +77,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </button>
         </div>
         <p role="status">{t('invitations.recovery.once')}</p>
+        {#if mailNotice(mail)}
+            <p class={mail === 'encrypted' || mail === 'plain' ? 'tr-sub' : 'tr-field-error'} role="status">{t(mailNotice(mail) ?? '')}</p>
+        {/if}
     {/if}
     {#snippet footer()}
         <button type="button" class="tr-button tr-button--primary" onclick={() => (url = null)}>{t('invitations.done.close')}</button>

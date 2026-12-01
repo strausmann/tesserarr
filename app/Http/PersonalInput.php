@@ -27,6 +27,13 @@ final class PersonalInput
         'token',
         'code',
         'recovery_code',
+        // Mail settings (task 10a): a bearer token or an app password of the
+        // sending account, its sender address, and its user names (often an
+        // address; named apart from `username`, which the sign-in forms show again).
+        'secret',
+        'from_address',
+        'smtp_username',
+        'jmap_username',
         // A search of the audit log may be an address.
         'q',
     ];

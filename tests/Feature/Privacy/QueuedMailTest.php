@@ -6,7 +6,10 @@
 declare(strict_types=1);
 
 use App\Mail\ConfirmEmailMail;
+use App\Mail\InvitationMail;
 use App\Mail\MailDeliveryFailed;
+use App\Mail\RecoveryInvitationMail;
+use App\Mail\TestMail;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Mail\Mailable;
 use Illuminate\Notifications\Notification;
@@ -53,9 +56,29 @@ it('requires ShouldBeEncrypted on every mailable and notification', function () 
         expect(is_subclass_of($class, ShouldBeEncrypted::class))->toBeTrue("{$class} carries personal data and must implement ShouldBeEncrypted");
     }
 
-    // Nothing else lives in app/Mail besides the mailables, their failure and its trait.
-    $others = array_diff(appClassesIn('Mail'), $mailables, [MailDeliveryFailed::class, 'App\\Mail\\TranslatesDeliveryFailures']);
-    expect(array_values($others))->toBe([]);
+    // Nothing else lives in app/Mail besides the mailables and the mail
+    // machinery of tasks 8a and 10a: a new class here is noticed and named.
+    $others = array_values(array_diff(appClassesIn('Mail'), $mailables));
+    sort($others);
+    expect($others)->toBe([
+        'App\\Mail\\ComposesAppMail',
+        'App\\Mail\\InvalidRecipientKey',
+        'App\\Mail\\InvitationMailer',
+        'App\\Mail\\MailAccount',
+        'App\\Mail\\MailAccountChanged',
+        'App\\Mail\\MailAccountTokenStore',
+        'App\\Mail\\MailDelivery',
+        MailDeliveryFailed::class,
+        'App\\Mail\\MailSetup',
+        'App\\Mail\\MailSetupFailed',
+        'App\\Mail\\PgpMimeEncrypter',
+        'App\\Mail\\PgpMimePart',
+        'App\\Mail\\RecipientKey',
+        'App\\Mail\\TranslatesDeliveryFailures',
+        'App\\Mail\\Transport\\AccountTransport',
+        'App\\Mail\\WithoutKeyPolicy',
+    ]);
+    expect($mailables)->toContain(InvitationMail::class, RecoveryInvitationMail::class, TestMail::class);
 });
 
 it('encrypts the queued confirmation mail in jobs and failed_jobs', function () {

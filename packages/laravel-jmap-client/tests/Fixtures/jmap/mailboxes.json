@@ -1,0 +1,29 @@
+{
+    "methodResponses": [
+        [
+            "Mailbox/query",
+            {
+                "accountId": "A13824",
+                "queryState": "y13213",
+                "canCalculateChanges": true,
+                "position": 0,
+                "ids": ["MB23cfa8094c0f41e6"],
+                "total": 1
+            },
+            "drafts"
+        ],
+        [
+            "Mailbox/query",
+            {
+                "accountId": "A13824",
+                "queryState": "y13213",
+                "canCalculateChanges": true,
+                "position": 0,
+                "ids": ["MB674cc24095db49ce"],
+                "total": 1
+            },
+            "sent"
+        ]
+    ],
+    "sessionState": "75128aab4b1b"
+}

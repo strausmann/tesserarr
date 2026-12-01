@@ -14,6 +14,8 @@ use App\Audit\AuditOutcome;
 use App\Concurrency\ConcurrencyBarrier;
 use App\Mail\ConfirmEmailMail;
 use App\Mail\EmailChangeRequestedMail;
+use App\Mail\InvalidRecipientKey;
+use App\Mail\RecipientKey;
 use App\Models\User;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Database\ConnectionInterface;
@@ -91,6 +93,7 @@ final class EmailConfirmation
      * @throws EmailEntryDisabled when the operator switch is off or no transport exists
      * @throws EmailClaimThrottled after CHECKS_PER_HOUR checks of the actor within the hour
      * @throws EmailAlreadyClaimed when another account holds the address
+     * @throws EmailKeyUnusable when the account's stored PGP key no longer encrypts
      */
     public function request(User $user, string $email, Actor $by, ?callable $authorise = null): void
     {
@@ -121,6 +124,13 @@ final class EmailConfirmation
                     ->first(['email_bidx', 'email_confirmed_at', 'pending_email_bidx', 'pending_email_reserved_until']);
                 if ($row === null) {
                     return null;
+                }
+
+                // Only now, after the throttle and the authorisation: what a
+                // caller learns about the key needs the right to change the account.
+                $unusable = self::unusableKeyReason($user);
+                if ($unusable !== null) {
+                    return ['key_invalid' => $unusable];
                 }
 
                 // Already the confirmed address of this account, also while
@@ -188,18 +198,49 @@ final class EmailConfirmation
         if ($sent === null) {
             return;
         }
+        if (isset($sent['key_invalid'])) {
+            $this->audit->record(AuditAction::EmailRequested, $by, $user, ['reason' => 'key_invalid', 'key' => $sent['key_invalid']], AuditOutcome::Denied);
+
+            throw new EmailKeyUnusable($sent['key_invalid'], $by->type === Actor::USER && $by->id === $user->id);
+        }
 
         $fresh = $user->fresh() ?? $user;
         Mail::to($email)->locale($fresh->locale)->queue((new ConfirmEmailMail(
             self::link($sent['token']),
             self::LINK_MINUTES,
             $fresh->username,
+            $fresh->pgp_public_key,
         ))->afterCommit());
 
         $old = $fresh->confirmedEmail();
         if ($sent['old'] && $old !== null) {
-            Mail::to($old)->locale($fresh->locale)->queue((new EmailChangeRequestedMail($fresh->username))->afterCommit());
+            Mail::to($old)->locale($fresh->locale)->queue((new EmailChangeRequestedMail($fresh->username, $fresh->pgp_public_key))->afterCommit());
         }
+    }
+
+    /**
+     * The confirmation link and the change notice are encrypted to the stored
+     * key of the account (task 10a). A key that expired or was revoked since
+     * would fail the mail in the worker, after the page said "link sent", so
+     * request() refuses it before anything is reserved or queued: the reason
+     * of the key (InvalidRecipientKey::REASONS), or null while it encrypts or
+     * none is stored. Called under the account's row lock, after the throttle
+     * and the authorisation.
+     */
+    private static function unusableKeyReason(User $user): ?string
+    {
+        // As stored now: the owner may have replaced the key meanwhile.
+        $armored = User::query()->whereKey($user->id)->value('pgp_public_key');
+        if (! is_string($armored)) {
+            return null;
+        }
+        try {
+            RecipientKey::fromArmored($armored);
+        } catch (InvalidRecipientKey $invalid) {
+            return $invalid->reason;
+        }
+
+        return null;
     }
 
     /**

@@ -52,6 +52,7 @@ it('creates an invitation with a token and answers its link once', function () {
         'id' => $invitation->id,
         'url' => url('/invite').'#'.$token,
         'expires_at' => now()->addDays(3)->toIso8601String(),
+        'mail' => 'none',
     ])
         ->and(hash('sha256', $token))->toBe($invitation->token_hash)
         ->and($invitation->note)->toBe('For Sam')

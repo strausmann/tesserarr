@@ -28,6 +28,7 @@ use App\Privacy\EmailAlreadyClaimed;
 use App\Privacy\EmailClaimThrottled;
 use App\Privacy\EmailConfirmation;
 use App\Privacy\EmailEntryDisabled;
+use App\Privacy\EmailKeyUnusable;
 use App\Settings\SettingKey;
 use App\Settings\SettingsRegistry;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -172,6 +173,8 @@ final class UserController extends Controller
             return $this->refuse($request, 'email_taken', 409, 'email', $e->getMessage());
         } catch (EmailClaimThrottled $e) {
             return $this->refuse($request, 'email_throttled', 429, 'email', $e->getMessage());
+        } catch (EmailKeyUnusable $e) {
+            return $this->refuse($request, 'account_key_unusable', 409, 'email', $e->getMessage());
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('account.email.link_sent')]);

@@ -65,6 +65,12 @@ const operator: NavGroup[] = [
                 href: '/settings/general',
                 permission: 'settings.manage',
             },
+            // The sending account, the rule without a PGP key (task 10a).
+            {
+                label: 'nav.mail',
+                href: '/settings/mail',
+                permission: 'settings.manage',
+            },
             { label: 'nav.users', href: '/users', permission: 'users.view' },
             { label: 'nav.roles', href: '/roles', permission: 'roles.manage' },
             {

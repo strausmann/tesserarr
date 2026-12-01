@@ -1,0 +1,56 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Account;
+
+use App\Audit\Actor;
+use App\Audit\AuditAction;
+use App\Audit\AuditLogger;
+use App\Http\Controllers\Controller;
+use App\Http\SelfService;
+use App\Mail\InvalidRecipientKey;
+use App\Mail\RecipientKey;
+use App\Models\User;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * The own PGP public key (task 10a, Account.dc.html, "Encryption"): mail to
+ * the account (invitations, recovery, confirmation links) is encrypted to it.
+ * The key holds the address, so it is stored encrypted and never sent back to
+ * the page; the page shows its fingerprint. Logged without the key.
+ */
+#[SelfService]
+final class PgpKeyController extends Controller
+{
+    public function __construct(private readonly AuditLogger $audit) {}
+
+    public function update(Request $request, #[CurrentUser] User $user): RedirectResponse
+    {
+        $armored = $request->validate(['pgp_public_key' => ['required', 'string', 'max:'.RecipientKey::MAX_BYTES]])['pgp_public_key'];
+        try {
+            $key = RecipientKey::fromArmored((string) $armored);
+        } catch (InvalidRecipientKey $invalid) {
+            throw ValidationException::withMessages(['pgp_public_key' => __('pgp.invalid.'.$invalid->reason)]);
+        }
+
+        $user->forceFill(['pgp_public_key' => $key->armored, 'pgp_fingerprint' => $key->fingerprint])->save();
+        $this->audit->record(AuditAction::PgpKeySet, Actor::user($user), $user);
+
+        return back();
+    }
+
+    public function destroy(#[CurrentUser] User $user): RedirectResponse
+    {
+        $user->forceFill(['pgp_public_key' => null, 'pgp_fingerprint' => null])->save();
+        $this->audit->record(AuditAction::PgpKeyRemoved, Actor::user($user), $user);
+
+        return back();
+    }
+}

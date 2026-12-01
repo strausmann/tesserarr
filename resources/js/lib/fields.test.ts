@@ -48,6 +48,8 @@ describe('fieldPurposes', () => {
         ],
         ['url', 'url', 'url', 'url', 'none', 'off', false, true],
         ['api-key', 'password', 'text', 'off', 'none', 'off', false, false],
+        ['host', 'text', 'url', 'off', 'none', 'off', false, true],
+        ['identifier', 'text', 'text', 'off', 'none', 'off', false, true],
         ['number', 'text', 'numeric', 'off', 'none', 'off', false, false],
     ] as const)(
         'gives %s the type %s, the keyboard %s and autocomplete %s',

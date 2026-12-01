@@ -17,14 +17,22 @@ use App\Privacy\AccountEmailPolicy;
 use App\Privacy\EmailConfirmation;
 use App\Settings\Settings;
 use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route as RouteFacade;
 use Illuminate\Testing\TestResponse;
 use Spatie\Permission\Models\Role;
+use Strausmann\JmapClient\Tests\Support as Jmap;
+use Tests\Support\Mail\TestKeys;
 
 use function Tests\Support\authGroupsOf;
+use function Tests\Support\closedPort;
+use function Tests\Support\fakeJmapServer;
+use function Tests\Support\fakeMailDns;
 use function Tests\Support\generalForm;
 use function Tests\Support\isMutating;
+use function Tests\Support\pendingDiscovery;
+use function Tests\Support\readySmtpAccount;
 use function Tests\Support\unauditedReason;
 
 /*
@@ -57,6 +65,8 @@ function auditedRouteCalls(): array
     $bearer = fn (User $owner, array $abilities) => test()->withToken($owner->createToken('t', $abilities)->plainTextToken);
     $invitation = fn () => app(InvitationService::class)->issue(Actor::cli('test'))->invitation;
     $onInvitation = fn (AuditAction $action) => fn (array $c) => [$action, 'invitation', isset($c['invitation']) ? (int) $c['invitation']->id : null];
+    $confirmed = fn (User $as) => test()->actingAs($as, 'web')->withSession(['auth.password_confirmed_at' => now()->getTimestamp()]);
+    $onMail = fn (AuditAction $action) => fn () => [$action, 'mail_account', 1];
     $onRole = fn (AuditAction $action) => fn (array $c) => [$action, 'role', isset($c['role']) ? (int) $c['role']->id : null];
 
     return [
@@ -195,6 +205,91 @@ function auditedRouteCalls(): array
             'setup' => fn () => ['operator' => $operator(), 'invitation' => $invitation()],
             'call' => fn (array $c) => $bearer($c['operator'], ['invitations.revoke'])->deleteJson("/api/v1/invitations/{$c['invitation']->id}"),
             'expect' => $onInvitation(AuditAction::InvitationRevoked),
+        ],
+        'account.pgp-key' => [
+            'setup' => fn () => ['user' => $friend()],
+            'call' => fn (array $c) => test()->actingAs($c['user'], 'web')->put('/account/pgp-key', ['pgp_public_key' => TestKeys::pair()[0]]),
+            'expect' => $onUser(AuditAction::PgpKeySet),
+        ],
+        'account.pgp-key.destroy' => [
+            'setup' => fn () => ['user' => $friend()],
+            'call' => fn (array $c) => test()->actingAs($c['user'], 'web')->delete('/account/pgp-key'),
+            'expect' => $onUser(AuditAction::PgpKeyRemoved),
+        ],
+        'settings.mail.smtp' => [
+            'setup' => fn () => ['operator' => $operator()],
+            'call' => fn (array $c) => $confirmed($c['operator'])->put('/settings/mail/smtp', ['host' => 'smtp.example.org', 'port' => 587, 'encryption' => 'starttls', 'from_address' => 'tesserarr@example.org']),
+            'expect' => $onMail(AuditAction::MailSettingsChanged),
+        ],
+        'settings.mail.discover' => [
+            'setup' => function () use ($operator) {
+                fakeMailDns(['jmap.example.net' => ['192.0.2.30']]);
+                Http::fake([
+                    'https://jmap.example.net/jmap/session' => Http::response(Jmap::fixture('session-anonymous.json')),
+                    'https://jmap.example.net/*' => Http::response('', 404),
+                    'https://mail.example.org/jmap/' => Http::response('', 404),
+                ]);
+
+                return ['operator' => $operator()];
+            },
+            'call' => fn (array $c) => $confirmed($c['operator'])->post('/settings/mail/discover', ['from_address' => 'tesserarr@example.org', 'session_url' => 'https://jmap.example.net/jmap/session']),
+            'expect' => $onMail(AuditAction::MailSignInStarted),
+        ],
+        'settings.mail.device' => [
+            'setup' => function () use ($operator) {
+                fakeMailDns();
+                Http::fake([
+                    'https://mail.example.org/auth/register' => Http::response(['client_id' => 'swc1.EXAMPLE'], 201),
+                    'https://mail.example.org/auth/device' => Http::response(Jmap::fixture('device-authorization.json')),
+                ]);
+                pendingDiscovery();
+
+                return ['operator' => $operator()];
+            },
+            'call' => fn (array $c) => $confirmed($c['operator'])->post('/settings/mail/device'),
+            'expect' => $onMail(AuditAction::MailSignInStarted),
+        ],
+        'settings.mail.code' => [
+            'setup' => function () use ($operator) {
+                pendingDiscovery();
+
+                return ['operator' => $operator()];
+            },
+            'call' => fn (array $c) => $confirmed($c['operator'])->post('/settings/mail/code', ['client_id' => 'tesserarr']),
+            'expect' => $onMail(AuditAction::MailSignInStarted),
+        ],
+        'settings.mail.secret' => [
+            'setup' => function () use ($operator) {
+                fakeJmapServer([]);
+                pendingDiscovery();
+
+                return ['operator' => $operator()];
+            },
+            'call' => fn (array $c) => $confirmed($c['operator'])->post('/settings/mail/secret', ['method' => 'token', 'secret' => 'EXAMPLE_token']),
+            'expect' => $onMail(AuditAction::MailConnected),
+        ],
+        'settings.mail.policy' => [
+            'setup' => fn () => ['operator' => $operator()],
+            'call' => fn (array $c) => $confirmed($c['operator'])->put('/settings/mail/policy', ['without_key' => 'withhold', 'allow_private_hosts' => false]),
+            'expect' => fn () => [AuditAction::SettingChanged, null, null],
+        ],
+        'settings.mail.test' => [
+            'setup' => function () {
+                readySmtpAccount(closedPort());
+
+                return ['operator' => User::factory()->operator()->withConfirmedEmail()->create()];
+            },
+            'call' => fn (array $c) => $confirmed($c['operator'])->post('/settings/mail/test'),
+            'expect' => $onMail(AuditAction::MailTested),
+        ],
+        'settings.mail.destroy' => [
+            'setup' => function () use ($operator) {
+                readySmtpAccount(25);
+
+                return ['operator' => $operator()];
+            },
+            'call' => fn (array $c) => $confirmed($c['operator'])->delete('/settings/mail'),
+            'expect' => $onMail(AuditAction::MailDisconnected),
         ],
         'app-api.admin.tokens.destroy' => [
             'setup' => fn () => ['token' => $friend()->createToken('old', ['catalog.browse'])->accessToken, 'operator' => $operator()],

@@ -9,10 +9,12 @@ namespace App\Console\Commands;
 
 use App\Audit\Actor;
 use App\Console\Commands\Concerns\FindsAccounts;
+use App\Console\Commands\Concerns\MailsInvitations;
 use App\Console\Commands\Concerns\ReadsInvitationDays;
 use App\Invitations\InvalidInvitationRequest;
 use App\Invitations\InvitationKind;
 use App\Invitations\InvitationService;
+use App\Mail\InvitationMailer;
 use Illuminate\Console\Command;
 
 /**
@@ -23,15 +25,16 @@ use Illuminate\Console\Command;
  */
 final class InviteRecovery extends Command
 {
-    use FindsAccounts, ReadsInvitationDays;
+    use FindsAccounts, MailsInvitations, ReadsInvitationDays;
 
     protected $signature = 'tesserarr:invite:recovery
         {username : the account that gets a new way in}
-        {--days= : how many days the link stays valid, 1 to 3 (default: one day)}';
+        {--days= : how many days the link stays valid, 1 to 3 (default: one day)}
+        {--mail : also send the link to the confirmed address of the account, encrypted to its PGP key when it has one}';
 
     protected $description = 'Issue a recovery invitation: a link that adds a sign-in method to an existing account';
 
-    public function handle(InvitationService $invitations): int
+    public function handle(InvitationService $invitations, InvitationMailer $mailer): int
     {
         $user = $this->findAccount((string) $this->argument('username'));
         [$valid, $ttl] = $this->invitationDays();
@@ -49,7 +52,11 @@ final class InviteRecovery extends Command
 
         $this->info(sprintf('Recovery invitation %d for %s, valid until %s:', $issued->invitation->id, $this->describe($user), $issued->invitation->expires_at->toIso8601String()));
         $this->line($issued->url);
-        $this->comment('Whoever opens it gets into this account. Pass it on only to its owner.');
+        if ($this->option('mail') === true) {
+            $this->reportDelivery($mailer->send($issued, null, null, Actor::console()), 'Whoever opens it gets into this account. Pass it on only to its owner.');
+        } else {
+            $this->comment('Whoever opens it gets into this account. Pass it on only to its owner.');
+        }
 
         return self::SUCCESS;
     }

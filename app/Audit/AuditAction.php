@@ -41,4 +41,18 @@ enum AuditAction: string
     case InvitationIssued = 'invitation.issue';
     case InvitationRevoked = 'invitation.revoke';
     case InvitationRedeemed = 'invitation.redeem';
+    // Mail (task 10a): an invitation mail queued (context: encrypted or not),
+    // one withheld because the recipient has no key and the policy is
+    // `withhold`, the sending account changed, signed in, disconnected or
+    // tested, and the own PGP key set or removed. Never an address, a key or
+    // a token.
+    case InvitationMailed = 'invitation.mail';
+    case MailWithheldNoKey = 'mail.withheld_no_key';
+    case MailSettingsChanged = 'mail.update';
+    case MailSignInStarted = 'mail.signin';
+    case MailConnected = 'mail.connect';
+    case MailDisconnected = 'mail.disconnect';
+    case MailTested = 'mail.test';
+    case PgpKeySet = 'user.pgp_key';
+    case PgpKeyRemoved = 'user.pgp_key_remove';
 }
