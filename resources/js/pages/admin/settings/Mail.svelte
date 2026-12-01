@@ -289,14 +289,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         <summary>{t('mail_settings.secret.title')}</summary>
                         <Segmented id="secret-method" label={t('mail_settings.secret.method')} options={secretMethods} bind:value={secretMethod} />
                         {#if secretMethod === 'password'}
-                            <Field purpose="username" label={t('mail_settings.field.username')} bind:value={secretUser} error={errors.username ?? null} />
+                            <Field purpose="username" label={t('mail_settings.field.username')} bind:value={secretUser} error={errors.jmap_username ?? null} />
                         {/if}
                         <Field purpose="password" label={t(`mail_settings.field.${secretMethod}`)} bind:value={secret} error={errors.secret ?? null} />
                         <button
                             type="button"
                             class="tr-button self-start"
                             disabled={busy !== '' || secret === ''}
-                            onclick={() => send('post', '/settings/mail/secret', { method: secretMethod, username: secretUser, secret }, 'secret', () => (secret = ''))}
+                            onclick={() => send('post', '/settings/mail/secret', { method: secretMethod, jmap_username: secretUser, secret }, 'secret', () => (secret = ''))}
                         >
                             {t('mail_settings.secret.connect')}
                         </button>
@@ -308,7 +308,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 class="flex flex-col gap-4"
                 onsubmit={(event) => {
                     event.preventDefault();
-                    send('put', '/settings/mail/smtp', { ...smtp, port: Number(smtp.port) }, 'smtp', () => (smtp.password = ''));
+                    send('put', '/settings/mail/smtp', { host: smtp.host, port: Number(smtp.port), encryption: smtp.encryption, smtp_username: smtp.username, password: smtp.password, from_address: smtp.from_address, from_name: smtp.from_name }, 'smtp', () => (smtp.password = ''));
                 }}
             >
                 <div class="tr-settings-grid tr-settings-grid--two">
@@ -317,7 +317,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 </div>
                 <Segmented id="encryption" label={t('mail_settings.smtp.encryption.label')} options={encryptions} bind:value={smtp.encryption} hint={t('mail_settings.smtp.encryption.hint')} />
                 <div class="tr-settings-grid tr-settings-grid--two">
-                    <Field purpose="username" label={t('mail_settings.field.username')} bind:value={smtp.username} error={errors.username ?? null} />
+                    <Field purpose="username" label={t('mail_settings.field.username')} bind:value={smtp.username} error={errors.smtp_username ?? null} />
                     <Field
                         purpose="password"
                         label={t('mail_settings.field.password')}

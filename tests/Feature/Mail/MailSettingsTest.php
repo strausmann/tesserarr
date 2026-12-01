@@ -95,7 +95,7 @@ it('keeps the page from accounts without settings.manage', function () {
 
 it('saves smtp, keeps the stored password when the field is empty and logs no value', function () {
     $first = bin2hex(random_bytes(8));
-    $form = ['host' => 'smtp.example.org', 'port' => 465, 'encryption' => 'tls', 'username' => 'tesserarr', 'password' => $first, 'from_address' => 'tesserarr@example.org', 'from_name' => 'Media NAS'];
+    $form = ['host' => 'smtp.example.org', 'port' => 465, 'encryption' => 'tls', 'smtp_username' => 'tesserarr', 'password' => $first, 'from_address' => 'tesserarr@example.org', 'from_name' => 'Media NAS'];
     ($this->as)()->put('/settings/mail/smtp', $form)->assertSessionHasNoErrors();
     ($this->as)()->put('/settings/mail/smtp', [...$form, 'password' => ''])->assertSessionHasNoErrors();
 
@@ -223,7 +223,7 @@ it('refuses a token or an app password whose session may not send', function () 
     $session['uploadUrl'] = MAIL_HOST.'/jmap/upload/{accountId}/';
     Http::fake([MAIL_HOST.'/jmap/session' => Http::response($session)]);
     pendingDiscovery();
-    ($this->as)()->post('/settings/mail/secret', ['method' => 'password', 'username' => 'tesserarr', 'secret' => bin2hex(random_bytes(8))])
+    ($this->as)()->post('/settings/mail/secret', ['method' => 'password', 'jmap_username' => 'tesserarr', 'secret' => bin2hex(random_bytes(8))])
         ->assertSessionHasErrors(['secret' => __('mail.error.missing_mail_scope')]);
     expect(MailAccount::current()->isReady())->toBeFalse();
 });
@@ -361,15 +361,19 @@ it('never redirects to an authorization endpoint that is not https', function (s
     expect($response->headers->get('X-Inertia-Location'))->toBeNull();
 })->with(['javascript:alert(1)', 'data:text/html,x', 'http://mail.example.org/login', '/login']);
 
-it('never flashes the mail secret or the sender address into the session', function () {
+it('never flashes the mail secret, the sender address or a mail user name into the session', function () {
     $secret = bin2hex(random_bytes(8));
+    $flashed = fn () => json_encode(session()->getOldInput());
 
     // password without a username fails validation: Laravel flashes the old input.
-    ($this->as)()->post('/settings/mail/secret', ['method' => 'password', 'secret' => $secret])->assertSessionHasErrors('username');
+    ($this->as)()->post('/settings/mail/secret', ['method' => 'password', 'secret' => $secret])->assertSessionHasErrors('jmap_username');
+    expect($flashed())->toContain('password')->not->toContain($secret);
+    ($this->as)()->post('/settings/mail/secret', ['method' => 'nope', 'jmap_username' => 'jmap-user@example.invalid', 'secret' => $secret])->assertSessionHasErrors('method');
+    expect($flashed())->toContain('nope')->not->toContain('jmap-user@example.invalid')->not->toContain($secret);
     ($this->as)()->post('/settings/mail/discover', ['from_address' => 'sender@example.invalid', 'session_url' => 'http://not-https'])->assertSessionHasErrors('session_url');
-
-    $old = json_encode(session()->getOldInput());
-    expect($old)->not->toContain($secret)->not->toContain('sender@example.invalid');
+    expect($flashed())->toContain('not-https')->not->toContain('sender@example.invalid');
+    ($this->as)()->put('/settings/mail/smtp', ['host' => 'smtp.example.org', 'port' => 0, 'encryption' => 'tls', 'smtp_username' => 'smtp-user@example.invalid', 'from_address' => 'x@example.invalid'])->assertSessionHasErrors('port');
+    expect($flashed())->toContain('smtp.example.org')->not->toContain('smtp-user@example.invalid');
 });
 
 it('uses the client id the operator typed for a device sign-in when the server registers no clients', function () {

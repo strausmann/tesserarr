@@ -102,7 +102,9 @@ final class MailSettingsController extends Controller
             'host' => ['required', 'string', 'max:255', 'regex:/\A[A-Za-z0-9.\-:\[\]]+\z/'],
             'port' => ['required', 'integer', 'between:1,65535'],
             'encryption' => ['required', Rule::in(['tls', 'starttls', 'auto'])],
-            'username' => ['nullable', 'string', 'max:255'],
+            // Not `username`: that name is flashed after a failed validation
+            // (the sign-in forms show it again), and this one may be an address.
+            'smtp_username' => ['nullable', 'string', 'max:255'],
             'password' => ['nullable', 'string', 'max:1024'],
             'from_address' => ['required', 'string', 'email:rfc', 'max:254'],
             'from_name' => ['nullable', 'string', 'max:100'],
@@ -111,7 +113,7 @@ final class MailSettingsController extends Controller
             'host' => (string) $input['host'],
             'port' => (int) $input['port'],
             'encryption' => (string) $input['encryption'],
-            'username' => isset($input['username']) ? (string) $input['username'] : null,
+            'username' => isset($input['smtp_username']) ? (string) $input['smtp_username'] : null,
             'password' => isset($input['password']) ? (string) $input['password'] : null,
             'from_address' => (string) $input['from_address'],
             'from_name' => isset($input['from_name']) ? (string) $input['from_name'] : null,
@@ -179,13 +181,13 @@ final class MailSettingsController extends Controller
     {
         $input = $request->validate([
             'method' => ['required', Rule::in(['token', 'password'])],
-            'username' => ['nullable', 'required_if:method,password', 'string', 'max:255'],
+            'jmap_username' => ['nullable', 'required_if:method,password', 'string', 'max:255'],
             'secret' => ['required', 'string', 'max:4096'],
         ]);
 
         return $this->step('secret', fn () => $this->setup->connectWithSecret(
             (string) $input['method'],
-            isset($input['username']) ? (string) $input['username'] : null,
+            isset($input['jmap_username']) ? (string) $input['jmap_username'] : null,
             (string) $input['secret'],
             Actor::user($user),
         ));

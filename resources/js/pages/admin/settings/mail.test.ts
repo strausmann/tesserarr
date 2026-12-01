@@ -171,6 +171,32 @@ describe('Mail settings page', () => {
         );
     });
 
+    it('sends the smtp user name as smtp_username, a name that is never flashed back', async () => {
+        inertia.router.put.mockReset();
+        await render({
+            ...discovered(true),
+            pending: null,
+            account: {
+                ...account,
+                transport: 'smtp',
+                state: 'ready',
+                from_address: 'tesserarr@example.org',
+                smtp: { host: 'smtp.example.org', port: 587, encryption: 'starttls', username: 'sender@example.org', password_set: true },
+            },
+        });
+        const save = [...document.querySelectorAll('button')].find(
+            (b) => b.textContent?.trim() === 'mail_settings.smtp.save',
+        ) as HTMLButtonElement;
+        save.click();
+
+        expect(inertia.router.put).toHaveBeenCalledWith(
+            '/settings/mail/smtp',
+            expect.objectContaining({ smtp_username: 'sender@example.org', host: 'smtp.example.org', port: 587 }),
+            expect.anything(),
+        );
+        expect(inertia.router.put.mock.calls[0][1]).not.toHaveProperty('username');
+    });
+
     it('registers by itself when the server allows it', async () => {
         await render(discovered(true));
         const start = [...document.querySelectorAll('button')].find(
