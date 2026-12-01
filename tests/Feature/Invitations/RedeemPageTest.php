@@ -25,7 +25,7 @@ beforeEach(function () {
 
 it('shows the page without any invitation data on the GET', function () {
     $this->get('/invite')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
-        ->component('auth/Redeem')->where('invitation', null)->where('methods', []));
+        ->component('auth/Redeem')->where('invitation', null)->where('methods', ['passkey', 'password']));
 });
 
 it('shows who invites and until when, and uses nothing up', function () {

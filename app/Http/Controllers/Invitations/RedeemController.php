@@ -8,7 +8,11 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Invitations;
 
 use App\Http\Controllers\Controller;
+use App\Identity\LoginMethod;
+use App\Identity\LoginMethodSettings;
+use App\Invitations\Invitation;
 use App\Invitations\InvitationKind;
+use App\Invitations\InvitationNotRedeemable;
 use App\Invitations\InvitationService;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -25,16 +29,47 @@ use Inertia\Response;
  *
  * The redemption itself belongs to the sign-in method the person chooses:
  * OIDC, Plex and the header (tasks 13 to 15) call InvitationService::redeem
- * with the identity they bring, password and passkey (task 11) reserve and
- * complete. Each of those tasks adds its method to `methods`.
+ * with the identity they bring; password and passkey (task 11) reserve the
+ * invitation here and complete it with FirstFactorController. Each of those
+ * tasks adds its method to `methods`.
  */
 final class RedeemController extends Controller
 {
-    public function __construct(private readonly InvitationService $invitations) {}
+    public function __construct(
+        private readonly InvitationService $invitations,
+        private readonly LoginMethodSettings $loginMethods,
+    ) {}
 
     public function show(): Response
     {
-        return Inertia::render('auth/Redeem', ['invitation' => null, 'methods' => []]);
+        return Inertia::render('auth/Redeem', ['invitation' => null, 'methods' => $this->methods(), 'reservation' => null]);
+    }
+
+    /**
+     * Holds the invitation for this session while the person chooses a
+     * password or a passkey (task 11): RESERVATION_MINUTES, then it is free
+     * again. Throttled to 5 an hour per address (route `throttle:invite-reserve`),
+     * besides the 5 reservations an invitation allows.
+     */
+    public function reserve(Request $request): Response|RedirectResponse
+    {
+        $valid = $request->validate(['token' => ['required', 'string', 'max:128']]);
+        $invitation = $this->invitations->find((string) $valid['token']);
+        if ($invitation === null || $invitation->kind === InvitationKind::Setup || $this->methods() === []) {
+            return back()->withErrors(['token' => __('invitations.redeem.not_redeemable')]);
+        }
+
+        try {
+            $reservation = $this->invitations->reserve((string) $valid['token'], (string) $request->ip());
+        } catch (InvitationNotRedeemable) {
+            return back()->withErrors(['token' => __('invitations.redeem.not_redeemable')]);
+        }
+        $reservation->store($request->session());
+
+        return Inertia::render('auth/Redeem', [
+            ...$this->describe($invitation),
+            'reservation' => ['invitation' => $reservation->invitationId, 'until' => $reservation->until->toIso8601String()],
+        ]);
     }
 
     /** What the invitation is, or one message for every reason it cannot be used. */
@@ -47,12 +82,23 @@ final class RedeemController extends Controller
             return back()->withErrors(['token' => __('invitations.redeem.not_redeemable')]);
         }
 
+        if ($invitation->kind === InvitationKind::Setup) {
+            // The setup code is entered on the setup page, not here.
+            return back()->withErrors(['token' => __('invitations.redeem.not_redeemable')]);
+        }
+
+        return Inertia::render('auth/Redeem', [...$this->describe($invitation), 'reservation' => null]);
+    }
+
+    /** @return array{invitation: array<string, mixed>, methods: list<string>} */
+    private function describe(Invitation $invitation): array
+    {
         $by = $invitation->created_by_actor;
         $inviter = isset($by['id']) && in_array($by['type'], ['user', 'token'], true)
             ? User::query()->find($by['id'])?->shownName()
             : null;
 
-        return Inertia::render('auth/Redeem', [
+        return [
             'invitation' => [
                 'kind' => $invitation->kind->value,
                 'inviter' => $inviter,
@@ -60,7 +106,25 @@ final class RedeemController extends Controller
                 // A recovery invitation is for one account: its owner sees which.
                 'account' => $invitation->kind === InvitationKind::Recovery ? $invitation->forUser?->username : null,
             ],
-            'methods' => [],
-        ]);
+            'methods' => $this->methods(),
+        ];
+    }
+
+    /**
+     * The ways to redeem that are switched on: password and passkey here
+     * (task 11); OIDC, Plex and the header add theirs (tasks 13 to 15).
+     *
+     * @return list<string>
+     */
+    private function methods(): array
+    {
+        $methods = [];
+        foreach ([LoginMethod::Passkey, LoginMethod::Password] as $method) {
+            if ($this->loginMethods->enabled($method)) {
+                $methods[] = $method->value;
+            }
+        }
+
+        return $methods;
     }
 }

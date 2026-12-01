@@ -19,6 +19,7 @@ use App\Identity\AttachReason;
 use App\Identity\Identity;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
+use App\Identity\LoginMethod;
 use App\Identity\UsernameDeriver;
 use App\Models\User;
 use App\Settings\SettingKey;
@@ -38,10 +39,14 @@ use Illuminate\Database\UniqueConstraintViolationException;
  *   invitation is a way into that account). Revoking needs
  *   `invitations.revoke`. The permissions are read under the locks of
  *   RoleGuard, inside the transaction of the change.
- * - Redemption (redeem; reserve and complete of task 11 follow the same
- *   path) uses the invitation up with the one conditional UPDATE of
- *   InvitationStore and makes the account and its identity in the same
- *   savepoint. When the same identity redeems two invitations at once, the
+ * - Redemption with an identity a sign-in method brings (redeem) uses the
+ *   invitation up with the one conditional UPDATE of InvitationStore and
+ *   makes the account and its identity in the same savepoint. Password and
+ *   passkey (task 11) redeem in two steps: reserve() holds the invitation for
+ *   one session, complete() uses it up and stores the first factor in the
+ *   same savepoint, so a redemption that never chose a factor leaves no
+ *   account. The setup code of the first run is an invitation of kind
+ *   `setup` and makes the first operator, only while there is none. When the same identity redeems two invitations at once, the
  *   second savepoint fails on the unique index of identities; it is rolled
  *   back, so its invitation stays unused, and the existing account is
  *   signed in (Go audit #5.3, K18).
@@ -64,6 +69,9 @@ final class InvitationService
     /** Attempts when two new accounts derive the same username at once. */
     private const USERNAME_ATTEMPTS = 3;
 
+    /** How long a redemption may take to choose its first factor (task 11). */
+    public const RESERVATION_MINUTES = 10;
+
     public function __construct(
         private readonly ConnectionInterface $db,
         private readonly InvitationStore $store,
@@ -82,7 +90,8 @@ final class InvitationService
      */
     public function issue(Actor $by, InvitationKind $kind = InvitationKind::Access, ?User $forUser = null, ?CarbonInterval $ttl = null, ?string $note = null): IssuedInvitation
     {
-        if (($kind === InvitationKind::Recovery) !== ($forUser !== null)) {
+        // A setup code comes from SetupCode only (the first run), never from an account.
+        if ($kind === InvitationKind::Setup || ($kind === InvitationKind::Recovery) !== ($forUser !== null)) {
             // A recovery invitation names its account, an access invitation none.
             throw new InvalidInvitationRequest(InvalidInvitationRequest::KIND);
         }
@@ -207,35 +216,120 @@ final class InvitationService
     }
 
     /**
-     * The common part of redeem and (task 11) complete (D5): consume the
-     * invitation and attach the identity in one savepoint.
+     * Holds the invitation for one redemption with a password or a passkey
+     * (task 11) for RESERVATION_MINUTES, at most InvitationStore::MAX_RESERVATIONS
+     * times, and only while nobody else holds it. For a new account the key
+     * of its row is taken from the sequence now (S2): the passkey's user
+     * handle is made from it before the account exists. A reservation that
+     * runs out leaves a gap in the sequence and nothing else.
+     *
+     * @throws InvitationNotRedeemable
+     */
+    public function reserve(#[\SensitiveParameter] string $plainToken, string $ip): Reservation
+    {
+        $hash = self::looksLikeAToken($plainToken) ? Invitation::hashOf($plainToken) : null;
+        $invitation = $hash === null ? null : Invitation::query()->open()->where('token_hash', $hash)->first();
+
+        $reason = match (true) {
+            $invitation === null => $hash === null ? InvitationNotRedeemable::UNKNOWN : $this->whyNot($hash),
+            $invitation->kind === InvitationKind::Setup && $this->guard->activeOperators() > 0 => InvitationNotRedeemable::SETUP_CLOSED,
+            default => null,
+        };
+
+        if ($reason === null) {
+            $secret = self::newToken();
+            $accountId = $invitation->kind === InvitationKind::Recovery
+                ? $invitation->for_user_id
+                : (int) $this->db->scalar("select nextval(pg_get_serial_sequence('users', 'id'))");
+            $until = CarbonImmutable::now()->addMinutes(self::RESERVATION_MINUTES);
+
+            if ($this->store->reserve($hash, hash('sha256', $secret), $invitation->kind === InvitationKind::Recovery ? null : $accountId, $until) !== null) {
+                return new Reservation((int) $invitation->getKey(), $invitation->kind, $hash, $secret, $accountId, $until);
+            }
+            $reason = $this->whyNot($hash);
+        }
+
+        $this->audit->record(AuditAction::InvitationRedeemed, Actor::guest(), null, [
+            'step' => 'reserve',
+            'reason' => $reason,
+            'ip' => $ip,
+        ], AuditOutcome::Denied);
+
+        throw new InvitationNotRedeemable((string) $reason);
+    }
+
+    /**
+     * Finishes a reservation (task 11): uses the invitation up with the own
+     * reservation (H18: only while it runs), makes the account (with the
+     * reserved key) or takes the recovery invitation's, binds the identity
+     * and stores the first factor, all in one savepoint. Nothing of it stays
+     * when one step fails.
+     *
+     * @throws InvitationNotRedeemable
+     */
+    public function complete(Reservation $reservation, IdentityClaim $claim, FirstFactor $factor, string $ip): RedeemedInvitation
+    {
+        $result = $this->db->transaction(
+            fn (): RedeemedInvitation|string => $this->consumeAndAttach($reservation->tokenHash, $reservation->hash(), $claim, $ip, $factor),
+            3,
+        );
+
+        if (is_string($result)) {
+            $this->audit->record(AuditAction::InvitationRedeemed, Actor::guest(), null, [
+                'step' => 'complete',
+                'reason' => $result,
+                'method' => $claim->method->value,
+                'ip' => $ip,
+            ], AuditOutcome::Denied);
+
+            throw new InvitationNotRedeemable($result);
+        }
+
+        return $result;
+    }
+
+    /**
+     * The common part of redeem and complete (D5): consume the invitation,
+     * attach the identity and, for complete, store the first factor, in one
+     * savepoint.
      *
      * @return RedeemedInvitation|string the result, or the reason it failed
      */
-    private function consumeAndAttach(string $tokenHash, ?string $reservationHash, IdentityClaim $claim, string $ip): RedeemedInvitation|string
+    private function consumeAndAttach(string $tokenHash, ?string $reservationHash, IdentityClaim $claim, string $ip, ?FirstFactor $factor = null): RedeemedInvitation|string
     {
         for ($attempt = 1; ; $attempt++) {
             try {
-                return $this->db->transaction(function () use ($tokenHash, $reservationHash, $claim, $ip): RedeemedInvitation|string {
+                return $this->db->transaction(function () use ($tokenHash, $reservationHash, $claim, $ip, $factor): RedeemedInvitation|string {
                     $id = $this->store->consume($tokenHash, $reservationHash);
                     if ($id === null) {
                         return $this->whyNot($tokenHash);
                     }
 
                     $invitation = Invitation::query()->findOrFail($id);
-                    if ($invitation->kind === InvitationKind::Recovery) {
-                        $user = $this->recoveryTarget($invitation);
-                    } else {
-                        $this->assertAccessIssuerStillMay($invitation);
-                        $user = $this->newAccount($claim);
-                    }
+                    $reservedId = $this->db->table('invitations')->where('id', $id)->value('reserved_user_id');
+                    $reservedId = $reservationHash !== null && $reservedId !== null ? (int) $reservedId : null;
+                    $user = match ($invitation->kind) {
+                        InvitationKind::Recovery => $this->recoveryTarget($invitation),
+                        InvitationKind::Setup => $this->firstOperator($claim, $reservedId),
+                        InvitationKind::Access => $this->accessAccount($invitation, $claim, $reservedId),
+                    };
 
-                    $identity = $this->linker->attach($user, $claim, AttachReason::Invited);
+                    // Password and passkey belong to the account itself: a
+                    // recovery may bring one the account had before.
+                    $identity = in_array($claim->method, [LoginMethod::Password, LoginMethod::Passkey], true)
+                        ? ($this->linker->find($claim) ?? $this->linker->attach($user, $claim, AttachReason::Invited))
+                        : $this->linker->attach($user, $claim, AttachReason::Invited);
+                    $factor?->bindTo($user);
 
                     $this->db->table('invitations')->where('id', $id)->update([
                         'redeemed_by_user_id' => $user->getKey(),
                         'redeemed_ip' => $ip,
                     ]);
+                    if ($invitation->kind === InvitationKind::Setup) {
+                        // The first run is over: no other setup code makes a second operator.
+                        $this->db->table('invitations')->where('kind', InvitationKind::Setup->value)->where('id', '!=', $id)
+                            ->whereNull('redeemed_at')->whereNull('revoked_at')->update(['revoked_at' => now(), 'updated_at' => now()]);
+                    }
                     $this->recordRedemption($user, $invitation, $identity, $claim, $ip, consumed: true);
 
                     return new RedeemedInvitation($user, $invitation->kind);
@@ -379,24 +473,53 @@ final class InvitationService
         return $issuer;
     }
 
-    private function newAccount(IdentityClaim $claim): User
+    /** @throws RedemptionRefused */
+    private function accessAccount(Invitation $invitation, IdentityClaim $claim, ?int $reservedId): User
+    {
+        $this->assertAccessIssuerStillMay($invitation);
+
+        return $this->newAccount($claim, Roles::USER, $reservedId);
+    }
+
+    /**
+     * The first operator (setup code, task 11): only while there is no active
+     * operator. The count runs under the advisory lock of the operators
+     * (RoleGuard::OPERATORS_LOCK), held to the end of the transaction, so of
+     * two setups at the same moment the second counts the first.
+     *
+     * @throws RedemptionRefused
+     */
+    private function firstOperator(IdentityClaim $claim, ?int $reservedId): User
+    {
+        $this->db->select('select pg_advisory_xact_lock(hashtext(?))', [RoleGuard::OPERATORS_LOCK]);
+        if ($this->guard->activeOperators() > 0) {
+            throw new RedemptionRefused(InvitationNotRedeemable::SETUP_CLOSED);
+        }
+
+        return $this->newAccount($claim, Roles::OPERATOR, $reservedId);
+    }
+
+    private function newAccount(IdentityClaim $claim, string $role, ?int $id = null): User
     {
         $preferred = $claim->username ?? $claim->displayName ?? $claim->email ?? '';
         $username = $this->usernames->derive($preferred);
 
         $user = new User;
-        $user->forceFill([
+        $user->forceFill(array_filter([
+            // The key reserved with the reservation (S2): the passkey's user handle is made from it.
+            'id' => $id,
             'username' => $username,
             'display_name' => self::displayName($claim->displayName) ?? $username,
-        ])->save();
-        $user->assignRole(Roles::USER);
+        ], fn ($value) => $value !== null))->save();
+        $user->assignRole($role);
 
         return $user;
     }
 
     private function recordRedemption(User $user, Invitation $invitation, Identity $identity, IdentityClaim $claim, string $ip, bool $consumed): void
     {
-        $this->audit->record(AuditAction::InvitationRedeemed, Actor::user($user), $user, [
+        $actor = $invitation->kind === InvitationKind::Setup ? Actor::setup($user) : Actor::user($user);
+        $this->audit->record(AuditAction::InvitationRedeemed, $actor, $user, [
             'invitation' => (int) $invitation->getKey(),
             'kind' => $invitation->kind->value,
             'identity' => (int) $identity->getKey(),
@@ -412,8 +535,10 @@ final class InvitationService
     private function whyNot(string $tokenHash): string
     {
         $row = $this->db->selectOne(
-            'select redeemed_at is not null as redeemed, revoked_at is not null as revoked, expires_at <= now() as expired from invitations where token_hash = ?',
-            [$tokenHash],
+            'select redeemed_at is not null as redeemed, revoked_at is not null as revoked, expires_at <= now() as expired,
+                    reserved_until is not null and reserved_until > now() as reserved, reservation_count >= ? as exhausted
+             from invitations where token_hash = ?',
+            [InvitationStore::MAX_RESERVATIONS, $tokenHash],
         );
 
         return match (true) {
@@ -421,6 +546,9 @@ final class InvitationService
             (bool) $row->revoked => InvitationNotRedeemable::REVOKED,
             (bool) $row->redeemed => InvitationNotRedeemable::REDEEMED,
             (bool) $row->expired => InvitationNotRedeemable::EXPIRED,
+            (bool) $row->reserved => InvitationNotRedeemable::RESERVED,
+            (bool) $row->exhausted => InvitationNotRedeemable::RESERVATIONS_EXHAUSTED,
+            // The own reservation ran out, or another redemption holds it.
             default => InvitationNotRedeemable::RESERVED,
         };
     }
@@ -444,7 +572,7 @@ final class InvitationService
         return url('/invite').'#'.$plainToken;
     }
 
-    private static function newToken(): string
+    public static function newToken(): string
     {
         return rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
     }

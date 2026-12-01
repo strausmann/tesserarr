@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <script lang="ts">
     import { page, router } from '@inertiajs/svelte';
     import Field from '@/components/ui/Field.svelte';
+    import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { locale, t } from '@/lib/i18n';
 
     /**
@@ -61,7 +62,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             : new Date(email.pending_until).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }),
     );
 
-    function send(address: string): void {
+    // Changing a confirmed own address needs a fresh second factor (task 11);
+    // the first address does not, nor an operator's change of another account.
+    async function send(address: string): Promise<void> {
+        if (email.confirmed !== null && action === '/account/email' && !(await ensureConfirmed('change_email', t('confirmation.action.change_email')))) {
+            return;
+        }
         sending = true;
         router.put(action, { email: address }, {
             preserveScroll: true,

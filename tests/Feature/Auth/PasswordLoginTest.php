@@ -6,6 +6,7 @@
 declare(strict_types=1);
 
 use App\Audit\Actor;
+use App\Http\Middleware\SetLocale;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
 use App\Identity\LoginResolver;
@@ -279,4 +280,18 @@ it('resolves a username or a confirmed address, never an unconfirmed one', funct
         ->and($resolver->resolve(' kim@example.org ')?->id)->toBe($mail->id)
         ->and($resolver->resolve('nobody@example.org'))->toBeNull()
         ->and($resolver->resolve(''))->toBeNull();
+});
+
+it('labels the field "Username or email" / "Benutzername oder E-Mail"', function () {
+    $label = fn (string $language) => $this->withHeader('Accept-Language', $language)->get('/login')->viewData('page')['props']['translations']['login.name'] ?? null;
+
+    expect($label('en'))->toBe('Username or email')
+        ->and($label('de'))->toBe('Benutzername oder E-Mail');
+    // The page shows that key as the label of the field named "login".
+    expect(file_get_contents(resource_path('js/pages/auth/Login.svelte')))->toContain("name=\"login\" label={t('login.name')}");
+});
+
+it('lets a guest choose the language of the sign-in page', function () {
+    $this->withHeader('Accept-Language', 'en')->get('/login?lang=de')->assertCookie(SetLocale::COOKIE)
+        ->assertInertia(fn ($page) => $page->where('locale', 'de'));
 });

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Account\AccountController;
 use App\Http\Controllers\Account\ConfirmationController;
 use App\Http\Controllers\Account\EmailConfirmationController;
+use App\Http\Controllers\Account\PasskeyController;
 use App\Http\Controllers\Account\PgpKeyController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
@@ -15,6 +16,8 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FriendHomeController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Invitations\RedeemController;
+use App\Http\Controllers\Invite\FirstFactorController;
+use App\Http\Controllers\Invite\SetupController;
 use App\Http\Controllers\Tokens\TokenPageController;
 use Dedoc\Scramble\Scramble;
 use Illuminate\Auth\Middleware\RequirePassword;
@@ -45,6 +48,20 @@ Route::post('email/confirm', [EmailConfirmationController::class, 'confirm'])->m
 Route::get('invite', [RedeemController::class, 'show'])->name('invite.show');
 Route::post('invite', [RedeemController::class, 'check'])->middleware('throttle:10,1')->name('invite.check');
 
+// Redeeming with a password or a passkey (task 11): the invitation is held for
+// this session (reserve), then the first factor completes it and makes the
+// account. Public: the token, then the reservation of the session, is the proof.
+Route::middleware('guest')->group(function () {
+    Route::post('invite/reserve', [RedeemController::class, 'reserve'])->middleware('throttle:invite-reserve')->name('invite.reserve');
+    Route::post('invite/{invitation}/password', [FirstFactorController::class, 'password'])->whereNumber('invitation')->middleware('throttle:10,1')->defaults('audited', true)->name('invite.password');
+    Route::get('invite/{invitation}/passkey/options', [FirstFactorController::class, 'passkeyOptions'])->whereNumber('invitation')->middleware('throttle:10,1')->name('invite.passkey-options');
+    Route::post('invite/{invitation}/passkey', [FirstFactorController::class, 'passkey'])->whereNumber('invitation')->middleware('throttle:10,1')->defaults('audited', true)->name('invite.passkey');
+
+    // The first run (task 11): gone (404) once an operator exists.
+    Route::get('setup', [SetupController::class, 'show'])->name('setup.show');
+    Route::post('setup', [SetupController::class, 'store'])->middleware('throttle:setup')->name('setup.store');
+});
+
 Route::middleware(['auth', 'verified'])->group(function () {
     // The operator's start page; a friend is sent on to /shared.
     Route::get('dashboard', DashboardController::class)->name('dashboard');
@@ -61,6 +78,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // change, confirmed with a fresh second factor (task 11).
     Route::put('account/pgp-key', [PgpKeyController::class, 'update'])->middleware('confirmed:pgp_key')->defaults('audited', true)->name('account.pgp-key');
     Route::delete('account/pgp-key', [PgpKeyController::class, 'destroy'])->middleware('confirmed:pgp_key')->defaults('audited', true)->name('account.pgp-key.destroy');
+
+    // Rename an own passkey (task 11); adding and removing are Fortify's routes.
+    Route::patch('user/passkeys/{passkey}', [PasskeyController::class, 'rename'])->middleware('confirmed:rename_passkey')->name('passkey.rename');
 
     // A fresh second factor for one security change (task 11; Account.dc.html,
     // the dialog "Bestätigen"). Proves who one is, changes nothing.

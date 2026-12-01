@@ -76,7 +76,7 @@ final class RoleGuard
         $ceiling = match ($actor->type) {
             Actor::USER, Actor::TOKEN => $actor->user === null || $actor->user->isBlocked() ? [] : $actor->user->grantedPermissions(),
             Actor::CLI => Permission::assignableToUsers(),
-            Actor::SATELLITE, Actor::GUEST => [],
+            Actor::SATELLITE, Actor::GUEST, Actor::SETUP => [],
         };
 
         if ($owner !== null) {
@@ -239,7 +239,8 @@ final class RoleGuard
         ))));
     }
 
-    private function activeOperators(): int
+    /** Accounts with the role operator that are not locked, counted now. */
+    public function activeOperators(): int
     {
         return (int) $this->db->table('users')
             ->join('model_has_roles', function ($join) {

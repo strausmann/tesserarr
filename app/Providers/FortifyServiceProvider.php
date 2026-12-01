@@ -19,6 +19,7 @@ use Illuminate\Support\Timebox;
 use Inertia\Inertia;
 use Laravel\Fortify\Fortify;
 use Laravel\Fortify\LoginRateLimiter;
+use Laravel\Passkeys\Contracts\PasskeyUser;
 use Laravel\Passkeys\Passkey;
 use Laravel\Passkeys\Passkeys;
 
@@ -95,7 +96,7 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         Passkeys::authorizeLoginUsing(
-            fn (Request $request, User $user, Passkey $passkey): bool => $user->locked_at === null,
+            fn (Request $request, PasskeyUser $user, Passkey $passkey): bool => $user instanceof User && $user->locked_at === null,
         );
     }
 
@@ -111,7 +112,6 @@ class FortifyServiceProvider extends ServiceProvider
                 'password' => app(LoginMethodSettings::class)->enabled(LoginMethod::Password),
                 'passkey' => app(LoginMethodSettings::class)->enabled(LoginMethod::Passkey),
             ],
-            'passkeys' => ['rp_id' => (string) config('passkeys.relying_party_id')],
         ]));
 
         Fortify::twoFactorChallengeView(fn () => Inertia::render('auth/TwoFactorChallenge'));
@@ -141,6 +141,17 @@ class FortifyServiceProvider extends ServiceProvider
                 Limit::perMinute(30)->by('address:'.$request->ip()),
             ];
         });
+
+        // Redemption with a password or a passkey (task 11): 5 reservations an
+        // hour per address (besides the 5 an invitation allows).
+        RateLimiter::for('invite-reserve', fn (Request $request) => Limit::perHour(5)->by('address:'.$request->ip()));
+
+        // The setup code of the first run: 5 attempts a minute per address and
+        // 20 an hour in total (a code is 32 random bytes; this keeps the log quiet).
+        RateLimiter::for('setup', fn (Request $request) => [
+            Limit::perMinute(5)->by('address:'.$request->ip()),
+            Limit::perHour(20)->by('all'),
+        ]);
 
         // The passkey sign-in has no name: 10 a minute per credential (or
         // session) and address, 30 a minute per address.

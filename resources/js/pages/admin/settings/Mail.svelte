@@ -15,6 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import AppHead from '@/components/AppHead.svelte';
     import Field from '@/components/ui/Field.svelte';
     import Segmented from '@/components/ui/Segmented.svelte';
+    import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
     import { mailState, pollDelay, safeHttpsUrl, sourceLabel } from '@/lib/mail';
     import type { MailAccount, MailPending } from '@/lib/mail';
@@ -86,7 +87,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let withoutKey = $state<string>(start.withoutKey);
     let allowPrivate = $state(start.allowPrivate);
 
-    function send(method: 'post' | 'put' | 'delete', url: string, data: Record<string, unknown>, step: string, done?: () => void): void {
+    // Every change of the sending account, its credentials or the rule needs a
+    // fresh second factor (task 11, routes `confirmed:mail_settings`); the
+    // lookup, the poll and the test mail do not.
+    const CONFIRMED = ['/settings/mail/smtp', '/settings/mail/device', '/settings/mail/code', '/settings/mail/secret', '/settings/mail/policy', '/settings/mail'];
+
+    async function send(method: 'post' | 'put' | 'delete', url: string, data: Record<string, unknown>, step: string, done?: () => void): Promise<void> {
+        if (CONFIRMED.includes(url) && !(await ensureConfirmed('mail_settings', t('confirmation.action.mail_settings')))) {
+            return;
+        }
         busy = step;
         const options = { preserveScroll: true, onSuccess: () => done?.(), onFinish: () => (busy = '') };
         // DELETE takes its options as the second argument, POST and PUT as the third.

@@ -11,6 +11,7 @@ use App\Audit\AuditEntry;
 use App\Audit\AuditOutcome;
 use App\Authorization\Roles;
 use App\Invitations\InvitationService;
+use App\Invitations\Reservation;
 use App\Mail\ConfirmEmailMail;
 use App\Mfa\SecurityAction;
 use App\Models\User;
@@ -25,6 +26,7 @@ use Illuminate\Testing\TestResponse;
 use Spatie\Permission\Models\Role;
 use Strausmann\JmapClient\Tests\Support as Jmap;
 use Tests\Support\Mail\TestKeys;
+use Tests\Support\Passkeys\VirtualAuthenticator;
 
 use function Tests\Support\authGroupsOf;
 use function Tests\Support\closedPort;
@@ -55,6 +57,12 @@ use function Tests\Support\unauditedReason;
  *
  * @return array<string, array{setup: Closure(): array<string, mixed>, call: Closure(array<string, mixed>): TestResponse, expect: Closure(array<string, mixed>): array{0: AuditAction, 1: string|null, 2: int|null}}>
  */
+/** The session entry FirstFactorController reads (App\Invitations\Reservation::store). */
+function reservationSession(Reservation $r): array
+{
+    return ['kind' => $r->kind->value, 'token_hash' => $r->tokenHash, 'secret' => $r->secret, 'account' => $r->accountId, 'until' => $r->until->getTimestamp(), 'username' => null];
+}
+
 function auditedRouteCalls(): array
 {
     $app = fn (User $as) => test()->actingAs($as, 'web')->withHeader('X-Requested-With', 'tesserarr')->withSession(confirmedFor($as, ...SecurityAction::cases()));
@@ -65,6 +73,7 @@ function auditedRouteCalls(): array
     $onToken = fn (AuditAction $action) => fn (array $c) => [$action, 'token', (int) $c['token']->id];
     $bearer = fn (User $owner, array $abilities) => test()->withToken($owner->createToken('t', $abilities)->plainTextToken);
     $invitation = fn () => app(InvitationService::class)->issue(Actor::cli('test'))->invitation;
+    $invitationToken = fn () => app(InvitationService::class)->issue(Actor::cli('test'))->plainToken;
     $onInvitation = fn (AuditAction $action) => fn (array $c) => [$action, 'invitation', isset($c['invitation']) ? (int) $c['invitation']->id : null];
     // A fresh second factor for every security change (task 11, ConfirmationProof).
     $confirmed = fn (User $as) => test()->actingAs($as, 'web')->withSession(confirmedFor($as, ...SecurityAction::cases()));
@@ -108,6 +117,25 @@ function auditedRouteCalls(): array
             },
             'call' => fn (array $c) => test()->post('/email/confirm', ['token' => $c['link']]),
             'expect' => $onUser(AuditAction::EmailConfirmed),
+        ],
+        // Redemption with a first factor (task 11): the reservation of the
+        // session is the proof; the entry names the new account.
+        'invite.password' => [
+            'setup' => fn () => ['reservation' => app(InvitationService::class)->reserve($invitationToken(), '192.0.2.70')],
+            'call' => fn (array $c) => test()->withSession(['invitation.reservations.'.$c['reservation']->invitationId => reservationSession($c['reservation'])])
+                ->post("/invite/{$c['reservation']->invitationId}/password", ['username' => 'newcomer', 'password' => 'a-long-password-1', 'password_confirmation' => 'a-long-password-1']),
+            'expect' => fn () => [AuditAction::InvitationRedeemed, 'user', null],
+        ],
+        'invite.passkey' => [
+            'setup' => fn () => ['reservation' => app(InvitationService::class)->reserve($invitationToken(), '192.0.2.71')],
+            'call' => function (array $c) {
+                $id = $c['reservation']->invitationId;
+                $options = test()->withSession(['invitation.reservations.'.$id => reservationSession($c['reservation'])])
+                    ->getJson("/invite/{$id}/passkey/options?username=keyholder")->json('options');
+
+                return test()->postJson("/invite/{$id}/passkey", ['name' => 'Phone', 'credential' => (new VirtualAuthenticator)->register($options)]);
+            },
+            'expect' => fn () => [AuditAction::InvitationRedeemed, 'user', null],
         ],
         'profile.update' => [
             'setup' => fn () => ['user' => $friend()],

@@ -13,6 +13,7 @@ use App\Settings\SettingsRegistry;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
+use Illuminate\Support\Facades\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -34,8 +35,17 @@ final class SetLocale
     /**
      * @param  Closure(Request): (Response)  $next
      */
+    /** The language a guest chose on the sign-in page (DE / EN, task 11). */
+    public const COOKIE = 'tesserarr_locale';
+
     public function handle(Request $request, Closure $next): Response
     {
+        $chosen = $request->query('lang');
+        if (is_string($chosen) && in_array($chosen, self::SUPPORTED, true) && ! $request->user() instanceof User) {
+            Cookie::queue(self::COOKIE, $chosen, 60 * 24 * 365);
+            $request->cookies->set(self::COOKIE, $chosen);
+        }
+
         App::setLocale(self::resolve($request));
 
         return $next($request);
@@ -46,6 +56,12 @@ final class SetLocale
         $user = $request->user();
         if ($user instanceof User && in_array($user->locale, self::SUPPORTED, true)) {
             return $user->locale;
+        }
+
+        // What a guest chose with the language links of the sign-in page.
+        $cookie = $request->cookies->get(self::COOKIE);
+        if (is_string($cookie) && in_array($cookie, self::SUPPORTED, true)) {
+            return $cookie;
         }
 
         // The language a browser asks for, when it names one of ours

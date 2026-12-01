@@ -108,6 +108,21 @@ class User extends Authenticatable implements PasskeyUser, PermissionSubject
         return $this->confirmedEmail();
     }
 
+    /**
+     * The names an authenticator shows for a passkey (task 11): the username
+     * and the display name, never the account address (laravel/passkeys
+     * would fall back to `email`).
+     */
+    public function getPasskeyUsername(): string
+    {
+        return $this->username;
+    }
+
+    public function getPasskeyDisplayName(): string
+    {
+        return $this->shownName();
+    }
+
     /** The name to show: the display name, or the username when it is empty. */
     public function shownName(): string
     {

@@ -4,6 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script lang="ts">
     import Field from '@/components/ui/Field.svelte';
+    import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
     import type { Expiry, IssueResult, Preset, TokenRow } from '@/lib/api-tokens';
     import {
@@ -96,6 +97,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     async function submit(event: SubmitEvent): Promise<void> {
         event.preventDefault();
         if (busy) {
+            return;
+        }
+        // Issuing a token needs a fresh second factor (task 11).
+        if (!(await ensureConfirmed('issue_token', t('confirmation.action.issue_token')))) {
             return;
         }
         busy = true;

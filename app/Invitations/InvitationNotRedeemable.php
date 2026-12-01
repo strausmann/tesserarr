@@ -35,6 +35,12 @@ final class InvitationNotRedeemable extends RuntimeException
     /** A recovery invitation for an account that is locked now. */
     public const TARGET_LOCKED = 'target_locked';
 
+    /** Reserved InvitationStore::MAX_RESERVATIONS times already (task 11). */
+    public const RESERVATIONS_EXHAUSTED = 'reservations_exhausted';
+
+    /** A setup code while an operator exists (task 11): the first run is over. */
+    public const SETUP_CLOSED = 'setup_closed';
+
     public function __construct(public readonly string $reason)
     {
         parent::__construct('invitation_not_redeemable');

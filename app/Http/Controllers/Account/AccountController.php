@@ -78,6 +78,14 @@ final class AccountController extends Controller
             'security' => [
                 'passkeys' => $user->passkeys()->count(),
                 'two_factor' => $user->two_factor_confirmed_at !== null,
+                // The own passkeys by name (task 11): never the credential.
+                'passkey_list' => $user->passkeys()->orderBy('id')->get(['id', 'name', 'created_at', 'last_used_at'])
+                    ->map(fn ($passkey) => [
+                        'id' => (int) $passkey->id,
+                        'name' => (string) $passkey->name,
+                        'created_at' => $passkey->created_at?->toIso8601String(),
+                        'last_used_at' => $passkey->last_used_at?->toIso8601String(),
+                    ])->values()->all(),
             ],
             // The key holds the address and stays on the server; the page shows
             // its fingerprint and whether it still encrypts (expired, revoked …).

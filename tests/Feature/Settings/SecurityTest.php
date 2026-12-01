@@ -36,20 +36,12 @@ test('security page is displayed', function () {
         );
 });
 
-test('security page requires password confirmation when enabled', function () {
-    $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
-
+test('security page opens without the session-wide password confirmation', function () {
+    // Task 11: every change on the page needs a fresh second factor for
+    // itself (ConfirmationProof); the page shows no secret.
     $user = User::factory()->create();
 
-    Features::twoFactorAuthentication([
-        'confirm' => true,
-        'confirmPassword' => true,
-    ]);
-
-    $response = $this->actingAs($user)
-        ->get(route('security.edit'));
-
-    $response->assertRedirect(route('password.confirm'));
+    $this->actingAs($user)->get(route('security.edit'))->assertOk();
 });
 
 test('security page renders without two factor when feature is disabled', function () {
