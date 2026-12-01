@@ -50,6 +50,8 @@ final class RoleBoot
 
         $routes = dirname(__DIR__, 2).'/routes';
 
+        // Fortify's routes, ours to list (task 12: no recovery code routes of Fortify).
+        Route::middleware('web')->group($routes.'/fortify.php');
         Route::middleware('web')->group($routes.'/web.php');
         // The sign-in of the browser tests, in the e2e image only.
         E2eImage::registerRoutes();

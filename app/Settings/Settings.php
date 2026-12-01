@@ -79,5 +79,7 @@ final class Settings
 
             $this->audit->record(AuditAction::SettingChanged, $actor, null, ['key' => $key]);
         });
+        // What this request read before is stale now (SettingsRegistry::storedValues()).
+        app('request')->attributes->remove(SettingsRegistry::MEMO);
     }
 }

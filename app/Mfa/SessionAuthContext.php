@@ -1,0 +1,104 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+namespace App\Mfa;
+
+use App\Identity\LoginMethod;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Session\Session;
+
+/**
+ * How the account of this session signed in (task 12, Spec 9.3): the method,
+ * when a second factor was proven in this session (a TOTP code, a recovery
+ * code, a passkey of the challenge or a factor just set up), whether the
+ * sign-in was a passkey with user verification, and what an upstream sign-in
+ * reported about its own second factor (with the OIDC provider, K24).
+ * MfaPolicy::isSatisfied() decides with it.
+ *
+ * Kept in the session, bound to the account: a context of another account
+ * (or none, as after a "remember me" sign-in) counts as no second factor.
+ * Every sign-in writes a new one (App\Mfa\RecordsSignInContext).
+ */
+final readonly class SessionAuthContext
+{
+    public const SESSION_KEY = 'mfa.context';
+
+    public function __construct(
+        public int $userId,
+        public LoginMethod $method,
+        public ?CarbonImmutable $secondFactorAt = null,
+        public bool $passkeyUserVerified = false,
+        public MfaEvidence $upstreamEvidence = MfaEvidence::NotProven,
+        public ?string $providerKey = null,
+    ) {}
+
+    /** A sign-in with the password and nothing else (yet). */
+    public static function password(User $user): self
+    {
+        return new self((int) $user->getKey(), LoginMethod::Password);
+    }
+
+    /** A sign-in with a passkey; laravel/passkeys requires user verification (UV=required). */
+    public static function passkey(User $user): self
+    {
+        return new self((int) $user->getKey(), LoginMethod::Passkey, passkeyUserVerified: true);
+    }
+
+    /** The same sign-in, with a second factor proven now. */
+    public function withSecondFactor(?CarbonImmutable $at = null): self
+    {
+        return new self($this->userId, $this->method, $at ?? CarbonImmutable::now(), $this->passkeyUserVerified, $this->upstreamEvidence, $this->providerKey);
+    }
+
+    public function store(Session $session): void
+    {
+        $session->put(self::SESSION_KEY, [
+            'user' => $this->userId,
+            'method' => $this->method->value,
+            'second_factor_at' => $this->secondFactorAt?->getTimestamp(),
+            'passkey_uv' => $this->passkeyUserVerified,
+            'upstream' => $this->upstreamEvidence->name,
+            'provider' => $this->providerKey,
+        ]);
+    }
+
+    /** The context of $user in $session; null when there is none or it belongs to another account. */
+    public static function of(Session $session, User $user): ?self
+    {
+        $entry = $session->get(self::SESSION_KEY);
+        if (! is_array($entry) || ($entry['user'] ?? null) !== (int) $user->getKey() || ! is_string($entry['method'] ?? null)) {
+            return null;
+        }
+        $method = LoginMethod::tryFrom($entry['method']);
+        $evidence = null;
+        foreach (MfaEvidence::cases() as $case) {
+            if ($case->name === ($entry['upstream'] ?? null)) {
+                $evidence = $case;
+            }
+        }
+        if ($method === null || $evidence === null) {
+            return null;
+        }
+        $at = $entry['second_factor_at'] ?? null;
+
+        return new self(
+            (int) $user->getKey(),
+            $method,
+            is_int($at) ? CarbonImmutable::createFromTimestamp($at) : null,
+            ($entry['passkey_uv'] ?? false) === true,
+            $evidence,
+            is_string($entry['provider'] ?? null) ? $entry['provider'] : null,
+        );
+    }
+
+    /** Records that $user proved a second factor in $session now (keeps the method). */
+    public static function proveSecondFactor(Session $session, User $user, LoginMethod $fallback = LoginMethod::Password): void
+    {
+        (self::of($session, $user) ?? new self((int) $user->getKey(), $fallback))->withSecondFactor()->store($session);
+    }
+}

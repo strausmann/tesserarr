@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // The accounts (Users.dc.html): who has which role, how they sign in,
     // the contact address of the account and the addresses the sign-in
     // providers reported, each labelled as what it is, and the open
-    // invitations (task 10). Second factors join with task 12.
+    // invitations (task 10), the second factors of each account (task 12).
     type Identity = {
         method: string;
         provider_key: string;
@@ -32,6 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         role: string | null;
         identities: Identity[];
         self: boolean;
+        mfa?: 'passkey' | 'totp' | 'both' | null;
     };
 
     let {
@@ -175,6 +176,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                             {/each}
                                         </ul>
                                     {/if}
+                                    <span class="tr-sub">{t('users.mfa.row', { by: t(`users.mfa.by_${account.mfa ?? 'none'}`) })}</span>
                                 </td>
                                 <td>{account.contact_email ?? t('users.none')}</td>
                                 {#if canManage}

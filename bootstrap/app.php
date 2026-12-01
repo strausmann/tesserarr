@@ -15,6 +15,8 @@ use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\SignOutLockedAccount;
 use App\Http\PersonalInput;
 use App\Http\TrustedHosts;
+use App\Mfa\EnsureMfaSatisfied;
+use App\Mfa\KeepRequiredSecondFactor;
 use App\Providers\AppServiceProvider;
 use App\Runtime\InstanceRole;
 use App\Runtime\RoleBoot;
@@ -70,6 +72,8 @@ return Application::configure(basePath: dirname(__DIR__))
             StartSession::class,
             'auth:web',
             SignOutLockedAccount::class,
+            // As on the pages: no session API for an account held at the MFA door (403 mfa_required).
+            EnsureMfaSatisfied::class,
             RequireAppHeader::class,
             ValidateCsrfToken::class,
             SubstituteBindings::class,
@@ -106,6 +110,11 @@ return Application::configure(basePath: dirname(__DIR__))
             SignOutLockedAccount::class,
             // A sign-in method the operator switched off answers 403 (task 11).
             EnsureLoginMethodEnabled::class,
+            // An account that needs a second factor and has none in this
+            // session is sent to set one up or to prove it (task 12).
+            EnsureMfaSatisfied::class,
+            // Nor does it remove its last one itself (task 12).
+            KeepRequiredSecondFactor::class,
             // The security changes of Fortify's routes need a fresh second
             // factor (task 11); our routes name it with `confirmed:<action>`.
             RequireConfirmation::class,

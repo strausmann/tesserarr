@@ -1,0 +1,123 @@
+<!--
+SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<script lang="ts">
+    import Dialog from '@/components/ui/Dialog.svelte';
+    import Field from '@/components/ui/Field.svelte';
+    import { isCode } from '@/lib/confirmation';
+    import { t } from '@/lib/i18n';
+    import { confirmTotp, startTotp, totpSetup } from '@/lib/mfa';
+    import type { TotpSetup } from '@/lib/mfa';
+
+    /**
+     * Setting up the authenticator app (task 12, Account.dc.html "Neu
+     * einrichten"): a new secret, its QR code and key, then the first code of
+     * the app. The secret counts only once that code is confirmed. The caller
+     * asks for the fresh second factor first (ensureConfirmed('setup_totp'))
+     * and opens this dialog; `replace` sets the app up anew.
+     */
+    let {
+        open = $bindable(false),
+        replace = false,
+        ondone,
+        copy = (text: string) => navigator.clipboard.writeText(text),
+    }: {
+        open?: boolean;
+        replace?: boolean;
+        ondone: () => void;
+        copy?: (text: string) => Promise<void>;
+    } = $props();
+
+    let setup = $state<TotpSetup | null>(null);
+    let loading = $state(false);
+    let busy = $state(false);
+    let error = $state('');
+    let code = $state('');
+    let copied = $state(false);
+    let started = $state(false);
+
+    const qr = $derived(setup === null ? '' : `data:image/svg+xml;utf8,${encodeURIComponent(setup.qr)}`);
+
+    $effect(() => {
+        if (open && !started) {
+            started = true;
+            void begin();
+        }
+        if (!open) {
+            started = false;
+            setup = null;
+            code = '';
+            error = '';
+            copied = false;
+        }
+    });
+
+    async function begin(): Promise<void> {
+        loading = true;
+        error = '';
+        const result = await startTotp(replace);
+        setup = result.ok ? await totpSetup() : null;
+        loading = false;
+        if (setup === null) {
+            error = t('account.totp.setup_failed');
+        }
+    }
+
+    async function copyKey(): Promise<void> {
+        if (setup !== null) {
+            try {
+                await copy(setup.key);
+                copied = true;
+            } catch {
+                copied = false;
+            }
+        }
+    }
+
+    async function submit(event: SubmitEvent): Promise<void> {
+        event.preventDefault();
+        busy = true;
+        error = '';
+        const result = await confirmTotp(code);
+        busy = false;
+        if (result.ok) {
+            open = false;
+            ondone();
+        } else {
+            error = result.message || t('account.totp.code_failed');
+            code = '';
+        }
+    }
+</script>
+
+<Dialog bind:open title={t(replace ? 'account.totp.replace_title' : 'account.totp.setup_title')}>
+    <div class="flex flex-col gap-4" aria-busy={loading || busy}>
+        {#if loading}
+            <p role="status">{t('account.totp.loading')}</p>
+        {:else if setup}
+            <ol class="tr-steps">
+                <li>{t('account.totp.step_scan')}</li>
+                <li>{t('account.totp.step_code')}</li>
+            </ol>
+            <img class="tr-totp-qr" src={qr} alt={t('account.totp.qr_alt')} width="192" height="192" />
+            <div class="flex flex-col gap-1">
+                <span class="tr-sub" id="totp-key-label">{t('account.totp.key')}</span>
+                <div class="tr-invite-link">
+                    <code class="tr-code" aria-labelledby="totp-key-label">{setup.key}</code>
+                    <button type="button" class="tr-button" onclick={copyKey}>{copied ? t('account.totp.copied') : t('account.totp.copy')}</button>
+                </div>
+            </div>
+            <form class="flex flex-col gap-4" onsubmit={submit}>
+                <Field purpose="one-time-code" label={t('confirmation.code')} bind:value={code} required placeholder={t('confirmation.code_placeholder')} />
+                <button type="submit" class="tr-button tr-button--primary" disabled={busy || !isCode(code)}>{t('account.totp.confirm')}</button>
+            </form>
+            {#if replace}
+                <p class="tr-sub">{t('account.totp.replace_note')}</p>
+            {/if}
+        {/if}
+        {#if error}
+            <p class="tr-error" role="alert">{error}</p>
+        {/if}
+    </div>
+</Dialog>

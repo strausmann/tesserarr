@@ -61,4 +61,18 @@ enum AuditAction: string
     // Task 11 (operator decision 01.12.2026): the password sign-in of the
     // account paused for the rest of the hour; once per window.
     case SignInPaused = 'user.sign_in_paused';
+    // Second factors (task 12, Spec 9.3): the own authenticator app set up or
+    // removed (its set-up started), a passkey added, renamed or removed, a set of recovery codes made, one
+    // recovery code used (every recovery is logged), the challenge refused
+    // too often, and an operator removing a factor of another account
+    // together with a recovery invitation. Never a code or a secret.
+    case TotpSetupStarted = 'user.totp_setup';
+    case TotpEnabled = 'user.totp_enable';
+    case TotpRemoved = 'user.totp_remove';
+    case PasskeyAdded = 'user.passkey_add';
+    case PasskeyRemoved = 'user.passkey_remove';
+    case PasskeyRenamed = 'user.passkey_rename';
+    case RecoveryCodesGenerated = 'user.recovery_codes';
+    case RecoveryCodeUsed = 'user.recovery_code_use';
+    case FactorReset = 'user.factor_reset';
 }

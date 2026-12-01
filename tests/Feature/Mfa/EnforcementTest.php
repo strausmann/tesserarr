@@ -1,0 +1,432 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+use App\Audit\AuditAction;
+use App\Audit\AuditEntry;
+use App\Audit\AuditOutcome;
+use App\Authorization\Permission;
+use App\Authorization\Roles;
+use App\Invitations\Invitation;
+use App\Invitations\InvitationKind;
+use App\Mfa\EnsureMfaSatisfied;
+use App\Mfa\MfaPolicy;
+use App\Mfa\RecoveryCodes;
+use App\Mfa\SecurityAction;
+use App\Mfa\SessionAuthContext;
+use App\Models\User;
+use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route as RouteFacade;
+use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\Permission\Models\Role;
+
+use function Tests\Support\authGroupsOf;
+use function Tests\Support\isPublicRoute;
+
+/**
+ * Every route of the session (pages and /api/v1/app) that needs a signed-in
+ * account, with a real value for each route parameter.
+ *
+ * @return list<array{route: Route, uri: string}>
+ */
+function signedInSessionRoutes(User $user): array
+{
+    // A passkey of another account: route model binding runs before the door.
+    $owner = User::factory()->create();
+    $passkey = $owner->passkeys()->forceCreate(['user_id' => $owner->id, 'name' => 'Spare', 'credential_id' => 'spare-'.$owner->id, 'credential' => []]);
+    $values = [
+        'user' => (string) $user->id,
+        'role' => (string) Role::findByName(Roles::OPERATOR, Roles::GUARD)->id,
+        'token' => (string) $user->createToken('t')->accessToken->id,
+        'invitation' => '1',
+        'passkey' => (string) $passkey->getKey(),
+        'action' => SecurityAction::AddPasskey->value,
+    ];
+    $routes = [];
+    foreach (RouteFacade::getRoutes()->getRoutes() as $route) {
+        $groups = authGroupsOf($route);
+        $middleware = $route->gatherMiddleware();
+        $signedIn = in_array('session-api', $groups, true)
+            || (in_array('web', $groups, true) && array_intersect(['auth', 'auth:web'], $middleware) !== []);
+        if (! $signedIn || isPublicRoute($route)) {
+            continue;
+        }
+        $uri = preg_replace_callback('/\{(\w+)\??\}/', fn (array $m) => $values[$m[1]] ?? throw new LogicException("no value for {{$m[1]}} in {$route->uri()}"), $route->uri());
+        $routes[] = ['route' => $route, 'uri' => '/'.ltrim((string) $uri, '/')];
+    }
+
+    return $routes;
+}
+
+it('blocks every session route except enrolment for a user who needs mfa and has none', function () {
+    $auditViewer = accountWithCustomRole(Permission::AuditView);
+
+    // The example of the plan: the audit log of an account with one administrative permission.
+    $this->signedInWithPasswordOnly($auditViewer)->get('/audit')->assertRedirect(route('mfa.enroll'));
+
+    $checked = 0;
+    foreach (signedInSessionRoutes($auditViewer) as ['route' => $route, 'uri' => $uri]) {
+        if (in_array($route->getName(), EnsureMfaSatisfied::ENROLMENT, true)) {
+            continue;
+        }
+        $method = $route->methods()[0];
+        // Plain `throttle:n,m` limits share one key per account across routes: start each call fresh.
+        Cache::flush();
+        $this->signedInWithPasswordOnly($auditViewer);
+        if (in_array('session-api', authGroupsOf($route), true)) {
+            $response = $this->withHeader('X-Requested-With', 'tesserarr')->json($method, $uri);
+            expect($response->status())->toBe(403, "{$method} {$uri}")
+                ->and($response->json('error'))->toBe('mfa_required', "{$method} {$uri}")
+                ->and($response->json('next'))->toBe('enroll');
+        } else {
+            $response = $this->call($method, $uri);
+            expect($response->isRedirect(route('mfa.enroll')))->toBeTrue("{$method} {$uri} answered {$response->status()} ".($response->headers->get('Location') ?? ''));
+        }
+        $checked++;
+        $this->flushSession();
+        $this->flushHeaders();
+    }
+    // The inventory is not empty by accident.
+    expect($checked)->toBeGreaterThan(40);
+});
+
+it('lets the enrolment routes through for that user', function () {
+    $auditViewer = accountWithCustomRole(Permission::AuditView);
+
+    $this->signedInWithPasswordOnly($auditViewer)->get(route('mfa.enroll'))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('auth/MfaEnroll')->where('reason', 'administrative')->where('has_password', true));
+    $this->getJson('/confirmation/setup_totp')->assertOk()->assertJsonPath('kinds', ['password_bootstrap']);
+});
+
+it('sends an account with a second factor but none in this session to the challenge', function () {
+    $operator = User::factory()->operator()->create();
+    withConfirmedTotp($operator);
+
+    $this->signedInWithPasswordOnly($operator)->get('/users')->assertRedirect(route('mfa.challenge'));
+    $this->get(route('mfa.challenge'))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('auth/MfaChallenge')->where('mode', 'session')->where('ways', ['totp']));
+    // The way to set one up is closed: the account has one.
+    $this->get(route('mfa.enroll'))->assertRedirect(route('mfa.challenge'));
+});
+
+it('lets a plain user without a second factor through while the global switch is off', function () {
+    everybodyNeedsMfa(false);
+    $friend = User::factory()->withRole(Roles::USER)->create();
+
+    $this->signedInWithPasswordOnly($friend)->get('/account')->assertOk();
+});
+
+it('holds a plain user at the door once the global switch is on', function () {
+    everybodyNeedsMfa(true);
+    $friend = User::factory()->withRole(Roles::USER)->create();
+
+    $this->signedInWithPasswordOnly($friend)->get('/account')->assertRedirect(route('mfa.enroll'));
+    $this->get(route('mfa.enroll'))->assertInertia(fn (Assert $page) => $page->where('reason', 'everybody'));
+});
+
+it('proves the factor of a session with a totp code and goes on where it was sent from', function () {
+    $operator = User::factory()->operator()->create();
+    $secret = withConfirmedTotp($operator);
+
+    $this->signedInWithPasswordOnly($operator)->get('/users')->assertRedirect(route('mfa.challenge'));
+    $this->post(route('mfa.challenge.totp'), ['code' => '000000'])->assertSessionHasErrors('code');
+    $this->post(route('mfa.challenge.totp'), ['code' => totpCode($secret)])->assertRedirect('/users');
+
+    $this->get('/users')->assertOk();
+    expect(SessionAuthContext::of(session()->driver(), $operator)?->secondFactorAt)->not->toBeNull();
+});
+
+it('proves the factor of a session with a recovery code, once per code, and logs it', function () {
+    $operator = User::factory()->operator()->create();
+    withConfirmedTotp($operator);
+    $codes = app(RecoveryCodes::class)->regenerate($operator, 'totp', 'totp');
+
+    $this->signedInWithPasswordOnly($operator)->post(route('mfa.challenge.recovery'), ['recovery_code' => $codes[0]])->assertRedirect(route('home'));
+    $this->get('/users')->assertOk();
+
+    $this->signedInWithPasswordOnly($operator)->post(route('mfa.challenge.recovery'), ['recovery_code' => $codes[0]])->assertSessionHasErrors('recovery_code');
+    $this->get('/users')->assertRedirect(route('mfa.challenge'));
+    expect(AuditEntry::query()->where('action', AuditAction::RecoveryCodeUsed->value)->where('subject_id', $operator->id)->count())->toBe(1);
+});
+
+it('proves the factor of a session with a passkey of the own account only', function () {
+    $operator = User::factory()->operator()->create();
+    $authenticator = registerPasskeyFor($operator);
+    $other = User::factory()->operator()->create();
+    $stranger = registerPasskeyFor($other);
+    $this->flushSession();
+
+    // A passkey of another account is refused (VerifyPasskey with the account).
+    $options = $this->signedInWithPasswordOnly($operator)->getJson(route('mfa.challenge.passkey-options'))->assertOk()->json('options');
+    $this->postJson(route('mfa.challenge.passkey'), ['credential' => $stranger->assert($options)])->assertStatus(422);
+    $this->get('/users')->assertRedirect(route('mfa.challenge'));
+
+    $options = $this->getJson(route('mfa.challenge.passkey-options'))->json('options');
+    $this->postJson(route('mfa.challenge.passkey'), ['credential' => $authenticator->assert($options)])->assertOk()->assertJsonStructure(['redirect']);
+    $this->get('/users')->assertOk();
+});
+
+it('counts a passkey sign-in as a second factor', function () {
+    $operator = User::factory()->operator()->create();
+    $authenticator = registerPasskeyFor($operator);
+    auth()->forgetGuards();
+    $this->flushSession();
+
+    $options = $this->getJson(route('passkey.login-options'))->json('options');
+    $this->postJson(route('passkey.login'), ['credential' => $authenticator->assert($options)])->assertSuccessful();
+
+    $this->get('/users')->assertOk();
+    expect(SessionAuthContext::of(session()->driver(), $operator)?->passkeyUserVerified)->toBeTrue();
+});
+
+it('satisfies mfa with the totp challenge of the password sign-in, by code or by recovery code', function () {
+    $operator = User::factory()->operator()->create(['password' => 'correct-horse-battery']);
+    $secret = withConfirmedTotp($operator);
+    $codes = app(RecoveryCodes::class)->regenerate($operator, 'totp', 'totp');
+
+    $this->post(route('login.store'), ['login' => $operator->username, 'password' => 'correct-horse-battery'])->assertRedirect(route('two-factor.login'));
+    $this->get(route('two-factor.login'))->assertInertia(fn (Assert $page) => $page->component('auth/MfaChallenge')->where('mode', 'sign_in'));
+    $this->post(route('two-factor.login.store'), ['recovery_code' => 'aaaaa-aaaaa'])->assertSessionHasErrors('recovery_code');
+    $this->post(route('two-factor.login.store'), ['recovery_code' => strtoupper($codes[1])])->assertRedirect();
+    $this->get('/users')->assertOk();
+    expect(app(RecoveryCodes::class)->remaining($operator))->toBe(9);
+
+    $this->post(route('logout'));
+    $this->post(route('login.store'), ['login' => $operator->username, 'password' => 'correct-horse-battery'])->assertRedirect(route('two-factor.login'));
+    $this->post(route('two-factor.login.store'), ['code' => totpCode($secret)])->assertRedirect();
+    $this->get('/users')->assertOk();
+});
+
+it('does not satisfy mfa with a password sign-in of an account whose only factor is a passkey', function () {
+    $operator = User::factory()->operator()->create(['password' => 'correct-horse-battery']);
+    registerPasskeyFor($operator);
+    auth()->forgetGuards();
+    $this->flushSession();
+
+    $this->post(route('login.store'), ['login' => $operator->username, 'password' => 'correct-horse-battery'])->assertRedirect();
+    $this->get('/users')->assertRedirect(route('mfa.challenge'));
+});
+
+it('no longer serves recovery codes after they were shown', function () {
+    $user = User::factory()->operator()->create();
+    withConfirmedTotp($user);
+
+    // Fortify's routes, which read the codes again at any time, are gone.
+    $this->actingAs($user)->get('/user/two-factor-recovery-codes')->assertNotFound();
+    $this->withSession(confirmedFor($user, SecurityAction::RegenerateRecoveryCodes))->post('/user/two-factor-recovery-codes')->assertNotFound();
+
+    $this->withSession(confirmedFor($user, SecurityAction::RegenerateRecoveryCodes))
+        ->post(route('account.recovery-codes.regenerate'))->assertRedirect(route('account.recovery-codes'));
+    $shown = $this->get(route('account.recovery-codes'))->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+    $shown->assertInertia(fn (Assert $page) => $page->component('account/RecoveryCodes')->has('codes', 10)->where('remaining', 10));
+
+    $this->get(route('account.recovery-codes'))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('codes', null)->where('remaining', 10));
+});
+
+it('makes new recovery codes only with a fresh second factor', function () {
+    $user = User::factory()->operator()->create();
+    withConfirmedTotp($user);
+
+    $this->actingAs($user)->post(route('account.recovery-codes.regenerate'))->assertSessionHasErrors('confirmation');
+    expect(app(RecoveryCodes::class)->exists($user))->toBeFalse();
+});
+
+it('refuses new recovery codes for an account without a second factor', function () {
+    $user = User::factory()->withRole(Roles::USER)->create();
+
+    $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::RegenerateRecoveryCodes))
+        ->post(route('account.recovery-codes.regenerate'))->assertSessionHasErrors('recovery_codes');
+    expect(app(RecoveryCodes::class)->exists($user))->toBeFalse();
+});
+
+it('gives the first factor a set of recovery codes, shown once, and proves it in the session', function () {
+    $operator = User::factory()->operator()->create();
+
+    registerPasskeyFor($operator);
+
+    $this->get(route('account.recovery-codes'))->assertInertia(fn (Assert $page) => $page->has('codes', 10));
+    $this->get(route('account.recovery-codes'))->assertInertia(fn (Assert $page) => $page->where('codes', null));
+    // A second passkey makes no new set.
+    registerPasskeyFor($operator);
+    $this->get(route('account.recovery-codes'))->assertInertia(fn (Assert $page) => $page->where('codes', null)->where('remaining', 10));
+});
+
+it('enrols the authenticator app of an account held at the door and lets it through', function () {
+    $operator = User::factory()->operator()->create(['password' => 'correct-horse-battery']);
+
+    $this->signedInWithPasswordOnly($operator)->get('/users')->assertRedirect(route('mfa.enroll'));
+    $this->postJson('/confirmation/setup_totp/password', ['password' => 'correct-horse-battery'])->assertOk();
+    $this->postJson(route('two-factor.enable'))->assertOk();
+    $secret = decrypt((string) $operator->refresh()->two_factor_secret);
+    $this->postJson(route('two-factor.confirm'), ['code' => totpCode($secret)])->assertOk();
+
+    $this->get('/users')->assertOk();
+    $this->get(route('account.recovery-codes'))->assertInertia(fn (Assert $page) => $page->has('codes', 10));
+    expect($operator->refresh()->two_factor_recovery_codes)->toBeNull();
+});
+
+it('takes the old app away until the first code of a new secret is confirmed', function () {
+    $user = User::factory()->withRole(Roles::USER)->create();
+    withConfirmedTotp($user);
+
+    $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::SetupTotp))->postJson(route('two-factor.enable'), ['force' => true])->assertOk();
+    expect($user->refresh()->two_factor_confirmed_at)->toBeNull()
+        ->and($user->two_factor_recovery_codes)->toBeNull();
+});
+
+it('refuses to remove the last second factor of an account that needs one', function () {
+    $operator = User::factory()->operator()->create();
+    withConfirmedTotp($operator);
+
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::RemoveTotp))
+        ->deleteJson(route('two-factor.disable'))->assertStatus(422)->assertJsonPath('error', 'last_second_factor');
+    expect($operator->refresh()->two_factor_confirmed_at)->not->toBeNull();
+
+    // With a passkey beside it, the app may go; the codes stay with the passkey.
+    registerPasskeyFor($operator);
+    $this->withSession(confirmedFor($operator, SecurityAction::RemoveTotp))->deleteJson(route('two-factor.disable'))->assertOk();
+    expect($operator->refresh()->two_factor_secret)->toBeNull()
+        ->and(app(RecoveryCodes::class)->exists($operator))->toBeTrue();
+});
+
+it('deletes the recovery codes with the last second factor of an account that may go without', function () {
+    $friend = User::factory()->withRole(Roles::USER)->create();
+    withConfirmedTotp($friend);
+    app(RecoveryCodes::class)->regenerate($friend, 'totp', 'totp');
+
+    $this->actingAs($friend)->withSession(confirmedFor($friend, SecurityAction::RemoveTotp))->deleteJson(route('two-factor.disable'))->assertOk();
+    expect(app(RecoveryCodes::class)->exists($friend))->toBeFalse();
+});
+
+it('logs every change of the own second factors', function () {
+    $user = User::factory()->withRole(Roles::USER)->create(['password' => 'correct-horse-battery']);
+    registerPasskeyFor($user);
+    $passkey = (int) $user->passkeys()->value('id');
+    $this->withSession(confirmedFor($user, SecurityAction::RenamePasskey))->patch(route('passkey.rename', $passkey), ['name' => 'Phone']);
+    $this->withSession(confirmedFor($user, SecurityAction::SetupTotp))->postJson(route('two-factor.enable'))->assertOk();
+    $this->postJson(route('two-factor.confirm'), ['code' => totpCode(decrypt((string) $user->refresh()->two_factor_secret))])->assertOk();
+    $this->withSession(confirmedFor($user, SecurityAction::RemoveTotp))->deleteJson(route('two-factor.disable'))->assertOk();
+    $this->withSession(confirmedFor($user, SecurityAction::RemovePasskey))->deleteJson(route('passkey.destroy', $passkey))->assertSuccessful();
+
+    $actions = AuditEntry::query()->where('subject_id', $user->id)->orderBy('id')->pluck('action')->all();
+    expect($actions)->toContain('user.passkey_add', 'user.recovery_codes', 'user.passkey_rename', 'user.totp_setup', 'user.totp_enable', 'user.totp_remove', 'user.passkey_remove')
+        ->and(app(RecoveryCodes::class)->exists($user))->toBeFalse();
+});
+
+it('logs every recovery and every factor removal by an operator', function () {
+    $operator = User::factory()->operator()->create();
+    $sam = User::factory()->withRole(Roles::USER)->create();
+    withConfirmedTotp($sam);
+    $codes = app(RecoveryCodes::class)->regenerate($sam, 'totp', 'totp');
+
+    // A recovery code used in place of the factor.
+    $this->signedInWithPasswordOnly($sam)->post(route('mfa.challenge.recovery'), ['recovery_code' => $codes[2]]);
+    // The operator's last resort: the factor goes, a recovery invitation comes.
+    auth()->forgetGuards();
+    $this->flushSession();
+    $answer = $this->actingAs($operator)->withHeader('X-Requested-With', 'tesserarr')
+        ->postJson("/api/v1/app/users/{$sam->id}/factors/reset", ['factor' => 'totp'])->assertCreated();
+
+    $invitation = Invitation::query()->where('for_user_id', $sam->id)->sole();
+    expect($invitation->kind)->toBe(InvitationKind::Recovery)
+        ->and($answer->json('url'))->toBeString()
+        ->and(AuditEntry::query()->where('action', AuditAction::RecoveryCodeUsed->value)->where('subject_id', $sam->id)->count())->toBe(1)
+        ->and(AuditEntry::query()->where('action', AuditAction::FactorReset->value)->where('subject_id', $sam->id)->where('actor_id', $operator->id)->sole()->context)
+        ->toBe(['factor' => 'totp', 'invitation' => (int) $invitation->id])
+        ->and(AuditEntry::query()->where('action', AuditAction::InvitationIssued->value)->where('subject_id', $sam->id)->exists())->toBeTrue()
+        ->and($sam->refresh()->two_factor_secret)->toBeNull()
+        ->and(app(RecoveryCodes::class)->exists($sam))->toBeFalse();
+});
+
+it('lets an operator remove the last factor of another account only together with a recovery invitation', function () {
+    $operator = User::factory()->operator()->create();
+    $sam = User::factory()->withRole(Roles::USER)->create();
+    registerPasskeyFor($sam);
+    $passkey = (int) $sam->passkeys()->value('id');
+    auth()->forgetGuards();
+    $this->flushSession();
+
+    $this->actingAs($operator)->withHeader('X-Requested-With', 'tesserarr')
+        ->postJson("/api/v1/app/users/{$sam->id}/factors/reset", ['factor' => 'passkey', 'passkey' => $passkey])->assertCreated();
+
+    expect($sam->passkeys()->count())->toBe(0)
+        ->and(Invitation::query()->where('for_user_id', $sam->id)->where('kind', InvitationKind::Recovery->value)->count())->toBe(1);
+});
+
+it('removes no factor when the recovery invitation is refused', function () {
+    // An account with users.manage but without invitations.create.
+    $manager = accountWithCustomRole(Permission::UsersView, Permission::UsersManage);
+    $sam = User::factory()->withRole(Roles::USER)->create();
+    withConfirmedTotp($sam);
+
+    $this->actingAs($manager)->withHeader('X-Requested-With', 'tesserarr')
+        ->postJson("/api/v1/app/users/{$sam->id}/factors/reset", ['factor' => 'totp'])->assertForbidden();
+
+    expect($sam->refresh()->two_factor_secret)->not->toBeNull()
+        ->and(Invitation::query()->count())->toBe(0)
+        ->and(AuditEntry::query()->where('action', AuditAction::FactorReset->value)->sole()->outcome)->toBe(AuditOutcome::Denied);
+});
+
+it('issues no invitation when the factor is not there, and never for the own account', function () {
+    $operator = User::factory()->operator()->create();
+    withConfirmedTotp($operator);
+    $sam = User::factory()->withRole(Roles::USER)->create();
+    $app = fn () => $this->actingAs($operator)->withHeader('X-Requested-With', 'tesserarr');
+
+    $app()->postJson("/api/v1/app/users/{$sam->id}/factors/reset", ['factor' => 'totp'])->assertNotFound()->assertJsonPath('message', 'not_there');
+    $app()->postJson("/api/v1/app/users/{$sam->id}/factors/reset", ['factor' => 'passkey', 'passkey' => 999999])->assertNotFound();
+    $app()->postJson("/api/v1/app/users/{$operator->id}/factors/reset", ['factor' => 'totp'])->assertStatus(422)->assertJsonPath('message', 'own_account');
+    $app()->postJson("/api/v1/app/users/{$sam->id}/factors/reset", ['factor' => 'sms'])->assertStatus(422);
+
+    expect(Invitation::query()->count())->toBe(0)
+        ->and($operator->refresh()->two_factor_secret)->not->toBeNull();
+});
+
+it('signs the account out everywhere when an operator resets a factor', function () {
+    config(['session.driver' => 'database']);
+    $operator = User::factory()->operator()->create();
+    $sam = User::factory()->withRole(Roles::USER)->create(['remember_token' => 'remembered']);
+    withConfirmedTotp($sam);
+    DB::table('sessions')->insert(['id' => 'sam-session', 'user_id' => $sam->id, 'ip_address' => null, 'user_agent' => null, 'payload' => '', 'last_activity' => time()]);
+
+    $this->actingAs($operator)->withHeader('X-Requested-With', 'tesserarr')
+        ->postJson("/api/v1/app/users/{$sam->id}/factors/reset", ['factor' => 'all'])->assertCreated();
+
+    expect(DB::table('sessions')->where('user_id', $sam->id)->count())->toBe(0)
+        ->and($sam->refresh()->remember_token)->toBeNull();
+});
+
+it('shows the second factors of an account to the operator, never a secret or a code', function () {
+    $operator = User::factory()->operator()->create();
+    $sam = User::factory()->withRole(Roles::USER)->create();
+    withConfirmedTotp($sam);
+    app(RecoveryCodes::class)->regenerate($sam, 'totp', 'totp');
+
+    $page = $this->actingAs($operator)->get("/users/{$sam->id}")->assertOk();
+    $page->assertInertia(fn (Assert $p) => $p->where('mfa.required', false)->where('mfa.recovery.remaining', 10)->has('mfa.totp_at')->where('mfa.passkeys', []));
+    expect($page->getContent())->not->toContain((string) $sam->two_factor_secret);
+
+    $rows = collect($this->get('/users')->viewData('page')['props']['users'])->keyBy('id');
+    expect($rows[$sam->id]['mfa'])->toBe('totp')
+        ->and($rows[$operator->id]['mfa'])->toBeNull();
+});
+
+it('switches the second factor for everybody on the sign-in settings, logged', function () {
+    $operator = User::factory()->operator()->create();
+
+    $this->actingAs($operator)->get(route('settings.sign-in.edit'))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('admin/settings/SignIn')->where('mfa.everybody', false));
+    $this->put(route('settings.sign-in.update'), ['mfa_everybody' => true])->assertRedirect();
+
+    expect(app(MfaPolicy::class)->requiredForEverybody())->toBeTrue()
+        ->and(AuditEntry::query()->where('action', AuditAction::SettingChanged->value)->latest('id')->first()?->context)->toBe(['key' => MfaPolicy::SETTING]);
+
+    $friend = User::factory()->withRole(Roles::USER)->create();
+    $this->actingAs($friend)->get(route('settings.sign-in.edit'))->assertForbidden();
+});

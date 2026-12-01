@@ -35,8 +35,6 @@ final class ConfirmationProofs
 
     private const FLOWS = 'confirmation.flows';
 
-    private const VIEWS = 'confirmation.views';
-
     public function __construct(private readonly Cache $cache) {}
 
     public function issue(Session $session, User $user, SecurityAction $action, ProofKind $kind): ConfirmationProof
@@ -106,25 +104,6 @@ final class ConfirmationProofs
         $session->forget(self::FLOWS.'.'.$action->value);
 
         return $proof !== null && $this->cache->add($this->ended($proof), true, ConfirmationProof::TTL_SECONDS + 60);
-    }
-
-    /**
-     * After $action succeeded: one look at what it made (the new recovery
-     * codes), within the time of a proof. Used up by view().
-     */
-    public function allowView(Session $session, User $user, SecurityAction $action): void
-    {
-        $ticket = new ConfirmationProof(ProofKind::Passkey, (int) $user->getKey(), $action, CarbonImmutable::now(), Str::random(32));
-        $session->put(self::VIEWS.'.'.$action->value, $ticket->toSession(self::key()));
-    }
-
-    /** Uses the look allowed by allowView() up; true once. */
-    public function view(Session $session, User $user, SecurityAction $action): bool
-    {
-        $ticket = ConfirmationProof::fromSession($session->pull(self::VIEWS.'.'.$action->value), self::key());
-
-        return $ticket !== null && $ticket->isValidFor((int) $user->getKey(), $action, CarbonImmutable::now())
-            && $this->cache->add('confirmation.viewed.'.hash('sha256', $ticket->hash(self::key())), true, ConfirmationProof::TTL_SECONDS + 60);
     }
 
     private function flow(Session $session, User $user, SecurityAction $action): ?ConfirmationProof

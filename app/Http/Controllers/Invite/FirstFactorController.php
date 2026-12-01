@@ -18,6 +18,7 @@ use App\Invitations\InvitationNotRedeemable;
 use App\Invitations\InvitationService;
 use App\Invitations\RedeemedInvitation;
 use App\Invitations\Reservation;
+use App\Mfa\SessionAuthContext;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -127,6 +128,10 @@ final class FirstFactorController extends Controller
         Reservation::forget($request->session(), $reservation->invitationId);
         Auth::login($redeemed->user);
         $request->session()->regenerate();
+        // A passkey just made with user verification is a second factor of this sign-in (task 12).
+        if ($method === LoginMethod::Passkey) {
+            SessionAuthContext::passkey($redeemed->user)->store($request->session());
+        }
 
         return $redeemed;
     }

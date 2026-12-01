@@ -1,0 +1,93 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+namespace App\Mfa;
+
+use App\Authorization\Permission;
+use App\Identity\LoginMethod;
+use App\Identity\LoginMethodSettings;
+use App\Models\User;
+use App\Settings\SettingsRegistry;
+
+/**
+ * Who needs a second factor, and when a session has one (Spec 9.3).
+ *
+ * - requiredFor(): the operator's switch "a second factor for everybody"
+ *   (`mfa.required` in app_settings, K28), or the account holds at least one
+ *   administrative permission (Permission::administrative()). There is no
+ *   branch of its own for the role `operator`: that role holds every
+ *   administrative permission and is covered by the rule; a second branch
+ *   would hide a mistake in this one (the counter-test removes the
+ *   administrative branch and a custom role with one such permission must
+ *   fail).
+ * - isSatisfied(): a passkey sign-in with user verification, or a second
+ *   factor proven in this session, or the trust rule of the sign-in method
+ *   (UpstreamMfaTrust; only for the upstream methods OIDC, Plex and header,
+ *   and "trust if proven" only for OIDC, whose ID token carries `amr`).
+ */
+final class MfaPolicy
+{
+    public const SETTING = 'mfa.required';
+
+    public function __construct(
+        private readonly SettingsRegistry $settings,
+        private readonly LoginMethodSettings $methods,
+    ) {}
+
+    public function requiredFor(User $user): bool
+    {
+        if ($this->requiredForEverybody()) {
+            return true;
+        }
+
+        return array_intersect(
+            array_map(fn (Permission $p) => $p->value, Permission::administrative()),
+            array_map(fn (Permission $p) => $p->value, $user->grantedPermissions()),
+        ) !== [];
+    }
+
+    public function requiredForEverybody(): bool
+    {
+        // Read with the general settings, one query per request (SettingsRegistry::PER_REQUEST).
+        return $this->settings->stored(self::SETTING) === true;
+    }
+
+    public function isSatisfied(User $user, ?SessionAuthContext $context): bool
+    {
+        if ($context === null || $context->userId !== (int) $user->getKey()) {
+            return false;
+        }
+        if ($context->method === LoginMethod::Passkey && $context->passkeyUserVerified) {
+            return true;
+        }
+        if ($context->secondFactorAt !== null) {
+            return true;
+        }
+
+        return match ($context->method) {
+            LoginMethod::Oidc, LoginMethod::Plex, LoginMethod::Header => $this->trusts($context),
+            LoginMethod::Password, LoginMethod::Passkey => false,
+        };
+    }
+
+    /** Whether the account has a second factor of its own: a confirmed authenticator app or a passkey. */
+    public function hasSecondFactor(User $user): bool
+    {
+        return $user->two_factor_secret !== null && $user->two_factor_confirmed_at !== null
+            || $user->passkeys()->exists();
+    }
+
+    private function trusts(SessionAuthContext $context): bool
+    {
+        return match ($this->methods->mfaTrust($context->method, $context->providerKey)) {
+            UpstreamMfaTrust::TrustUpstream => true,
+            // Only an ID token says what the upstream sign-in proved (amr, Spec 9.3).
+            UpstreamMfaTrust::TrustIfProven => $context->method === LoginMethod::Oidc && $context->upstreamEvidence === MfaEvidence::Proven,
+            UpstreamMfaTrust::RequireOwnFactor => false,
+        };
+    }
+}

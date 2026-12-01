@@ -27,7 +27,7 @@ use Tests\TestCase;
 
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
-    ->in('Feature', 'Unit/Authorization', 'Unit/Invitations', 'Unit/Privacy', 'Unit/Tokens');
+    ->in('Feature', 'Unit/Authorization', 'Unit/Invitations', 'Unit/Mfa', 'Unit/Privacy', 'Unit/Tokens');
 
 // PGP/MIME (task 10a): the application renders the mail, no database is needed,
 // so the GnuPG interoperability job runs these without PostgreSQL.
@@ -42,6 +42,7 @@ require_once __DIR__.'/Support/Routes.php';
 require_once __DIR__.'/Support/GeneralSettings.php';
 require_once __DIR__.'/Support/MailFixtures.php';
 require_once __DIR__.'/Support/Confirmation.php';
+require_once __DIR__.'/Support/Mfa.php';
 
 /*
 |--------------------------------------------------------------------------

@@ -7,10 +7,12 @@ use App\Http\Controllers\Account\ConfirmationController;
 use App\Http\Controllers\Account\EmailConfirmationController;
 use App\Http\Controllers\Account\PasskeyController;
 use App\Http\Controllers\Account\PgpKeyController;
+use App\Http\Controllers\Account\RecoveryCodeController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Admin\MailSettingsController;
 use App\Http\Controllers\Admin\RoleController;
+use App\Http\Controllers\Admin\SignInSettingsController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FriendHomeController;
@@ -18,6 +20,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Invitations\RedeemController;
 use App\Http\Controllers\Invite\FirstFactorController;
 use App\Http\Controllers\Invite\SetupController;
+use App\Http\Controllers\Mfa\MfaController;
 use App\Http\Controllers\Tokens\TokenPageController;
 use Dedoc\Scramble\Scramble;
 use Illuminate\Support\Facades\Route;
@@ -80,7 +83,22 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('account/pgp-key', [PgpKeyController::class, 'destroy'])->middleware('confirmed:pgp_key')->defaults('audited', true)->name('account.pgp-key.destroy');
 
     // Rename an own passkey (task 11); adding and removing are Fortify's routes.
-    Route::patch('user/passkeys/{passkey}', [PasskeyController::class, 'rename'])->middleware('confirmed:rename_passkey')->name('passkey.rename');
+    Route::patch('user/passkeys/{passkey}', [PasskeyController::class, 'rename'])->middleware('confirmed:rename_passkey')->defaults('audited', true)->name('passkey.rename');
+
+    // The own recovery codes (task 12): a new set needs a fresh second factor
+    // and is shown once on the next visit of the page. Replaces Fortify's
+    // routes, which read the codes again at any time (routes/fortify.php).
+    Route::get('account/recovery-codes', [RecoveryCodeController::class, 'show'])->name('account.recovery-codes');
+    Route::post('account/recovery-codes', [RecoveryCodeController::class, 'regenerate'])->middleware('confirmed:regenerate_recovery_codes')->defaults('audited', true)->name('account.recovery-codes.regenerate');
+
+    // The doors of EnsureMfaSatisfied (task 12): set up a first second factor,
+    // or prove the one the account has in this session.
+    Route::get('mfa/enroll', [MfaController::class, 'enroll'])->name('mfa.enroll');
+    Route::get('mfa/challenge', [MfaController::class, 'challenge'])->name('mfa.challenge');
+    Route::get('mfa/challenge/passkey/options', [MfaController::class, 'passkeyOptions'])->middleware('throttle:10,1')->name('mfa.challenge.passkey-options');
+    Route::post('mfa/challenge/passkey', [MfaController::class, 'passkey'])->middleware('throttle:10,1')->name('mfa.challenge.passkey');
+    Route::post('mfa/challenge/totp', [MfaController::class, 'totp'])->middleware('throttle:mfa-challenge')->name('mfa.challenge.totp');
+    Route::post('mfa/challenge/recovery', [MfaController::class, 'recovery'])->middleware('throttle:mfa-challenge')->defaults('audited', true)->name('mfa.challenge.recovery');
 
     // A fresh second factor for one security change (task 11; Account.dc.html,
     // the dialog "Bestätigen"). Proves who one is, changes nothing.
@@ -113,6 +131,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('tokens', TokenPageController::class)->name('tokens.index');
 
     Route::get('audit', AuditLogController::class)->middleware('can:audit.view')->name('audit.index');
+
+    // Sign-in settings (Settings-Auth.dc.html; task 12 builds the part
+    // "Zweiter Faktor": a second factor for everybody).
+    Route::get('settings/sign-in', [SignInSettingsController::class, 'edit'])->middleware('can:login_methods.manage')->name('settings.sign-in.edit');
+    Route::put('settings/sign-in', [SignInSettingsController::class, 'update'])->middleware('can:login_methods.manage')->defaults('audited', true)->name('settings.sign-in.update');
 
     // General settings (Settings-General.dc.html).
     Route::get('settings/general', [GeneralSettingsController::class, 'edit'])->middleware('can:settings.manage')->name('settings.general.edit');

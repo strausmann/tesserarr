@@ -31,8 +31,9 @@ test('security page is displayed', function () {
             ->component('settings/Security')
             ->where('canManagePasskeys', true)
             ->where('passkeys', [])
-            ->where('canManageTwoFactor', true)
-            ->where('twoFactorEnabled', false),
+            // The authenticator app moved to "My account" (task 12).
+            ->missing('canManageTwoFactor')
+            ->missing('twoFactorEnabled'),
         );
 });
 
@@ -59,7 +60,6 @@ test('security page renders without two factor when feature is disabled', functi
             ->component('settings/Security')
             ->where('canManagePasskeys', false)
             ->where('passkeys', [])
-            ->where('canManageTwoFactor', false)
             ->missing('twoFactorEnabled')
             ->missing('requiresConfirmation'),
         );

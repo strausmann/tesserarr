@@ -21,6 +21,8 @@ use App\Authorization\Roles;
 use App\Http\Controllers\Controller;
 use App\Identity\Identity;
 use App\Invitations\InvitationView;
+use App\Mfa\MfaPolicy;
+use App\Mfa\RecoveryCodes;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Privacy\AccountEmailState;
@@ -44,7 +46,7 @@ use Spatie\Permission\Models\Role;
 /**
  * The account list of the operator (Users.dc.html): who has which role, how
  * they sign in, the actions on an account (role, lock) and the open
- * invitations (task 10). Second factors join with task 12.
+ * invitations (task 10), the second factors of each account (task 12).
  *
  * Every change goes through RoleGuard: the actor needs every permission of
  * the role they give and of the account they change, and at least one active
@@ -64,12 +66,15 @@ final class UserController extends Controller
         private readonly AuditPresenter $presenter,
         private readonly Authorizer $authorizer,
         private readonly SettingsRegistry $settings,
+        private readonly MfaPolicy $mfa,
+        private readonly RecoveryCodes $codes,
     ) {}
 
     public function index(#[CurrentUser] User $actor): Response
     {
         $users = User::query()
             ->with(['roles:id,name', 'identities'])
+            ->withCount('passkeys')
             ->orderBy('username')
             ->get();
 
@@ -89,6 +94,8 @@ final class UserController extends Controller
                     'provider_email' => $identity->email,
                 ])->values()->all(),
                 'self' => $user->id === $actor->id,
+                // Which second factors the account has (task 12, Users.dc.html "MFA: …").
+                'mfa' => self::factorsOf($user),
             ])->values()->all(),
             // The open invitations (task 10), for whom may make or revoke them.
             'invitations' => $this->seesInvitations($actor) ? InvitationView::open() : [],
@@ -140,7 +147,34 @@ final class UserController extends Controller
             'entries' => $this->presenter->present(
                 AuditPresenter::involving($user)->orderByDesc('id')->limit(self::RECENT_ENTRIES)->get(),
             ),
+            // Second factors (task 12, User-Detail.dc.html "Zweiter Faktor (MFA)"):
+            // never a secret or a code, the passkeys by name.
+            'mfa' => [
+                'required' => $this->mfa->requiredFor($user),
+                'everybody' => $this->mfa->requiredForEverybody(),
+                'totp_at' => $user->two_factor_secret !== null ? $user->two_factor_confirmed_at?->toIso8601String() : null,
+                'passkeys' => $user->passkeys()->orderBy('id')->get(['id', 'name', 'created_at'])->map(fn ($passkey) => [
+                    'id' => (int) $passkey->id,
+                    'name' => (string) $passkey->name,
+                    'created_at' => $passkey->created_at?->toIso8601String(),
+                ])->values()->all(),
+                'recovery' => ['remaining' => $this->codes->remaining($user), 'exists' => $this->codes->exists($user), 'total' => RecoveryCodes::COUNT],
+            ],
         ]);
+    }
+
+    /** `passkey`, `totp`, `both` or null: the second factors of $user (passkeys counted with withCount). */
+    private static function factorsOf(User $user): ?string
+    {
+        $totp = $user->two_factor_secret !== null && $user->two_factor_confirmed_at !== null;
+        $passkey = (int) ($user->getAttribute('passkeys_count') ?? 0) > 0;
+
+        return match (true) {
+            $totp && $passkey => 'both',
+            $totp => 'totp',
+            $passkey => 'passkey',
+            default => null,
+        };
     }
 
     /**

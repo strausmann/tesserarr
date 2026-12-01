@@ -1,0 +1,117 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+namespace App\Mfa;
+
+use App\Audit\Actor;
+use App\Audit\AuditAction;
+use App\Audit\AuditLogger;
+use App\Audit\AuditOutcome;
+use App\Authorization\PrivilegeEscalation;
+use App\Invitations\InvitationKind;
+use App\Invitations\InvitationService;
+use App\Invitations\IssuedInvitation;
+use App\Models\User;
+use Illuminate\Database\ConnectionInterface;
+
+/**
+ * The last resort of Spec 9.3 (task 12, pre-flight K23): an operator removes
+ * a second factor of another account (its authenticator app, one passkey or
+ * all of them) and, in the same transaction, issues a recovery invitation
+ * for it. Never one without the other, so an account is not left without a
+ * way back in; never the own account (that is the own account page, with a
+ * fresh second factor).
+ *
+ * The recovery invitation decides who may do it (InvitationService::issue:
+ * `invitations.create`, `users.manage` and every permission the account
+ * holds). The account's sessions and "remember me" sign-ins end: whoever
+ * held the lost device may hold a session too. Its recovery codes go with
+ * its last second factor. Every reset is logged (`user.factor_reset`), a
+ * refused one as denied.
+ */
+final class FactorReset
+{
+    public const FACTORS = ['totp', 'passkey', 'all'];
+
+    public function __construct(
+        private readonly ConnectionInterface $db,
+        private readonly InvitationService $invitations,
+        private readonly RecoveryCodes $codes,
+        private readonly MfaPolicy $policy,
+        private readonly AuditLogger $audit,
+    ) {}
+
+    /**
+     * @throws FactorResetRefused when the factor is unknown, not there, or the account is the actor's own
+     * @throws PrivilegeEscalation when $actor may not issue a recovery invitation for $user
+     */
+    public function reset(User $actor, User $user, string $factor, ?int $passkeyId = null): IssuedInvitation
+    {
+        if ($actor->is($user)) {
+            throw new FactorResetRefused(FactorResetRefused::OWN_ACCOUNT);
+        }
+        if (! in_array($factor, self::FACTORS, true) || ($factor === 'passkey') !== ($passkeyId !== null)) {
+            throw new FactorResetRefused(FactorResetRefused::UNKNOWN_FACTOR);
+        }
+        $context = array_filter(['factor' => $factor, 'passkey' => $passkeyId], fn ($v) => $v !== null);
+
+        try {
+            return $this->db->transaction(function () use ($actor, $user, $factor, $passkeyId, &$context): IssuedInvitation {
+                // Locks the accounts and checks the permissions first.
+                $issued = $this->invitations->issue(Actor::user($actor), InvitationKind::Recovery, $user);
+                $context['invitation'] = (int) $issued->invitation->getKey();
+
+                $removed = match ($factor) {
+                    'totp' => $this->removeTotp($user),
+                    'passkey' => $user->passkeys()->whereKey($passkeyId)->delete() === 1,
+                    default => $this->removeAll($user),
+                };
+                if (! $removed) {
+                    throw new FactorResetRefused(FactorResetRefused::NOT_THERE);
+                }
+                if (! $this->policy->hasSecondFactor($user->refresh())) {
+                    $this->codes->forget($user);
+                }
+                $this->signOut($user);
+                $this->audit->record(AuditAction::FactorReset, Actor::user($actor), $user, $context);
+
+                return $issued;
+            }, 3);
+        } catch (PrivilegeEscalation $refused) {
+            $this->audit->record(AuditAction::FactorReset, Actor::user($actor), $user, $context, AuditOutcome::Denied);
+
+            throw $refused;
+        }
+    }
+
+    private function removeTotp(User $user): bool
+    {
+        if ($user->two_factor_secret === null) {
+            return false;
+        }
+        $user->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])->save();
+
+        return true;
+    }
+
+    private function removeAll(User $user): bool
+    {
+        $totp = $this->removeTotp($user);
+        $passkeys = $user->passkeys()->delete();
+
+        return $totp || $passkeys > 0;
+    }
+
+    /** Ends the account's sessions (database driver) and its "remember me" sign-ins. */
+    private function signOut(User $user): void
+    {
+        $user->forceFill(['remember_token' => null])->save();
+        if (config('session.driver') === 'database') {
+            $this->db->table((string) config('session.table', 'sessions'))->where('user_id', $user->getKey())->delete();
+        }
+    }
+}

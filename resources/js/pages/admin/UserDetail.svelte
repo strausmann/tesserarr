@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 <script lang="ts">
-    import { Link, page } from '@inertiajs/svelte';
+    import { Link, page, router } from '@inertiajs/svelte';
     import AccountEmailForm from '@/components/account/AccountEmailForm.svelte';
     import type { EmailState } from '@/components/account/AccountEmailForm.svelte';
     import ActivityList from '@/components/account/ActivityList.svelte';
@@ -15,13 +15,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import AppHead from '@/components/AppHead.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
     import RecoveryInvitation from '@/components/invitations/RecoveryInvitation.svelte';
+    import SecondFactors from '@/components/users/SecondFactors.svelte';
+    import type { Mfa } from '@/components/users/SecondFactors.svelte';
     import { t } from '@/lib/i18n';
 
     // One account for the operator (User-Detail.dc.html). Task 8a builds the
     // contact section (the account address, confirmed by its owner through a
     // link), the sign-in methods with the provider addresses and the latest
-    // log entries; task 10 the recovery invitation. Second factors (12) and
-    // grants (21a) join with their tasks. Role and lock stay on the list.
+    // log entries; task 10 the recovery invitation; task 12 the second
+    // factors and their reset. Grants (21a) join with their task. Role and
+    // lock stay on the list.
     type Identity = { id: number; method: string; provider_key: string; provider_email: string | null };
 
     let {
@@ -29,6 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         email,
         identities,
         entries,
+        mfa,
     }: {
         account: {
             id: number;
@@ -41,6 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         email: EmailState;
         identities: Identity[];
         entries: ActivityEntry[];
+        mfa: Mfa;
     } = $props();
 
     const shown = $derived(account.display_name.trim() !== '' ? account.display_name : account.username);
@@ -103,6 +108,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {/if}
         </section>
     </div>
+
+    <SecondFactors userId={account.id} name={shown} {mfa} canReset={canRecover} onreset={() => router.reload({ only: ['mfa', 'entries'] })} />
 
     <section aria-labelledby="h-entries" class="tr-panel">
         <h2 id="h-entries" class="tr-panel-title">{t('users.detail.entries')}</h2>
