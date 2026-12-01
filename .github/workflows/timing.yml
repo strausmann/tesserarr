@@ -1,0 +1,80 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: Timing tests
+
+# Nightly measurements of time (pest --group=timing, task 11, D7/S8): the
+# sign-in takes at least its timebox, an unknown name and a wrong password
+# differ by at most 10 % of the median, and the timebox stays at least 1.25
+# times one password hash at production cost. They are excluded from every
+# other run (phpunit.xml); the hard gate there is the spy test "calls
+# Hash::check exactly once when no user matches". Scheduled workflows run only
+# from main, so until the milestone is merged this is an explicitly named no-op.
+
+on:
+  schedule:
+    - cron: '45 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  timing:
+    name: Timing tests (sign-in)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:18.7-trixie@sha256:c699303802144847d238196173655dbbecf7a96aeca1565f2b02eb671a1f0b6b
+        env:
+          POSTGRES_DB: tesserarr_test
+          POSTGRES_USER: tesserarr
+          POSTGRES_PASSWORD: tesserarr
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tesserarr -d tesserarr_test"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Detect the application
+        id: app
+        run: |
+          if [ -f composer.json ]; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Set up PHP 8.5
+        if: steps.app.outputs.exists == 'true'
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          extensions: pdo_pgsql, intl, pcntl
+          coverage: none
+          tools: composer:v2
+
+      - name: Set up Node
+        if: steps.app.outputs.exists == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+          cache: npm
+
+      - name: Install and build
+        if: steps.app.outputs.exists == 'true'
+        run: |
+          composer install --no-interaction --no-progress --prefer-dist
+          cp .env.example .env
+          php artisan key:generate --ansi
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Timing tests
+        if: steps.app.outputs.exists == 'true'
+        run: ./vendor/bin/pest --group=timing
+
+      - name: No-op (no application on this branch yet)
+        if: steps.app.outputs.exists != 'true'
+        run: echo "No composer.json on this branch, the timing tests start with the milestone merge."

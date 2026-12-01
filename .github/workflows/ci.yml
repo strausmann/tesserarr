@@ -145,7 +145,7 @@ jobs:
       #   app/Mail:85 packages/laravel-jmap-client/src:85 (sending mail is a mutation; task 10a)
       - name: Coverage gate per directory
         if: steps.app.outputs.exists == 'true'
-        run: php scripts/coverage_gate.php clover.xml app/Authorization:90 app/Identity:90 app/Invitations:90 app/Privacy:90 app/Tokens:90 app/Mail:85 packages/laravel-jmap-client/src:85
+        run: php scripts/coverage_gate.php clover.xml app/Authorization:90 app/Identity:90 app/Invitations:90 app/Mfa:90 app/Privacy:90 app/Tokens:90 app/Mail:85 packages/laravel-jmap-client/src:85
 
       # The OpenAPI document of the token API is committed
       # (website/openapi/openapi.json; the website and the API reference in the
