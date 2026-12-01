@@ -262,6 +262,7 @@
     "invitations.mail.no_address": "No mail was sent: the account has no confirmed address.",
     "invitations.mail.no_transport": "No mail was sent: no sending account is set up.",
     "invitations.mail.plain": "The link was sent by mail, not encrypted.",
+    "invitations.mail.reauth_required": "No mail was sent: the mail account needs a new sign-in under Settings → Mail. Pass the link on yourself.",
     "invitations.mail.withheld": "No mail was sent: the recipient has no PGP key. Pass the link on yourself.",
     "invitations.no_note": "Without a note",
     "invitations.open": "Open invitations (:count)",

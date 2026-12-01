@@ -262,6 +262,7 @@
     "invitations.mail.no_address": "Keine Mail verschickt: Das Konto hat keine bestätigte Adresse.",
     "invitations.mail.no_transport": "Keine Mail verschickt: Es ist kein Absenderkonto eingerichtet.",
     "invitations.mail.plain": "Der Link wurde unverschlüsselt per Mail verschickt.",
+    "invitations.mail.reauth_required": "Keine Mail verschickt: Das Mailkonto braucht eine neue Anmeldung unter „Einstellungen → Mail“. Gib den Link selbst weiter.",
     "invitations.mail.withheld": "Keine Mail verschickt: Der Empfänger hat keinen PGP-Schlüssel. Gib den Link selbst weiter.",
     "invitations.no_note": "Ohne Notiz",
     "invitations.open": "Offene Einladungen (:count)",

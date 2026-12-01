@@ -24,6 +24,8 @@ enum MailDelivery: string
     case KeyInvalid = 'key_invalid';
     /** Not sent: no account can send mail right now. The link is shown instead. */
     case NoTransport = 'no_transport';
+    /** Not sent: the sending account is set up but needs a new sign-in (its grant was refused). The link is shown instead. */
+    case ReauthRequired = 'reauth_required';
 
     public function sent(): bool
     {

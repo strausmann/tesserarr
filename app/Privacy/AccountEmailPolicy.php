@@ -50,6 +50,13 @@ final class AccountEmailPolicy
         return $this->refusal() === null;
     }
 
+    /** The account of the settings page carries the mail, and it needs a new sign-in. */
+    public function needsSignIn(): bool
+    {
+        return $this->config->get('mail.default') === 'tesserarr'
+            && MailAccount::current()->state === MailAccount::REAUTH_REQUIRED;
+    }
+
     public function hasTransport(): bool
     {
         $name = $this->config->get('mail.default');

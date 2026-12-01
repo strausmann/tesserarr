@@ -54,7 +54,8 @@ final class InvitationMailer
 
         $context = ['invitation' => (int) $invitation->getKey(), 'kind' => $invitation->kind->value];
         if (! $this->transport->hasTransport()) {
-            return MailDelivery::NoTransport;
+            // A set-up account whose sign-in was refused says so, not "none set up".
+            return $this->transport->needsSignIn() ? MailDelivery::ReauthRequired : MailDelivery::NoTransport;
         }
         if ($account !== null && $key === null && $account->pgp_public_key !== null) {
             // The invitation is already issued: a stored key that no longer

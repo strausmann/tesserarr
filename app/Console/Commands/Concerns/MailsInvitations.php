@@ -24,6 +24,7 @@ trait MailsInvitations
             MailDelivery::NoAddress => $this->warn('No mail was sent: the account has no confirmed address. '.$passOn),
             MailDelivery::KeyInvalid => $this->warn('No mail was sent: the PGP key of the account no longer encrypts (expired or revoked). '.$passOn),
             MailDelivery::NoTransport => $this->warn('No mail was sent: no mail account is set up. '.$passOn),
+            MailDelivery::ReauthRequired => $this->warn('No mail was sent: the mail account needs a new sign-in (Settings → Mail). '.$passOn),
             MailDelivery::None => $this->comment($passOn),
         };
     }

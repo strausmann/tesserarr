@@ -119,6 +119,17 @@ it('refuses to send while the account needs a new sign-in instead of falling bac
     Http::assertNothingSent();
 });
 
+it('says the mail account needs a new sign-in rather than that none is set up', function () {
+    readyJmapAccount('oauth', ['state' => 'reauth_required']);
+    Mail::fake();
+
+    expect(invitationMailer()->send(issueAccessInvitation(), 'sam@example.invalid', null, Actor::console()))->toBe(MailDelivery::ReauthRequired);
+    Mail::assertNothingQueued();
+    $this->artisan('tesserarr:invite', ['--mail' => 'sam@example.invalid'])
+        ->expectsOutputToContain('the mail account needs a new sign-in')
+        ->assertSuccessful();
+});
+
 it('withholds the mail and logs mail_withheld_no_key when the policy is withhold and no key exists', function () {
     app(Settings::class)->set(WithoutKeyPolicy::SETTING, WithoutKeyPolicy::Withhold->value, Actor::cli('test'));
     readySmtpAccount(closedPort());

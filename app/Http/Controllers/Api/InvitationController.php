@@ -49,7 +49,7 @@ final class InvitationController extends Controller
     #[BodyParameter('note', 'A label to recognise the invitation by, at most 100 characters', required: false, type: 'string', example: 'For Sam')]
     #[BodyParameter('email', 'Send the link to this address. It is not stored with the invitation', required: false, type: 'string', example: 'sam@example.org')]
     #[BodyParameter('pgp_public_key', 'The recipient\'s armored OpenPGP public key; the mail is then PGP/MIME encrypted. Needs email', required: false, type: 'string', example: '-----BEGIN PGP PUBLIC KEY BLOCK-----...')]
-    #[Response(201, 'The new invitation and its link. `mail` says what became of the mail: none (no email given), encrypted, plain, withheld (no key, and the instance withholds mail without one), no_address, key_invalid or no_transport (no mail account is set up)', examples: [[
+    #[Response(201, 'The new invitation and its link. `mail` says what became of the mail: none (no email given), encrypted, plain, withheld (no key, and the instance withholds mail without one), no_address, key_invalid, no_transport (no mail account is set up) or reauth_required (the mail account needs a new sign-in)', examples: [[
         'id' => 12,
         'url' => 'https://tesserarr.example.org/invite#EXAMPLE_invitation_token_000000000000000000',
         'expires_at' => '2026-12-04T18:00:00+00:00',

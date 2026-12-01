@@ -72,6 +72,7 @@ describe('issueRequest', () => {
             'no_address',
             'key_invalid',
             'no_transport',
+            'reauth_required',
         ] as const) {
             expect(mailDelivery(value)).toBe(value);
             expect(mailNotice(value)).toBe(`invitations.mail.${value}`);
