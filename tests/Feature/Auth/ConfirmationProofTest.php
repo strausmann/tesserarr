@@ -239,7 +239,9 @@ it('shows new recovery codes once, right after making them', function () {
     $this->actingAs($user)->getJson('/user/two-factor-recovery-codes')->assertForbidden();
 
     $this->withSession(confirmedFor($user, SecurityAction::RegenerateRecoveryCodes))->postJson('/user/two-factor-recovery-codes')->assertSuccessful();
-    $this->getJson('/user/two-factor-recovery-codes')->assertOk()->assertJsonCount(8);
+    $codes = $this->getJson('/user/two-factor-recovery-codes')->assertOk()->assertJsonCount(8);
+    // Re-review N4: the plain codes are stored by no cache.
+    expect($codes->headers->get('Cache-Control'))->toContain('no-store');
     $this->getJson('/user/two-factor-recovery-codes')->assertForbidden();
 });
 
@@ -277,4 +279,20 @@ it('does not give the proof back when a validation error follows a side effect',
     $this->from('/account')->post('/test-only/side-effect')->assertSessionHasErrors('confirmation');
 
     expect(Cache::get('test-only-side-effects'))->toBe(1);
+});
+
+it('limits password guesses in the confirmation dialog per hour like totp codes', function () {
+    // Re-review N2: an account without a second factor confirms with its
+    // password; guessing it there is held to 20 an hour as well.
+    $user = User::factory()->create();
+    $this->actingAs($user);
+
+    foreach (range(1, 20) as $i) {
+        $this->postJson('/confirmation/add_passkey/password', ['password' => 'wrong'])->assertUnprocessable();
+        if ($i % 5 === 0) {
+            $this->travel(61)->seconds();
+        }
+    }
+    $this->postJson('/confirmation/add_passkey/password', ['password' => 'password'])->assertTooManyRequests();
+    expect(AuditEntry::query()->where('action', 'user.confirmation_throttled')->count())->toBe(1);
 });

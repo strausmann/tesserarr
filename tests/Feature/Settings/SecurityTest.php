@@ -146,3 +146,24 @@ it('keeps the confirmation when the form is refused and uses it up once the chan
     $this->from(route('security.edit'))->put(route('user-password.update'), ['password' => 'another-long-password-2', 'password_confirmation' => 'another-long-password-2', 'current_password' => 'a-long-password-1'])
         ->assertSessionHasErrors('confirmation');
 });
+
+it('holds wrong current passwords under a kept proof to the hourly budget of the account', function () {
+    // Re-review N3: the proof survives a refused form (M5), so the current
+    // password must not be checkable without limit: the form shares the
+    // budget of guesses at a factor (20 an hour per account).
+    $user = User::factory()->create();
+    $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::ChangePassword));
+    $body = ['password' => 'a-long-password-1', 'password_confirmation' => 'a-long-password-1'];
+
+    foreach (range(1, 20) as $i) {
+        $this->from(route('security.edit'))->put(route('user-password.update'), [...$body, 'current_password' => "wrong-{$i}"])
+            ->assertSessionHasErrors('current_password');
+        if ($i % 5 === 0) {
+            $this->travel(61)->seconds();
+            $this->withSession(confirmedFor($user, SecurityAction::ChangePassword));
+        }
+    }
+    $this->from(route('security.edit'))->put(route('user-password.update'), [...$body, 'current_password' => 'password'])
+        ->assertSessionHasErrors('current_password');
+    expect(Hash::check('password', $user->refresh()->password))->toBeTrue();
+});

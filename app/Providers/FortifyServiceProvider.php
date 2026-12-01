@@ -147,21 +147,27 @@ class FortifyServiceProvider extends ServiceProvider
             ];
         });
 
-        // TOTP codes in the confirmation dialog (task 11, task review M6): 5 a
-        // minute and 20 an hour per account. Reaching the hour is logged, once
-        // an hour per account: someone with the session keeps guessing codes.
-        RateLimiter::for('confirmation-totp', function (Request $request) {
+        // Guesses at a factor of the own account (task 11): TOTP codes and the
+        // password in the confirmation dialog (task review M6, re-review N2)
+        // and the current password of the password form (re-review N3: a
+        // proof kept over a refused form gives no unlimited password checks).
+        // One budget per account for all three: 5 a minute and 20 an hour.
+        // Reaching the hour is logged once an hour per account: someone with
+        // the session keeps guessing.
+        RateLimiter::for('confirmation-guess', function (Request $request) {
             $user = $request->user();
             $id = $user instanceof User ? (string) $user->getKey() : 'guest|'.$request->ip();
 
             return [
-                Limit::perMinute(5)->by('confirmation-totp:'.$id),
-                Limit::perHour(20)->by('confirmation-totp-hour:'.$id)->response(function (Request $request, array $headers) use ($user, $id) {
-                    if ($user instanceof User && Cache::add('confirmation-totp-logged:'.$id, true, 3600)) {
+                Limit::perMinute(5)->by('confirmation-guess:'.$id),
+                Limit::perHour(20)->by('confirmation-guess-hour:'.$id)->response(function (Request $request, array $headers) use ($user, $id) {
+                    if ($user instanceof User && Cache::add('confirmation-guess-logged:'.$id, true, 3600)) {
                         app(AuditLogger::class)->record(AuditAction::ConfirmationThrottled, Actor::user($user), $user);
                     }
 
-                    return response()->json(['message' => __('Too Many Attempts.')], 429, $headers);
+                    return $request->expectsJson() && ! $request->header('X-Inertia')
+                        ? response()->json(['message' => __('Too Many Attempts.')], 429, $headers)
+                        : back()->withErrors(['current_password' => __('Too Many Attempts.')])->withHeaders($headers);
                 }),
             ];
         });

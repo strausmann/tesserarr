@@ -24,7 +24,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('security.edit');
 
     Route::put('settings/password', [SecurityController::class, 'update'])
-        ->middleware('throttle:6,1')
+        // The current password shares the budget of guesses at a factor (re-review N3).
+        ->middleware(['throttle:6,1', 'throttle:confirmation-guess'])
         ->defaults('audited', true)->name('user-password.update');
 
     Route::get('settings/appearance', AppearanceController::class)->name('appearance.edit');
