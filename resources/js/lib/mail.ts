@@ -65,3 +65,38 @@ export function sourceLabel(source: string | null): string {
         ? `mail_settings.source.${source}`
         : 'mail_settings.source.manual';
 }
+
+/**
+ * A link target from the mail server (the verification page of a device
+ * sign-in), or null: only an absolute https URL with a host. The server
+ * checks it too; the page never renders a `javascript:` or `data:` link.
+ */
+export function safeHttpsUrl(value: string | null | undefined): string | null {
+    if (typeof value !== 'string' || value === '' || hasControlOrSpace(value)) {
+        return null;
+    }
+    try {
+        const url = new URL(value);
+
+        return url.protocol === 'https:' &&
+            url.hostname !== '' &&
+            url.username === '' &&
+            url.password === ''
+            ? value
+            : null;
+    } catch {
+        return null;
+    }
+}
+
+/** A space or a control character anywhere (a browser would trim or skip it). */
+function hasControlOrSpace(value: string): boolean {
+    for (let i = 0; i < value.length; i++) {
+        const code = value.charCodeAt(i);
+        if (code <= 0x20 || code === 0x7f) {
+            return true;
+        }
+    }
+
+    return false;
+}

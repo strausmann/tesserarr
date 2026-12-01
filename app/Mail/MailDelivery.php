@@ -20,6 +20,8 @@ enum MailDelivery: string
     case Withheld = 'withheld';
     /** Not sent: the account of a recovery invitation has no confirmed address. */
     case NoAddress = 'no_address';
+    /** Not sent: the account's stored key no longer encrypts (expired or revoked since). The link is shown instead. */
+    case KeyInvalid = 'key_invalid';
     /** Not sent: no account can send mail right now. The link is shown instead. */
     case NoTransport = 'no_transport';
 

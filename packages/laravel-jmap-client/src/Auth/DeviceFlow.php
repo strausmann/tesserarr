@@ -13,6 +13,7 @@ use Strausmann\JmapClient\Exceptions\AuthorizationDenied;
 use Strausmann\JmapClient\Exceptions\DeviceCodeExpired;
 use Strausmann\JmapClient\Exceptions\MissingMailScope;
 use Strausmann\JmapClient\Exceptions\OAuthFailed;
+use Strausmann\JmapClient\Url;
 
 /**
  * The device authorization grant (RFC 8628, https://www.rfc-editor.org/rfc/rfc8628):
@@ -46,6 +47,11 @@ final class DeviceFlow
             if (! is_string($json[$field] ?? null) || $json[$field] === '') {
                 throw new OAuthFailed('invalid_device_response', 'the device sign-in');
             }
+        }
+        // The verification pages are shown as links: absolute https only.
+        $complete = $json['verification_uri_complete'] ?? null;
+        if (! Url::isHttps($json['verification_uri']) || ($complete !== null && ! Url::isHttps($complete))) {
+            throw new OAuthFailed('invalid_device_response', 'the device sign-in');
         }
         $interval = max(1, is_numeric($json['interval'] ?? null) ? (int) $json['interval'] : self::DEFAULT_INTERVAL);
         $expiresIn = is_numeric($json['expires_in'] ?? null) ? (int) $json['expires_in'] : 600;

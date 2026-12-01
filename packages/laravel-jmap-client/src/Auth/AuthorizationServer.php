@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace Strausmann\JmapClient\Auth;
 
 use Strausmann\JmapClient\Exceptions\OAuthFailed;
+use Strausmann\JmapClient\Url;
 
 /** The metadata of an authorization server (RFC 8414 §2), as far as this package uses it. */
 final class AuthorizationServer
@@ -33,6 +34,13 @@ final class AuthorizationServer
     public static function fromArray(array $json): self
     {
         $string = fn (string $key): ?string => is_string($json[$key] ?? null) && $json[$key] !== '' ? $json[$key] : null;
+        // Every endpoint is called, and the authorization endpoint is where the
+        // browser is sent: absolute https only, or the metadata is refused.
+        foreach (['issuer', 'token_endpoint', 'authorization_endpoint', 'device_authorization_endpoint', 'registration_endpoint', 'revocation_endpoint'] as $key) {
+            if ($string($key) !== null && ! Url::isHttps($json[$key])) {
+                throw new OAuthFailed('invalid_metadata', 'the metadata');
+            }
+        }
         $list = fn (string $key): array => is_array($json[$key] ?? null) ? array_values(array_filter($json[$key], 'is_string')) : [];
 
         $issuer = $string('issuer');

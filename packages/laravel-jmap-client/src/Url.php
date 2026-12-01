@@ -42,6 +42,28 @@ final class Url
         return $scheme.'://'.strtolower($parts['host'] ?? '').':'.$port;
     }
 
+    /**
+     * An absolute https URL with a host, and nothing a browser or a client
+     * would read differently (no whitespace or control characters, no user
+     * info). Every URL a mail or authorization server hands over (endpoints,
+     * verification pages) passes this before it is called, stored or shown:
+     * a `javascript:` or `data:` URL in a link is script, an `http:` URL
+     * leaks the request.
+     */
+    public static function isHttps(mixed $url): bool
+    {
+        if (! is_string($url) || $url === '' || preg_match('/[\x00-\x20\x7F]/', $url) === 1) {
+            return false;
+        }
+        $parts = parse_url($url);
+
+        return is_array($parts)
+            && strtolower($parts['scheme'] ?? '') === 'https'
+            && ($parts['host'] ?? '') !== ''
+            && ! isset($parts['user'])
+            && ! isset($parts['pass']);
+    }
+
     public static function host(string $url): string
     {
         return strtolower((string) parse_url($url, PHP_URL_HOST));

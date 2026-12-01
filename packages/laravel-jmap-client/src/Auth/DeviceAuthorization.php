@@ -9,6 +9,8 @@ namespace Strausmann\JmapClient\Auth;
 
 use Carbon\CarbonImmutable;
 use SensitiveParameter;
+use Strausmann\JmapClient\Exceptions\OAuthFailed;
+use Strausmann\JmapClient\Url;
 
 /**
  * A device sign-in in progress (RFC 8628 §3.2): the code the person types in
@@ -46,9 +48,19 @@ final class DeviceAuthorization
         ];
     }
 
-    /** @param array<mixed> $data */
+    /**
+     * A stored device sign-in. Its verification pages must be absolute https
+     * URLs, as start() demanded; anything else is refused, not shown.
+     *
+     * @param  array<mixed>  $data
+     */
     public static function fromArray(array $data): self
     {
+        $complete = $data['verification_uri_complete'] ?? null;
+        if (! Url::isHttps($data['verification_uri'] ?? null) || ($complete !== null && ! Url::isHttps($complete))) {
+            throw new OAuthFailed('invalid_device_response', 'the device sign-in');
+        }
+
         return new self(
             (string) ($data['device_code'] ?? ''),
             (string) ($data['user_code'] ?? ''),

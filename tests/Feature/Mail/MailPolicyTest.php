@@ -91,6 +91,17 @@ it('mails a recovery invitation from the user detail only when asked to', functi
         ->assertCreated()->assertJsonPath('mail', 'no_address');
 });
 
+it('keeps the recovery link when the account key expired since it was stored', function () {
+    [$expired] = TestKeys::pair('expired');
+    $owner = User::factory()->withConfirmedEmail('owner@example.invalid')->create();
+    $owner->forceFill(['pgp_public_key' => $expired, 'pgp_fingerprint' => str_repeat('A', 40)])->save();
+
+    ($this->client)($this->operator)->postJson('/api/v1/app/invitations', ['user' => $owner->id, 'days' => 1, 'send_mail' => true])
+        ->assertCreated()->assertJsonPath('mail', 'key_invalid')->assertJsonStructure(['url']);
+    Mail::assertNothingQueued();
+    expect(AuditEntry::query()->where('action', AuditAction::MailWithheldNoKey->value)->latest('id')->first()?->context)->toMatchArray(['reason' => 'expired']);
+});
+
 it('mails an invitation from the token api', function () {
     $token = $this->operator->createToken('bot', ['invitations.create'])->plainTextToken;
 

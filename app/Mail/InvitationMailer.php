@@ -47,13 +47,7 @@ final class InvitationMailer
     {
         $invitation = $issued->invitation;
         $account = $invitation->kind === InvitationKind::Recovery ? User::query()->find($invitation->for_user_id) : null;
-        if ($account !== null) {
-            $email ??= $account->confirmedEmail();
-            if ($key === null && $account->pgp_public_key !== null) {
-                $key = RecipientKey::fromArmored($account->pgp_public_key);
-            }
-        }
-
+        $email ??= $account?->confirmedEmail();
         if ($email === null || $email === '') {
             return $account !== null ? MailDelivery::NoAddress : MailDelivery::None;
         }
@@ -61,6 +55,17 @@ final class InvitationMailer
         $context = ['invitation' => (int) $invitation->getKey(), 'kind' => $invitation->kind->value];
         if (! $this->transport->hasTransport()) {
             return MailDelivery::NoTransport;
+        }
+        if ($account !== null && $key === null && $account->pgp_public_key !== null) {
+            // The invitation is already issued: a stored key that no longer
+            // encrypts withholds the mail, it never loses the link.
+            try {
+                $key = RecipientKey::fromArmored($account->pgp_public_key);
+            } catch (InvalidRecipientKey $invalid) {
+                $this->audit->record(AuditAction::MailWithheldNoKey, $by, $invitation, [...$context, 'reason' => $invalid->reason]);
+
+                return MailDelivery::KeyInvalid;
+            }
         }
         if ($key === null && WithoutKeyPolicy::current($this->settings) === WithoutKeyPolicy::Withhold) {
             $this->audit->record(AuditAction::MailWithheldNoKey, $by, $invitation, $context);

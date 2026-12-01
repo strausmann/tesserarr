@@ -22,6 +22,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Strausmann\JmapClient\Url;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
@@ -78,8 +79,9 @@ final class MailSettingsController extends Controller
                 'issuer' => $pending['metadata']['issuer'] ?? null,
                 'device' => is_array($pending['device'] ?? null) ? [
                     'user_code' => $pending['device']['user_code'] ?? null,
-                    'verification_uri' => $pending['device']['verification_uri'] ?? null,
-                    'verification_uri_complete' => $pending['device']['verification_uri_complete'] ?? null,
+                    // Shown as links: only absolute https URLs reach the page.
+                    'verification_uri' => self::https($pending['device']['verification_uri'] ?? null),
+                    'verification_uri_complete' => self::https($pending['device']['verification_uri_complete'] ?? null),
                     'expires_at' => $pending['device']['expires_at'] ?? null,
                     'interval' => $pending['device']['interval'] ?? null,
                 ] : null,
@@ -153,6 +155,10 @@ final class MailSettingsController extends Controller
         } catch (MailSetupFailed $failed) {
             throw ValidationException::withMessages(['code' => self::message($failed)]);
         }
+        // The browser is sent there: never anything but an absolute https URL.
+        if (self::https($url) === null) {
+            throw ValidationException::withMessages(['code' => self::message(new MailSetupFailed('invalid_metadata'))]);
+        }
 
         return Inertia::location($url);
     }
@@ -217,6 +223,11 @@ final class MailSettingsController extends Controller
         }
 
         return $status === null ? back() : back()->with('status', $status);
+    }
+
+    private static function https(mixed $url): ?string
+    {
+        return Url::isHttps($url) && is_string($url) ? $url : null;
     }
 
     private static function message(MailSetupFailed $failed): string

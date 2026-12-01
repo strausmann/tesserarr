@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { MailAccount } from './mail';
-import { mailState, pollDelay, sourceLabel } from './mail';
+import { mailState, pollDelay, safeHttpsUrl, sourceLabel } from './mail';
 
 const account = (over: Partial<MailAccount>): MailAccount => ({
     transport: 'jmap',
@@ -46,5 +46,27 @@ describe('mail settings', () => {
         );
         expect(sourceLabel(null)).toBe('mail_settings.source.manual');
         expect(sourceLabel('<script>')).toBe('mail_settings.source.manual');
+    });
+
+    it('lets only absolute https urls through as link targets', () => {
+        expect(
+            safeHttpsUrl('https://mail.example.org/device?user_code=A'),
+        ).toBe('https://mail.example.org/device?user_code=A');
+        for (const unsafe of [
+            'javascript:alert(1)',
+            'JAVASCRIPT:alert(1)',
+            'data:text/html,x',
+            'http://mail.example.org/device',
+            '/device',
+            '//mail.example.org/device',
+            'https://user:pw@mail.example.org/',
+            ' https://mail.example.org/',
+            'not a url',
+            '',
+            null,
+            undefined,
+        ]) {
+            expect(safeHttpsUrl(unsafe), String(unsafe)).toBeNull();
+        }
     });
 });

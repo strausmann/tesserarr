@@ -10,6 +10,7 @@ namespace Strausmann\JmapClient\Auth;
 use Strausmann\JmapClient\Exceptions\AuthorizationDenied;
 use Strausmann\JmapClient\Exceptions\MissingMailScope;
 use Strausmann\JmapClient\Exceptions\OAuthFailed;
+use Strausmann\JmapClient\Url;
 
 /**
  * The authorization code grant with PKCE S256 (RFC 6749 §4.1, RFC 7636,
@@ -26,6 +27,10 @@ final class AuthorizationCodeFlow
     {
         if ($server->authorizationEndpoint === null) {
             throw new OAuthFailed('authorization_code_not_supported', 'the sign-in');
+        }
+        // The browser is sent there: absolute https only (also checked by AuthorizationServer::fromArray).
+        if (! Url::isHttps($server->authorizationEndpoint)) {
+            throw new OAuthFailed('invalid_metadata', 'the sign-in');
         }
         if ($server->codeChallengeMethods !== [] && ! in_array('S256', $server->codeChallengeMethods, true)) {
             throw new OAuthFailed('pkce_not_supported', 'the sign-in');

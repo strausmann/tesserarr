@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Field from '@/components/ui/Field.svelte';
     import Segmented from '@/components/ui/Segmented.svelte';
     import { t } from '@/lib/i18n';
-    import { mailState, pollDelay, sourceLabel } from '@/lib/mail';
+    import { mailState, pollDelay, safeHttpsUrl, sourceLabel } from '@/lib/mail';
     import type { MailAccount, MailPending } from '@/lib/mail';
 
     // Mail settings (task 10a; the canvas draws no mail section, so the page
@@ -127,6 +127,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             copied = false;
         }
     }
+
+    // The verification page of the mail server, only when it is an absolute https URL.
+    const deviceLink = $derived(safeHttpsUrl(pending?.device?.verification_uri_complete) ?? safeHttpsUrl(pending?.device?.verification_uri));
 
     let confirmDisconnect = $state(false);
     const encryptions = $derived(['starttls', 'tls', 'auto'].map((v) => ({ value: v, label: t(`mail_settings.smtp.encryption.${v}`) })));
@@ -245,10 +248,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                     {#if copied}<Check class="size-[18px]" aria-hidden="true" />{:else}<Copy class="size-[18px]" aria-hidden="true" />{/if}
                                 </button>
                             </div>
-                            <a class="tr-button tr-button--primary self-start" href={pending.device.verification_uri_complete ?? pending.device.verification_uri} target="_blank" rel="noopener noreferrer">
-                                {t('mail_settings.device.open')}
-                                <ExternalLink class="size-4" aria-hidden="true" />
-                            </a>
+                            {#if deviceLink}
+                                <a class="tr-button tr-button--primary self-start" href={deviceLink} target="_blank" rel="noopener noreferrer">
+                                    {t('mail_settings.device.open')}
+                                    <ExternalLink class="size-4" aria-hidden="true" />
+                                </a>
+                            {/if}
                             <p class="tr-field-hint" role="status" aria-live="polite">{t('mail_settings.device.waiting')}</p>
                         </div>
                     {:else}

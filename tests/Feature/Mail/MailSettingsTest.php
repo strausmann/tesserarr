@@ -318,3 +318,28 @@ it('lets an account address be entered only once the account can send', function
     readySmtpAccount(25);
     expect($policy->refusal())->toBeNull();
 });
+
+it('never hands the browser a sign-in page that is not https', function (string $url) {
+    pendingDiscovery([
+        'step' => 'device',
+        'client_id' => 'c',
+        'device' => ['device_code' => 'EXAMPLE_device', 'user_code' => 'ABCD-EFGH', 'verification_uri' => 'https://mail.example.org/device', 'verification_uri_complete' => $url, 'interval' => 5, 'expires_at' => now()->addMinutes(5)->toIso8601String(), 'next_poll_at' => now()->toIso8601String()],
+    ]);
+
+    ($this->as)()->get('/settings/mail')->assertInertia(fn (Assert $page) => $page
+        ->where('pending.device.verification_uri', 'https://mail.example.org/device')
+        ->where('pending.device.verification_uri_complete', null));
+    // The stored sign-in is refused when polled, not followed.
+    ($this->as)()->post('/settings/mail/device/poll')->assertSessionHasErrors(['device' => __('mail.error.invalid_device_response')]);
+})->with(['javascript:alert(1)', 'data:text/html,x', 'http://mail.example.org/device', '/device']);
+
+it('never redirects to an authorization endpoint that is not https', function (string $url) {
+    $metadata = Tests\Support\authorizationServerFixture()->toArray();
+    $metadata['authorization_endpoint'] = $url;
+    pendingDiscovery(['metadata' => $metadata]);
+
+    $response = ($this->as)()->post('/settings/mail/code', ['client_id' => 'tesserarr'], ['X-Inertia' => 'true']);
+
+    $response->assertSessionHasErrors(['code' => __('mail.error.invalid_metadata')]);
+    expect($response->headers->get('X-Inertia-Location'))->toBeNull();
+})->with(['javascript:alert(1)', 'data:text/html,x', 'http://mail.example.org/login', '/login']);

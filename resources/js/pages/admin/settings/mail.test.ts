@@ -1,0 +1,128 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { flushSync, mount, tick, unmount } from 'svelte';
+import type { Component } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const inertia = vi.hoisted(() => ({
+    page: { props: {} as Record<string, unknown>, url: '/' },
+    router: { post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+}));
+
+vi.mock('@inertiajs/svelte', async (original) => ({
+    ...(await original<Record<string, unknown>>()),
+    page: inertia.page,
+    router: inertia.router,
+}));
+
+const { default: Mail } = await import('./Mail.svelte');
+
+let app: ReturnType<typeof mount> | undefined;
+
+const account = {
+    transport: null,
+    state: 'unconfigured',
+    from_address: null,
+    from_name: null,
+    smtp: {
+        host: null,
+        port: null,
+        encryption: null,
+        username: null,
+        password_set: false,
+    },
+    jmap: { session_url: null, auth: null, issuer: null, expires_at: null },
+};
+
+const props = (verification: string | null, complete: string | null) => ({
+    account,
+    pending: {
+        step: 'device',
+        address: 'tesserarr@example.org',
+        name: null,
+        session_url: 'https://mail.example.org/jmap/session',
+        source: 'manual',
+        methods: ['device', 'token', 'password'],
+        issuer: 'https://mail.example.org',
+        device: {
+            user_code: 'WDJB-MJHT',
+            verification_uri: verification,
+            verification_uri_complete: complete,
+            expires_at: '2026-12-01T10:30:00+00:00',
+            interval: 5,
+        },
+    },
+    policy: { without_key: 'send_plain', allow_private_hosts: false },
+    callback_url: 'https://tesserarr.example.org/admin/mail/oauth/callback',
+    own_address: true,
+});
+
+async function render(p: Record<string, unknown>) {
+    inertia.page.props = { translations: {}, errors: {} };
+    app = mount(Mail as Component<Record<string, unknown>>, {
+        target: document.body,
+        props: p,
+    });
+    flushSync();
+    await tick();
+}
+
+const links = () =>
+    [...document.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+
+beforeEach(() => {
+    document.body.innerHTML = '';
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+
+afterEach(() => {
+    if (app) {
+        void unmount(app);
+    }
+    app = undefined;
+    vi.useRealTimers();
+});
+
+describe('Mail settings page', () => {
+    it('links the sign-in page of the mail server, the complete one first', async () => {
+        await render(
+            props(
+                'https://mail.example.org/device',
+                'https://mail.example.org/device?user_code=WDJB-MJHT',
+            ),
+        );
+
+        expect(links()).toContain(
+            'https://mail.example.org/device?user_code=WDJB-MJHT',
+        );
+        expect(document.body.textContent).toContain('WDJB-MJHT');
+    });
+
+    it.each([
+        'javascript:alert(1)',
+        'JavaScript:alert(1)',
+        'data:text/html,x',
+        'http://mail.example.org/device',
+        '/device',
+    ])('renders no link for %s', async (unsafe) => {
+        await render(props(unsafe, unsafe));
+
+        expect(
+            links().filter(
+                (href) => href !== null && !href.startsWith('https://'),
+            ),
+        ).toEqual([]);
+        expect(document.body.innerHTML).not.toContain(unsafe);
+    });
+
+    it('falls back to the plain sign-in page when only the complete one is unsafe', async () => {
+        await render(
+            props('https://mail.example.org/device', 'javascript:alert(1)'),
+        );
+
+        expect(links()).toContain('https://mail.example.org/device');
+        expect(document.body.innerHTML).not.toContain('javascript:');
+    });
+});

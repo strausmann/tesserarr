@@ -186,10 +186,9 @@ final class MailSetup
         if (($pending['step'] ?? null) !== 'device' || ! is_array($pending['device'] ?? null) || ! is_array($pending['metadata'] ?? null)) {
             throw new MailSetupFailed('no_signin_in_progress');
         }
-        $server = AuthorizationServer::fromArray($pending['metadata']);
-        $device = DeviceAuthorization::fromArray($pending['device']);
-
         try {
+            $server = AuthorizationServer::fromArray($pending['metadata']);
+            $device = DeviceAuthorization::fromArray($pending['device']);
             $poll = $this->device->poll($server, (string) $pending['client_id'], $device);
         } catch (JmapException $failed) {
             $this->keepPending($account, null);
@@ -244,9 +243,8 @@ final class MailSetup
         if (($pending['step'] ?? null) !== 'code' || ! is_array($pending['request'] ?? null) || ! is_array($pending['metadata'] ?? null)) {
             throw new MailSetupFailed('no_signin_in_progress');
         }
-        $server = AuthorizationServer::fromArray($pending['metadata']);
-
         try {
+            $server = AuthorizationServer::fromArray($pending['metadata']);
             $tokens = $this->code->complete($server, (string) $pending['client_id'], AuthorizationRequest::fromArray($pending['request']), $query);
         } catch (JmapException $failed) {
             $this->keepPending($account, null);
@@ -412,7 +410,11 @@ final class MailSetup
             return [$account, $pending, new AuthorizationServer('', '')];
         }
 
-        return [$account, $pending, AuthorizationServer::fromArray($pending['metadata'])];
+        try {
+            return [$account, $pending, AuthorizationServer::fromArray($pending['metadata'])];
+        } catch (JmapException $failed) {
+            throw new MailSetupFailed($failed->reason);
+        }
     }
 
     /** @return array<string, mixed> */
