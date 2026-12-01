@@ -93,6 +93,19 @@ final class MailAccount extends Model
         return is_array($this->oauth_metadata) ? AuthorizationServer::fromArray($this->oauth_metadata) : null;
     }
 
+    /**
+     * What the stored OAuth tokens belong to: the session, the authorization
+     * server, its token endpoint and the client. Two reads of the account
+     * with the same grant may share tokens; a different grant may not.
+     */
+    public function grant(): string
+    {
+        return hash('sha256', json_encode([
+            $this->transport, $this->jmap_session_url, $this->jmap_auth, $this->oauth_issuer,
+            $this->oauth_metadata['token_endpoint'] ?? null, $this->oauth_client_id,
+        ], JSON_THROW_ON_ERROR));
+    }
+
     public function tokens(): ?TokenSet
     {
         return $this->oauth_access_token === null ? null

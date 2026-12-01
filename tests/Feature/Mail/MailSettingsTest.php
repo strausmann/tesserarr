@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\Mail;
 use Inertia\Testing\AssertableInertia as Assert;
 use Strausmann\JmapClient\Auth\TokenEndpoint;
 use Strausmann\JmapClient\Auth\TokenRefresher;
+use Strausmann\JmapClient\Exceptions\JmapException;
 use Strausmann\JmapClient\Exceptions\ReauthRequired;
 use Strausmann\JmapClient\Tests\Support as Jmap;
 use Symfony\Component\Mailer\Envelope;
@@ -276,6 +277,80 @@ it('serialises concurrent refreshes per account with an advisory lock', function
     // The refresh runs while this process holds the lock of the account (a
     // second process waits at pg_advisory_xact_lock until the commit).
     expect(app(MailAccountTokenStore::class)->lock('1', $advisory))->toBe($before + 1);
+});
+
+it('writes the account from the settings page under the lock of the token refresh', function () {
+    $held = [];
+    MailAccount::saving(function () use (&$held) {
+        $held[] = DB::table('pg_locks')->where('locktype', 'advisory')->where('pid', DB::raw('pg_backend_pid()'))->where('granted', true)->count();
+    });
+    MailAccount::deleting(function () use (&$held) {
+        $held[] = DB::table('pg_locks')->where('locktype', 'advisory')->where('pid', DB::raw('pg_backend_pid()'))->where('granted', true)->count();
+    });
+
+    ($this->as)()->put('/settings/mail/smtp', ['host' => 'smtp.example.org', 'port' => 587, 'encryption' => 'starttls', 'from_address' => 'tesserarr@example.org'])->assertSessionHasNoErrors();
+    $smtp = $held;
+    fakeJmapServer();
+    pendingDiscovery();
+    $held = [];
+    ($this->as)()->post('/settings/mail/secret', ['method' => 'token', 'secret' => 'EXAMPLE_token'])->assertSessionHasNoErrors();
+    $connect = $held;
+    $held = [];
+    ($this->as)()->delete('/settings/mail')->assertSessionHasNoErrors();
+
+    // The connect writes the account once (replace); the discovery before it is no writer of tokens.
+    expect($smtp)->toBe([1])->and($connect)->toBe([1])->and($held)->toBe([1]);
+    MailAccount::flushEventListeners();
+});
+
+it('never sends the tokens of a new sign-in to the server of the account it replaced', function () {
+    fakeJmapServer(extra: ['https://mail.example.org/auth/token' => Http::response(['access_token' => 'EXAMPLE_access_two', 'refresh_token' => 'EXAMPLE_refresh_two', 'expires_in' => 3600])]);
+    // A worker read the account (grant A) before the operator signed in anew (grant B).
+    $snapshot = readyJmapAccount('oauth', [
+        'oauth_metadata' => Tests\Support\authorizationServerFixture()->toArray(),
+        'oauth_client_id' => 'swc1.EXAMPLE_client_a',
+        'oauth_access_token' => 'EXAMPLE_access_a',
+        'oauth_refresh_token' => 'EXAMPLE_refresh_a',
+        'oauth_expires_at' => now()->subMinute(),
+    ]);
+    MailAccount::query()->whereKey(1)->firstOrFail()->forceFill([
+        'jmap_session_url' => 'https://other.example.org/jmap/session',
+        'oauth_client_id' => 'swc1.EXAMPLE_client_b',
+        'oauth_access_token' => 'EXAMPLE_access_b',
+        'oauth_refresh_token' => 'EXAMPLE_refresh_b',
+        'oauth_expires_at' => now()->subMinute(),
+    ])->save();
+
+    expect(fn () => app(AccountTransport::class)->jmapClient($snapshot))
+        ->toThrow(fn (JmapException $e) => expect($e->reason)->toBe('account_changed'));
+
+    Http::assertNothingSent();
+    expect(MailAccount::current()->oauth_refresh_token)->toBe('EXAMPLE_refresh_b');
+});
+
+it('lets the second of two concurrent device polls finish quietly when the first completed the sign-in', function () {
+    CarbonImmutable::setTestNow('2026-12-01 10:00:00');
+    fakeMailDns();
+    Http::fake(['https://mail.example.org/auth/token' => function () {
+        // Meanwhile the poll of another tab completed and saved the account.
+        MailAccount::query()->whereKey(1)->firstOrFail()->forceFill([
+            'transport' => 'jmap', 'state' => MailAccount::READY, 'oauth_pending' => null, 'from_address' => 'tesserarr@example.org',
+            'jmap_session_url' => 'https://mail.example.org/jmap/session', 'jmap_auth' => 'oauth', 'oauth_access_token' => 'EXAMPLE_access_won',
+        ])->save();
+
+        return Http::response(['error' => 'invalid_grant'], 400);
+    }]);
+    pendingDiscovery([
+        'step' => 'device',
+        'client_id' => 'c',
+        'device' => ['device_code' => 'EXAMPLE_device', 'user_code' => 'ABCD-EFGH', 'verification_uri' => 'https://mail.example.org/device', 'verification_uri_complete' => null, 'interval' => 5, 'expires_at' => now()->addMinutes(5)->toIso8601String(), 'next_poll_at' => now()->toIso8601String()],
+    ]);
+
+    ($this->as)()->post('/settings/mail/device/poll')->assertSessionHasNoErrors();
+
+    expect(MailAccount::current()->oauth_access_token)->toBe('EXAMPLE_access_won')
+        ->and(mailEntries($this->base, AuditAction::MailConnected)->where('outcome', AuditOutcome::Denied))->toBeEmpty();
+    CarbonImmutable::setTestNow();
 });
 
 it('sends a test mail to the own address and reports a failure by its reason', function () {

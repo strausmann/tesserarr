@@ -16,15 +16,37 @@ use Strausmann\JmapClient\Exceptions\ReauthRequired;
  * The OAuth tokens of the sending account, encrypted in mail_accounts. The
  * lock is a transaction-scoped PostgreSQL advisory lock per account: a queue
  * worker and a test mail from the page renew the rotating refresh token one
- * after the other, and the second reads what the first saved.
+ * after the other, and the second reads what the first saved. The settings
+ * page writes the account under the same lock (MailSetup).
+ *
+ * A store bound to a grant (forGrant) belongs to one read of the account: when
+ * the account was replaced or removed meanwhile, current() refuses with
+ * MailAccountChanged instead of handing out the new account's tokens, so
+ * they never reach the server or token endpoint of the old one.
  */
 final class MailAccountTokenStore implements TokenStore
 {
+    private ?string $grant = null;
+
     public function __construct(private readonly ConnectionInterface $db) {}
+
+    /** The store for the tokens of $grant (MailAccount::grant()). */
+    public function forGrant(string $grant): self
+    {
+        $bound = clone $this;
+        $bound->grant = $grant;
+
+        return $bound;
+    }
 
     public function current(string $account): ?TokenSet
     {
-        return MailAccount::query()->find((int) $account)?->tokens();
+        $row = MailAccount::query()->find((int) $account);
+        if ($this->grant !== null && ($row === null || ! hash_equals($this->grant, $row->grant()))) {
+            throw new MailAccountChanged;
+        }
+
+        return $row?->tokens();
     }
 
     public function save(string $account, TokenSet $tokens): void

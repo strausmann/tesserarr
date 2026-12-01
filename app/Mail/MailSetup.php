@@ -62,7 +62,24 @@ final class MailSetup
         private readonly DeviceFlow $device,
         private readonly AuthorizationCodeFlow $code,
         private readonly Transport\AccountTransport $transport,
+        private readonly MailAccountTokenStore $tokens,
     ) {}
+
+    /**
+     * Writes of the account (its server, client and tokens) take the lock of
+     * the token refresh: a refresh in a worker never saves the tokens of the
+     * old grant over a new sign-in, and finds a replaced account changed
+     * (MailAccountTokenStore::forGrant) instead of using the new tokens.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $write
+     * @return T
+     */
+    private function locked(callable $write): mixed
+    {
+        return $this->tokens->lock('1', $write);
+    }
 
     /**
      * SMTP. An empty password keeps the stored one.
@@ -70,6 +87,17 @@ final class MailSetup
      * @param  array{host: string, port: int, encryption: string, username: ?string, password: ?string, from_address: string, from_name: ?string}  $input
      */
     public function saveSmtp(#[SensitiveParameter] array $input, Actor $by): void
+    {
+        [$account, $changed] = $this->locked(fn () => $this->writeSmtp($input, $by));
+
+        $this->audit->record(AuditAction::MailSettingsChanged, $by, $account, ['transport' => MailAccount::SMTP, 'fields' => self::fieldNames($changed)]);
+    }
+
+    /**
+     * @param  array{host: string, port: int, encryption: string, username: ?string, password: ?string, from_address: string, from_name: ?string}  $input
+     * @return array{MailAccount, list<string>}
+     */
+    private function writeSmtp(#[SensitiveParameter] array $input, Actor $by): array
     {
         $account = MailAccount::current();
         $password = $input['password'] ?? null;
@@ -91,7 +119,7 @@ final class MailSetup
         $changed = array_keys($account->getDirty());
         $account->save();
 
-        $this->audit->record(AuditAction::MailSettingsChanged, $by, $account, ['transport' => MailAccount::SMTP, 'fields' => self::fieldNames($changed)]);
+        return [$account, $changed];
     }
 
     /**
@@ -191,6 +219,11 @@ final class MailSetup
             $device = DeviceAuthorization::fromArray($pending['device']);
             $poll = $this->device->poll($server, (string) $pending['client_id'], $device);
         } catch (JmapException $failed) {
+            // Another tab polled the same code and completed the sign-in:
+            // the server refuses the second use, which is no failure here.
+            if ($this->deviceSignInEnded($pending)) {
+                return ['done' => true];
+            }
             $this->keepPending($account, null);
             $this->audit->record(AuditAction::MailConnected, $by, $account, ['method' => 'device', 'reason' => $failed->reason], AuditOutcome::Denied);
 
@@ -198,6 +231,9 @@ final class MailSetup
         }
 
         if ($poll->tokens === null) {
+            if ($this->deviceSignInEnded($pending)) {
+                return ['done' => true];
+            }
             $this->keepPending($account, [...$pending, 'device' => $poll->authorization->toArray()]);
 
             return ['done' => false, ...self::deviceView($poll->authorization)];
@@ -286,11 +322,15 @@ final class MailSetup
 
     public function disconnect(Actor $by): void
     {
-        $account = MailAccount::query()->find(1);
+        $account = $this->locked(function (): ?MailAccount {
+            $account = MailAccount::query()->find(1);
+            $account?->delete();
+
+            return $account;
+        });
         if ($account === null) {
             return;
         }
-        $account->delete();
         $this->audit->record(AuditAction::MailDisconnected, $by, $account, []);
     }
 
@@ -388,7 +428,7 @@ final class MailSetup
      */
     private function replace(MailAccount $account, array $fields, array $pending, Actor $by): void
     {
-        $account->forceFill([
+        $this->locked(fn () => $account->forceFill([
             'smtp_host' => null, 'smtp_port' => null, 'smtp_encryption' => null, 'smtp_username' => null, 'smtp_password' => null,
             'oauth_issuer' => null, 'oauth_metadata' => null, 'oauth_client_id' => null,
             'oauth_access_token' => null, 'oauth_refresh_token' => null, 'oauth_expires_at' => null,
@@ -398,7 +438,7 @@ final class MailSetup
             'oauth_pending' => null,
             'state' => MailAccount::READY,
             'updated_by' => $by->type === Actor::USER ? $by->id : null,
-        ])->save();
+        ])->save());
     }
 
     /**
@@ -426,6 +466,19 @@ final class MailSetup
         } catch (JmapException $failed) {
             throw new MailSetupFailed($failed->reason);
         }
+    }
+
+    /**
+     * Whether the device sign-in of $pending is no longer the one in progress
+     * (another poll completed it, or a new sign-in replaced it), read now.
+     *
+     * @param  array<string, mixed>  $pending
+     */
+    private function deviceSignInEnded(array $pending): bool
+    {
+        $now = $this->pending(MailAccount::current());
+
+        return ($now['device']['device_code'] ?? null) !== ($pending['device']['device_code'] ?? null);
     }
 
     /** @return array<string, mixed> */

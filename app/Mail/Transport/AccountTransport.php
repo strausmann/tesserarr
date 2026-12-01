@@ -111,7 +111,7 @@ final class AccountTransport extends AbstractTransport
         return match ($account->jmap_auth) {
             'password' => new AppPassword((string) $account->jmap_username, (string) $account->jmap_secret),
             'token' => new BearerToken((string) $account->jmap_secret),
-            default => new BearerToken((new TokenRefresher(new TokenEndpoint($this->http, $this->guard()), $this->tokens))
+            default => new BearerToken((new TokenRefresher(new TokenEndpoint($this->http, $this->guard()), $this->tokens->forGrant($account->grant())))
                 ->accessToken((string) $account->id, (string) $account->authorizationServer()?->tokenEndpoint, (string) $account->oauth_client_id)),
         };
     }

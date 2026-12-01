@@ -65,6 +65,7 @@ it('requires ShouldBeEncrypted on every mailable and notification', function () 
         'App\\Mail\\InvalidRecipientKey',
         'App\\Mail\\InvitationMailer',
         'App\\Mail\\MailAccount',
+        'App\\Mail\\MailAccountChanged',
         'App\\Mail\\MailAccountTokenStore',
         'App\\Mail\\MailDelivery',
         MailDeliveryFailed::class,
