@@ -341,6 +341,13 @@ describe('User detail', () => {
             },
         ],
         entries: [],
+        mfa: {
+            required: false,
+            everybody: false,
+            totp_at: null,
+            passkeys: [],
+            recovery: { remaining: 0, exists: false, total: 10 },
+        },
         ...over,
     });
 

@@ -69,6 +69,10 @@ final class E2eLoginController extends Controller
         // proof for issuing a token, so the token page's fixtures can issue
         // one (task 11, ConfirmationProof). Only in the e2e image.
         app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::IssueToken, ProofKind::PasswordBootstrap);
+        // The operator's app is set up anew in the keyboard check of its dialog (task 12).
+        if ($role === 'operator') {
+            app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::SetupTotp, ProofKind::Totp);
+        }
 
         return redirect()->route($role === 'friend' ? 'friend.home' : 'dashboard');
     }

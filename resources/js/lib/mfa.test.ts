@@ -39,7 +39,10 @@ describe('startTotp', () => {
     it('passes the refusal of a missing confirmation on', async () => {
         const result = await startTotp(
             false,
-            answer(403, { error: 'confirmation_required', message: 'Confirm first.' }),
+            answer(403, {
+                error: 'confirmation_required',
+                message: 'Confirm first.',
+            }),
         );
         expect(result).toEqual({
             ok: false,
@@ -53,7 +56,9 @@ describe('totpSetup', () => {
     it('reads the QR code and the key', async () => {
         const send = vi.fn(async (url: string) =>
             url.endsWith('qr-code')
-                ? new Response(JSON.stringify({ svg: '<svg/>', url: 'otpauth://' }))
+                ? new Response(
+                      JSON.stringify({ svg: '<svg/>', url: 'otpauth://' }),
+                  )
                 : new Response(JSON.stringify({ secretKey: 'ABCDEF' })),
         ) as unknown as typeof fetch;
 
@@ -78,7 +83,11 @@ describe('confirmTotp', () => {
             '000000',
             answer(422, { errors: { code: ['Wrong code.'] } }),
         );
-        expect(result).toEqual({ ok: false, field: 'code', message: 'Wrong code.' });
+        expect(result).toEqual({
+            ok: false,
+            field: 'code',
+            message: 'Wrong code.',
+        });
     });
 
     it('copes with an answer that is no JSON', async () => {
@@ -100,7 +109,10 @@ describe('removeTotp', () => {
         expect(call(send)[1].method).toBe('DELETE');
 
         const refused = await removeTotp(
-            answer(422, { error: 'last_second_factor', message: 'Set up another first.' }),
+            answer(422, {
+                error: 'last_second_factor',
+                message: 'Set up another first.',
+            }),
         );
         expect(refused).toEqual({
             ok: false,
@@ -113,9 +125,9 @@ describe('removeTotp', () => {
 describe('challengeWithPasskey', () => {
     it('uses the challenge routes and goes where the server says', async () => {
         const verify = vi.fn(async () => ({ redirect: '/users' }));
-        expect(
-            await challengeWithPasskey(verify as unknown as never),
-        ).toBe('/users');
+        expect(await challengeWithPasskey(verify as unknown as never)).toBe(
+            '/users',
+        );
         expect(verify).toHaveBeenCalledWith({
             routes: {
                 options: '/mfa/challenge/passkey/options',
@@ -154,14 +166,19 @@ describe('codesAsText', () => {
 
 describe('resetFactor', () => {
     it('posts what to remove and returns the link once', async () => {
-        const send = answer(201, { url: 'https://example.org/invite#x', mail: 'none' });
-        expect(await resetFactor(7, { factor: 'passkey', passkey: 3 }, true, send)).toEqual({
+        const send = answer(201, {
+            url: 'https://example.org/invite#x',
+            mail: 'none',
+        });
+        expect(
+            await resetFactor(7, { factor: 'passkey', passkey: 3 }, true, send),
+        ).toEqual({
             ok: true,
             url: 'https://example.org/invite#x',
             mail: 'none',
         });
         expect(call(send)[0]).toBe('/api/v1/app/users/7/factors/reset');
-        expect(JSON.parse(String(call(send)[1].body))).toEqual({
+        expect(JSON.parse(call(send)[1].body as string)).toEqual({
             factor: 'passkey',
             passkey: 3,
             send_mail: true,
@@ -169,12 +186,52 @@ describe('resetFactor', () => {
     });
 
     it('names the reason of a refusal, and failed for anything else', async () => {
-        expect(await resetFactor(7, { factor: 'totp' }, false, answer(403, { message: 'privilege_escalation' }))).toEqual({ ok: false, reason: 'privilege_escalation' });
-        expect(await resetFactor(7, { factor: 'all' }, false, answer(404, { message: 'not_there' }))).toEqual({ ok: false, reason: 'not_there' });
-        expect(await resetFactor(7, { factor: 'all' }, false, answer(422, { message: 'own_account' }))).toEqual({ ok: false, reason: 'own_account' });
-        expect(await resetFactor(7, { factor: 'all' }, false, answer(500, { message: 'boom' }))).toEqual({ ok: false, reason: 'failed' });
-        const html = vi.fn(async () => new Response('<html>', { status: 502 })) as unknown as typeof fetch;
-        expect(await resetFactor(7, { factor: 'all' }, false, html)).toEqual({ ok: false, reason: 'failed' });
-        expect(await resetFactor(7, { factor: 'all' }, false, answer(201, { url: 'https://example.org', mail: 1 }))).toEqual({ ok: true, url: 'https://example.org', mail: 'none' });
+        expect(
+            await resetFactor(
+                7,
+                { factor: 'totp' },
+                false,
+                answer(403, { message: 'privilege_escalation' }),
+            ),
+        ).toEqual({ ok: false, reason: 'privilege_escalation' });
+        expect(
+            await resetFactor(
+                7,
+                { factor: 'all' },
+                false,
+                answer(404, { message: 'not_there' }),
+            ),
+        ).toEqual({ ok: false, reason: 'not_there' });
+        expect(
+            await resetFactor(
+                7,
+                { factor: 'all' },
+                false,
+                answer(422, { message: 'own_account' }),
+            ),
+        ).toEqual({ ok: false, reason: 'own_account' });
+        expect(
+            await resetFactor(
+                7,
+                { factor: 'all' },
+                false,
+                answer(500, { message: 'boom' }),
+            ),
+        ).toEqual({ ok: false, reason: 'failed' });
+        const html = vi.fn(
+            async () => new Response('<html>', { status: 502 }),
+        ) as unknown as typeof fetch;
+        expect(await resetFactor(7, { factor: 'all' }, false, html)).toEqual({
+            ok: false,
+            reason: 'failed',
+        });
+        expect(
+            await resetFactor(
+                7,
+                { factor: 'all' },
+                false,
+                answer(201, { url: 'https://example.org', mail: 1 }),
+            ),
+        ).toEqual({ ok: true, url: 'https://example.org', mail: 'none' });
     });
 });

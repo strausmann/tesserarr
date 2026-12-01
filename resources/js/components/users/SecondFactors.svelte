@@ -117,7 +117,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         </div>
         <div>
             <dt class="tr-sub">{t('account.passkeys.title')}</dt>
-            <dd>{mfa.passkeys.length > 0 ? mfa.passkeys.map((p) => p.name).join(', ') : t('users.mfa.not_set_up')}</dd>
+            <dd class="tr-break">{mfa.passkeys.length > 0 ? mfa.passkeys.map((p) => p.name).join(', ') : t('users.mfa.not_set_up')}</dd>
         </div>
         <div>
             <dt class="tr-sub">{t('account.codes.title')}</dt>
@@ -138,7 +138,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <label class="tr-choice"><input type="radio" bind:group={choice} value="totp" /> <span>{t('account.totp.title')}</span></label>
             {/if}
             {#each mfa.passkeys as passkey (passkey.id)}
-                <label class="tr-choice"><input type="radio" bind:group={choice} value={`passkey:${passkey.id}`} /> <span>{t('users.mfa.passkey', { name: passkey.name })}</span></label>
+                <label class="tr-choice"><input type="radio" bind:group={choice} value={`passkey:${passkey.id}`} /> <span class="tr-break">{t('users.mfa.passkey', { name: passkey.name })}</span></label>
             {/each}
             <label class="tr-choice"><input type="radio" bind:group={choice} value="all" /> <span>{t('users.mfa.all')}</span></label>
         </fieldset>

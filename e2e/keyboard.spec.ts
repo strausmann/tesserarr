@@ -88,6 +88,34 @@ export const keyboardCases: KeyboardCase[] = [
         },
     },
     {
+        // Task 12: the first code of a new authenticator app, below its QR code.
+        name: 'authenticator app set up anew',
+        path: '/account',
+        as: 'operator',
+        focus: async (page) => {
+            await page
+                .getByRole('button', { name: /^(Set up anew|Neu einrichten)$/ })
+                .click();
+            const dialog = page.getByRole('dialog', {
+                name: /^(Set up the authenticator app anew|Authenticator-App neu einrichten)$/,
+            });
+            const field = dialog.getByRole('textbox', {
+                name: /^(Code from the authenticator app|Code aus der Authenticator-App)$/,
+            });
+            await field.focus();
+            await page.keyboard.type('123456');
+
+            return {
+                field,
+                buttons: [
+                    dialog.getByRole('button', {
+                        name: /^(Confirm and switch on|Bestätigen und einschalten)$/,
+                    }),
+                ],
+            };
+        },
+    },
+    {
         // Task 10a: the address the invitation is mailed to, below the note.
         name: 'invitation mailed to an address',
         path: '/users',

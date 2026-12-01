@@ -14,7 +14,10 @@ const confirmation = vi.hoisted(() => ({
     currentConfirmation: vi.fn(() => null),
     settleConfirmation: vi.fn(),
 }));
-const passkeys = vi.hoisted(() => ({ register: vi.fn(async () => ({})), verify: vi.fn(async () => ({})) }));
+const passkeys = vi.hoisted(() => ({
+    register: vi.fn(async () => ({})),
+    verify: vi.fn(async () => ({})),
+}));
 const mfa = vi.hoisted(() => ({
     challengeWithPasskey: vi.fn(async () => '/users'),
     startTotp: vi.fn(async () => ({ ok: true })),
@@ -42,9 +45,19 @@ const { default: MfaEnroll } = await import('./MfaEnroll.svelte');
 
 let app: ReturnType<typeof mount> | undefined;
 
-async function render(component: unknown, props: Record<string, unknown>): Promise<void> {
-    inertia.page.props = { translations: {}, errors: {}, passkeys: { rp_id: 'tesserarr.example.org' } };
-    app = mount(component as Component<Record<string, unknown>>, { target: document.body, props });
+async function render(
+    component: unknown,
+    props: Record<string, unknown>,
+): Promise<void> {
+    inertia.page.props = {
+        translations: {},
+        errors: {},
+        passkeys: { rp_id: 'tesserarr.example.org' },
+    };
+    app = mount(component as Component<Record<string, unknown>>, {
+        target: document.body,
+        props,
+    });
     flushSync();
     await tick();
 }
@@ -56,7 +69,9 @@ const settle = async () => {
 };
 
 function button(text: string): HTMLButtonElement {
-    const found = [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text);
+    const found = [
+        ...document.querySelectorAll<HTMLButtonElement>('button'),
+    ].find((b) => b.textContent?.trim() === text);
     if (!found) {
         throw new Error(`no button ${text}`);
     }
@@ -76,7 +91,12 @@ function type(selector: string, value: string): HTMLInputElement {
 beforeEach(() => {
     document.body.innerHTML = '';
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    for (const fn of [...Object.values(inertia.router), ...Object.values(mfa), confirmation.ensureConfirmed, passkeys.register]) {
+    for (const fn of [
+        ...Object.values(inertia.router),
+        ...Object.values(mfa),
+        confirmation.ensureConfirmed,
+        passkeys.register,
+    ]) {
         fn.mockClear();
     }
     confirmation.ensureConfirmed.mockImplementation(async () => true);
@@ -93,35 +113,56 @@ afterEach(() => {
 
 describe('The challenge of the sign-in', () => {
     it('asks for the code of the app first and posts it to the challenge of the sign-in', async () => {
-        await render(MfaChallenge, { mode: 'sign_in', ways: ['totp', 'recovery'] });
+        await render(MfaChallenge, {
+            mode: 'sign_in',
+            ways: ['totp', 'recovery'],
+        });
         expect(button('mfa.challenge.continue').disabled).toBe(true);
         const input = type('input[autocomplete="one-time-code"]', '123 456');
         expect(button('mfa.challenge.continue').disabled).toBe(false);
         input.form!.requestSubmit();
         await settle();
-        expect(inertia.router.post).toHaveBeenCalledWith('/two-factor-challenge', { code: '123456' }, expect.anything());
+        expect(inertia.router.post).toHaveBeenCalledWith(
+            '/two-factor-challenge',
+            { code: '123456' },
+            expect.anything(),
+        );
         // No passkey and no sign-out while the account is not signed in.
-        expect(document.body.textContent).not.toContain('mfa.challenge.use_passkey');
+        expect(document.body.textContent).not.toContain(
+            'mfa.challenge.use_passkey',
+        );
         expect(document.body.textContent).not.toContain('mfa.sign_out');
     });
 
     it('takes a recovery code instead', async () => {
-        await render(MfaChallenge, { mode: 'sign_in', ways: ['totp', 'recovery'] });
+        await render(MfaChallenge, {
+            mode: 'sign_in',
+            ways: ['totp', 'recovery'],
+        });
         button('mfa.challenge.use_recovery').click();
         flushSync();
         const input = type('input[name], form input', ' abcde-fghjk ');
         input.form!.requestSubmit();
         await settle();
-        expect(inertia.router.post).toHaveBeenCalledWith('/two-factor-challenge', { recovery_code: 'abcde-fghjk' }, expect.anything());
+        expect(inertia.router.post).toHaveBeenCalledWith(
+            '/two-factor-challenge',
+            { recovery_code: 'abcde-fghjk' },
+            expect.anything(),
+        );
         button('mfa.challenge.use_code').click();
         flushSync();
-        expect(document.querySelector('input[autocomplete="one-time-code"]')).not.toBeNull();
+        expect(
+            document.querySelector('input[autocomplete="one-time-code"]'),
+        ).not.toBeNull();
     });
 });
 
 describe('The challenge of a signed-in session', () => {
     it('offers the passkey first and goes where the server says', async () => {
-        await render(MfaChallenge, { mode: 'session', ways: ['passkey', 'totp', 'recovery'] });
+        await render(MfaChallenge, {
+            mode: 'session',
+            ways: ['passkey', 'totp', 'recovery'],
+        });
         button('mfa.challenge.with_passkey').click();
         await settle();
         expect(mfa.challengeWithPasskey).toHaveBeenCalledOnce();
@@ -140,18 +181,32 @@ describe('The challenge of a signed-in session', () => {
     });
 
     it('posts codes to the challenge of the session and offers to sign out', async () => {
-        await render(MfaChallenge, { mode: 'session', ways: ['passkey', 'totp', 'recovery'] });
+        await render(MfaChallenge, {
+            mode: 'session',
+            ways: ['passkey', 'totp', 'recovery'],
+        });
         button('mfa.challenge.use_code').click();
         flushSync();
-        type('input[autocomplete="one-time-code"]', '654321').form!.requestSubmit();
+        type(
+            'input[autocomplete="one-time-code"]',
+            '654321',
+        ).form!.requestSubmit();
         await settle();
-        expect(inertia.router.post).toHaveBeenCalledWith('/mfa/challenge/totp', { code: '654321' }, expect.anything());
+        expect(inertia.router.post).toHaveBeenCalledWith(
+            '/mfa/challenge/totp',
+            { code: '654321' },
+            expect.anything(),
+        );
 
         button('mfa.challenge.use_recovery').click();
         flushSync();
         type('form input', 'ABCDE-FGHJK').form!.requestSubmit();
         await settle();
-        expect(inertia.router.post).toHaveBeenCalledWith('/mfa/challenge/recovery', { recovery_code: 'ABCDE-FGHJK' }, expect.anything());
+        expect(inertia.router.post).toHaveBeenCalledWith(
+            '/mfa/challenge/recovery',
+            { recovery_code: 'ABCDE-FGHJK' },
+            expect.anything(),
+        );
 
         button('mfa.challenge.use_passkey').click();
         button('mfa.sign_out').click();
@@ -160,19 +215,31 @@ describe('The challenge of a signed-in session', () => {
 
     it('starts with a recovery code when that is the only way', async () => {
         await render(MfaChallenge, { mode: 'session', ways: ['recovery'] });
-        expect(document.body.textContent).toContain('mfa.challenge.recovery_hint');
+        expect(document.body.textContent).toContain(
+            'mfa.challenge.recovery_hint',
+        );
     });
 });
 
 describe('The enrolment', () => {
     it('explains why and adds a passkey after the confirmation, then shows the codes', async () => {
-        await render(MfaEnroll, { reason: 'administrative', has_password: true });
-        expect(document.body.textContent).toContain('mfa.enroll.administrative');
+        await render(MfaEnroll, {
+            reason: 'administrative',
+            has_password: true,
+        });
+        expect(document.body.textContent).toContain(
+            'mfa.enroll.administrative',
+        );
         button('account.passkeys.add').click();
         await settle();
-        expect(confirmation.ensureConfirmed).toHaveBeenCalledWith('add_passkey', expect.any(String));
+        expect(confirmation.ensureConfirmed).toHaveBeenCalledWith(
+            'add_passkey',
+            expect.any(String),
+        );
         expect(passkeys.register).toHaveBeenCalledOnce();
-        expect(inertia.router.visit).toHaveBeenCalledWith('/account/recovery-codes');
+        expect(inertia.router.visit).toHaveBeenCalledWith(
+            '/account/recovery-codes',
+        );
     });
 
     it('sets the app up after the confirmation', async () => {
@@ -180,16 +247,27 @@ describe('The enrolment', () => {
         expect(document.body.textContent).toContain('mfa.enroll.everybody');
         button('account.totp.setup').click();
         await settle();
-        expect(confirmation.ensureConfirmed).toHaveBeenCalledWith('setup_totp', expect.any(String));
+        expect(confirmation.ensureConfirmed).toHaveBeenCalledWith(
+            'setup_totp',
+            expect.any(String),
+        );
         expect(mfa.startTotp).toHaveBeenCalledWith(false);
-        type('[role="dialog"] input[autocomplete="one-time-code"]', '123456').form!.requestSubmit();
+        type(
+            '[role="dialog"] input[autocomplete="one-time-code"]',
+            '123456',
+        ).form!.requestSubmit();
         await settle();
-        expect(inertia.router.visit).toHaveBeenCalledWith('/account/recovery-codes');
+        expect(inertia.router.visit).toHaveBeenCalledWith(
+            '/account/recovery-codes',
+        );
     });
 
     it('does nothing when the confirmation is cancelled, and explains a refused passkey', async () => {
         confirmation.ensureConfirmed.mockImplementation(async () => false);
-        await render(MfaEnroll, { reason: 'administrative', has_password: true });
+        await render(MfaEnroll, {
+            reason: 'administrative',
+            has_password: true,
+        });
         button('account.passkeys.add').click();
         button('account.totp.setup').click();
         await settle();
@@ -206,7 +284,10 @@ describe('The enrolment', () => {
     });
 
     it('cannot confirm without a password and says whom to ask', async () => {
-        await render(MfaEnroll, { reason: 'administrative', has_password: false });
+        await render(MfaEnroll, {
+            reason: 'administrative',
+            has_password: false,
+        });
         expect(document.body.textContent).toContain('mfa.enroll.no_password');
         expect(button('account.passkeys.add').disabled).toBe(true);
         button('mfa.sign_out').click();

@@ -814,7 +814,7 @@
     "users.mfa.all": "Alle zweiten Faktoren",
     "users.mfa.by": "Erfüllt durch",
     "users.mfa.by_both": "Passkey und Authenticator-App",
-    "users.mfa.by_none": "keinen",
+    "users.mfa.by_none": "keiner",
     "users.mfa.by_passkey": "Passkey",
     "users.mfa.by_totp": "Authenticator-App",
     "users.mfa.codes_left": ":left von :total übrig",

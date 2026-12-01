@@ -5,9 +5,20 @@ import { flushSync, mount, tick, unmount } from 'svelte';
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const inertia = vi.hoisted(() => ({ page: { props: {} as Record<string, unknown>, url: '/' } }));
+const inertia = vi.hoisted(() => ({
+    page: { props: {} as Record<string, unknown>, url: '/' },
+}));
 const mfa = vi.hoisted(() => ({
-    resetFactor: vi.fn(async (): Promise<{ ok: true; url: string; mail: string } | { ok: false; reason: string }> => ({ ok: true, url: 'https://example.org/invite#token', mail: 'none' })),
+    resetFactor: vi.fn(
+        async (): Promise<
+            | { ok: true; url: string; mail: string }
+            | { ok: false; reason: string }
+        > => ({
+            ok: true,
+            url: 'https://example.org/invite#token',
+            mail: 'none',
+        }),
+    ),
 }));
 vi.mock('@inertiajs/svelte', async (original) => ({
     ...(await original<Record<string, unknown>>()),
@@ -32,7 +43,10 @@ const base = {
 
 async function render(props: Record<string, unknown>): Promise<void> {
     inertia.page.props = { translations: {} };
-    app = mount(SecondFactors as Component<Record<string, unknown>>, { target: document.body, props: { userId: 7, name: 'Sam', canReset: true, ...props } });
+    app = mount(SecondFactors as Component<Record<string, unknown>>, {
+        target: document.body,
+        props: { userId: 7, name: 'Sam', canReset: true, ...props },
+    });
     flushSync();
     await tick();
 }
@@ -44,7 +58,9 @@ const settle = async () => {
 };
 
 function button(text: string): HTMLButtonElement {
-    const found = [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text);
+    const found = [
+        ...document.querySelectorAll<HTMLButtonElement>('button'),
+    ].find((b) => b.textContent?.trim() === text);
     if (!found) {
         throw new Error(`no button ${text}`);
     }
@@ -56,7 +72,11 @@ beforeEach(() => {
     document.body.innerHTML = '';
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     mfa.resetFactor.mockClear();
-    mfa.resetFactor.mockImplementation(async () => ({ ok: true, url: 'https://example.org/invite#token', mail: 'none' }));
+    mfa.resetFactor.mockImplementation(async () => ({
+        ok: true,
+        url: 'https://example.org/invite#token',
+        mail: 'none',
+    }));
 });
 
 afterEach(() => {
@@ -81,9 +101,19 @@ describe('Second factors on the user detail', () => {
         expect(document.body.textContent).toContain('users.mfa.by_totp');
         expect(document.body.textContent).toContain('users.mfa.required_role');
         void unmount(app!);
-        await render({ mfa: { ...base, totp_at: null, required: true, everybody: true, recovery: { remaining: 0, exists: false, total: 10 } } });
+        await render({
+            mfa: {
+                ...base,
+                totp_at: null,
+                required: true,
+                everybody: true,
+                recovery: { remaining: 0, exists: false, total: 10 },
+            },
+        });
         expect(document.body.textContent).toContain('users.mfa.by_passkey');
-        expect(document.body.textContent).toContain('users.mfa.required_everybody');
+        expect(document.body.textContent).toContain(
+            'users.mfa.required_everybody',
+        );
         expect(document.body.textContent).toContain('users.mfa.no_codes');
     });
 
@@ -93,15 +123,29 @@ describe('Second factors on the user detail', () => {
         await render({ mfa: base, onreset, copy });
         button('users.mfa.reset').click();
         flushSync();
-        document.querySelector<HTMLInputElement>('input[value="passkey:4"]')!.click();
-        document.querySelector<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')!.click();
+        document
+            .querySelector<HTMLInputElement>('input[value="passkey:4"]')!
+            .click();
+        document
+            .querySelector<HTMLInputElement>(
+                '[role="dialog"] input[type="checkbox"]',
+            )!
+            .click();
         flushSync();
-        document.querySelector<HTMLFormElement>('[role="dialog"] form')!.requestSubmit();
+        document
+            .querySelector<HTMLFormElement>('[role="dialog"] form')!
+            .requestSubmit();
         await settle();
 
-        expect(mfa.resetFactor).toHaveBeenCalledWith(7, { factor: 'passkey', passkey: 4 }, true);
+        expect(mfa.resetFactor).toHaveBeenCalledWith(
+            7,
+            { factor: 'passkey', passkey: 4 },
+            true,
+        );
         expect(onreset).toHaveBeenCalledOnce();
-        expect(document.body.textContent).toContain('https://example.org/invite#token');
+        expect(document.body.textContent).toContain(
+            'https://example.org/invite#token',
+        );
         button('invitations.copy').click();
         await settle();
         expect(copy).toHaveBeenCalledWith('https://example.org/invite#token');
@@ -113,19 +157,36 @@ describe('Second factors on the user detail', () => {
         await render({ mfa: base });
         button('users.mfa.reset').click();
         flushSync();
-        document.querySelector<HTMLFormElement>('[role="dialog"] form')!.requestSubmit();
+        document
+            .querySelector<HTMLFormElement>('[role="dialog"] form')!
+            .requestSubmit();
         await settle();
-        expect(mfa.resetFactor).toHaveBeenLastCalledWith(7, { factor: 'totp' }, false);
+        expect(mfa.resetFactor).toHaveBeenLastCalledWith(
+            7,
+            { factor: 'totp' },
+            false,
+        );
 
-        mfa.resetFactor.mockImplementation(async () => ({ ok: false, reason: 'privilege_escalation' }));
+        mfa.resetFactor.mockImplementation(async () => ({
+            ok: false,
+            reason: 'privilege_escalation',
+        }));
         button('users.mfa.reset').click();
         flushSync();
         document.querySelector<HTMLInputElement>('input[value="all"]')!.click();
         flushSync();
-        document.querySelector<HTMLFormElement>('[role="dialog"] form')!.requestSubmit();
+        document
+            .querySelector<HTMLFormElement>('[role="dialog"] form')!
+            .requestSubmit();
         await settle();
-        expect(mfa.resetFactor).toHaveBeenLastCalledWith(7, { factor: 'all' }, false);
-        expect(document.querySelector('[role="alert"]')!.textContent).toBe('users.mfa.reset_error.privilege_escalation');
+        expect(mfa.resetFactor).toHaveBeenLastCalledWith(
+            7,
+            { factor: 'all' },
+            false,
+        );
+        expect(document.querySelector('[role="alert"]')!.textContent).toBe(
+            'users.mfa.reset_error.privilege_escalation',
+        );
     });
 
     it('offers no reset without the permissions or without a factor', async () => {

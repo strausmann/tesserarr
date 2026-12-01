@@ -35,12 +35,21 @@ afterEach(() => {
 describe('Sign-in settings: second factor', () => {
     it('saves the switch for everybody once it changed; the rule for operators is fixed', async () => {
         inertia.page.props = { translations: {} };
-        app = mount(SignIn as Component<Record<string, unknown>>, { target: document.body, props: { mfa: { everybody: false } } });
+        app = mount(SignIn as Component<Record<string, unknown>>, {
+            target: document.body,
+            props: { mfa: { everybody: false } },
+        });
         flushSync();
         await tick();
 
-        const [everybody, operators] = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
-        const save = document.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+        const [everybody, operators] = [
+            ...document.querySelectorAll<HTMLInputElement>(
+                'input[type="checkbox"]',
+            ),
+        ];
+        const save = document.querySelector<HTMLButtonElement>(
+            'button[type="submit"]',
+        )!;
         expect(everybody.checked).toBe(false);
         expect(operators.checked && operators.disabled).toBe(true);
         expect(save.disabled).toBe(true);
@@ -49,7 +58,13 @@ describe('Sign-in settings: second factor', () => {
         flushSync();
         expect(save.disabled).toBe(false);
         save.form!.requestSubmit();
-        expect(inertia.router.put).toHaveBeenCalledWith('/settings/sign-in', { mfa_everybody: true }, expect.anything());
-        (inertia.router.put.mock.calls[0][2] as { onFinish: () => void }).onFinish();
+        expect(inertia.router.put).toHaveBeenCalledWith(
+            '/settings/sign-in',
+            { mfa_everybody: true },
+            expect.anything(),
+        );
+        (
+            inertia.router.put.mock.calls[0][2] as { onFinish: () => void }
+        ).onFinish();
     });
 });

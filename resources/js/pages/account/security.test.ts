@@ -7,17 +7,38 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const inertia = vi.hoisted(() => ({
     page: { props: {} as Record<string, unknown>, url: '/' },
-    router: { patch: vi.fn(), delete: vi.fn(), reload: vi.fn(), post: vi.fn(), visit: vi.fn() },
+    router: {
+        patch: vi.fn(),
+        delete: vi.fn(),
+        reload: vi.fn(),
+        post: vi.fn(),
+        visit: vi.fn(),
+    },
 }));
 const confirmation = vi.hoisted(() => ({
     ensureConfirmed: vi.fn(async () => true),
 }));
 const passkeys = vi.hoisted(() => ({ register: vi.fn(async () => ({})) }));
 const mfa = vi.hoisted(() => ({
-    removeTotp: vi.fn(async (): Promise<{ ok: boolean; field?: string; message?: string }> => ({ ok: true })),
+    removeTotp: vi.fn(
+        async (): Promise<{
+            ok: boolean;
+            field?: string;
+            message?: string;
+        }> => ({ ok: true }),
+    ),
     startTotp: vi.fn(async () => ({ ok: true })),
-    totpSetup: vi.fn(async (): Promise<{ qr: string; key: string } | null> => ({ qr: '<svg/>', key: 'ABCDEFGH' })),
-    confirmTotp: vi.fn(async (): Promise<{ ok: boolean; field?: string; message?: string }> => ({ ok: true })),
+    totpSetup: vi.fn(async (): Promise<{ qr: string; key: string } | null> => ({
+        qr: '<svg/>',
+        key: 'ABCDEFGH',
+    })),
+    confirmTotp: vi.fn(
+        async (): Promise<{
+            ok: boolean;
+            field?: string;
+            message?: string;
+        }> => ({ ok: true }),
+    ),
 }));
 
 vi.mock('@inertiajs/svelte', async (original) => ({
@@ -46,7 +67,10 @@ const laptop = {
     last_used_at: '2026-11-30T10:00:00Z',
 };
 
-async function render(list: unknown[] = [laptop], extra: Record<string, unknown> = {}): Promise<void> {
+async function render(
+    list: unknown[] = [laptop],
+    extra: Record<string, unknown> = {},
+): Promise<void> {
     // No translations: every label shows its key, which the tests look for.
     inertia.page.props = {
         translations: {},
@@ -104,7 +128,10 @@ beforeEach(() => {
     passkeys.register.mockImplementation(async () => ({}));
     mfa.removeTotp.mockImplementation(async () => ({ ok: true }));
     mfa.startTotp.mockImplementation(async () => ({ ok: true }));
-    mfa.totpSetup.mockImplementation(async () => ({ qr: '<svg/>', key: 'ABCDEFGH' }));
+    mfa.totpSetup.mockImplementation(async () => ({
+        qr: '<svg/>',
+        key: 'ABCDEFGH',
+    }));
     mfa.confirmTotp.mockImplementation(async () => ({ ok: true }));
 });
 
@@ -221,7 +248,9 @@ describe('The authenticator app and the recovery codes in My account', () => {
 
     it('says whether the account needs a second factor and what fulfils it', async () => {
         await render([laptop], withApp);
-        const note = document.querySelector('[data-testid="mfa-note"]')!.textContent!;
+        const note = document.querySelector(
+            '[data-testid="mfa-note"]',
+        )!.textContent!;
         expect(note).toContain('account.mfa.administrative');
         expect(note).toContain('account.mfa.by_both');
     });
@@ -232,7 +261,10 @@ describe('The authenticator app and the recovery codes in My account', () => {
     });
 
     it('names what fulfils it for each mix of factors', async () => {
-        await render([], { two_factor: true, mfa: { required: true, everybody: true } });
+        await render([], {
+            two_factor: true,
+            mfa: { required: true, everybody: true },
+        });
         expect(document.body.textContent).toContain('account.mfa.everybody');
         expect(document.body.textContent).toContain('account.mfa.by_totp');
         void unmount(app!);
@@ -248,7 +280,10 @@ describe('The authenticator app and the recovery codes in My account', () => {
         expect(document.body.textContent).toContain('account.totp.none');
         button('account.totp.setup').click();
         await settle();
-        expect(confirmation.ensureConfirmed).toHaveBeenCalledWith('setup_totp', expect.any(String));
+        expect(confirmation.ensureConfirmed).toHaveBeenCalledWith(
+            'setup_totp',
+            expect.any(String),
+        );
         expect(mfa.startTotp).toHaveBeenCalledWith(false);
         expect(document.body.textContent).toContain('ABCDEFGH');
     });
@@ -257,17 +292,24 @@ describe('The authenticator app and the recovery codes in My account', () => {
         await render([laptop], withApp);
         button('account.totp.replace').click();
         await settle();
-        expect(confirmation.ensureConfirmed).toHaveBeenCalledWith('setup_totp', expect.any(String));
+        expect(confirmation.ensureConfirmed).toHaveBeenCalledWith(
+            'setup_totp',
+            expect.any(String),
+        );
         expect(mfa.startTotp).toHaveBeenCalledWith(true);
 
-        const input = document.querySelector<HTMLInputElement>('[role="dialog"] input[autocomplete="one-time-code"]')!;
+        const input = document.querySelector<HTMLInputElement>(
+            '[role="dialog"] input[autocomplete="one-time-code"]',
+        )!;
         input.value = '123456';
         input.dispatchEvent(new Event('input', { bubbles: true }));
         flushSync();
         input.form!.requestSubmit();
         await settle();
         expect(mfa.confirmTotp).toHaveBeenCalledWith('123456');
-        expect(inertia.router.visit).toHaveBeenCalledWith('/account/recovery-codes');
+        expect(inertia.router.visit).toHaveBeenCalledWith(
+            '/account/recovery-codes',
+        );
     });
 
     it('starts nothing when the confirmation is cancelled', async () => {
@@ -286,13 +328,24 @@ describe('The authenticator app and the recovery codes in My account', () => {
         await render([laptop], withApp);
         button('account.totp.remove').click();
         await settle();
-        expect(confirmation.ensureConfirmed).toHaveBeenCalledWith('remove_totp', expect.any(String));
-        expect(inertia.router.reload).toHaveBeenCalledWith({ only: ['security'] });
+        expect(confirmation.ensureConfirmed).toHaveBeenCalledWith(
+            'remove_totp',
+            expect.any(String),
+        );
+        expect(inertia.router.reload).toHaveBeenCalledWith({
+            only: ['security'],
+        });
 
-        mfa.removeTotp.mockImplementation(async () => ({ ok: false, field: 'second_factor', message: 'Set up another first.' }));
+        mfa.removeTotp.mockImplementation(async () => ({
+            ok: false,
+            field: 'second_factor',
+            message: 'Set up another first.',
+        }));
         button('account.totp.remove').click();
         await settle();
-        expect(document.querySelector('[role="alert"]')!.textContent).toContain('Set up another first.');
+        expect(document.querySelector('[role="alert"]')!.textContent).toContain(
+            'Set up another first.',
+        );
     });
 
     it('shows the codes left and makes new ones after the confirmation', async () => {
@@ -300,14 +353,25 @@ describe('The authenticator app and the recovery codes in My account', () => {
         expect(document.body.textContent).toContain('account.codes.left');
         button('account.codes.new').click();
         await settle();
-        expect(confirmation.ensureConfirmed).toHaveBeenCalledWith('regenerate_recovery_codes', expect.any(String));
-        expect(inertia.router.post).toHaveBeenCalledWith('/account/recovery-codes', {}, expect.anything());
+        expect(confirmation.ensureConfirmed).toHaveBeenCalledWith(
+            'regenerate_recovery_codes',
+            expect.any(String),
+        );
+        expect(inertia.router.post).toHaveBeenCalledWith(
+            '/account/recovery-codes',
+            {},
+            expect.anything(),
+        );
     });
 
     it('offers no codes to an account without a second factor', async () => {
-        await render([], { recovery: { remaining: 0, exists: false, total: 10 } });
+        await render([], {
+            recovery: { remaining: 0, exists: false, total: 10 },
+        });
         expect(document.body.textContent).toContain('account.codes.none');
-        expect(document.body.textContent).toContain('account.codes.need_factor');
+        expect(document.body.textContent).toContain(
+            'account.codes.need_factor',
+        );
         expect(button('account.codes.new').disabled).toBe(true);
     });
 
@@ -316,15 +380,23 @@ describe('The authenticator app and the recovery codes in My account', () => {
         await render([]);
         button('account.totp.setup').click();
         await settle();
-        expect(document.body.textContent).toContain('account.totp.setup_failed');
+        expect(document.body.textContent).toContain(
+            'account.totp.setup_failed',
+        );
     });
 
     it('keeps the dialog open with a message for a wrong code', async () => {
-        mfa.confirmTotp.mockImplementation(async () => ({ ok: false, field: 'code', message: '' }));
+        mfa.confirmTotp.mockImplementation(async () => ({
+            ok: false,
+            field: 'code',
+            message: '',
+        }));
         await render([]);
         button('account.totp.setup').click();
         await settle();
-        const input = document.querySelector<HTMLInputElement>('[role="dialog"] input[autocomplete="one-time-code"]')!;
+        const input = document.querySelector<HTMLInputElement>(
+            '[role="dialog"] input[autocomplete="one-time-code"]',
+        )!;
         input.value = '000000';
         input.dispatchEvent(new Event('input', { bubbles: true }));
         flushSync();
