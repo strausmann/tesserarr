@@ -1,0 +1,50 @@
+{
+    "methodResponses": [
+        [
+            "Email/import",
+            {
+                "accountId": "A13824",
+                "oldState": "780823",
+                "newState": "780824",
+                "created": {
+                    "m": {
+                        "id": "Mf40b5f831efa7233b9eb1c7f",
+                        "blobId": "G4c6751edf9dd6903ff54b792e432fba781271beb",
+                        "threadId": "Td957e72e89f516dc",
+                        "size": 1803
+                    }
+                },
+                "notCreated": null
+            },
+            "import"
+        ],
+        [
+            "EmailSubmission/set",
+            {
+                "accountId": "A13824",
+                "oldState": "012421s6-8nrq-4ps4-n0p4-9330r951ns21",
+                "newState": "355421f6-8aed-4cf4-a0c4-7377e951af36",
+                "created": {
+                    "s": {
+                        "id": "ES-3bab7f9a-623e-4acf-99a5-2e67facb02a0",
+                        "sendAt": "2014-10-17T00:00:00Z",
+                        "undoStatus": "final"
+                    }
+                },
+                "notCreated": null
+            },
+            "submit"
+        ],
+        [
+            "Email/set",
+            {
+                "accountId": "A13824",
+                "oldState": "780824",
+                "newState": "780825",
+                "updated": { "Mf40b5f831efa7233b9eb1c7f": null }
+            },
+            "submit"
+        ]
+    ],
+    "sessionState": "75128aab4b1b"
+}

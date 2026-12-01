@@ -1,0 +1,6 @@
+{
+    "resource": "https://mail.example.org/jmap/",
+    "authorization_servers": ["https://mail.example.org"],
+    "bearer_methods_supported": ["header"],
+    "scopes_supported": ["urn:ietf:params:oauth:scope:mail", "offline_access"]
+}

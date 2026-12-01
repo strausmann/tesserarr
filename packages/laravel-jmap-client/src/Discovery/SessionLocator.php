@@ -1,0 +1,211 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: MIT
+
+declare(strict_types=1);
+
+namespace Strausmann\JmapClient\Discovery;
+
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Response;
+use Strausmann\JmapClient\Exceptions\DiscoveryFailed;
+use Strausmann\JmapClient\Exceptions\HostNotAllowed;
+use Strausmann\JmapClient\Exceptions\JmapException;
+use Strausmann\JmapClient\JmapClient;
+use Strausmann\JmapClient\JmapSession;
+use Strausmann\JmapClient\Url;
+
+/**
+ * Finds the JMAP session of an e-mail address or a domain, in this order:
+ *
+ * 1. the PACC document https://ua-auto-config.<domain>/.well-known/user-agent-configuration.json
+ *    (draft-ietf-mailmaint-pacc, https://datatracker.ietf.org/doc/draft-ietf-mailmaint-pacc/),
+ *    which may also name the OAuth issuer;
+ * 2. the SRV record _jmap._tcp.<domain> and /.well-known/jmap on its target
+ *    (RFC 8620 §2.2, https://www.rfc-editor.org/rfc/rfc8620#section-2.2);
+ * 3. https://<domain>/.well-known/jmap.
+ *
+ * Redirects are followed, at most three, https only, and never to a host in a
+ * private network unless that is allowed (HostGuard). A session is "found"
+ * when it answers 200 with a session document or 401; without accounts it
+ * means "sign in first". Mozilla autoconfig is not used: it describes no JMAP.
+ * fromUrl() takes a session URL the operator typed in.
+ */
+final class SessionLocator
+{
+    public const PACC_PATH = '/.well-known/user-agent-configuration.json';
+
+    public function __construct(
+        private readonly Factory $http,
+        private readonly DnsResolver $dns,
+        private readonly HostGuard $guard,
+    ) {}
+
+    /** @throws DiscoveryFailed|HostNotAllowed */
+    public function locate(string $emailOrDomain): DiscoveredSession
+    {
+        $domain = self::domainOf($emailOrDomain);
+        $refusal = null;
+
+        foreach ([fn () => $this->viaPacc($domain), fn () => $this->viaSrv($domain), fn () => $this->viaWellKnown($domain)] as $attempt) {
+            try {
+                $found = $attempt();
+            } catch (HostNotAllowed $refused) {
+                // Remembered: when nothing else is found, the refusal is the answer.
+                $refusal = $refused;
+
+                continue;
+            }
+            if ($found !== null) {
+                return $found;
+            }
+        }
+
+        throw $refusal ?? new DiscoveryFailed('not_found');
+    }
+
+    /** @throws DiscoveryFailed|HostNotAllowed */
+    public function fromUrl(string $sessionUrl): DiscoveredSession
+    {
+        return $this->probe($sessionUrl, DiscoveredSession::MANUAL)
+            ?? throw new DiscoveryFailed('no_session_at_url');
+    }
+
+    public static function domainOf(string $emailOrDomain): string
+    {
+        $domain = strtolower(trim($emailOrDomain));
+        if (str_contains($domain, '@')) {
+            $domain = substr($domain, (int) strrpos($domain, '@') + 1);
+        }
+        $domain = rtrim($domain, '.');
+        if (preg_match('/\A(?=.{1,253}\z)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z/', $domain) !== 1) {
+            throw new DiscoveryFailed('invalid_domain');
+        }
+
+        return $domain;
+    }
+
+    private function viaPacc(string $domain): ?DiscoveredSession
+    {
+        $url = "https://ua-auto-config.{$domain}".self::PACC_PATH;
+        $response = $this->get($url, 0);
+        if ($response === null || $response[0]->status() !== 200) {
+            return null;
+        }
+
+        $json = json_decode($response[0]->body(), true);
+        if (! is_array($json)) {
+            return null;
+        }
+        // The draft nests the protocols under "protocols" and the OAuth
+        // issuer under "authentication"; both places are read.
+        $jmap = $json['protocols']['jmap']['url'] ?? $json['jmap']['url'] ?? null;
+        $issuer = $json['authentication']['oauth-public']['issuer'] ?? $json['oauth-public']['issuer'] ?? null;
+        if (! is_string($jmap) || $jmap === '') {
+            return null;
+        }
+
+        return $this->probe($jmap, DiscoveredSession::PACC, is_string($issuer) && $issuer !== '' ? $issuer : null);
+    }
+
+    private function viaSrv(string $domain): ?DiscoveredSession
+    {
+        $records = array_values(array_filter($this->dns->srv("_jmap._tcp.{$domain}"), fn (array $r) => $r['target'] !== '' && $r['target'] !== '.'));
+        usort($records, fn (array $a, array $b) => [$a['priority'], -$a['weight']] <=> [$b['priority'], -$b['weight']]);
+
+        foreach ($records as $record) {
+            $host = rtrim(strtolower($record['target']), '.');
+            $port = $record['port'] === 443 ? '' : ':'.$record['port'];
+            $found = $this->probe("https://{$host}{$port}/.well-known/jmap", DiscoveredSession::SRV);
+            if ($found !== null) {
+                return $found;
+            }
+        }
+
+        return null;
+    }
+
+    private function viaWellKnown(string $domain): ?DiscoveredSession
+    {
+        return $this->probe("https://{$domain}/.well-known/jmap", DiscoveredSession::WELL_KNOWN);
+    }
+
+    /** The session at $url (after redirects), or null when nothing answers like one. */
+    private function probe(string $url, string $source, ?string $issuer = null): ?DiscoveredSession
+    {
+        $answer = $this->get($url, JmapClient::MAX_REDIRECTS);
+        if ($answer === null) {
+            return null;
+        }
+        [$response, $final] = $answer;
+        $challenge = Challenge::parse($response->header('WWW-Authenticate'));
+
+        if ($response->status() === 401) {
+            return new DiscoveredSession($final, $source, true, null, $challenge, $issuer);
+        }
+        if ($response->status() !== 200) {
+            return null;
+        }
+
+        $json = json_decode($response->body(), true);
+        if (! is_array($json)) {
+            return null;
+        }
+        try {
+            $session = JmapSession::fromArray($json);
+        } catch (JmapException) {
+            return null;
+        }
+        $session = new JmapSession(
+            Url::resolve($final, $session->apiUrl),
+            Url::resolve($final, $session->uploadUrl),
+            $session->capabilities,
+            $session->primaryAccounts,
+            $session->accountIds,
+        );
+
+        return new DiscoveredSession($final, $source, $session->signInRequired(), $session, $challenge, $issuer);
+    }
+
+    /**
+     * GET without credentials, following up to $redirects redirects. Null
+     * when the host does not answer; HostNotAllowed when a hop leaves https
+     * or points into a private network.
+     *
+     * @return array{Response, string}|null
+     */
+    private function get(string $url, int $redirects): ?array
+    {
+        for ($hop = 0; $hop <= $redirects; $hop++) {
+            try {
+                $options = $this->guard->check($url);
+            } catch (HostNotAllowed $refused) {
+                if ($refused->reason === 'unresolvable') {
+                    return null;
+                }
+
+                throw $refused;
+            }
+            try {
+                $response = $this->http->timeout(JmapClient::TIMEOUT)
+                    ->connectTimeout(JmapClient::CONNECT_TIMEOUT)
+                    ->withoutRedirecting()
+                    ->acceptJson()
+                    ->withOptions($options)
+                    ->get($url);
+            } catch (ConnectionException) {
+                return null;
+            }
+
+            $location = $response->header('Location');
+            if (! $response->redirect() || $location === '') {
+                return [$response, $url];
+            }
+            $url = Url::resolve($url, $location);
+        }
+
+        throw new DiscoveryFailed('too_many_redirects');
+    }
+}
