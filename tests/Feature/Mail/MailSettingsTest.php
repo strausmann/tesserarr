@@ -93,6 +93,16 @@ it('says when MAIL_MAILER sends the mail instead of the account on this page', f
     ($this->as)()->get('/settings/mail')->assertInertia(fn (Assert $page) => $page->where('mailer_override', 'smtp'));
 });
 
+it('never sends smtp credentials without tls, also when encryption is "if offered"', function (string $encryption, ?string $user, bool $required) {
+    $account = mailAccount(['transport' => 'smtp', 'smtp_host' => 'smtp.example.org', 'smtp_port' => 587, 'smtp_encryption' => $encryption, 'smtp_username' => $user, 'smtp_password' => $user === null ? null : bin2hex(random_bytes(8))]);
+
+    expect(app(AccountTransport::class)->smtp($account)->isTlsRequired())->toBe($required);
+})->with([
+    'auto without sign-in' => ['auto', null, false],
+    'auto with sign-in' => ['auto', 'tesserarr', true],
+    'starttls' => ['starttls', null, true],
+]);
+
 it('asks for the password again before the page', function () {
     $this->actingAs($this->operator, 'web')->get('/settings/mail')->assertRedirect('/user/confirm-password');
 });

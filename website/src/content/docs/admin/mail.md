@@ -10,6 +10,11 @@ without it, links are passed on by hand and accounts sign in without an address.
 Every mail goes through the queue, encrypted (the job holds the recipient and the link). Neither the address nor the
 link reaches a log, the audit log or an error message; a failed delivery is logged by its kind and code only.
 
+Tesserarr keeps no copy of a sent mail, but the **mail account does**: over JMAP every mail is filed in the Sent folder
+of the sending account, with the recipient's address and, for a recipient without a PGP key, the link in plain text.
+Set the retention of that folder in your mail server. A delivery that fails after the mail was handed over may leave it
+in the Drafts folder as well, and a delivery the queue retries after a timeout may arrive twice.
+
 ## JMAP (recommended)
 
 1. **Find the mail server.** Enter the sender address (for example `tesserarr@example.org`). Tesserarr looks for the
@@ -50,7 +55,8 @@ confirm. The code is valid for a few minutes.
 
 For a mail server without JMAP or a relay in your network: server, port, encryption (STARTTLS on 587, TLS from the start
 on 465, or STARTTLS only if offered), user name and password if the server wants them, and the sender. A stored password
-is never shown again; leave the field empty to keep it.
+is never shown again; leave the field empty to keep it. "If offered" sends a mail in plain text when the server offers no
+STARTTLS, but only without a user name: with a sign-in, STARTTLS is required, so the password never travels unencrypted.
 
 ## Encryption with PGP
 
@@ -68,6 +74,11 @@ audit log records `mail.withheld_no_key`.
 Keys are refused when they cannot encrypt: no encryption subkey, expired, revoked, a private key, or more than one key in
 the block. A key that expires after an invitation was queued makes that mail fail instead of going out unencrypted.
 
+A stored key that has expired or was revoked since is noticed before anything is sent: **My account** marks it, a
+confirmation link for the account is refused with a hint to replace or remove the key (the audit log records
+`email.request` as denied), a recovery invitation shows its link instead of mailing it, and the test mail names the
+reason.
+
 ## Command line
 
 ```shell
@@ -82,4 +93,6 @@ printed.
 ## Without the interface
 
 `MAIL_MAILER` chooses another mailer in an emergency, see [Configuration](/tesserarr/install/configuration/): `smtp` with
-Laravel's `MAIL_*` variables or `jmap` with `TESSERARR_JMAP_SESSION_URL` and a token or an app password.
+Laravel's `MAIL_*` variables or `jmap` with `TESSERARR_JMAP_SESSION_URL` and a token or an app password. While it is
+set, the mail settings page says so: mail then goes out over that mailer, and the test mail on the page checks the
+account set up there, not the mailer that sends.

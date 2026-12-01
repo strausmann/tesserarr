@@ -83,12 +83,16 @@ final class AccountTransport extends AbstractTransport
     {
         $implicit = $account->smtp_encryption === 'tls';
         $smtp = new EsmtpTransport((string) $account->smtp_host, (int) ($account->smtp_port ?? ($implicit ? 465 : 587)), $implicit);
-        $smtp->setRequireTls($account->smtp_encryption === 'starttls');
+        $signsIn = $account->smtp_username !== null && $account->smtp_username !== '';
+        // "If offered" may send a mail in plain text when the server has no
+        // STARTTLS; the user name and the password never: with a sign-in,
+        // STARTTLS is required.
+        $smtp->setRequireTls($account->smtp_encryption === 'starttls' || ($account->smtp_encryption === 'auto' && $signsIn));
         $stream = $smtp->getStream();
         if (method_exists($stream, 'setTimeout')) {
             $stream->setTimeout(JmapClient::TIMEOUT);
         }
-        if ($account->smtp_username !== null && $account->smtp_username !== '') {
+        if ($signsIn) {
             $smtp->setUsername($account->smtp_username);
             $smtp->setPassword((string) $account->smtp_password);
         }

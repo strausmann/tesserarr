@@ -11,6 +11,12 @@ Jede Mail läuft über die Warteschlange, verschlüsselt (der Auftrag enthält E
 landen in einem Log, im Protokoll oder in einer Fehlermeldung; eine gescheiterte Zustellung wird nur mit Art und Code
 protokolliert.
 
+Tesserarr bewahrt keine Kopie einer verschickten Mail auf, wohl aber **das Mailkonto**: Über JMAP landet jede Mail im
+Ordner „Gesendet“ des Sendekontos, mit der Adresse des Empfängers und, bei einem Empfänger ohne PGP-Schlüssel, dem Link
+im Klartext. Regle die Aufbewahrung dieses Ordners im Mailserver. Eine Zustellung, die nach der Übergabe scheitert, kann
+die Mail zusätzlich im Ordner „Entwürfe“ zurücklassen, und eine Zustellung, die die Warteschlange nach einer
+Zeitüberschreitung wiederholt, kann doppelt ankommen.
+
 ## JMAP (empfohlen)
 
 1. **Mailserver finden.** Gib die Absenderadresse ein (zum Beispiel `tesserarr@example.org`). Tesserarr sucht die
@@ -54,7 +60,9 @@ Code gilt einige Minuten.
 
 Für einen Mailserver ohne JMAP oder ein Relay im eigenen Netz: Server, Port, Verschlüsselung (STARTTLS auf 587, TLS von
 Anfang an auf 465 oder STARTTLS nur wenn angeboten), Benutzername und Passwort, falls der Server sie verlangt, und der
-Absender. Ein gespeichertes Passwort wird nie wieder angezeigt; lass das Feld leer, um es zu behalten.
+Absender. Ein gespeichertes Passwort wird nie wieder angezeigt; lass das Feld leer, um es zu behalten. „Wenn angeboten“
+sendet eine Mail im Klartext, wenn der Server kein STARTTLS anbietet, aber nur ohne Benutzernamen: Mit Anmeldung ist
+STARTTLS Pflicht, damit das Passwort nie unverschlüsselt übertragen wird.
 
 ## Verschlüsselung mit PGP
 
@@ -73,6 +81,11 @@ Schlüssel, die nicht verschlüsseln können, werden abgelehnt: ohne Verschlüss
 widerrufen, ein privater Schlüssel oder mehr als ein Schlüssel im Block. Läuft ein Schlüssel ab, nachdem eine Einladung
 eingereiht wurde, scheitert diese Mail, statt unverschlüsselt hinauszugehen.
 
+Ein hinterlegter Schlüssel, der inzwischen abgelaufen ist oder widerrufen wurde, fällt auf, bevor etwas verschickt
+wird: **Mein Konto** markiert ihn, ein Bestätigungslink für das Konto wird mit dem Hinweis abgelehnt, den Schlüssel zu
+ersetzen oder zu entfernen (das Protokoll vermerkt `email.request` als abgelehnt), eine Wiederherstellungs-Einladung
+zeigt ihren Link, statt ihn zu mailen, und die Testmail nennt den Grund.
+
 ## Kommandozeile
 
 ```shell
@@ -88,3 +101,5 @@ Schlüssel, falls es einen hat. Die Adresse wird nie ausgegeben.
 
 `MAIL_MAILER` wählt im Notfall einen anderen Mailer, siehe [Konfiguration](/tesserarr/de/install/configuration/): `smtp`
 mit den Laravel-Variablen `MAIL_*` oder `jmap` mit `TESSERARR_JMAP_SESSION_URL` und einem Token oder App-Passwort.
+Solange er gesetzt ist, sagt die Seite der Mail-Einstellungen das: Mail geht dann über diesen Mailer hinaus, und die
+Testmail auf der Seite prüft das dort eingerichtete Konto, nicht den Mailer, der sendet.

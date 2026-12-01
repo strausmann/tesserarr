@@ -414,7 +414,7 @@
     "mail_settings.setup.title": "Set up",
     "mail_settings.setup.transport": "How Tesserarr sends",
     "mail_settings.smtp.encryption.auto": "If offered",
-    "mail_settings.smtp.encryption.hint": "STARTTLS (587) or TLS from the start (465). “If offered” sends unencrypted when the server has no STARTTLS.",
+    "mail_settings.smtp.encryption.hint": "STARTTLS (587) or TLS from the start (465). “If offered” sends unencrypted when the server has no STARTTLS — only without a user name: with a sign-in, STARTTLS is required, so the password never travels in plain text.",
     "mail_settings.smtp.encryption.label": "Encryption",
     "mail_settings.smtp.encryption.starttls": "STARTTLS",
     "mail_settings.smtp.encryption.tls": "TLS",
