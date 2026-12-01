@@ -235,3 +235,20 @@ it('shows new recovery codes once, right after making them', function () {
     $this->getJson('/user/two-factor-recovery-codes')->assertOk()->assertJsonCount(8);
     $this->getJson('/user/two-factor-recovery-codes')->assertForbidden();
 });
+
+it('limits totp codes in the confirmation dialog per hour and logs reaching the limit once', function () {
+    // Task review M6: 5 a minute and 20 an hour per account.
+    [$user] = accountWithTotp();
+    $this->actingAs($user);
+
+    foreach (range(1, 20) as $i) {
+        $this->postJson('/confirmation/pgp_key/totp', ['code' => '000000'])->assertUnprocessable();
+        if ($i % 5 === 0) {
+            $this->travel(61)->seconds();
+        }
+    }
+    $this->postJson('/confirmation/pgp_key/totp', ['code' => '000000'])->assertTooManyRequests();
+    $this->postJson('/confirmation/pgp_key/totp', ['code' => '000000'])->assertTooManyRequests();
+
+    expect(AuditEntry::query()->where('action', 'user.confirmation_throttled')->count())->toBe(1);
+});

@@ -106,6 +106,7 @@
     "audit.action.setting.update": "Einstellung geändert",
     "audit.action.token.issue": "Token erzeugt",
     "audit.action.token.revoke": "Token widerrufen",
+    "audit.action.user.confirmation_throttled": "Zu viele Bestätigungscodes",
     "audit.action.user.lock": "Konto gesperrt",
     "audit.action.user.password": "Passwort geändert",
     "audit.action.user.pgp_key": "PGP-Schlüssel hinterlegt",

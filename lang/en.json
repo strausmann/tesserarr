@@ -106,6 +106,7 @@
     "audit.action.setting.update": "Setting changed",
     "audit.action.token.issue": "Token issued",
     "audit.action.token.revoke": "Token revoked",
+    "audit.action.user.confirmation_throttled": "Too many confirmation codes",
     "audit.action.user.lock": "Account locked",
     "audit.action.user.password": "Password changed",
     "audit.action.user.pgp_key": "PGP key set",

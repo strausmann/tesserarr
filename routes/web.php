@@ -87,7 +87,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('confirmation/{action}', [ConfirmationController::class, 'show'])->name('confirmation.show');
     Route::get('confirmation/{action}/passkey/options', [ConfirmationController::class, 'passkeyOptions'])->middleware('throttle:10,1')->name('confirmation.passkey-options');
     Route::post('confirmation/{action}/passkey', [ConfirmationController::class, 'passkey'])->middleware('throttle:10,1')->name('confirmation.passkey');
-    Route::post('confirmation/{action}/totp', [ConfirmationController::class, 'totp'])->middleware('throttle:5,1')->name('confirmation.totp');
+    Route::post('confirmation/{action}/totp', [ConfirmationController::class, 'totp'])->middleware('throttle:confirmation-totp')->name('confirmation.totp');
     Route::post('confirmation/{action}/password', [ConfirmationController::class, 'password'])->middleware('throttle:5,1')->name('confirmation.password');
 
     // Administration (Users.dc.html, User-Detail.dc.html, Roles.dc.html, Audit.dc.html).

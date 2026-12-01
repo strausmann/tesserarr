@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Audit\Actor;
+use App\Audit\AuditAction;
+use App\Audit\AuditLogger;
 use App\Identity\HashedLoginRateLimiter;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
@@ -12,6 +15,7 @@ use App\Identity\PasswordSignIn;
 use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -140,6 +144,25 @@ class FortifyServiceProvider extends ServiceProvider
                 Limit::perMinute(5)->by('name-address:'.$name.'|'.$request->ip()),
                 Limit::perHour(20)->by('name:'.$name),
                 Limit::perMinute(30)->by('address:'.$request->ip()),
+            ];
+        });
+
+        // TOTP codes in the confirmation dialog (task 11, task review M6): 5 a
+        // minute and 20 an hour per account. Reaching the hour is logged, once
+        // an hour per account: someone with the session keeps guessing codes.
+        RateLimiter::for('confirmation-totp', function (Request $request) {
+            $user = $request->user();
+            $id = $user instanceof User ? (string) $user->getKey() : 'guest|'.$request->ip();
+
+            return [
+                Limit::perMinute(5)->by('confirmation-totp:'.$id),
+                Limit::perHour(20)->by('confirmation-totp-hour:'.$id)->response(function (Request $request, array $headers) use ($user, $id) {
+                    if ($user instanceof User && Cache::add('confirmation-totp-logged:'.$id, true, 3600)) {
+                        app(AuditLogger::class)->record(AuditAction::ConfirmationThrottled, Actor::user($user), $user);
+                    }
+
+                    return response()->json(['message' => __('Too Many Attempts.')], 429, $headers);
+                }),
             ];
         });
 
