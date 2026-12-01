@@ -28,7 +28,7 @@ final class HomeController extends Controller
 
         if (! $user instanceof User) {
             // The first run (task 11): while no operator exists, the setup page.
-            return app(SetupCode::class)->isOpen() ? app(SetupController::class)->show() : redirect()->route('login');
+            return app(SetupCode::class)->isOpen() ? app(SetupController::class)->show($request) : redirect()->route('login');
         }
 
         $granted = Audience::granted($user);

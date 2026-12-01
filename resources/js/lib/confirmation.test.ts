@@ -189,4 +189,23 @@ describe('confirmBeforeSubmit', () => {
         await new Promise((r) => setTimeout(r, 0));
         expect(submitted).toEqual([]);
     });
+
+    it('asks again for a second attempt after the first was sent', async () => {
+        const { button, submitted } = form();
+        const confirm = vi.fn(async () => true);
+        button.addEventListener(
+            'click',
+            confirmBeforeSubmit(
+                'change_password',
+                () => 'Change',
+                confirm as never,
+            ),
+        );
+
+        button.click();
+        await vi.waitFor(() => expect(submitted).toHaveLength(1));
+        button.click();
+        await vi.waitFor(() => expect(submitted).toHaveLength(2));
+        expect(confirm).toHaveBeenCalledTimes(2);
+    });
 });

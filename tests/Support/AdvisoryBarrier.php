@@ -77,7 +77,9 @@ final class AdvisoryBarrier
         DB::purge(self::CONNECTION);
 
         if ($timedOut) {
-            throw new RaceTimedOut(sprintf('only %d of %d children reached the barrier within %.0f seconds', $waiting, $n, $timeout));
+            // What the children did instead, so a timeout on a CI runner can be told apart from a child that failed early.
+            $children = $results->collect()->map(fn ($r, $i) => sprintf('child %s: exit %s, %s', $i, var_export($r->exitCode(), true), trim(substr($r->errorOutput().$r->output(), -400))))->implode('; ');
+            throw new RaceTimedOut(sprintf('only %d of %d children reached the barrier within %.0f seconds (%s)', $waiting, $n, $timeout, $children));
         }
 
         return array_map(self::result(...), array_values($results->collect()->all()));

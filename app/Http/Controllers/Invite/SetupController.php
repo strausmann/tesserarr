@@ -19,6 +19,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * The first run (task 11, Spec 9.1): while no operator exists, "/" shows the
@@ -36,16 +37,22 @@ final class SetupController extends Controller
         private readonly SetupCode $setup,
         private readonly InvitationService $invitations,
         private readonly LoginMethodSettings $loginMethods,
+        private readonly ReservationGate $gate,
     ) {}
 
-    public function show(): Response
+    /**
+     * The code form, or the first-factor step while this session holds a
+     * setup reservation: a refused password (redirect back) and a reload come
+     * back to the step.
+     */
+    public function show(Request $request): Response
     {
         abort_unless($this->setup->isOpen(), 404);
 
-        return Inertia::render('setup/Setup', ['reservation' => null, 'methods' => $this->methods()]);
+        return Inertia::render('setup/Setup', ['reservation' => $this->heldReservation($request), 'methods' => $this->methods()]);
     }
 
-    public function store(Request $request): Response|RedirectResponse
+    public function store(Request $request): RedirectResponse
     {
         abort_unless($this->setup->isOpen(), 404);
         $code = (string) $request->validate(['code' => ['required', 'string', 'max:128']])['code'];
@@ -65,10 +72,25 @@ final class SetupController extends Controller
         }
         $reservation->store($request->session());
 
-        return Inertia::render('setup/Setup', [
-            'reservation' => ['invitation' => $reservation->invitationId, 'until' => $reservation->until->toIso8601String()],
-            'methods' => $this->methods(),
-        ]);
+        return redirect()->route('setup.show');
+    }
+
+    /** @return array{invitation: int, until: string}|null */
+    private function heldReservation(Request $request): ?array
+    {
+        $held = $request->session()->get('invitation.reservations', []);
+        foreach (is_array($held) ? array_keys($held) : [] as $id) {
+            try {
+                $reservation = $this->gate->current($request, (int) $id);
+            } catch (HttpException) {
+                continue;
+            }
+            if ($reservation->kind === InvitationKind::Setup) {
+                return ['invitation' => $reservation->invitationId, 'until' => $reservation->until->toIso8601String()];
+            }
+        }
+
+        return null;
     }
 
     /** @return list<string> */

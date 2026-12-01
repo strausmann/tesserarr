@@ -33,7 +33,7 @@ function setupCode(): string
 /** Enters $code on the setup page and completes it with a password; the response of the last step. */
 function completeSetup(string $code, string $username = 'alex'): TestResponse
 {
-    test()->post('/setup', ['code' => $code])->assertOk()->assertSessionHasNoErrors();
+    test()->post('/setup', ['code' => $code])->assertRedirect(route('setup.show'))->assertSessionHasNoErrors();
     $invitation = (int) Invitation::query()->where('token_hash', Invitation::hashOf($code))->value('id');
 
     return test()->post("/invite/{$invitation}/password", ['username' => $username, 'password' => 'a-long-password-1', 'password_confirmation' => 'a-long-password-1']);
@@ -137,4 +137,20 @@ it('prints a new code with tesserarr:setup-code and revokes the older one', func
 
     expect(Invitation::query()->where('token_hash', Invitation::hashOf($old))->value('revoked_at'))->not->toBeNull()
         ->and(Invitation::query()->where('kind', 'setup')->whereNull('revoked_at')->count())->toBe(1);
+});
+
+it('keeps the first-factor step of the setup after a refused password and a reload', function () {
+    $code = setupCode();
+    $this->post('/setup', ['code' => $code])->assertRedirect(route('setup.show'));
+    $invitation = (int) Invitation::query()->where('token_hash', Invitation::hashOf($code))->value('id');
+
+    $this->get('/setup')->assertOk()->assertInertia(fn (Assert $page) => $page->where('reservation.invitation', $invitation));
+    $this->from('/setup')->post("/invite/{$invitation}/password", ['username' => 'alex', 'password' => 'short', 'password_confirmation' => 'short'])
+        ->assertRedirect('/setup')->assertSessionHasErrors('password');
+    $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page->component('setup/Setup')->where('reservation.invitation', $invitation));
+
+    // Another session holds nothing and sees the code form.
+    $this->flushSession();
+    $this->get('/setup')->assertOk()->assertInertia(fn (Assert $page) => $page->where('reservation', null));
+    expect(User::query()->count())->toBe(0);
 });
