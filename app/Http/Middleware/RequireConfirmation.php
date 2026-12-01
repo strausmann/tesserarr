@@ -12,6 +12,7 @@ use App\Mfa\SecurityAction;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -26,7 +27,9 @@ use Symfony\Component\HttpFoundation\Response;
  * - in the `web` group without parameters, for the routes Fortify
  *   registers (passkeys, TOTP, password): ROUTES names them.
  *
- * Modes: `consume` (one request, the proof is used up), `begin` (the first
+ * Modes: `consume` (one request, the proof is used up; given back when the
+ * request was refused for its form, a ValidationException, because then
+ * nothing changed: task review M5), `begin` (the first
  * request of a change in several steps uses it up and opens the flow),
  * `within` (a later step, needs the open flow), `end` (the last step,
  * closes it, once), `view` (one look at what a confirmed change made, see
@@ -71,11 +74,21 @@ final class RequireConfirmation
 
         $user = $request->user();
         $actions = array_map(SecurityAction::from(...), explode('|', $action));
-        if (! $user instanceof User || ! $this->passes($request, $user, $actions, $mode)) {
+        $consumed = null;
+        if ($user instanceof User && $mode === 'consume') {
+            // Used up before the request runs, so two parallel requests cannot share it.
+            foreach ($actions as $one) {
+                $consumed ??= $this->proofs->consume($request->session(), $user, $one);
+            }
+        }
+        if (! $user instanceof User || ($mode === 'consume' ? $consumed === null : ! $this->passes($request, $user, $actions, $mode))) {
             return $this->refuse($request, $actions[0]);
         }
 
         $response = $next($request);
+        if ($consumed !== null && ($response->exception ?? null) instanceof ValidationException) {
+            $this->proofs->restore($request->session(), $consumed);
+        }
         $view = self::VIEW_AFTER[(string) $request->route()?->getName()] ?? null;
         if ($view !== null && $response->getStatusCode() < 400) {
             $this->proofs->allowView($request->session(), $user, SecurityAction::from($view));
@@ -90,7 +103,6 @@ final class RequireConfirmation
         $session = $request->session();
         foreach ($actions as $action) {
             $passed = match ($mode) {
-                'consume' => $this->proofs->consume($session, $user, $action) !== null,
                 'begin' => $this->proofs->begin($session, $user, $action),
                 'within' => $this->proofs->within($session, $user, $action),
                 'end' => $this->proofs->end($session, $user, $action),

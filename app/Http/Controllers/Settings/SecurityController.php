@@ -48,6 +48,8 @@ class SecurityController extends Controller
                     ->all()
                 : [],
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
+            // Without one, the form sets a first password and asks for no current one.
+            'hasPassword' => $user->password !== null,
         ];
 
         if (Features::canManageTwoFactorAuthentication()) {

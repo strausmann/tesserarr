@@ -65,6 +65,18 @@ final class ConfirmationProofs
         return $this->cache->add($used, true, ConfirmationProof::TTL_SECONDS + 60) ? $proof : null;
     }
 
+    /**
+     * Gives back a proof consume() took, for a request that changed nothing
+     * because its form was refused (task review M5): the person corrects the
+     * form without confirming again. The used-up marker is removed, the proof
+     * keeps its time.
+     */
+    public function restore(Session $session, ConfirmationProof $proof): void
+    {
+        $this->cache->forget('confirmation.used.'.hash('sha256', $proof->hash(self::key())));
+        $session->put(self::PROOFS.'.'.$proof->action->value, $proof->toSession(self::key()));
+    }
+
     /** Is there a valid proof of $action, without using it? */
     public function has(Session $session, User $user, SecurityAction $action): bool
     {

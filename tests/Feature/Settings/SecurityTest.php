@@ -114,3 +114,35 @@ test('the password is changed only with a fresh second factor for that change', 
 
     expect(Hash::check('password', $user->refresh()->password))->toBeTrue();
 });
+
+it('lets an account without a password set its first one after a fresh passkey confirmation', function () {
+    // Task review M4: a passkey-only account sets a password with the proof
+    // of change_password, without a current password; and not without the proof.
+    $user = User::factory()->create(['password' => null]);
+    $body = ['password' => 'a-long-password-1', 'password_confirmation' => 'a-long-password-1'];
+
+    $this->actingAs($user)->get(route('security.edit'))->assertInertia(fn ($page) => $page->where('hasPassword', false));
+    $this->from(route('security.edit'))->put(route('user-password.update'), $body)->assertSessionHasErrors('confirmation');
+    expect($user->refresh()->password)->toBeNull();
+
+    $this->withSession(confirmedFor($user, SecurityAction::ChangePassword))->from(route('security.edit'))
+        ->put(route('user-password.update'), $body)->assertSessionHasNoErrors();
+    expect(Hash::check('a-long-password-1', $user->refresh()->password))->toBeTrue();
+});
+
+it('keeps the confirmation when the form is refused and uses it up once the change is made', function () {
+    // Task review M5: a typo in the form does not cost the confirmation.
+    $user = User::factory()->create();
+    $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::ChangePassword));
+    $body = ['password' => 'a-long-password-1', 'password_confirmation' => 'a-long-password-1'];
+
+    $this->from(route('security.edit'))->put(route('user-password.update'), [...$body, 'current_password' => 'wrong'])
+        ->assertSessionHasErrors('current_password');
+    $this->from(route('security.edit'))->put(route('user-password.update'), [...$body, 'current_password' => 'password'])
+        ->assertSessionHasNoErrors();
+    expect(Hash::check('a-long-password-1', $user->refresh()->password))->toBeTrue();
+
+    // Used up now: the next change needs a new confirmation.
+    $this->from(route('security.edit'))->put(route('user-password.update'), ['password' => 'another-long-password-2', 'password_confirmation' => 'another-long-password-2', 'current_password' => 'a-long-password-1'])
+        ->assertSessionHasErrors('confirmation');
+});
