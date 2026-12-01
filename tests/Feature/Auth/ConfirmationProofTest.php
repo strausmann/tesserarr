@@ -223,6 +223,10 @@ it('closes the set-up of the authenticator app with its first code', function ()
     $this->getJson('/user/two-factor-secret-key')->assertOk();
     $secret = decrypt($user->refresh()->two_factor_secret);
 
+    // A wrong first code keeps the set-up open for the next try (Codex review).
+    $this->postJson('/user/confirmed-two-factor-authentication', ['code' => '000000'])->assertUnprocessable();
+    $this->getJson('/user/two-factor-secret-key')->assertOk();
+
     $this->postJson('/user/confirmed-two-factor-authentication', ['code' => app(Google2FA::class)->getCurrentOtp($secret)])->assertSuccessful();
 
     // After the first code neither the secret nor the QR code are open any more.

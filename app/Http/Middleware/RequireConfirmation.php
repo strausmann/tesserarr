@@ -48,12 +48,24 @@ final class RequireConfirmation
         'two-factor.enable' => ['setup_totp', 'begin'],
         'two-factor.qr-code' => ['setup_totp', 'within'],
         'two-factor.secret-key' => ['setup_totp', 'within'],
-        // The first code ends the set-up: secret and QR code are closed after it (task review M1).
-        'two-factor.confirm' => ['setup_totp', 'end'],
+        // The first code that Fortify accepts ends the set-up: secret and QR
+        // code are closed after it (task review M1). A wrong code keeps the
+        // flow open for the next try (Codex review): `within` before, the end
+        // once the response succeeded (END_AFTER).
+        'two-factor.confirm' => ['setup_totp', 'within'],
         'two-factor.disable' => ['remove_totp', 'consume'],
         'two-factor.regenerate-recovery-codes' => ['regenerate_recovery_codes', 'consume'],
         'two-factor.recovery-codes' => ['regenerate_recovery_codes', 'view'],
         'user-password.update' => ['change_password', 'consume'],
+    ];
+
+    /**
+     * Route name => the action whose flow ends once the request succeeded, for
+     * a last step whose own check can fail without an effect (a wrong TOTP
+     * code). Two parallel valid codes both confirm the same secret.
+     */
+    public const END_AFTER = [
+        'two-factor.confirm' => 'setup_totp',
     ];
 
     /** Route name => the action whose result may be looked at once after it succeeded. */
@@ -89,6 +101,10 @@ final class RequireConfirmation
         }
 
         $response = $next($request);
+        $ends = self::END_AFTER[(string) $request->route()?->getName()] ?? null;
+        if ($ends !== null && $response->getStatusCode() < 400 && ! (($response->exception ?? null) instanceof \Throwable)) {
+            $this->proofs->end($request->session(), $user, SecurityAction::from($ends));
+        }
         $view = self::VIEW_AFTER[(string) $request->route()?->getName()] ?? null;
         if ($view !== null && $response->getStatusCode() < 400) {
             $this->proofs->allowView($request->session(), $user, SecurityAction::from($view));
