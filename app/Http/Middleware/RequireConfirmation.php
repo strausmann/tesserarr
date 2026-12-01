@@ -11,8 +11,8 @@ use App\Mfa\ConfirmationProofs;
 use App\Mfa\SecurityAction;
 use App\Models\User;
 use Closure;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -27,9 +27,10 @@ use Symfony\Component\HttpFoundation\Response;
  * - in the `web` group without parameters, for the routes Fortify
  *   registers (passkeys, TOTP, password): ROUTES names them.
  *
- * Modes: `consume` (one request, the proof is used up; given back when the
- * request was refused for its form, a ValidationException, because then
- * nothing changed: task review M5), `begin` (the first
+ * Modes: `consume` (one request, the proof is used up before the request
+ * runs; a route with a FormRequest has it validated first, so a refused
+ * form does not cost the proof: task review M5. Nothing is ever given back:
+ * a ValidationException thrown later may follow a side effect), `begin` (the first
  * request of a change in several steps uses it up and opens the flow),
  * `within` (a later step, needs the open flow), `end` (the last step,
  * closes it, once), `view` (one look at what a confirmed change made, see
@@ -75,7 +76,9 @@ final class RequireConfirmation
         $user = $request->user();
         $actions = array_map(SecurityAction::from(...), explode('|', $action));
         $consumed = null;
-        if ($user instanceof User && $mode === 'consume') {
+        if ($user instanceof User && $mode === 'consume' && $this->hasProof($request, $user, $actions)) {
+            // Validate the form first (its FormRequest), then use the proof up.
+            $this->validateForm($request);
             // Used up before the request runs, so two parallel requests cannot share it.
             foreach ($actions as $one) {
                 $consumed ??= $this->proofs->consume($request->session(), $user, $one);
@@ -86,15 +89,40 @@ final class RequireConfirmation
         }
 
         $response = $next($request);
-        if ($consumed !== null && ($response->exception ?? null) instanceof ValidationException) {
-            $this->proofs->restore($request->session(), $consumed);
-        }
         $view = self::VIEW_AFTER[(string) $request->route()?->getName()] ?? null;
         if ($view !== null && $response->getStatusCode() < 400) {
             $this->proofs->allowView($request->session(), $user, SecurityAction::from($view));
         }
 
         return $response;
+    }
+
+    /** @param  list<SecurityAction>  $actions */
+    private function hasProof(Request $request, User $user, array $actions): bool
+    {
+        foreach ($actions as $action) {
+            if ($this->proofs->has($request->session(), $user, $action)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Runs the validation of the route's FormRequest now, before the proof is
+     * used up: a ValidationException from here leaves the proof where it
+     * was. The controller validates again when it resolves the request; that
+     * is the price of keeping the proof safe from a later exception.
+     */
+    private function validateForm(Request $request): void
+    {
+        foreach ($request->route()?->signatureParameters(['subClass' => FormRequest::class]) ?? [] as $parameter) {
+            $type = $parameter->getType();
+            if ($type instanceof \ReflectionNamedType && ! $type->isBuiltin()) {
+                app($type->getName());
+            }
+        }
     }
 
     /** @param  list<SecurityAction>  $actions */

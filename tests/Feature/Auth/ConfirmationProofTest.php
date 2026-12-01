@@ -12,8 +12,11 @@ use App\Mfa\ProofKind;
 use App\Mfa\SecurityAction;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
 use PragmaRX\Google2FA\Google2FA;
 use Tests\Support\Passkeys\VirtualAuthenticator;
 
@@ -251,4 +254,23 @@ it('limits totp codes in the confirmation dialog per hour and logs reaching the 
     $this->postJson('/confirmation/pgp_key/totp', ['code' => '000000'])->assertTooManyRequests();
 
     expect(AuditEntry::query()->where('action', 'user.confirmation_throttled')->count())->toBe(1);
+});
+
+it('does not give the proof back when a validation error follows a side effect', function () {
+    // Security review of the M5 fix: a ValidationException can come after the
+    // action had an effect (Fortify, laravel/passkeys, a late validate()).
+    // The proof is used up before the request runs and never refunded; only
+    // a FormRequest is validated first.
+    Route::middleware(['web', 'auth', 'confirmed:pgp_key'])->post('/test-only/side-effect', function () {
+        Cache::increment('test-only-side-effects');
+
+        throw ValidationException::withMessages(['field' => 'late']);
+    });
+    $user = User::factory()->create();
+    $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::PgpKey));
+
+    $this->from('/account')->post('/test-only/side-effect')->assertSessionHasErrors('field');
+    $this->from('/account')->post('/test-only/side-effect')->assertSessionHasErrors('confirmation');
+
+    expect(Cache::get('test-only-side-effects'))->toBe(1);
 });
