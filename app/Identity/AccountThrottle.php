@@ -28,7 +28,14 @@ use Illuminate\Contracts\Cache\Repository as Cache;
  * of parallel guesses gets at most the limit's number of password checks. A
  * name that finds no account is counted the same way, under the key of what
  * was typed, so counting tells nothing about whether an account exists. A
- * successful sign-in takes its attempt back.
+ * successful sign-in resets both counters (forget, never a decrement).
+ *
+ * Fixed windows, one key per window (the window's number is part of the
+ * key), each stored for two windows: a counter is only ever written while
+ * its window runs, so it cannot have expired when it is incremented. A
+ * decrement or increment on an expired key would, depending on the store,
+ * leave a counter without expiry (ArrayStore::increment() and Redis INCR
+ * create one) and lock the account for good (security review, round 1).
  *
  * Keys are HMACs, never the id or the name.
  */
@@ -46,33 +53,43 @@ final class AccountThrottle
     public function admit(?User $user, string $login, string $ip): bool
     {
         $subject = $this->subject($user, $login);
-        $minute = $this->count('account-address:'.$subject.'|'.$ip, 60);
-        $hour = $this->count('account:'.$subject, 3600);
+        $minute = $this->count($this->minute($subject, $ip), 60);
+        $hour = $this->count($this->hour($subject), 3600);
 
         return $minute <= self::PER_MINUTE && $hour <= self::PER_HOUR;
     }
 
-    /** A successful sign-in: its attempt is taken back, the minute starts over. */
+    /** A successful sign-in: both counters of the account start over. */
     public function succeeded(User $user, string $login, string $ip): void
     {
         $subject = $this->subject($user, $login);
-        $this->cache->forget(self::PREFIX.'account-address:'.$subject.'|'.$ip);
-        $this->cache->decrement(self::PREFIX.'account:'.$subject);
+        $this->cache->forget($this->minute($subject, $ip));
+        $this->cache->forget($this->hour($subject));
+    }
+
+    private function minute(string $subject, string $ip): string
+    {
+        return self::PREFIX.'account-address:'.$subject.'|'.$ip.'|'.intdiv(now()->getTimestamp(), 60);
+    }
+
+    private function hour(string $subject): string
+    {
+        return self::PREFIX.'account:'.$subject.'|'.intdiv(now()->getTimestamp(), 3600);
     }
 
     /**
      * Adds one to the counter of $key and returns the new value, atomically:
-     * the window starts with an add() (fixed, $seconds from the first
-     * attempt), the count is the store's increment (with the database store a
-     * row lock). Not RateLimiter::increment(): it puts the counter back to 1
+     * the counter of the window is made with add() (stored for two windows),
+     * the count is the store's increment (with the database store a row lock,
+     * DatabaseStore::incrementOrDecrement()). The loop covers a counter that
+     * a successful sign-in forgot between add() and increment(). Not RateLimiter::increment(): it puts the counter back to 1
      * when it saw itself as the first, which two parallel first attempts can
      * both do.
      */
     private function count(string $key, int $seconds): int
     {
-        $key = self::PREFIX.$key;
         for ($try = 0; $try < 3; $try++) {
-            $this->cache->add($key, 0, $seconds);
+            $this->cache->add($key, 0, 2 * $seconds);
             $value = $this->cache->increment($key);
             if ($value !== false) {
                 return (int) $value;

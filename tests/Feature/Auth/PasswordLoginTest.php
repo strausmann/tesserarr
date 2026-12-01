@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 use App\Audit\Actor;
 use App\Http\Middleware\SetLocale;
+use App\Identity\AccountThrottle;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
 use App\Identity\LoginResolver;
@@ -338,4 +339,24 @@ it('labels the field "Username or email" / "Benutzername oder E-Mail"', function
 it('lets a guest choose the language of the sign-in page', function () {
     $this->withHeader('Accept-Language', 'en')->get('/login?lang=de')->assertCookie(SetLocale::COOKIE)
         ->assertInertia(fn ($page) => $page->where('locale', 'de'));
+});
+
+it('leaves no counter without expiry when a window runs out between an attempt and the success', function () {
+    // Security review, round 1: a refund by decrement on a counter that
+    // expired between the count and the success made, with ArrayStore (and
+    // Redis INCR), a counter that never expires and locked the account for good.
+    $user = User::factory()->create(['username' => 'sam']);
+    $throttle = app(AccountThrottle::class);
+
+    expect($throttle->admit($user, 'sam', '192.0.2.10'))->toBeTrue();
+    $this->travel(3601)->seconds(); // both windows over while the attempt runs
+    $throttle->succeeded($user, 'sam', '192.0.2.10');
+
+    $storage = (fn () => $this->storage)->call(Cache::store()->getStore());
+    $forever = collect($storage)->filter(fn (array $entry, string $key) => str_contains($key, 'sign-in-limit:') && $entry['expiresAt'] == 0);
+    expect($forever)->toBeEmpty();
+
+    // And the account is not held back.
+    signIn('sam')->assertSessionHasNoErrors();
+    $this->assertAuthenticatedAs($user);
 });
