@@ -17,6 +17,7 @@ use App\Identity\LoginMethod;
 use App\Invitations\InvitationService;
 use App\Mail\ConfirmEmailMail;
 use App\Mail\EmailChangeRequestedMail;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Privacy\BlindIndex;
@@ -408,11 +409,11 @@ it('sends no change notice for a first address', function () {
     Mail::assertNotQueued(EmailChangeRequestedMail::class);
 });
 
-it('lets an account enter a first address but not change a confirmed one yet', function () {
+it('lets an account enter a first address but change a confirmed one only with a fresh proof', function () {
     $user = User::factory()->withConfirmedEmail('mine@example.org')->create();
 
     $this->actingAs($user)->from('/account')->put('/account/email', ['email' => 'other@example.org'])
-        ->assertSessionHasErrors(['email' => 'Changing a confirmed address needs a confirmation with your second factor, which arrives with a later version.']);
+        ->assertSessionHasErrors(['confirmation' => __('confirmation.required')]);
     expect($user->refresh()->pending_email)->toBeNull();
     Mail::assertNothingQueued();
 });
@@ -557,8 +558,26 @@ it('keeps a waiting reservation and its link working while the blind index key c
     expect(confirmation()->confirmedOwnerOf('new@example.org')?->id)->toBe($user->id);
 });
 
-it('requires a fresh proof to request an address change')
-    ->todo(note: 'Carried over to task 11: ConfirmationProof and the change of a confirmed own address arrive there (pre-flight K14). Until then AccountController offers the first address only (test above).');
+it('requires a fresh proof to request an address change', function () {
+    $user = User::factory()->withConfirmedEmail('mine@example.org')->create();
+
+    // A proof of another change does not count.
+    $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::PgpKey))->from('/account')
+        ->put('/account/email', ['email' => 'other@example.org'])->assertSessionHasErrors('confirmation');
+    expect($user->refresh()->pending_email)->toBeNull();
+
+    $this->withSession(confirmedFor($user, SecurityAction::ChangeEmail))->from('/account')
+        ->put('/account/email', ['email' => 'other@example.org'])->assertSessionHasNoErrors();
+    expect($user->refresh()->pending_email)->toBe('other@example.org')
+        ->and($user->confirmedEmail())->toBe('mine@example.org');
+
+    // Used up: a second change needs a new proof.
+    $this->from('/account')->put('/account/email', ['email' => 'third@example.org'])->assertSessionHasErrors('confirmation');
+    expect($user->refresh()->pending_email)->toBe('other@example.org');
+    // The proof is the own page's: the service still refuses the own change on any other path.
+    expect(fn () => confirmation()->request($user, 'fourth@example.org', Actor::user($user)))
+        ->toThrow(fn (EmailEntryDisabled $e) => expect($e->reason)->toBe('confirmed_exists'));
+});
 
 it('refuses an operator who lacks a permission of the account', function () {
     $manager = User::factory()->withRole(Roles::USER)->create();

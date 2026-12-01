@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Account\AccountController;
+use App\Http\Controllers\Account\ConfirmationController;
 use App\Http\Controllers\Account\EmailConfirmationController;
 use App\Http\Controllers\Account\PgpKeyController;
 use App\Http\Controllers\Admin\AuditLogController;
@@ -56,8 +57,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('account/activity', [AccountController::class, 'activity'])->name('account.activity');
     Route::put('account/email', [AccountController::class, 'updateEmail'])->defaults('audited', true)->name('account.email');
     Route::post('account/email/resend', [AccountController::class, 'resendEmail'])->defaults('audited', true)->name('account.email.resend');
-    Route::put('account/pgp-key', [PgpKeyController::class, 'update'])->defaults('audited', true)->name('account.pgp-key');
-    Route::delete('account/pgp-key', [PgpKeyController::class, 'destroy'])->defaults('audited', true)->name('account.pgp-key.destroy');
+    // The key decides whether mail to the account is encrypted: a security
+    // change, confirmed with a fresh second factor (task 11).
+    Route::put('account/pgp-key', [PgpKeyController::class, 'update'])->middleware('confirmed:pgp_key')->defaults('audited', true)->name('account.pgp-key');
+    Route::delete('account/pgp-key', [PgpKeyController::class, 'destroy'])->middleware('confirmed:pgp_key')->defaults('audited', true)->name('account.pgp-key.destroy');
+
+    // A fresh second factor for one security change (task 11; Account.dc.html,
+    // the dialog "Bestätigen"). Proves who one is, changes nothing.
+    Route::get('confirmation/{action}', [ConfirmationController::class, 'show'])->name('confirmation.show');
+    Route::get('confirmation/{action}/passkey/options', [ConfirmationController::class, 'passkeyOptions'])->middleware('throttle:10,1')->name('confirmation.passkey-options');
+    Route::post('confirmation/{action}/passkey', [ConfirmationController::class, 'passkey'])->middleware('throttle:10,1')->name('confirmation.passkey');
+    Route::post('confirmation/{action}/totp', [ConfirmationController::class, 'totp'])->middleware('throttle:5,1')->name('confirmation.totp');
+    Route::post('confirmation/{action}/password', [ConfirmationController::class, 'password'])->middleware('throttle:5,1')->name('confirmation.password');
 
     // Administration (Users.dc.html, User-Detail.dc.html, Roles.dc.html, Audit.dc.html).
     Route::get('users', [UserController::class, 'index'])->middleware('can:users.view')->name('users.index');
@@ -86,18 +97,22 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('settings/general', [GeneralSettingsController::class, 'update'])->middleware('can:settings.manage')->defaults('audited', true)->name('settings.general.update');
 
     // Mail (task 10a, Settings-SignIn.dc.html): the sending account and the rule for recipients without a key.
-    Route::middleware(['can:settings.manage', RequirePassword::class])->group(function () {
+    // Every change of the sending account, its credentials or the rule needs a fresh second factor
+    // (`confirmed:mail_settings`, task 11). Not the page itself, the server lookup, the poll of a device
+    // sign-in and the return of a code sign-in (both continue a sign-in that a confirmed request started)
+    // and the test mail: they change nothing.
+    Route::middleware(['can:settings.manage'])->group(function () {
         Route::get('settings/mail', [MailSettingsController::class, 'edit'])->name('settings.mail.edit');
-        Route::put('settings/mail/smtp', [MailSettingsController::class, 'saveSmtp'])->defaults('audited', true)->name('settings.mail.smtp');
+        Route::put('settings/mail/smtp', [MailSettingsController::class, 'saveSmtp'])->middleware('confirmed:mail_settings')->defaults('audited', true)->name('settings.mail.smtp');
         Route::post('settings/mail/discover', [MailSettingsController::class, 'discover'])->middleware('throttle:10,1')->defaults('audited', true)->name('settings.mail.discover');
-        Route::post('settings/mail/device', [MailSettingsController::class, 'startDevice'])->middleware('throttle:10,1')->defaults('audited', true)->name('settings.mail.device');
+        Route::post('settings/mail/device', [MailSettingsController::class, 'startDevice'])->middleware(['throttle:10,1', 'confirmed:mail_settings'])->defaults('audited', true)->name('settings.mail.device');
         Route::post('settings/mail/device/poll', [MailSettingsController::class, 'pollDevice'])->middleware('throttle:30,1')->name('settings.mail.device.poll');
-        Route::post('settings/mail/code', [MailSettingsController::class, 'startCode'])->middleware('throttle:10,1')->defaults('audited', true)->name('settings.mail.code');
+        Route::post('settings/mail/code', [MailSettingsController::class, 'startCode'])->middleware(['throttle:10,1', 'confirmed:mail_settings'])->defaults('audited', true)->name('settings.mail.code');
         Route::get(MailSettingsController::CALLBACK, [MailSettingsController::class, 'callback'])->name('settings.mail.callback');
-        Route::post('settings/mail/secret', [MailSettingsController::class, 'connectSecret'])->middleware('throttle:10,1')->defaults('audited', true)->name('settings.mail.secret');
-        Route::put('settings/mail/policy', [MailSettingsController::class, 'savePolicy'])->defaults('audited', true)->name('settings.mail.policy');
+        Route::post('settings/mail/secret', [MailSettingsController::class, 'connectSecret'])->middleware(['throttle:10,1', 'confirmed:mail_settings'])->defaults('audited', true)->name('settings.mail.secret');
+        Route::put('settings/mail/policy', [MailSettingsController::class, 'savePolicy'])->middleware('confirmed:mail_settings')->defaults('audited', true)->name('settings.mail.policy');
         Route::post('settings/mail/test', [MailSettingsController::class, 'test'])->middleware('throttle:6,1')->defaults('audited', true)->name('settings.mail.test');
-        Route::delete('settings/mail', [MailSettingsController::class, 'destroy'])->defaults('audited', true)->name('settings.mail.destroy');
+        Route::delete('settings/mail', [MailSettingsController::class, 'destroy'])->middleware('confirmed:mail_settings')->defaults('audited', true)->name('settings.mail.destroy');
     });
 });
 

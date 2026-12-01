@@ -12,6 +12,7 @@ use App\Audit\AuditOutcome;
 use App\Authorization\Roles;
 use App\Invitations\InvitationService;
 use App\Mail\ConfirmEmailMail;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Privacy\EmailConfirmation;
@@ -56,7 +57,7 @@ use function Tests\Support\unauditedReason;
  */
 function auditedRouteCalls(): array
 {
-    $app = fn (User $as) => test()->actingAs($as, 'web')->withHeader('X-Requested-With', 'tesserarr')->withSession(['auth.password_confirmed_at' => time()]);
+    $app = fn (User $as) => test()->actingAs($as, 'web')->withHeader('X-Requested-With', 'tesserarr')->withSession(confirmedFor($as, ...SecurityAction::cases()));
     $operator = fn () => User::factory()->operator()->create();
     $friend = fn () => User::factory()->withRole(Roles::USER)->create();
     $addresses = fn () => app(Settings::class)->set(AccountEmailPolicy::SETTING, true, Actor::cli('test'));
@@ -65,7 +66,8 @@ function auditedRouteCalls(): array
     $bearer = fn (User $owner, array $abilities) => test()->withToken($owner->createToken('t', $abilities)->plainTextToken);
     $invitation = fn () => app(InvitationService::class)->issue(Actor::cli('test'))->invitation;
     $onInvitation = fn (AuditAction $action) => fn (array $c) => [$action, 'invitation', isset($c['invitation']) ? (int) $c['invitation']->id : null];
-    $confirmed = fn (User $as) => test()->actingAs($as, 'web')->withSession(['auth.password_confirmed_at' => now()->getTimestamp()]);
+    // A fresh second factor for every security change (task 11, ConfirmationProof).
+    $confirmed = fn (User $as) => test()->actingAs($as, 'web')->withSession(confirmedFor($as, ...SecurityAction::cases()));
     $onMail = fn (AuditAction $action) => fn () => [$action, 'mail_account', 1];
     $onRole = fn (AuditAction $action) => fn (array $c) => [$action, 'role', isset($c['role']) ? (int) $c['role']->id : null];
 
@@ -114,7 +116,7 @@ function auditedRouteCalls(): array
         ],
         'user-password.update' => [
             'setup' => fn () => ['user' => $friend()],
-            'call' => fn (array $c) => test()->actingAs($c['user'], 'web')->put('/settings/password', [
+            'call' => fn (array $c) => $confirmed($c['user'])->put('/settings/password', [
                 'current_password' => 'password',
                 'password' => 'a-new-passphrase-for-tests',
                 'password_confirmation' => 'a-new-passphrase-for-tests',
@@ -208,12 +210,12 @@ function auditedRouteCalls(): array
         ],
         'account.pgp-key' => [
             'setup' => fn () => ['user' => $friend()],
-            'call' => fn (array $c) => test()->actingAs($c['user'], 'web')->put('/account/pgp-key', ['pgp_public_key' => TestKeys::pair()[0]]),
+            'call' => fn (array $c) => $confirmed($c['user'])->put('/account/pgp-key', ['pgp_public_key' => TestKeys::pair()[0]]),
             'expect' => $onUser(AuditAction::PgpKeySet),
         ],
         'account.pgp-key.destroy' => [
             'setup' => fn () => ['user' => $friend()],
-            'call' => fn (array $c) => test()->actingAs($c['user'], 'web')->delete('/account/pgp-key'),
+            'call' => fn (array $c) => $confirmed($c['user'])->delete('/account/pgp-key'),
             'expect' => $onUser(AuditAction::PgpKeyRemoved),
         ],
         'settings.mail.smtp' => [

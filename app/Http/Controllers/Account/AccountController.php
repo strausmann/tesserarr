@@ -14,6 +14,9 @@ use App\Http\SelfService;
 use App\Identity\Identity;
 use App\Mail\InvalidRecipientKey;
 use App\Mail\RecipientKey;
+use App\Mfa\ConfirmationProof;
+use App\Mfa\ConfirmationProofs;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Privacy\AccountEmailState;
@@ -35,10 +38,9 @@ use Inertia\Response;
  * the PGP key (10a), passkeys and TOTP (11, 12) and the sign-in methods (16)
  * add their sections.
  *
- * The account sees its own addresses in plain text, nobody else's. Until the
- * confirmation with a fresh second factor exists (task 11, pre-flight K14),
- * an account enters a first address only (EmailConfirmation refuses the
- * change of a confirmed one on every path); changing it comes with task 11.
+ * The account sees its own addresses in plain text, nobody else's. Changing
+ * a confirmed address needs a fresh second factor (ConfirmationProof, task 11,
+ * pre-flight K14); EmailConfirmation refuses it on every other path.
  */
 #[SelfService]
 final class AccountController extends Controller
@@ -51,6 +53,7 @@ final class AccountController extends Controller
         private readonly EmailConfirmation $confirmation,
         private readonly AccountEmailPolicy $policy,
         private readonly AuditPresenter $presenter,
+        private readonly ConfirmationProofs $proofs,
     ) {}
 
     public function show(#[CurrentUser] User $user): Response
@@ -94,11 +97,19 @@ final class AccountController extends Controller
         ]);
     }
 
+    /**
+     * The first address needs no proof; changing a confirmed one needs a
+     * fresh second factor for exactly that change (ConfirmationProof,
+     * SecurityAction::ChangeEmail). The proof is used up only then.
+     */
     public function updateEmail(Request $request, #[CurrentUser] User $user): RedirectResponse
     {
         $valid = $request->validate(['email' => ['required', 'string', 'max:254', 'email:rfc,strict']]);
+        $proof = $user->email_confirmed_at !== null
+            ? $this->proofs->consume($request->session(), $user, SecurityAction::ChangeEmail)
+            : null;
 
-        return $this->request($user, (string) $valid['email']);
+        return $this->request($user, (string) $valid['email'], $proof);
     }
 
     public function resendEmail(#[CurrentUser] User $user): RedirectResponse
@@ -112,11 +123,16 @@ final class AccountController extends Controller
         return $this->request($user, $pending);
     }
 
-    private function request(User $user, string $email): RedirectResponse
+    private function request(User $user, string $email, ?ConfirmationProof $proof = null): RedirectResponse
     {
         try {
-            $this->confirmation->request($user, $email, Actor::user($user));
-        } catch (EmailEntryDisabled|EmailAlreadyClaimed|EmailClaimThrottled|EmailKeyUnusable $e) {
+            $this->confirmation->request($user, $email, Actor::user($user), proof: $proof);
+        } catch (EmailEntryDisabled $e) {
+            // A change of the confirmed address without a proof: the page asks for the factor.
+            return back()->withErrors($e->reason === 'confirmed_exists'
+                ? ['confirmation' => __('confirmation.required'), 'email' => __('confirmation.required')]
+                : ['email' => $e->getMessage()]);
+        } catch (EmailAlreadyClaimed|EmailClaimThrottled|EmailKeyUnusable $e) {
             return back()->withErrors(['email' => $e->getMessage()]);
         }
 

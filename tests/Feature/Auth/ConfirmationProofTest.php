@@ -1,0 +1,175 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+use App\Audit\AuditEntry;
+use App\Mfa\ConfirmationProof;
+use App\Mfa\ConfirmationProofs;
+use App\Mfa\ProofKind;
+use App\Mfa\SecurityAction;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Testing\TestResponse;
+use PragmaRX\Google2FA\Google2FA;
+use Tests\Support\Passkeys\VirtualAuthenticator;
+
+/*
+| ConfirmationProof (task 11; Spec, "Bestätigung von Sicherheitsänderungen"):
+| a fresh second factor for exactly one security change, at most five minutes,
+| bound to the account and the action. The password counts only for an account
+| without a second factor, and only to set up the first one.
+*/
+
+/** An account with a passkey, registered through the routes with a proof issued directly. */
+function accountWithPasskey(): array
+{
+    $user = User::factory()->create();
+    $authenticator = new VirtualAuthenticator;
+    test()->actingAs($user)->withSession(confirmedFor($user, SecurityAction::AddPasskey));
+    $options = test()->getJson(route('passkey.registration-options'))->assertOk()->json('options');
+    test()->postJson(route('passkey.store'), ['name' => 'Laptop', 'credential' => $authenticator->register($options)])->assertSuccessful();
+
+    return [$user, $authenticator];
+}
+
+/** An account with a confirmed authenticator app; returns the account and its TOTP secret. */
+function accountWithTotp(): array
+{
+    $secret = app(Google2FA::class)->generateSecretKey();
+    $user = User::factory()->create();
+    $user->forceFill(['two_factor_secret' => encrypt($secret), 'two_factor_recovery_codes' => encrypt('[]'), 'two_factor_confirmed_at' => now()])->save();
+
+    return [$user, $secret];
+}
+
+/** Confirms $action with the passkey of $authenticator through the dialog's routes. */
+function confirmWithPasskey(User $user, VirtualAuthenticator $authenticator, string $action): TestResponse
+{
+    $options = test()->actingAs($user)->getJson("/confirmation/{$action}/passkey/options")->assertOk()->json('options');
+
+    return test()->postJson("/confirmation/{$action}/passkey", ['credential' => $authenticator->assert($options)]);
+}
+
+/** Registers a second passkey; the proof must already be in the session. */
+function registerAnotherPasskey(User $user): TestResponse
+{
+    $options = test()->actingAs($user)->getJson(route('passkey.registration-options'));
+    if ($options->status() !== 200) {
+        return $options;
+    }
+
+    return test()->postJson(route('passkey.store'), ['name' => 'Phone', 'credential' => (new VirtualAuthenticator)->register($options->json('options'))]);
+}
+
+it('refuses to add a passkey with only a password when a second factor exists', function () {
+    [$user] = accountWithPasskey();
+
+    $this->actingAs($user)->postJson('/confirmation/add_passkey/password', ['password' => 'password'])->assertForbidden();
+    registerAnotherPasskey($user)->assertForbidden()->assertJson(['error' => 'confirmation_required']);
+
+    expect($user->passkeys()->count())->toBe(1);
+});
+
+it('adds a passkey after a fresh passkey assertion', function () {
+    [$user, $authenticator] = accountWithPasskey();
+
+    confirmWithPasskey($user, $authenticator, 'add_passkey')->assertOk()->assertJson(['confirmed' => true, 'kind' => 'passkey']);
+    registerAnotherPasskey($user)->assertSuccessful();
+
+    expect($user->passkeys()->count())->toBe(2);
+});
+
+it('adds a passkey after a valid totp code', function () {
+    [$user, $secret] = accountWithTotp();
+
+    $this->actingAs($user)->postJson('/confirmation/add_passkey/totp', ['code' => app(Google2FA::class)->getCurrentOtp($secret)])
+        ->assertOk()->assertJson(['kind' => 'totp']);
+    registerAnotherPasskey($user)->assertSuccessful();
+
+    expect($user->passkeys()->count())->toBe(1);
+});
+
+it('rejects a reused totp code within the same window', function () {
+    [$user, $secret] = accountWithTotp();
+    $code = app(Google2FA::class)->getCurrentOtp($secret);
+
+    $this->actingAs($user)->postJson('/confirmation/add_passkey/totp', ['code' => $code])->assertOk();
+    $this->postJson('/confirmation/issue_token/totp', ['code' => $code])->assertUnprocessable()->assertJsonValidationErrors('code');
+
+    expect(app(ConfirmationProofs::class)->has(session()->driver(), $user, SecurityAction::IssueToken))->toBeFalse();
+});
+
+it('consumes the proof after one action', function () {
+    [$user, $authenticator] = accountWithPasskey();
+
+    confirmWithPasskey($user, $authenticator, 'pgp_key')->assertOk();
+    $this->delete('/account/pgp-key')->assertSessionHasNoErrors();
+    $this->delete('/account/pgp-key')->assertSessionHasErrors('confirmation');
+
+    expect(AuditEntry::query()->where('action', 'user.pgp_key_remove')->count())->toBe(1);
+});
+
+it('expires the proof after five minutes', function () {
+    [$user, $authenticator] = accountWithPasskey();
+
+    confirmWithPasskey($user, $authenticator, 'pgp_key')->assertOk();
+    $this->travel(ConfirmationProof::TTL_SECONDS + 1)->seconds();
+
+    $this->delete('/account/pgp-key')->assertSessionHasErrors('confirmation');
+});
+
+it('binds the proof to the action it was issued for', function () {
+    [$user, $authenticator] = accountWithPasskey();
+
+    confirmWithPasskey($user, $authenticator, 'issue_token')->assertOk();
+
+    $this->delete('/account/pgp-key')->assertSessionHasErrors('confirmation');
+    // Still there for its own action.
+    expect(app(ConfirmationProofs::class)->has(session()->driver(), $user, SecurityAction::IssueToken))->toBeTrue();
+
+    // A valid proof of another action in the slot of this one does not count either.
+    $tokenProof = (new ConfirmationProof(ProofKind::Passkey, $user->id, SecurityAction::IssueToken, CarbonImmutable::now()))->toSession((string) config('app.key'));
+    $this->withSession(['confirmation.proofs' => ['pgp_key' => $tokenProof]])->delete('/account/pgp-key')->assertSessionHasErrors('confirmation');
+});
+
+it('binds the proof to the account it was issued for', function () {
+    [$user] = accountWithPasskey();
+    $other = User::factory()->create();
+    app(ConfirmationProofs::class)->issue(session()->driver(), $user, SecurityAction::PgpKey, ProofKind::Passkey);
+
+    $this->actingAs($other)->delete('/account/pgp-key')->assertSessionHasErrors('confirmation');
+});
+
+it('accepts the password only to set up the first second factor', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->getJson('/confirmation/add_passkey')->assertOk()->assertJson(['kinds' => ['password_bootstrap']]);
+    $this->getJson('/confirmation/issue_token')->assertOk()->assertJson(['kinds' => []]);
+    $this->postJson('/confirmation/issue_token/password', ['password' => 'password'])->assertForbidden();
+    $this->postJson('/confirmation/add_passkey/password', ['password' => 'wrong'])->assertUnprocessable();
+
+    $this->postJson('/confirmation/add_passkey/password', ['password' => 'password'])->assertOk()->assertJson(['kind' => 'password_bootstrap']);
+    registerAnotherPasskey($user)->assertSuccessful();
+    expect($user->passkeys()->count())->toBe(1);
+});
+
+it('refuses a passkey assertion of another user', function () {
+    [$alice] = accountWithPasskey();
+    auth()->logout();
+    $this->flushSession();
+    [, $bobsAuthenticator] = accountWithPasskey();
+
+    confirmWithPasskey($alice, $bobsAuthenticator, 'pgp_key')->assertUnprocessable()->assertJsonValidationErrors('credential');
+    expect(app(ConfirmationProofs::class)->has(session()->driver(), $alice, SecurityAction::PgpKey))->toBeFalse();
+});
+
+it('rejects a proof whose stored fields were changed', function () {
+    [$user] = accountWithPasskey();
+    $entry = (new ConfirmationProof(ProofKind::Passkey, $user->id, SecurityAction::IssueToken, CarbonImmutable::now()))->toSession((string) config('app.key'));
+    $entry['action'] = 'pgp_key';
+
+    $this->actingAs($user)->withSession(['confirmation.proofs' => ['pgp_key' => $entry]])->delete('/account/pgp-key')->assertSessionHasErrors('confirmation');
+});

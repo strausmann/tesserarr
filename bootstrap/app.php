@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 use App\Http\Middleware\AccessLog;
 use App\Http\Middleware\AddVersionHeader;
+use App\Http\Middleware\EnsureLoginMethodEnabled;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LimitRequestBody;
 use App\Http\Middleware\LimitTokenPathByAddress;
 use App\Http\Middleware\RequireAppHeader;
+use App\Http\Middleware\RequireConfirmation;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\SignOutLockedAccount;
 use App\Http\PersonalInput;
@@ -26,6 +28,7 @@ use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Webauthn\Exception\WebauthnException;
 
 return Application::configure(basePath: dirname(__DIR__))
     // The role is resolved once, after .env is loaded (AppServiceProvider,
@@ -50,7 +53,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // /api/v1 (lib/updates.svelte.ts compares it with the bundle).
         $middleware->append(AddVersionHeader::class);
 
-        $middleware->alias([LimitRequestBody::ALIAS => LimitRequestBody::class]);
+        $middleware->alias([
+            LimitRequestBody::ALIAS => LimitRequestBody::class,
+            RequireConfirmation::ALIAS => RequireConfirmation::class,
+        ]);
 
         // ADR-0007: two paths, each with exactly one sign-in check.
         //
@@ -98,6 +104,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             // Before anything reads the account: a locked one is signed out.
             SignOutLockedAccount::class,
+            // A sign-in method the operator switched off answers 403 (task 11).
+            EnsureLoginMethodEnabled::class,
+            // The security changes of Fortify's routes need a fresh second
+            // factor (task 11); our routes name it with `confirmed:<action>`.
+            RequireConfirmation::class,
             HandleAppearance::class,
             // After the session (the user's profile), before the page props.
             SetLocale::class,
@@ -110,6 +121,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // data and tokens never go there (task 8a). `login` is the username
         // or, from task 11, an address.
         $exceptions->dontFlash(PersonalInput::FIELDS);
+
+        // A passkey the WebAuthn library rejects (wrong origin, bad signature,
+        // a challenge of another ceremony) is a refused request, not an error
+        // of the server; laravel/passkeys lets some of these through unhandled.
+        $exceptions->render(fn (WebauthnException $e, Request $request) => $request->expectsJson()
+            ? response()->json(['message' => __('passkeys.invalid'), 'errors' => ['credential' => [__('passkeys.invalid')]]], 422)
+            : back()->withErrors(['credential' => __('passkeys.invalid')]));
 
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),

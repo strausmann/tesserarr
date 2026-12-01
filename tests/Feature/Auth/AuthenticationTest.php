@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Identity\LoginResolver;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\RateLimiter;
@@ -72,7 +73,9 @@ test('users can logout', function () {
 test('users are rate limited', function () {
     $user = User::factory()->create();
 
-    RateLimiter::increment(md5('login'.implode('|', [$user->username, '127.0.0.1'])), amount: 5);
+    // The key of the named limiter: md5 of its name and the limit's key,
+    // which holds an HMAC of the name, never the name (task 11).
+    RateLimiter::increment(md5('login'.'name-address:'.LoginResolver::throttleKey($user->username).'|127.0.0.1'), amount: 5);
 
     $response = $this->post(route('login.store'), [
         'login' => $user->username,

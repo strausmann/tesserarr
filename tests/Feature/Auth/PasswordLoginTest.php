@@ -1,0 +1,257 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+use App\Audit\Actor;
+use App\Identity\LoginMethod;
+use App\Identity\LoginMethodSettings;
+use App\Identity\LoginResolver;
+use App\Identity\PlaceholderHash;
+use App\Models\User;
+use App\Privacy\BlindIndex;
+use App\Settings\Settings;
+use Illuminate\Contracts\Hashing\Hasher;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Testing\TestResponse;
+
+/*
+| Sign-in with a username or a confirmed account address and the password
+| (task 11, Spec 16.16): LoginResolver finds the account, a placeholder hash
+| keeps the work equal when none matches, and every throttle key is an HMAC.
+*/
+
+function signIn(string $login, string $password = 'password', string $ip = '192.0.2.10'): TestResponse
+{
+    return test()->withServerVariables(['REMOTE_ADDR' => $ip])->post(route('login.store'), ['login' => $login, 'password' => $password]);
+}
+
+it('signs in with username and password without any email', function () {
+    $user = User::factory()->create(['username' => 'sam']);
+
+    signIn('sam')->assertRedirect();
+
+    $this->assertAuthenticatedAs($user);
+    expect($user->refresh()->email)->toBeNull();
+});
+
+it('signs in with a confirmed account address and the password', function () {
+    $user = User::factory()->withConfirmedEmail('sam@example.org')->create();
+
+    signIn('Sam@Example.org')->assertRedirect();
+
+    $this->assertAuthenticatedAs($user);
+});
+
+it('rejects an unconfirmed account address as sign-in name', function () {
+    $user = User::factory()->create();
+    // As EmailConfirmation::request leaves it: reserved and waiting for the link.
+    DB::table('users')->where('id', $user->id)->update([
+        'pending_email_bidx' => BlindIndex::of('wait@example.org'),
+        'pending_email_reserved_until' => now()->addDay(),
+    ]);
+    DB::table('account_email_claims')->insert(['bidx' => BlindIndex::of('wait@example.org'), 'user_id' => $user->id, 'kind' => 'pending', 'reserved_until' => now()->addDay()]);
+
+    signIn('wait@example.org')->assertSessionHasErrors('login');
+    $this->assertGuest();
+
+    // An address stored without its confirmation time counts as little.
+    $other = User::factory()->create();
+    DB::table('users')->where('id', $other->id)->update(['email_bidx' => BlindIndex::of('half@example.org'), 'email_confirmed_at' => null]);
+
+    signIn('half@example.org')->assertSessionHasErrors('login');
+    $this->assertGuest();
+});
+
+it('answers an unknown address and a wrong password with the same message and status', function () {
+    User::factory()->create(['username' => 'sam']);
+
+    // The session stores the flashed error bag as an array.
+    $errors = fn (): array => (array) session('errors.default.messages');
+    $unknown = signIn('nobody@example.org');
+    $unknownErrors = $errors();
+    $this->flushSession();
+    $wrong = signIn('sam', 'wrong-password');
+    $wrongErrors = $errors();
+
+    expect($unknown->status())->toBe($wrong->status())
+        ->and($unknownErrors)->toBe($wrongErrors)
+        ->and($unknownErrors)->toHaveKey('login');
+    $this->assertGuest();
+});
+
+it('calls Hash::check exactly once when no user matches', function (string $login) {
+    User::factory()->create(['username' => 'sam']);
+    User::factory()->create(['username' => 'locked-one', 'locked_at' => now()]);
+    app(PlaceholderHash::class)->value();
+
+    $real = app('hash');
+    $spy = new class($real) implements Hasher
+    {
+        public int $checks = 0;
+
+        public function __construct(private Hasher $inner) {}
+
+        public function info($hashedValue)
+        {
+            return $this->inner->info($hashedValue);
+        }
+
+        public function make(#[SensitiveParameter] $value, array $options = [])
+        {
+            return $this->inner->make($value, $options);
+        }
+
+        public function check(#[SensitiveParameter] $value, $hashedValue, array $options = [])
+        {
+            $this->checks++;
+
+            return $this->inner->check($value, $hashedValue, $options);
+        }
+
+        public function needsRehash($hashedValue, array $options = [])
+        {
+            return $this->inner->needsRehash($hashedValue, $options);
+        }
+
+        public function verifyConfiguration($value)
+        {
+            return true;
+        }
+    };
+    app()->instance('hash', $spy);
+    Hash::swap($spy);
+
+    signIn($login);
+
+    expect($spy->checks)->toBe(1);
+    $this->assertGuest();
+})->with([
+    'unknown username' => ['nobody'],
+    'unknown address' => ['nobody@example.org'],
+    'locked account' => ['locked-one'],
+]);
+
+it('hashes the placeholder with the current bcrypt cost and makes it again after a cost change', function () {
+    Hash::forgetDrivers();
+    config(['hashing.bcrypt.rounds' => 5]);
+    Cache::forget(PlaceholderHash::CACHE_KEY);
+    $first = app(PlaceholderHash::class)->value();
+    expect(password_get_info($first)['options']['cost'])->toBe(5);
+
+    Hash::forgetDrivers();
+    config(['hashing.bcrypt.rounds' => 6]);
+    $second = app(PlaceholderHash::class)->value();
+    expect(password_get_info($second)['options']['cost'])->toBe(6)
+        ->and($second)->not->toBe($first);
+});
+
+it('throttles per login and address, per login across addresses and per address across logins', function () {
+    User::factory()->create(['username' => 'sam']);
+
+    // 5 a minute for one login from one address.
+    foreach (range(1, 5) as $i) {
+        signIn('sam', 'wrong')->assertStatus(302);
+    }
+    signIn('sam', 'wrong')->assertTooManyRequests();
+    // Another address may still try that login.
+    signIn('sam', 'wrong', '192.0.2.11')->assertStatus(302);
+
+    // 20 an hour for one login across addresses.
+    $this->travel(2)->minutes();
+    foreach (range(12, 25) as $i) {
+        signIn('sam', 'wrong', "192.0.2.{$i}")->assertStatus(302);
+    }
+    signIn('sam', 'wrong', '192.0.2.99')->assertTooManyRequests();
+
+    // 30 a minute from one address across logins.
+    $this->travel(2)->hours();
+    foreach (range(1, 30) as $i) {
+        signIn("someone{$i}", 'wrong', '198.51.100.7')->assertStatus(302);
+    }
+    signIn('someone-else', 'wrong', '198.51.100.7')->assertTooManyRequests();
+});
+
+it('stores no login name or address in cache keys', function () {
+    // As in production (CACHE_STORE=database). The limiter is a singleton
+    // made with the store of the test environment and holds the named
+    // limiters, so only its store is replaced.
+    config(['cache.default' => 'database']);
+    $database = Cache::store('database');
+    (fn () => $this->cache = $database)->call(app(Illuminate\Cache\RateLimiter::class));
+    User::factory()->withConfirmedEmail('sam@example.org')->create(['username' => 'samwise']);
+
+    signIn('sam@example.org', 'wrong');
+    signIn('samwise', 'wrong');
+    signIn('Nobody@Example.org', 'wrong');
+
+    $keys = DB::table('cache')->pluck('key')->implode("\n");
+    expect(strtolower($keys))->not->toContain('sam@example.org')
+        ->not->toContain('samwise')
+        ->not->toContain('nobody')
+        ->not->toContain('example.org')
+        // Fortify's counter of failed attempts and the route limits did write here.
+        ->and($keys)->toContain('fortify-login:')->toContain(':timer');
+});
+
+it('treats usernames case- and normalisation-insensitively', function () {
+    // "jürgen" stored in NFC; signed in with NFD and in capitals.
+    $user = User::factory()->create(['username' => Normalizer::normalize('jürgen', Normalizer::FORM_C)]);
+
+    signIn(Normalizer::normalize('JÜRGEN', Normalizer::FORM_D))->assertRedirect();
+
+    $this->assertAuthenticatedAs($user);
+});
+
+it('refuses a disabled login method with 403 and no hint which accounts exist', function () {
+    User::factory()->create(['username' => 'sam']);
+    app(Settings::class)->set(LoginMethodSettings::key(LoginMethod::Password), false, Actor::console());
+
+    $known = signIn('sam');
+    $unknown = signIn('nobody');
+
+    $known->assertForbidden();
+    $unknown->assertForbidden();
+    expect($known->getContent())->toBe($unknown->getContent());
+    $this->assertGuest();
+
+    // The passkey sign-in is switched off the same way.
+    app(Settings::class)->set(LoginMethodSettings::key(LoginMethod::Passkey), false, Actor::console());
+    $this->get(route('passkey.login-options'))->assertForbidden();
+    $this->postJson(route('passkey.login'), ['credential' => []])->assertForbidden();
+});
+
+it('shows only the enabled sign-in methods on the sign-in page', function () {
+    app(Settings::class)->set(LoginMethodSettings::key(LoginMethod::Password), false, Actor::console());
+
+    $this->get('/login')->assertOk()->assertInertia(fn ($page) => $page->component('auth/Login')
+        ->where('methods.password', false)
+        ->where('methods.passkey', true)
+        ->has('passkeys.rp_id'));
+});
+
+it('rotates the session id after login', function () {
+    User::factory()->create(['username' => 'sam']);
+    $this->get('/login');
+    $before = session()->getId();
+
+    signIn('sam');
+
+    $this->assertAuthenticated();
+    expect(session()->getId())->not->toBe($before);
+});
+
+it('resolves a username or a confirmed address, never an unconfirmed one', function () {
+    $sam = User::factory()->create(['username' => 'sam']);
+    $mail = User::factory()->withConfirmedEmail('kim@example.org')->create();
+
+    $resolver = app(LoginResolver::class);
+    expect($resolver->resolve('SAM')?->id)->toBe($sam->id)
+        ->and($resolver->resolve(' kim@example.org ')?->id)->toBe($mail->id)
+        ->and($resolver->resolve('nobody@example.org'))->toBeNull()
+        ->and($resolver->resolve(''))->toBeNull();
+});

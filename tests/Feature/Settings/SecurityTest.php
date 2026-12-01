@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -77,6 +78,7 @@ test('password can be updated', function () {
 
     $response = $this
         ->actingAs($user)
+        ->withSession(confirmedFor($user, SecurityAction::ChangePassword))
         ->from(route('security.edit'))
         ->put(route('user-password.update'), [
             'current_password' => 'password',
@@ -96,6 +98,7 @@ test('correct password must be provided to update password', function () {
 
     $response = $this
         ->actingAs($user)
+        ->withSession(confirmedFor($user, SecurityAction::ChangePassword))
         ->from(route('security.edit'))
         ->put(route('user-password.update'), [
             'current_password' => 'wrong-password',
@@ -106,4 +109,16 @@ test('correct password must be provided to update password', function () {
     $response
         ->assertSessionHasErrors('current_password')
         ->assertRedirect(route('security.edit'));
+});
+
+test('the password is changed only with a fresh second factor for that change', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->from(route('security.edit'))->put(route('user-password.update'), [
+        'current_password' => 'password',
+        'password' => 'new-password',
+        'password_confirmation' => 'new-password',
+    ])->assertSessionHasErrors('confirmation');
+
+    expect(Hash::check('password', $user->refresh()->password))->toBeTrue();
 });

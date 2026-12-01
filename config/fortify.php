@@ -147,7 +147,9 @@ return [
     */
 
     'passkeys' => [
-        'relying_party_id' => parse_url(config('app.url'), PHP_URL_HOST),
+        // The host passkeys are bound to (task 11). They work only on this
+        // host and its subdomains; the default is the host of APP_URL.
+        'relying_party_id' => env('TESSERARR_PASSKEY_RP_ID') ?: parse_url((string) config('app.url'), PHP_URL_HOST),
         'allowed_origins' => [config('app.url')],
         'user_handle_secret' => env('PASSKEYS_USER_HANDLE_SECRET', config('app.key')),
         'timeout' => 60000,
@@ -165,13 +167,17 @@ return [
     */
 
     'features' => [
+        // No session-wide password confirmation (password.confirm): adding a
+        // passkey and setting up, replacing or removing TOTP need a fresh
+        // second factor for exactly that one change (task 11: ConfirmationProof,
+        // App\Http\Middleware\RequireConfirmation).
         Features::twoFactorAuthentication([
             'confirm' => true,
-            'confirmPassword' => true,
+            'confirmPassword' => false,
             // 'window' => 0
         ]),
         Features::passkeys([
-            'confirmPassword' => true,
+            'confirmPassword' => false,
         ]),
     ],
 

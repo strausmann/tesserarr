@@ -27,6 +27,12 @@
             <directory>tests/Worker</directory>
         </testsuite>
     </testsuites>
+    <!-- Measurements of time run nightly (the group "timing"), not in every run. -->
+    <groups>
+        <exclude>
+            <group>timing</group>
+        </exclude>
+    </groups>
     <source>
         <include>
             <directory>app</directory>
@@ -39,6 +45,8 @@
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
+        <!-- Failed sign-ins wait this long; the timing tests (group "timing") set the production value. -->
+        <env name="TESSERARR_SIGN_IN_TIMEBOX_MS" value="1"/>
         <!-- Real driver with test keys: the null broadcaster authorises every channel (Spec 17). -->
         <env name="BROADCAST_CONNECTION" value="reverb"/>
         <env name="REVERB_APP_ID" value="tesserarr-test"/>

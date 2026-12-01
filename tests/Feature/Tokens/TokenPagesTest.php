@@ -9,6 +9,7 @@ use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Audit\AuditOutcome;
 use App\Authorization\Roles;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +23,8 @@ use Tests\TestCase;
 /*
 | The token pages (Tokens.dc.html): /tokens lists the own tokens, and every
 | token for an account with tokens.manage_all. Issuing goes through the
-| session API behind a fresh password confirmation (K13) and answers with
+| session API behind a fresh second factor for exactly that (ConfirmationProof,
+| task 11; it replaced the password confirmation of K13) and answers with
 | the token once; afterwards it is nowhere: not in a page, the session, the
 | log or the audit log.
 */
@@ -32,12 +34,12 @@ beforeEach(function () {
     $this->friend = User::factory()->withRole(Roles::USER)->create(['username' => 'sam']);
 });
 
-/** A signed-in request on the session path, with a fresh password confirmation. */
+/** A signed-in request on the session path, with a fresh proof for issuing a token. */
 function asApp(User $user, bool $confirmed = true): TestCase
 {
     $request = test()->actingAs($user, 'web')->withHeader('X-Requested-With', 'tesserarr');
 
-    return $confirmed ? $request->withSession(['auth.password_confirmed_at' => time()]) : $request;
+    return $confirmed ? $request->withSession(confirmedFor($user, SecurityAction::IssueToken)) : $request;
 }
 
 function issueThroughApp(User $user, array $body): TestResponse
@@ -56,10 +58,14 @@ it('asks for the password again before the token page', function () {
     $this->actingAs($this->friend, 'web')->get('/tokens')->assertRedirect('/user/confirm-password');
 });
 
-it('asks for the password again before a token is issued', function () {
+it('asks for a fresh second factor before a token is issued', function () {
     asApp($this->friend, confirmed: false)
         ->postJson('/api/v1/app/tokens', ['name' => 'script', 'permissions' => ['catalog.browse'], 'expires' => '90'])
-        ->assertStatus(423);
+        ->assertForbidden()->assertJson(['error' => 'confirmation_required', 'action' => 'issue_token']);
+    // The password confirmation of the session no longer opens it.
+    asApp($this->friend, confirmed: false)->withSession(['auth.password_confirmed_at' => time()])
+        ->postJson('/api/v1/app/tokens', ['name' => 'script', 'permissions' => ['catalog.browse'], 'expires' => '90'])
+        ->assertForbidden();
 
     expect(PersonalAccessToken::query()->count())->toBe(0);
 });

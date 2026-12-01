@@ -92,6 +92,11 @@ const UNAUDITED_MUTATIONS = [
     'passkeys/login' => 'sign-in',
     // Proving who one is before a sensitive action changes nothing.
     'passkeys/confirm' => 'confirmation of the own identity',
+    // A fresh second factor for one security change (task 11): proves who one
+    // is, changes nothing; the change it allows is logged by its own route.
+    'confirmation/*/passkey' => 'confirmation of the own identity',
+    'confirmation/*/totp' => 'confirmation of the own identity',
+    'confirmation/*/password' => 'confirmation of the own identity',
     'user/confirm-password' => 'confirmation of the own identity',
     // Answers whether a channel may be joined; no change.
     'broadcasting/auth' => 'channel authorisation',
