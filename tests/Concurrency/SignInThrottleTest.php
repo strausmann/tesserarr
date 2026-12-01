@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 use App\Identity\AccountThrottle;
 use App\Models\User;
+use Database\Seeders\RolesSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Tests\Support\AdvisoryBarrier;
@@ -26,6 +27,9 @@ beforeEach(function () {
 afterEach(function () {
     DB::table('cache')->delete();
     DB::table('users')->delete();
+    // As every file here: the roles back for whatever runs next (DatabaseTruncation
+    // empties them before each test; the Worker suite reads them afterwards).
+    (new RolesSeeder)->run();
 });
 
 it('checks the password of an account at most the limit times in a burst of parallel attempts', function () {
