@@ -20,6 +20,7 @@ use App\Identity\Identity;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
 use App\Identity\LoginMethod;
+use App\Identity\Rules\Username;
 use App\Identity\UsernameDeriver;
 use App\Models\User;
 use App\Settings\SettingKey;
@@ -505,8 +506,13 @@ final class InvitationService
 
     private function newAccount(IdentityClaim $claim, string $role, ?int $id = null): User
     {
-        $preferred = $claim->username ?? $claim->displayName ?? $claim->email ?? '';
-        $username = $this->usernames->derive($preferred);
+        // A name the person chose and that was validated is kept as it is
+        // (Codex review: deriving would strip ".sam" or cut a 64-character
+        // name, and the account could not sign in with the accepted name);
+        // a name from a provider is derived to a free, valid one.
+        $username = $claim->usernameChosen && $claim->username !== null
+            ? Username::normalise($claim->username)
+            : $this->usernames->derive($claim->username ?? $claim->displayName ?? $claim->email ?? '');
 
         $user = new User;
         $user->forceFill(array_filter([

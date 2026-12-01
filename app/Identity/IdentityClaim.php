@@ -26,5 +26,9 @@ final readonly class IdentityClaim
         public ?string $email = null,
         public ?string $displayName = null,
         public MfaEvidence $mfaEvidence = MfaEvidence::NotProven,
+        // The person chose $username themselves and it passed the Username
+        // rule and the uniqueness check (password and passkey redemption,
+        // task 11): the account gets exactly that name, not a derived one.
+        public bool $usernameChosen = false,
     ) {}
 }

@@ -268,3 +268,20 @@ it('sends another session from the step page back to the start', function () {
 
     $this->get("/invite/{$invitation}")->assertRedirect(route('invite.show'))->assertSessionHasErrors('token');
 });
+
+it('creates the account under exactly the username the person chose', function (string $chosen) {
+    // Codex review: the redemption validated the name, so the account must
+    // not get a derived one (".sam" stripped, 64 characters cut).
+    $invitation = reserveInvitation(newInvitation());
+
+    $this->post("/invite/{$invitation}/password", ['username' => $chosen, 'password' => 'a-long-password-1', 'password_confirmation' => 'a-long-password-1'])
+        ->assertRedirect(route('home'));
+
+    expect(User::query()->where('username', $chosen)->exists())->toBeTrue();
+    auth()->logout();
+    $this->flushSession();
+    $this->post(route('login.store'), ['login' => $chosen, 'password' => 'a-long-password-1'])->assertSessionHasNoErrors();
+})->with([
+    'leading dot' => ['.sam'],
+    '64 characters' => [str_repeat('a', 64)],
+]);

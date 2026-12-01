@@ -115,7 +115,7 @@ final class FirstFactorController extends Controller
     private function complete(Request $request, Reservation $reservation, LoginMethod $method, ?string $username, FirstFactor $factor): RedeemedInvitation
     {
         // Password and passkey belong to the account: the identity names it by its key.
-        $claim = new IdentityClaim($method, 'local', (string) $reservation->accountId, username: $username, displayName: $username);
+        $claim = new IdentityClaim($method, 'local', (string) $reservation->accountId, username: $username, displayName: $username, usernameChosen: $username !== null);
 
         try {
             $redeemed = $this->invitations->complete($reservation, $claim, $factor, (string) $request->ip());
