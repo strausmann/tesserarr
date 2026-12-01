@@ -62,5 +62,6 @@ Wird eine Passkey-Registrierung im letzten Schritt abgelehnt (etwa wegen eines z
 
 Wird das Passwortformular abgelehnt (etwa wegen eines falschen aktuellen Passworts), bleibt die Bestätigung für den
 korrigierten Versuch erhalten; andere Änderungen verbrauchen sie mit dem Versuch. Ein mit Passkey angelegtes Konto setzt sein erstes Passwort in den Sicherheitseinstellungen: Die
-Bestätigung ersetzt dabei das aktuelle Passwort. Codes aus der Authenticator-App sind auf 5 je Minute und 20 je Stunde
-begrenzt; das Erreichen der Stundengrenze wird protokolliert.
+Bestätigung ersetzt dabei das aktuelle Passwort. Codes aus der Authenticator-App, das Passwort im Bestätigungsdialog und das
+aktuelle Passwort im Passwortformular teilen sich eine Grenze von 5 je Minute und 20 je Stunde; das Erreichen der
+Stundengrenze wird protokolliert.

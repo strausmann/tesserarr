@@ -61,4 +61,5 @@ change: confirm again for the next try.
 If the password form is refused (for example a wrong current password), the confirmation stays for the corrected try;
 other changes use it up with the attempt. An account
 made with a passkey sets its first password in the security settings: the confirmation replaces the current password.
-Codes from the authenticator app are limited to 5 a minute and 20 an hour; reaching the hour is logged.
+Codes from the authenticator app, the password in the confirmation dialog and the current password in the password form
+share one limit of 5 a minute and 20 an hour; reaching the hour is logged.
