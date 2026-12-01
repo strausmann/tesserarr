@@ -54,7 +54,7 @@ final class RedeemController extends Controller
      * again. Throttled to 5 an hour per address (route `throttle:invite-reserve`),
      * besides the 5 reservations an invitation allows.
      */
-    public function reserve(Request $request): Response|RedirectResponse
+    public function reserve(Request $request): RedirectResponse
     {
         $valid = $request->validate(['token' => ['required', 'string', 'max:128']]);
         $invitation = $this->invitations->find((string) $valid['token']);
