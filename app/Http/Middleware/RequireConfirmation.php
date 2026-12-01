@@ -101,6 +101,10 @@ final class RequireConfirmation
         }
 
         $response = $next($request);
+        if ($mode === 'view') {
+            // What a view shows (new recovery codes) is kept by no cache (re-review N4).
+            $response->headers->set('Cache-Control', 'no-store, private');
+        }
         $ends = self::END_AFTER[(string) $request->route()?->getName()] ?? null;
         if ($ends !== null && $response->getStatusCode() < 400 && ! (($response->exception ?? null) instanceof \Throwable)) {
             $this->proofs->end($request->session(), $user, SecurityAction::from($ends));

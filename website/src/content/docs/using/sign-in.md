@@ -55,6 +55,9 @@ removing the authenticator app and issuing an API token each ask for a fresh con
 or a code from your authenticator app. It is valid for that one change and five minutes. Only an account that has
 neither a passkey nor an authenticator app yet confirms with its password, and only to set up its first one.
 
+A passkey registration that is refused at its last step (for example a name that is too long) ends the confirmed
+change: confirm again for the next try.
+
 If the password form is refused (for example a wrong current password), the confirmation stays for the corrected try;
 other changes use it up with the attempt. An account
 made with a passkey sets its first password in the security settings: the confirmation replaces the current password.
