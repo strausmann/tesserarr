@@ -78,6 +78,9 @@ jobs:
           php-version: '8.5'
           extensions: pdo_pgsql, intl, pcntl
           coverage: pcov
+          # pcov collects only below ./app when it finds that directory; the
+          # package packages/laravel-jmap-client lives beside it (task 10a).
+          ini-values: pcov.directory=.
           tools: composer:v2
 
       - name: Composer validate
@@ -139,9 +142,10 @@ jobs:
       # these directories adds it here:
       #   app/Authorization:90 app/Invitations:90 app/Mfa:90 app/Identity:90 app/Tokens:90
       #   app/Execution:85 app/Catalog:85 app/Satellites:85 app/Connections:85
+      #   app/Mail:85 packages/laravel-jmap-client/src:85 (sending mail is a mutation; task 10a)
       - name: Coverage gate per directory
         if: steps.app.outputs.exists == 'true'
-        run: php scripts/coverage_gate.php clover.xml app/Authorization:90 app/Identity:90 app/Invitations:90 app/Privacy:90 app/Tokens:90
+        run: php scripts/coverage_gate.php clover.xml app/Authorization:90 app/Identity:90 app/Invitations:90 app/Privacy:90 app/Tokens:90 app/Mail:85 packages/laravel-jmap-client/src:85
 
       # The OpenAPI document of the token API is committed
       # (website/openapi/openapi.json; the website and the API reference in the
@@ -492,6 +496,72 @@ jobs:
       - name: No-op (no Dockerfile on main yet)
         if: steps.app.outputs.exists != 'true'
         run: echo "No docker/Dockerfile on main yet; the image is built on the milestone branch and after its merge."
+
+  # PGP/MIME interoperability (task 10a, plan H7): the encrypted invitation
+  # mail must open in GnuPG, not only in the library that wrote it. GnuPG lives
+  # in the test stage of the image only (docker/Dockerfile), never in the
+  # runtime. TESSERARR_REQUIRE_GNUPG=1 turns a missing gpg into a failure
+  # instead of a skipped test, and the job checks that the test ran.
+  gnupg-interop:
+    name: PGP/MIME — GnuPG interop
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      IMAGE: tesserarr:test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Detect Dockerfile
+        id: app
+        env:
+          TARGET: ${{ github.base_ref || github.ref_name }}
+        run: |
+          if [ -f docker/Dockerfile ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif [ "$TARGET" = main ]; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::docker/Dockerfile is missing. Only main may run without the application."
+            exit 1
+          fi
+
+      - name: Set up Docker Buildx
+        if: steps.app.outputs.exists == 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Base image pins
+        id: pins
+        if: steps.app.outputs.exists == 'true'
+        run: python3 scripts/base_images.py github-output --name build-args
+
+      - name: Build the test stage (no push)
+        if: steps.app.outputs.exists == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: test
+          build-args: ${{ steps.pins.outputs.build-args }}
+          push: false
+          load: true
+          tags: ${{ env.IMAGE }}
+          cache-from: type=gha,scope=test
+          cache-to: type=gha,scope=test,mode=max
+
+      - name: GnuPG decrypts the PGP/MIME mail
+        if: steps.app.outputs.exists == 'true'
+        run: |
+          set -o pipefail
+          key="base64:$(openssl rand -base64 32)"
+          docker run --rm -e APP_KEY="$key" -e TESSERARR_REQUIRE_GNUPG=1 "$IMAGE" \
+            ./vendor/bin/pest tests/Unit/Mail --group=gnupg | tee "$RUNNER_TEMP/gnupg.log"
+          grep -Eq '[1-9][0-9]* passed' "$RUNNER_TEMP/gnupg.log"
+
+      - name: No-op (no Dockerfile on main yet)
+        if: steps.app.outputs.exists != 'true'
+        run: echo "No docker/Dockerfile on main yet; the interoperability check runs on the milestone branch and after its merge."
 
   # Upgrade test (CONTRIBUTING.md, "Local CI checks"): the schema of the last
   # release, filled by its seeder, migrated to this commit, then the feature
