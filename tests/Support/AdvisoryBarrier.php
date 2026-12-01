@@ -183,7 +183,11 @@ final class AdvisoryBarrier
                         // Extra environment of one child, e.g. a cache store all children share.
                         ...($spec['env'] ?? []),
                     ])
-                    ->command([PHP_BINARY, 'artisan', 'tesserarr:test:race', $spec['point'], $spec['scenario'], ...($spec['args'] ?? [])]);
+                    // `--` ends the options: an argument may start with "-"
+                    // (a base64url token does one time in 64), which the
+                    // console would read as an unknown option and end the
+                    // child before the barrier (the flake of task review I2).
+                    ->command([PHP_BINARY, 'artisan', 'tesserarr:test:race', '--', $spec['point'], $spec['scenario'], ...($spec['args'] ?? [])]);
             }
         })->start();
     }

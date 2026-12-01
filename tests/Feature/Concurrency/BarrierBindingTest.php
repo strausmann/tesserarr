@@ -111,3 +111,14 @@ it('reports children that are still on their way at the timeout as a slow machin
     expect($results)->toThrow(RaceTimedOut::class, 'attempt 2: 2 of 3 at the barrier');
     expect($results)->toThrow(RaceTimedOut::class, 'booted after');
 });
+
+it('passes arguments that start with a dash to the children', function () {
+    // Task review I2: a token is base64url and starts with "-" one time in
+    // 64; without `--` the console read it as an option and the child ended
+    // before the barrier.
+    $results = AdvisoryBarrier::race(2, fn (int $i) => [
+        'point' => 'invitation.consume', 'scenario' => 'ReachPoint', 'args' => ['invitation.consume', '-Wdash-token'],
+    ]);
+
+    expect(array_column($results, 'ok'))->toBe([true, true]);
+});
