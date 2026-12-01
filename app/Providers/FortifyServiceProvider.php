@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
-use App\Identity\AccountThrottle;
 use App\Identity\HashedLoginRateLimiter;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
 use App\Identity\LoginResolver;
-use App\Identity\PlaceholderHash;
+use App\Identity\PasswordSignIn;
 use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -79,25 +78,16 @@ class FortifyServiceProvider extends ServiceProvider
             }
 
             $user = (new Timebox)->call(function (Timebox $timebox) use ($request): ?User {
-                $user = app(LoginResolver::class)->resolve((string) $request->input(Fortify::username()));
-                $throttle = app(AccountThrottle::class);
-                $ip = (string) $request->ip();
-                // An account past its limit is checked against the placeholder:
-                // the same one hash, and the answer of a wrong password (I1).
-                $open = $user !== null && $user->password !== null && ! $throttle->reached($user, $ip);
-                $matches = Hash::check((string) $request->input('password'), $open ? (string) $user->password : app(PlaceholderHash::class)->value());
-
-                if ($open && $matches && $user->locked_at === null) {
-                    $throttle->succeeded($user, $ip);
-                    $timebox->returnEarly();
-
-                    return $user;
-                }
+                $user = app(PasswordSignIn::class)->attempt(
+                    (string) $request->input(Fortify::username()),
+                    (string) $request->input('password'),
+                    (string) $request->ip(),
+                );
                 if ($user !== null) {
-                    $throttle->failed($user, $ip);
+                    $timebox->returnEarly();
                 }
 
-                return null;
+                return $user;
             }, (int) config('auth.timebox_duration'));
             $request->attributes->set(self::SIGN_IN_RESULT, $user);
 

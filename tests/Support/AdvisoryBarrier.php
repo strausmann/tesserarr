@@ -60,7 +60,7 @@ final class AdvisoryBarrier
      * The assertions about the outcome stay with the test and are never
      * weakened here.
      *
-     * @param  list<array{point: string, scenario: string, args?: list<string>}>|Closure(int): array{point: string, scenario: string, args?: list<string>}  $tasks  one entry per child; a closure is called for 0 … $n-1
+     * @param  list<array{point: string, scenario: string, args?: list<string>, env?: array<string, string>}>|Closure(int): array{point: string, scenario: string, args?: list<string>, env?: array<string, string>}  $tasks  one entry per child; a closure is called for 0 … $n-1
      * @param  int|null  $key  advisory lock key; defaults to crc32 of the running test's name so parallel tests never count each other's waiters
      * @return list<array{exit: int|null, ok: bool, result: mixed, error: string|null, output: string}>
      *
@@ -93,7 +93,7 @@ final class AdvisoryBarrier
      * One attempt: the results, or the description of a timeout while every
      * child was still running.
      *
-     * @param  list<array{point: string, scenario: string, args?: list<string>}>  $specs
+     * @param  list<array{point: string, scenario: string, args?: list<string>, env?: array<string, string>}>  $specs
      * @return list<array{exit: int|null, ok: bool, result: mixed, error: string|null, output: string}>|string
      */
     private static function attempt(int $n, array $specs, int $key, float $timeout): array|string
@@ -166,7 +166,7 @@ final class AdvisoryBarrier
     }
 
     /**
-     * @param  list<array{point: string, scenario: string, args?: list<string>}>  $specs
+     * @param  list<array{point: string, scenario: string, args?: list<string>, env?: array<string, string>}>  $specs
      */
     private static function start(array $specs, int $key): InvokedProcessPool
     {
@@ -180,6 +180,8 @@ final class AdvisoryBarrier
                         'TESSERARR_TEST_BARRIER' => 'advisory',
                         'TESSERARR_TEST_BARRIER_POINT' => $spec['point'],
                         'TESSERARR_TEST_BARRIER_KEY' => (string) $key,
+                        // Extra environment of one child, e.g. a cache store all children share.
+                        ...($spec['env'] ?? []),
                     ])
                     ->command([PHP_BINARY, 'artisan', 'tesserarr:test:race', $spec['point'], $spec['scenario'], ...($spec['args'] ?? [])]);
             }
