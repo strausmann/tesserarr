@@ -41,32 +41,22 @@ final class LoginResolver
     }
 
     /**
-     * The part of a throttle key that names the sign-in (Go audit #5.1,
-     * Sichtprüfung R1, security review of task 11):
+     * The part of a throttle key that names what was typed (Go audit #5.1,
+     * Sichtprüfung R1): an HMAC of the normalised input, an address as
+     * BlindIndex normalises it (NFC, lower case, IDN), a username as Username
+     * does. Never the name or the address itself: with the database cache
+     * store the key is stored in cache.key.
      *
-     * - when an account matches, the account itself: an HMAC of its id. Its
-     *   username and its confirmed address (in any spelling) then count
-     *   against one limit, so the two names of an account do not double the
-     *   attempts;
-     * - otherwise an HMAC of the normalised input (an address as BlindIndex
-     *   normalises it: NFC, lower case, IDN; a username as Username does).
-     *
-     * Never the name, the address or the id itself: with the database cache
-     * store the key is stored in cache.key. The lookup runs for every
-     * attempt, matched or not, and changes nothing in the answer: the
-     * response, the status and the timebox are the same either way.
+     * Deliberately not the account a name resolves to: a visible limit (429)
+     * that two names of one account share would tell which address belongs to
+     * which username (task review I1). The two names of an account are held
+     * to one limit by AccountThrottle, which answers like a wrong password.
      */
     public static function throttleKey(string $login): string
     {
-        $key = app(PiiKeys::class)->blindIndex;
-        $user = app(self::class)->resolve($login);
-        if ($user !== null) {
-            return 'account:'.hash_hmac('sha256', 'user|'.$user->getKey(), $key);
-        }
-
         $login = trim($login);
         $normal = str_contains($login, '@') ? EmailNormalizer::normalize($login) : 'username|'.Username::normalise($login);
 
-        return 'name:'.hash_hmac('sha256', $normal, $key);
+        return 'name:'.hash_hmac('sha256', $normal, app(PiiKeys::class)->blindIndex);
     }
 }

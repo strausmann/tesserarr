@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Identity\AccountThrottle;
 use App\Identity\HashedLoginRateLimiter;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
@@ -79,13 +80,21 @@ class FortifyServiceProvider extends ServiceProvider
 
             $user = (new Timebox)->call(function (Timebox $timebox) use ($request): ?User {
                 $user = app(LoginResolver::class)->resolve((string) $request->input(Fortify::username()));
-                $hash = $user !== null && $user->password !== null ? $user->password : app(PlaceholderHash::class)->value();
-                $matches = Hash::check((string) $request->input('password'), $hash);
+                $throttle = app(AccountThrottle::class);
+                $ip = (string) $request->ip();
+                // An account past its limit is checked against the placeholder:
+                // the same one hash, and the answer of a wrong password (I1).
+                $open = $user !== null && $user->password !== null && ! $throttle->reached($user, $ip);
+                $matches = Hash::check((string) $request->input('password'), $open ? (string) $user->password : app(PlaceholderHash::class)->value());
 
-                if ($matches && $user !== null && $user->password !== null && $user->locked_at === null) {
+                if ($open && $matches && $user->locked_at === null) {
+                    $throttle->succeeded($user, $ip);
                     $timebox->returnEarly();
 
                     return $user;
+                }
+                if ($user !== null) {
+                    $throttle->failed($user, $ip);
                 }
 
                 return null;
@@ -129,9 +138,11 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         // Three limits on the password sign-in (Go audit #5.1): 5 a minute for
-        // one name from one address, 20 an hour for one name from any address,
-        // 30 a minute from one address for any name. Each key that names the
-        // sign-in is an HMAC (LoginResolver::throttleKey), never the name.
+        // one typed name from one address, 20 an hour for one typed name from
+        // any address, 30 a minute from one address for any name. Each key that
+        // names the sign-in is an HMAC of what was typed (LoginResolver::
+        // throttleKey). The two names of one account share AccountThrottle,
+        // which answers like a wrong password instead of 429 (task review I1).
         RateLimiter::for('login', function (Request $request) {
             $name = LoginResolver::throttleKey((string) $request->input(Fortify::username()));
 

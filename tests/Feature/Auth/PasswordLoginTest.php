@@ -179,15 +179,59 @@ it('throttles per login and address, per login across addresses and per address 
 });
 
 it('counts attempts by username and by confirmed address against one limit of the account', function () {
-    // Security review of task 11: the two names of an account must not double its attempts.
-    User::factory()->withConfirmedEmail('sam@example.org')->create(['username' => 'sam']);
+    // Security review of task 11: the two names of an account must not double
+    // its attempts. Past the limit the account answers like a wrong password,
+    // even to the right one (task review I1: no 429 that names the owner).
+    $user = User::factory()->withConfirmedEmail('sam@example.org')->create(['username' => 'sam']);
 
     foreach (['sam', 'sam@example.org', 'SAM', 'Sam@Example.org', 'sam'] as $name) {
         signIn($name, 'wrong')->assertStatus(302);
     }
 
-    signIn('sam@example.org', 'wrong')->assertTooManyRequests();
+    // Neither name has reached its own limit; the account has.
+    signIn('sam@example.org')->assertRedirect()->assertSessionHasErrors('login');
+    signIn('sam')->assertSessionHasErrors('login');
+    $this->assertGuest();
+
+    // A minute later the account signs in again.
+    $this->travel(61)->seconds();
+    signIn('sam@example.org')->assertSessionHasNoErrors();
+    $this->assertAuthenticatedAs($user);
+});
+
+it('answers the same for the address of a throttled username and any other address', function () {
+    // Task review I1 (the reviewer's probe): with the 5 attempts of a known
+    // username used up, the address of that account must not answer
+    // differently from a foreign or an unknown address.
+    User::factory()->withConfirmedEmail('sam@example.org')->create(['username' => 'sam']);
+    User::factory()->withConfirmedEmail('kim@example.org')->create(['username' => 'kim']);
+    foreach (range(1, 5) as $i) {
+        signIn('sam', 'wrong')->assertStatus(302);
+    }
     signIn('sam', 'wrong')->assertTooManyRequests();
+
+    $answer = function (string $login): array {
+        test()->flushSession();
+        $response = signIn($login, 'wrong');
+
+        return [$response->status(), session('errors.default.messages.login')];
+    };
+    $own = $answer('sam@example.org');
+    expect($own[0])->toBe(302)
+        ->and($own[1])->not->toBeEmpty()
+        ->and($answer('kim@example.org'))->toBe($own)
+        ->and($answer('nobody@example.org'))->toBe($own);
+
+    // Over the hour (20 attempts of the username from 20 addresses), probed from a 21st.
+    $this->travel(2)->minutes();
+    foreach (range(1, 15) as $i) {
+        signIn('sam', 'wrong', "198.51.100.{$i}")->assertStatus(302);
+    }
+    signIn('sam', 'wrong', '198.51.100.99')->assertTooManyRequests();
+    $probe = fn (string $login) => signIn($login, 'wrong', '203.0.113.9')->status();
+    expect($probe('sam@example.org'))->toBe(302)
+        ->and($probe('kim@example.org'))->toBe(302)
+        ->and($probe('nobody@example.org'))->toBe(302);
 });
 
 it('shares one limit across spellings of an unknown address', function () {
