@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Invitations;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Invite\ReservationGate;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
 use App\Invitations\Invitation;
@@ -19,6 +20,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * The page behind the link of an invitation (Invite-Phone.dc.html). Public:
@@ -38,6 +40,7 @@ final class RedeemController extends Controller
     public function __construct(
         private readonly InvitationService $invitations,
         private readonly LoginMethodSettings $loginMethods,
+        private readonly ReservationGate $gate,
     ) {}
 
     public function show(): Response
@@ -66,8 +69,26 @@ final class RedeemController extends Controller
         }
         $reservation->store($request->session());
 
+        // A page of its own (GET), so a refused first factor (redirect back)
+        // and a reload come back to the step instead of a POST-only URL.
+        return redirect()->route('invite.reserved', ['invitation' => $reservation->invitationId]);
+    }
+
+    /**
+     * The first-factor step of a reservation this session holds. Without one
+     * (another session, expired, used up) back to the start with one message.
+     */
+    public function reserved(Request $request, int $invitation): Response|RedirectResponse
+    {
+        try {
+            $reservation = $this->gate->current($request, $invitation);
+        } catch (HttpException) {
+            return redirect()->route('invite.show')->withErrors(['token' => __('invitations.redeem.reservation_gone')]);
+        }
+        $model = Invitation::query()->findOrFail($reservation->invitationId);
+
         return Inertia::render('auth/Redeem', [
-            ...$this->describe($invitation),
+            ...$this->describe($model),
             'reservation' => ['invitation' => $reservation->invitationId, 'until' => $reservation->until->toIso8601String()],
         ]);
     }

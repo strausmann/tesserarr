@@ -10,6 +10,7 @@ import {
     isCode,
 } from './confirmation';
 import {
+    confirmBeforeSubmit,
     currentConfirmation,
     ensureConfirmed,
     settleConfirmation,
@@ -133,5 +134,59 @@ describe('ensureConfirmed', () => {
         await vi.waitFor(() => expect(currentConfirmation()).not.toBeNull());
         settleConfirmation(false);
         expect(await second).toBe(false);
+    });
+});
+
+describe('confirmBeforeSubmit', () => {
+    function form(): {
+        button: HTMLButtonElement;
+        submitted: Array<HTMLElement | null>;
+    } {
+        document.body.innerHTML =
+            '<form><button type="submit" name="go">Save</button></form>';
+        const el = document.querySelector('form')!;
+        const submitted: Array<HTMLElement | null> = [];
+        el.addEventListener('submit', (e) => {
+            e.preventDefault();
+            submitted.push((e as SubmitEvent).submitter);
+        });
+
+        return { button: el.querySelector('button')!, submitted };
+    }
+
+    it('sends the form with its button once the change is confirmed after the click', async () => {
+        const { button, submitted } = form();
+        let release: (v: boolean) => void = () => {};
+        const confirm = vi.fn(() => new Promise<boolean>((r) => (release = r)));
+        button.addEventListener(
+            'click',
+            confirmBeforeSubmit(
+                'change_password',
+                () => 'Change',
+                confirm as never,
+            ),
+        );
+
+        button.click(); // dispatch ends here: currentTarget is null from now on
+        expect(submitted).toEqual([]);
+        release(true);
+        await vi.waitFor(() => expect(submitted).toEqual([button]));
+        expect(confirm).toHaveBeenCalledOnce();
+    });
+
+    it('sends nothing when the person cancels', async () => {
+        const { button, submitted } = form();
+        button.addEventListener(
+            'click',
+            confirmBeforeSubmit(
+                'change_password',
+                () => 'Change',
+                (async () => false) as never,
+            ),
+        );
+
+        button.click();
+        await new Promise((r) => setTimeout(r, 0));
+        expect(submitted).toEqual([]);
     });
 });

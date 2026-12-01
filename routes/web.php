@@ -53,6 +53,7 @@ Route::post('invite', [RedeemController::class, 'check'])->middleware('throttle:
 // account. Public: the token, then the reservation of the session, is the proof.
 Route::middleware('guest')->group(function () {
     Route::post('invite/reserve', [RedeemController::class, 'reserve'])->middleware('throttle:invite-reserve')->name('invite.reserve');
+    Route::get('invite/{invitation}', [RedeemController::class, 'reserved'])->whereNumber('invitation')->name('invite.reserved');
     Route::post('invite/{invitation}/password', [FirstFactorController::class, 'password'])->whereNumber('invitation')->middleware('throttle:10,1')->defaults('audited', true)->name('invite.password');
     Route::get('invite/{invitation}/passkey/options', [FirstFactorController::class, 'passkeyOptions'])->whereNumber('invitation')->middleware('throttle:10,1')->name('invite.passkey-options');
     Route::post('invite/{invitation}/passkey', [FirstFactorController::class, 'passkey'])->whereNumber('invitation')->middleware('throttle:10,1')->defaults('audited', true)->name('invite.passkey');

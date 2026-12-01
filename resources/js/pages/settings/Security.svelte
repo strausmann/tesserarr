@@ -24,25 +24,12 @@
     import { Button } from '@/components/ui/button';
     import { Label } from '@/components/ui/label';
     import ManageTwoFactor from '@/components/ManageTwoFactor.svelte';
-    import { ensureConfirmed } from '@/lib/confirmation.svelte';
+    import { confirmBeforeSubmit } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
 
     // Changing the password needs a fresh second factor (task 11): the first
     // click asks for it, then the form is sent.
-    let passwordConfirmed = false;
-    async function confirmPassword(event: MouseEvent): Promise<void> {
-        if (passwordConfirmed) {
-            passwordConfirmed = false;
-
-            return;
-        }
-        event.preventDefault();
-        const form = (event.currentTarget as HTMLElement).closest('form');
-        if (form && (await ensureConfirmed('change_password', t('confirmation.action.change_password')))) {
-            passwordConfirmed = true;
-            form.requestSubmit(event.currentTarget as HTMLButtonElement);
-        }
-    }
+    const confirmPassword = confirmBeforeSubmit('change_password', () => t('confirmation.action.change_password'));
     const canManageTwoFactor = $derived(Boolean(page.props.canManageTwoFactor));
     const requiresConfirmation = $derived(
         Boolean(page.props.requiresConfirmation),

@@ -384,6 +384,29 @@ describe('Redeem', () => {
         expect(document.body.textContent).toContain('sam');
         button('invitations.redeem.start').click();
         await settle();
+        // The start reserves the invitation on the server, which then shows
+        // the first-factor step on its own page (GET /invite/{id}).
+        expect(inertia.router.post).toHaveBeenCalledWith(
+            '/invite/reserve',
+            expect.anything(),
+            expect.anything(),
+        );
+    });
+
+    it('lets the owner of a recovery reservation choose the first factor', async () => {
+        await render(Redeem, {
+            invitation: {
+                kind: 'recovery',
+                inviter: null,
+                expires_at: '2026-12-04T12:00:00Z',
+                account: 'sam',
+            },
+            methods: ['passkey', 'password'],
+            reservation: { invitation: 7, until: '2026-12-01T12:10:00Z' },
+        });
+        expect(
+            document.querySelector('input[autocomplete="username"]'),
+        ).toBeNull();
         const radio =
             document.querySelector<HTMLButtonElement>('[role="radio"]')!;
         radio.click();

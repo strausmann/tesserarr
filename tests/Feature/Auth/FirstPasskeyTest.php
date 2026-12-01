@@ -46,7 +46,7 @@ function newInvitation(): string
 /** Reserves $token in the current session; the invitation id. */
 function reserveInvitation(string $token, string $ip = '192.0.2.20'): int
 {
-    test()->withServerVariables(['REMOTE_ADDR' => $ip])->post('/invite/reserve', ['token' => $token])->assertOk()->assertSessionHasNoErrors();
+    test()->withServerVariables(['REMOTE_ADDR' => $ip])->post('/invite/reserve', ['token' => $token])->assertRedirect()->assertSessionHasNoErrors();
 
     return (int) Invitation::query()->where('token_hash', Invitation::hashOf($token))->value('id');
 }
@@ -233,7 +233,8 @@ it('throttles reserve to 5 per hour per address and refuses a sixth reservation 
     RateLimiter::clear('x');
     $this->travel(2)->hours();
     foreach (range(1, 5) as $i) {
-        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.5'])->post('/invite/reserve', ['token' => newInvitation()])->assertOk();
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.5'])->post('/invite/reserve', ['token' => newInvitation()])->assertRedirect();
+        $this->flushSession();
     }
     $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.5'])->post('/invite/reserve', ['token' => newInvitation()])->assertTooManyRequests();
 });
@@ -245,4 +246,25 @@ it('refuses a redemption with a switched-off method', function () {
     $this->post("/invite/{$invitation}/password", ['username' => 'kim', 'password' => 'a-long-password-1', 'password_confirmation' => 'a-long-password-1'])
         ->assertForbidden();
     expect(User::query()->count())->toBe(0);
+});
+
+it('shows the first-factor step on a page of its own that survives a refused password and a reload', function () {
+    $invitation = reserveInvitation(newInvitation());
+
+    $this->get("/invite/{$invitation}")->assertOk()
+        ->assertInertia(fn ($page) => $page->component('auth/Redeem')->where('reservation.invitation', $invitation));
+
+    // A password the rules refuse: back to the same step with the error, not a 405.
+    $this->from("/invite/{$invitation}")
+        ->post("/invite/{$invitation}/password", ['username' => 'kim', 'password' => 'short', 'password_confirmation' => 'short'])
+        ->assertRedirect("/invite/{$invitation}")->assertSessionHasErrors('password');
+    $this->get("/invite/{$invitation}")->assertOk()->assertInertia(fn ($page) => $page->where('reservation.invitation', $invitation));
+    expect(User::query()->count())->toBe(0);
+});
+
+it('sends another session from the step page back to the start', function () {
+    $invitation = reserveInvitation(newInvitation());
+    $this->flushSession();
+
+    $this->get("/invite/{$invitation}")->assertRedirect(route('invite.show'))->assertSessionHasErrors('token');
 });

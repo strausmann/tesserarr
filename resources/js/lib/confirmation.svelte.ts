@@ -44,3 +44,32 @@ export function settleConfirmation(confirmed: boolean): void {
     pending = null;
     open?.resolve(confirmed);
 }
+
+/**
+ * For a submit button whose form needs a fresh proof: the first click asks
+ * for the confirmation, then sends the form with that button as submitter;
+ * the click that sends is let through. The button is taken before the await,
+ * as event.currentTarget is null once the click has been dispatched.
+ */
+export function confirmBeforeSubmit(
+    action: SecurityAction,
+    label: () => string,
+    confirm: typeof ensureConfirmed = ensureConfirmed,
+): (event: MouseEvent) => Promise<void> {
+    let confirmed = false;
+
+    return async (event) => {
+        if (confirmed) {
+            confirmed = false;
+
+            return;
+        }
+        event.preventDefault();
+        const submitter = event.currentTarget as HTMLButtonElement;
+        const form = submitter.closest('form');
+        if (form && (await confirm(action, label()))) {
+            confirmed = true;
+            form.requestSubmit(submitter);
+        }
+    };
+}
