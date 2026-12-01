@@ -28,7 +28,10 @@ use Illuminate\Contracts\Cache\Repository as Cache;
  * of parallel guesses gets at most the limit's number of password checks. A
  * name that finds no account is counted the same way, under the key of what
  * was typed, so counting tells nothing about whether an account exists. A
- * successful sign-in resets both counters (forget, never a decrement).
+ * successful sign-in resets only the minute of this account from this
+ * address (forget, never a decrement). The hour of the account counts every
+ * attempt, the successful ones too, and runs out on its own: a success,
+ * whoever brings it, opens no further guesses against the account.
  *
  * Fixed windows, one key per window (the window's number is part of the
  * key), each stored for two windows: a counter is only ever written while
@@ -59,12 +62,10 @@ final class AccountThrottle
         return $minute <= self::PER_MINUTE && $hour <= self::PER_HOUR;
     }
 
-    /** A successful sign-in: both counters of the account start over. */
+    /** A successful sign-in: the minute of this account from this address starts over; the hour stays. */
     public function succeeded(User $user, string $login, string $ip): void
     {
-        $subject = $this->subject($user, $login);
-        $this->cache->forget($this->minute($subject, $ip));
-        $this->cache->forget($this->hour($subject));
+        $this->cache->forget($this->minute($this->subject($user, $login), $ip));
     }
 
     private function minute(string $subject, string $ip): string

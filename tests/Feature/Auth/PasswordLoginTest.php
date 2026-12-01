@@ -360,3 +360,22 @@ it('leaves no counter without expiry when a window runs out between an attempt a
     signIn('sam')->assertSessionHasNoErrors();
     $this->assertAuthenticatedAs($user);
 });
+
+it('keeps the hourly limit of an account after a successful sign-in in between', function () {
+    // Security review, round 1: a success resets only the minute of this
+    // account from this address; the hour counts on across addresses.
+    $user = User::factory()->withConfirmedEmail('sam@example.org')->create(['username' => 'sam']);
+    foreach (range(1, AccountThrottle::PER_HOUR - 1) as $i) {
+        signIn('sam', 'wrong', "198.51.100.{$i}")->assertStatus(302);
+    }
+
+    signIn('sam', 'password', '203.0.113.1')->assertSessionHasNoErrors();
+    $this->assertAuthenticatedAs($user);
+    auth()->logout();
+    $this->flushSession();
+
+    // The hour of the account is used up, from any address and under its
+    // other name (the username has its own visible limit), the right password included.
+    signIn('sam@example.org', 'password', '203.0.113.3')->assertSessionHasErrors('login');
+    $this->assertGuest();
+});
