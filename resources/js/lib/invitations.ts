@@ -58,6 +58,7 @@ export type MailDelivery =
     | 'plain'
     | 'withheld'
     | 'no_address'
+    | 'key_invalid'
     | 'no_transport';
 
 /** Where the link goes by mail: an address and a key for a new person, or the account's own address for a recovery. */
@@ -95,6 +96,7 @@ const DELIVERIES: MailDelivery[] = [
     'plain',
     'withheld',
     'no_address',
+    'key_invalid',
     'no_transport',
 ];
 

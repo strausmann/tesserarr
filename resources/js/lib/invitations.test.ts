@@ -64,6 +64,18 @@ describe('issueRequest', () => {
         expect(mailDelivery(undefined)).toBe('none');
         expect(mailNotice('none')).toBeNull();
         expect(mailNotice('withheld')).toBe('invitations.mail.withheld');
+        // Every value App\\Mail\\MailDelivery answers is kept and has its sentence.
+        for (const value of [
+            'encrypted',
+            'plain',
+            'withheld',
+            'no_address',
+            'key_invalid',
+            'no_transport',
+        ] as const) {
+            expect(mailDelivery(value)).toBe(value);
+            expect(mailNotice(value)).toBe(`invitations.mail.${value}`);
+        }
     });
 });
 

@@ -9,6 +9,7 @@ use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Mail\InvitationMail;
+use App\Mail\MailDelivery;
 use App\Mail\RecoveryInvitationMail;
 use App\Mail\WithoutKeyPolicy;
 use App\Models\User;
@@ -171,3 +172,19 @@ it('refuses a key that cannot encrypt for the own account', function (string $ki
     $this->actingAs(User::factory()->create())->put('/account/pgp-key', ['pgp_public_key' => $public])
         ->assertSessionHasErrors(['pgp_public_key' => __("pgp.invalid.{$reason}")]);
 })->with([['expired', 'expired'], ['revoked', 'revoked'], ['sign-only', 'no_encryption_key']]);
+
+it('names every delivery in both languages and in the client', function () {
+    // A source check, because the client's allowlist (resources/js/lib/invitations.ts)
+    // has no runtime link to the enum: a new case that the client maps to
+    // "none" hides the notice (Codex, PR 200). It reads text, not behaviour;
+    // a case named only in a comment would pass.
+    $client = (string) file_get_contents(resource_path('js/lib/invitations.ts'));
+    foreach (MailDelivery::cases() as $delivery) {
+        expect($client)->toContain("'{$delivery->value}'");
+        if ($delivery !== MailDelivery::None) {
+            foreach (['en', 'de'] as $locale) {
+                expect(json_decode((string) file_get_contents(lang_path("{$locale}.json")), true))->toHaveKey("invitations.mail.{$delivery->value}");
+            }
+        }
+    }
+});
