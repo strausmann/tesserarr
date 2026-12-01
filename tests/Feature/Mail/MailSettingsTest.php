@@ -36,6 +36,7 @@ use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 use Tests\Support\Mail\SmtpSink;
+use Tests\Support\Mail\TestKeys;
 
 use function Tests\Support\fakeJmapServer;
 use function Tests\Support\fakeMailDns;
@@ -292,6 +293,22 @@ it('sends a test mail to the own address and reports a failure by its reason', f
     $friendless = User::factory()->operator()->create();
     ($this->as)($friendless)->post('/settings/mail/test')->assertSessionHasErrors(['test' => __('mail.error.no_own_address')]);
 });
+
+it('reports an own key that no longer encrypts instead of failing', function (string $kind) {
+    $sink = new SmtpSink;
+    readySmtpAccount($sink->port);
+    [$public] = TestKeys::pair($kind);
+    // Stored while it still encrypted; it expired or was revoked since.
+    $this->operator->forceFill(['pgp_public_key' => $public, 'pgp_fingerprint' => 'EXAMPLE'])->save();
+
+    ($this->as)()->post('/settings/mail/test')->assertRedirect()->assertSessionHasErrors(['test' => __('mail.error.key_invalid')]);
+    $sink->stop();
+
+    expect($sink->received())->toBeNull();
+    $entry = mailEntries($this->base, AuditAction::MailTested)->sole();
+    expect($entry->outcome)->toBe(AuditOutcome::Denied)
+        ->and($entry->context)->toMatchArray(['reason' => 'key_invalid', 'key' => $kind]);
+})->with(['expired', 'revoked']);
 
 it('saves the rule for recipients without a key and the private host switch', function () {
     ($this->as)()->put('/settings/mail/policy', ['without_key' => 'withhold', 'allow_private_hosts' => true])->assertSessionHasNoErrors();

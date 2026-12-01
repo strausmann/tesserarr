@@ -317,6 +317,7 @@
     "mail.error.invalid_grant": "Der Mailserver nimmt die Anmeldung nicht mehr an. Melde dich neu an.",
     "mail.error.invalid_metadata": "Der Mailserver nennt eine Adresse, die nicht https ist. Tesserarr folgt ihr nicht.",
     "mail.error.issuer_mismatch": "Der Anmeldedienst des Mailservers hat sich nicht korrekt ausgewiesen.",
+    "mail.error.key_invalid": "Dein PGP-Schlüssel unter „Mein Konto“ verschlüsselt nicht mehr (abgelaufen oder widerrufen). Ersetze oder entferne ihn und sende die Testmail dann erneut.",
     "mail.error.mail_not_configured": "Es ist kein Absenderkonto eingerichtet.",
     "mail.error.missing_mail_scope": "Das Konto darf mit dieser Anmeldung keine Mails senden. Melde dich neu an und erlaube das Senden (Scope urn:ietf:params:oauth:scope:mail).",
     "mail.error.no_authorization_server": "Der Mailserver nennt keinen Anmeldedienst.",

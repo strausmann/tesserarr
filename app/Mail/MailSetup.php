@@ -320,6 +320,17 @@ final class MailSetup
         if (! $account->isReady()) {
             throw new MailSetupFailed($account->state === MailAccount::REAUTH_REQUIRED ? 'reauth_required' : 'mail_not_configured');
         }
+        // A stored key that expired or was revoked since fails the mail when
+        // it is built: checked first, so the page names the reason.
+        if ($operator->pgp_public_key !== null) {
+            try {
+                RecipientKey::fromArmored($operator->pgp_public_key);
+            } catch (InvalidRecipientKey $invalid) {
+                $this->audit->record(AuditAction::MailTested, $by, $account, ['transport' => $account->transport, 'reason' => 'key_invalid', 'key' => $invalid->reason], AuditOutcome::Denied);
+
+                throw new MailSetupFailed('key_invalid');
+            }
+        }
 
         try {
             Mail::mailer('tesserarr')->to($to)->locale($operator->locale)->sendNow(new TestMail(

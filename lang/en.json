@@ -317,6 +317,7 @@
     "mail.error.invalid_grant": "The mail server no longer accepts the sign-in. Sign in again.",
     "mail.error.invalid_metadata": "The mail server names an address that is not https. Tesserarr does not follow it.",
     "mail.error.issuer_mismatch": "The mail server's sign-in service did not identify itself correctly.",
+    "mail.error.key_invalid": "Your PGP key under My account no longer encrypts (expired or revoked). Replace or remove it, then send the test mail again.",
     "mail.error.mail_not_configured": "No sending account is set up.",
     "mail.error.missing_mail_scope": "The account may not send mail with this sign-in. Sign in again and allow sending mail (scope urn:ietf:params:oauth:scope:mail).",
     "mail.error.no_authorization_server": "The mail server names no sign-in service.",
