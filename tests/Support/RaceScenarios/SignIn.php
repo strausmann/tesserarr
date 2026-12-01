@@ -57,7 +57,8 @@ final class SignIn implements RaceScenario
         };
         Hash::swap($spy);
 
-        $user = app(PasswordSignIn::class)->attempt($login, $password, '192.0.2.1');
+        $source = '192.0.2.1'; // documentation range (RFC 5737)
+        $user = app(PasswordSignIn::class)->attempt($login, $password, $source);
 
         return ['outcome' => $user === null ? 'refused' : 'signed in', 'own_checks' => $spy->ownChecks];
     }
