@@ -32,7 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         identities,
         suggestion,
         security,
-        pgp = { fingerprint: null },
+        pgp = { fingerprint: null, state: null },
         activity,
     }: {
         account: { username: string; display_name: string };
@@ -40,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         identities: Identity[];
         suggestion: string | null;
         security: { passkeys: number; two_factor: boolean };
-        pgp?: { fingerprint: string | null };
+        pgp?: { fingerprint: string | null; state?: string | null };
         activity: ActivityEntry[];
     } = $props();
 
@@ -76,7 +76,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <Security {security} />
     </div>
 
-    <PgpKey fingerprint={pgp.fingerprint} />
+    <PgpKey fingerprint={pgp.fingerprint} status={pgp.state ?? null} />
 
     <section aria-labelledby="h-identities" class="tr-panel">
         <h2 id="h-identities" class="tr-panel-title">{t('account.identities.title')}</h2>

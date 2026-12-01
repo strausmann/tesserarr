@@ -218,6 +218,33 @@ describe('My account', () => {
         );
     });
 
+    it('warns when the stored key no longer encrypts, and only then', async () => {
+        await render(
+            Index,
+            indexProps({ pgp: { fingerprint: 'ABCD1234ABCD1234', state: 'expired' } }),
+        );
+        expect(document.getElementById('pgp-state')?.textContent).toBe(
+            'account.pgp.state.expired',
+        );
+        expect(document.getElementById('pgp-state')?.getAttribute('role')).toBe('alert');
+        void unmount(app!);
+
+        await render(
+            Index,
+            indexProps({ pgp: { fingerprint: 'ABCD1234ABCD1234', state: 'no_encryption_key' } }),
+        );
+        expect(document.getElementById('pgp-state')?.textContent).toBe(
+            'account.pgp.state.unusable',
+        );
+        void unmount(app!);
+
+        await render(
+            Index,
+            indexProps({ pgp: { fingerprint: 'ABCD1234ABCD1234', state: 'usable' } }),
+        );
+        expect(document.getElementById('pgp-state')).toBeNull();
+    });
+
     it('keeps worst-case data inside the page: a 254-character address, unicode, many identities', async () => {
         const long = `${'a'.repeat(64)}@${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(57)}.test`;
         await render(

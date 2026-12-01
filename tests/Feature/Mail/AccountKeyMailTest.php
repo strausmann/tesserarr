@@ -1,0 +1,120 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+use App\Audit\Actor;
+use App\Audit\AuditAction;
+use App\Audit\AuditEntry;
+use App\Audit\AuditOutcome;
+use App\Models\User;
+use App\Privacy\AccountEmailPolicy;
+use App\Settings\Settings;
+use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\Mail\SmtpSink;
+use Tests\Support\Mail\TestKeys;
+
+use function Tests\Support\readySmtpAccount;
+
+/*
+| Mail to an account with a stored PGP key (task 10a, fix round 1): the
+| confirmation link and the change notice go out encrypted to the key. A key
+| that stopped encrypting since it was stored (expired, revoked) is noticed
+| before anything is queued: the request is refused with a hint, logged as
+| denied with the reason, and no "link sent" is reported — the mail would
+| otherwise fail in the worker where nobody sees it.
+*/
+
+beforeEach(function () {
+    config(['mail.default' => 'tesserarr', 'queue.default' => 'database']);
+    app(Settings::class)->set(AccountEmailPolicy::SETTING, true, Actor::cli('test'));
+    $this->base = (int) (AuditEntry::query()->max('id') ?? 0);
+});
+
+/** An account with $public stored as its key, as the key page stores it. */
+function accountWithKey(string $public, ?User $user = null): User
+{
+    $user ??= User::factory()->create();
+    $user->forceFill(['pgp_public_key' => trim($public), 'pgp_fingerprint' => 'EXAMPLE'])->save();
+
+    return $user;
+}
+
+it('sends the confirmation link through the queue encrypted to the account key', function () {
+    $sink = new SmtpSink;
+    readySmtpAccount($sink->port);
+    [$public] = TestKeys::pair();
+    $user = accountWithKey($public);
+
+    $this->actingAs($user)->from('/account')->put('/account/email', ['email' => 'sam@example.invalid'])
+        ->assertSessionHasNoErrors()->assertRedirect('/account');
+    // The job is really queued (after the commit of the request) and run.
+    expect(DB::table('jobs')->count())->toBe(1);
+    $this->artisan('queue:work', ['connection' => 'database', '--once' => true, '--tries' => 1]);
+    $received = (string) $sink->received();
+    $sink->stop();
+
+    expect(DB::table('failed_jobs')->count())->toBe(0)
+        ->and($received)->toContain('multipart/encrypted')->toContain('BEGIN PGP MESSAGE')
+        ->not->toContain('/email/confirm');
+});
+
+it('refuses a confirmation link while the account key no longer encrypts', function (string $kind) {
+    $sink = new SmtpSink;
+    readySmtpAccount($sink->port);
+    [$public] = TestKeys::pair($kind);
+    $user = accountWithKey($public);
+
+    $this->actingAs($user)->from('/account')->put('/account/email', ['email' => 'sam@example.invalid'])
+        ->assertRedirect('/account')
+        ->assertSessionHasErrors(['email' => __('account.email.key_unusable.own')])
+        ->assertSessionMissing('inertia.flash_data');
+    $this->artisan('queue:work', ['connection' => 'database', '--once' => true, '--tries' => 1, '--stop-when-empty' => true]);
+    $sink->stop();
+
+    expect(DB::table('jobs')->count())->toBe(0)
+        ->and(DB::table('failed_jobs')->count())->toBe(0)
+        ->and(DB::table('account_email_claims')->count())->toBe(0)
+        ->and($user->fresh()->pending_email)->toBeNull();
+    $entry = AuditEntry::query()->where('id', '>', $this->base)->where('action', AuditAction::EmailRequested->value)->sole();
+    expect($entry->outcome)->toBe(AuditOutcome::Denied)
+        ->and($entry->context)->toEqualCanonicalizing(['reason' => 'key_invalid', 'key' => $kind]);
+})->with(['expired', 'revoked']);
+
+it('tells an operator that the account key no longer encrypts', function () {
+    readySmtpAccount(25);
+    [$public] = TestKeys::pair('expired');
+    $user = accountWithKey($public);
+    $operator = User::factory()->operator()->create();
+
+    $this->actingAs($operator)->from("/users/{$user->id}")->put("/users/{$user->id}/email", ['email' => 'sam@example.invalid'])
+        ->assertSessionHasErrors(['email' => __('account.email.key_unusable.other')]);
+    $this->actingAs($operator)->putJson("/users/{$user->id}/email", ['email' => 'sam@example.invalid'])
+        ->assertStatus(409)->assertJsonPath('error', 'account_key_unusable');
+
+    expect(DB::table('jobs')->count())->toBe(0);
+});
+
+it('shows on the account page whether the stored key still encrypts', function (string $kind, string $state) {
+    readySmtpAccount(25);
+    [$public] = TestKeys::pair($kind);
+    $user = accountWithKey($public);
+
+    $this->actingAs($user)->get('/account')->assertInertia(fn (Assert $page) => $page
+        ->where('pgp.fingerprint', 'EXAMPLE')
+        ->where('pgp.state', $state));
+})->with([
+    'usable' => ['normal', 'usable'],
+    'expired' => ['expired', 'expired'],
+    'revoked' => ['revoked', 'revoked'],
+]);
+
+it('names no key state for an account without a key', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->get('/account')->assertInertia(fn (Assert $page) => $page
+        ->where('pgp.fingerprint', null)->where('pgp.state', null));
+});

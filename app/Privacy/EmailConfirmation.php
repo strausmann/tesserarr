@@ -14,6 +14,8 @@ use App\Audit\AuditOutcome;
 use App\Concurrency\ConcurrencyBarrier;
 use App\Mail\ConfirmEmailMail;
 use App\Mail\EmailChangeRequestedMail;
+use App\Mail\InvalidRecipientKey;
+use App\Mail\RecipientKey;
 use App\Models\User;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Database\ConnectionInterface;
@@ -91,6 +93,7 @@ final class EmailConfirmation
      * @throws EmailEntryDisabled when the operator switch is off or no transport exists
      * @throws EmailClaimThrottled after CHECKS_PER_HOUR checks of the actor within the hour
      * @throws EmailAlreadyClaimed when another account holds the address
+     * @throws EmailKeyUnusable when the account's stored PGP key no longer encrypts
      */
     public function request(User $user, string $email, Actor $by, ?callable $authorise = null): void
     {
@@ -108,6 +111,7 @@ final class EmailConfirmation
         if ($before !== null) {
             self::refuseOwnChange($user, $by, $before->email_confirmed_at !== null && self::activeReservation($before, $email, $now) === null);
         }
+        $this->refuseUnusableKey($user, $by);
 
         $this->throttle($by);
 
@@ -200,6 +204,31 @@ final class EmailConfirmation
         $old = $fresh->confirmedEmail();
         if ($sent['old'] && $old !== null) {
             Mail::to($old)->locale($fresh->locale)->queue((new EmailChangeRequestedMail($fresh->username, $fresh->pgp_public_key))->afterCommit());
+        }
+    }
+
+    /**
+     * The confirmation link and the change notice are encrypted to the stored
+     * key of the account (task 10a). A key that expired or was revoked since
+     * would fail the mail in the worker, after the page said "link sent":
+     * refused here, before anything is reserved or queued, and logged with
+     * the reason of the key.
+     *
+     * @throws EmailKeyUnusable
+     */
+    private function refuseUnusableKey(User $user, Actor $by): void
+    {
+        // As stored now: the owner may have replaced the key meanwhile.
+        $armored = User::query()->whereKey($user->id)->value('pgp_public_key');
+        if (! is_string($armored)) {
+            return;
+        }
+        try {
+            RecipientKey::fromArmored($armored);
+        } catch (InvalidRecipientKey $invalid) {
+            $this->audit->record(AuditAction::EmailRequested, $by, $user, ['reason' => 'key_invalid', 'key' => $invalid->reason], AuditOutcome::Denied);
+
+            throw new EmailKeyUnusable($invalid->reason, $by->type === Actor::USER && $by->id === $user->id);
         }
     }
 

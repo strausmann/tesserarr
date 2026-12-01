@@ -12,9 +12,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      * (a recovery link, a confirmation link) is encrypted to it. The key holds
      * the address, so the server never sends it back; the section shows its
      * fingerprint, in groups of four, to compare with the key in the mail
-     * program.
+     * program, and a warning when the stored key stopped encrypting
+     * (expired, revoked): mail to the account is then not sent at all.
      */
-    let { fingerprint }: { fingerprint: string | null } = $props();
+    let { fingerprint, status = null }: { fingerprint: string | null; status?: string | null } = $props();
+
+    /** The warning for a key that no longer encrypts, or null while it does. */
+    const stateNotice = $derived(
+        status === null || status === 'usable'
+            ? null
+            : status === 'expired' || status === 'revoked'
+              ? `account.pgp.state.${status}`
+              : 'account.pgp.state.unusable',
+    );
 
     const errors = $derived(((page.props as { errors?: Record<string, string> }).errors ?? {}) as Record<string, string>);
     let armored = $state('');
@@ -54,6 +64,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <dd><code class="tr-code tr-fingerprint">{fingerprintGroups(fingerprint)}</code></dd>
             </div>
         </dl>
+        {#if stateNotice}<p id="pgp-state" class="tr-field-error" role="alert">{t(stateNotice)}</p>{/if}
         <div class="tr-actions">
             {#if confirmRemove}
                 <button type="button" class="tr-button tr-button--danger" disabled={busy} onclick={remove}>{t('account.pgp.remove_confirm')}</button>
