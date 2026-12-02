@@ -14,15 +14,16 @@ use App\Invitations\Invitation;
 use App\Invitations\InvitationKind;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\EnsureMfaSatisfied;
+use App\Mfa\FactorReset;
 use App\Mfa\MfaPolicy;
 use App\Mfa\ProofKind;
 use App\Mfa\RecoveryCodes;
 use App\Mfa\SecurityAction;
 use App\Mfa\SessionAuthContext;
+use App\Mfa\SignInEpoch;
 use App\Models\User;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route as RouteFacade;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
@@ -224,11 +225,14 @@ it('no longer serves recovery codes after they were shown', function () {
 
     $this->withSession(confirmedFor($user, SecurityAction::RegenerateRecoveryCodes))
         ->post(route('account.recovery-codes.regenerate'))->assertRedirect(route('account.recovery-codes'));
-    $shown = $this->get(route('account.recovery-codes'))->assertOk()->assertHeader('Cache-Control', 'no-store, private');
-    $shown->assertInertia(fn (Assert $page) => $page->component('account/RecoveryCodes')->has('codes', 10)->where('remaining', 10));
+    // The page says that codes wait, never the codes (browser history, review round 1, I2).
+    $this->get(route('account.recovery-codes'))->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+        ->assertInertia(fn (Assert $page) => $page->component('account/RecoveryCodes')->where('waiting', true)->missing('codes')->where('remaining', 10));
+    $this->getJson(route('account.recovery-codes.fresh'))->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertJsonCount(10, 'codes');
 
+    $this->getJson(route('account.recovery-codes.fresh'))->assertOk()->assertJsonPath('codes', null);
     $this->get(route('account.recovery-codes'))->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->where('codes', null)->where('remaining', 10));
+        ->assertInertia(fn (Assert $page) => $page->where('waiting', false)->where('remaining', 10));
 });
 
 it('makes new recovery codes only with a fresh second factor', function () {
@@ -252,11 +256,12 @@ it('gives the first factor a set of recovery codes, shown once, and proves it in
 
     registerPasskeyFor($operator);
 
-    $this->get(route('account.recovery-codes'))->assertInertia(fn (Assert $page) => $page->has('codes', 10));
-    $this->get(route('account.recovery-codes'))->assertInertia(fn (Assert $page) => $page->where('codes', null));
+    $this->getJson(route('account.recovery-codes.fresh'))->assertJsonCount(10, 'codes');
+    $this->getJson(route('account.recovery-codes.fresh'))->assertJsonPath('codes', null);
     // A second passkey makes no new set.
     registerPasskeyFor($operator);
-    $this->get(route('account.recovery-codes'))->assertInertia(fn (Assert $page) => $page->where('codes', null)->where('remaining', 10));
+    $this->getJson(route('account.recovery-codes.fresh'))->assertJsonPath('codes', null);
+    expect(app(RecoveryCodes::class)->remaining($operator))->toBe(10);
 });
 
 it('enrols the authenticator app of an account held at the door and lets it through', function () {
@@ -269,7 +274,7 @@ it('enrols the authenticator app of an account held at the door and lets it thro
     $this->postJson(route('two-factor.confirm'), ['code' => totpCode($secret)])->assertOk();
 
     $this->get('/users')->assertOk();
-    $this->get(route('account.recovery-codes'))->assertInertia(fn (Assert $page) => $page->has('codes', 10));
+    $this->getJson(route('account.recovery-codes.fresh'))->assertJsonCount(10, 'codes');
     expect($operator->refresh()->two_factor_recovery_codes)->toBeNull();
 });
 
@@ -436,18 +441,63 @@ it('issues no invitation when the factor is not there, and never for the own acc
         ->and($operator->refresh()->two_factor_secret)->not->toBeNull();
 });
 
-it('signs the account out everywhere when an operator resets a factor', function () {
-    config(['session.driver' => 'database']);
+it('signs the account out everywhere when an operator resets a factor, whatever the session driver', function (string $driver) {
+    config(['session.driver' => $driver]);
+    app('session')->forgetDrivers();
     $operator = User::factory()->operator()->create();
     $sam = User::factory()->withRole(Roles::USER)->create(['remember_token' => 'remembered']);
     withConfirmedTotp($sam);
-    DB::table('sessions')->insert(['id' => 'sam-session', 'user_id' => $sam->id, 'ip_address' => null, 'user_agent' => null, 'payload' => '', 'last_activity' => time()]);
 
-    $this->actingAs($operator)->withHeader('X-Requested-With', 'tesserarr')
-        ->postJson("/api/v1/app/users/{$sam->id}/factors/reset", ['factor' => 'all'])->assertCreated();
+    $this->actingAs($sam)->get('/account')->assertOk();
+    app(FactorReset::class)->reset($operator, $sam, 'all');
 
-    expect(DB::table('sessions')->where('user_id', $sam->id)->count())->toBe(0)
-        ->and($sam->refresh()->remember_token)->toBeNull();
+    // Sam's open session is gone on its next request, and "remember me" with it.
+    $this->get('/account')->assertRedirect(route('login'));
+    $this->assertGuest('web');
+    expect($sam->refresh()->remember_token)->toBeNull()
+        ->and($sam->sign_in_epoch)->toBe(1);
+
+    // A new sign-in belongs to the new epoch and stays.
+    auth()->forgetGuards();
+    $this->flushSession();
+    $sam->forceFill(['password' => 'correct-horse-battery'])->save();
+    $this->post(route('login.store'), ['login' => $sam->username, 'password' => 'correct-horse-battery'])->assertRedirect();
+    $this->get('/account')->assertOk();
+})->with(['array', 'database']);
+
+// Security review (MEDIUM): a secret of an abandoned set-up must not outlive the reset.
+it('drops a pending secret on every revocation of the app, so it cannot be confirmed afterwards', function (Closure $revoke) {
+    $operator = User::factory()->operator()->create();
+    $sam = User::factory()->withRole(Roles::USER)->create();
+    withConfirmedTotp($sam);
+    registerPasskeyFor($sam);
+    $this->withSession(confirmedFor($sam, SecurityAction::SetupTotp))->postJson(route('two-factor.enable'), ['force' => true])->assertOk();
+    $pending = decrypt((string) $sam->refresh()->two_factor_pending_secret);
+
+    $revoke($operator, $sam);
+
+    expect($sam->refresh()->two_factor_pending_secret)->toBeNull()
+        ->and(app(MfaPolicy::class)->hasSecondFactor($sam->refresh()) || $sam->two_factor_secret === null)->toBeTrue();
+    auth()->forgetGuards();
+    $this->flushSession();
+    // A fresh session of the current epoch (the reset ended the older ones), with the set-up flow open.
+    $this->actingAs($sam)->withSession([
+        SignInEpoch::SESSION_KEY => $sam->sign_in_epoch,
+        'confirmation.flows' => ['setup_totp' => confirmedFor($sam, SecurityAction::SetupTotp)['confirmation.proofs']['setup_totp']],
+    ])
+        ->postJson(route('two-factor.confirm'), ['code' => totpCode($pending)])->assertUnprocessable();
+    expect($sam->refresh()->two_factor_confirmed_at === null || decrypt((string) $sam->two_factor_secret) !== $pending)->toBeTrue();
+})->with([
+    'operator resets the app' => [fn (User $operator, User $sam) => app(FactorReset::class)->reset($operator, $sam, 'totp')],
+    'operator resets a passkey' => [fn (User $operator, User $sam) => app(FactorReset::class)->reset($operator, $sam, 'passkey', (int) $sam->passkeys()->value('id'))],
+    'operator resets everything' => [fn (User $operator, User $sam) => app(FactorReset::class)->reset($operator, $sam, 'all')],
+    'the owner removes the app' => [fn (User $operator, User $sam) => test()->actingAs($sam)->withSession(confirmedFor($sam, SecurityAction::RemoveTotp))->deleteJson(route('two-factor.disable'))->assertOk()],
+]);
+
+it('counts a pending secret as no second factor', function () {
+    $user = User::factory()->create(['two_factor_pending_secret' => encrypt('PENDINGSECRET')]);
+
+    expect(app(MfaPolicy::class)->hasSecondFactor($user))->toBeFalse();
 });
 
 it('shows the second factors of an account to the operator, never a secret or a code', function () {

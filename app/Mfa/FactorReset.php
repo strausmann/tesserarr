@@ -28,7 +28,7 @@ use Illuminate\Database\ConnectionInterface;
  *
  * The recovery invitation decides who may do it (InvitationService::issue:
  * `invitations.create`, `users.manage` and every permission the account
- * holds). The account's sessions and "remember me" sign-ins end: whoever
+ * holds). The account's sessions (any driver, sign-in epoch) and "remember me" sign-ins end: whoever
  * held the lost device may hold a session too. Its recovery codes go with
  * its last second factor. Every reset is logged (`user.factor_reset`), a
  * refused one as denied.
@@ -73,6 +73,8 @@ final class FactorReset
                 if (! $removed) {
                     throw new FactorResetRefused(FactorResetRefused::NOT_THERE);
                 }
+                // A set-up the owner abandoned must not be confirmable after the reset.
+                TotpSecrets::dropPending($user);
                 if (! $this->policy->hasSecondFactor($user->refresh())) {
                     $this->codes->forget($user);
                 }
@@ -90,12 +92,7 @@ final class FactorReset
 
     private function removeTotp(User $user): bool
     {
-        if ($user->two_factor_secret === null) {
-            return false;
-        }
-        $user->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])->save();
-
-        return true;
+        return TotpSecrets::revoke($user);
     }
 
     private function removeAll(User $user): bool
@@ -106,12 +103,14 @@ final class FactorReset
         return $totp || $passkeys > 0;
     }
 
-    /** Ends the account's sessions (database driver) and its "remember me" sign-ins. */
+    /**
+     * Ends every session of the account, whatever the session driver: the
+     * sign-in epoch goes up (SignOutLockedAccount compares it with the one
+     * the session got at sign-in), and "remember me" cannot sign it in again
+     * (review round 1, M5).
+     */
     private function signOut(User $user): void
     {
-        $user->forceFill(['remember_token' => null])->save();
-        if (config('session.driver') === 'database') {
-            $this->db->table((string) config('session.table', 'sessions'))->where('user_id', $user->getKey())->delete();
-        }
+        $user->forceFill(['remember_token' => null, 'sign_in_epoch' => $user->sign_in_epoch + 1])->save();
     }
 }

@@ -63,6 +63,8 @@ final class SecondFactorEvents
         }
         $passkey = $this->request->attributes->get(self::PASSKEY_VERIFIED) === $user->getKey();
         ($passkey ? SessionAuthContext::passkey($user) : SessionAuthContext::password($user))->store($this->request->session());
+        // The session belongs to the account's current sign-in epoch (operator reset ends older ones).
+        SignInEpoch::remember($this->request->session(), $user);
     }
 
     public function totpSetupStarted(TwoFactorAuthenticationEnabled $event): void

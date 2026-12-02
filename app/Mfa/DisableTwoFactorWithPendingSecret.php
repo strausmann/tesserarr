@@ -8,15 +8,20 @@ declare(strict_types=1);
 namespace App\Mfa;
 
 use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
+use Laravel\Fortify\Events\TwoFactorAuthenticationDisabled;
 
-/** Fortify's "disable TOTP", which also drops a secret still waiting to be confirmed (task 12). */
+/**
+ * Fortify's "disable TOTP" through TotpSecrets::revoke(): the confirmed
+ * secret and a pending one go together (task 12).
+ */
 final class DisableTwoFactorWithPendingSecret extends DisableTwoFactorAuthentication
 {
     public function __invoke($user)
     {
-        if ($user->two_factor_pending_secret !== null) {
-            $user->forceFill(['two_factor_pending_secret' => null])->save();
+        $any = $user->two_factor_secret !== null || $user->two_factor_pending_secret !== null || $user->two_factor_confirmed_at !== null;
+        TotpSecrets::revoke($user);
+        if ($any) {
+            TwoFactorAuthenticationDisabled::dispatch($user);
         }
-        parent::__invoke($user);
     }
 }
