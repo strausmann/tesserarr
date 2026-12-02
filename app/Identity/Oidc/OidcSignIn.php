@@ -88,7 +88,9 @@ final class OidcSignIn
                 throw new OidcSignInFailed(OidcSignInFailed::INVITATION, $e);
             }
 
-            return $this->result($redeemed->user, $claim, $claims, false);
+            // The identity may exist already (adopted by the redemption): its
+            // pending own factor (auto-link) carries over to this session.
+            return $this->result($redeemed->user, $claim, $claims, false, $this->linker->find($claim));
         }
 
         $identity = $this->linker->find($claim);
@@ -140,6 +142,11 @@ final class OidcSignIn
                     // Made by a parallel first sign-in of the same identity.
                     return [$existing->user, $existing, false];
                 }
+                // The eligibility again, under the lock: address, roles, lock
+                // and factors may have changed since the candidate was chosen.
+                if (! $this->eligible($user, $claim)) {
+                    return [null, null, null];
+                }
                 if ($this->otherSubject($user, $provider)) {
                     return [null, null, false];
                 }
@@ -155,6 +162,9 @@ final class OidcSignIn
             return $this->result($this->unlocked($existing->user), $claim, $claims, false, $existing);
         }
 
+        if ($linked === null) {
+            throw new OidcSignInFailed(OidcSignInFailed::NO_ACCOUNT);
+        }
         if ($user === null || $identity === null) {
             $this->audit->record(AuditAction::IdentityAutoLinkConflict, Actor::guest(), $candidate, ['provider' => (int) $provider->getKey()], AuditOutcome::Denied);
             throw new OidcSignInFailed(OidcSignInFailed::CONFLICT);
@@ -183,11 +193,18 @@ final class OidcSignIn
             return null;
         }
         $user = $this->emails->confirmedOwnerOf($claim->email);
-        if ($user === null || $user->locked_at !== null || $this->administrative($user) || ! $this->mfa->hasSecondFactor($user)) {
-            return null;
-        }
 
-        return $user;
+        return $user !== null && $this->eligible($user, $claim) ? $user : null;
+    }
+
+    /** The limits of auto-link on the account itself (the address is the claim's confirmed one). */
+    private function eligible(User $user, IdentityClaim $claim): bool
+    {
+        return $claim->email !== null
+            && $this->emails->confirmedOwnerOf($claim->email)?->is($user) === true
+            && $user->locked_at === null
+            && ! $this->administrative($user)
+            && $this->mfa->hasSecondFactor($user);
     }
 
     private function administrative(User $user): bool

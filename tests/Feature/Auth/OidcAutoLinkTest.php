@@ -5,16 +5,19 @@
 
 declare(strict_types=1);
 
+use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Authorization\Permission;
 use App\Authorization\Roles;
+use App\Concurrency\ConcurrencyBarrier;
 use App\Identity\AttachReason;
 use App\Identity\Identity;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
 use App\Identity\LoginMethod;
 use App\Identity\Oidc\OidcProvider;
+use App\Invitations\InvitationService;
 use App\Mail\IdentityAutoLinkedMail;
 use App\Mfa\UpstreamMfaTrust;
 use App\Models\User;
@@ -209,4 +212,39 @@ it('ignores email_verified from the userinfo endpoint', function () {
 
     $this->assertGuest();
     expect(fakeIdp()->lastRequestTo('/userinfo'))->toBeNull();
+});
+
+it('keeps the own factor of an auto-linked identity when it redeems an invitation (Codex review)', function () {
+    $user = linkable();
+    $provider = autoLinkProvider(['mfa_trust' => UpstreamMfaTrust::TrustUpstream]);
+    oidcSignIn($provider, VERIFIED)->assertRedirect();
+    auth()->logout();
+
+    // The same identity with an unused access invitation: the redemption adopts the
+    // existing identity, and its pending own factor stays.
+    $token = app(InvitationService::class)->issue(Actor::cli('test'))->plainToken;
+    oidcSignIn($provider, VERIFIED, ['intent' => 'redeem', 'token' => $token])->assertRedirect();
+
+    $this->assertAuthenticatedAs($user);
+    $this->get(route('account'))->assertRedirect(route('mfa.challenge'));
+});
+
+it('decides again under the account lock whether the account may be bound (Codex review)', function () {
+    $user = linkable();
+    $provider = autoLinkProvider();
+    // Between the choice of the candidate and the lock, the account becomes an operator.
+    app()->instance(ConcurrencyBarrier::class, new class($user) implements ConcurrencyBarrier
+    {
+        public function __construct(private User $user) {}
+
+        public function reached(string $point): void
+        {
+            $this->user->syncRoles([Roles::OPERATOR]);
+        }
+    });
+
+    oidcSignIn($provider, VERIFIED)->assertRedirect(route('login'))->assertSessionHasErrors(['oidc' => __('oidc.no_account')]);
+
+    $this->assertGuest();
+    expect(Identity::query()->count())->toBe(0);
 });
