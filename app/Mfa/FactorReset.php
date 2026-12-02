@@ -51,15 +51,16 @@ final class FactorReset
      */
     public function reset(User $actor, User $user, string $factor, ?int $passkeyId = null): IssuedInvitation
     {
-        if ($actor->is($user)) {
-            throw new FactorResetRefused(FactorResetRefused::OWN_ACCOUNT);
-        }
-        if (! in_array($factor, self::FACTORS, true) || ($factor === 'passkey') !== ($passkeyId !== null)) {
-            throw new FactorResetRefused(FactorResetRefused::UNKNOWN_FACTOR);
-        }
-        $context = array_filter(['factor' => $factor, 'passkey' => $passkeyId], fn ($v) => $v !== null);
+        $context = array_filter(['factor' => mb_substr($factor, 0, 16), 'passkey' => $passkeyId], fn ($v) => $v !== null);
 
         try {
+            if ($actor->is($user)) {
+                throw new FactorResetRefused(FactorResetRefused::OWN_ACCOUNT);
+            }
+            if (! in_array($factor, self::FACTORS, true) || ($factor === 'passkey') !== ($passkeyId !== null)) {
+                throw new FactorResetRefused(FactorResetRefused::UNKNOWN_FACTOR);
+            }
+
             return $this->db->transaction(function () use ($actor, $user, $factor, $passkeyId, &$context): IssuedInvitation {
                 // Locks the accounts and checks the permissions first.
                 $issued = $this->invitations->issue(Actor::user($actor), InvitationKind::Recovery, $user);
@@ -85,6 +86,11 @@ final class FactorReset
             }, 3);
         } catch (PrivilegeEscalation $refused) {
             $this->audit->record(AuditAction::FactorReset, Actor::user($actor), $user, $context, AuditOutcome::Denied);
+
+            throw $refused;
+        } catch (FactorResetRefused $refused) {
+            // Every refused reset is logged with its reason (review round 1, M7).
+            $this->audit->record(AuditAction::FactorReset, Actor::user($actor), $user, [...$context, 'reason' => $refused->reason], AuditOutcome::Denied);
 
             throw $refused;
         }

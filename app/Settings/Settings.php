@@ -77,7 +77,9 @@ final class Settings
                 'updated_at' => now(),
             ]], ['key'], ['value', 'updated_by', 'updated_at']);
 
-            $this->audit->record(AuditAction::SettingChanged, $actor, null, ['key' => $key]);
+            // A switch (a boolean) is no secret: its new state is logged with
+            // it, so the log says whether a rule was switched on or off (review round 1, M7).
+            $this->audit->record(AuditAction::SettingChanged, $actor, null, is_bool($value) ? ['key' => $key, 'value' => $value] : ['key' => $key]);
         });
         // What this request read before is stale now (SettingsRegistry::storedValues()).
         app('request')->attributes->remove(SettingsRegistry::MEMO);
