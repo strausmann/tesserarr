@@ -24,6 +24,11 @@ use function Tests\Support\readySmtpAccount;
 | has a key. The answer to the sign-in is the same as for any failure.
 */
 
+// The account limit counts in fixed hourly windows (AccountThrottle): a test
+// that ran across hh:00 split its attempts over two windows and never paused
+// (review round 1, M1). Each test starts at ten past a full hour, time frozen.
+beforeEach(fn () => $this->travelTo(now()->startOfHour()->addMinutes(10)));
+
 function signInFrom(string $login, string $password, string $ip): TestResponse
 {
     return test()->withServerVariables(['REMOTE_ADDR' => $ip])->post(route('login.store'), ['login' => $login, 'password' => $password]);
