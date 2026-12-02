@@ -33,6 +33,8 @@ final class OidcSignInFailed extends RuntimeException
 
     public const INVITATION = 'invitation';
 
+    public const PROVIDER_CHANGED = 'provider_changed';
+
     public function __construct(public readonly string $reason, ?Throwable $previous = null)
     {
         parent::__construct('The OIDC sign-in failed: '.$reason.'.', 0, $previous);

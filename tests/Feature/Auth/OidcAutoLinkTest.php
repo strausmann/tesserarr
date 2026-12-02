@@ -23,6 +23,7 @@ use App\Mfa\UpstreamMfaTrust;
 use App\Models\User;
 use App\Privacy\BlindIndex;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
 /*
@@ -244,6 +245,26 @@ it('decides again under the account lock whether the account may be bound (Codex
     });
 
     oidcSignIn($provider, VERIFIED)->assertRedirect(route('login'))->assertSessionHasErrors(['oidc' => __('oidc.no_account')]);
+
+    $this->assertGuest();
+    expect(Identity::query()->count())->toBe(0);
+});
+
+it('binds no identity when the provider changed its issuer during the sign-in (Codex review)', function () {
+    linkable();
+    $provider = autoLinkProvider();
+    // Between the token check and the binding, an operator moves the provider to another issuer.
+    app()->instance(ConcurrencyBarrier::class, new class($provider) implements ConcurrencyBarrier
+    {
+        public function __construct(private OidcProvider $provider) {}
+
+        public function reached(string $point): void
+        {
+            DB::table('oidc_providers')->where('id', $this->provider->id)->update(['issuer' => 'https://other-idp.example.net/']);
+        }
+    });
+
+    oidcSignIn($provider, VERIFIED)->assertRedirect(route('login'))->assertSessionHasErrors('oidc');
 
     $this->assertGuest();
     expect(Identity::query()->count())->toBe(0);

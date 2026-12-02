@@ -57,7 +57,12 @@ final class OidcEndpointPolicy
             || preg_match('/[\s\\\\]/', $url) === 1) {
             throw new ProviderAddressRefused(ProviderAddressRefused::MALFORMED);
         }
-        $host = strtolower(rtrim($parts['host'], '.'));
+        // A trailing dot would make the pinned name (CURLOPT_RESOLVE) differ from
+        // the one curl connects to, and curl would resolve again (Codex review).
+        if (str_ends_with($parts['host'], '.')) {
+            throw new ProviderAddressRefused(ProviderAddressRefused::MALFORMED);
+        }
+        $host = strtolower($parts['host']);
         $literal = trim($host, '[]');
         if (filter_var($literal, FILTER_VALIDATE_IP) !== false && self::refused($literal)) {
             throw new ProviderAddressRefused(ProviderAddressRefused::PRIVATE_ADDRESS);

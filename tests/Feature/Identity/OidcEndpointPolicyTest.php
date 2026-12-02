@@ -57,6 +57,8 @@ it('refuses addresses that are no plain https url', function (string $url, strin
     ['idp.example.org', ProviderAddressRefused::MALFORMED],
     ['https:///path', ProviderAddressRefused::MALFORMED],
     ['https://idp.example.org\\@evil.example.net/', ProviderAddressRefused::MALFORMED],
+    // A trailing dot: curl would connect to another name than the pinned one (Codex review).
+    ['https://idp.example.org./token', ProviderAddressRefused::MALFORMED],
 ]);
 
 it('refuses an issuer that is an address of the own network', function (string $url) {

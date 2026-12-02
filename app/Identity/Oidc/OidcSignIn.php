@@ -83,7 +83,10 @@ final class OidcSignIn
 
         if ($flow->intent === OidcFlow::REDEEM) {
             try {
-                $redeemed = $this->invitations->redeem((string) $flow->invitation, $claim, $ip);
+                $redeemed = $this->db->transaction(fn () => $this->whileProviderUnchanged(
+                    $provider,
+                    fn () => $this->invitations->redeem((string) $flow->invitation, $claim, $ip),
+                ));
             } catch (InvitationNotRedeemable $e) {
                 throw new OidcSignInFailed(OidcSignInFailed::INVITATION, $e);
             }
@@ -99,6 +102,29 @@ final class OidcSignIn
         }
 
         return $this->autoLink($provider, $claim, $claims);
+    }
+
+    /**
+     * Runs $bind (which makes an identity of $provider) only while the
+     * provider still has the issuer and client this token was verified
+     * against, holding its row (FOR SHARE) until the transaction ends.
+     * OidcProviderController locks the row FOR UPDATE before it changes
+     * issuer or client: of an identity and such a change, exactly one comes
+     * first, and the other sees it (Codex review).
+     *
+     * @template T
+     *
+     * @param  callable(): T  $bind
+     * @return T
+     */
+    private function whileProviderUnchanged(OidcProvider $provider, callable $bind): mixed
+    {
+        $row = $this->db->table('oidc_providers')->where('id', $provider->getKey())->sharedLock()->first(['issuer', 'client_id', 'enabled']);
+        if ($row === null || $row->issuer !== $provider->issuer || $row->client_id !== $provider->client_id || $row->enabled !== true) {
+            throw new OidcSignInFailed(OidcSignInFailed::PROVIDER_CHANGED);
+        }
+
+        return $bind();
     }
 
     /** @param  array<string, mixed>  $claims */
@@ -135,7 +161,7 @@ final class OidcSignIn
         $this->barrier->reached('identity.create');
 
         try {
-            [$user, $identity, $linked] = $this->db->transaction(function () use ($provider, $claim, $candidate): array {
+            [$user, $identity, $linked] = $this->db->transaction(fn (): array => $this->whileProviderUnchanged($provider, function () use ($provider, $claim, $candidate): array {
                 $user = User::query()->whereKey($candidate->getKey())->lockForUpdate()->firstOrFail();
                 $existing = $this->linker->find($claim);
                 if ($existing !== null) {
@@ -152,7 +178,7 @@ final class OidcSignIn
                 }
 
                 return [$user, $this->linker->attach($user, $claim, AttachReason::AutoLinked), true];
-            });
+            }));
         } catch (UniqueConstraintViolationException) {
             $existing = $this->linker->find($claim);
             if ($existing === null) {

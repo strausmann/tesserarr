@@ -99,15 +99,23 @@ final class OidcProviderController extends Controller
         // Identities are (provider id, sub): another issuer or client would hand
         // their subjects to accounts that never signed in there. Change the IdP
         // as a new provider instead (security review, task 13).
-        if (array_intersect($changed, self::IDENTITY_FIELDS) !== []
-            && Identity::query()->where('method', LoginMethod::Oidc->value)->where('provider_key', $oidcProvider->key())->exists()) {
+        if (array_intersect($changed, self::IDENTITY_FIELDS) !== [] && $this->hasIdentities($oidcProvider)) {
             throw ValidationException::withMessages(['issuer' => __('oidc.identity_fields_locked')]);
         }
         if (array_intersect($changed, self::SECURITY_FIELDS) !== [] && ! $this->confirmed($request, $user)) {
             return back()->withErrors(['confirmation' => __('confirmation.required')]);
         }
 
-        $oidcProvider->save();
+        // Again under the row lock: an OIDC sign-in that binds an identity holds
+        // the row FOR SHARE (OidcSignIn::whileProviderUnchanged), so an identity
+        // made meanwhile is seen here, or the sign-in sees the new issuer.
+        $this->db->transaction(function () use ($oidcProvider, $changed): void {
+            $this->db->table('oidc_providers')->where('id', $oidcProvider->getKey())->lockForUpdate()->first(['id']);
+            if (array_intersect($changed, self::IDENTITY_FIELDS) !== [] && $this->hasIdentities($oidcProvider)) {
+                throw ValidationException::withMessages(['issuer' => __('oidc.identity_fields_locked')]);
+            }
+            $oidcProvider->save();
+        });
         if ($changed !== []) {
             $this->audit->record(AuditAction::OidcProviderChanged, Actor::user($user), $oidcProvider, ['changed' => $changed]);
             $this->recordSecurityChanges($oidcProvider, $user, $before);
@@ -130,6 +138,11 @@ final class OidcProviderController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => __('oidc.removed')]);
 
         return back();
+    }
+
+    private function hasIdentities(OidcProvider $provider): bool
+    {
+        return Identity::query()->where('method', LoginMethod::Oidc->value)->where('provider_key', $provider->key())->exists();
     }
 
     /** Uses the proof of SecurityAction::OidcProvider up; false when there is none. */
