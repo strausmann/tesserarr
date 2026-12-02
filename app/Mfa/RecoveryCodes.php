@@ -29,8 +29,9 @@ use InvalidArgumentException;
  * code is 10 characters from 31 (about 49 bits of chance), which no offline
  * guessing reaches, and a challenge would otherwise check ten bcrypt hashes
  * per attempt. The keyed hash also finds the code in one indexed query, and a
- * copy of the table alone cannot test a guess. Changing APP_KEY makes the
- * codes unusable (documented in admin/mfa).
+ * copy of the table alone cannot test a guess. A key rotated with
+ * APP_PREVIOUS_KEYS keeps them usable; replacing APP_KEY without it makes
+ * them unusable (documented in install/configuration and admin/mfa).
  */
 final class RecoveryCodes
 {
@@ -105,7 +106,7 @@ final class RecoveryCodes
         return $this->db->transaction(function () use ($user, $canonical): bool {
             $used = $this->db->table('recovery_codes')
                 ->where('user_id', $user->getKey())
-                ->where('code_hash', self::hash($canonical))
+                ->whereIn('code_hash', self::hashes($canonical))
                 ->whereNull('used_at')
                 ->update(['used_at' => now(), 'updated_at' => now()]);
             if ($used !== 1) {
@@ -160,8 +161,23 @@ final class RecoveryCodes
         return substr($plain, 0, self::HALF).'-'.substr($plain, self::HALF);
     }
 
-    private static function hash(string $code): string
+    private static function hash(string $code, ?string $appKey = null): string
     {
-        return hash_hmac('sha256', $code, hash_hmac('sha256', 'tesserarr.recovery-codes', (string) config('app.key')));
+        return hash_hmac('sha256', $code, hash_hmac('sha256', 'tesserarr.recovery-codes', $appKey ?? (string) config('app.key')));
+    }
+
+    /**
+     * The hash of $code under APP_KEY and under every key of
+     * APP_PREVIOUS_KEYS: a gentle key rotation keeps the codes usable, as it
+     * keeps sessions and TOTP secrets readable (review round 1, M6). A new
+     * set is always made with the current key.
+     *
+     * @return list<string>
+     */
+    private static function hashes(string $code): array
+    {
+        $previous = array_filter((array) config('app.previous_keys', []), fn ($key) => is_string($key) && $key !== '');
+
+        return array_values(array_unique([self::hash($code), ...array_map(fn (string $key) => self::hash($code, $key), $previous)]));
     }
 }

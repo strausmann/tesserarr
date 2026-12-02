@@ -37,8 +37,8 @@ other first.
 
 - Ten per account, in the form `xxxxx-xxxxx`, made with the first second factor and shown **once**. *Make new codes*
   on *My account* (with a fresh second factor) makes the old ones invalid.
-- Stored as a keyed hash (HMAC-SHA256 with a key derived from `APP_KEY`), never in clear text. **Changing `APP_KEY`
-  makes every recovery code unusable**; tell your users to make new ones.
+- Stored as a keyed hash (HMAC-SHA256 with a key derived from `APP_KEY`), never in clear text. A key rotated with
+  `APP_PREVIOUS_KEYS` keeps them working; **replacing `APP_KEY` without it makes every recovery code unusable**.
 - Each code works once, in place of the second factor, at the sign-in or at the door. Every use is logged.
 - They go with the last second factor of the account.
 

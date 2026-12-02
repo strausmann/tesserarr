@@ -88,3 +88,16 @@ it('forgets the set of an account', function () {
     expect(app(RecoveryCodes::class)->exists($user))->toBeFalse()
         ->and(app(RecoveryCodes::class)->remaining($user))->toBe(0);
 });
+
+// Review round 1, M6: a gentle key rotation keeps the codes, a hard one voids them.
+it('accepts a code made under a key that APP_PREVIOUS_KEYS still lists', function () {
+    $user = User::factory()->withTwoFactor()->create();
+    $old = (string) config('app.key');
+    [$a, $b] = app(RecoveryCodes::class)->regenerate($user, 'totp', 'totp');
+
+    config(['app.key' => 'base64:'.base64_encode(random_bytes(32)), 'app.previous_keys' => [$old]]);
+    expect(app(RecoveryCodes::class)->consume($user, $a))->toBeTrue();
+
+    config(['app.previous_keys' => []]);
+    expect(app(RecoveryCodes::class)->consume($user, $b))->toBeFalse();
+});

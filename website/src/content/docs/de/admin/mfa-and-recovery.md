@@ -38,8 +38,9 @@ entfernen; es richtet zuerst den anderen ein.
 
 - Zehn je Konto, in der Form `xxxxx-xxxxx`, entstehen mit dem ersten zweiten Faktor und werden **einmal** angezeigt.
   *Neue Codes erzeugen* unter *Mein Konto* (mit frischem zweiten Faktor) macht die alten ungültig.
-- Gespeichert als Hash mit Schlüssel (HMAC-SHA256, Schlüssel aus `APP_KEY` abgeleitet), nie im Klartext. **Ein neuer
-  `APP_KEY` macht alle Wiederherstellungscodes unbrauchbar**; sag deinen Nutzern, dass sie neue erzeugen.
+- Gespeichert als Hash mit Schlüssel (HMAC-SHA256, Schlüssel aus `APP_KEY` abgeleitet), nie im Klartext. Ein über
+  `APP_PREVIOUS_KEYS` gewechselter Schlüssel lässt sie gültig; **ein neuer `APP_KEY` ohne ihn macht alle
+  Wiederherstellungscodes unbrauchbar**.
 - Jeder Code gilt einmal, anstelle des zweiten Faktors, bei der Anmeldung oder an der Tür. Jede Benutzung landet im
   Protokoll.
 - Sie gehen mit dem letzten zweiten Faktor des Kontos.
