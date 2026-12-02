@@ -13,8 +13,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { Form, page, router } from '@inertiajs/svelte';
     import { Passkeys } from '@laravel/passkeys';
     import AppHead from '@/components/AppHead.svelte';
+    import OidcButtons from '@/components/OidcButtons.svelte';
     import Field from '@/components/ui/Field.svelte';
     import { locale, t } from '@/lib/i18n';
+    import type { OidcButton } from '@/lib/oidc';
     import { explainPasskeyError } from '@/lib/passkeys';
     import { store } from '@/routes/login';
 
@@ -24,15 +26,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      * confirmed account address and password. Only the ways the operator
      * switched on are shown. A failure never says whether a name exists.
      * On a phone the password form opens with "Mit Benutzername anmelden".
-     * Plex (task 14) and OIDC (task 13) add their buttons.
+     * OIDC (task 13): one button per enabled provider, in the operator's
+     * order ("oder über"); Plex (task 14) adds its own.
      */
     let {
         status = '',
         methods = { password: true, passkey: true },
+        oidc = [],
     }: {
         status?: string;
         methods?: { password: boolean; passkey: boolean };
+        oidc?: OidcButton[];
     } = $props();
+
+    const oidcError = $derived(((page.props as { errors?: Record<string, string> }).errors ?? {}).oidc ?? '');
 
     const rpId = $derived((page.props as { passkeys?: { rp_id?: string } }).passkeys?.rp_id ?? '');
 
@@ -97,6 +104,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <button type="submit" class="tr-button" disabled={processing} data-test="login-button">{t('login.submit')}</button>
             {/snippet}
         </Form>
+    {/if}
+
+    <OidcButtons providers={oidc} error={oidcError} />
+    {#if oidcError && oidc.length === 0}
+        <p class="tr-error" role="alert">{oidcError}</p>
     {/if}
 
     <p class="tr-sub">{t('login.no_account')}</p>

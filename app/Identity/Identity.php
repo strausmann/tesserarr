@@ -34,6 +34,7 @@ use Illuminate\Support\Carbon;
  * @property string $subject
  * @property string|null $email the provider address (decrypted)
  * @property string|null $email_bidx
+ * @property bool $requires_own_factor bound by auto-link, the account's own second factor not yet proven since (task 13)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read User $user
@@ -42,7 +43,7 @@ final class Identity extends Model
 {
     protected $table = 'identities';
 
-    protected $fillable = ['user_id', 'method', 'provider_key', 'subject', 'email'];
+    protected $fillable = ['user_id', 'method', 'provider_key', 'subject', 'email', 'requires_own_factor'];
 
     protected $hidden = ['email', 'email_bidx'];
 
@@ -58,7 +59,7 @@ final class Identity extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['email' => EncryptedPii::class];
+        return ['email' => EncryptedPii::class, 'requires_own_factor' => 'boolean'];
     }
 
     /** @return BelongsTo<User, $this> */

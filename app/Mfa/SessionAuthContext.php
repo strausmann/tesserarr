@@ -35,7 +35,16 @@ final readonly class SessionAuthContext
         public bool $passkeyUserVerified = false,
         public MfaEvidence $upstreamEvidence = MfaEvidence::NotProven,
         public ?string $providerKey = null,
+        // Task 13: an identity bound by auto-link whose account has not yet
+        // proven its own second factor. While set, only that factor counts.
+        public ?int $pendingIdentityId = null,
     ) {}
+
+    /** A sign-in through an upstream method (OIDC, Plex, header) and what it reported. */
+    public static function upstream(User $user, LoginMethod $method, MfaEvidence $evidence, ?string $providerKey, ?int $pendingIdentityId = null): self
+    {
+        return new self((int) $user->getKey(), $method, null, false, $evidence, $providerKey, $pendingIdentityId);
+    }
 
     /** A sign-in with the password and nothing else (yet). */
     public static function password(User $user): self
@@ -52,7 +61,13 @@ final readonly class SessionAuthContext
     /** The same sign-in, with a second factor proven now. */
     public function withSecondFactor(?CarbonImmutable $at = null): self
     {
-        return new self($this->userId, $this->method, $at ?? CarbonImmutable::now(), $this->passkeyUserVerified, $this->upstreamEvidence, $this->providerKey);
+        return new self($this->userId, $this->method, $at ?? CarbonImmutable::now(), $this->passkeyUserVerified, $this->upstreamEvidence, $this->providerKey, $this->pendingIdentityId);
+    }
+
+    /** The same sign-in, its pending identity settled (the own factor was proven). */
+    public function withoutPendingIdentity(): self
+    {
+        return new self($this->userId, $this->method, $this->secondFactorAt, $this->passkeyUserVerified, $this->upstreamEvidence, $this->providerKey);
     }
 
     public function store(Session $session): void
@@ -64,6 +79,7 @@ final readonly class SessionAuthContext
             'passkey_uv' => $this->passkeyUserVerified,
             'upstream' => $this->upstreamEvidence->name,
             'provider' => $this->providerKey,
+            'pending_identity' => $this->pendingIdentityId,
         ]);
     }
 
@@ -93,6 +109,7 @@ final readonly class SessionAuthContext
             ($entry['passkey_uv'] ?? false) === true,
             $evidence,
             is_string($entry['provider'] ?? null) ? $entry['provider'] : null,
+            is_int($entry['pending_identity'] ?? null) ? $entry['pending_identity'] : null,
         );
     }
 

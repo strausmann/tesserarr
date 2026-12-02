@@ -19,6 +19,8 @@ description: Require a second factor, and get someone back in who lost theirs.
 - An **upstream sign-in** (OIDC, Plex, the header) follows the trust setting of that method: ask for the own factor
   (the default), trust the upstream sign-in, or (OIDC only) trust it when the ID token of this sign-in proves a second
   factor.
+- The first sign-ins through an OIDC identity bound by [automatic assignment](/tesserarr/admin/login-methods/#automatic-assignment-by-the-confirmed-address)
+  count only with the account's own factor, until it was proven once.
 - A "remember me" sign-in starts without a second factor: an account that needs one is asked for it again.
 
 ## The door
@@ -27,6 +29,8 @@ An account that needs a second factor and has none in its session reaches no pag
 
 - Without any factor yet it lands on *Set up a second factor*: a passkey or the authenticator app, confirmed with its
   password (the one change the password alone may confirm).
+- An account without a password (OIDC only) confirms that set-up with its fresh OIDC sign-in instead, once, within
+  five minutes ([accounts without a password](/tesserarr/admin/login-methods/#accounts-without-a-password)).
 - With a factor it lands on *Second factor*: a passkey of the account, the code of the app, or a recovery code.
 
 Requests of the interface API answer `403` with `{"error": "mfa_required", "next": "enroll"}` (or `"challenge"`).

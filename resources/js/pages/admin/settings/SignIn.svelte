@@ -8,17 +8,21 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <script lang="ts">
     import { router } from '@inertiajs/svelte';
+    import ConfirmDialog from '@/components/account/ConfirmDialog.svelte';
     import AppHead from '@/components/AppHead.svelte';
+    import OidcProviders from '@/components/settings/OidcProviders.svelte';
     import { t } from '@/lib/i18n';
+    import type { OidcProviderRow } from '@/lib/oidc-providers';
 
     /**
      * The sign-in settings (Settings-Auth.dc.html). Task 12 builds the part
      * "Zweiter Faktor": the switch "a second factor for everybody", and the
      * fixed rule for whoever holds an administrative permission (shown, not
-     * switchable). The sign-in methods, the OIDC providers and "Konten und
-     * Einladungen" come with tasks 13 to 16.
+     * switchable). Task 13 adds the OIDC providers (their own forms, saved
+     * on their own); the other sign-in methods and "Konten und Einladungen"
+     * come with tasks 14 to 16.
      */
-    let { mfa }: { mfa: { everybody: boolean } } = $props();
+    let { mfa, oidc = [] }: { mfa: { everybody: boolean }; oidc?: OidcProviderRow[] } = $props();
 
     let everybody = $state(false);
     let busy = $state(false);
@@ -35,7 +39,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <AppHead title={t('signin_settings.title')} />
 
-<form class="tr-page tr-settings" onsubmit={save}>
+<div class="tr-page tr-settings">
+<form class="flex flex-col gap-4" onsubmit={save}>
     <header class="tr-page-header">
         <div>
             <h1 class="tr-page-title">{t('signin_settings.title')}</h1>
@@ -66,3 +71,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <span class="tr-sub">{t('signin_settings.logged')}</span>
     </div>
 </form>
+
+<OidcProviders providers={oidc} />
+<ConfirmDialog />
+</div>

@@ -287,10 +287,35 @@ describe('The enrolment', () => {
         await render(MfaEnroll, {
             reason: 'administrative',
             has_password: false,
+            can_confirm: false,
         });
         expect(document.body.textContent).toContain('mfa.enroll.no_password');
         expect(button('account.passkeys.add').disabled).toBe(true);
         button('mfa.sign_out').click();
         expect(inertia.router.post).toHaveBeenCalledWith('/logout');
+    });
+
+    it('lets an account without a password set up its factor after a fresh oidc sign-in (task 13)', async () => {
+        await render(MfaEnroll, {
+            reason: 'everybody',
+            has_password: false,
+            can_confirm: true,
+        });
+        expect(document.body.textContent).toContain('mfa.enroll.upstream');
+        expect(document.body.textContent).not.toContain(
+            'mfa.enroll.no_password',
+        );
+        expect(button('account.passkeys.add').disabled).toBe(false);
+        expect(button('account.totp.setup').disabled).toBe(false);
+    });
+
+    it('names the missing factor when an account with a password cannot confirm', async () => {
+        await render(MfaEnroll, {
+            reason: 'everybody',
+            has_password: true,
+            can_confirm: false,
+        });
+        expect(document.body.textContent).toContain('confirmation.none');
+        expect(button('account.totp.setup').disabled).toBe(true);
     });
 });

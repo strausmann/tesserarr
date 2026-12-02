@@ -14,6 +14,10 @@ use App\Database\Backup\DatabaseDumper;
 use App\Database\Backup\PgDump;
 use App\Database\MigrationLock;
 use App\Database\PostgresMigrationLock;
+use App\Identity\Oidc\DnsHostResolver;
+use App\Identity\Oidc\GuardedOidcClient;
+use App\Identity\Oidc\HostResolver;
+use App\Identity\Oidc\OidcHttpClient;
 use App\Mail\MailSetup;
 use App\Mail\Transport\AccountTransport;
 use App\Privacy\PiiEncrypter;
@@ -91,6 +95,11 @@ class AppServiceProvider extends ServiceProvider
             $app->make(DnsResolver::class),
             fn (): bool => $app->make(Settings::class)->get(MailSetup::ALLOW_PRIVATE_HOSTS, false) === true,
         ));
+
+        // OIDC (task 13): every request to a provider goes through the guard
+        // against private addresses (OidcEndpointPolicy, TESSERARR_OIDC_PRIVATE_HOSTS).
+        $this->app->bind(HostResolver::class, DnsHostResolver::class);
+        $this->app->bind(OidcHttpClient::class, GuardedOidcClient::class);
 
         // No address reaches a log, not even through the emergency logger.
         $this->app->singleton('log', fn (Application $app) => new RedactingLogManager($app));

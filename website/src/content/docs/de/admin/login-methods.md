@@ -37,13 +37,89 @@ niemand, welche Konten es gibt; Anmeldeseite und Einladung zeigen nur die einges
 - **Passkey:** Benutzerverifikation ist Pflicht (Fingerabdruck, Gesicht, PIN), der Passkey ist auffindbar, es wird kein
   Name getippt. Passkeys sind an `TESSERARR_PASSKEY_RP_ID` gebunden (Vorgabe: der Host von `APP_URL`).
 
+## OpenID Connect
+
+Unter **Einstellungen → Anmeldung → OIDC-Anbieter** legst du beliebig viele Anbieter parallel an. Jeder aktive Anbieter
+bekommt auf der Anmeldeseite und auf der Einladungsseite einen eigenen Knopf mit seinem Anzeigenamen (und einem Logo,
+wenn du eine https-Adresse dafür angibst; das lädt der Browser jeder Person, die die Anmeldeseite öffnet), in der von
+dir festgelegten Reihenfolge. Ein abgeschalteter Anbieter zeigt keinen Knopf, seine Anmeldungen werden abgelehnt; die
+Konten behalten ihre Identitäten, ein erneutes Einschalten wirkt sofort. Wer einen Anbieter entfernt, entfernt auch
+seine Identitäten.
+
+**Tesserarr beim Anbieter eintragen** als vertraulichen Client mit Authorization-Code-Flow, dazu:
+
+- den **Issuer** genau so, wie der Anbieter sich in seinem Discovery-Dokument nennt (`issuer`), zum Beispiel
+  `https://auth.example.org/application/o/tesserarr/` (authentik), `https://auth.example.org` (Authelia),
+  `https://sso.example.org/realms/home` (Keycloak), `https://login.microsoftonline.com/<Mandanten-ID>/v2.0` (Entra ID,
+  die mandantenspezifische Adresse, nie `common`), `https://zitadel.example.org` (Zitadel);
+- die **Rückleitungsadresse**, die das Formular zeigt, `https://<Host von APP_URL>/auth/oidc/<Kurzname>/callback`. Sie
+  enthält den Kurznamen: Wer ihn ändert, ändert sie auch beim Anbieter. Die Identitäten bleiben beim Anbieter (sie nennen
+  seine interne ID, nicht den Kurznamen);
+- Client-ID und Client-Geheimnis. Das Geheimnis wird verschlüsselt gespeichert und nie wieder angezeigt; ein leeres
+  Feld behält es.
+
+Einen Anbieter anlegen und seinen Issuer, die Client-ID, das Vertrauen in den zweiten Faktor, `max_age` oder die
+automatische Zuordnung ändern verlangt einen frischen eigenen zweiten Faktor; jede solche Änderung wird mit altem und
+neuem Wert protokolliert (nie das Geheimnis). **Issuer und Client-ID bleiben fest, solange Konten über den Anbieter
+verbunden sind:** Eine Identität ist der Anbieter plus das von ihm vergebene `sub`, und ein anderer Issuer könnte dasselbe
+`sub` für eine andere Person schicken. Für einen anderen IdP lege ihn als neuen Anbieter an und schalte den alten ab.
+
+Tesserarr nutzt den Code-Flow mit PKCE (S256), Nonce und State je Anbieter in der Sitzung, schickt `max_age`, nimmt nur
+ID-Tokens an, die mit einem asymmetrischen, vom Anbieter angekündigten Verfahren signiert sind (nie `none`, nie mit dem
+Client-Geheimnis), und prüft Aussteller, Empfänger, Ablauf und Nonce mit 60 Sekunden Uhr-Toleranz. Alles stammt aus dem
+ID-Token des Token-Endpunkts, nichts aus der Rückleitungsadresse und nichts vom Userinfo-Endpunkt. Erlaubt sind 20
+Anmeldestarts je Minute und Adresse.
+
+**Ein Anbieter im eigenen Netz.** Tesserarr holt Discovery-Dokument, Schlüssel und Tokens selbst und verbindet sich
+deshalb nur über https und nur zu öffentlichen Adressen. Einen Anbieter, dessen Hostname auf eine private Adresse
+zeigt (etwa ein authentik neben Tesserarr), trägst du mit seinem Hostnamen in `TESSERARR_OIDC_PRIVATE_HOSTS` ein
+([Konfiguration](/tesserarr/de/install/configuration/)). Die Einstellung gehört dem, der den Container betreibt; ein
+Konto in der App kann den Server so nicht ins eigene Netz schicken. Die Verbindung geht an genau die geprüfte Adresse,
+Weiterleitungen werden nicht verfolgt.
+
+**Zweiter Faktor je Anbieter.** Jeder Anbieter hat seine eigene Vertrauenseinstellung; es gilt die des Anbieters, über
+den die Sitzung angemeldet wurde. „Vertrauen, wenn belegt“ funktioniert mit authentik, Authelia und Keycloak (mit dem
+Mapper „Authentication Method Reference (AMR)“), Entra ID (`amr` und `auth_time` als optionale Claims des ID-Tokens in
+der App-Registrierung hinzufügen) und mit Vorbehalt Zitadel. Authelia und oauth2-proxy lassen sich auch als
+Kopfzeilen-Anmeldung davorschalten; das ist ein anderer Anmeldeweg (Aufgabe 15) ohne `amr`.
+
+### Automatische Zuordnung über die bestätigte Adresse
+
+Standardmäßig aus, je Anbieter. Ist sie an, wird eine Anmeldung mit einer Identität, die Tesserarr noch nicht kennt,
+einem bestehenden Konto zugeordnet, wenn und nur wenn:
+
+- das ID-Token `email_verified: true` sagt (ein JSON-Wahrheitswert; der Text „true“ zählt nicht) und eine Adresse nennt;
+- genau diese Adresse die **bestätigte** Konto-Adresse eines Kontos ist (eine nur eingetragene Adresse oder die
+  Anbieter-Adresse einer anderen Identität zählt nicht);
+- das Konto kein Verwaltungsrecht hat, aus keiner Rolle (solche Konten werden nur ausdrücklich verknüpft);
+- das Konto nicht gesperrt ist und einen eigenen zweiten Faktor hat (Passkey oder Authenticator-App);
+- das Konto bei diesem Anbieter keine Identität mit anderem Subject hat (dann wird abgelehnt und
+  `identity.auto_link_conflict` protokolliert: Die Adresse wurde vielleicht neu vergeben, oder es ist ein
+  Übernahmeversuch).
+
+Jede solche Zuordnung wird protokolliert (`identity.auto_linked`, mit dem Anbieter) und an die bestätigte Adresse
+gemeldet. Bis das Konto in einer Sitzung dieser Identität seinen eigenen zweiten Faktor nachweist, verlangt jede
+Anmeldung darüber diesen Faktor, egal was die Vertrauenseinstellung sagt. Die Konto-Adresse ändert eine Anmeldung nie.
+
+Wer bei diesem Anbieter eine Adresse kontrolliert, kann sich in das Konto mit dieser Adresse anmelden — nur für
+Anbieter einschalten, die Adressen verlässlich bestätigen. Entra ID schickt kein `email_verified`, dort bleibt die
+Option wirkungslos.
+
+### Konten ohne Passwort
+
+Ein Konto, das sich nur über OIDC anmeldet, hat kein Passwort, mit dem es die Einrichtung seines ersten zweiten Faktors
+bestätigen könnte. Stattdessen zählt die Anmeldung selbst: Innerhalb von fünf Minuten nach einer frischen Anmeldung
+(ihr `auth_time` innerhalb von `max_age` des Anbieters) bietet der Dialog „Mit dieser Anmeldung bestätigen“ an, einmal,
+nur für den ersten Passkey oder die erste Authenticator-App und nur in dieser Sitzung. Danach bestätigt der neue Faktor
+alles Weitere.
+
 ## Sicherheitsänderungen bestätigen
 
 Sicherheitsänderungen brauchen einen frischen zweiten Faktor des angemeldeten Kontos für genau diese Änderung, gültig
 fünf Minuten und einmal: Passkey hinzufügen, umbenennen oder entfernen, Passwort setzen oder ändern, TOTP einrichten,
 ersetzen oder entfernen, neue Wiederherstellungscodes, die bestätigte Konto-Adresse ändern, der eigene PGP-Schlüssel,
 ein API-Token ausstellen und jede Änderung der Mail-Einstellungen (das Absendekonto, seine Zugangsdaten und die Regel für
-Empfänger ohne Schlüssel). Die Seite der Mail-Einstellungen selbst, die Serversuche, die Testmail und die Schritte, die
+Empfänger ohne Schlüssel), einen OIDC-Anbieter anlegen und seine Sicherheitseinstellungen ändern. Die Seite der Mail-Einstellungen selbst, die Serversuche, die Testmail und die Schritte, die
 eine schon begonnene Anmeldung abschließen, brauchen keine.
 
 Ein Passkey oder ein TOTP-Code bestätigt; das Passwort nur bei einem Konto ohne beides, und nur, um das erste davon

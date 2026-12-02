@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Audit;
 
+use App\Identity\Oidc\OidcProvider;
 use App\Invitations\Invitation;
 use App\Mail\MailAccount;
 use App\Models\User;
@@ -97,6 +98,7 @@ final class AuditLogger
             $subject instanceof PersonalAccessToken => 'token',
             $subject instanceof Invitation => 'invitation',
             $subject instanceof MailAccount => 'mail_account',
+            $subject instanceof OidcProvider => 'oidc_provider',
             default => $subject->getMorphClass(),
         };
     }

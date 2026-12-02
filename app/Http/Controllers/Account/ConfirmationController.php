@@ -12,6 +12,7 @@ use App\Http\SelfService;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\ProofKind;
 use App\Mfa\SecurityAction;
+use App\Mfa\UpstreamBootstrap;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -51,13 +52,13 @@ final class ConfirmationController extends Controller
         return response()->json([
             'action' => $action->value,
             'confirmed' => $this->proofs->has($request->session(), $user, $action),
-            'kinds' => array_map(fn (ProofKind $kind) => $kind->value, $this->proofs->kindsFor($user, $action)),
+            'kinds' => array_map(fn (ProofKind $kind) => $kind->value, $this->proofs->kindsFor($user, $action, $request->session())),
         ]);
     }
 
     public function passkeyOptions(Request $request, string $action, #[CurrentUser] User $user, GenerateVerificationOptions $generate): JsonResponse
     {
-        $action = $this->allowed($user, self::action($action), ProofKind::Passkey);
+        $action = $this->allowed($request, $user, self::action($action), ProofKind::Passkey);
         $options = $generate($user);
         $request->session()->put(self::PASSKEY_OPTIONS.$action->value, WebAuthn::toJson($options));
 
@@ -66,7 +67,7 @@ final class ConfirmationController extends Controller
 
     public function passkey(Request $request, string $action, #[CurrentUser] User $user, VerifyPasskey $verify): JsonResponse
     {
-        $action = $this->allowed($user, self::action($action), ProofKind::Passkey);
+        $action = $this->allowed($request, $user, self::action($action), ProofKind::Passkey);
         $request->validate(['credential' => ['required', 'array'], 'credential.type' => ['required', 'string', 'in:public-key']]);
         $serialized = $request->session()->pull(self::PASSKEY_OPTIONS.$action->value);
         if (! is_string($serialized)) {
@@ -89,7 +90,7 @@ final class ConfirmationController extends Controller
 
     public function totp(Request $request, string $action, #[CurrentUser] User $user, TwoFactorAuthenticationProvider $provider): JsonResponse
     {
-        $action = $this->allowed($user, self::action($action), ProofKind::Totp);
+        $action = $this->allowed($request, $user, self::action($action), ProofKind::Totp);
         $code = (string) $request->validate(['code' => ['required', 'string', 'regex:/\A[0-9]{6}\z/']])['code'];
 
         // Fortify's provider remembers a used code for its time window, so
@@ -103,7 +104,7 @@ final class ConfirmationController extends Controller
 
     public function password(Request $request, string $action, #[CurrentUser] User $user): JsonResponse
     {
-        $action = $this->allowed($user, self::action($action), ProofKind::PasswordBootstrap);
+        $action = $this->allowed($request, $user, self::action($action), ProofKind::PasswordBootstrap);
         $password = (string) $request->validate(['password' => ['required', 'string']])['password'];
 
         if (! Hash::check($password, (string) $user->password)) {
@@ -111,6 +112,19 @@ final class ConfirmationController extends Controller
         }
 
         return $this->confirmed($request, $user, $action, ProofKind::PasswordBootstrap);
+    }
+
+    /**
+     * An account without a password and without a second factor confirms the
+     * set-up of its first one with the fresh upstream sign-in of this session
+     * (operator ruling 02.12.2026). Uses the sign-in up: once.
+     */
+    public function upstream(Request $request, string $action, #[CurrentUser] User $user, UpstreamBootstrap $upstream): JsonResponse
+    {
+        $action = $this->allowed($request, $user, self::action($action), ProofKind::UpstreamBootstrap);
+        abort_unless($upstream->consume($request->session(), $user), 403, __('confirmation.kind_not_available'));
+
+        return $this->confirmed($request, $user, $action, ProofKind::UpstreamBootstrap);
     }
 
     private function confirmed(Request $request, User $user, SecurityAction $action, ProofKind $kind): JsonResponse
@@ -126,9 +140,9 @@ final class ConfirmationController extends Controller
     }
 
     /** $action, when $user may confirm it with $kind; 403 otherwise. */
-    private function allowed(User $user, SecurityAction $action, ProofKind $kind): SecurityAction
+    private function allowed(Request $request, User $user, SecurityAction $action, ProofKind $kind): SecurityAction
     {
-        abort_unless(in_array($kind, $this->proofs->kindsFor($user, $action), true), 403, __('confirmation.kind_not_available'));
+        abort_unless(in_array($kind, $this->proofs->kindsFor($user, $action, $request->session()), true), 403, __('confirmation.kind_not_available'));
 
         return $action;
     }

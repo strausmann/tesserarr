@@ -8,7 +8,8 @@ import { appHeaders } from './app-api';
  * A fresh second factor for one security change (task 11, App\Mfa\ConfirmationProof):
  * the dialog "Bestätigen" asks which ways the account has for the change,
  * then confirms with a passkey, a code of the authenticator app, or (only to
- * set up the first second factor) the password. The proof stays in the
+ * set up the first second factor) the password, or for an account without a
+ * password the fresh OIDC sign-in of this session (task 13). The proof stays in the
  * session for that one change and at most five minutes.
  */
 export type SecurityAction =
@@ -23,9 +24,21 @@ export type SecurityAction =
     | 'change_email'
     | 'issue_token'
     | 'mail_settings'
-    | 'pgp_key';
+    | 'pgp_key'
+    | 'oidc_provider';
 
-export type ProofKind = 'passkey' | 'totp' | 'password_bootstrap';
+export type ProofKind =
+    | 'passkey'
+    | 'totp'
+    | 'password_bootstrap'
+    | 'upstream_bootstrap';
+
+const KINDS: readonly ProofKind[] = [
+    'passkey',
+    'totp',
+    'password_bootstrap',
+    'upstream_bootstrap',
+];
 
 export type ConfirmResult =
     | { ok: true }
@@ -62,9 +75,8 @@ export async function confirmationState(
         kinds?: unknown;
     };
     const kinds = Array.isArray(body.kinds)
-        ? (body.kinds.filter(
-              (k) =>
-                  k === 'passkey' || k === 'totp' || k === 'password_bootstrap',
+        ? (body.kinds.filter((k) =>
+              KINDS.includes(k as ProofKind),
           ) as ProofKind[])
         : [];
 
@@ -126,6 +138,25 @@ export async function confirmWithPassword(
     );
 
     return response.ok ? { ok: true } : refusal(response, ['password']);
+}
+
+/**
+ * Confirms with the fresh OIDC sign-in of this session (task 13): only for
+ * an account without a password and without a second factor, only to set
+ * up the first one, once.
+ */
+export async function confirmWithUpstream(
+    action: SecurityAction,
+    send: Send = fetch,
+): Promise<ConfirmResult> {
+    const response = await json(
+        send,
+        `/confirmation/${action}/upstream`,
+        'POST',
+        {},
+    );
+
+    return response.ok ? { ok: true } : refusal(response, ['upstream']);
 }
 
 /** Confirms with a passkey of the account; throws what the passkey client throws. */

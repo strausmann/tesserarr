@@ -22,8 +22,9 @@ use Inertia\Response;
  * The sign-in settings (Settings-Auth.dc.html), part "Zweiter Faktor"
  * (task 12, Spec 9.3): the operator's switch "a second factor for
  * everybody", and the rule that cannot be switched off: whoever holds an
- * administrative permission always needs one. The sign-in methods, the OIDC
- * providers and their trust settings join with tasks 13 to 16. A change is
+ * administrative permission always needs one. Task 13 adds the OIDC
+ * providers (listed here, changed by OidcProviderController); the other
+ * sign-in methods and their trust settings join with tasks 14 to 16. A change is
  * logged by the settings store (`setting.update`).
  */
 final class SignInSettingsController extends Controller
@@ -37,6 +38,8 @@ final class SignInSettingsController extends Controller
     {
         return Inertia::render('admin/settings/SignIn', [
             'mfa' => ['everybody' => $this->policy->requiredForEverybody()],
+            // Task 13: the OIDC providers (OidcProviderController changes them).
+            'oidc' => OidcProviderController::listing(),
         ]);
     }
 

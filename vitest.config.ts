@@ -55,6 +55,9 @@ const components = [
     'resources/js/pages/admin/settings/SignIn.svelte',
     'resources/js/pages/auth/MfaChallenge.svelte',
     'resources/js/pages/auth/MfaEnroll.svelte',
+    // Task 13.
+    'resources/js/components/OidcButtons.svelte',
+    'resources/js/components/settings/OidcProviders.svelte',
 ];
 
 export default defineConfig({
