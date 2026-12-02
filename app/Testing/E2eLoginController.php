@@ -72,6 +72,8 @@ final class E2eLoginController extends Controller
         // The operator's app is set up anew in the keyboard check of its dialog (task 12).
         if ($role === 'operator') {
             app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::SetupTotp, ProofKind::Totp);
+            // And the browser check of the recovery codes in the history makes a new set.
+            app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::RegenerateRecoveryCodes, ProofKind::Totp);
         }
 
         return redirect()->route($role === 'friend' ? 'friend.home' : 'dashboard');
