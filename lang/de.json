@@ -120,7 +120,7 @@
     "account.totp.remove": "Entfernen",
     "account.totp.remove_failed": "Die App ließ sich nicht entfernen.",
     "account.totp.replace": "Neu einrichten",
-    "account.totp.replace_note": "Bis du den ersten Code bestätigst, zählt die alte App nicht mehr.",
+    "account.totp.replace_note": "Die alte App gilt weiter, bis du den ersten Code der neuen bestätigst.",
     "account.totp.replace_title": "Authenticator-App neu einrichten",
     "account.totp.setup": "Authenticator-App einrichten",
     "account.totp.setup_failed": "Die Einrichtung konnte nicht starten. Schließe den Dialog und versuche es erneut.",

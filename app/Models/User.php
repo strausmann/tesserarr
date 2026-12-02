@@ -57,6 +57,8 @@ use Spatie\Permission\Traits\HasRoles;
  * @property Carbon|null $locked_at
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
+ * @property string|null $two_factor_pending_secret
+ * @property int $sign_in_epoch
  * @property Carbon|null $two_factor_confirmed_at
  * @property string|null $remember_token
  * @property string|null $locale
@@ -66,7 +68,7 @@ use Spatie\Permission\Traits\HasRoles;
  */
 #[Fillable(['username', 'display_name', 'password'])]
 #[Guarded(self::ACCOUNT_EMAIL_FIELDS)]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', ...self::ACCOUNT_EMAIL_FIELDS, 'pgp_public_key'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_pending_secret', 'two_factor_recovery_codes', 'remember_token', ...self::ACCOUNT_EMAIL_FIELDS, 'pgp_public_key'])]
 class User extends Authenticatable implements PasskeyUser, PermissionSubject
 {
     /** @use HasFactory<UserFactory> */
@@ -185,6 +187,7 @@ class User extends Authenticatable implements PasskeyUser, PermissionSubject
             'password' => 'hashed',
             'locked_at' => 'datetime',
             'two_factor_confirmed_at' => 'datetime',
+            'sign_in_epoch' => 'integer',
             'ui_collapsed' => 'array',
         ];
     }

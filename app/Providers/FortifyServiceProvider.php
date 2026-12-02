@@ -12,6 +12,8 @@ use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
 use App\Identity\LoginResolver;
 use App\Identity\PasswordSignIn;
+use App\Mfa\ConfirmTwoFactorWithPendingSecret;
+use App\Mfa\DisableTwoFactorWithPendingSecret;
 use App\Mfa\EnableTwoFactorWithoutFortifyCodes;
 use App\Mfa\SecondFactorEvents;
 use App\Models\User;
@@ -25,6 +27,8 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Timebox;
 use Inertia\Inertia;
+use Laravel\Fortify\Actions\ConfirmTwoFactorAuthentication;
+use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
 use Laravel\Fortify\Actions\EnableTwoFactorAuthentication;
 use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
 use Laravel\Fortify\Events\TwoFactorAuthenticationDisabled;
@@ -56,6 +60,9 @@ class FortifyServiceProvider extends ServiceProvider
         // Fortify recovery codes (App\Mfa\RecoveryCodes replaces them).
         Fortify::ignoreRoutes();
         $this->app->bind(EnableTwoFactorAuthentication::class, EnableTwoFactorWithoutFortifyCodes::class);
+        // A new app waits as a pending secret until its first code (review round 1, I1).
+        $this->app->bind(ConfirmTwoFactorAuthentication::class, ConfirmTwoFactorWithPendingSecret::class);
+        $this->app->bind(DisableTwoFactorAuthentication::class, DisableTwoFactorWithPendingSecret::class);
     }
 
     /**

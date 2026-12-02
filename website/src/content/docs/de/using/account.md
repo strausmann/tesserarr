@@ -6,8 +6,8 @@ description: Passkeys, der zweite Faktor, Wiederherstellungscodes und deine eige
 - **Passkeys.** Ein Passkey mit Benutzerbestätigung zählt allein schon als zwei Faktoren.
 - **Zweiter Faktor.** Mit Passwort fügst du einen Passkey oder eine Authenticator-App (TOTP) hinzu, wenn der Betreiber es
   verlangt.
-- **Authenticator-App.** *Neu einrichten* ersetzt sie; bis der erste Code der neuen bestätigt ist, zählt die alte nicht
-  mehr. *Entfernen* geht nicht, solange sie dein letzter zweiter Faktor ist und dein Konto einen braucht.
+- **Authenticator-App.** *Neu einrichten* ersetzt sie, sobald der erste Code der neuen bestätigt ist; bis dahin gilt
+  die alte weiter. *Entfernen* geht nicht, solange sie dein letzter zweiter Faktor ist und dein Konto einen braucht.
 - **Wiederherstellungscodes.** Zehn Codes, entstehen mit deinem ersten zweiten Faktor, einmal angezeigt, jeder einmal
   gültig. Ein neuer Satz macht den alten ungültig; siehe [Wiederherstellungscodes](/tesserarr/de/using/recovery/).
 - **Sicherheitsänderungen** (ein neuer Passkey, ein neuer Faktor) brauchen eine frische Bestätigung per Passkey oder TOTP,

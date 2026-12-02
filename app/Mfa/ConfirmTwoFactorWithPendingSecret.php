@@ -1,0 +1,40 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+namespace App\Mfa;
+
+use Illuminate\Validation\ValidationException;
+use Laravel\Fortify\Actions\ConfirmTwoFactorAuthentication;
+use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
+use Laravel\Fortify\Fortify;
+
+/**
+ * Confirms the secret being set up with its first code (task 12, review
+ * round 1, I1): the pending secret of a new app replaces the confirmed one
+ * in one write, a first app becomes confirmed. A wrong code changes nothing,
+ * so the old app keeps working.
+ */
+final class ConfirmTwoFactorWithPendingSecret extends ConfirmTwoFactorAuthentication
+{
+    public function __invoke($user, $code)
+    {
+        $secret = EnableTwoFactorWithoutFortifyCodes::setupSecret($user);
+        if ($secret === null || empty($code) || ! $this->provider->verify(Fortify::currentEncrypter()->decrypt($secret), (string) $code)) {
+            throw ValidationException::withMessages([
+                'code' => [__('The provided two factor authentication code was invalid.')],
+            ])->errorBag('confirmTwoFactorAuthentication');
+        }
+
+        $user->forceFill([
+            'two_factor_secret' => $secret,
+            'two_factor_pending_secret' => null,
+            'two_factor_confirmed_at' => now(),
+        ])->save();
+
+        TwoFactorAuthenticationConfirmed::dispatch($user);
+    }
+}

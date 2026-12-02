@@ -5,6 +5,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Account\TotpSetupController;
 use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Http\Controllers\AuthenticatedSessionController;
@@ -13,8 +14,6 @@ use Laravel\Fortify\Http\Controllers\ConfirmedPasswordStatusController;
 use Laravel\Fortify\Http\Controllers\ConfirmedTwoFactorAuthenticationController;
 use Laravel\Fortify\Http\Controllers\TwoFactorAuthenticatedSessionController;
 use Laravel\Fortify\Http\Controllers\TwoFactorAuthenticationController;
-use Laravel\Fortify\Http\Controllers\TwoFactorQrCodeController;
-use Laravel\Fortify\Http\Controllers\TwoFactorSecretKeyController;
 use Laravel\Passkeys\Http\Controllers\PasskeyConfirmationController;
 use Laravel\Passkeys\Http\Controllers\PasskeyLoginController;
 use Laravel\Passkeys\Http\Controllers\PasskeyRegistrationController;
@@ -34,6 +33,9 @@ use Laravel\Passkeys\Http\Controllers\PasskeyRegistrationController;
 | Loaded in the `web` group (App\Runtime\RoleBoot), central role only.
 | The routes that change a second factor are marked audited: their events
 | are logged by App\Mfa\SecondFactorEvents (task 12).
+| The QR code and the key of a new app come from TotpSetupController: they
+| show the secret being set up (a pending one replaces the confirmed app only
+| once confirmed), never the confirmed one (review round 1, I1).
 | Names, paths and middleware are Fortify's; RequireConfirmation and
 | EnsureMfaSatisfied find these routes by name.
 */
@@ -52,8 +54,8 @@ Route::post('two-factor-challenge', TwoFactorChallengeController::class)->middle
 Route::post('user/two-factor-authentication', [TwoFactorAuthenticationController::class, 'store'])->middleware('auth:web')->defaults('audited', true)->name('two-factor.enable');
 Route::post('user/confirmed-two-factor-authentication', [ConfirmedTwoFactorAuthenticationController::class, 'store'])->middleware('auth:web')->defaults('audited', true)->name('two-factor.confirm');
 Route::delete('user/two-factor-authentication', [TwoFactorAuthenticationController::class, 'destroy'])->middleware('auth:web')->defaults('audited', true)->name('two-factor.disable');
-Route::get('user/two-factor-qr-code', [TwoFactorQrCodeController::class, 'show'])->middleware('auth:web')->name('two-factor.qr-code');
-Route::get('user/two-factor-secret-key', [TwoFactorSecretKeyController::class, 'show'])->middleware('auth:web')->name('two-factor.secret-key');
+Route::get('user/two-factor-qr-code', [TotpSetupController::class, 'qrCode'])->middleware('auth:web')->name('two-factor.qr-code');
+Route::get('user/two-factor-secret-key', [TotpSetupController::class, 'secretKey'])->middleware('auth:web')->name('two-factor.secret-key');
 
 Route::get('passkeys/login/options', [PasskeyLoginController::class, 'index'])->middleware(['guest:web', 'throttle:passkeys'])->name('passkey.login-options');
 Route::post('passkeys/login', [PasskeyLoginController::class, 'store'])->middleware(['guest:web', 'throttle:passkeys'])->name('passkey.login');

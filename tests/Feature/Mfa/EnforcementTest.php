@@ -12,8 +12,10 @@ use App\Authorization\Permission;
 use App\Authorization\Roles;
 use App\Invitations\Invitation;
 use App\Invitations\InvitationKind;
+use App\Mfa\ConfirmationProofs;
 use App\Mfa\EnsureMfaSatisfied;
 use App\Mfa\MfaPolicy;
+use App\Mfa\ProofKind;
 use App\Mfa\RecoveryCodes;
 use App\Mfa\SecurityAction;
 use App\Mfa\SessionAuthContext;
@@ -271,13 +273,59 @@ it('enrols the authenticator app of an account held at the door and lets it thro
     expect($operator->refresh()->two_factor_recovery_codes)->toBeNull();
 });
 
-it('takes the old app away until the first code of a new secret is confirmed', function () {
+it('keeps the old app until the new one is confirmed', function () {
+    $user = User::factory()->withRole(Roles::USER)->create();
+    $old = withConfirmedTotp($user);
+
+    $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::SetupTotp))->postJson(route('two-factor.enable'), ['force' => true])->assertOk();
+    $user->refresh();
+    $new = decrypt((string) $user->two_factor_pending_secret);
+    expect(decrypt((string) $user->two_factor_secret))->toBe($old)
+        ->and($user->two_factor_confirmed_at)->not->toBeNull()
+        ->and($user->two_factor_recovery_codes)->toBeNull()
+        // The set-up shows the new secret, never the confirmed one.
+        ->and($this->getJson(route('two-factor.secret-key'))->assertOk()->assertHeader('Cache-Control', 'no-store, private')->json('secretKey'))->toBe($new);
+
+    // A code of the old app does not confirm the new one; the old one still counts.
+    $this->postJson(route('two-factor.confirm'), ['code' => totpCode($old)])->assertUnprocessable();
+    expect(decrypt((string) $user->refresh()->two_factor_secret))->toBe($old);
+
+    $this->postJson(route('two-factor.confirm'), ['code' => totpCode($new)])->assertOk();
+    $user->refresh();
+    expect(decrypt((string) $user->two_factor_secret))->toBe($new)
+        ->and($user->two_factor_pending_secret)->toBeNull()
+        ->and($user->two_factor_confirmed_at)->not->toBeNull();
+});
+
+// Review round 1, I1: an abandoned "Neu einrichten" of the only app used to drop the
+// confirmation, so the password alone could set up a new app (MFA downgrade).
+it('does not open the password bootstrap when setting the only app up anew is abandoned', function () {
+    $operator = User::factory()->operator()->create(['password' => 'correct-horse-battery']);
+    $secret = withConfirmedTotp($operator);
+    $codes = app(RecoveryCodes::class)->regenerate($operator, 'totp', 'totp');
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::SetupTotp))->postJson(route('two-factor.enable'), ['force' => true])->assertOk();
+    auth()->forgetGuards();
+    $this->flushSession();
+
+    // Somebody with the password only: held at the challenge, not sent to set up an app.
+    $this->signedInWithPasswordOnly($operator->refresh())->get('/users')->assertRedirect(route('mfa.challenge'));
+    $this->getJson('/confirmation/setup_totp')->assertForbidden()->assertJsonPath('next', 'challenge');
+    $this->postJson('/confirmation/setup_totp/password', ['password' => 'correct-horse-battery'])->assertForbidden();
+    expect(app(ConfirmationProofs::class)->kindsFor($operator, SecurityAction::SetupTotp))->toBe([ProofKind::Totp]);
+    // The owner's recovery code still gets through the door.
+    $this->post(route('mfa.challenge.recovery'), ['recovery_code' => $codes[0]])->assertRedirect('/users');
+    $this->get('/users')->assertOk();
+    // And the old app still signs in.
+    expect(decrypt((string) $operator->refresh()->two_factor_secret))->toBe($secret);
+});
+
+it('shows no secret of a confirmed app when no set-up is open', function () {
     $user = User::factory()->withRole(Roles::USER)->create();
     withConfirmedTotp($user);
 
-    $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::SetupTotp))->postJson(route('two-factor.enable'), ['force' => true])->assertOk();
-    expect($user->refresh()->two_factor_confirmed_at)->toBeNull()
-        ->and($user->two_factor_recovery_codes)->toBeNull();
+    $this->actingAs($user)->getJson(route('two-factor.secret-key'))->assertForbidden();
+    $this->withSession(['confirmation.flows' => ['setup_totp' => confirmedFor($user, SecurityAction::SetupTotp)['confirmation.proofs']['setup_totp']]])
+        ->getJson(route('two-factor.secret-key'))->assertNotFound();
 });
 
 it('refuses to remove the last second factor of an account that needs one', function () {

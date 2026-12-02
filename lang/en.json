@@ -120,7 +120,7 @@
     "account.totp.remove": "Remove",
     "account.totp.remove_failed": "The app could not be removed.",
     "account.totp.replace": "Set up anew",
-    "account.totp.replace_note": "Until you confirm the first code, the old app no longer counts.",
+    "account.totp.replace_note": "The old app keeps working until you confirm the first code of the new one.",
     "account.totp.replace_title": "Set up the authenticator app anew",
     "account.totp.setup": "Set up the authenticator app",
     "account.totp.setup_failed": "The set-up could not start. Close the dialog and try again.",
