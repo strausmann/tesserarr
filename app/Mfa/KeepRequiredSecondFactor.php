@@ -10,6 +10,7 @@ namespace App\Mfa;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Laravel\Passkeys\Passkey;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -32,11 +33,24 @@ final class KeepRequiredSecondFactor
     {
         $user = $request->user();
         $route = $request->route();
-        if (! $user instanceof User || ! in_array((string) $route?->getName(), self::ROUTES, true)
-            || ! $this->policy->requiredFor($user) || $this->leftAfter($user, (string) $route?->getName(), $route?->parameter('passkey')) > 0) {
+        if (! $user instanceof User || ! in_array((string) $route?->getName(), self::ROUTES, true) || ! $this->policy->requiredFor($user)) {
             return $next($request);
         }
 
+        // Count and remove under the account row (Codex review): two sessions
+        // removing one passkey each would otherwise both see the other one left.
+        return DB::transaction(function () use ($request, $next, $user, $route): Response {
+            DB::table('users')->where('id', $user->getKey())->lockForUpdate()->value('id');
+            if ($this->leftAfter($user, (string) $route?->getName(), $route?->parameter('passkey')) > 0) {
+                return $next($request);
+            }
+
+            return $this->refuse($request);
+        });
+    }
+
+    private function refuse(Request $request): Response
+    {
         $message = __('mfa.last_factor');
         if ($request->expectsJson() && ! $request->header('X-Inertia')) {
             return response()->json(['error' => 'last_second_factor', 'message' => $message], 422);
@@ -45,9 +59,10 @@ final class KeepRequiredSecondFactor
         return back()->withErrors(['second_factor' => $message]);
     }
 
-    /** How many second factors $user would have after the request. */
+    /** How many second factors $user would have after the request, read fresh under the lock. */
     private function leftAfter(User $user, string $route, mixed $passkey): int
     {
+        $user->refresh();
         $totp = $user->two_factor_secret !== null && $user->two_factor_confirmed_at !== null ? 1 : 0;
         $passkeys = $user->passkeys()->count();
         if ($route === 'two-factor.disable') {
