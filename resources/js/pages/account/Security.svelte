@@ -107,10 +107,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         if (!(await ensureConfirmed('add_passkey', t('confirmation.action.add_passkey')))) {
             return;
         }
+        const hadFactor = hasFactor;
         busy = true;
         try {
             await Passkeys.register({ name: t('redeem.passkey_name') });
-            router.reload({ only: ['security'] });
+            // The first second factor comes with recovery codes, shown once on their page (Codex review).
+            if (hadFactor) {
+                router.reload({ only: ['security'] });
+            } else {
+                router.visit('/account/recovery-codes');
+            }
         } catch (error) {
             problem = explainPasskeyError(error, rpId).message;
         } finally {

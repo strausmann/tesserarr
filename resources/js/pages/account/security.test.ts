@@ -169,6 +169,18 @@ describe('Passkeys in My account', () => {
         });
     });
 
+    it('shows the recovery codes after the first passkey of an account without a second factor', async () => {
+        await render([], { two_factor: false });
+        button('account.passkeys.add').click();
+        await settle();
+
+        expect(passkeys.register).toHaveBeenCalledOnce();
+        expect(inertia.router.visit).toHaveBeenCalledWith(
+            '/account/recovery-codes',
+        );
+        expect(inertia.router.reload).not.toHaveBeenCalled();
+    });
+
     it('adds nothing when the confirmation is cancelled', async () => {
         confirmation.ensureConfirmed.mockImplementation(async () => false);
         await render();

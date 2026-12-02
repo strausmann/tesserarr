@@ -67,6 +67,11 @@ final class RecoveryCodes
         $codes = array_keys($codes);
 
         $this->db->transaction(function () use ($user, $factor, $factorRef, $codes, $by): void {
+            // Two regenerations of one account at once: without a lock both
+            // DELETEs can run against the old rows, the second skips the set the
+            // first inserted, and two sets stay valid (Codex review). The account
+            // row serialises them.
+            $this->db->table('users')->where('id', $user->getKey())->lockForUpdate()->value('id');
             // One set per account: the previous one goes, used codes included.
             $this->db->table('recovery_codes')->where('user_id', $user->getKey())->delete();
             $now = now();
