@@ -187,3 +187,12 @@ it('logs each security setting with its old and new value', function () {
     ]);
     expect(json_encode(AuditEntry::query()->get()->pluck('context')))->not->toContain('synthetic-client-secret');
 });
+
+it('never flashes the client secret into the session when the form is refused (Codex review)', function () {
+    ($this->proved)()->post(route('settings.oidc.store'), oidcForm(['slug' => 'Not Valid', 'client_secret' => 'flash-me-not-secret']))
+        ->assertSessionHasErrors('slug');
+
+    expect(session()->getOldInput('client_secret'))->toBeNull()
+        ->and(session()->getOldInput('display_name'))->toBe('Home sign-in')
+        ->and(json_encode(session()->all()))->not->toContain('flash-me-not-secret');
+});
