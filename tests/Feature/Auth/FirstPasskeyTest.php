@@ -15,6 +15,7 @@ use App\Invitations\InvitationKind;
 use App\Invitations\InvitationNotRedeemable;
 use App\Invitations\InvitationService;
 use App\Invitations\InvitationStore;
+use App\Mfa\RecoveryCodes;
 use App\Models\User;
 use App\Settings\Settings;
 use Illuminate\Support\Facades\DB;
@@ -73,6 +74,17 @@ it('creates a passkey-only account during redemption without a password', functi
         ->and($user->hasRole('user'))->toBeTrue()
         ->and(Invitation::query()->find($invitation)->redeemed_at)->not->toBeNull();
     $this->assertAuthenticatedAs($user);
+});
+
+// Review round 1, M8: the passkey is the account's first factor, its recovery codes are shown once.
+it('shows the recovery codes of a passkey made at redemption once', function () {
+    $invitation = reserveInvitation(newInvitation());
+
+    [, $response] = redeemWithPasskey($invitation);
+
+    $response->assertOk()->assertJsonPath('redirect', route('account.recovery-codes'));
+    $this->getJson(route('account.recovery-codes.fresh'))->assertJsonCount(10, 'codes');
+    expect(app(RecoveryCodes::class)->remaining(User::query()->where('username', 'sam')->sole()))->toBe(10);
 });
 
 it('creates an account with a password during redemption', function () {
