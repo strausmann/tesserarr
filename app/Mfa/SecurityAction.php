@@ -31,6 +31,10 @@ enum SecurityAction: string
     case IssueToken = 'issue_token';
     case MailSettings = 'mail_settings';
     case PgpKey = 'pgp_key';
+    // Task 13 (security review): an OIDC provider decides who may sign in to
+    // which account and how far its second factor counts. Adding one and
+    // changing its issuer, client, trust, freshness or auto-link need a proof.
+    case OidcProvider = 'oidc_provider';
 
     /**
      * Setting up the first second factor: the one change an account without

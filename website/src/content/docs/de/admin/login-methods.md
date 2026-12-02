@@ -58,6 +58,12 @@ seine Identitäten.
 - Client-ID und Client-Geheimnis. Das Geheimnis wird verschlüsselt gespeichert und nie wieder angezeigt; ein leeres
   Feld behält es.
 
+Einen Anbieter anlegen und seinen Issuer, die Client-ID, das Vertrauen in den zweiten Faktor, `max_age` oder die
+automatische Zuordnung ändern verlangt einen frischen eigenen zweiten Faktor; jede solche Änderung wird mit altem und
+neuem Wert protokolliert (nie das Geheimnis). **Issuer und Client-ID bleiben fest, solange Konten über den Anbieter
+verbunden sind:** Eine Identität ist der Anbieter plus das von ihm vergebene `sub`, und ein anderer Issuer könnte dasselbe
+`sub` für eine andere Person schicken. Für einen anderen IdP lege ihn als neuen Anbieter an und schalte den alten ab.
+
 Tesserarr nutzt den Code-Flow mit PKCE (S256), Nonce und State je Anbieter in der Sitzung, schickt `max_age`, nimmt nur
 ID-Tokens an, die mit einem asymmetrischen, vom Anbieter angekündigten Verfahren signiert sind (nie `none`, nie mit dem
 Client-Geheimnis), und prüft Aussteller, Empfänger, Ablauf und Nonce mit 60 Sekunden Uhr-Toleranz. Alles stammt aus dem
@@ -113,7 +119,7 @@ Sicherheitsänderungen brauchen einen frischen zweiten Faktor des angemeldeten K
 fünf Minuten und einmal: Passkey hinzufügen, umbenennen oder entfernen, Passwort setzen oder ändern, TOTP einrichten,
 ersetzen oder entfernen, neue Wiederherstellungscodes, die bestätigte Konto-Adresse ändern, der eigene PGP-Schlüssel,
 ein API-Token ausstellen und jede Änderung der Mail-Einstellungen (das Absendekonto, seine Zugangsdaten und die Regel für
-Empfänger ohne Schlüssel). Die Seite der Mail-Einstellungen selbst, die Serversuche, die Testmail und die Schritte, die
+Empfänger ohne Schlüssel), einen OIDC-Anbieter anlegen und seine Sicherheitseinstellungen ändern. Die Seite der Mail-Einstellungen selbst, die Serversuche, die Testmail und die Schritte, die
 eine schon begonnene Anmeldung abschließen, brauchen keine.
 
 Ein Passkey oder ein TOTP-Code bestätigt; das Passwort nur bei einem Konto ohne beides, und nur, um das erste davon

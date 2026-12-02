@@ -84,4 +84,7 @@ enum AuditAction: string
     case OidcProviderCreated = 'oidc_provider.create';
     case OidcProviderChanged = 'oidc_provider.update';
     case OidcProviderDeleted = 'oidc_provider.delete';
+    // One entry per security setting of a provider that changed, with the old
+    // and the new value (issuer, client ID, trust, max_age, auto-link; never the secret).
+    case OidcProviderSecurityChanged = 'oidc_provider.security_change';
 }

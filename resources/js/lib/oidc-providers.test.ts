@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
     emptyForm,
     formOf,
+    needsProof,
     payload,
     shortIssuer,
     slugFrom,
@@ -77,5 +78,41 @@ describe('slugFrom', () => {
         expect(slugFrom('Heim-Anmeldung')).toBe('heim-anmeldung');
         expect(slugFrom('  Büro & Co.  ')).toBe('buro-co');
         expect(slugFrom('x'.repeat(80))).toHaveLength(63);
+    });
+});
+
+describe('needsProof', () => {
+    it('asks for a proof for a new provider and a changed security setting only', () => {
+        expect(needsProof(emptyForm(), null)).toBe(true);
+        expect(
+            needsProof(
+                {
+                    ...formOf(row),
+                    display_name: 'x',
+                    enabled: true,
+                    sort_order: '9',
+                },
+                row,
+            ),
+        ).toBe(false);
+        expect(
+            needsProof(
+                { ...formOf(row), issuer: 'https://other.example.org/' },
+                row,
+            ),
+        ).toBe(true);
+        expect(needsProof({ ...formOf(row), mfa_trust: 'trust' }, row)).toBe(
+            true,
+        );
+        expect(needsProof({ ...formOf(row), max_age: '900' }, row)).toBe(true);
+        expect(
+            needsProof(
+                { ...formOf(row), auto_link_by_verified_email: false },
+                row,
+            ),
+        ).toBe(true);
+        expect(needsProof({ ...formOf(row), client_id: 'other' }, row)).toBe(
+            true,
+        );
     });
 });

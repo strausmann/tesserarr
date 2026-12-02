@@ -24,7 +24,8 @@ export type SecurityAction =
     | 'change_email'
     | 'issue_token'
     | 'mail_settings'
-    | 'pgp_key';
+    | 'pgp_key'
+    | 'oidc_provider';
 
 export type ProofKind =
     | 'passkey'

@@ -13,6 +13,10 @@ const inertia = vi.hoisted(() => ({
     },
     router: { put: vi.fn(), post: vi.fn(), delete: vi.fn() },
 }));
+const confirmation = vi.hoisted(() => ({
+    ensureConfirmed: vi.fn(async () => true),
+}));
+vi.mock('@/lib/confirmation.svelte', () => confirmation);
 vi.mock('@inertiajs/svelte', async (original) => ({
     ...(await original<Record<string, unknown>>()),
     page: inertia.page,
@@ -79,6 +83,8 @@ beforeEach(() => {
     inertia.router.post.mockClear();
     inertia.router.delete.mockClear();
     inertia.page.props.errors = {};
+    confirmation.ensureConfirmed.mockReset();
+    confirmation.ensureConfirmed.mockResolvedValue(true);
     Element.prototype.scrollIntoView = vi.fn();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -101,7 +107,14 @@ describe('OIDC providers of the sign-in settings', () => {
         type(input('oidc.field.client_id'), 'tesserarr');
         type(input('oidc.field.client_secret'), 'synthetic');
         buttonNamed('oidc.save').form!.requestSubmit();
+        await tick();
+        // A new provider needs a fresh second factor first.
+        expect(confirmation.ensureConfirmed).toHaveBeenCalledWith(
+            'oidc_provider',
+            'confirmation.action.oidc_provider',
+        );
 
+        await vi.waitFor(() => expect(inertia.router.post).toHaveBeenCalled());
         expect(inertia.router.post).toHaveBeenCalledWith(
             '/settings/sign-in/oidc',
             expect.objectContaining({
@@ -129,7 +142,11 @@ describe('OIDC providers of the sign-in settings', () => {
         expect(document.body.textContent).toContain(home.callback_url);
         type(input('oidc.field.display_name'), 'Renamed');
         buttonNamed('oidc.save').form!.requestSubmit();
+        await tick();
+        // A new name is no security setting: no confirmation.
+        expect(confirmation.ensureConfirmed).not.toHaveBeenCalled();
 
+        await vi.waitFor(() => expect(inertia.router.put).toHaveBeenCalled());
         expect(inertia.router.put).toHaveBeenCalledWith(
             '/settings/sign-in/oidc/7',
             expect.objectContaining({
@@ -147,6 +164,9 @@ describe('OIDC providers of the sign-in settings', () => {
             'input[role="switch"]',
         )!;
         toggle.click();
+        await vi.waitFor(() =>
+            expect(inertia.router.put).toHaveBeenCalledOnce(),
+        );
         expect(inertia.router.put.mock.calls[0][1]).toMatchObject({
             enabled: false,
             mfa_trust: 'require_own',
@@ -156,6 +176,9 @@ describe('OIDC providers of the sign-in settings', () => {
         document
             .querySelector<HTMLInputElement>('input[value="trust_if_proven"]')!
             .click();
+        await vi.waitFor(() =>
+            expect(inertia.router.put).toHaveBeenCalledTimes(2),
+        );
         expect(inertia.router.put.mock.calls[1][1]).toMatchObject({
             mfa_trust: 'trust_if_proven',
             enabled: true,

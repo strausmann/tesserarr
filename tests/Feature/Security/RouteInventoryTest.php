@@ -393,12 +393,12 @@ function auditedRouteCalls(): array
         ],
         'settings.oidc.store' => [
             'setup' => fn () => ['operator' => $operator()],
-            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->post('/settings/sign-in/oidc', oidcForm()),
+            'call' => fn (array $c) => $confirmed($c['operator'])->post('/settings/sign-in/oidc', oidcForm()),
             'expect' => fn () => [AuditAction::OidcProviderCreated, 'oidc_provider', null],
         ],
         'settings.oidc.update' => [
             'setup' => fn () => ['operator' => $operator(), 'provider' => oidcProvider('updated')],
-            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->put('/settings/sign-in/oidc/'.$c['provider']->id, oidcForm(['slug' => 'updated', 'client_secret' => '', 'display_name' => 'Renamed'])),
+            'call' => fn (array $c) => $confirmed($c['operator'])->put('/settings/sign-in/oidc/'.$c['provider']->id, oidcForm(['slug' => 'updated', 'client_secret' => '', 'display_name' => 'Renamed'])),
             'expect' => fn (array $c) => [AuditAction::OidcProviderChanged, 'oidc_provider', (int) $c['provider']->id],
         ],
         'settings.oidc.destroy' => [

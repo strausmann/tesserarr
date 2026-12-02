@@ -17,6 +17,7 @@ use App\Identity\Oidc\OidcFlow;
 use App\Identity\Oidc\OidcProvider;
 use App\Invitations\InvitationService;
 use App\Mfa\MfaEvidence;
+use App\Mfa\SecurityAction;
 use App\Mfa\SessionAuthContext;
 use App\Mfa\UpstreamMfaTrust;
 use App\Models\User;
@@ -196,7 +197,8 @@ it('never offers trust_if_proven for plex or header', function () {
 
     // And the provider form takes it for OIDC only.
     $operator = User::factory()->operator()->create();
-    $this->actingAs($operator)->post(route('settings.oidc.store'), oidcForm(['mfa_trust' => 'trust_if_proven']))->assertSessionHasNoErrors();
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::OidcProvider))
+        ->post(route('settings.oidc.store'), oidcForm(['mfa_trust' => 'trust_if_proven']))->assertSessionHasNoErrors();
 });
 
 it('keeps identities when a provider slug is renamed', function () {
@@ -353,4 +355,25 @@ it('refuses intents other than sign-in and redeem at the start', function () {
 
     $this->post(route('oidc.start', ['provider' => 'home']), ['intent' => 'link'])->assertSessionHasErrors('intent');
     $this->post(route('oidc.start', ['provider' => 'home']), ['intent' => 'redeem'])->assertSessionHasErrors('token');
+});
+
+it('never hands the subject of a new issuer to an account of the old one (security review)', function () {
+    $operator = User::factory()->operator()->create();
+    $provider = oidcProvider();
+    $victim = oidcAccount($provider, 'admin-sub', User::factory()->operator()->create());
+
+    // The issuer cannot move while the identity exists ...
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::OidcProvider))
+        ->put(route('settings.oidc.update', $provider->id), oidcForm(['slug' => 'home', 'issuer' => 'https://evil.example.net/', 'client_secret' => '']))
+        ->assertSessionHasErrors('issuer');
+    auth()->logout();
+
+    // ... so a token of another issuer with that sub is refused (issuer check of the ID token).
+    $started = oidcStart($provider);
+    fakeIdp()->willIssue($provider->issuer, ['sub' => 'admin-sub', 'iss' => 'https://evil.example.net/', 'nonce' => $started['nonce']]);
+    $this->get(route('oidc.callback', ['provider' => 'home', 'code' => 'c', 'state' => $started['state']]))
+        ->assertRedirect(route('login'))->assertSessionHasErrors('oidc');
+    $this->assertGuest();
+    expect($provider->fresh()?->issuer)->not->toBe('https://evil.example.net/')
+        ->and($victim->identities()->count())->toBe(1);
 });

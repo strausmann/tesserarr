@@ -8,6 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <script lang="ts">
     import { router } from '@inertiajs/svelte';
+    import ConfirmDialog from '@/components/account/ConfirmDialog.svelte';
     import AppHead from '@/components/AppHead.svelte';
     import OidcProviders from '@/components/settings/OidcProviders.svelte';
     import { t } from '@/lib/i18n';
@@ -72,4 +73,5 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </form>
 
 <OidcProviders providers={oidc} />
+<ConfirmDialog />
 </div>

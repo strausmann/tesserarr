@@ -7,8 +7,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { tick } from 'svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
     import Field from '@/components/ui/Field.svelte';
+    import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
-    import { emptyForm, formOf, MFA_TRUSTS, payload, shortIssuer, slugFrom } from '@/lib/oidc-providers';
+    import { emptyForm, formOf, MFA_TRUSTS, needsProof, payload, shortIssuer, slugFrom } from '@/lib/oidc-providers';
     import type { MfaTrust, OidcProviderForm, OidcProviderRow } from '@/lib/oidc-providers';
 
     /**
@@ -18,7 +19,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      * below, the form of the provider picked (or of a new one), with the
      * address to register at the provider, the auto-link option and its
      * warning, and the danger zone. The client secret never comes back to
-     * the page: an empty field keeps it.
+     * the page: an empty field keeps it. Adding a provider and changing a
+     * security setting asks for a fresh second factor first (ConfirmDialog).
      */
     let { providers }: { providers: OidcProviderRow[] } = $props();
 
@@ -59,8 +61,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
     }
 
-    function save(event: SubmitEvent): void {
+    /** A security setting (issuer, client, trust, max_age, auto-link) or a new provider needs a fresh second factor. */
+    async function confirmed(form: OidcProviderForm, row: OidcProviderRow | null): Promise<boolean> {
+        return !needsProof(form, row) || ensureConfirmed('oidc_provider', t('confirmation.action.oidc_provider'));
+    }
+
+    async function save(event: SubmitEvent): Promise<void> {
         event.preventDefault();
+        if (!(await confirmed(form, current))) {
+            return;
+        }
         busy = true;
         const options = { preserveScroll: true, onFinish: () => (busy = false) };
         if (current) {
@@ -71,8 +81,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 
     /** The switch and the trust of one provider: saved at once, the secret kept. */
-    function change(row: OidcProviderRow, patch: { enabled?: boolean; mfa_trust?: MfaTrust }): void {
-        router.put(`/settings/sign-in/oidc/${row.id}`, payload({ ...formOf(row), ...patch }), { preserveScroll: true });
+    async function change(row: OidcProviderRow, patch: { enabled?: boolean; mfa_trust?: MfaTrust }): Promise<void> {
+        const next = { ...formOf(row), ...patch };
+        if (!(await confirmed(next, row))) {
+            // Cancelled: the radio group shows the stored trust again.
+            const stored = document.querySelector<HTMLInputElement>(`input[name="trust-${row.id}"][value="${row.mfa_trust}"]`);
+            if (stored) {
+                stored.checked = true;
+            }
+
+            return;
+        }
+        router.put(`/settings/sign-in/oidc/${row.id}`, payload(next), { preserveScroll: true });
     }
 
     function remove(): void {

@@ -14,6 +14,7 @@ use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
 use App\Identity\LoginMethod;
 use App\Identity\Oidc\OidcProvider;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -28,11 +29,13 @@ use Inertia\Testing\AssertableInertia as Assert;
 beforeEach(function () {
     $this->operator = User::factory()->operator()->create();
     $this->actingAs($this->operator);
+    // A fresh proof for one change of a provider (SecurityAction::OidcProvider).
+    $this->proved = fn () => $this->withSession(confirmedFor($this->operator, SecurityAction::OidcProvider));
 });
 
 it('adds a provider and shows it without its secret', function () {
     config(['app.url' => 'https://tesserarr.example.org']);
-    $this->post(route('settings.oidc.store'), oidcForm(['auto_link_by_verified_email' => true, 'logo_url' => 'https://cdn.example.org/l.svg']))
+    ($this->proved)()->post(route('settings.oidc.store'), oidcForm(['auto_link_by_verified_email' => true, 'logo_url' => 'https://cdn.example.org/l.svg']))
         ->assertRedirect()->assertSessionHasNoErrors();
 
     $provider = OidcProvider::query()->sole();
@@ -55,10 +58,10 @@ it('adds a provider and shows it without its secret', function () {
 });
 
 it('keeps the stored secret when the field stays empty and logs what changed', function () {
-    $this->post(route('settings.oidc.store'), oidcForm())->assertSessionHasNoErrors();
+    ($this->proved)()->post(route('settings.oidc.store'), oidcForm())->assertSessionHasNoErrors();
     $provider = OidcProvider::query()->sole();
 
-    $this->put(route('settings.oidc.update', $provider), oidcForm(['client_secret' => '', 'display_name' => 'Renamed', 'enabled' => false]))
+    ($this->proved)()->put(route('settings.oidc.update', $provider), oidcForm(['client_secret' => '', 'display_name' => 'Renamed', 'enabled' => false]))
         ->assertSessionHasNoErrors();
 
     expect($provider->fresh()?->client_secret)->toBe('synthetic-client-secret')
@@ -66,31 +69,31 @@ it('keeps the stored secret when the field stays empty and logs what changed', f
         ->and(AuditEntry::query()->where('action', AuditAction::OidcProviderChanged->value)->sole()->context)
         ->toBe(['changed' => ['display_name', 'enabled']]);
 
-    $this->put(route('settings.oidc.update', $provider), oidcForm(['client_secret' => 'a-new-synthetic-secret']))->assertSessionHasNoErrors();
+    ($this->proved)()->put(route('settings.oidc.update', $provider), oidcForm(['client_secret' => 'a-new-synthetic-secret']))->assertSessionHasNoErrors();
     expect($provider->fresh()?->client_secret)->toBe('a-new-synthetic-secret');
 });
 
 it('requires a secret for a new provider', function () {
-    $this->post(route('settings.oidc.store'), oidcForm(['client_secret' => '']))->assertSessionHasErrors('client_secret');
+    ($this->proved)()->post(route('settings.oidc.store'), oidcForm(['client_secret' => '']))->assertSessionHasErrors('client_secret');
     expect(OidcProvider::query()->count())->toBe(0);
 });
 
 it('refuses an issuer that is no https address outside the own network', function (string $issuer) {
-    $this->post(route('settings.oidc.store'), oidcForm(['issuer' => $issuer]))->assertSessionHasErrors('issuer');
+    ($this->proved)()->post(route('settings.oidc.store'), oidcForm(['issuer' => $issuer]))->assertSessionHasErrors('issuer');
 })->with(['http://auth.example.org/', 'https://'.implode('.', [10, 0, 0, 5]).'/', 'https://[::1]/', 'https://user:pw@auth.example.org/', 'not a url']);
 
 it('refuses an invalid slug, a taken slug, a logo without https and an unknown trust value', function () {
-    $this->post(route('settings.oidc.store'), oidcForm())->assertSessionHasNoErrors();
+    ($this->proved)()->post(route('settings.oidc.store'), oidcForm())->assertSessionHasNoErrors();
 
-    $this->post(route('settings.oidc.store'), oidcForm())->assertSessionHasErrors('slug');
-    $this->post(route('settings.oidc.store'), oidcForm(['slug' => 'Has Space']))->assertSessionHasErrors('slug');
-    $this->post(route('settings.oidc.store'), oidcForm(['slug' => 'logo', 'logo_url' => 'http://cdn.example.org/l.svg']))->assertSessionHasErrors('logo_url');
-    $this->post(route('settings.oidc.store'), oidcForm(['slug' => 'trust', 'mfa_trust' => 'always']))->assertSessionHasErrors('mfa_trust');
-    $this->post(route('settings.oidc.store'), oidcForm(['slug' => 'age', 'max_age' => 5]))->assertSessionHasErrors('max_age');
+    ($this->proved)()->post(route('settings.oidc.store'), oidcForm())->assertSessionHasErrors('slug');
+    ($this->proved)()->post(route('settings.oidc.store'), oidcForm(['slug' => 'Has Space']))->assertSessionHasErrors('slug');
+    ($this->proved)()->post(route('settings.oidc.store'), oidcForm(['slug' => 'logo', 'logo_url' => 'http://cdn.example.org/l.svg']))->assertSessionHasErrors('logo_url');
+    ($this->proved)()->post(route('settings.oidc.store'), oidcForm(['slug' => 'trust', 'mfa_trust' => 'always']))->assertSessionHasErrors('mfa_trust');
+    ($this->proved)()->post(route('settings.oidc.store'), oidcForm(['slug' => 'age', 'max_age' => 5]))->assertSessionHasErrors('max_age');
 });
 
 it('removes a provider with its identities and logs how many', function () {
-    $this->post(route('settings.oidc.store'), oidcForm())->assertSessionHasNoErrors();
+    ($this->proved)()->post(route('settings.oidc.store'), oidcForm())->assertSessionHasNoErrors();
     $provider = OidcProvider::query()->sole();
     $friend = User::factory()->withRole(Roles::USER)->create();
     app(IdentityLinker::class)->attach($friend, new IdentityClaim(LoginMethod::Oidc, $provider->key(), 'sub-1'), AttachReason::Invited);
@@ -108,4 +111,79 @@ it('lets only accounts with login_methods.manage change providers', function () 
     $friend = User::factory()->withRole(Roles::USER)->create();
     $this->actingAs($friend)->post(route('settings.oidc.store'), oidcForm())->assertForbidden();
     expect(OidcProvider::query()->count())->toBe(0);
+});
+
+it('refuses to change issuer or client of a provider that has identities', function (string $field, string $value) {
+    ($this->proved)()->post(route('settings.oidc.store'), oidcForm())->assertSessionHasNoErrors();
+    $provider = OidcProvider::query()->sole();
+    $friend = User::factory()->withRole(Roles::USER)->create();
+    app(IdentityLinker::class)->attach($friend, new IdentityClaim(LoginMethod::Oidc, $provider->key(), 'sub-1'), AttachReason::Invited);
+
+    ($this->proved)()->put(route('settings.oidc.update', $provider), oidcForm([$field => $value, 'client_secret' => '']))
+        ->assertSessionHasErrors('issuer');
+
+    expect($provider->fresh()?->{$field})->not->toBe($value);
+})->with([
+    ['issuer', 'https://other-idp.example.net/'],
+    ['client_id', 'another-client'],
+]);
+
+it('lets issuer and client change while no account is connected', function () {
+    ($this->proved)()->post(route('settings.oidc.store'), oidcForm())->assertSessionHasNoErrors();
+    $provider = OidcProvider::query()->sole();
+
+    ($this->proved)()->put(route('settings.oidc.update', $provider), oidcForm(['issuer' => 'https://other-idp.example.net/', 'client_secret' => '']))
+        ->assertSessionHasNoErrors();
+
+    expect($provider->fresh()?->issuer)->toBe('https://other-idp.example.net/');
+});
+
+it('refuses adding a provider and changing its security settings without a fresh proof', function (string $field, mixed $value) {
+    $this->post(route('settings.oidc.store'), oidcForm())->assertSessionHasErrors('confirmation');
+    expect(OidcProvider::query()->count())->toBe(0);
+
+    ($this->proved)()->post(route('settings.oidc.store'), oidcForm())->assertSessionHasNoErrors();
+    $provider = OidcProvider::query()->sole();
+    $before = $provider->fresh()?->getAttribute($field);
+
+    $this->put(route('settings.oidc.update', $provider), oidcForm([$field => $value, 'client_secret' => '']))->assertSessionHasErrors('confirmation');
+    expect($provider->fresh()?->getAttribute($field))->toEqual($before);
+
+    // The proof is for one change.
+    ($this->proved)()->put(route('settings.oidc.update', $provider), oidcForm([$field => $value, 'client_secret' => '']))->assertSessionHasNoErrors();
+})->with([
+    ['issuer', 'https://other-idp.example.net/'],
+    ['client_id', 'another-client'],
+    ['mfa_trust', 'trust'],
+    ['max_age', 900],
+    ['auto_link_by_verified_email', true],
+]);
+
+it('changes name, order and the switch without a proof', function () {
+    ($this->proved)()->post(route('settings.oidc.store'), oidcForm())->assertSessionHasNoErrors();
+    $provider = OidcProvider::query()->sole();
+
+    $this->put(route('settings.oidc.update', $provider), oidcForm(['display_name' => 'New', 'sort_order' => 3, 'enabled' => false, 'client_secret' => '']))
+        ->assertSessionHasNoErrors();
+
+    expect($provider->fresh()?->display_name)->toBe('New');
+});
+
+it('logs each security setting with its old and new value', function () {
+    ($this->proved)()->post(route('settings.oidc.store'), oidcForm())->assertSessionHasNoErrors();
+    $provider = OidcProvider::query()->sole();
+
+    ($this->proved)()->put(route('settings.oidc.update', $provider), oidcForm([
+        'issuer' => 'https://other-idp.example.net/', 'mfa_trust' => 'trust_if_proven', 'max_age' => 600, 'auto_link_by_verified_email' => true, 'client_secret' => '',
+    ]))->assertSessionHasNoErrors();
+
+    $entries = AuditEntry::query()->where('action', AuditAction::OidcProviderSecurityChanged->value)->where('id', '>', AuditEntry::query()->where('action', AuditAction::OidcProviderChanged->value)->min('id') - 1)
+        ->orderBy('id')->get()->map(fn (AuditEntry $e) => $e->context)->filter(fn (array $c) => $c['from'] !== null)->values()->all();
+    expect($entries)->toEqual([
+        ['field' => 'issuer', 'from' => 'https://auth.example.org/application/o/tesserarr/', 'to' => 'https://other-idp.example.net/'],
+        ['field' => 'mfa_trust', 'from' => 'require_own', 'to' => 'trust_if_proven'],
+        ['field' => 'max_age', 'from' => 300, 'to' => 600],
+        ['field' => 'auto_link_by_verified_email', 'from' => false, 'to' => true],
+    ]);
+    expect(json_encode(AuditEntry::query()->get()->pluck('context')))->not->toContain('synthetic-client-secret');
 });

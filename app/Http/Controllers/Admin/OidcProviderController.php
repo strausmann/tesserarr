@@ -17,6 +17,8 @@ use App\Identity\Oidc\OidcEndpointPolicy;
 use App\Identity\Oidc\OidcLoginController;
 use App\Identity\Oidc\OidcProvider;
 use App\Identity\Oidc\ProviderAddressRefused;
+use App\Mfa\ConfirmationProofs;
+use App\Mfa\SecurityAction;
 use App\Mfa\UpstreamMfaTrust;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -42,6 +44,12 @@ use Inertia\Inertia;
  * - Removing a provider removes its identities (their accounts keep every
  *   other way to sign in). Switching it off keeps them.
  *
+ * - Adding a provider, and changing its issuer, client ID, trust, max_age or
+ *   auto-link, needs a fresh second factor (SecurityAction::OidcProvider);
+ *   each of these changes gets its own audit entry with the old and new value.
+ * - Issuer and client ID are fixed while the provider has identities: they
+ *   name whose `sub` an identity is. Switching the IdP means a new provider.
+ *
  * Every change is logged with the changed field names, never a value of the
  * secret.
  */
@@ -50,19 +58,30 @@ final class OidcProviderController extends Controller
     /** The slug in the provider's sign-in and callback addresses. */
     public const SLUG_PATTERN = '[a-z0-9][a-z0-9-]{0,62}';
 
+    /** The settings whose change needs a fresh proof and gets an audit entry of its own, with old and new value. */
+    public const SECURITY_FIELDS = ['issuer', 'client_id', 'mfa_trust', 'max_age', 'auto_link_by_verified_email'];
+
+    /** The settings that name whose `sub` an identity is: fixed while the provider has identities. */
+    public const IDENTITY_FIELDS = ['issuer', 'client_id'];
+
     private const FIELDS = ['slug', 'display_name', 'issuer', 'client_id', 'scopes', 'enabled', 'mfa_trust', 'max_age', 'sort_order', 'auto_link_by_verified_email', 'logo_url'];
 
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly OidcEndpointPolicy $policy,
         private readonly ConnectionInterface $db,
+        private readonly ConfirmationProofs $proofs,
     ) {}
 
     public function store(Request $request, #[CurrentUser] User $user): RedirectResponse
     {
         $valid = $this->validated($request, null);
+        if (! $this->confirmed($request, $user)) {
+            return back()->withErrors(['confirmation' => __('confirmation.required')]);
+        }
         $provider = OidcProvider::query()->create($valid);
         $this->audit->record(AuditAction::OidcProviderCreated, Actor::user($user), $provider, ['changed' => array_keys($valid)]);
+        $this->recordSecurityChanges($provider, $user, array_fill_keys(self::SECURITY_FIELDS, null));
         Inertia::flash('toast', ['type' => 'success', 'message' => __('oidc.saved')]);
 
         return back();
@@ -73,11 +92,25 @@ final class OidcProviderController extends Controller
         // Looked up here, after `can:`: an account without the permission learns nothing about ids.
         $oidcProvider = OidcProvider::query()->findOrFail($provider);
         $valid = $this->validated($request, $oidcProvider);
+        $before = $this->securityValues($oidcProvider);
         $oidcProvider->fill($valid);
         $changed = array_keys($oidcProvider->getDirty());
+
+        // Identities are (provider id, sub): another issuer or client would hand
+        // their subjects to accounts that never signed in there. Change the IdP
+        // as a new provider instead (security review, task 13).
+        if (array_intersect($changed, self::IDENTITY_FIELDS) !== []
+            && Identity::query()->where('method', LoginMethod::Oidc->value)->where('provider_key', $oidcProvider->key())->exists()) {
+            throw ValidationException::withMessages(['issuer' => __('oidc.identity_fields_locked')]);
+        }
+        if (array_intersect($changed, self::SECURITY_FIELDS) !== [] && ! $this->confirmed($request, $user)) {
+            return back()->withErrors(['confirmation' => __('confirmation.required')]);
+        }
+
         $oidcProvider->save();
         if ($changed !== []) {
             $this->audit->record(AuditAction::OidcProviderChanged, Actor::user($user), $oidcProvider, ['changed' => $changed]);
+            $this->recordSecurityChanges($oidcProvider, $user, $before);
         }
         Inertia::flash('toast', ['type' => 'success', 'message' => __('oidc.saved')]);
 
@@ -97,6 +130,34 @@ final class OidcProviderController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => __('oidc.removed')]);
 
         return back();
+    }
+
+    /** Uses the proof of SecurityAction::OidcProvider up; false when there is none. */
+    private function confirmed(Request $request, User $user): bool
+    {
+        return $this->proofs->consume($request->session(), $user, SecurityAction::OidcProvider) !== null;
+    }
+
+    /** @return array<string, string|int|bool|null> */
+    private function securityValues(OidcProvider $provider): array
+    {
+        $values = [];
+        foreach (self::SECURITY_FIELDS as $field) {
+            $value = $provider->getAttribute($field);
+            $values[$field] = $value instanceof UpstreamMfaTrust ? $value->value : $value;
+        }
+
+        return $values;
+    }
+
+    /** @param  array<string, string|int|bool|null>  $before */
+    private function recordSecurityChanges(OidcProvider $provider, User $user, array $before): void
+    {
+        foreach ($this->securityValues($provider) as $field => $after) {
+            if ($before[$field] !== $after) {
+                $this->audit->record(AuditAction::OidcProviderSecurityChanged, Actor::user($user), $provider, ['field' => $field, 'from' => $before[$field], 'to' => $after]);
+            }
+        }
     }
 
     /**

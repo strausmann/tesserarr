@@ -119,3 +119,25 @@ export function slugFrom(name: string): string {
         .replace(/^-+|-+$/g, '')
         .slice(0, 63);
 }
+
+/** The settings whose change needs a fresh second factor (OidcProviderController::SECURITY_FIELDS). */
+export const SECURITY_FIELDS = [
+    'issuer',
+    'client_id',
+    'mfa_trust',
+    'max_age',
+    'auto_link_by_verified_email',
+] as const;
+
+/** Whether saving $form changes a security setting of $row (or adds a provider). */
+export function needsProof(
+    form: OidcProviderForm,
+    row: OidcProviderRow | null,
+): boolean {
+    if (row === null) {
+        return true;
+    }
+    const before = formOf(row);
+
+    return SECURITY_FIELDS.some((field) => form[field] !== before[field]);
+}

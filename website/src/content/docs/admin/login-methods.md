@@ -55,6 +55,12 @@ once. Removing a provider removes its identities too.
   its internal id, not the short name);
 - client ID and client secret. The secret is stored encrypted and never shown again; leave the field empty to keep it.
 
+Adding a provider, and changing its issuer, client ID, second-factor trust, `max_age` or automatic assignment, needs a
+fresh second factor of your own; each such change is logged with its old and new value (never the secret). **Issuer and
+client ID are fixed while accounts are connected through the provider:** an identity is the provider plus the `sub` it
+issued, and another issuer could send the same `sub` for a different person. To move to another IdP, add it as a new
+provider and switch the old one off.
+
 Tesserarr uses the code flow with PKCE (S256), a nonce and a state per provider in the session, sends `max_age`, accepts
 only ID tokens signed with an asymmetric algorithm the provider announces (never `none`, never the client secret) and
 checks issuer, audience, expiry and nonce with 60 seconds of clock leeway. It reads everything from the ID token of the
@@ -106,7 +112,7 @@ session. Afterwards the new factor confirms everything else.
 Security changes need a fresh second factor of the signed-in account for exactly that change, valid five minutes and
 once: adding, renaming or removing a passkey, setting or changing the password, setting up, replacing or removing TOTP,
 new recovery codes, changing the confirmed account address, the own PGP key, issuing an API token, and every change of
-the mail settings (the sending account, its credentials and the rule for recipients without a key). The mail settings
+the mail settings (the sending account, its credentials and the rule for recipients without a key), adding an OIDC provider and changing its security settings. The mail settings
 page itself, the server lookup, the test mail and the steps that finish a sign-in already started need none.
 
 A passkey or a TOTP code confirms; the password only for an account that has neither, and only to set up the first one.
