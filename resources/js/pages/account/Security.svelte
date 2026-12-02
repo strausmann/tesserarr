@@ -5,24 +5,91 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <script lang="ts">
     import { Link, page, router } from '@inertiajs/svelte';
     import { Passkeys } from '@laravel/passkeys';
+    import TotpSetup from '@/components/account/TotpSetup.svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
     import Field from '@/components/ui/Field.svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { locale, t } from '@/lib/i18n';
+    import { removeTotp } from '@/lib/mfa';
     import { explainPasskeyError } from '@/lib/passkeys';
 
     /**
      * The security section of "My account" (Account.dc.html; K21). Task 11
      * brings the passkeys in: the list, "Passkey hinzufügen", and per passkey
      * a dialog to rename or remove it. Each of these changes asks for a fresh
-     * second factor first (the dialog "Bestätigen"). The authenticator app and
-     * the recovery codes stay on the security page until task 12 moves them
-     * in; 16 adds the sign-in methods.
+     * second factor first (the dialog "Bestätigen"). Task 12 adds the
+     * authenticator app (set up, set up anew, remove) and the recovery codes
+     * (how many are left, a new set shown once), and says whether the account
+     * needs a second factor; 16 adds the sign-in methods.
      */
     type Passkey = { id: number; name: string; created_at: string | null; last_used_at: string | null };
-    let {
-        security,
-    }: { security: { passkeys: number; two_factor: boolean; passkey_list?: Passkey[] } } = $props();
+    type Security = {
+        passkeys: number;
+        two_factor: boolean;
+        passkey_list?: Passkey[];
+        two_factor_at?: string | null;
+        recovery?: { remaining: number; exists: boolean; total: number };
+        mfa?: { required: boolean; everybody: boolean };
+    };
+    let { security }: { security: Security } = $props();
+
+    const recovery = $derived(security.recovery ?? { remaining: 0, exists: false, total: 10 });
+    const hasFactor = $derived(security.two_factor || (security.passkey_list ?? []).length > 0);
+    const mfaNote = $derived.by(() => {
+        const mfa = security.mfa;
+        if (!mfa?.required) {
+            return '';
+        }
+        const by = security.two_factor && (security.passkey_list ?? []).length > 0
+            ? 'both'
+            : security.two_factor
+              ? 'totp'
+              : (security.passkey_list ?? []).length > 0
+                ? 'passkey'
+                : 'none';
+
+        return `${t(mfa.everybody ? 'account.mfa.everybody' : 'account.mfa.administrative')} ${t(`account.mfa.by_${by}`)}`;
+    });
+
+    let totpOpen = $state(false);
+    let totpReplace = $state(false);
+    let totpProblem = $state('');
+    let codesProblem = $state('');
+
+    async function setUpTotp(replace: boolean): Promise<void> {
+        totpProblem = '';
+        if (!(await ensureConfirmed('setup_totp', t(replace ? 'confirmation.action.replace_totp' : 'confirmation.action.setup_totp')))) {
+            return;
+        }
+        totpReplace = replace;
+        totpOpen = true;
+    }
+
+    function totpDone(): void {
+        // The first factor comes with recovery codes, shown once on their page.
+        router.visit('/account/recovery-codes');
+    }
+
+    async function dropTotp(): Promise<void> {
+        totpProblem = '';
+        if (!(await ensureConfirmed('remove_totp', t('confirmation.action.remove_totp')))) {
+            return;
+        }
+        const result = await removeTotp();
+        if (result.ok) {
+            router.reload({ only: ['security'] });
+        } else {
+            totpProblem = result.message || t('account.totp.remove_failed');
+        }
+    }
+
+    async function newCodes(): Promise<void> {
+        codesProblem = '';
+        if (!(await ensureConfirmed('regenerate_recovery_codes', t('confirmation.action.regenerate_recovery_codes')))) {
+            return;
+        }
+        router.post('/account/recovery-codes', {}, { onError: (errors) => (codesProblem = errors.recovery_codes ?? errors.confirmation ?? '') });
+    }
 
     const list = $derived(security.passkey_list ?? []);
     const rpId = $derived((page.props as { passkeys?: { rp_id?: string } }).passkeys?.rp_id ?? '');
@@ -40,10 +107,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         if (!(await ensureConfirmed('add_passkey', t('confirmation.action.add_passkey')))) {
             return;
         }
+        const hadFactor = hasFactor;
         busy = true;
         try {
             await Passkeys.register({ name: t('redeem.passkey_name') });
-            router.reload({ only: ['security'] });
+            // The first second factor comes with recovery codes, shown once on their page (Codex review).
+            if (hadFactor) {
+                router.reload({ only: ['security'] });
+            } else {
+                router.visit('/account/recovery-codes');
+            }
         } catch (error) {
             problem = explainPasskeyError(error, rpId).message;
         } finally {
@@ -74,6 +147,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         router.delete(`/user/passkeys/${target.id}`, { preserveScroll: true, onSuccess: () => (editOpen = false) });
     }
 </script>
+
+{#if mfaNote}
+    <p class="tr-sub" data-testid="mfa-note">{mfaNote}</p>
+{/if}
 
 <section aria-labelledby="h-passkeys" class="tr-panel">
     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -107,16 +184,43 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {/if}
 </section>
 
-<section aria-labelledby="h-security" class="tr-panel">
-    <h2 id="h-security" class="tr-panel-title">{t('account.security.title')}</h2>
-    <dl class="tr-email-state">
-        <div>
-            <dt class="tr-sub">{t('account.security.two_factor')}</dt>
-            <dd>{t(security.two_factor ? 'account.security.on' : 'account.security.off')}</dd>
+<section aria-labelledby="h-totp" class="tr-panel">
+    <h2 id="h-totp" class="tr-panel-title">{t('account.totp.title')}</h2>
+    {#if security.two_factor}
+        <p>{t('account.totp.since', { date: when(security.two_factor_at ?? null) })}</p>
+        <div class="flex flex-wrap gap-2">
+            <button type="button" class="tr-button" aria-haspopup="dialog" onclick={() => setUpTotp(true)}>{t('account.totp.replace')}</button>
+            <button type="button" class="tr-button tr-button--danger" onclick={dropTotp}>{t('account.totp.remove')}</button>
         </div>
-    </dl>
-    <Link href="/settings/security" class="tr-button self-start">{t('account.security.manage')}</Link>
+    {:else}
+        <p class="tr-sub">{t('account.totp.none')}</p>
+        <button type="button" class="tr-button self-start" aria-haspopup="dialog" onclick={() => setUpTotp(false)}>{t('account.totp.setup')}</button>
+    {/if}
+    {#if totpProblem}
+        <p class="tr-error" role="alert">{totpProblem}</p>
+    {/if}
 </section>
+
+<section aria-labelledby="h-codes" class="tr-panel">
+    <h2 id="h-codes" class="tr-panel-title">{t('account.codes.title')}</h2>
+    {#if recovery.exists}
+        <p>{t('account.codes.left', { left: recovery.remaining, total: recovery.total })}</p>
+    {:else}
+        <p>{t('account.codes.none')}</p>
+    {/if}
+    <p class="tr-sub">{t(hasFactor ? 'account.codes.hint' : 'account.codes.need_factor')}</p>
+    <button type="button" class="tr-button self-start" disabled={!hasFactor} onclick={newCodes}>{t('account.codes.new')}</button>
+    {#if codesProblem}
+        <p class="tr-error" role="alert">{codesProblem}</p>
+    {/if}
+</section>
+
+<section aria-labelledby="h-security" class="tr-panel">
+    <h2 id="h-security" class="tr-panel-title">{t('account.password.title')}</h2>
+    <Link href="/settings/security" class="tr-button self-start">{t('account.password.manage')}</Link>
+</section>
+
+<TotpSetup bind:open={totpOpen} replace={totpReplace} ondone={totpDone} />
 
 <Dialog bind:open={editOpen} title={editing?.name ?? ''}>
     <form class="flex flex-col gap-4" onsubmit={rename}>

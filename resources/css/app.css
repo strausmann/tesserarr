@@ -1593,6 +1593,49 @@
         gap: var(--tr-space-3);
     }
 
+    /* Task 12: new recovery codes, read off and typed in elsewhere: large,
+       monospace, two columns where there is room, never broken in the middle. */
+    .tr-codes {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+        gap: var(--tr-space-2);
+        padding: var(--tr-space-3);
+        border-radius: var(--tr-r-2);
+        background: var(--tr-sunken);
+        list-style: none;
+    }
+
+    .tr-codes code {
+        font-size: 1.0625rem;
+        letter-spacing: 0.04em;
+        color: var(--tr-ink);
+        white-space: nowrap;
+        user-select: all;
+    }
+
+    /* The QR code of a new authenticator app: on white in both themes, so every app reads it. */
+    .tr-totp-qr {
+        align-self: center;
+        width: min(192px, 100%);
+        height: auto;
+        padding: 8px;
+        border-radius: var(--tr-r-2);
+        background: #fff;
+    }
+
+    .tr-steps {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-1);
+        padding-left: 1.25rem;
+        list-style: decimal;
+    }
+
+    /* Names somebody typed (a passkey) wrap instead of widening the panel. */
+    .tr-break {
+        overflow-wrap: anywhere;
+    }
+
     .tr-invite-link {
         display: flex;
         flex-wrap: wrap;

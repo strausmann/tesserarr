@@ -16,6 +16,8 @@ use App\Mail\InvalidRecipientKey;
 use App\Mail\RecipientKey;
 use App\Mfa\ConfirmationProof;
 use App\Mfa\ConfirmationProofs;
+use App\Mfa\MfaPolicy;
+use App\Mfa\RecoveryCodes;
 use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
@@ -54,6 +56,8 @@ final class AccountController extends Controller
         private readonly AccountEmailPolicy $policy,
         private readonly AuditPresenter $presenter,
         private readonly ConfirmationProofs $proofs,
+        private readonly RecoveryCodes $codes,
+        private readonly MfaPolicy $mfa,
     ) {}
 
     public function show(#[CurrentUser] User $user): Response
@@ -78,6 +82,15 @@ final class AccountController extends Controller
             'security' => [
                 'passkeys' => $user->passkeys()->count(),
                 'two_factor' => $user->two_factor_confirmed_at !== null,
+                // Task 12: since when the authenticator app counts, the recovery
+                // codes left (never a code), and whether the account needs a
+                // second factor and why.
+                'two_factor_at' => $user->two_factor_confirmed_at?->toIso8601String(),
+                'recovery' => ['remaining' => $this->codes->remaining($user), 'exists' => $this->codes->exists($user), 'total' => RecoveryCodes::COUNT],
+                'mfa' => [
+                    'required' => $this->mfa->requiredFor($user),
+                    'everybody' => $this->mfa->requiredForEverybody(),
+                ],
                 // The own passkeys by name (task 11): never the credential.
                 'passkey_list' => $user->passkeys()->orderBy('id')->get(['id', 'name', 'created_at', 'last_used_at'])
                     ->map(fn ($passkey) => [

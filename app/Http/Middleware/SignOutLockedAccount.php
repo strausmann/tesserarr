@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Mfa\SignInEpoch;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
@@ -19,6 +20,10 @@ use Symfony\Component\HttpFoundation\Response;
  * self-service pages and the session itself. The lock is read from the
  * database on every request (User::isBlocked), not from the account object
  * the guard holds, so it applies at once.
+ *
+ * The same for a session from before the account's sign-in epoch went up
+ * (an operator reset its second factor, task 12): signed out everywhere,
+ * whatever the session driver.
  */
 final class SignOutLockedAccount
 {
@@ -26,7 +31,7 @@ final class SignOutLockedAccount
     {
         $user = Auth::guard('web')->user();
 
-        if ($user instanceof User && $user->isBlocked()) {
+        if ($user instanceof User && ($user->isBlocked() || SignInEpoch::outdated($request->session(), $user))) {
             Auth::guard('web')->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();

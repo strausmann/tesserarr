@@ -157,8 +157,13 @@ test('redeems an invitation with a new passkey and signs in with it afterwards',
     await page.getByRole('textbox', { name: 'Benutzername' }).fill(username);
     await page.getByRole('button', { name: 'Passkey anlegen' }).click();
 
-    // Signed in: the friend's home.
-    await page.waitForURL(/\/(shared)?$/);
+    // Signed in, and the passkey is a second factor: its recovery codes come first.
+    await page.waitForURL('**/account/recovery-codes');
+    await expect(
+        page
+            .getByRole('list', { name: 'Deine neuen Wiederherstellungscodes' })
+            .locator('code'),
+    ).toHaveCount(10);
     await page.context().clearCookies();
 
     await page.goto(`${local}/login`);

@@ -11,7 +11,7 @@ there, not here. Each release adds the variables of its features to this page.
 
 | Variable | Meaning |
 | --- | --- |
-| `APP_KEY` | Key for sessions and encrypted values. Generate it once with `artisan key:generate --show` and keep it: without it, encrypted values cannot be read again. Secret. |
+| `APP_KEY` | Key for sessions and encrypted values. Generate it once with `artisan key:generate --show` and keep it: without it, encrypted values cannot be read again. The recovery codes of the second factor are keyed with it too: to change it, put the old key into `APP_PREVIOUS_KEYS` (comma-separated), or every recovery code stops working. Secret. |
 | `APP_URL` | The address the web interface is opened at, for example `https://media.example.org`. |
 | `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | The PostgreSQL 18 database of the central instance. `DB_PASSWORD` is secret. |
 | `TESSERARR_PII_KEY` | Key for personal data (the e-mail addresses and PGP keys): 32 bytes, raw or as `base64:` followed by 32 bytes in Base64, for example from `echo "base64:$(openssl rand -base64 32)"`. Must differ from `APP_KEY`; the central instance does not start without it. Secret. See [Personal data](/tesserarr/admin/privacy/). |

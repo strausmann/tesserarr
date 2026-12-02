@@ -32,7 +32,7 @@ niemand, welche Konten es gibt; Anmeldeseite und Einladung zeigen nur die einges
   falschen Passwort, auch mit dem richtigen, bis die Stunde vorbei ist. So verrät die Grenze eines Namens nie, welche
   Adresse zu ihm gehört. Wird eine Stunde zum ersten Mal ausgeschöpft, vermerkt das Audit-Log es, und der Inhaber bekommt
   eine Mail (mit seinem PGP-Schlüssel verschlüsselt, falls vorhanden): Die Passwort-Anmeldung ist bis zu dieser Uhrzeit
-  pausiert, ein Passkey funktioniert weiter. Ohne bestätigte Adresse gibt es nur den Audit-Eintrag. Kein Drosselschlüssel enthält einen Namen oder eine Adresse: Es sind
+  pausiert; ein Konto mit Passkey erfährt, dass dieser weiter funktioniert. Ohne bestätigte Adresse gibt es nur den Audit-Eintrag. Kein Drosselschlüssel enthält einen Namen oder eine Adresse: Es sind
   HMACs mit dem Blind-Index-Schlüssel.
 - **Passkey:** Benutzerverifikation ist Pflicht (Fingerabdruck, Gesicht, PIN), der Passkey ist auffindbar, es wird kein
   Name getippt. Passkeys sind an `TESSERARR_PASSKEY_RP_ID` gebunden (Vorgabe: der Host von `APP_URL`).

@@ -18,6 +18,9 @@ use App\Invitations\InvitationNotRedeemable;
 use App\Invitations\InvitationService;
 use App\Invitations\RedeemedInvitation;
 use App\Invitations\Reservation;
+use App\Mfa\RecoveryCodes;
+use App\Mfa\RecoveryCodeView;
+use App\Mfa\SessionAuthContext;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -54,6 +57,7 @@ final class FirstFactorController extends Controller
         private readonly InvitationService $invitations,
         private readonly ReservationGate $gate,
         private readonly LoginMethodSettings $methods,
+        private readonly RecoveryCodes $codes,
     ) {}
 
     public function password(Request $request, int $invitation): RedirectResponse
@@ -109,6 +113,15 @@ final class FirstFactorController extends Controller
 
         $redeemed = $this->complete($request, $reservation, LoginMethod::Passkey, $reservation->username, FirstFactor::passkey($credential, $options, (string) $valid['name']));
 
+        // The passkey is the account's first second factor: it comes with a set of
+        // recovery codes, shown once, now that the account is signed in (review round 1, M8).
+        if (! $this->codes->exists($redeemed->user)) {
+            $passkey = (string) $redeemed->user->passkeys()->orderByDesc('id')->value('id');
+            RecoveryCodeView::offer($request->session(), $this->codes->regenerate($redeemed->user, 'passkey', $passkey));
+
+            return response()->json(['redirect' => route('account.recovery-codes')]);
+        }
+
         return response()->json(['redirect' => $this->home($redeemed)]);
     }
 
@@ -127,6 +140,10 @@ final class FirstFactorController extends Controller
         Reservation::forget($request->session(), $reservation->invitationId);
         Auth::login($redeemed->user);
         $request->session()->regenerate();
+        // A passkey just made with user verification is a second factor of this sign-in (task 12).
+        if ($method === LoginMethod::Passkey) {
+            SessionAuthContext::passkey($redeemed->user)->store($request->session());
+        }
 
         return $redeemed;
     }

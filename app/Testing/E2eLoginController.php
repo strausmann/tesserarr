@@ -11,13 +11,16 @@ use App\Authorization\Roles;
 use App\Http\Controllers\Controller;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\ProofKind;
+use App\Mfa\RecoveryCodes;
 use App\Mfa\SecurityAction;
+use App\Mfa\SessionAuthContext;
 use App\Models\User;
 use App\Runtime\E2eImage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
+use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 
 /**
  * Signs a browser test in as the fixture account of a role.
@@ -42,9 +45,22 @@ final class E2eLoginController extends Controller
             ],
         );
         $user->syncRoles([self::ROLES[$role]]);
+        // The operator needs a second factor (task 12, MfaPolicy): the fixture
+        // has an authenticator app nobody holds, a set of recovery codes, and
+        // its session counts as having proved the app.
+        if ($role === 'operator' && $user->two_factor_confirmed_at === null) {
+            $user->forceFill([
+                'two_factor_secret' => encrypt(app(TwoFactorAuthenticationProvider::class)->generateSecretKey()),
+                'two_factor_confirmed_at' => now(),
+            ])->save();
+            app(RecoveryCodes::class)->regenerate($user, 'totp', 'totp');
+        }
 
         Auth::login($user);
         $request->session()->regenerate();
+        if ($role === 'operator') {
+            SessionAuthContext::proveSecondFactor($request->session(), $user);
+        }
         // The fixture accounts have no password anybody knows: their session
         // counts as freshly confirmed, so the pages behind a password
         // confirmation (the token page) open in the browser tests.
@@ -53,6 +69,12 @@ final class E2eLoginController extends Controller
         // proof for issuing a token, so the token page's fixtures can issue
         // one (task 11, ConfirmationProof). Only in the e2e image.
         app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::IssueToken, ProofKind::PasswordBootstrap);
+        // The operator's app is set up anew in the keyboard check of its dialog (task 12).
+        if ($role === 'operator') {
+            app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::SetupTotp, ProofKind::Totp);
+            // And the browser check of the recovery codes in the history makes a new set.
+            app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::RegenerateRecoveryCodes, ProofKind::Totp);
+        }
 
         return redirect()->route($role === 'friend' ? 'friend.home' : 'dashboard');
     }

@@ -33,8 +33,9 @@ use Symfony\Component\HttpFoundation\Response;
  * a ValidationException thrown later may follow a side effect), `begin` (the first
  * request of a change in several steps uses it up and opens the flow),
  * `within` (a later step, needs the open flow), `end` (the last step,
- * closes it, once), `view` (one look at what a confirmed change made, see
- * VIEW_AFTER). `within` may name several actions separated by `|`.
+ * closes it, once). `within` may name several actions separated by `|`.
+ * New recovery codes are shown once by their own page (task 12,
+ * App\Mfa\RecoveryCodeView), not through a confirmation mode.
  */
 final class RequireConfirmation
 {
@@ -54,8 +55,6 @@ final class RequireConfirmation
         // once the response succeeded (END_AFTER).
         'two-factor.confirm' => ['setup_totp', 'within'],
         'two-factor.disable' => ['remove_totp', 'consume'],
-        'two-factor.regenerate-recovery-codes' => ['regenerate_recovery_codes', 'consume'],
-        'two-factor.recovery-codes' => ['regenerate_recovery_codes', 'view'],
         'user-password.update' => ['change_password', 'consume'],
     ];
 
@@ -66,11 +65,6 @@ final class RequireConfirmation
      */
     public const END_AFTER = [
         'two-factor.confirm' => 'setup_totp',
-    ];
-
-    /** Route name => the action whose result may be looked at once after it succeeded. */
-    public const VIEW_AFTER = [
-        'two-factor.regenerate-recovery-codes' => 'regenerate_recovery_codes',
     ];
 
     public function __construct(private readonly ConfirmationProofs $proofs) {}
@@ -101,17 +95,9 @@ final class RequireConfirmation
         }
 
         $response = $next($request);
-        if ($mode === 'view') {
-            // What a view shows (new recovery codes) is kept by no cache (re-review N4).
-            $response->headers->set('Cache-Control', 'no-store, private');
-        }
         $ends = self::END_AFTER[(string) $request->route()?->getName()] ?? null;
         if ($ends !== null && $response->getStatusCode() < 400 && ! (($response->exception ?? null) instanceof \Throwable)) {
             $this->proofs->end($request->session(), $user, SecurityAction::from($ends));
-        }
-        $view = self::VIEW_AFTER[(string) $request->route()?->getName()] ?? null;
-        if ($view !== null && $response->getStatusCode() < 400) {
-            $this->proofs->allowView($request->session(), $user, SecurityAction::from($view));
         }
 
         return $response;
@@ -154,7 +140,6 @@ final class RequireConfirmation
                 'begin' => $this->proofs->begin($session, $user, $action),
                 'within' => $this->proofs->within($session, $user, $action),
                 'end' => $this->proofs->end($session, $user, $action),
-                'view' => $this->proofs->view($session, $user, $action),
                 default => false,
             };
             if ($passed) {

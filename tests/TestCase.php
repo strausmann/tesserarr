@@ -4,7 +4,14 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use App\Identity\LoginMethod;
+use App\Mfa\SessionAuthContext;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Session\ArraySessionHandler;
+use Illuminate\Session\Store;
 use Laravel\Fortify\Features;
 
 abstract class TestCase extends BaseTestCase
@@ -20,6 +27,40 @@ abstract class TestCase extends BaseTestCase
         parent::setUp();
 
         config(['tesserarr.setting_env' => array_fill_keys(array_keys((array) config('tesserarr.setting_env')), null)]);
+    }
+
+    /**
+     * Signs $user in for the next requests, as a complete sign-in leaves it:
+     * with a second factor proven in this session (task 12,
+     * SessionAuthContext), so a test that is not about MFA is not sent to
+     * the enrolment. A test of the MFA rules uses signedInWithPasswordOnly().
+     */
+    public function be(Authenticatable $user, $guard = null)
+    {
+        parent::be($user, $guard);
+        if ($user instanceof User) {
+            $this->withSession([SessionAuthContext::SESSION_KEY => self::contextEntry(new SessionAuthContext((int) $user->getKey(), LoginMethod::Password, CarbonImmutable::now()))]);
+        }
+
+        return $this;
+    }
+
+    /** Signs $user in with the password and nothing else: no second factor in this session. */
+    public function signedInWithPasswordOnly(User $user): static
+    {
+        parent::be($user);
+        $this->withSession([SessionAuthContext::SESSION_KEY => self::contextEntry(SessionAuthContext::password($user))]);
+
+        return $this;
+    }
+
+    /** @return array<string, mixed> the session entry of $context */
+    private static function contextEntry(SessionAuthContext $context): array
+    {
+        $session = new Store('test', new ArraySessionHandler(1));
+        $context->store($session);
+
+        return (array) $session->get(SessionAuthContext::SESSION_KEY);
     }
 
     protected function skipUnlessFortifyHas(string $feature, ?string $message = null): void

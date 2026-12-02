@@ -22,7 +22,6 @@ const NAVIGATION_PENDING = [
     '/connections' => 'task 19 (connections)',
     '/media-shares' => 'task 17 (media shares)',
     '/satellites' => 'task 18 (satellites)',
-    '/settings/sign-in' => 'task 13 (sign-in methods)',
     '/status' => 'task 23 (status)',
 ];
 

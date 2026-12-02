@@ -64,6 +64,7 @@ export default defineConfig({
           { slug: "using" },
           { slug: "using/sign-in" },
           { slug: "using/account" },
+          { slug: "using/recovery" },
           { slug: "using/encryption" },
           { slug: "using/interface" },
           { slug: "using/updates" },

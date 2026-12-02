@@ -12,6 +12,7 @@ declare(strict_types=1);
 | that changes something carries ->defaults('audited', true).
 */
 
+use App\Http\Controllers\Api\App\FactorResetController;
 use App\Http\Controllers\Api\App\InvitationController;
 use App\Http\Controllers\Api\App\TokenController;
 use App\Http\Controllers\Api\App\UserController;
@@ -23,6 +24,11 @@ Route::get('me', [MeController::class, 'app'])->name('me');
 Route::put('me/ui/collapsed', CollapsedSectionController::class)->name('me.ui.collapsed');
 
 Route::get('users/{user}', [UserController::class, 'show'])->middleware('can:users.view')->name('users.show');
+// The last resort of Spec 9.3 (task 12): remove a second factor of another
+// account together with a recovery invitation for it; the link is in the
+// answer once, like an issued invitation.
+Route::post('users/{user}/factors/reset', [FactorResetController::class, 'store'])
+    ->middleware(['can:users.manage', 'throttle:30,1'])->defaults('audited', true)->name('users.factors.reset');
 
 // API tokens (task 9). Issuing needs a fresh second factor for exactly that
 // (ConfirmationProof, task 11; it replaces the password confirmation of K13).

@@ -39,7 +39,7 @@ If you take longer than ten minutes, nothing is created: open the link again. A 
   name from one address (20 an hour for one name, 30 a minute from one address) you wait a moment. After five failed
   attempts on your account in a minute, even the right password fails for that minute; wait and try again. After 20
   failed attempts in an hour, password sign-in pauses until the end of that hour and you get a mail saying until when;
-  your passkey still works.
+  a passkey, if you have one, still works.
 
 On a phone, **Sign in with username** opens the password form.
 

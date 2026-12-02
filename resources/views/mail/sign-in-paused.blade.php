@@ -3,5 +3,9 @@
 {{ __('mail.paused.greeting', ['name' => $username]) }}
 
 {{ __('mail.paused.body', ['time' => $until]) }}
+@if ($hasPasskey)
+
+{{ __('mail.paused.passkey') }}
+@endif
 
 {{ __('mail.paused.unexpected') }}

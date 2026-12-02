@@ -235,14 +235,15 @@ it('closes the set-up of the authenticator app with its first code', function ()
 });
 
 it('shows new recovery codes once, right after making them', function () {
-    [$user, $secret] = accountWithTotp();
-    $this->actingAs($user)->getJson('/user/two-factor-recovery-codes')->assertForbidden();
+    [$user] = accountWithTotp();
+    // Task 12: our own codes, made only with a fresh second factor.
+    $this->actingAs($user)->post('/account/recovery-codes')->assertSessionHasErrors('confirmation');
 
-    $this->withSession(confirmedFor($user, SecurityAction::RegenerateRecoveryCodes))->postJson('/user/two-factor-recovery-codes')->assertSuccessful();
-    $codes = $this->getJson('/user/two-factor-recovery-codes')->assertOk()->assertJsonCount(8);
+    $this->withSession(confirmedFor($user, SecurityAction::RegenerateRecoveryCodes))->post('/account/recovery-codes')->assertRedirect('/account/recovery-codes');
+    $codes = $this->getJson('/account/recovery-codes/fresh')->assertOk()->assertJsonCount(10, 'codes');
     // Re-review N4: the plain codes are stored by no cache.
     expect($codes->headers->get('Cache-Control'))->toContain('no-store');
-    $this->getJson('/user/two-factor-recovery-codes')->assertForbidden();
+    $this->getJson('/account/recovery-codes/fresh')->assertJsonPath('codes', null);
 });
 
 it('limits totp codes in the confirmation dialog per hour and logs reaching the limit once', function () {

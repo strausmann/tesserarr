@@ -13,6 +13,9 @@ use App\Authorization\Roles;
 use App\Invitations\InvitationService;
 use App\Invitations\Reservation;
 use App\Mail\ConfirmEmailMail;
+use App\Mfa\ConfirmationProofs;
+use App\Mfa\ProofKind;
+use App\Mfa\RecoveryCodes;
 use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
@@ -23,6 +26,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route as RouteFacade;
 use Illuminate\Testing\TestResponse;
+use PragmaRX\Google2FA\Google2FA;
 use Spatie\Permission\Models\Role;
 use Strausmann\JmapClient\Tests\Support as Jmap;
 use Tests\Support\Mail\TestKeys;
@@ -321,6 +325,82 @@ function auditedRouteCalls(): array
             'call' => fn (array $c) => $confirmed($c['operator'])->delete('/settings/mail'),
             'expect' => $onMail(AuditAction::MailDisconnected),
         ],
+        // Task 12: the second factors, the recovery codes, the switch for everybody, the operator's reset.
+        'two-factor.enable' => [
+            'setup' => fn () => ['user' => $friend()],
+            'call' => fn (array $c) => $confirmed($c['user'])->postJson('/user/two-factor-authentication'),
+            'expect' => $onUser(AuditAction::TotpSetupStarted),
+        ],
+        'two-factor.confirm' => [
+            'setup' => function () use ($friend) {
+                $user = $friend();
+                $secret = (new Google2FA)->generateSecretKey();
+                $user->forceFill(['two_factor_secret' => encrypt($secret)])->save();
+
+                return ['user' => $user, 'secret' => $secret];
+            },
+            'call' => fn (array $c) => test()->actingAs($c['user'], 'web')
+                ->withSession(['confirmation.flows' => ['setup_totp' => confirmedFor($c['user'], SecurityAction::SetupTotp)['confirmation.proofs']['setup_totp']]])
+                ->postJson('/user/confirmed-two-factor-authentication', ['code' => (new Google2FA)->getCurrentOtp($c['secret'])]),
+            'expect' => $onUser(AuditAction::TotpEnabled),
+        ],
+        'two-factor.disable' => [
+            'setup' => fn () => ['user' => User::factory()->withRole(Roles::USER)->withTwoFactor()->create()],
+            'call' => fn (array $c) => $confirmed($c['user'])->deleteJson('/user/two-factor-authentication'),
+            'expect' => $onUser(AuditAction::TotpRemoved),
+        ],
+        'passkey.store' => [
+            'setup' => fn () => ['user' => $friend()],
+            'call' => function (array $c) {
+                app(ConfirmationProofs::class)->issue(session()->driver(), $c['user'], SecurityAction::AddPasskey, ProofKind::Passkey);
+                $options = test()->actingAs($c['user'], 'web')->getJson('/user/passkeys/options')->json('options');
+
+                return test()->postJson('/user/passkeys', ['name' => 'Laptop', 'credential' => (new VirtualAuthenticator)->register($options)]);
+            },
+            'expect' => $onUser(AuditAction::PasskeyAdded),
+        ],
+        'passkey.destroy' => [
+            'setup' => function () use ($friend) {
+                $user = $friend();
+
+                return ['user' => $user, 'passkey' => $user->passkeys()->forceCreate(['user_id' => $user->id, 'name' => 'Old', 'credential_id' => 'old-'.$user->id, 'credential' => []])];
+            },
+            'call' => fn (array $c) => $confirmed($c['user'])->deleteJson("/user/passkeys/{$c['passkey']->id}"),
+            'expect' => $onUser(AuditAction::PasskeyRemoved),
+        ],
+        'passkey.rename' => [
+            'setup' => function () use ($friend) {
+                $user = $friend();
+
+                return ['user' => $user, 'passkey' => $user->passkeys()->forceCreate(['user_id' => $user->id, 'name' => 'Old', 'credential_id' => 'old-'.$user->id, 'credential' => []])];
+            },
+            'call' => fn (array $c) => $confirmed($c['user'])->patch("/user/passkeys/{$c['passkey']->id}", ['name' => 'Phone']),
+            'expect' => $onUser(AuditAction::PasskeyRenamed),
+        ],
+        'account.recovery-codes.regenerate' => [
+            'setup' => fn () => ['user' => User::factory()->withRole(Roles::USER)->withTwoFactor()->create()],
+            'call' => fn (array $c) => $confirmed($c['user'])->post('/account/recovery-codes'),
+            'expect' => $onUser(AuditAction::RecoveryCodesGenerated),
+        ],
+        'mfa.challenge.recovery' => [
+            'setup' => function () {
+                $user = User::factory()->operator()->withTwoFactor()->create();
+
+                return ['user' => $user, 'code' => app(RecoveryCodes::class)->regenerate($user, 'totp', 'totp')[0]];
+            },
+            'call' => fn (array $c) => test()->signedInWithPasswordOnly($c['user'])->post('/mfa/challenge/recovery', ['recovery_code' => $c['code']]),
+            'expect' => $onUser(AuditAction::RecoveryCodeUsed),
+        ],
+        'settings.sign-in.update' => [
+            'setup' => fn () => ['operator' => $operator()],
+            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->put('/settings/sign-in', ['mfa_everybody' => true]),
+            'expect' => fn () => [AuditAction::SettingChanged, null, null],
+        ],
+        'app-api.users.factors.reset' => [
+            'setup' => fn () => ['user' => User::factory()->withRole(Roles::USER)->withTwoFactor()->create(), 'operator' => $operator()],
+            'call' => fn (array $c) => $app($c['operator'])->postJson("/api/v1/app/users/{$c['user']->id}/factors/reset", ['factor' => 'totp']),
+            'expect' => $onUser(AuditAction::FactorReset),
+        ],
         'app-api.admin.tokens.destroy' => [
             'setup' => fn () => ['token' => $friend()->createToken('old', ['catalog.browse'])->accessToken, 'operator' => $operator()],
             'call' => fn (array $c) => $app($c['operator'])->deleteJson("/api/v1/app/admin/tokens/{$c['token']->id}"),
@@ -418,8 +498,3 @@ it('writes an audit entry for every mutating route', function () {
         $this->flushHeaders();
     }
 });
-
-// Carry-over to task 12: the second-factor routes of the starter kit write no
-// entry yet (UNAUDITED_MUTATIONS in tests/Support/Routes.php); task 12
-// rebuilds them, marks them audited and removes them from that list.
-it('logs every change of a second factor')->todo();

@@ -31,7 +31,7 @@ accounts exist; the sign-in page and the invitation show only the methods that a
   counted before the password is checked; past that it fails like a wrong password, even with the right one, until the
   hour has passed. So the limit of one name never shows which address belongs to it. The first time an hour is used up,
   the audit log notes it and the holder gets a mail (encrypted with their PGP key, if any): password sign-in is paused
-  until that time, a passkey still works. Without a confirmed address there is only the audit entry.
+  until that time; an account with a passkey is told that it still works. Without a confirmed address there is only the audit entry.
   No limit key contains a name or an address: they are HMACs with the blind index key.
 - **Passkey:** user verification is required (fingerprint, face, PIN), the credential is discoverable, so no name is
   typed. Passkeys are bound to `TESSERARR_PASSKEY_RP_ID` (default: the host of `APP_URL`).

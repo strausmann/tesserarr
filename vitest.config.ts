@@ -48,6 +48,13 @@ const components = [
     'resources/js/components/tokens/TokenManager.svelte',
     'resources/js/components/tokens/TokenUsage.svelte',
     'resources/js/pages/friend/Home.svelte',
+    // Task 12.
+    'resources/js/components/account/TotpSetup.svelte',
+    'resources/js/components/users/SecondFactors.svelte',
+    'resources/js/pages/account/RecoveryCodes.svelte',
+    'resources/js/pages/admin/settings/SignIn.svelte',
+    'resources/js/pages/auth/MfaChallenge.svelte',
+    'resources/js/pages/auth/MfaEnroll.svelte',
 ];
 
 export default defineConfig({

@@ -189,6 +189,28 @@ export const stateFixtures: Record<
             ).toBeVisible();
         },
     },
+    // Task 12: the operator with an authenticator app and recovery codes.
+    'My account (operator)': {
+        filled: async (page) => {
+            await expect(page.getByText(/von 10 Codes übrig\./)).toBeVisible();
+            await expect(page.getByText(/^Eingerichtet am /)).toBeVisible();
+        },
+    },
+    // Task 12: the switch for everybody, and the fixed rule for operators.
+    'Sign-in settings': {
+        filled: async (page) => {
+            await expect(
+                page.getByRole('checkbox', {
+                    name: /Zweiter Faktor für alle Pflicht/,
+                }),
+            ).toBeVisible();
+            await expect(
+                page.getByRole('checkbox', {
+                    name: /Betreiber immer mit zweitem Faktor/,
+                }),
+            ).toBeDisabled();
+        },
+    },
     // A friend nothing has been shared with yet.
     'Friend home': {
         empty: async (page) => {

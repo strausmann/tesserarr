@@ -24,6 +24,11 @@ use function Tests\Support\readySmtpAccount;
 | has a key. The answer to the sign-in is the same as for any failure.
 */
 
+// The account limit counts in fixed hourly windows (AccountThrottle): a test
+// that ran across hh:00 split its attempts over two windows and never paused
+// (review round 1, M1). Each test starts at ten past a full hour, time frozen.
+beforeEach(fn () => $this->travelTo(now()->startOfHour()->addMinutes(10)));
+
 function signInFrom(string $login, string $password, string $ip): TestResponse
 {
     return test()->withServerVariables(['REMOTE_ADDR' => $ip])->post(route('login.store'), ['login' => $login, 'password' => $password]);
@@ -102,4 +107,18 @@ it('sends the notice encrypted to the key of the account', function () {
     expect(DB::table('failed_jobs')->count())->toBe(0)
         ->and($received)->toContain('multipart/encrypted')->toContain('BEGIN PGP MESSAGE')
         ->not->toContain('passkey');
+});
+
+// Follow-up #208 (2): an account without a passkey is not told that a passkey still works.
+it('mentions the passkey only to an account that has one', function () {
+    Mail::fake();
+    $sam = User::factory()->withConfirmedEmail('sam@example.org')->create(['username' => 'sam']);
+
+    failAttempts(AccountThrottle::PER_HOUR);
+    Mail::assertQueued(SignInPausedMail::class, fn (SignInPausedMail $mail) => ! str_contains($mail->render(), 'passkey'));
+
+    $sam->passkeys()->forceCreate(['user_id' => $sam->id, 'name' => 'Phone', 'credential_id' => 'phone-sam', 'credential' => []]);
+    $this->travel(1)->hours();
+    failAttempts(AccountThrottle::PER_HOUR, from: 100);
+    Mail::assertQueued(SignInPausedMail::class, fn (SignInPausedMail $mail) => str_contains($mail->render(), 'passkey'));
 });

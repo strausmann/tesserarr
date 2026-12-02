@@ -15,6 +15,7 @@ import type { Page } from '@playwright/test';
 import { openPasswordForm } from './artboard';
 import { login } from './artboards/login';
 import { roles } from './artboards/roles';
+import { settingsAuth } from './artboards/settings-auth';
 import { settingsGeneral } from './artboards/settings-general';
 import { tokens } from './artboards/tokens';
 import { users } from './artboards/users';
@@ -179,9 +180,9 @@ export const gatedViews: GatedView[] = [
     },
     // Task 8a. My account as the frame page: the address, the sign-in methods
     // and the language. Task 11 brings the passkeys in ("Passkeys", "Passkey
-    // hinzufügen"); the authenticator app and the recovery codes (their
-    // headings and buttons) move in with task 12; until then the page links
-    // to the security page of the starter kit.
+    // hinzufügen"), task 12 the authenticator app and the recovery codes. A
+    // friend without an app sees "Authenticator-App einrichten" in place of
+    // "Neu einrichten" and "Entfernen", which the operator's view checks.
     {
         name: 'My account',
         path: '/account',
@@ -189,16 +190,46 @@ export const gatedViews: GatedView[] = [
         artboard: account.artboard,
         locale: 'de-DE',
         expect: {
-            headings: without(account.expect.headings, [
-                'Authenticator-App (TOTP)',
-                'Wiederherstellungscodes',
-            ]),
+            headings: account.expect.headings,
             controls: without(account.expect.controls, [
                 'button:Neu einrichten',
                 'button:Entfernen',
-                'button:Neue Codes erzeugen',
             ]),
             states: ['empty'],
+        },
+    },
+    // Task 12. The operator of the artboard: an authenticator app and a set
+    // of recovery codes (the e2e operator gets both, App\Testing\E2eLoginController).
+    {
+        name: 'My account (operator)',
+        path: '/account',
+        as: 'operator',
+        artboard: account.artboard,
+        locale: 'de-DE',
+        expect: account.expect,
+    },
+    // Task 12 builds the part "Zweiter Faktor" of the sign-in settings; the
+    // sign-in methods, the OIDC providers and "Konten und Einladungen" come
+    // with tasks 13 to 16.
+    {
+        name: 'Sign-in settings',
+        path: '/settings/sign-in',
+        as: 'operator',
+        artboard: settingsAuth.artboard,
+        locale: 'de-DE',
+        expect: {
+            headings: without(settingsAuth.expect.headings, [
+                'Anmeldewege',
+                'OIDC-Anbieter',
+                'Konten und Einladungen',
+            ]),
+            controls: without(settingsAuth.expect.controls, [
+                'button:Anbieter hinzufügen',
+                'textbox:Anzeigename auf der Anmeldeseite',
+                'textbox:Aussteller-Adresse (Issuer)',
+                'button:Anbieter speichern',
+            ]),
+            states: ['filled'],
         },
     },
     // Task 9. The operator sees every token; the artboard's preset

@@ -118,14 +118,10 @@ const UNAUDITED_MUTATIONS = [
     // Preferences of the own interface, not an administrative action.
     'settings/language' => 'own preference',
     'api/v1/app/me/ui/collapsed' => 'own preference',
-    // The second factors of the starter kit (Fortify). Task 12 rebuilds them
-    // and logs every change; until then they are listed here
-    // (todo in tests/Feature/Security/RouteInventoryTest.php).
-    'user/passkeys' => 'second factor (task 12)',
-    'user/passkeys/*' => 'second factor (task 12)',
-    'user/two-factor-authentication' => 'second factor (task 12)',
-    'user/confirmed-two-factor-authentication' => 'second factor (task 12)',
-    'user/two-factor-recovery-codes' => 'second factor (task 12)',
+    // The second factor of a signed-in session (task 12): proves who one is,
+    // like the challenge of the sign-in; a recovery code used here is logged.
+    'mfa/challenge/totp' => 'second factor of the sign-in',
+    'mfa/challenge/passkey' => 'second factor of the sign-in',
 ];
 
 /** @return list<string> the auth groups (web, session-api, token-api) of $route */

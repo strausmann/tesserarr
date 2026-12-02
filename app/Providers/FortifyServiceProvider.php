@@ -12,18 +12,33 @@ use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
 use App\Identity\LoginResolver;
 use App\Identity\PasswordSignIn;
+use App\Mfa\ConfirmTwoFactorWithPendingSecret;
+use App\Mfa\DisableTwoFactorWithPendingSecret;
+use App\Mfa\EnableTwoFactorWithoutFortifyCodes;
+use App\Mfa\SecondFactorEvents;
 use App\Models\User;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Timebox;
 use Inertia\Inertia;
+use Laravel\Fortify\Actions\ConfirmTwoFactorAuthentication;
+use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
+use Laravel\Fortify\Actions\EnableTwoFactorAuthentication;
+use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
+use Laravel\Fortify\Events\TwoFactorAuthenticationDisabled;
+use Laravel\Fortify\Events\TwoFactorAuthenticationEnabled;
 use Laravel\Fortify\Fortify;
 use Laravel\Fortify\LoginRateLimiter;
 use Laravel\Passkeys\Contracts\PasskeyUser;
+use Laravel\Passkeys\Events\PasskeyDeleted;
+use Laravel\Passkeys\Events\PasskeyRegistered;
+use Laravel\Passkeys\Events\PasskeyVerified;
 use Laravel\Passkeys\Passkey;
 use Laravel\Passkeys\Passkeys;
 
@@ -39,6 +54,15 @@ class FortifyServiceProvider extends ServiceProvider
     {
         // Fortify counts failed attempts under a key of its own; ours names nobody.
         $this->app->bind(LoginRateLimiter::class, HashedLoginRateLimiter::class);
+
+        // Task 12: the routes are ours to list (routes/fortify.php, without
+        // Fortify's recovery code routes), and enabling TOTP writes no
+        // Fortify recovery codes (App\Mfa\RecoveryCodes replaces them).
+        Fortify::ignoreRoutes();
+        $this->app->bind(EnableTwoFactorAuthentication::class, EnableTwoFactorWithoutFortifyCodes::class);
+        // A new app waits as a pending secret until its first code (review round 1, I1).
+        $this->app->bind(ConfirmTwoFactorAuthentication::class, ConfirmTwoFactorWithPendingSecret::class);
+        $this->app->bind(DisableTwoFactorAuthentication::class, DisableTwoFactorWithPendingSecret::class);
     }
 
     /**
@@ -49,6 +73,17 @@ class FortifyServiceProvider extends ServiceProvider
         $this->configureActions();
         $this->configureViews();
         $this->configureRateLimiting();
+
+        // The sign-in context of the session and the own second factors (task
+        // 12, App\Mfa\SecondFactorEvents): what a sign-in proved, codes for the
+        // first factor, deleting them with the last one, the log.
+        Event::listen(PasskeyVerified::class, [SecondFactorEvents::class, 'passkeyVerified']);
+        Event::listen(Login::class, [SecondFactorEvents::class, 'signedIn']);
+        Event::listen(TwoFactorAuthenticationEnabled::class, [SecondFactorEvents::class, 'totpSetupStarted']);
+        Event::listen(TwoFactorAuthenticationConfirmed::class, [SecondFactorEvents::class, 'totpConfirmed']);
+        Event::listen(TwoFactorAuthenticationDisabled::class, [SecondFactorEvents::class, 'totpRemoved']);
+        Event::listen(PasskeyRegistered::class, [SecondFactorEvents::class, 'passkeyRegistered']);
+        Event::listen(PasskeyDeleted::class, [SecondFactorEvents::class, 'passkeyDeleted']);
     }
 
     /**
@@ -117,7 +152,10 @@ class FortifyServiceProvider extends ServiceProvider
             ],
         ]));
 
-        Fortify::twoFactorChallengeView(fn () => Inertia::render('auth/TwoFactorChallenge'));
+        // The TOTP challenge of the password sign-in (the account is not signed
+        // in yet): the same page as the challenge of a signed-in session, with
+        // the code of the app or a recovery code (task 12).
+        Fortify::twoFactorChallengeView(fn () => Inertia::render('auth/MfaChallenge', ['mode' => 'sign_in', 'ways' => ['totp', 'recovery']]));
 
         Fortify::confirmPasswordView(fn () => Inertia::render('auth/ConfirmPassword'));
     }
@@ -127,8 +165,20 @@ class FortifyServiceProvider extends ServiceProvider
      */
     private function configureRateLimiting(): void
     {
+        // The TOTP challenge of the sign-in and the challenge of a signed-in
+        // session (task 12): a TOTP code or a recovery code, 5 a minute and 20
+        // an hour per account. Six digits are guessed in a million tries; the
+        // hourly limit keeps that out of reach.
         RateLimiter::for('two-factor', function (Request $request) {
-            return Limit::perMinute(5)->by($request->session()->get('login.id'));
+            $id = 'two-factor:'.(string) $request->session()->get('login.id');
+
+            return [Limit::perMinute(5)->by($id), Limit::perHour(20)->by($id.'|hour')];
+        });
+        RateLimiter::for('mfa-challenge', function (Request $request) {
+            $user = $request->user();
+            $id = 'mfa-challenge:'.($user instanceof User ? (string) $user->getKey() : 'guest|'.$request->ip());
+
+            return [Limit::perMinute(5)->by($id), Limit::perHour(20)->by($id.'|hour')];
         });
 
         // Three limits on the password sign-in (Go audit #5.1): 5 a minute for
