@@ -15,6 +15,7 @@ use App\Invitations\InvitationKind;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\EnsureMfaSatisfied;
 use App\Mfa\FactorReset;
+use App\Mfa\FactorResetRefused;
 use App\Mfa\MfaPolicy;
 use App\Mfa\ProofKind;
 use App\Mfa\RecoveryCodes;
@@ -32,10 +33,12 @@ use function Tests\Support\authGroupsOf;
 use function Tests\Support\isPublicRoute;
 
 /**
- * Every route of the session (pages and /api/v1/app) that needs a signed-in
- * account, with a real value for each route parameter.
+ * Every route of the session (pages and /api/v1/app) except the public ones,
+ * each method but HEAD, with a real value for each route parameter (review
+ * round 1, M3: also routes without `auth` middleware, such as
+ * broadcasting/auth, and every method of a route).
  *
- * @return list<array{route: Route, uri: string}>
+ * @return list<array{route: Route, method: string, uri: string}>
  */
 function signedInSessionRoutes(User $user): array
 {
@@ -53,17 +56,44 @@ function signedInSessionRoutes(User $user): array
     $routes = [];
     foreach (RouteFacade::getRoutes()->getRoutes() as $route) {
         $groups = authGroupsOf($route);
-        $middleware = $route->gatherMiddleware();
-        $signedIn = in_array('session-api', $groups, true)
-            || (in_array('web', $groups, true) && array_intersect(['auth', 'auth:web'], $middleware) !== []);
-        if (! $signedIn || isPublicRoute($route)) {
+        if (array_intersect(['web', 'session-api'], $groups) === [] || isPublicRoute($route)) {
             continue;
         }
         $uri = preg_replace_callback('/\{(\w+)\??\}/', fn (array $m) => $values[$m[1]] ?? throw new LogicException("no value for {{$m[1]}} in {$route->uri()}"), $route->uri());
-        $routes[] = ['route' => $route, 'uri' => '/'.ltrim((string) $uri, '/')];
+        foreach (array_diff($route->methods(), ['HEAD']) as $method) {
+            $routes[] = ['route' => $route, 'method' => $method, 'uri' => '/'.ltrim((string) $uri, '/')];
+        }
     }
 
     return $routes;
+}
+
+/** Calls every session route as $user (password only) and expects the door to $next everywhere outside $open. */
+function assertDoorEverywhere(User $user, array $open, string $next): int
+{
+    $checked = 0;
+    foreach (signedInSessionRoutes($user) as ['route' => $route, 'method' => $method, 'uri' => $uri]) {
+        if (in_array($route->getName(), $open, true)) {
+            continue;
+        }
+        // Plain `throttle:n,m` limits share one key per account across routes: start each call fresh.
+        Cache::flush();
+        test()->signedInWithPasswordOnly($user);
+        if (in_array('session-api', authGroupsOf($route), true)) {
+            $response = test()->withHeader('X-Requested-With', 'tesserarr')->json($method, $uri);
+            expect($response->status())->toBe(403, "{$method} {$uri}")
+                ->and($response->json('error'))->toBe('mfa_required', "{$method} {$uri}")
+                ->and($response->json('next'))->toBe($next === 'mfa.enroll' ? 'enroll' : 'challenge');
+        } else {
+            $response = test()->call($method, $uri);
+            expect($response->isRedirect(route($next)))->toBeTrue("{$method} {$uri} answered {$response->status()} ".($response->headers->get('Location') ?? ''));
+        }
+        $checked++;
+        test()->flushSession();
+        test()->flushHeaders();
+    }
+
+    return $checked;
 }
 
 it('blocks every session route except enrolment for a user who needs mfa and has none', function () {
@@ -71,31 +101,17 @@ it('blocks every session route except enrolment for a user who needs mfa and has
 
     // The example of the plan: the audit log of an account with one administrative permission.
     $this->signedInWithPasswordOnly($auditViewer)->get('/audit')->assertRedirect(route('mfa.enroll'));
+    $this->flushSession();
 
-    $checked = 0;
-    foreach (signedInSessionRoutes($auditViewer) as ['route' => $route, 'uri' => $uri]) {
-        if (in_array($route->getName(), EnsureMfaSatisfied::ENROLMENT, true)) {
-            continue;
-        }
-        $method = $route->methods()[0];
-        // Plain `throttle:n,m` limits share one key per account across routes: start each call fresh.
-        Cache::flush();
-        $this->signedInWithPasswordOnly($auditViewer);
-        if (in_array('session-api', authGroupsOf($route), true)) {
-            $response = $this->withHeader('X-Requested-With', 'tesserarr')->json($method, $uri);
-            expect($response->status())->toBe(403, "{$method} {$uri}")
-                ->and($response->json('error'))->toBe('mfa_required', "{$method} {$uri}")
-                ->and($response->json('next'))->toBe('enroll');
-        } else {
-            $response = $this->call($method, $uri);
-            expect($response->isRedirect(route('mfa.enroll')))->toBeTrue("{$method} {$uri} answered {$response->status()} ".($response->headers->get('Location') ?? ''));
-        }
-        $checked++;
-        $this->flushSession();
-        $this->flushHeaders();
-    }
     // The inventory is not empty by accident.
-    expect($checked)->toBeGreaterThan(40);
+    expect(assertDoorEverywhere($auditViewer, EnsureMfaSatisfied::ENROLMENT, 'mfa.enroll'))->toBeGreaterThan(60);
+});
+
+it('blocks every session route except the challenge for a user who has a factor but did not prove it', function () {
+    $auditViewer = accountWithCustomRole(Permission::AuditView);
+    withConfirmedTotp($auditViewer);
+
+    expect(assertDoorEverywhere($auditViewer, EnsureMfaSatisfied::CHALLENGE, 'mfa.challenge'))->toBeGreaterThan(60);
 });
 
 it('lets the enrolment routes through for that user', function () {
@@ -142,6 +158,20 @@ it('proves the factor of a session with a totp code and goes on where it was sen
 
     $this->get('/users')->assertOk();
     expect(SessionAuthContext::of(session()->driver(), $operator)?->secondFactorAt)->not->toBeNull();
+});
+
+// Review round 1, M2: Fortify's provider remembers a used code for its window, across both challenges.
+it('refuses a totp code at the challenge of a session that was used at the sign-in already', function () {
+    $operator = User::factory()->operator()->create(['password' => 'correct-horse-battery']);
+    $secret = withConfirmedTotp($operator);
+    $code = totpCode($secret);
+
+    $this->post(route('login.store'), ['login' => $operator->username, 'password' => 'correct-horse-battery'])->assertRedirect(route('two-factor.login'));
+    $this->post(route('two-factor.login.store'), ['code' => $code])->assertRedirect();
+    $this->post(route('logout'));
+
+    $this->signedInWithPasswordOnly($operator)->post(route('mfa.challenge.totp'), ['code' => $code])->assertSessionHasErrors('code');
+    $this->get('/users')->assertRedirect(route('mfa.challenge'));
 });
 
 it('proves the factor of a session with a recovery code, once per code, and logs it', function () {
@@ -438,7 +468,13 @@ it('issues no invitation when the factor is not there, and never for the own acc
     $app()->postJson("/api/v1/app/users/{$sam->id}/factors/reset", ['factor' => 'sms'])->assertStatus(422);
 
     expect(Invitation::query()->count())->toBe(0)
-        ->and($operator->refresh()->two_factor_secret)->not->toBeNull();
+        ->and($operator->refresh()->two_factor_secret)->not->toBeNull()
+        // Each refusal is in the log, with its reason (review round 1, M7).
+        ->and(AuditEntry::query()->where('action', AuditAction::FactorReset->value)->where('outcome', AuditOutcome::Denied)->pluck('context')->map(fn ($c) => $c['reason'] ?? null)->all())
+        ->toBe(['not_there', 'not_there', 'own_account']);
+    // An unknown factor never passes the form; refused by the service it is logged too.
+    expect(fn () => app(FactorReset::class)->reset($operator, $sam, 'sms'))->toThrow(FactorResetRefused::class);
+    expect(AuditEntry::query()->where('action', AuditAction::FactorReset->value)->latest('id')->first()?->context)->toBe(['factor' => 'sms', 'reason' => 'unknown_factor']);
 });
 
 it('signs the account out everywhere when an operator resets a factor, whatever the session driver', function (string $driver) {
@@ -523,8 +559,16 @@ it('switches the second factor for everybody on the sign-in settings, logged', f
     $this->put(route('settings.sign-in.update'), ['mfa_everybody' => true])->assertRedirect();
 
     expect(app(MfaPolicy::class)->requiredForEverybody())->toBeTrue()
-        ->and(AuditEntry::query()->where('action', AuditAction::SettingChanged->value)->latest('id')->first()?->context)->toBe(['key' => MfaPolicy::SETTING]);
+        ->and(AuditEntry::query()->where('action', AuditAction::SettingChanged->value)->latest('id')->first()?->context)->toBe(['key' => MfaPolicy::SETTING, 'value' => true]);
 
     $friend = User::factory()->withRole(Roles::USER)->create();
     $this->actingAs($friend)->get(route('settings.sign-in.edit'))->assertForbidden();
+});
+
+// Operator ruling 02.12.2026: the upstream bootstrap is defined for task 13, never offered before it.
+it('offers an account without a password and without a factor no way to confirm the set-up yet', function () {
+    $user = User::factory()->operator()->create(['password' => null]);
+
+    expect(app(ConfirmationProofs::class)->kindsFor($user, SecurityAction::SetupTotp))->toBe([])
+        ->and(ProofKind::tryFrom('upstream_bootstrap'))->toBe(ProofKind::UpstreamBootstrap);
 });
