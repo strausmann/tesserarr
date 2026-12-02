@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { page } from '@inertiajs/svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
     import Field from '@/components/ui/Field.svelte';
-    import { confirmWithCode, confirmWithPasskey, confirmWithPassword, isCode } from '@/lib/confirmation';
+    import { confirmWithCode, confirmWithPasskey, confirmWithPassword, confirmWithUpstream, isCode } from '@/lib/confirmation';
     import type { ProofKind } from '@/lib/confirmation';
     import { currentConfirmation, settleConfirmation } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
@@ -17,7 +17,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      * factor for exactly one security change. "Mit Passkey bestätigen" is
      * the main way, "Code aus der Authenticator-App" the second; the password
      * only for an account without either, and only to set up its first
-     * second factor. Mounted once per page; lib/confirmation.svelte.ts opens it.
+     * second factor; for such an account without a password, the fresh OIDC
+     * sign-in of this session, once (task 13). Mounted once per page;
+     * lib/confirmation.svelte.ts opens it.
      */
     const pending = $derived(currentConfirmation());
     const rpId = $derived((page.props as { passkeys?: { rp_id?: string } }).passkeys?.rp_id ?? '');
@@ -64,6 +66,21 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             error = explainPasskeyError(problem, rpId).message;
         } finally {
             busy = false;
+        }
+    }
+
+    async function withUpstream(): Promise<void> {
+        if (pending === null) {
+            return;
+        }
+        busy = true;
+        error = '';
+        const result = await confirmWithUpstream(pending.action);
+        busy = false;
+        if (result.ok) {
+            settleConfirmation(true);
+        } else {
+            error = result.message || t('confirmation.failed');
         }
     }
 
@@ -117,6 +134,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 </button>
             {/if}
             <p class="tr-sub">{t('confirmation.once')}</p>
+        {:else if way === 'upstream_bootstrap'}
+            <p class="tr-sub">{t('confirmation.upstream_only_first')}</p>
+            <button type="button" class="tr-button tr-button--primary tr-confirm-main" disabled={busy} onclick={withUpstream}>
+                {t('confirmation.with_upstream')}
+            </button>
         {:else}
             <form class="flex flex-col gap-4" onsubmit={withSecret}>
                 <Field purpose="password" label={t('confirmation.password')} bind:value={password} required />

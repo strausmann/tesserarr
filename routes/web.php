@@ -11,6 +11,7 @@ use App\Http\Controllers\Account\RecoveryCodeController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Admin\MailSettingsController;
+use App\Http\Controllers\Admin\OidcProviderController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SignInSettingsController;
 use App\Http\Controllers\Admin\UserController;
@@ -22,6 +23,7 @@ use App\Http\Controllers\Invite\FirstFactorController;
 use App\Http\Controllers\Invite\SetupController;
 use App\Http\Controllers\Mfa\MfaController;
 use App\Http\Controllers\Tokens\TokenPageController;
+use App\Identity\Oidc\OidcLoginController;
 use Dedoc\Scramble\Scramble;
 use Illuminate\Support\Facades\Route;
 use Scalar\Controllers\ScalarController;
@@ -53,6 +55,14 @@ Route::post('invite', [RedeemController::class, 'check'])->middleware('throttle:
 // Redeeming with a password or a passkey (task 11): the invitation is held for
 // this session (reserve), then the first factor completes it and makes the
 // account. Public: the token, then the reservation of the session, is the proof.
+// Sign-in with an OIDC provider (task 13): public, the flow of the provider in
+// the session (state, nonce, PKCE) is the proof. The button posts to start
+// (CSRF token), the provider sends the browser back to the callback.
+Route::post('auth/oidc/{provider}/start', [OidcLoginController::class, 'start'])
+    ->where('provider', OidcProviderController::SLUG_PATTERN)->middleware('throttle:oidc-start')->name('oidc.start');
+Route::get('auth/oidc/{provider}/callback', [OidcLoginController::class, 'callback'])
+    ->where('provider', OidcProviderController::SLUG_PATTERN)->middleware('throttle:oidc-callback')->name('oidc.callback');
+
 Route::middleware('guest')->group(function () {
     Route::post('invite/reserve', [RedeemController::class, 'reserve'])->middleware('throttle:invite-reserve')->name('invite.reserve');
     Route::get('invite/{invitation}', [RedeemController::class, 'reserved'])->whereNumber('invitation')->name('invite.reserved');
@@ -108,6 +118,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('confirmation/{action}/passkey', [ConfirmationController::class, 'passkey'])->middleware('throttle:10,1')->name('confirmation.passkey');
     Route::post('confirmation/{action}/totp', [ConfirmationController::class, 'totp'])->middleware('throttle:confirmation-guess')->name('confirmation.totp');
     Route::post('confirmation/{action}/password', [ConfirmationController::class, 'password'])->middleware('throttle:confirmation-guess')->name('confirmation.password');
+    // Task 13: a fresh OIDC sign-in of an account without a password, once, for its first second factor.
+    Route::post('confirmation/{action}/upstream', [ConfirmationController::class, 'upstream'])->middleware('throttle:10,1')->name('confirmation.upstream');
 
     // Administration (Users.dc.html, User-Detail.dc.html, Roles.dc.html, Audit.dc.html).
     Route::get('users', [UserController::class, 'index'])->middleware('can:users.view')->name('users.index');
@@ -137,6 +149,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // "Zweiter Faktor": a second factor for everybody).
     Route::get('settings/sign-in', [SignInSettingsController::class, 'edit'])->middleware('can:login_methods.manage')->name('settings.sign-in.edit');
     Route::put('settings/sign-in', [SignInSettingsController::class, 'update'])->middleware('can:login_methods.manage')->defaults('audited', true)->name('settings.sign-in.update');
+    // The OIDC providers of the sign-in settings (task 13).
+    Route::post('settings/sign-in/oidc', [OidcProviderController::class, 'store'])->middleware('can:login_methods.manage')->defaults('audited', true)->name('settings.oidc.store');
+    Route::put('settings/sign-in/oidc/{provider}', [OidcProviderController::class, 'update'])->whereNumber('provider')->middleware('can:login_methods.manage')->defaults('audited', true)->name('settings.oidc.update');
+    Route::delete('settings/sign-in/oidc/{provider}', [OidcProviderController::class, 'destroy'])->whereNumber('provider')->middleware('can:login_methods.manage')->defaults('audited', true)->name('settings.oidc.destroy');
 
     // General settings (Settings-General.dc.html).
     Route::get('settings/general', [GeneralSettingsController::class, 'edit'])->middleware('can:settings.manage')->name('settings.general.edit');

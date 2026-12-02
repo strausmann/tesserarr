@@ -208,9 +208,10 @@ export const gatedViews: GatedView[] = [
         locale: 'de-DE',
         expect: account.expect,
     },
-    // Task 12 builds the part "Zweiter Faktor" of the sign-in settings; the
-    // sign-in methods, the OIDC providers and "Konten und Einladungen" come
-    // with tasks 13 to 16.
+    // Task 12 builds the part "Zweiter Faktor" of the sign-in settings, task
+    // 13 the OIDC providers (without a provider the form shows "Neuer
+    // Anbieter"); the sign-in methods and "Konten und Einladungen" come with
+    // tasks 14 to 16.
     {
         name: 'Sign-in settings',
         path: '/settings/sign-in',
@@ -220,15 +221,9 @@ export const gatedViews: GatedView[] = [
         expect: {
             headings: without(settingsAuth.expect.headings, [
                 'Anmeldewege',
-                'OIDC-Anbieter',
                 'Konten und Einladungen',
             ]),
-            controls: without(settingsAuth.expect.controls, [
-                'button:Anbieter hinzufügen',
-                'textbox:Anzeigename auf der Anmeldeseite',
-                'textbox:Aussteller-Adresse (Issuer)',
-                'button:Anbieter speichern',
-            ]),
+            controls: settingsAuth.expect.controls,
             states: ['filled'],
         },
     },

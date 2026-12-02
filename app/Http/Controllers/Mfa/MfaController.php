@@ -10,8 +10,10 @@ namespace App\Http\Controllers\Mfa;
 use App\Http\Controllers\Controller;
 use App\Http\SelfService;
 use App\Identity\LoginMethod;
+use App\Mfa\ConfirmationProofs;
 use App\Mfa\MfaPolicy;
 use App\Mfa\RecoveryCodes;
+use App\Mfa\SecurityAction;
 use App\Mfa\SessionAuthContext;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -53,6 +55,7 @@ final class MfaController extends Controller
     public function __construct(
         private readonly MfaPolicy $policy,
         private readonly RecoveryCodes $codes,
+        private readonly ConfirmationProofs $proofs,
     ) {}
 
     public function enroll(Request $request, #[CurrentUser] User $user): Response|RedirectResponse
@@ -65,6 +68,9 @@ final class MfaController extends Controller
             // Why: the switch for everybody, or the permissions of the account.
             'reason' => $this->policy->requiredForEverybody() ? 'everybody' : 'administrative',
             'has_password' => $user->password !== null,
+            // Whether the set-up can be confirmed now: the password, or for an
+            // account without one a fresh OIDC sign-in of this session (task 13).
+            'can_confirm' => $this->proofs->kindsFor($user, SecurityAction::SetupTotp, $request->session()) !== [],
         ]);
     }
 
@@ -145,7 +151,9 @@ final class MfaController extends Controller
 
     private function satisfied(Request $request, User $user): bool
     {
-        return ! $this->policy->requiredFor($user) || $this->policy->isSatisfied($user, SessionAuthContext::of($request->session(), $user));
+        $context = SessionAuthContext::of($request->session(), $user);
+
+        return ! $this->policy->requiredInSession($user, $context) || $this->policy->isSatisfied($user, $context);
     }
 
     /** @return list<string> the ways $user has to prove a second factor */

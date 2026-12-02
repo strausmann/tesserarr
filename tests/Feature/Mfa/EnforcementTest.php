@@ -52,6 +52,7 @@ function signedInSessionRoutes(User $user): array
         'invitation' => '1',
         'passkey' => (string) $passkey->getKey(),
         'action' => SecurityAction::AddPasskey->value,
+        'provider' => '1',
     ];
     $routes = [];
     foreach (RouteFacade::getRoutes()->getRoutes() as $route) {

@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Mfa;
 
+use App\Identity\Identity;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
@@ -32,9 +33,11 @@ final class EnsureMfaSatisfied
         'mfa.enroll',
         'logout',
         'language.update',
-        // The password confirms setting up the first factor (ConfirmationProofs::kindsFor).
+        // The password, or a fresh upstream sign-in of an account without one
+        // (task 13), confirms setting up the first factor (ConfirmationProofs::kindsFor).
         'confirmation.show',
         'confirmation.password',
+        'confirmation.upstream',
         'two-factor.enable',
         'two-factor.qr-code',
         'two-factor.secret-key',
@@ -62,8 +65,21 @@ final class EnsureMfaSatisfied
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
-        if (! $user instanceof User || ! $request->hasSession() || ! $this->policy->requiredFor($user)
-            || $this->policy->isSatisfied($user, SessionAuthContext::of($request->session(), $user))) {
+        if (! $user instanceof User || ! $request->hasSession()) {
+            return $next($request);
+        }
+        $context = SessionAuthContext::of($request->session(), $user);
+        if (! $this->policy->requiredInSession($user, $context)) {
+            return $next($request);
+        }
+        if ($this->policy->isSatisfied($user, $context)) {
+            if ($context?->pendingIdentityId !== null) {
+                // The own factor followed the auto-link: later sign-ins through
+                // the identity count by the provider's trust setting again (task 13).
+                Identity::query()->whereKey($context->pendingIdentityId)->where('user_id', $user->getKey())->update(['requires_own_factor' => false]);
+                $context->withoutPendingIdentity()->store($request->session());
+            }
+
             return $next($request);
         }
 

@@ -36,6 +36,71 @@ accounts exist; the sign-in page and the invitation show only the methods that a
 - **Passkey:** user verification is required (fingerprint, face, PIN), the credential is discoverable, so no name is
   typed. Passkeys are bound to `TESSERARR_PASSKEY_RP_ID` (default: the host of `APP_URL`).
 
+## OpenID Connect
+
+Under **Settings → Sign-in → OIDC providers** you add any number of providers in parallel. Each enabled provider gets
+its own button on the sign-in page and on the invitation page, with its display name (and a logo, if you give an https
+address for one; the browser of whoever opens the sign-in page loads it), in the order you set. A switched-off provider
+shows no button and its sign-ins are refused; the accounts keep their identities, so switching it on again works at
+once. Removing a provider removes its identities too.
+
+**Register Tesserarr at the provider** as a confidential client with the authorization code flow and enter:
+
+- the **issuer** exactly as the provider names itself in its discovery document (`issuer`), for example
+  `https://auth.example.org/application/o/tesserarr/` (authentik), `https://auth.example.org` (Authelia),
+  `https://sso.example.org/realms/home` (Keycloak), `https://login.microsoftonline.com/<tenant-id>/v2.0` (Entra ID, the
+  tenant-specific address, never `common`), `https://zitadel.example.org` (Zitadel);
+- the **redirect address** the form shows, `https://<APP_URL host>/auth/oidc/<short name>/callback`. It contains the
+  short name: when you rename it, change it at the provider as well. The identities stay with the provider (they name
+  its internal id, not the short name);
+- client ID and client secret. The secret is stored encrypted and never shown again; leave the field empty to keep it.
+
+Tesserarr uses the code flow with PKCE (S256), a nonce and a state per provider in the session, sends `max_age`, accepts
+only ID tokens signed with an asymmetric algorithm the provider announces (never `none`, never the client secret) and
+checks issuer, audience, expiry and nonce with 60 seconds of clock leeway. It reads everything from the ID token of the
+token endpoint, nothing from the callback address and nothing from the userinfo endpoint. 20 sign-in starts a minute per
+address are allowed.
+
+**A provider on your own network.** Tesserarr fetches the discovery document, the keys and the tokens itself, so it only
+connects over https and only to public addresses. Name a provider whose host resolves to a private address (for example
+an authentik next to Tesserarr) in `TESSERARR_OIDC_PRIVATE_HOSTS` by its host name
+([configuration](/tesserarr/install/configuration/)). The setting belongs to whoever runs the container, so an account in
+the app cannot point the server at the own network. The connection is pinned to the address that was checked, and
+redirects are not followed.
+
+**Second factor per provider.** Each provider has its own trust setting; the one of the provider that signed the
+session in counts. "Trust if proven" works with authentik, Authelia and Keycloak (with the mapper "Authentication Method
+Reference (AMR)"), Entra ID (add `amr` and `auth_time` as optional claims of the ID token in the app registration) and,
+with a reservation, Zitadel. Authelia and oauth2-proxy can also sit in front as a header sign-in; that is a different
+method (task 15) and has no `amr`.
+
+### Automatic assignment by the confirmed address
+
+Off by default, per provider. When it is on, a sign-in with an identity Tesserarr does not know yet is bound to an
+existing account if, and only if:
+
+- the ID token says `email_verified: true` (a JSON boolean; the text "true" does not count) and names an address;
+- exactly that address is the **confirmed** account address of one account (an address only entered, or the address a
+  provider reported on another identity, does not count);
+- the account holds no administrative permission, from any role (such accounts are only ever linked by hand);
+- the account is not locked and has a second factor of its own (passkey or authenticator app);
+- the account has no identity at this provider with another subject (then the sign-in is refused and logged as
+  `identity.auto_link_conflict`: the address may have been given to someone else, or it is a takeover attempt).
+
+Every such assignment is logged (`identity.auto_linked`, with the provider) and mailed to the confirmed address. Until
+the account proves its own second factor in a session of that identity, every sign-in through it asks for that factor,
+whatever the trust setting says. The account address is never changed by a sign-in.
+
+Whoever controls an address at the provider can sign in to the account with that address. Only switch the option on
+for providers that confirm addresses reliably. Entra ID sends no `email_verified`, so the option has no effect there.
+
+### Accounts without a password
+
+An account that signs in with OIDC only has no password to confirm setting up its first second factor. The sign-in
+itself counts instead: within five minutes of a fresh sign-in (its `auth_time` within the provider's `max_age`), the
+dialog offers "Confirm with this sign-in", once, and only to set up the first passkey or authenticator app, only in that
+session. Afterwards the new factor confirms everything else.
+
 ## Confirming security changes
 
 Security changes need a fresh second factor of the signed-in account for exactly that change, valid five minutes and

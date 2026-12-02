@@ -27,7 +27,9 @@ use Illuminate\Support\Str;
  *
  * Which kinds an account may use: a passkey when it has one, a TOTP code
  * when its authenticator app is confirmed; the password only when it has
- * neither, and only to set up the first second factor.
+ * neither, and only to set up the first second factor; an account without a
+ * password in that situation a fresh upstream sign-in of the session, once
+ * (UpstreamBootstrap, task 13).
  */
 final class ConfirmationProofs
 {
@@ -35,7 +37,10 @@ final class ConfirmationProofs
 
     private const FLOWS = 'confirmation.flows';
 
-    public function __construct(private readonly Cache $cache) {}
+    public function __construct(
+        private readonly Cache $cache,
+        private readonly UpstreamBootstrap $upstream,
+    ) {}
 
     public function issue(Session $session, User $user, SecurityAction $action, ProofKind $kind): ConfirmationProof
     {
@@ -119,11 +124,13 @@ final class ConfirmationProofs
     }
 
     /**
-     * The kinds of proof $user can give for $action.
+     * The kinds of proof $user can give for $action. $session lets a fresh
+     * upstream sign-in of this session count (UpstreamBootstrap); without it
+     * that kind is never offered.
      *
      * @return list<ProofKind>
      */
-    public function kindsFor(User $user, SecurityAction $action): array
+    public function kindsFor(User $user, SecurityAction $action, ?Session $session = null): array
     {
         $kinds = [];
         if ($user->passkeys()->exists()) {
@@ -135,9 +142,13 @@ final class ConfirmationProofs
         if ($kinds === [] && $action->setsUpAFirstFactor() && $user->password !== null) {
             $kinds[] = ProofKind::PasswordBootstrap;
         }
-        // Task 13 hooks ProofKind::UpstreamBootstrap in here: the same condition
-        // (no factor, setting up the first one), for a fresh upstream sign-in of
-        // this session (SessionAuthContext, ≤ 5 minutes), once. Not offered before.
+        // Operator ruling 02.12.2026 (Spec 9.3 item 3): the same condition for
+        // an account without a password, with a fresh upstream sign-in of this
+        // session instead (UpstreamBootstrap, once).
+        if ($kinds === [] && $action->setsUpAFirstFactor() && $user->password === null
+            && $session !== null && $this->upstream->usable($session, $user)) {
+            $kinds[] = ProofKind::UpstreamBootstrap;
+        }
 
         return $kinds;
     }

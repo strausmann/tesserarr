@@ -43,6 +43,11 @@ If you take longer than ten minutes, nothing is created: open the link again. A 
 
 On a phone, **Sign in with username** opens the password form.
 
+If the operator set up OpenID Connect providers, each has its own button, **Sign in with …**, below the form; the
+invitation page shows the same buttons to redeem an invitation with that provider. Without an account and without an
+invitation, the sign-in only says that there is no account yet. Has your account no password and no second factor
+yet, you set one up right after such a sign-in: the confirmation offers **Confirm with this sign-in** for five minutes.
+
 ## Passkeys and the address of the instance
 
 A passkey belongs to one address (the host the operator configured). Opened under another one, for example by its IP

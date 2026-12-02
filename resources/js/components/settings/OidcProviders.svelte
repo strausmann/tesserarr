@@ -1,0 +1,302 @@
+<!--
+SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<script lang="ts">
+    import { page, router } from '@inertiajs/svelte';
+    import { tick } from 'svelte';
+    import Dialog from '@/components/ui/Dialog.svelte';
+    import Field from '@/components/ui/Field.svelte';
+    import { t } from '@/lib/i18n';
+    import { emptyForm, formOf, MFA_TRUSTS, payload, shortIssuer, slugFrom } from '@/lib/oidc-providers';
+    import type { MfaTrust, OidcProviderForm, OidcProviderRow } from '@/lib/oidc-providers';
+
+    /**
+     * The part "OIDC-Anbieter" of the sign-in settings (Settings-Auth.dc.html,
+     * task 13): every provider with its switch (shown on the sign-in page or
+     * not) and its trust in the provider's second factor, both saved at once;
+     * below, the form of the provider picked (or of a new one), with the
+     * address to register at the provider, the auto-link option and its
+     * warning, and the danger zone. The client secret never comes back to
+     * the page: an empty field keeps it.
+     */
+    let { providers }: { providers: OidcProviderRow[] } = $props();
+
+    const errors = $derived((page.props as { errors?: Record<string, string> }).errors ?? {});
+
+    let picked = $state<number | null>(null);
+    let form = $state<OidcProviderForm>(emptyForm());
+    let slugTouched = $state(false);
+    let busy = $state(false);
+    let removing = $state(false);
+    let nameInput = $state<HTMLInputElement | null>(null);
+
+    const current = $derived(providers.find((p) => p.id === picked) ?? null);
+
+    function pick(row: OidcProviderRow): void {
+        picked = row.id;
+        form = formOf(row);
+        slugTouched = true;
+        void focusForm();
+    }
+
+    function addNew(): void {
+        picked = null;
+        form = emptyForm(providers.length);
+        slugTouched = false;
+        void focusForm();
+    }
+
+    async function focusForm(): Promise<void> {
+        await tick();
+        document.getElementById('oidc-edit')?.scrollIntoView({ block: 'start' });
+        nameInput?.focus();
+    }
+
+    function nameChanged(): void {
+        if (!slugTouched) {
+            form.slug = slugFrom(form.display_name);
+        }
+    }
+
+    function save(event: SubmitEvent): void {
+        event.preventDefault();
+        busy = true;
+        const options = { preserveScroll: true, onFinish: () => (busy = false) };
+        if (current) {
+            router.put(`/settings/sign-in/oidc/${current.id}`, payload(form), options);
+        } else {
+            router.post('/settings/sign-in/oidc', payload(form), options);
+        }
+    }
+
+    /** The switch and the trust of one provider: saved at once, the secret kept. */
+    function change(row: OidcProviderRow, patch: { enabled?: boolean; mfa_trust?: MfaTrust }): void {
+        router.put(`/settings/sign-in/oidc/${row.id}`, payload({ ...formOf(row), ...patch }), { preserveScroll: true });
+    }
+
+    function remove(): void {
+        if (!current) {
+            return;
+        }
+        const id = current.id;
+        router.delete(`/settings/sign-in/oidc/${id}`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                removing = false;
+                addNew();
+            },
+        });
+    }
+
+    function meta(row: OidcProviderRow): string {
+        if (!row.enabled) {
+            return t('oidc.list.off');
+        }
+
+        return [
+            t('oidc.list.client', { id: row.client_id }),
+            row.has_secret ? t('oidc.list.secret') : t('oidc.list.no_secret'),
+            t('oidc.list.users', { count: String(row.users) }),
+        ].join(' · ');
+    }
+</script>
+
+<section aria-labelledby="h-oidc" class="tr-panel">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="flex min-w-0 flex-col gap-1">
+            <h2 id="h-oidc" class="tr-panel-title">{t('oidc.title')}</h2>
+            <p class="tr-sub">{t('oidc.lead')}</p>
+        </div>
+        <button type="button" class="tr-button" onclick={addNew}>{t('oidc.add')}</button>
+    </div>
+
+    {#if providers.length === 0}
+        <p class="tr-sub">{t('oidc.empty')}</p>
+    {:else}
+        <ul class="tr-oidc-list">
+            {#each providers as row (row.id)}
+                <li class="tr-oidc-row">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <span class="flex min-w-0 flex-col gap-1">
+                            <a id="oidc-{row.id}" href="#oidc-edit" class="tr-oidc-name" onclick={(e) => (e.preventDefault(), pick(row))}>{row.display_name}</a>
+                            <code class="tr-oidc-issuer" title={row.issuer}>{shortIssuer(row.issuer)}</code>
+                            <span class="tr-sub tr-oidc-meta">{meta(row)}</span>
+                        </span>
+                        <label class="tr-check">
+                            <input
+                                type="checkbox"
+                                role="switch"
+                                checked={row.enabled}
+                                aria-labelledby="oidc-{row.id}"
+                                onchange={(e) => change(row, { enabled: (e.currentTarget as HTMLInputElement).checked })}
+                            />
+                            <span class="tr-sub">{row.enabled ? t('oidc.list.shown') : t('oidc.list.hidden')}</span>
+                        </label>
+                    </div>
+                    <fieldset class="tr-oidc-trust">
+                        <legend class="font-bold">{t('oidc.trust.legend')}</legend>
+                        {#each MFA_TRUSTS as trust (trust)}
+                            <label class="tr-choice-option">
+                                <input
+                                    type="radio"
+                                    name="trust-{row.id}"
+                                    value={trust}
+                                    checked={row.mfa_trust === trust}
+                                    onchange={() => change(row, { mfa_trust: trust })}
+                                />
+                                <span class="flex flex-col">
+                                    <span>{t('oidc.trust.' + trust)}</span>
+                                    <span class="tr-sub">{t('oidc.trust.' + trust + '_hint')}</span>
+                                </span>
+                            </label>
+                        {/each}
+                    </fieldset>
+                </li>
+            {/each}
+        </ul>
+        <p class="tr-sub">{t('oidc.trust.note')}</p>
+    {/if}
+
+    <section id="oidc-edit" aria-labelledby="h-oedit" class="tr-oidc-edit">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 id="h-oedit" class="font-bold">
+                {current ? t('oidc.edit.title', { name: current.display_name }) : t('oidc.edit.new')}
+            </h3>
+            {#if current}
+                <span class="tr-sub">{t('oidc.list.users', { count: String(current.users) })}</span>
+            {/if}
+        </div>
+        <form class="flex flex-col gap-3" onsubmit={save} novalidate>
+            <div class="tr-oidc-grid">
+                <Field purpose="name" label={t('oidc.field.display_name')} bind:value={form.display_name} bind:input={nameInput} oninput={nameChanged} required error={errors.display_name ?? null} />
+                <Field purpose="url" label={t('oidc.field.issuer')} bind:value={form.issuer} required error={errors.issuer ?? null} hint={t('oidc.field.issuer_hint')} />
+                <Field purpose="identifier" label={t('oidc.field.slug')} bind:value={form.slug} oninput={() => (slugTouched = true)} required error={errors.slug ?? null} hint={t('oidc.field.slug_hint')} />
+                <Field purpose="identifier" label={t('oidc.field.client_id')} bind:value={form.client_id} required error={errors.client_id ?? null} />
+                <Field purpose="api-key" label={t('oidc.field.client_secret')} bind:value={form.client_secret} required={!current} error={errors.client_secret ?? null} hint={current?.has_secret ? t('oidc.field.client_secret_kept') : ''} />
+                <Field purpose="identifier" label={t('oidc.field.scopes')} bind:value={form.scopes} error={errors.scopes ?? null} />
+                <Field purpose="number" label={t('oidc.field.max_age')} bind:value={form.max_age} required error={errors.max_age ?? null} hint={t('oidc.field.max_age_hint')} />
+                <Field purpose="number" label={t('oidc.field.sort_order')} bind:value={form.sort_order} required error={errors.sort_order ?? null} />
+                <Field purpose="url" label={t('oidc.field.logo_url')} bind:value={form.logo_url} error={errors.logo_url ?? null} hint={t('oidc.field.logo_hint')} />
+            </div>
+            {#if current}
+                <p class="flex flex-col gap-1">
+                    <span class="font-bold">{t('oidc.field.callback')}</span>
+                    <code class="tr-oidc-issuer">{current.callback_url}</code>
+                </p>
+            {/if}
+            <label class="tr-choice">
+                <input type="checkbox" bind:checked={form.enabled} />
+                <span>{t('oidc.field.enabled')}</span>
+            </label>
+            <label class="tr-choice">
+                <input type="checkbox" bind:checked={form.auto_link_by_verified_email} aria-describedby="oidc-autolink-warning" />
+                <span class="flex flex-col">
+                    <span class="font-bold">{t('oidc.field.auto_link')}</span>
+                    <span class="tr-sub">{t('oidc.field.auto_link_desc')}</span>
+                </span>
+            </label>
+            <p id="oidc-autolink-warning" class="tr-oidc-warning" role={form.auto_link_by_verified_email ? 'alert' : undefined}>{t('oidc.field.auto_link_warning')}</p>
+            <div class="flex flex-wrap items-center gap-3">
+                <button type="submit" class="tr-button tr-button--primary" disabled={busy}>{t('oidc.save')}</button>
+            </div>
+        </form>
+
+        {#if current}
+            <section aria-labelledby="h-gefahr" class="tr-danger-zone">
+                <div class="flex flex-1 flex-col gap-1">
+                    <h4 id="h-gefahr" class="font-bold">{t('oidc.danger.title')}</h4>
+                    <p class="tr-sub">{current.users > 0 ? t('oidc.danger.body_users', { count: String(current.users) }) : t('oidc.danger.body_none')}</p>
+                </div>
+                <button type="button" class="tr-button tr-button--danger" onclick={() => (removing = true)}>
+                    {t('oidc.remove', { name: current.display_name })}
+                </button>
+            </section>
+        {/if}
+    </section>
+</section>
+
+<Dialog open={removing} title={t('oidc.remove_confirm.title', { name: current?.display_name ?? '' })} onclose={() => (removing = false)}>
+    <p>{current && current.users > 0 ? t('oidc.danger.body_users', { count: String(current.users) }) : t('oidc.danger.body_none')}</p>
+    {#snippet footer()}
+        <button type="button" class="tr-button" onclick={() => (removing = false)}>{t('common.cancel')}</button>
+        <button type="button" class="tr-button tr-button--danger" onclick={remove}>{t('oidc.remove', { name: current?.display_name ?? '' })}</button>
+    {/snippet}
+</Dialog>
+
+<style>
+    .tr-oidc-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+    .tr-oidc-row {
+        border: 1px solid var(--tr-line);
+        border-radius: 10px;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+    .tr-oidc-name {
+        font-weight: 700;
+        color: var(--tr-link);
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        overflow-wrap: anywhere;
+    }
+    .tr-oidc-issuer {
+        font-family: var(--tr-font-mono, monospace);
+        font-size: 13px;
+        overflow-wrap: anywhere;
+    }
+    .tr-oidc-meta {
+        overflow-wrap: anywhere;
+    }
+    .tr-oidc-trust {
+        border: 0;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 8px;
+    }
+    .tr-oidc-trust legend {
+        margin-bottom: 4px;
+    }
+    .tr-oidc-edit {
+        border-top: 1px solid var(--tr-line);
+        padding-top: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+    .tr-oidc-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+        gap: 12px;
+    }
+    .tr-oidc-warning {
+        margin: 0;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: var(--tr-sunken);
+        color: var(--tr-ink);
+        border-left: 0;
+        font-size: 14px;
+    }
+    .tr-check {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 44px;
+    }
+    .tr-check input {
+        width: 20px;
+        height: 20px;
+    }
+</style>

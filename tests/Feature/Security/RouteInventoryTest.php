@@ -391,6 +391,21 @@ function auditedRouteCalls(): array
             'call' => fn (array $c) => test()->signedInWithPasswordOnly($c['user'])->post('/mfa/challenge/recovery', ['recovery_code' => $c['code']]),
             'expect' => $onUser(AuditAction::RecoveryCodeUsed),
         ],
+        'settings.oidc.store' => [
+            'setup' => fn () => ['operator' => $operator()],
+            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->post('/settings/sign-in/oidc', oidcForm()),
+            'expect' => fn () => [AuditAction::OidcProviderCreated, 'oidc_provider', null],
+        ],
+        'settings.oidc.update' => [
+            'setup' => fn () => ['operator' => $operator(), 'provider' => oidcProvider('updated')],
+            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->put('/settings/sign-in/oidc/'.$c['provider']->id, oidcForm(['slug' => 'updated', 'client_secret' => '', 'display_name' => 'Renamed'])),
+            'expect' => fn (array $c) => [AuditAction::OidcProviderChanged, 'oidc_provider', (int) $c['provider']->id],
+        ],
+        'settings.oidc.destroy' => [
+            'setup' => fn () => ['operator' => $operator(), 'provider' => oidcProvider('removed')],
+            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->delete('/settings/sign-in/oidc/'.$c['provider']->id),
+            'expect' => fn () => [AuditAction::OidcProviderDeleted, null, null],
+        ],
         'settings.sign-in.update' => [
             'setup' => fn () => ['operator' => $operator()],
             'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->put('/settings/sign-in', ['mfa_everybody' => true]),

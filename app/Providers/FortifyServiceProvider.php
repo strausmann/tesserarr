@@ -11,6 +11,7 @@ use App\Identity\HashedLoginRateLimiter;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
 use App\Identity\LoginResolver;
+use App\Identity\Oidc\OidcProviderRegistry;
 use App\Identity\PasswordSignIn;
 use App\Mfa\ConfirmTwoFactorWithPendingSecret;
 use App\Mfa\DisableTwoFactorWithPendingSecret;
@@ -150,6 +151,8 @@ class FortifyServiceProvider extends ServiceProvider
                 'password' => app(LoginMethodSettings::class)->enabled(LoginMethod::Password),
                 'passkey' => app(LoginMethodSettings::class)->enabled(LoginMethod::Passkey),
             ],
+            // One button per enabled OIDC provider, in the operator's order (task 13).
+            'oidc' => app(OidcProviderRegistry::class)->buttons(),
         ]));
 
         // The TOTP challenge of the password sign-in (the account is not signed
@@ -233,6 +236,11 @@ class FortifyServiceProvider extends ServiceProvider
             Limit::perHour(20)->by('all'),
         ]);
 
+        // OIDC (task 13, Go audit #5.1): starting a sign-in costs a request to
+        // the provider, 20 a minute per address; the callback 30 a minute.
+        // Keys of the rate limiter name the address only (in memory or cache).
+        RateLimiter::for('oidc-start', fn (Request $request) => Limit::perMinute(20)->by('oidc-start:'.$request->ip()));
+        RateLimiter::for('oidc-callback', fn (Request $request) => Limit::perMinute(30)->by('oidc-callback:'.$request->ip()));
         // The passkey sign-in has no name: 10 a minute per credential (or
         // session) and address, 30 a minute per address.
         RateLimiter::for('passkeys', function (Request $request) {

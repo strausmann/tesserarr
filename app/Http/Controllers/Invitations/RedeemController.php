@@ -11,6 +11,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Invite\ReservationGate;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
+use App\Identity\Oidc\OidcProviderRegistry;
 use App\Invitations\Invitation;
 use App\Invitations\InvitationKind;
 use App\Invitations\InvitationNotRedeemable;
@@ -41,11 +42,12 @@ final class RedeemController extends Controller
         private readonly InvitationService $invitations,
         private readonly LoginMethodSettings $loginMethods,
         private readonly ReservationGate $gate,
+        private readonly OidcProviderRegistry $oidc,
     ) {}
 
     public function show(): Response
     {
-        return Inertia::render('auth/Redeem', ['invitation' => null, 'methods' => $this->methods(), 'reservation' => null]);
+        return Inertia::render('auth/Redeem', ['invitation' => null, 'methods' => $this->methods(), 'oidc' => $this->oidc->buttons(), 'reservation' => null]);
     }
 
     /**
@@ -111,7 +113,7 @@ final class RedeemController extends Controller
         return Inertia::render('auth/Redeem', [...$this->describe($invitation), 'reservation' => null]);
     }
 
-    /** @return array{invitation: array<string, mixed>, methods: list<string>} */
+    /** @return array{invitation: array<string, mixed>, methods: list<string>, oidc: list<array{slug: string, name: string, logo: string|null}>} */
     private function describe(Invitation $invitation): array
     {
         $by = $invitation->created_by_actor;
@@ -128,6 +130,8 @@ final class RedeemController extends Controller
                 'account' => $invitation->kind === InvitationKind::Recovery ? $invitation->forUser?->username : null,
             ],
             'methods' => $this->methods(),
+            // Task 13: redeem with an OIDC provider (the button starts its sign-in with the token).
+            'oidc' => $this->oidc->buttons(),
         ];
     }
 

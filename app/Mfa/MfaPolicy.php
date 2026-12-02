@@ -56,10 +56,25 @@ final class MfaPolicy
         return $this->settings->stored(self::SETTING) === true;
     }
 
+    /**
+     * Whether this session needs a second factor: the account needs one
+     * (requiredFor), or it signed in through an auto-linked identity whose
+     * account has not proven its own factor since (task 13).
+     */
+    public function requiredInSession(User $user, ?SessionAuthContext $context): bool
+    {
+        return ($context !== null && $context->userId === (int) $user->getKey() && $context->pendingIdentityId !== null)
+            || $this->requiredFor($user);
+    }
+
     public function isSatisfied(User $user, ?SessionAuthContext $context): bool
     {
         if ($context === null || $context->userId !== (int) $user->getKey()) {
             return false;
+        }
+        if ($context->pendingIdentityId !== null) {
+            // The first sign-ins through an auto-linked identity: the own factor, nothing else.
+            return $context->secondFactorAt !== null;
         }
         if ($context->method === LoginMethod::Passkey && $context->passkeyUserVerified) {
             return true;
