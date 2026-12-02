@@ -4,6 +4,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
     challengeWithPasskey,
+    freshRecoveryCodes,
     codesAsText,
     confirmTotp,
     isRecoveryCode,
@@ -233,5 +234,26 @@ describe('resetFactor', () => {
                 answer(201, { url: 'https://example.org', mail: 1 }),
             ),
         ).toEqual({ ok: true, url: 'https://example.org', mail: 'none' });
+    });
+});
+
+describe('freshRecoveryCodes', () => {
+    it('reads the codes once and keeps only strings', async () => {
+        const send = answer(200, { codes: ['abcde-fghjk', 3] });
+        expect(await freshRecoveryCodes(send)).toEqual(['abcde-fghjk']);
+        expect(call(send)[0]).toBe('/account/recovery-codes/fresh');
+    });
+
+    it('is null when none wait, the answer is refused or no JSON', async () => {
+        expect(
+            await freshRecoveryCodes(answer(200, { codes: null })),
+        ).toBeNull();
+        expect(
+            await freshRecoveryCodes(answer(403, { codes: ['x'] })),
+        ).toBeNull();
+        const html = vi.fn(
+            async () => new Response('<html>', { status: 200 }),
+        ) as unknown as typeof fetch;
+        expect(await freshRecoveryCodes(html)).toBeNull();
     });
 });

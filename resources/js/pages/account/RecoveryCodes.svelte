@@ -8,22 +8,47 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <script lang="ts">
     import { Link } from '@inertiajs/svelte';
+    import { onMount } from 'svelte';
     import AppHead from '@/components/AppHead.svelte';
     import { t } from '@/lib/i18n';
-    import { codesAsText } from '@/lib/mfa';
+    import { codesAsText, freshRecoveryCodes } from '@/lib/mfa';
 
     /**
      * The own recovery codes (task 12, Account.dc.html "Wiederherstellungscodes",
      * Spec 9.3): a new set is shown once, right after it was made; any later
      * visit shows only how many are left. Each code stands in for the second
      * factor once.
+     *
+     * The codes are fetched once into this component's own state, never
+     * passed as page props: Inertia keeps page props in the browser history
+     * and would show them again on Back (review round 1, I2).
      */
     let {
-        codes = null,
+        waiting = false,
         remaining = 0,
         total = 10,
         copy = (text: string) => navigator.clipboard.writeText(text),
-    }: { codes?: string[] | null; remaining?: number; total?: number; copy?: (text: string) => Promise<void> } = $props();
+        fetchCodes = () => freshRecoveryCodes(),
+    }: {
+        waiting?: boolean;
+        remaining?: number;
+        total?: number;
+        copy?: (text: string) => Promise<void>;
+        fetchCodes?: () => Promise<string[] | null>;
+    } = $props();
+
+    let codes = $state<string[] | null>(null);
+    let loading = $state(false);
+
+    onMount(() => {
+        if (waiting) {
+            loading = true;
+            void fetchCodes().then((fresh) => {
+                codes = fresh;
+                loading = false;
+            });
+        }
+    });
 
     let copied = $state(false);
     const text = $derived(codesAsText(codes ?? [], t('account.codes.file_heading')));
@@ -47,7 +72,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     </header>
 
     <section aria-labelledby="h-codes-list" class="tr-panel">
-        {#if codes && codes.length > 0}
+        {#if loading}
+            <h2 id="h-codes-list" class="tr-panel-title">{t('account.codes.new_title')}</h2>
+            <p role="status">{t('account.codes.loading')}</p>
+        {:else if codes && codes.length > 0}
             <h2 id="h-codes-list" class="tr-panel-title">{t('account.codes.new_title')}</h2>
             <p role="status">{t('account.codes.once')}</p>
             <ul class="tr-codes" aria-labelledby="h-codes-list">

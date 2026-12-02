@@ -42,9 +42,24 @@ afterEach(() => {
 describe('Recovery codes', () => {
     const codes = ['abcde-fghjk', 'mnpqr-stuvw'];
 
-    it('shows a new set once, with copy and a text file', async () => {
+    const settle = async () => {
+        await new Promise((r) => setTimeout(r, 0));
+        flushSync();
+        await tick();
+    };
+
+    it('fetches a waiting set once into its own state, with copy and a text file', async () => {
         const copy = vi.fn(async () => {});
-        await render({ codes, remaining: 10, total: 10, copy });
+        const fetchCodes = vi.fn(async () => codes);
+        await render({
+            waiting: true,
+            remaining: 10,
+            total: 10,
+            copy,
+            fetchCodes,
+        });
+        await settle();
+        expect(fetchCodes).toHaveBeenCalledOnce();
         expect(
             [...document.querySelectorAll('code')].map((c) => c.textContent),
         ).toEqual(codes);
@@ -68,11 +83,13 @@ describe('Recovery codes', () => {
 
     it('keeps the copy label when the clipboard refuses', async () => {
         await render({
-            codes,
+            waiting: true,
             remaining: 10,
             total: 10,
             copy: vi.fn(async () => Promise.reject(new Error('no'))),
+            fetchCodes: async () => codes,
         });
+        await settle();
         const copyButton = [...document.querySelectorAll('button')].find(
             (b) => b.textContent === 'account.codes.copy',
         )!;
@@ -82,8 +99,21 @@ describe('Recovery codes', () => {
         expect(copyButton.textContent).toBe('account.codes.copy');
     });
 
-    it('shows only the count on any later visit', async () => {
-        await render({ codes: null, remaining: 7, total: 10 });
+    it('says that the codes are loading while the fetch runs', async () => {
+        await render({
+            waiting: true,
+            fetchCodes: () => new Promise(() => {}),
+        });
+        expect(document.body.textContent).toContain('account.codes.loading');
+    });
+
+    it('fetches nothing when no set waits, and shows the count when the set was taken already', async () => {
+        const fetchCodes = vi.fn(async () => null);
+        await render({ waiting: false, remaining: 7, total: 10, fetchCodes });
+        expect(fetchCodes).not.toHaveBeenCalled();
+        void unmount(app!);
+        await render({ waiting: true, remaining: 7, total: 10, fetchCodes });
+        await settle();
         expect(document.querySelector('code')).toBeNull();
         expect(document.body.textContent).toContain('account.codes.left');
         expect(document.body.textContent).toContain('account.codes.shown_once');

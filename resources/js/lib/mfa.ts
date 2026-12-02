@@ -144,6 +144,29 @@ export function isRecoveryCode(value: string): boolean {
     return /^[a-hj-km-np-z2-9]{10}$/i.test(value.replace(/[\s-]+/g, ''));
 }
 
+/**
+ * The new recovery codes, once (a second call answers null). Fetched as JSON
+ * so they never land in the page props that the browser history keeps.
+ */
+export async function freshRecoveryCodes(
+    send: Send = fetch,
+): Promise<string[] | null> {
+    try {
+        const response = await request(
+            send,
+            '/account/recovery-codes/fresh',
+            'GET',
+        );
+        const body = (await response.json()) as { codes?: unknown };
+
+        return response.ok && Array.isArray(body.codes)
+            ? body.codes.filter((c): c is string => typeof c === 'string')
+            : null;
+    } catch {
+        return null;
+    }
+}
+
 /** The codes as a text file: one per line, with a heading naming the instance. */
 export function codesAsText(codes: string[], heading: string): string {
     return `${heading}\n\n${codes.join('\n')}\n`;

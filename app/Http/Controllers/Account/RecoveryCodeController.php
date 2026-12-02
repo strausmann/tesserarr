@@ -13,6 +13,7 @@ use App\Mfa\RecoveryCodes;
 use App\Mfa\RecoveryCodeView;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -24,6 +25,12 @@ use Symfony\Component\HttpFoundation\Response;
  * (`confirmed:regenerate_recovery_codes`) and is shown once on the next
  * visit of the page; afterwards the page shows how many are left, never a
  * code. Replaces Fortify's routes, which read the codes again at any time.
+ *
+ * The codes never become page props (review round 1, I2): Inertia keeps the
+ * props of every page in the browser history and shows them again on Back
+ * without asking the server. The page only learns that new codes are
+ * waiting and fetches them once as JSON (`fresh`, kept by no cache), into
+ * its own state, which the history does not keep.
  */
 #[SelfService]
 final class RecoveryCodeController extends Controller
@@ -32,16 +39,21 @@ final class RecoveryCodeController extends Controller
 
     public function show(Request $request, #[CurrentUser] User $user): Response
     {
-        $new = RecoveryCodeView::take($request->session());
         $response = Inertia::render('account/RecoveryCodes', [
-            'codes' => $new,
+            'waiting' => RecoveryCodeView::waiting($request->session()),
             'remaining' => $this->codes->remaining($user),
             'total' => RecoveryCodes::COUNT,
         ])->toResponse($request);
-        // The codes are shown once and kept by no cache.
         $response->headers->set('Cache-Control', 'no-store, private');
 
         return $response;
+    }
+
+    /** The new codes, once; afterwards `codes: null`. */
+    public function fresh(Request $request): JsonResponse
+    {
+        return response()->json(['codes' => RecoveryCodeView::take($request->session())])
+            ->header('Cache-Control', 'no-store, private');
     }
 
     public function regenerate(Request $request, #[CurrentUser] User $user): RedirectResponse

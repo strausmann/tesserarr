@@ -12,8 +12,9 @@ use Illuminate\Contracts\Session\Session;
 /**
  * The one look at a new set of recovery codes (Spec 9.3: shown once). The
  * plain codes exist only between the request that made them and the next
- * visit of `account.recovery-codes`, which takes them out of the session
- * (an encrypted session, SESSION_ENCRYPT); a reload shows the count only.
+ * fetch of `account.recovery-codes.fresh`, which takes them out of the
+ * session (an encrypted session, SESSION_ENCRYPT); a reload or Back shows the
+ * count only.
  */
 final class RecoveryCodeView
 {

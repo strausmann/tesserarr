@@ -43,6 +43,7 @@ final class EnsureMfaSatisfied
         'passkey.store',
         // The new recovery codes, shown once right after the first factor.
         'account.recovery-codes',
+        'account.recovery-codes.fresh',
     ];
 
     /** Route names an account with a second factor may use before it proved it in this session. */

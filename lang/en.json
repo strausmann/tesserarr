@@ -29,6 +29,7 @@
     "account.codes.hint": "New codes make all earlier ones invalid. You see the new ones exactly once.",
     "account.codes.keep": "Keep them apart from your phone and your passkeys: on paper or in your password manager.",
     "account.codes.left": ":left of :total codes left.",
+    "account.codes.loading": "Loading your codes …",
     "account.codes.need_factor": "Recovery codes stand in for a second factor. Set up a passkey or the authenticator app first.",
     "account.codes.new": "Make new codes",
     "account.codes.new_title": "Your new recovery codes",

@@ -17,7 +17,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
-use Inertia\Testing\AssertableInertia;
 use PragmaRX\Google2FA\Google2FA;
 use Tests\Support\Passkeys\VirtualAuthenticator;
 
@@ -241,11 +240,10 @@ it('shows new recovery codes once, right after making them', function () {
     $this->actingAs($user)->post('/account/recovery-codes')->assertSessionHasErrors('confirmation');
 
     $this->withSession(confirmedFor($user, SecurityAction::RegenerateRecoveryCodes))->post('/account/recovery-codes')->assertRedirect('/account/recovery-codes');
-    $codes = $this->get('/account/recovery-codes')->assertOk();
-    $codes->assertInertia(fn (AssertableInertia $page) => $page->has('codes', 10));
+    $codes = $this->getJson('/account/recovery-codes/fresh')->assertOk()->assertJsonCount(10, 'codes');
     // Re-review N4: the plain codes are stored by no cache.
     expect($codes->headers->get('Cache-Control'))->toContain('no-store');
-    $this->get('/account/recovery-codes')->assertInertia(fn (AssertableInertia $page) => $page->where('codes', null));
+    $this->getJson('/account/recovery-codes/fresh')->assertJsonPath('codes', null);
 });
 
 it('limits totp codes in the confirmation dialog per hour and logs reaching the limit once', function () {

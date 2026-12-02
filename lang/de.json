@@ -29,6 +29,7 @@
     "account.codes.hint": "Neu erzeugen macht alle bisherigen Codes ungültig. Die neuen siehst du genau einmal.",
     "account.codes.keep": "Bewahre sie getrennt von Handy und Passkeys auf: auf Papier oder im Passwortmanager.",
     "account.codes.left": ":left von :total Codes übrig.",
+    "account.codes.loading": "Deine Codes werden geladen …",
     "account.codes.need_factor": "Wiederherstellungscodes ersetzen einen zweiten Faktor. Richte zuerst einen Passkey oder die Authenticator-App ein.",
     "account.codes.new": "Neue Codes erzeugen",
     "account.codes.new_title": "Deine neuen Wiederherstellungscodes",
