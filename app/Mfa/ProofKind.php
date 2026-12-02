@@ -17,4 +17,12 @@ enum ProofKind: string
     case Passkey = 'passkey';
     case Totp = 'totp';
     case PasswordBootstrap = 'password_bootstrap';
+    /**
+     * Operator ruling 02.12.2026 (Spec 9.3): for an account without a password
+     * and without a second factor, a fresh upstream sign-in of this session
+     * (OIDC, Plex, header) counts once, only to set up the first second
+     * factor. Defined here so proofs and policy have room for it; nothing
+     * issues it before task 13 (ConfirmationProofs::kindsFor).
+     */
+    case UpstreamBootstrap = 'upstream_bootstrap';
 }

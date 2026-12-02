@@ -135,6 +135,9 @@ final class ConfirmationProofs
         if ($kinds === [] && $action->setsUpAFirstFactor() && $user->password !== null) {
             $kinds[] = ProofKind::PasswordBootstrap;
         }
+        // Task 13 hooks ProofKind::UpstreamBootstrap in here: the same condition
+        // (no factor, setting up the first one), for a fresh upstream sign-in of
+        // this session (SessionAuthContext, ≤ 5 minutes), once. Not offered before.
 
         return $kinds;
     }
