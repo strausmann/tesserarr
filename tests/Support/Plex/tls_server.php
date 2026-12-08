@@ -6,22 +6,22 @@
 declare(strict_types=1);
 
 /*
-| A tiny https server standing in for plex.tv on 127.0.0.1:443 (task 14, the
+| A tiny https server standing in for plex.tv on a free port of 127.0.0.1 (task 14, the
 | transport test): run as a child process by tests/Feature/Identity/
 | PlexTransportTest.php so the request goes through the real Guzzle and
 | libcurl stack, a real TLS handshake included. Usage:
 |   php tls_server.php <certificate+key file> <request log file> <requests to serve>
-| Prints "ready" once it listens. Every answer is synthetic.
+| Prints "ready <port>" once it listens. Every answer is synthetic.
 */
 
 [, $pem, $log, $count] = $argv;
 $context = stream_context_create(['ssl' => ['local_cert' => $pem, 'allow_self_signed' => true, 'verify_peer' => false]]);
-$server = stream_socket_server('ssl://127.0.0.1:443', $errno, $error, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $context);
+$server = stream_socket_server('ssl://127.0.0.1:0', $errno, $error, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $context);
 if ($server === false) {
     fwrite(STDERR, "cannot listen: $error\n");
     exit(1);
 }
-echo "ready\n";
+echo 'ready '.substr((string) strrchr((string) stream_socket_get_name($server, false), ':'), 1)."\n";
 fflush(STDOUT);
 
 $served = 0;

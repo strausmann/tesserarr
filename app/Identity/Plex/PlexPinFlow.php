@@ -56,10 +56,6 @@ final class PlexPinFlow
 
     private const SESSION_KEY = 'plex.pin';
 
-    private const PINS = 'https://plex.tv/api/v2/pins';
-
-    private const USER = 'https://plex.tv/api/v2/user';
-
     private const AUTH_APP = 'https://app.plex.tv/auth';
 
     public const SIGN_IN = 'sign_in';
@@ -77,7 +73,7 @@ final class PlexPinFlow
      */
     public function start(string $intent = self::SIGN_IN, #[SensitiveParameter] ?string $invitation = null): PlexPin
     {
-        $response = $this->send(new HttpRequest('POST', self::PINS, $this->headers(['Content-Type' => 'application/x-www-form-urlencoded']), 'strong=true'));
+        $response = $this->send(new HttpRequest('POST', $this->api('/pins'), $this->headers(['Content-Type' => 'application/x-www-form-urlencoded']), 'strong=true'));
         $body = $this->json($response);
 
         $id = $body['id'] ?? null;
@@ -139,7 +135,7 @@ final class PlexPinFlow
             throw new PlexSignInFailed(PlexSignInFailed::PIN);
         }
 
-        $url = self::PINS.'/'.$pinId.'?'.http_build_query(['code' => $pending['code']]);
+        $url = $this->api('/pins').'/'.$pinId.'?'.http_build_query(['code' => $pending['code']]);
         $answer = $this->json($this->send(new HttpRequest('GET', $url, $this->headers())));
         $token = $answer['authToken'] ?? null;
         if (! is_string($token) || $token === '') {
@@ -155,7 +151,7 @@ final class PlexPinFlow
     /** @throws PlexSignInFailed */
     private function claimOf(#[SensitiveParameter] string $token): IdentityClaim
     {
-        $response = $this->send(new HttpRequest('GET', self::USER, $this->headers(['X-Plex-Token' => $token])));
+        $response = $this->send(new HttpRequest('GET', $this->api('/user'), $this->headers(['X-Plex-Token' => $token])));
         if ($response->getStatusCode() === 401) {
             throw new PlexSignInFailed(PlexSignInFailed::ACCOUNT);
         }
@@ -238,6 +234,16 @@ final class PlexPinFlow
             'X-Plex-Product' => 'Tesserarr',
             'X-Plex-Version' => (string) config('app.version'),
         ];
+    }
+
+    /**
+     * An address of the plex.tv API. The base is a fixed config value
+     * (`tesserarr.plex.api_base`, no environment variable): only the
+     * transport test moves it, to a local server on a high port.
+     */
+    private function api(string $path): string
+    {
+        return rtrim((string) config('tesserarr.plex.api_base', 'https://plex.tv/api/v2'), '/').$path;
     }
 
     private function send(HttpRequest $request): ResponseInterface

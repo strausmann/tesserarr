@@ -30,6 +30,7 @@ config([
     'app.url' => 'https://tesserarr.example.org',
     // plex.tv resolves to the local server, which the policy accepts for this one name.
     'tesserarr.oidc.private_hosts' => ['plex.tv'],
+    'tesserarr.plex.api_base' => 'https://plex.tv:'.(int) getenv('PLEX_TRANSPORT_PORT').'/api/v2',
     'tesserarr.oidc.connect_timeout' => 3,
     'tesserarr.oidc.timeout' => 5,
 ]);

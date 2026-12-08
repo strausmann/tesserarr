@@ -9,7 +9,7 @@ declare(strict_types=1);
 | The Plex sign-in over the REAL transport (task 14): GuardedOidcClient with
 | Guzzle and libcurl, a real TLS handshake, against a local https server
 | that stands in for plex.tv (tests/Support/Plex/tls_server.php, a child
-| process on 127.0.0.1:443), the client in a child process of its own
+| process on a free port of 127.0.0.1), the client in a child process of its own
 | (transport_client.php) whose libcurl trusts that certificate. The feature tests answer in process
 | (FakePlex) and cannot see an error of the HTTP stack: task 13 shipped a
 | client that failed on every real request because of it. Only the address
@@ -49,10 +49,12 @@ it('runs the whole pin flow through the real http client against a tls server', 
         [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
         $pipes,
     );
-    expect(trim((string) fgets($pipes[1])))->toBe('ready');
+    $ready = trim((string) fgets($pipes[1]));
+    expect($ready)->toStartWith('ready ');
+    $port = (int) substr($ready, strlen('ready '));
 
     // A proxy in the environment must not carry the request (task 13, rereview N2).
-    $environment = ['HTTPS_PROXY' => 'http://127.0.0.1:9', 'ALL_PROXY' => 'http://127.0.0.1:9', 'APP_ENV' => 'testing', 'APP_KEY' => (string) config('app.key')];
+    $environment = ['HTTPS_PROXY' => 'http://127.0.0.1:9', 'ALL_PROXY' => 'http://127.0.0.1:9', 'PLEX_TRANSPORT_PORT' => (string) $port, 'APP_ENV' => 'testing', 'APP_KEY' => (string) config('app.key')];
     $client = proc_open(
         [PHP_BINARY, '-d', 'curl.cainfo='.$this->dir.'/ca.pem', '-d', 'openssl.cafile='.$this->dir.'/ca.pem', base_path('tests/Support/Plex/transport_client.php')],
         [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
