@@ -145,6 +145,15 @@ final class PlexPinFlow
             return null;
         }
 
+        // Two callbacks of one session can both read the PIN before either saves the
+        // session (the route holds no session lock): an atomic claim in the shared
+        // cache lets exactly one of them use this approval, the other finds a used PIN.
+        if (! cache()->add('plex.pin.used.'.hash('sha256', $pinId.'|'.$pending['code']), true, self::MAX_LIFETIME + 60)) {
+            app('request')->session()->forget(self::SESSION_KEY);
+
+            throw new PlexSignInFailed(PlexSignInFailed::PIN);
+        }
+
         // Approved: the PIN is used up, whatever the account question brings.
         // The moment this server first saw the approval is its own clock's, not
         // plex.tv's and not the PIN's expiry (which lies in the future): it is

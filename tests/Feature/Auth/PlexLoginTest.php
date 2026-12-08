@@ -230,6 +230,19 @@ describe('the callback', function () {
         $this->assertGuest();
     });
 
+    it('lets one of two parallel callbacks use an approval', function () {
+        plexAccount(4711);
+        $this->post(route('plex.start'))->assertRedirect();
+        fakePlex()->approve();
+        $pin = session('plex.pin');
+
+        expect(app(PlexPinFlow::class)->poll($pin['id']))->not->toBeNull();
+        // The second request read the same pin before the first saved the session.
+        session(['plex.pin' => $pin]);
+        expect(fn () => app(PlexPinFlow::class)->poll($pin['id']))->toThrow(PlexSignInFailed::class);
+        expect(session('plex.pin'))->toBeNull();
+    });
+
     it('does not take a pin of another browser', function () {
         plexAccount(4711);
         $this->post(route('plex.start'))->assertRedirect();
