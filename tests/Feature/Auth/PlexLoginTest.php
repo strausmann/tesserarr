@@ -395,7 +395,7 @@ describe('the second factor after a Plex sign-in', function () {
     });
 
     it('never counts "trust if proven" for Plex, which sends nothing to prove it with', function () {
-        $user = User::factory()->operator()->withTwoFactor()->create();
+        $user = User::factory()->withRole(Roles::USER)->withTwoFactor()->create();
         app(Settings::class)->set('login.plex.mfa_trust', 'trust_if_proven', Actor::cli('test'));
         $context = SessionAuthContext::upstream($user, LoginMethod::Plex, MfaEvidence::Proven, 'plex');
 

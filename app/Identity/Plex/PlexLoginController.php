@@ -8,10 +8,12 @@ declare(strict_types=1);
 namespace App\Identity\Plex;
 
 use App\Http\Controllers\Controller;
+use App\Identity\IdentityLinker;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
 use App\Mfa\MfaEvidence;
 use App\Mfa\SessionAuthContext;
+use App\Mfa\UpstreamBootstrap;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -42,6 +44,8 @@ final class PlexLoginController extends Controller
         private readonly PlexPinFlow $pins,
         private readonly PlexSignIn $signIn,
         private readonly LoginMethodSettings $methods,
+        private readonly IdentityLinker $identities,
+        private readonly UpstreamBootstrap $bootstrap,
     ) {}
 
     public function start(Request $request): Response
@@ -80,6 +84,7 @@ final class PlexLoginController extends Controller
 
         try {
             $claim = $this->pins->poll($pinId);
+            $approval = $this->pins->pullApproval();
             if ($claim === null) {
                 // Not approved (yet): the PIN stays, the person may approve and try again until it runs out.
                 throw new PlexSignInFailed(PlexSignInFailed::NOT_APPROVED);
@@ -93,6 +98,14 @@ final class PlexLoginController extends Controller
         $request->session()->regenerate();
         // After the Login event (which starts a password context): what this sign-in was.
         SessionAuthContext::upstream($user, LoginMethod::Plex, MfaEvidence::NotProven, PlexPinFlow::PROVIDER_KEY)->store($request->session());
+        // After regenerate(): the marker is bound to the session id (written
+        // before, it would never verify). Only for a sign-in or a redemption,
+        // never for the link intent (answered 501 above), and only through an
+        // identity that waits for no own factor (UpstreamBootstrap checks).
+        $identity = $this->identities->find($claim);
+        if ($approval !== null && $identity !== null) {
+            $this->bootstrap->rememberPlex($request->session(), $user, $identity, $approval['started'], $approval['observed']);
+        }
 
         return redirect()->intended(route('home'));
     }

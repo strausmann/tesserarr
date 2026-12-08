@@ -433,3 +433,14 @@ it('never hands the subject of a new issuer to an account of the old one (securi
     expect($provider->fresh()?->issuer)->not->toBe('https://evil.example.net/')
         ->and($victim->identities()->count())->toBe(1);
 });
+
+it('sends an administrator to the second factor even when the provider is trusted', function () {
+    $provider = oidcProvider(attributes: ['mfa_trust' => UpstreamMfaTrust::TrustUpstream]);
+    $operator = User::factory()->operator()->create();
+    withConfirmedTotp($operator);
+    oidcAccount($provider, 'op', $operator);
+
+    oidcSignIn($provider, ['sub' => 'op', 'amr' => ['pwd', 'otp']])->assertRedirect();
+
+    $this->get(route('dashboard'))->assertRedirect(route('mfa.challenge'));
+});

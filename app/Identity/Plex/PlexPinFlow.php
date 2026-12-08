@@ -56,6 +56,8 @@ final class PlexPinFlow
 
     private const SESSION_KEY = 'plex.pin';
 
+    private const APPROVAL_KEY = 'plex.approval';
+
     private const AUTH_APP = 'https://app.plex.tv/auth';
 
     public const SIGN_IN = 'sign_in';
@@ -89,6 +91,7 @@ final class PlexPinFlow
             'id' => $pin->id,
             'code' => $pin->code,
             'expires_at' => $expiresAt->getTimestamp(),
+            'started_at' => $now->getTimestamp(),
             'intent' => $intent,
             'invitation' => $invitation,
         ]);
@@ -143,9 +146,30 @@ final class PlexPinFlow
         }
 
         // Approved: the PIN is used up, whatever the account question brings.
-        app('request')->session()->forget(self::SESSION_KEY);
+        // The moment this server first saw the approval is its own clock's, not
+        // plex.tv's and not the PIN's expiry (which lies in the future): it is
+        // the only time the first-factor proof may be measured from.
+        $session = app('request')->session();
+        $session->forget(self::SESSION_KEY);
+        $session->put(self::APPROVAL_KEY, ['started' => $pending['started_at'], 'observed' => CarbonImmutable::now()->getTimestamp()]);
 
         return $this->claimOf($token);
+    }
+
+    /**
+     * When the PIN of the last approval was started and when this server saw
+     * it approved (both by its own clock), once; null when there was none.
+     *
+     * @return array{started: CarbonImmutable, observed: CarbonImmutable}|null
+     */
+    public function pullApproval(): ?array
+    {
+        $entry = app('request')->session()->pull(self::APPROVAL_KEY);
+        if (! is_array($entry) || ! is_int($entry['started'] ?? null) || ! is_int($entry['observed'] ?? null)) {
+            return null;
+        }
+
+        return ['started' => CarbonImmutable::createFromTimestamp($entry['started']), 'observed' => CarbonImmutable::createFromTimestamp($entry['observed'])];
     }
 
     /** @throws PlexSignInFailed */
@@ -169,12 +193,12 @@ final class PlexPinFlow
         return new IdentityClaim(LoginMethod::Plex, self::PROVIDER_KEY, (string) $id, $username, $email, $title, MfaEvidence::NotProven);
     }
 
-    /** @return array{id: int, code: string, expires_at: int, intent: string, invitation: string|null}|null */
+    /** @return array{id: int, code: string, expires_at: int, started_at: int, intent: string, invitation: string|null}|null */
     private function pending(int $pinId): ?array
     {
         $entry = app('request')->session()->get(self::SESSION_KEY);
         if (! is_array($entry) || ($entry['id'] ?? null) !== $pinId || ! is_string($entry['code'] ?? null)
-            || ! is_int($entry['expires_at'] ?? null) || ! is_string($entry['intent'] ?? null)) {
+            || ! is_int($entry['expires_at'] ?? null) || ! is_int($entry['started_at'] ?? null) || ! is_string($entry['intent'] ?? null)) {
             return null;
         }
         if (CarbonImmutable::now()->getTimestamp() >= $entry['expires_at']) {
@@ -182,7 +206,7 @@ final class PlexPinFlow
         }
         $invitation = $entry['invitation'] ?? null;
 
-        return ['id' => $pinId, 'code' => $entry['code'], 'expires_at' => $entry['expires_at'], 'intent' => $entry['intent'], 'invitation' => is_string($invitation) ? $invitation : null];
+        return ['id' => $pinId, 'code' => $entry['code'], 'expires_at' => $entry['expires_at'], 'started_at' => $entry['started_at'], 'intent' => $entry['intent'], 'invitation' => is_string($invitation) ? $invitation : null];
     }
 
     /** The end of the PIN's life as plex.tv reports it: `expiresIn` seconds, `expiresAt`, whichever is sooner, at most MAX_LIFETIME. */

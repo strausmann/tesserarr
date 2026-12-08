@@ -124,6 +124,10 @@ bestätigen könnte. Stattdessen zählt die Anmeldung selbst: Innerhalb von fün
 nur für den ersten Passkey oder die erste Authenticator-App und nur in dieser Sitzung. Danach bestätigt der neue Faktor
 alles Weitere.
 
+Administratoren bekommen nicht das Vertrauen von Tesserarr in den Anbieter: Ein Administrator, der sich nur über OIDC
+anmeldet, braucht einen Anbieter, der für diese eine Bestätigung `auth_time` sendet. Ohne das gibt es kein „Mit dieser
+Anmeldung bestätigen“, und der Betreiber muss den zweiten Faktor des Kontos zurücksetzen.
+
 ## Plex
 
 Die Leute melden sich mit ihrem Plex-Konto an: **Mit Plex anmelden** auf der Anmeldeseite und auf der Einladungsseite.
@@ -149,9 +153,21 @@ angezeigt.
   eigenen zweiten Faktor, egal was du wählst: Das Vertrauen gilt nur für normale Konten, für jede vorgeschaltete Methode
   (OIDC, Plex, Header).
 - Plex einzuschalten und das Vertrauen zu ändern verlangt einen frischen zweiten Faktor; Ausschalten nicht.
-- Ein Konto, das sich nur mit Plex anmeldet, hat kein Passwort, mit dem es seinen ersten zweiten Faktor bestätigen
-  könnte, und Plex liefert keine `auth_time`, die das ersetzen könnte. Ein solches Konto richtet seinen ersten Faktor
-  nach einer Anmeldung auf anderem Weg ein.
+- **Konten ohne Passwort.** Ein Konto, das sich nur mit Plex anmeldet, hat kein Passwort, mit dem es die Einrichtung
+  seines ersten zweiten Faktors bestätigen könnte. Stattdessen zählt eine frische Plex-Freigabe, einmal („Mit dieser
+  Anmeldung bestätigen“): Die PIN wurde in dieser Sitzung gestartet, die Freigabe kam höchstens zehn Minuten später, und
+  die Bestätigung erfolgt innerhalb von fünf Minuten nach dem Moment, in dem Tesserarr die Freigabe gesehen hat (nach
+  seiner eigenen Uhr; Plex sendet kein `auth_time`). Das gilt nur für den ersten Passkey oder die erste
+  Authenticator-App, nur für ein Konto ohne Passwort und ohne Faktor, nur über eine Identität, die eingeladen oder von
+  Hand verknüpft wurde (nie über eine automatisch zugeordnete), und nie beim Verknüpfen. Der Kontoinhaber bekommt eine
+  Mail, wenn das Konto eine bestätigte Adresse hat, und das Protokoll hält `mfa.bootstrap.plex` fest. „Frisch“ heißt
+  „in diesem Browser wurde gerade eine Freigabe abgeschlossen“, nicht „bei Plex neu angemeldet“: Die Freigabeseite
+  nutzt die Sitzung, die plex.tv schon hat.
+- **Eine fremde PIN.** Wer einen Code freigibt, den jemand anderes gestartet hat, meldet den fremden Browser an. Wo
+  Tesserarr seinen eigenen zweiten Faktor verlangt (Standard, und für Administratoren immer), genügt das allein nicht.
+  Es genügt für ein normales Konto unter „der Plex-Anmeldung vertrauen“ und für den ersten Faktor eines Kontos ohne
+  Passwort und ohne Faktor. Sag den Leuten, die sich mit Plex anmelden: Gib nur einen Code frei, den du selbst
+  gestartet hast.
 
 ## Sicherheitsänderungen bestätigen
 
