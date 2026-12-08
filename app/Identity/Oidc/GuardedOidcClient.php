@@ -40,9 +40,11 @@ final class GuardedOidcClient implements OidcHttpClient
             RequestOptions::TIMEOUT => (float) config('tesserarr.oidc.timeout', 10),
             RequestOptions::HTTP_ERRORS => false,
             RequestOptions::VERIFY => true,
+            // Guzzle 8 refuses CURLOPT_PROTOCOLS in the curl options (it sets
+            // it itself from this option): with it, every request failed.
+            RequestOptions::PROTOCOLS => ['https'],
             'curl' => [
-                CURLOPT_RESOLVE => [sprintf('%s:%d:%s', trim($host, '[]'), $port, str_contains($ip, ':') ? '['.$ip.']' : $ip)],
-                CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+                CURLOPT_RESOLVE => [self::resolveEntry($host, $port, $ip)],
             ],
             RequestOptions::PROGRESS => function (int $expected, int $received) use ($limit): void {
                 if ($expected > $limit || $received > $limit) {
@@ -57,5 +59,11 @@ final class GuardedOidcClient implements OidcHttpClient
             // A transport error, a refused TLS certificate, an answer over the limit (PROGRESS).
             throw new OidcTransportFailed($request, 'The OIDC provider could not be reached.', $e);
         }
+    }
+
+    /** The CURLOPT_RESOLVE entry that pins $host:$port to $ip ("host:port:address", an IPv6 address in brackets). */
+    public static function resolveEntry(string $host, int $port, string $ip): string
+    {
+        return sprintf('%s:%d:%s', trim($host, '[]'), $port, str_contains($ip, ':') ? '['.$ip.']' : $ip);
     }
 }

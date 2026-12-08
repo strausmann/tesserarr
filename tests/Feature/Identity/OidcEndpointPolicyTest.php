@@ -112,3 +112,33 @@ it('refuses a discovery document whose server endpoints are not https', function
 
     $this->post(route('oidc.start', ['provider' => $provider->slug]))->assertRedirect(route('login'))->assertSessionHasErrors('oidc');
 })->with(['authorization_endpoint', 'token_endpoint', 'jwks_uri']);
+
+// Task review M4: the connection goes to exactly the address the policy
+// checked, not to a second DNS answer. The host below exists in no DNS
+// (".invalid", RFC 6761): only the pinned address (CURLOPT_RESOLVE) leads
+// curl to the local listener; without the pin, curl resolves the name itself,
+// fails, and the listener sees no connection.
+it('connects to the address it checked, not to a second dns answer', function () {
+    $server = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
+    expect($server)->not->toBeFalse();
+    $port = (int) substr((string) strrchr((string) stream_socket_get_name($server, false), ':'), 1);
+    config(['tesserarr.oidc.private_hosts' => ['idp.tesserarr-pin.invalid'], 'tesserarr.oidc.connect_timeout' => 1, 'tesserarr.oidc.timeout' => 1]);
+    $client = new GuardedOidcClient(policyWith(['idp.tesserarr-pin.invalid' => ['127.0.0.1']]));
+
+    // The listener never answers the TLS handshake: the request fails either way.
+    expect(fn () => $client->sendRequest(new Request('GET', 'https://idp.tesserarr-pin.invalid:'.$port.'/.well-known/openid-configuration')))
+        ->toThrow(OidcTransportFailed::class);
+
+    // The kernel accepted the connection into the backlog when curl connected to the pinned address.
+    $accepted = @stream_socket_accept($server, 0);
+    expect($accepted)->not->toBeFalse();
+    fclose($server);
+});
+
+it('pins ipv4 and ipv6 addresses in the form curl expects', function (string $host, int $port, string $ip, string $entry) {
+    expect(GuardedOidcClient::resolveEntry($host, $port, $ip))->toBe($entry);
+})->with([
+    'ipv4' => ['idp.example.org', 443, '203.0.113.7', 'idp.example.org:443:203.0.113.7'],
+    'ipv6' => ['idp.example.org', 8443, '2001:db8::7', 'idp.example.org:8443:[2001:db8::7]'],
+    'ipv6 literal host' => ['[2001:db8::7]', 443, '2001:db8::7', '2001:db8::7:443:[2001:db8::7]'],
+]);
