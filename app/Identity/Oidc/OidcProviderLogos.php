@@ -19,8 +19,10 @@ use Illuminate\Validation\ValidationException;
  *
  * - Only PNG, JPEG and WebP, recognised by their content: the type the
  *   browser claims and the file name count for nothing. getimagesize() must
- *   read the image, fileinfo must name the same type, and the size must be
- *   1 to 1024 pixels each way.
+ *   read the image and the size must be 1 to 1024 pixels each way. fileinfo
+ *   must name the same type: a second opinion on the content. The tests
+ *   cannot tell it apart from getimagesize() (every disguised file they send
+ *   fails there first); it stays as a second reader with its own parser.
  * - No SVG: it is a document that can carry script and links. Safe only
  *   after a sanitiser, and the sign-in page is no place to trust one.
  * - At most MAX_BYTES; the route has a body limit just above it
