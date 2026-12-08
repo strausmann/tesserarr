@@ -270,19 +270,27 @@ it('rejects a token signed by an unknown key', function () {
     $this->assertGuest();
 });
 
-it('rejects a token signed with the client secret or without a signature', function (string $alg) {
-    $provider = oidcProvider();
+it('rejects a token signed with the client secret or without a signature', function (string $alg, array $announced) {
+    // Long enough for an HS256 key (task review M2): a short secret is refused by the
+    // library already, and the test would not show the check of the algorithm.
+    $secret = 'synthetic-client-secret-long-enough-for-hs256-48b';
+    // Some providers announce HS256 themselves (Keycloak does): then only the allowlist stops it.
+    $provider = oidcProvider(attributes: ['client_secret' => $secret], discovery: ['id_token_signing_alg_values_supported' => $announced]);
     oidcAccount($provider, 'subject-1');
     $started = oidcStart($provider);
     $key = $alg === 'HS256'
-        ? JWKFactory::createFromSecret('synthetic-client-secret', ['alg' => 'HS256', 'kid' => 'test-key-1'])
+        ? JWKFactory::createFromSecret($secret, ['alg' => 'HS256', 'kid' => 'test-key-1'])
         : JWKFactory::createNoneKey();
     fakeIdp()->willIssue($provider->issuer, ['sub' => 'subject-1', 'nonce' => $started['nonce']], $key, ['alg' => $alg]);
 
     $this->get(route('oidc.callback', ['provider' => 'home', 'code' => 'c', 'state' => $started['state']]))
         ->assertRedirect(route('login'))->assertSessionHasErrors('oidc');
     $this->assertGuest();
-})->with(['HS256', 'none']);
+})->with([
+    'HS256' => ['HS256', ['RS256']],
+    'HS256, announced by the provider' => ['HS256', ['RS256', 'HS256']],
+    'none' => ['none', ['RS256']],
+]);
 
 it('refuses a provider whose discovery document names another issuer', function () {
     $provider = oidcProvider(discovery: ['issuer' => 'https://evil.example.net/']);
