@@ -11,18 +11,24 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import ConfirmDialog from '@/components/account/ConfirmDialog.svelte';
     import AppHead from '@/components/AppHead.svelte';
     import OidcProviders from '@/components/settings/OidcProviders.svelte';
+    import PlexSettings from '@/components/settings/PlexSettings.svelte';
     import { t } from '@/lib/i18n';
     import type { OidcProviderRow } from '@/lib/oidc-providers';
+    import type { PlexSettings as PlexState } from '@/lib/plex';
 
     /**
      * The sign-in settings (Settings-Auth.dc.html). Task 12 builds the part
      * "Zweiter Faktor": the switch "a second factor for everybody", and the
      * fixed rule for whoever holds an administrative permission (shown, not
      * switchable). Task 13 adds the OIDC providers (their own forms, saved
-     * on their own); the other sign-in methods and "Konten und Einladungen"
-     * come with tasks 14 to 16.
+     * on their own), task 14 the Plex sign-in (switch and trust); the header
+     * sign-in and "Konten und Einladungen" come with tasks 15 and 16.
      */
-    let { mfa, oidc = [] }: { mfa: { everybody: boolean }; oidc?: OidcProviderRow[] } = $props();
+    let {
+        mfa,
+        oidc = [],
+        plex = { enabled: false, mfa_trust: 'require_own', options: ['require_own', 'trust'] },
+    }: { mfa: { everybody: boolean }; oidc?: OidcProviderRow[]; plex?: PlexState } = $props();
 
     let everybody = $state(false);
     let busy = $state(false);
@@ -73,5 +79,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </form>
 
 <OidcProviders providers={oidc} />
+<PlexSettings {plex} />
 <ConfirmDialog />
 </div>

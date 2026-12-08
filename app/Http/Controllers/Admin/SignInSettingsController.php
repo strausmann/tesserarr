@@ -40,6 +40,8 @@ final class SignInSettingsController extends Controller
             'mfa' => ['everybody' => $this->policy->requiredForEverybody()],
             // Task 13: the OIDC providers (OidcProviderController changes them).
             'oidc' => OidcProviderController::listing(),
+            // Task 14: the Plex sign-in (PlexSettingsController changes it).
+            'plex' => PlexSettingsController::state(),
         ]);
     }
 

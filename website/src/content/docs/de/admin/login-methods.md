@@ -124,6 +124,34 @@ bestätigen könnte. Stattdessen zählt die Anmeldung selbst: Innerhalb von fün
 nur für den ersten Passkey oder die erste Authenticator-App und nur in dieser Sitzung. Danach bestätigt der neue Faktor
 alles Weitere.
 
+## Plex
+
+Die Leute melden sich mit ihrem Plex-Konto an: **Mit Plex anmelden** auf der Anmeldeseite und auf der Einladungsseite.
+Einschalten unter **Einstellungen → Anmeldung → Plex**. Bis dahin ist es aus.
+
+So läuft es: Tesserarr holt bei plex.tv eine einmalige PIN, schickt den Browser zur Bestätigung zu plex.tv und fragt
+einmal nach, wenn der Browser zurückkommt. Die PIN liegt in der Sitzung des Browsers, der sie gestartet hat, gilt
+einmal und läuft zu dem Zeitpunkt ab, den plex.tv nennt (nie später als nach einer Stunde). Tesserarr kennt eine Person
+an der **Nummer ihres Plex-Kontos**, nicht an ihrem Namen: Ein Name lässt sich ändern und an jemand anderen vergeben.
+Der Plex-Token dient dieser einen Frage und wird verworfen; er wird weder gespeichert noch protokolliert noch irgendwo
+angezeigt.
+
+- Plex meldet nur ein bestehendes Konto an oder löst eine Einladung ein. Ohne Einladung legt es nie ein Konto an und
+  ordnet auch nie über die Adresse zu: Die Adresse von Plex hat Tesserarr nicht bestätigt.
+- Das Starten einer Anmeldung ist auf zehn pro Minute und Adresse begrenzt.
+- Anfragen an plex.tv laufen über denselben geschützten Client wie OIDC: nur https, keine Weiterleitungen, kein Proxy
+  aus der Umgebung, fünf Sekunden Verbindungsaufbau und zehn insgesamt, höchstens 1 MiB Antwort. Ein Hostname in
+  `TESSERARR_OIDC_PRIVATE_HOSTS` darf auch auf eine private Adresse auflösen, `plex.tv` eingeschlossen; trag ihn nicht
+  ein.
+- **Zweiter Faktor.** Plex sagt Tesserarr nichts darüber, wie sich die Person angemeldet hat. Deshalb gibt es nur zwei
+  Einstellungen: **den eigenen zweiten Faktor von Tesserarr verlangen** (Standard) und **der Plex-Anmeldung
+  vertrauen**. „Vertrauen, wenn belegt“ wird nicht angeboten. Betreiberrechte verlangen immer einen eigenen zweiten
+  Faktor, egal was du wählst.
+- Plex einzuschalten und das Vertrauen zu ändern verlangt einen frischen zweiten Faktor; Ausschalten nicht.
+- Ein Konto, das sich nur mit Plex anmeldet, hat kein Passwort, mit dem es seinen ersten zweiten Faktor bestätigen
+  könnte, und Plex liefert keine `auth_time`, die das ersetzen könnte. Ein solches Konto richtet seinen ersten Faktor
+  nach einer Anmeldung auf anderem Weg ein.
+
 ## Sicherheitsänderungen bestätigen
 
 Sicherheitsänderungen brauchen einen frischen zweiten Faktor des angemeldeten Kontos für genau diese Änderung, gültig

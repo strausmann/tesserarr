@@ -70,8 +70,10 @@ export type GatedView = {
 // part of its artboard that exists without data, named below with the task
 // that adds the rest.
 export const gatedViews: GatedView[] = [
-    // Task 11: the sign-in (Login.dc.html) without "Mit Plex anmelden" (Plex
-    // arrives with task 14). The page adds "Angemeldet bleiben", which the
+    // Task 11: the sign-in (Login.dc.html) without "Mit Plex anmelden": Plex
+    // is off until the operator switches it on (task 14), and a fresh
+    // instance has it off; e2e/plex-settings.spec.ts checks that the button
+    // appears once it is on. The page adds "Angemeldet bleiben", which the
     // artboard lacks (see PR).
     {
         name: 'Login',

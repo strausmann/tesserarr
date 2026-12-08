@@ -407,6 +407,11 @@ function auditedRouteCalls(): array
             'call' => fn (array $c) => $confirmed($c['operator'])->delete('/settings/sign-in/oidc/'.$c['provider']->id),
             'expect' => fn () => [AuditAction::OidcProviderDeleted, null, null],
         ],
+        'settings.plex.update' => [
+            'setup' => fn () => ['operator' => $operator()],
+            'call' => fn (array $c) => $confirmed($c['operator'])->put('/settings/sign-in/plex', ['enabled' => true, 'mfa_trust' => 'require_own']),
+            'expect' => fn () => [AuditAction::SettingChanged, null, null],
+        ],
         'settings.oidc.logo.store' => [
             'setup' => fn () => ['operator' => $operator(), 'provider' => oidcProvider('logo')],
             'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')

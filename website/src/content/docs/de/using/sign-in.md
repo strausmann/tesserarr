@@ -25,7 +25,8 @@ Ein externer Anbieter meldet nur ein bestehendes Konto an. Ohne Einladung legt e
 3. Wähle, wie du dich anmeldest:
    - **Passkey** (empfohlen): Wähle einen Benutzernamen und bestätige mit Fingerabdruck, Gesicht oder Geräte-PIN. Dein
      Konto hat dann gar kein Passwort.
-   - **Benutzername und Passwort**: Wähle einen Benutzernamen und ein Passwort.
+   - **Mit Plex anmelden** (wenn der Betreiber es eingeschaltet hat): Bestätige die Anmeldung bei plex.tv. Dein Konto
+     hängt an der Nummer deines Plex-Kontos; wenn du dich bei Plex umbenennst, ändert sich hier nichts.
 4. Du bist angemeldet.
 
 Brauchst du länger als zehn Minuten, entsteht nichts: Öffne den Link noch einmal. So reservieren lässt sich ein Link

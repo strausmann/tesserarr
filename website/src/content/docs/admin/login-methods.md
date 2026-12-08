@@ -116,6 +116,30 @@ itself counts instead: within five minutes of a fresh sign-in (its `auth_time` w
 dialog offers "Confirm with this sign-in", once, and only to set up the first passkey or authenticator app, only in that
 session. Afterwards the new factor confirms everything else.
 
+## Plex
+
+People sign in with their Plex account: **Sign in with Plex** on the sign-in page and on the invitation page. Switch it
+on under **Settings → Sign-in → Plex**. It is off until you do.
+
+How it works: Tesserarr asks plex.tv for a one-time PIN, sends the browser to plex.tv to approve it, and asks once more
+when the browser comes back. The PIN lives in the session of the browser that started it, works once, and runs out at
+the time plex.tv reports (never later than an hour). Tesserarr knows a person by the **number of their Plex account**,
+not by their name: a name can be changed and handed to somebody else. The Plex token is used for that one question and
+dropped; it is not stored, not logged and not shown anywhere.
+
+- Plex only signs in an account that exists, or redeems an invitation. It never creates an account without one, and it
+  never links to an account by address: Plex's address is not one Tesserarr has confirmed.
+- Starting a sign-in is limited to ten a minute per address.
+- Requests to plex.tv go through the same guarded client as OIDC: https only, no redirects, no proxy from the
+  environment, five seconds to connect and ten in all, at most 1 MiB of answer. A host name listed in
+  `TESSERARR_OIDC_PRIVATE_HOSTS` is also allowed to resolve to a private address, for `plex.tv` too; do not list it.
+- **Second factor.** Plex tells Tesserarr nothing about how the person signed in, so only two settings exist: **ask
+  for Tesserarr's own second factor** (the default) and **trust the Plex sign-in**. "Trust if proven" is not offered.
+  Operator rights always need a second factor of their own, whatever you choose.
+- Switching Plex on and changing the trust ask for a fresh second factor; switching it off does not.
+- An account that signs in with Plex only has no password to confirm its first second factor, and Plex gives no
+  `auth_time` that could stand in for it. Such an account sets up its first factor after another sign-in.
+
 ## Confirming security changes
 
 Security changes need a fresh second factor of the signed-in account for exactly that change, valid five minutes and

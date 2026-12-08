@@ -35,6 +35,8 @@ enum SecurityAction: string
     // which account and how far its second factor counts. Adding one and
     // changing its issuer, client, trust, freshness or auto-link need a proof.
     case OidcProvider = 'oidc_provider';
+    // Task 14: switching Plex sign-in on, and how far its second factor counts.
+    case PlexSignIn = 'plex_sign_in';
 
     /**
      * Setting up the first second factor: the one change an account without

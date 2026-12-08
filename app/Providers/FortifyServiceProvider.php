@@ -153,6 +153,8 @@ class FortifyServiceProvider extends ServiceProvider
             ],
             // One button per enabled OIDC provider, in the operator's order (task 13).
             'oidc' => app(OidcProviderRegistry::class)->buttons(),
+            // The Plex button (task 14), when the operator switched Plex on.
+            'plex' => app(LoginMethodSettings::class)->enabled(LoginMethod::Plex),
         ]));
 
         // The TOTP challenge of the password sign-in (the account is not signed
@@ -241,6 +243,11 @@ class FortifyServiceProvider extends ServiceProvider
         // Keys of the rate limiter name the address only (in memory or cache).
         RateLimiter::for('oidc-start', fn (Request $request) => Limit::perMinute(20)->by('oidc-start:'.$request->ip()));
         RateLimiter::for('oidc-callback', fn (Request $request) => Limit::perMinute(30)->by('oidc-callback:'.$request->ip()));
+        // Plex (task 14): starting a sign-in costs a request to plex.tv, 10 a
+        // minute per address (fewer than OIDC: every start makes a PIN there);
+        // the callback asks once more, 30 a minute.
+        RateLimiter::for('plex-start', fn (Request $request) => Limit::perMinute(10)->by('plex-start:'.$request->ip()));
+        RateLimiter::for('plex-callback', fn (Request $request) => Limit::perMinute(30)->by('plex-callback:'.$request->ip()));
         // The passkey sign-in has no name: 10 a minute per credential (or
         // session) and address, 30 a minute per address.
         RateLimiter::for('passkeys', function (Request $request) {
