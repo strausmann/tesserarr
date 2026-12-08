@@ -162,6 +162,7 @@ final class UpstreamBootstrap
         $fresh = match ($entry['kind']) {
             self::KIND_OIDC => $context->method === LoginMethod::Oidc
                 && $now - $entry['auth_time'] <= $entry['max_age'] + self::LEEWAY_SECONDS && $entry['auth_time'] - $now <= self::LEEWAY_SECONDS,
+            // The method check is isolated by its own test (a Plex marker in a session of another method with provider key `plex`).
             self::KIND_PLEX => $context->method === LoginMethod::Plex && $this->plexIdentityUsable($user, $entry),
             default => false,
         };

@@ -63,7 +63,8 @@ it('lets a plex-only account set up its first factor through the real routes, on
     $this->postJson('/confirmation/setup_totp/upstream')->assertForbidden();
 
     // The holder hears of it, and the log records it, without any Plex data.
-    Mail::assertQueued(PlexBootstrapMail::class, fn (PlexBootstrapMail $m) => $m->hasTo($user->email));
+    // The mail is sent when the proof is issued, not when the factor is active: it says "released".
+    Mail::assertQueued(PlexBootstrapMail::class, fn (PlexBootstrapMail $m) => $m->hasTo($user->email) && $m->assertSeeInText('was released for your account') === $m);
     $entry = AuditEntry::query()->where('action', AuditAction::MfaBootstrapPlex->value)->sole();
     expect(json_encode($entry->context))->not->toContain('4711');
 });
@@ -167,6 +168,18 @@ it('does not take a plex marker for an oidc one, or the other way round', functi
     // An OIDC marker (a fresh auth_time) in a Plex session: the sign-in method differs.
     $session->forget('mfa.upstream_bootstrap');
     app(UpstreamBootstrap::class)->remember($session, $user, 'plex', time(), 300);
+    expect(app(UpstreamBootstrap::class)->usable($session, $user))->toBeFalse();
+});
+
+it('does not take a plex marker in a session of another sign-in method', function () {
+    $user = plexOnlyAccount();
+    plexSignIn()->assertRedirect(route('home'));
+    $session = session()->driver();
+    expect(app(UpstreamBootstrap::class)->usable($session, $user))->toBeTrue();
+
+    // Same provider key, another method: only the method check tells them apart.
+    SessionAuthContext::upstream($user, LoginMethod::Oidc, MfaEvidence::NotProven, 'plex')->store($session);
+
     expect(app(UpstreamBootstrap::class)->usable($session, $user))->toBeFalse();
 });
 
