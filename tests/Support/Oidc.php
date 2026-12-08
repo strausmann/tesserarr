@@ -106,3 +106,13 @@ function oidcForm(array $overrides = []): array
         'logo_url' => '',
     ], $overrides);
 }
+
+/**
+ * Sends the session cookie of the current session with the following
+ * requests. The test client sends no cookies by itself, so every request
+ * would start the session under a new id; the upstream proof is bound to the id.
+ */
+function keepSessionId(): void
+{
+    test()->withCredentials()->withCookie((string) config('session.cookie'), session()->getId());
+}

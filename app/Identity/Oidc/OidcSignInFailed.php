@@ -35,6 +35,9 @@ final class OidcSignInFailed extends RuntimeException
 
     public const PROVIDER_CHANGED = 'provider_changed';
 
+    /** An auto-linked identity whose account no longer has the own factor it was bound under (task review I1). */
+    public const OWN_FACTOR_MISSING = 'own_factor_missing';
+
     public function __construct(public readonly string $reason, ?Throwable $previous = null)
     {
         parent::__construct('The OIDC sign-in failed: '.$reason.'.', 0, $previous);

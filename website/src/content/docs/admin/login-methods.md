@@ -95,7 +95,10 @@ existing account if, and only if:
 
 Every such assignment is logged (`identity.auto_linked`, with the provider) and mailed to the confirmed address. Until
 the account proves its own second factor in a session of that identity, every sign-in through it asks for that factor,
-whatever the trust setting says. The account address is never changed by a sign-in.
+whatever the trust setting says. If the account loses that factor before (its holder removes it, or an operator resets
+it after a lost device), the identity cannot set up a new one: sign-ins through it are refused and logged as
+`identity.auto_link_refused`, and an open session of it is signed out. The account sets up a factor another way; after
+that, the identity asks for it again. The account address is never changed by a sign-in.
 
 Whoever controls an address at the provider can sign in to the account with that address. Only switch the option on
 for providers that confirm addresses reliably. Entra ID sends no `email_verified`, so the option has no effect there.

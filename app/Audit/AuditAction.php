@@ -81,6 +81,9 @@ enum AuditAction: string
     // operator's changes to the providers. Only ids, never an address.
     case IdentityAutoLinked = 'identity.auto_linked';
     case IdentityAutoLinkConflict = 'identity.auto_link_conflict';
+    // A sign-in through an auto-linked identity refused because its account
+    // lost the own second factor the identity still waits for (task review I1).
+    case IdentityAutoLinkRefused = 'identity.auto_link_refused';
     case OidcProviderCreated = 'oidc_provider.create';
     case OidcProviderChanged = 'oidc_provider.update';
     case OidcProviderDeleted = 'oidc_provider.delete';

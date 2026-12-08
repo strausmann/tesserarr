@@ -99,7 +99,11 @@ einem bestehenden Konto zugeordnet, wenn und nur wenn:
 
 Jede solche Zuordnung wird protokolliert (`identity.auto_linked`, mit dem Anbieter) und an die bestätigte Adresse
 gemeldet. Bis das Konto in einer Sitzung dieser Identität seinen eigenen zweiten Faktor nachweist, verlangt jede
-Anmeldung darüber diesen Faktor, egal was die Vertrauenseinstellung sagt. Die Konto-Adresse ändert eine Anmeldung nie.
+Anmeldung darüber diesen Faktor, egal was die Vertrauenseinstellung sagt. Verliert das Konto diesen Faktor vorher (die
+Person entfernt ihn, oder ein Betreiber setzt ihn nach Geräteverlust zurück), richtet die Identität keinen neuen ein:
+Anmeldungen darüber werden abgelehnt und als `identity.auto_link_refused` protokolliert, eine offene Sitzung wird
+abgemeldet. Das Konto richtet einen Faktor auf anderem Weg ein; danach verlangt die Identität ihn wieder. Die
+Konto-Adresse ändert eine Anmeldung nie.
 
 Wer bei diesem Anbieter eine Adresse kontrolliert, kann sich in das Konto mit dieser Adresse anmelden — nur für
 Anbieter einschalten, die Adressen verlässlich bestätigen. Entra ID schickt kein `email_verified`, dort bleibt die

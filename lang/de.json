@@ -138,6 +138,7 @@
     "audit.action.email.release": "Reservierte Adresse freigegeben",
     "audit.action.email.request": "Adresse eingetragen, Link gesendet",
     "audit.action.identity.auto_link_conflict": "Automatische Zuordnung abgelehnt: andere Identität bei diesem Anbieter",
+    "audit.action.identity.auto_link_refused": "OIDC-Anmeldung abgelehnt: dem automatisch zugeordneten Konto fehlt der eigene zweite Faktor",
     "audit.action.identity.auto_linked": "OIDC-Anmeldung über die bestätigte Adresse zugeordnet",
     "audit.action.invitation.mail": "Einladung per Mail verschickt",
     "audit.action.mail.connect": "Mailkonto verbunden",

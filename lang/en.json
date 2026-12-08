@@ -138,6 +138,7 @@
     "audit.action.email.release": "Reserved address released",
     "audit.action.email.request": "Address entered, link sent",
     "audit.action.identity.auto_link_conflict": "OIDC auto-link refused: another identity at this provider",
+    "audit.action.identity.auto_link_refused": "OIDC sign-in refused: the auto-linked account has no own second factor",
     "audit.action.identity.auto_linked": "OIDC sign-in bound through the confirmed address",
     "audit.action.invitation.mail": "Invitation sent by mail",
     "audit.action.mail.connect": "Mail account connected",

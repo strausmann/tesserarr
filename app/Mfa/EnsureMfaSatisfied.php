@@ -11,6 +11,7 @@ use App\Identity\Identity;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -25,6 +26,9 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * A request that wants JSON (the session API) gets 403 `mfa_required` with
  * the next step instead. Signing out always works.
+ *
+ * A session of an auto-linked identity whose account has no second factor
+ * (any more) is signed out instead of sent to set one up (task review I1).
  */
 final class EnsureMfaSatisfied
 {
@@ -84,6 +88,19 @@ final class EnsureMfaSatisfied
         }
 
         $enrol = ! $this->policy->hasSecondFactor($user);
+        if ($enrol && $context?->pendingIdentityId !== null) {
+            // Signed in through an auto-linked identity that waits for the own
+            // factor, and the account lost it meanwhile (task review I1): the
+            // identity alone never sets up a new one. Signed out, as
+            // OidcSignIn refuses such a sign-in from now on.
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return $request->expectsJson() && ! $request->header('X-Inertia')
+                ? response()->json(['error' => 'signed_out'], 401)
+                : redirect()->route('login');
+        }
         $route = (string) $request->route()?->getName();
         if (in_array($route, $enrol ? self::ENROLMENT : self::CHALLENGE, true)) {
             return $next($request);

@@ -139,13 +139,16 @@ final class ConfirmationProofs
         if ($user->two_factor_secret !== null && $user->two_factor_confirmed_at !== null) {
             $kinds[] = ProofKind::Totp;
         }
-        if ($kinds === [] && $action->setsUpAFirstFactor() && $user->password !== null) {
+        // A session of an auto-linked identity that waits for the own factor
+        // sets up no first one, with no kind of proof (task review I1).
+        $pending = $session !== null && SessionAuthContext::of($session, $user)?->pendingIdentityId !== null;
+        if ($kinds === [] && $action->setsUpAFirstFactor() && $user->password !== null && ! $pending) {
             $kinds[] = ProofKind::PasswordBootstrap;
         }
         // Operator ruling 02.12.2026 (Spec 9.3 item 3): the same condition for
         // an account without a password, with a fresh upstream sign-in of this
         // session instead (UpstreamBootstrap, once).
-        if ($kinds === [] && $action->setsUpAFirstFactor() && $user->password === null
+        if ($kinds === [] && $action->setsUpAFirstFactor() && $user->password === null && ! $pending
             && $session !== null && $this->upstream->usable($session, $user)) {
             $kinds[] = ProofKind::UpstreamBootstrap;
         }

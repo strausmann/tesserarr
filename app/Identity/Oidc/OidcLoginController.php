@@ -92,8 +92,12 @@ final class OidcLoginController extends Controller
         // After the Login event (which starts a password context): what this sign-in was.
         SessionAuthContext::upstream($result->user, LoginMethod::Oidc, $result->evidence, $model->key(), $result->pendingIdentityId)
             ->store($request->session());
-        // After regenerate(): the marker is bound to the session id.
-        $this->upstream->remember($request->session(), $result->user, $model->key(), $result->authTime, $model->max_age);
+        // After regenerate(): the marker is bound to the session id. Not for a
+        // sign-in through an auto-linked identity that waits for the own
+        // factor: that one is no proof for a first factor (task review I1).
+        if ($result->pendingIdentityId === null) {
+            $this->upstream->remember($request->session(), $result->user, $model->key(), $result->authTime, $model->max_age);
+        }
 
         return redirect()->intended(route('home'));
     }

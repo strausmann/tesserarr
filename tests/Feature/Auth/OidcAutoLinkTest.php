@@ -19,6 +19,10 @@ use App\Identity\LoginMethod;
 use App\Identity\Oidc\OidcProvider;
 use App\Invitations\InvitationService;
 use App\Mail\IdentityAutoLinkedMail;
+use App\Mfa\FactorReset;
+use App\Mfa\MfaPolicy;
+use App\Mfa\SecurityAction;
+use App\Mfa\TotpSecrets;
 use App\Mfa\UpstreamMfaTrust;
 use App\Models\User;
 use App\Privacy\BlindIndex;
@@ -268,4 +272,75 @@ it('binds no identity when the provider changed its issuer during the sign-in (C
 
     $this->assertGuest();
     expect(Identity::query()->count())->toBe(0);
+});
+
+/*
+| Task review I1: the own factor the auto-link relied on can go away later
+| (the holder removes it, an operator resets it after a lost device). The
+| identity must not become the way to set up a new one: whoever controls the
+| address at the provider would then own the account. The account below has
+| no password, so a fresh upstream sign-in would otherwise be its proof for
+| the first factor (UpstreamBootstrap).
+*/
+
+/** A passwordless account, auto-linked at $provider through a sign-in whose own factor was never proven. */
+function autoLinkedPasswordless(OidcProvider $provider): User
+{
+    $user = linkable();
+    $user->forceFill(['password' => null])->save();
+    oidcSignIn($provider, VERIFIED)->assertRedirect(route('home'));
+    test()->assertAuthenticatedAs($user);
+    expect(Identity::query()->sole()->requires_own_factor)->toBeTrue();
+    auth()->logout();
+    test()->flushSession();
+
+    return $user->fresh();
+}
+
+it('refuses a sign-in through an auto-linked identity once the account lost its own factor (task review I1)', function (Closure $loseFactor) {
+    $provider = autoLinkProvider(['mfa_trust' => UpstreamMfaTrust::TrustUpstream]);
+    $user = autoLinkedPasswordless($provider);
+
+    $loseFactor(User::factory()->operator()->create(), $user);
+    auth()->forgetGuards();
+    test()->flushSession();
+    expect(app(MfaPolicy::class)->hasSecondFactor($user->fresh()))->toBeFalse();
+
+    // Whoever controls the address at the provider signs in again.
+    oidcSignIn($provider, VERIFIED)->assertRedirect(route('login'))->assertSessionHasErrors(['oidc' => __('oidc.failed')]);
+
+    $this->assertGuest();
+    $this->postJson('/confirmation/setup_totp/upstream')->assertUnauthorized();
+    expect(Identity::query()->sole()->requires_own_factor)->toBeTrue()
+        ->and($user->fresh()?->two_factor_secret)->toBeNull();
+    $entry = AuditEntry::query()->where('action', AuditAction::IdentityAutoLinkRefused->value)->sole();
+    expect($entry->context)->toBe(['provider' => $provider->id])
+        ->and($entry->subject_id)->toBe($user->id);
+})->with([
+    'the holder removes the app' => [fn (User $operator, User $sam) => test()->actingAs($sam)->withSession(confirmedFor($sam, SecurityAction::RemoveTotp))->deleteJson(route('two-factor.disable'))->assertOk()],
+    'an operator resets the app' => [fn (User $operator, User $sam) => app(FactorReset::class)->reset($operator, $sam, 'totp')],
+]);
+
+it('never lets a session of an auto-linked identity set up the first factor after the own one went away (task review I1)', function () {
+    $provider = autoLinkProvider(['mfa_trust' => UpstreamMfaTrust::TrustUpstream]);
+    $user = linkable();
+    $user->forceFill(['password' => null])->save();
+    oidcSignIn($provider, VERIFIED)->assertRedirect(route('home'));
+    $this->assertAuthenticatedAs($user);
+    keepSessionId();
+    $this->get(route('account'))->assertRedirect(route('mfa.challenge'));
+
+    // The holder removes the app on another device while this session waits at the challenge.
+    TotpSecrets::revoke($user->fresh());
+    // The next request loads the account afresh (the test client keeps the signed-in instance otherwise).
+    auth()->forgetGuards();
+
+    // The upstream sign-in of this session is no proof for a first factor of this account.
+    $this->getJson('/confirmation/setup_totp')->assertJsonMissing(['kinds' => ['upstream_bootstrap']]);
+    expect($this->postJson('/confirmation/setup_totp/upstream')->status())->not->toBe(200);
+    expect($this->postJson(route('two-factor.enable'))->status())->not->toBe(200);
+    $this->get(route('account'))->assertRedirect(route('login'));
+    $this->assertGuest();
+    expect($user->fresh()?->two_factor_secret)->toBeNull()
+        ->and(Identity::query()->sole()->requires_own_factor)->toBeTrue();
 });

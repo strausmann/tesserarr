@@ -27,7 +27,9 @@ use Illuminate\Contracts\Session\Session;
  *   session id: a marker copied into another session does not verify) and
  *   the provider this session signed in with (SessionAuthContext);
  * - the sign-in is fresh: `auth_time` within max_age (60 s leeway) and the
- *   sign-in itself at most ConfirmationProof::TTL_SECONDS ago.
+ *   sign-in itself at most ConfirmationProof::TTL_SECONDS ago;
+ * - the session did not sign in through an auto-linked identity that still
+ *   waits for the account's own factor (task review I1).
  *
  * consume() hands it out once: a ConfirmationProof is issued from it, and
  * that proof is single use with the usual lifetime.
@@ -89,7 +91,10 @@ final class UpstreamBootstrap
             return null;
         }
         $context = SessionAuthContext::of($session, $user);
-        if ($context === null || $context->providerKey !== $entry['provider']) {
+        // Never for a sign-in through an auto-linked identity that waits for
+        // the own factor (task review I1): there the identity proves only the
+        // address at the provider, not the account.
+        if ($context === null || $context->providerKey !== $entry['provider'] || $context->pendingIdentityId !== null) {
             return null;
         }
         $now = CarbonImmutable::now()->getTimestamp();

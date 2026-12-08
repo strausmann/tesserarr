@@ -11,8 +11,11 @@ use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
 use App\Identity\LoginMethod;
 use App\Mfa\ConfirmationProofs;
+use App\Mfa\MfaEvidence;
 use App\Mfa\ProofKind;
 use App\Mfa\SecurityAction;
+use App\Mfa\SessionAuthContext;
+use App\Mfa\UpstreamBootstrap;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 
@@ -36,16 +39,6 @@ function passwordlessOidcAccount(array $claims = []): User
     keepSessionId();
 
     return $user;
-}
-
-/**
- * Sends the session cookie of the current session with the following
- * requests. The test client sends no cookies by itself, so every request
- * would start the session under a new id; the upstream proof is bound to the id.
- */
-function keepSessionId(): void
-{
-    test()->withCredentials()->withCookie((string) config('session.cookie'), session()->getId());
 }
 
 it('lets an account without a password confirm its first second factor once with a fresh oidc sign-in', function () {
@@ -118,3 +111,28 @@ it('refuses the upstream proof of a password sign-in and of an account with a pa
     auth()->user()->forceFill(['password' => 'a-long-enough-password'])->save();
     $this->postJson('/confirmation/setup_totp/upstream')->assertForbidden();
 });
+
+// Task review I1: a session of an auto-linked identity that waits for the own
+// factor proves the address at the provider, never the account. It sets up
+// no first factor, with no kind of proof, whatever its marker says.
+it('offers no proof for a first factor in a session of an auto-linked identity that waits for the own factor', function (?string $password, ProofKind $kind) {
+    $provider = oidcProvider();
+    $user = User::factory()->withRole(Roles::USER)->create(['password' => $password]);
+    $session = session()->driver();
+    $context = fn (?int $pending) => SessionAuthContext::upstream($user, LoginMethod::Oidc, MfaEvidence::NotProven, $provider->key(), $pending);
+    $upstream = app(UpstreamBootstrap::class);
+    $proofs = app(ConfirmationProofs::class);
+
+    // Without a pending identity, the kind is there (the control).
+    $context(null)->store($session);
+    $upstream->remember($session, $user, $provider->key(), CarbonImmutable::now()->getTimestamp(), 300);
+    expect($proofs->kindsFor($user, SecurityAction::SetupTotp, $session))->toBe([$kind]);
+
+    $context(7)->store($session);
+    expect($proofs->kindsFor($user, SecurityAction::SetupTotp, $session))->toBe([])
+        ->and($upstream->usable($session, $user))->toBeFalse()
+        ->and($upstream->consume($session, $user))->toBeFalse();
+})->with([
+    'without a password: the upstream sign-in' => [null, ProofKind::UpstreamBootstrap],
+    'with a password: the password' => ['correct-horse-battery', ProofKind::PasswordBootstrap],
+]);

@@ -51,7 +51,9 @@ use Illuminate\Support\Facades\Mail;
  *      any role), and has a second factor of its own. The identity is marked
  *      `requires_own_factor`: every sign-in through it needs that factor,
  *      whatever `mfa_trust` says, until a session proved it
- *      (OidcSignInResult::pendingIdentityId, EnsureMfaSatisfied);
+ *      (OidcSignInResult::pendingIdentityId, EnsureMfaSatisfied). Until then
+ *      a sign-in through it is refused once the account has lost that
+ *      factor (result(), task review I1);
  *    - the account has no identity at this provider with another `sub`
  *      (refused and logged as a conflict: a re-assigned address or a
  *      takeover attempt; never overwritten).
@@ -93,12 +95,12 @@ final class OidcSignIn
 
             // The identity may exist already (adopted by the redemption): its
             // pending own factor (auto-link) carries over to this session.
-            return $this->result($redeemed->user, $claim, $claims, false, $this->linker->find($claim));
+            return $this->result($provider, $redeemed->user, $claim, $claims, false, $this->linker->find($claim));
         }
 
         $identity = $this->linker->find($claim);
         if ($identity !== null) {
-            return $this->result($this->unlocked($identity->user), $claim, $claims, false, $identity);
+            return $this->result($provider, $this->unlocked($identity->user), $claim, $claims, false, $identity);
         }
 
         return $this->autoLink($provider, $claim, $claims);
@@ -185,7 +187,7 @@ final class OidcSignIn
                 throw new OidcSignInFailed(OidcSignInFailed::NO_ACCOUNT);
             }
 
-            return $this->result($this->unlocked($existing->user), $claim, $claims, false, $existing);
+            return $this->result($provider, $this->unlocked($existing->user), $claim, $claims, false, $existing);
         }
 
         if ($linked === null) {
@@ -196,7 +198,7 @@ final class OidcSignIn
             throw new OidcSignInFailed(OidcSignInFailed::CONFLICT);
         }
         if (! $linked) {
-            return $this->result($this->unlocked($user), $claim, $claims, false, $identity);
+            return $this->result($provider, $this->unlocked($user), $claim, $claims, false, $identity);
         }
 
         $this->audit->record(AuditAction::IdentityAutoLinked, Actor::guest(), $user, ['provider' => (int) $provider->getKey()]);
@@ -205,7 +207,7 @@ final class OidcSignIn
             Mail::to($address)->locale($user->locale)->queue(new IdentityAutoLinkedMail($user->username, $provider->display_name, $user->pgp_public_key));
         }
 
-        return $this->result($user, $claim, $claims, true, $identity);
+        return $this->result($provider, $user, $claim, $claims, true, $identity);
     }
 
     /**
@@ -259,11 +261,26 @@ final class OidcSignIn
         return $user;
     }
 
-    /** @param  array<string, mixed>  $claims */
-    private function result(User $user, IdentityClaim $claim, array $claims, bool $autoLinked, ?Identity $identity = null): OidcSignInResult
+    /**
+     * The sign-in of $user through $identity. An identity bound by auto-link
+     * whose own factor no session has proven yet is only usable while the
+     * account still has that factor (task review I1): the factor may have
+     * gone since (the holder removed it, an operator reset it), and then the
+     * identity would be the way to set up a new one, with nothing but control
+     * of the address at the provider. Refused and logged instead; the account
+     * signs in another way and sets up a factor, after which the identity
+     * asks for it again.
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    private function result(OidcProvider $provider, User $user, IdentityClaim $claim, array $claims, bool $autoLinked, ?Identity $identity = null): OidcSignInResult
     {
         $authTime = $claims['auth_time'] ?? null;
         $pending = $identity !== null && $identity->fresh()?->requires_own_factor === true ? (int) $identity->getKey() : null;
+        if ($pending !== null && ! $this->mfa->hasSecondFactor($user->fresh() ?? $user)) {
+            $this->audit->record(AuditAction::IdentityAutoLinkRefused, Actor::guest(), $user, ['provider' => (int) $provider->getKey()], AuditOutcome::Denied);
+            throw new OidcSignInFailed(OidcSignInFailed::OWN_FACTOR_MISSING);
+        }
 
         return new OidcSignInResult($user, $autoLinked, is_int($authTime) ? $authTime : null, $claim->mfaEvidence, $pending);
     }
