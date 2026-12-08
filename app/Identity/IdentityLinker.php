@@ -30,6 +30,8 @@ final class IdentityLinker
             'provider_key' => $claim->providerKey,
             'subject' => $claim->subject,
             'email' => $claim->email,
+            // Auto-linked (task 13): the account's own second factor must follow.
+            'requires_own_factor' => $why === AttachReason::AutoLinked,
         ]);
     }
 

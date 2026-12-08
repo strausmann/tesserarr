@@ -7,9 +7,11 @@ declare(strict_types=1);
 
 namespace App\Mfa;
 
+use App\Identity\Identity;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -24,6 +26,9 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * A request that wants JSON (the session API) gets 403 `mfa_required` with
  * the next step instead. Signing out always works.
+ *
+ * A session of an auto-linked identity whose account has no second factor
+ * (any more) is signed out instead of sent to set one up (task review I1).
  */
 final class EnsureMfaSatisfied
 {
@@ -32,9 +37,11 @@ final class EnsureMfaSatisfied
         'mfa.enroll',
         'logout',
         'language.update',
-        // The password confirms setting up the first factor (ConfirmationProofs::kindsFor).
+        // The password, or a fresh upstream sign-in of an account without one
+        // (task 13), confirms setting up the first factor (ConfirmationProofs::kindsFor).
         'confirmation.show',
         'confirmation.password',
+        'confirmation.upstream',
         'two-factor.enable',
         'two-factor.qr-code',
         'two-factor.secret-key',
@@ -62,12 +69,38 @@ final class EnsureMfaSatisfied
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
-        if (! $user instanceof User || ! $request->hasSession() || ! $this->policy->requiredFor($user)
-            || $this->policy->isSatisfied($user, SessionAuthContext::of($request->session(), $user))) {
+        if (! $user instanceof User || ! $request->hasSession()) {
+            return $next($request);
+        }
+        $context = SessionAuthContext::of($request->session(), $user);
+        if (! $this->policy->requiredInSession($user, $context)) {
+            return $next($request);
+        }
+        if ($this->policy->isSatisfied($user, $context)) {
+            if ($context?->pendingIdentityId !== null) {
+                // The own factor followed the auto-link: later sign-ins through
+                // the identity count by the provider's trust setting again (task 13).
+                Identity::query()->whereKey($context->pendingIdentityId)->where('user_id', $user->getKey())->update(['requires_own_factor' => false]);
+                $context->withoutPendingIdentity()->store($request->session());
+            }
+
             return $next($request);
         }
 
         $enrol = ! $this->policy->hasSecondFactor($user);
+        if ($enrol && $context?->pendingIdentityId !== null) {
+            // Signed in through an auto-linked identity that waits for the own
+            // factor, and the account lost it meanwhile (task review I1): the
+            // identity alone never sets up a new one. Signed out, as
+            // OidcSignIn refuses such a sign-in from now on.
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return $request->expectsJson() && ! $request->header('X-Inertia')
+                ? response()->json(['error' => 'signed_out'], 401)
+                : redirect()->route('login');
+        }
         $route = (string) $request->route()?->getName();
         if (in_array($route, $enrol ? self::ENROLMENT : self::CHALLENGE, true)) {
             return $next($request);

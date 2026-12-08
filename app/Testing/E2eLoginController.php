@@ -74,6 +74,8 @@ final class E2eLoginController extends Controller
             app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::SetupTotp, ProofKind::Totp);
             // And the browser check of the recovery codes in the history makes a new set.
             app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::RegenerateRecoveryCodes, ProofKind::Totp);
+            // And e2e/oidc-settings.spec.ts adds an OIDC provider (task 13).
+            app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::OidcProvider, ProofKind::Totp);
         }
 
         return redirect()->route($role === 'friend' ? 'friend.home' : 'dashboard');

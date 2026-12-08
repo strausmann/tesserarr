@@ -19,6 +19,8 @@ description: Einen zweiten Faktor verlangen und jemanden wieder hereinlassen, de
 - Eine **vorgelagerte Anmeldung** (OIDC, Plex, Kopfzeile) folgt der Vertrauenseinstellung des Anmeldewegs: eigenen Faktor
   verlangen (Vorgabe), der vorgelagerten Anmeldung vertrauen oder (nur OIDC) vertrauen, wenn das ID-Token dieser Anmeldung
   einen zweiten Faktor belegt.
+- Die ersten Anmeldungen über eine OIDC-Identität aus der [automatischen Zuordnung](/tesserarr/de/admin/login-methods/#automatische-zuordnung-über-die-bestätigte-adresse)
+  zählen nur mit dem eigenen Faktor des Kontos, bis er einmal nachgewiesen wurde.
 - Eine Anmeldung über „Angemeldet bleiben“ beginnt ohne zweiten Faktor: Ein Konto, das einen braucht, wird erneut gefragt.
 
 ## Die Tür
@@ -28,6 +30,8 @@ Oberfläche:
 
 - Ohne jeden Faktor landet es bei *Zweiten Faktor einrichten*: Passkey oder Authenticator-App, bestätigt mit dem Passwort
   (die einzige Änderung, die das Passwort allein bestätigen darf).
+- Ein Konto ohne Passwort (nur OIDC) bestätigt diese Einrichtung stattdessen mit seiner frischen OIDC-Anmeldung, einmal,
+  innerhalb von fünf Minuten ([Konten ohne Passwort](/tesserarr/de/admin/login-methods/#konten-ohne-passwort)).
 - Mit Faktor landet es bei *Zweiter Faktor*: ein Passkey des Kontos, der Code der App oder ein Wiederherstellungscode.
 
 Anfragen an die Oberflächen-API antworten mit `403` und `{"error": "mfa_required", "next": "enroll"}` (oder

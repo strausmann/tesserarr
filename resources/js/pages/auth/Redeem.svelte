@@ -13,9 +13,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { onMount } from 'svelte';
     import AppHead from '@/components/AppHead.svelte';
     import FirstFactorStep from '@/components/invitations/FirstFactorStep.svelte';
+    import OidcButtons from '@/components/OidcButtons.svelte';
     import Field from '@/components/ui/Field.svelte';
     import { locale, t } from '@/lib/i18n';
     import { tokenFromHash, tokenFromInput } from '@/lib/invitations';
+    import type { OidcButton } from '@/lib/oidc';
 
     // The page behind the link of an invitation (Invite-Phone.dc.html). The
     // token is in the fragment of the link (/invite#<token>), which the
@@ -25,7 +27,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // Two steps: the welcome with who invites and until when, then the first
     // way to sign in. "Let's go" reserves the invitation for this session
     // (ten minutes); the passkey or the password then makes the account
-    // (task 11). OIDC, Plex and the header add their ways (tasks 13 to 15).
+    // (task 11). An OIDC provider redeems it in its own sign-in (task 13);
+    // Plex and the header add their ways (tasks 14, 15).
     type Invitation = {
         kind: 'access' | 'recovery';
         inviter: string | null;
@@ -37,8 +40,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let {
         invitation = null,
         methods = [],
+        oidc = [],
         reservation = null,
-    }: { invitation?: Invitation | null; methods?: string[]; reservation?: Reservation | null } = $props();
+    }: { invitation?: Invitation | null; methods?: string[]; oidc?: OidcButton[]; reservation?: Reservation | null } = $props();
 
     const shared = $derived(page.props as { name?: string; errors?: Record<string, string> });
     const errors = $derived(shared.errors ?? {});
@@ -143,9 +147,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {#if errors.token}
                     <p class="tr-error" role="alert">{errors.token}</p>
                 {/if}
-                <button type="button" class="tr-button tr-button--primary tr-redeem-next" disabled={reserving} onclick={reserve}>
-                    {t('invitations.redeem.start')}
-                </button>
+                {#if methods.length > 0 || oidc.length === 0}
+                    <button type="button" class="tr-button tr-button--primary tr-redeem-next" disabled={reserving} onclick={reserve}>
+                        {t('invitations.redeem.start')}
+                    </button>
+                {/if}
+                {#if token !== ''}
+                    <OidcButtons providers={oidc} {token} />
+                {/if}
             </section>
         {:else if reservation}
             <FirstFactorStep invitation={reservation.invitation} {methods} needsUsername={invitation.kind !== 'recovery'} />

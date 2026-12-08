@@ -14,6 +14,9 @@
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
         </testsuite>
+        <testsuite name="Contract">
+            <directory>tests/Contract</directory>
+        </testsuite>
         <!-- The MIT package packages/laravel-jmap-client, without a Laravel application. -->
         <testsuite name="Package">
             <directory>packages/laravel-jmap-client/tests</directory>

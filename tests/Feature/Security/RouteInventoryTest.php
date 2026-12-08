@@ -10,6 +10,7 @@ use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Audit\AuditOutcome;
 use App\Authorization\Roles;
+use App\Identity\Oidc\OidcProviderLogos;
 use App\Invitations\InvitationService;
 use App\Invitations\Reservation;
 use App\Mail\ConfirmEmailMail;
@@ -390,6 +391,38 @@ function auditedRouteCalls(): array
             },
             'call' => fn (array $c) => test()->signedInWithPasswordOnly($c['user'])->post('/mfa/challenge/recovery', ['recovery_code' => $c['code']]),
             'expect' => $onUser(AuditAction::RecoveryCodeUsed),
+        ],
+        'settings.oidc.store' => [
+            'setup' => fn () => ['operator' => $operator()],
+            'call' => fn (array $c) => $confirmed($c['operator'])->post('/settings/sign-in/oidc', oidcForm()),
+            'expect' => fn () => [AuditAction::OidcProviderCreated, 'oidc_provider', null],
+        ],
+        'settings.oidc.update' => [
+            'setup' => fn () => ['operator' => $operator(), 'provider' => oidcProvider('updated')],
+            'call' => fn (array $c) => $confirmed($c['operator'])->put('/settings/sign-in/oidc/'.$c['provider']->id, oidcForm(['slug' => 'updated', 'client_secret' => '', 'display_name' => 'Renamed'])),
+            'expect' => fn (array $c) => [AuditAction::OidcProviderChanged, 'oidc_provider', (int) $c['provider']->id],
+        ],
+        'settings.oidc.destroy' => [
+            'setup' => fn () => ['operator' => $operator(), 'provider' => oidcProvider('removed')],
+            'call' => fn (array $c) => $confirmed($c['operator'])->delete('/settings/sign-in/oidc/'.$c['provider']->id),
+            'expect' => fn () => [AuditAction::OidcProviderDeleted, null, null],
+        ],
+        'settings.oidc.logo.store' => [
+            'setup' => fn () => ['operator' => $operator(), 'provider' => oidcProvider('logo')],
+            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')
+                ->withHeaders(['Content-Type' => 'multipart/form-data; boundary=tesserarr', 'Content-Length' => '1024'])
+                ->post('/settings/sign-in/oidc/'.$c['provider']->id.'/logo', ['logo' => oidcLogoUpload(oidcLogoBytes())]),
+            'expect' => fn (array $c) => [AuditAction::OidcProviderChanged, 'oidc_provider', (int) $c['provider']->id],
+        ],
+        'settings.oidc.logo.destroy' => [
+            'setup' => function () use ($operator) {
+                $provider = oidcProvider('logo-off');
+                app(OidcProviderLogos::class)->put($provider, oidcLogoBytes(), 'image/png');
+
+                return ['operator' => $operator(), 'provider' => $provider];
+            },
+            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->delete('/settings/sign-in/oidc/'.$c['provider']->id.'/logo'),
+            'expect' => fn (array $c) => [AuditAction::OidcProviderChanged, 'oidc_provider', (int) $c['provider']->id],
         ],
         'settings.sign-in.update' => [
             'setup' => fn () => ['operator' => $operator()],

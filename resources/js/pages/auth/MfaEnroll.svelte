@@ -23,10 +23,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      * The door for an account that needs a second factor and has none yet
      * (task 12, EnsureMfaSatisfied): a passkey (also a way to sign in) or
      * the authenticator app. The password confirms setting up this first
-     * factor (and nothing else). Once it is set up, the session has it, and
-     * the new recovery codes are shown once.
+     * factor (and nothing else); an account without a password confirms it
+     * with a fresh OIDC sign-in of this session, once (task 13). Once it is
+     * set up, the session has it, and the new recovery codes are shown once.
      */
-    let { reason = 'administrative', has_password: hasPassword = true }: { reason?: 'administrative' | 'everybody'; has_password?: boolean } = $props();
+    let {
+        reason = 'administrative',
+        has_password: hasPassword = true,
+        can_confirm: canConfirm = true,
+    }: { reason?: 'administrative' | 'everybody'; has_password?: boolean; can_confirm?: boolean } = $props();
 
     const rpId = $derived((page.props as { passkeys?: { rp_id?: string } }).passkeys?.rp_id ?? '');
 
@@ -64,18 +69,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <div class="flex flex-col gap-5" aria-busy={busy}>
     <p>{t(reason === 'everybody' ? 'mfa.enroll.everybody' : 'mfa.enroll.administrative')}</p>
-    {#if !hasPassword}
-        <p class="tr-error" role="alert">{t('mfa.enroll.no_password')}</p>
+    {#if !canConfirm}
+        <p class="tr-error" role="alert">{t(hasPassword ? 'confirmation.none' : 'mfa.enroll.no_password')}</p>
+    {:else if !hasPassword}
+        <p class="tr-sub">{t('mfa.enroll.upstream')}</p>
     {/if}
     <section aria-labelledby="h-enroll-passkey" class="flex flex-col gap-2">
         <h2 id="h-enroll-passkey" class="font-bold">{t('account.passkeys.title')}</h2>
         <p class="tr-sub">{t('mfa.enroll.passkey_text')}</p>
-        <button type="button" class="tr-button tr-button--primary" disabled={busy || !hasPassword} onclick={passkey}>{t('account.passkeys.add')}</button>
+        <button type="button" class="tr-button tr-button--primary" disabled={busy || !canConfirm} onclick={passkey}>{t('account.passkeys.add')}</button>
     </section>
     <section aria-labelledby="h-enroll-totp" class="flex flex-col gap-2">
         <h2 id="h-enroll-totp" class="font-bold">{t('account.totp.title')}</h2>
         <p class="tr-sub">{t('mfa.enroll.totp_text')}</p>
-        <button type="button" class="tr-button" aria-haspopup="dialog" disabled={busy || !hasPassword} onclick={app}>{t('account.totp.setup')}</button>
+        <button type="button" class="tr-button" aria-haspopup="dialog" disabled={busy || !canConfirm} onclick={app}>{t('account.totp.setup')}</button>
     </section>
     {#if problem}
         <p class="tr-error" role="alert">{problem}</p>

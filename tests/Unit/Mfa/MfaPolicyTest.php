@@ -70,9 +70,12 @@ it('counts no context of another account', function () {
 
 it('follows the trust rule of an upstream sign-in method', function (LoginMethod $method, UpstreamMfaTrust $trust, MfaEvidence $evidence, bool $satisfied) {
     $user = User::factory()->operator()->create();
-    $key = $method === LoginMethod::Oidc ? 'login.oidc.authentik.mfa_trust' : 'login.'.$method->value.'.mfa_trust';
-    app(Settings::class)->set($key, $trust->value, Actor::cli('test'));
-    $context = new SessionAuthContext((int) $user->id, $method, upstreamEvidence: $evidence, providerKey: $method === LoginMethod::Oidc ? 'authentik' : null);
+    // OIDC per provider (its row, task 13), the other methods in app_settings.
+    $providerKey = $method === LoginMethod::Oidc ? oidcProvider(attributes: ['mfa_trust' => $trust])->key() : null;
+    if ($method !== LoginMethod::Oidc) {
+        app(Settings::class)->set('login.'.$method->value.'.mfa_trust', $trust->value, Actor::cli('test'));
+    }
+    $context = new SessionAuthContext((int) $user->id, $method, upstreamEvidence: $evidence, providerKey: $providerKey);
 
     expect(app(MfaPolicy::class)->isSatisfied($user, $context))->toBe($satisfied);
 })->with([

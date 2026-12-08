@@ -25,6 +25,7 @@
     "require": {
         "php": "^8.5",
         "dedoc/scramble": "^0.13.55",
+        "facile-it/php-openid-client": "^1.0",
         "inertiajs/inertia-laravel": "^3.0",
         "laravel/fortify": "^1.37.2",
         "laravel/framework": "^13.40",

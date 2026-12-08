@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Identity;
 
+use App\Identity\Oidc\OidcProvider;
 use App\Mfa\UpstreamMfaTrust;
 use App\Privacy\AccountEmailPolicy;
 use App\Settings\Settings;
@@ -19,9 +20,9 @@ use App\Settings\Settings;
  * - `login.<method>.enabled`: password and passkey are on until switched
  *   off; OIDC, Plex and the header are off until their tasks (13 to 15) let
  *   an operator configure them.
- * - `login.<method>.mfa_trust`, for OIDC per provider
- *   `login.oidc.<provider>.mfa_trust` (K24): UpstreamMfaTrust, default
- *   RequireOwnFactor.
+ * - `login.<method>.mfa_trust` for Plex and the header; for OIDC the column
+ *   `oidc_providers.mfa_trust` of the provider that signed in (K24, task 13):
+ *   UpstreamMfaTrust, default RequireOwnFactor.
  * - The account address may be entered only when the operator allows it
  *   (`email.allowed`, AccountEmailPolicy).
  */
@@ -43,12 +44,20 @@ final class LoginMethodSettings
 
     public function mfaTrust(LoginMethod $method, ?string $providerKey = null): UpstreamMfaTrust
     {
-        $key = $method === LoginMethod::Oidc && $providerKey !== null
-            ? 'login.oidc.'.self::slug($providerKey).'.mfa_trust'
-            : 'login.'.$method->value.'.mfa_trust';
-        $value = $this->settings->get($key);
+        if ($method === LoginMethod::Oidc) {
+            // Per provider (K24): the provider that signed this session in,
+            // named by its id (`oidc:<id>`). Anything else, a removed provider
+            // included, gets the default.
+            $id = $providerKey === null ? null : OidcProvider::idOf($providerKey);
+            $trust = $id === null ? null : OidcProvider::query()->whereKey($id)->toBase()->value('mfa_trust');
 
-        return is_string($value) ? (UpstreamMfaTrust::tryFrom($value) ?? UpstreamMfaTrust::DEFAULT) : UpstreamMfaTrust::DEFAULT;
+            return is_string($trust) ? (UpstreamMfaTrust::tryFrom($trust) ?? UpstreamMfaTrust::DEFAULT) : UpstreamMfaTrust::DEFAULT;
+        }
+        $value = $this->settings->get('login.'.$method->value.'.mfa_trust');
+        $trust = is_string($value) ? (UpstreamMfaTrust::tryFrom($value) ?? UpstreamMfaTrust::DEFAULT) : UpstreamMfaTrust::DEFAULT;
+
+        // "Trust if proven" needs `amr` of an ID token (Spec 9.3): never for Plex or the header.
+        return in_array($trust, UpstreamMfaTrust::availableFor($method), true) ? $trust : UpstreamMfaTrust::DEFAULT;
     }
 
     public static function key(LoginMethod $method): string
@@ -59,14 +68,5 @@ final class LoginMethodSettings
     private static function defaultEnabled(LoginMethod $method): bool
     {
         return in_array($method, [LoginMethod::Password, LoginMethod::Passkey], true);
-    }
-
-    /** A provider key as one segment of a setting key (lower case, a-z0-9_). */
-    private static function slug(string $providerKey): string
-    {
-        $slug = preg_replace('/[^a-z0-9_]+/', '_', strtolower($providerKey)) ?? '';
-        $slug = ltrim($slug, '_0123456789');
-
-        return $slug === '' ? 'provider' : $slug;
     }
 }

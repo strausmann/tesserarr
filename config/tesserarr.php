@@ -93,6 +93,29 @@ return [
     | sent. The timeout is in seconds.
     */
 
+    /*
+    | OIDC (task 13). Tesserarr fetches the discovery document, the keys and
+    | the tokens of every configured provider itself, so a provider address is
+    | a request from the server. Only https, and only to public addresses: a
+    | provider on the own network (a host name that resolves to a private,
+    | loopback, link-local or CGNAT address) must be named here, comma-
+    | separated, by its host name (TESSERARR_OIDC_PRIVATE_HOSTS). The setting
+    | belongs to whoever runs the container, not to an account in the app, so
+    | a taken-over operator account cannot point the server at the internal
+    | network. Timeouts in seconds.
+    */
+
+    'oidc' => [
+        'private_hosts' => array_values(array_filter(array_map(
+            fn (string $host) => strtolower(rtrim(trim($host), '.')),
+            explode(',', (string) env('TESSERARR_OIDC_PRIVATE_HOSTS', '')),
+        ))),
+        'connect_timeout' => 5,
+        'timeout' => 10,
+        // The largest answer read from a provider (discovery, keys, tokens).
+        'max_response_bytes' => 1048576,
+    ],
+
     'release_check' => [
         'enabled' => (bool) env('TESSERARR_RELEASE_CHECK', false),
         'url' => env('TESSERARR_RELEASE_CHECK_URL', 'https://api.github.com/repos/strausmann/tesserarr/releases/latest'),

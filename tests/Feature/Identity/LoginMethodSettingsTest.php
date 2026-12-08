@@ -49,14 +49,17 @@ it('reads the trust in an upstream second factor per method and per oidc provide
     expect(loginMethods()->mfaTrust(LoginMethod::Plex))->toBe(UpstreamMfaTrust::RequireOwnFactor);
 
     app(Settings::class)->set('login.plex.mfa_trust', 'trust', Actor::console());
-    app(Settings::class)->set('login.oidc.home_idp.mfa_trust', 'trust_if_proven', Actor::console());
     app(Settings::class)->set('login.header.mfa_trust', 'something-else', Actor::console());
+    // Task 13: an OIDC provider keeps its trust in its own row, named by its id.
+    $provider = oidcProvider(attributes: ['mfa_trust' => UpstreamMfaTrust::TrustIfProven]);
 
     expect(loginMethods()->mfaTrust(LoginMethod::Plex))->toBe(UpstreamMfaTrust::TrustUpstream)
-        ->and(loginMethods()->mfaTrust(LoginMethod::Oidc, 'Home-IdP'))->toBe(UpstreamMfaTrust::TrustIfProven)
-        ->and(loginMethods()->mfaTrust(LoginMethod::Oidc, 'other'))->toBe(UpstreamMfaTrust::RequireOwnFactor)
+        ->and(loginMethods()->mfaTrust(LoginMethod::Oidc, $provider->key()))->toBe(UpstreamMfaTrust::TrustIfProven)
+        // Another or a removed provider, the slug instead of the id, no provider: the default.
+        ->and(loginMethods()->mfaTrust(LoginMethod::Oidc, 'oidc:999'))->toBe(UpstreamMfaTrust::RequireOwnFactor)
+        ->and(loginMethods()->mfaTrust(LoginMethod::Oidc, 'home'))->toBe(UpstreamMfaTrust::RequireOwnFactor)
+        ->and(loginMethods()->mfaTrust(LoginMethod::Oidc, 'oidc:0'))->toBe(UpstreamMfaTrust::RequireOwnFactor)
+        ->and(loginMethods()->mfaTrust(LoginMethod::Oidc))->toBe(UpstreamMfaTrust::RequireOwnFactor)
         // An unknown stored value falls back to the default.
-        ->and(loginMethods()->mfaTrust(LoginMethod::Header))->toBe(UpstreamMfaTrust::RequireOwnFactor)
-        // A provider key that is no setting segment on its own still maps to one.
-        ->and(loginMethods()->mfaTrust(LoginMethod::Oidc, '9--'))->toBe(UpstreamMfaTrust::RequireOwnFactor);
+        ->and(loginMethods()->mfaTrust(LoginMethod::Header))->toBe(UpstreamMfaTrust::RequireOwnFactor);
 });

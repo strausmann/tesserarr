@@ -44,6 +44,12 @@ fünfmal.
 
 Auf dem Handy öffnet **Mit Benutzername anmelden** das Passwortformular.
 
+Hat der Betreiber OpenID-Connect-Anbieter eingerichtet, hat jeder seinen eigenen Knopf, **Mit … anmelden**, unter dem
+Formular; die Einladungsseite zeigt dieselben Knöpfe, um eine Einladung über diesen Anbieter einzulösen. Ohne Konto und
+ohne Einladung sagt die Anmeldung nur, dass es noch kein Konto gibt. Hat dein Konto kein Passwort und noch keinen zweiten
+Faktor, richtest du ihn direkt nach so einer Anmeldung ein: Die Bestätigung bietet fünf Minuten lang **Mit dieser
+Anmeldung bestätigen** an.
+
 ## Passkeys und die Adresse der Instanz
 
 Ein Passkey gehört zu einer Adresse (dem Host, den der Betreiber eingestellt hat). Unter einer anderen, zum Beispiel

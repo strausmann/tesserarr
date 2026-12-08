@@ -80,6 +80,9 @@ const UNGROUPED_ROUTES = [
     // RoleBoot::routes): the checks of an unattended tab must not keep its
     // sign-in alive. It sends no cookie and reads none.
     'api/v1/app/version',
+    // The logo of an OIDC provider (operator ruling 08.12.2026, rereview N1):
+    // public and cached for a year, so it sends no cookie and reads none.
+    'auth/oidc/logos/{hash}',
 ];
 
 /**
@@ -93,6 +96,9 @@ const UNAUDITED_MUTATIONS = [
     'logout' => 'sign-out',
     'two-factor-challenge' => 'sign-in',
     'passkeys/login' => 'sign-in',
+    // Starts an OIDC sign-in (task 13): a flow in the own session, nothing
+    // else; an auto-link of the callback is logged as identity.auto_linked.
+    'auth/oidc/*/start' => 'sign-in',
     // Proving who one is before a sensitive action changes nothing.
     'passkeys/confirm' => 'confirmation of the own identity',
     // A fresh second factor for one security change (task 11): proves who one
@@ -100,6 +106,7 @@ const UNAUDITED_MUTATIONS = [
     'confirmation/*/passkey' => 'confirmation of the own identity',
     'confirmation/*/totp' => 'confirmation of the own identity',
     'confirmation/*/password' => 'confirmation of the own identity',
+    'confirmation/*/upstream' => 'confirmation of the own identity',
     'user/confirm-password' => 'confirmation of the own identity',
     // Answers whether a channel may be joined; no change.
     'broadcasting/auth' => 'channel authorisation',

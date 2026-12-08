@@ -36,5 +36,7 @@ final class PersonalInput
         'jmap_username',
         // A search of the audit log may be an address.
         'q',
+        // The client secret of an OIDC provider (task 13, Codex review).
+        'client_secret',
     ];
 }

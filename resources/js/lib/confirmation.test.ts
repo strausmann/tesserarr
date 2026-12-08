@@ -7,6 +7,7 @@ import {
     confirmWithCode,
     confirmWithPasskey,
     confirmWithPassword,
+    confirmWithUpstream,
     isCode,
 } from './confirmation';
 import {
@@ -87,6 +88,37 @@ describe('confirmWithCode and confirmWithPassword', () => {
         expect(isCode('12 34 56')).toBe(true);
         expect(isCode('12345')).toBe(false);
         expect(isCode('abcdef')).toBe(false);
+    });
+});
+
+describe('confirmWithUpstream (task 13)', () => {
+    it('keeps the upstream kind and posts to its route', async () => {
+        expect(
+            await confirmationState(
+                'setup_totp',
+                answer(200, {
+                    confirmed: false,
+                    kinds: ['upstream_bootstrap'],
+                }),
+            ),
+        ).toEqual({ confirmed: false, kinds: ['upstream_bootstrap'] });
+
+        const send = answer(200, { confirmed: true });
+        expect(await confirmWithUpstream('setup_totp', send)).toEqual({
+            ok: true,
+        });
+        expect(
+            (send as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0],
+        ).toBe('/confirmation/setup_totp/upstream');
+    });
+
+    it('reports a refusal with the message of the server', async () => {
+        expect(
+            await confirmWithUpstream(
+                'add_passkey',
+                answer(403, { message: 'not available' }),
+            ),
+        ).toEqual({ ok: false, field: 'upstream', message: 'not available' });
     });
 });
 
