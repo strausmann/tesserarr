@@ -104,7 +104,7 @@ final class OidcClient
         }
 
         try {
-            return (new IdTokenVerifierBuilder)
+            $claims = (new IdTokenVerifierBuilder)
                 ->setClockTolerance(self::CLOCK_LEEWAY_SECONDS)
                 ->build($this->client($provider, $metadata, $redirectUri, $alg))
                 ->withNonce($flow->nonce)
@@ -112,6 +112,30 @@ final class OidcClient
         } catch (Throwable $e) {
             throw new OidcSignInFailed(OidcSignInFailed::TOKEN, $e);
         }
+        if (! self::forThisParty($claims, $provider->client_id)) {
+            throw new OidcSignInFailed(OidcSignInFailed::TOKEN);
+        }
+
+        return $claims;
+    }
+
+    /**
+     * OpenID Connect Core 1.0, 3.1.3.7 items 4 and 5 (task review M5): a
+     * token for several audiences names this client as its authorised party
+     * (`azp`), and an `azp` that is present is this client. The library
+     * checks only that the client is one of the audiences.
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    private static function forThisParty(array $claims, string $clientId): bool
+    {
+        $azp = $claims['azp'] ?? null;
+        if ($azp !== null && $azp !== $clientId) {
+            return false;
+        }
+        $aud = $claims['aud'] ?? null;
+
+        return ! (is_array($aud) && count($aud) > 1 && $azp !== $clientId);
     }
 
     /**

@@ -258,6 +258,30 @@ it('rejects a wrong nonce', function () {
     $this->assertGuest();
 });
 
+// Task review M5, OpenID Connect Core 1.0, 3.1.3.7 items 4 and 5: a token for
+// several audiences must name this client as the authorised party, and an
+// authorised party that is present must be this client.
+it('checks the authorised party of a token with several audiences', function (array $claims, bool $accepted) {
+    $provider = oidcProvider();
+    $user = oidcAccount($provider, 'subject-1');
+
+    $response = oidcSignIn($provider, ['sub' => 'subject-1', ...$claims]);
+
+    if ($accepted) {
+        $response->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($user);
+    } else {
+        $response->assertRedirect(route('login'))->assertSessionHasErrors('oidc');
+        $this->assertGuest();
+    }
+})->with([
+    'several audiences, no azp' => [['aud' => [OIDC_CLIENT_ID, 'other-client']], false],
+    'several audiences, azp of another client' => [['aud' => [OIDC_CLIENT_ID, 'other-client'], 'azp' => 'other-client'], false],
+    'one audience, azp of another client' => [['azp' => 'other-client'], false],
+    'several audiences, azp of this client' => [['aud' => [OIDC_CLIENT_ID, 'other-client'], 'azp' => OIDC_CLIENT_ID], true],
+    'one audience in a list, no azp' => [['aud' => [OIDC_CLIENT_ID]], true],
+]);
+
 it('rejects a token signed by an unknown key', function () {
     $provider = oidcProvider();
     oidcAccount($provider, 'subject-1');
