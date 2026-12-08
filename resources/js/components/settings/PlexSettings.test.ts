@@ -1,0 +1,136 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { flushSync, mount, tick, unmount } from 'svelte';
+import type { Component } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PlexSettings } from '@/lib/plex';
+
+const inertia = vi.hoisted(() => ({
+    page: { props: { translations: {} } as Record<string, unknown>, url: '/' },
+    router: { put: vi.fn() },
+}));
+const confirmation = vi.hoisted(() => ({
+    ensureConfirmed: vi.fn(async (..._args: unknown[]) => true),
+}));
+vi.mock('@/lib/confirmation.svelte', () => confirmation);
+vi.mock('@inertiajs/svelte', async (original) => ({
+    ...(await original<Record<string, unknown>>()),
+    page: inertia.page,
+    router: inertia.router,
+}));
+
+const { default: PlexSettingsPanel } = await import('./PlexSettings.svelte');
+
+const off: PlexSettings = {
+    enabled: false,
+    mfa_trust: 'require_own',
+    options: ['require_own', 'trust'],
+};
+
+let app: ReturnType<typeof mount> | undefined;
+
+async function render(plex: PlexSettings): Promise<void> {
+    app = mount(PlexSettingsPanel as Component<Record<string, unknown>>, {
+        target: document.body,
+        props: { plex },
+    });
+    flushSync();
+    await tick();
+}
+
+const save = () =>
+    document.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+const radios = () => [
+    ...document.querySelectorAll<HTMLInputElement>('input[type="radio"]'),
+];
+
+async function submit(): Promise<void> {
+    save().form!.requestSubmit();
+    await tick();
+    await tick();
+}
+
+beforeEach(() => {
+    document.body.innerHTML = '';
+    inertia.router.put.mockClear();
+    confirmation.ensureConfirmed.mockClear();
+    confirmation.ensureConfirmed.mockResolvedValue(true);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+
+afterEach(() => {
+    if (app) {
+        void unmount(app);
+    }
+    app = undefined;
+});
+
+describe('Plex settings', () => {
+    it('offers the two trust settings Plex has, and nothing to save until something changed', async () => {
+        await render(off);
+
+        expect(radios().map((r) => r.value)).toEqual(['require_own', 'trust']);
+        expect(radios()[0].checked).toBe(true);
+        expect(save().disabled).toBe(true);
+    });
+
+    it('asks for a fresh second factor before it switches Plex on', async () => {
+        await render(off);
+        document
+            .querySelector<HTMLInputElement>('input[type="checkbox"]')!
+            .click();
+        flushSync();
+        await submit();
+
+        expect(confirmation.ensureConfirmed).toHaveBeenCalledWith(
+            'plex_sign_in',
+            'confirmation.action.plex_sign_in',
+        );
+        expect(inertia.router.put).toHaveBeenCalledWith(
+            '/settings/sign-in/plex',
+            { enabled: true, mfa_trust: 'require_own' },
+            expect.objectContaining({ preserveScroll: true }),
+        );
+    });
+
+    it('sends nothing when the confirmation is cancelled', async () => {
+        confirmation.ensureConfirmed.mockResolvedValue(false);
+        await render(off);
+        radios()[1].click();
+        flushSync();
+        await submit();
+
+        expect(inertia.router.put).not.toHaveBeenCalled();
+    });
+
+    it('switches Plex off without asking', async () => {
+        await render({ ...off, enabled: true });
+        document
+            .querySelector<HTMLInputElement>('input[type="checkbox"]')!
+            .click();
+        flushSync();
+        await submit();
+
+        expect(confirmation.ensureConfirmed).not.toHaveBeenCalled();
+        expect(inertia.router.put).toHaveBeenCalledWith(
+            '/settings/sign-in/plex',
+            { enabled: false, mfa_trust: 'require_own' },
+            expect.anything(),
+        );
+    });
+
+    it('unblocks the save button when the request finished', async () => {
+        await render({ ...off, enabled: true });
+        radios()[1].click();
+        flushSync();
+        await submit();
+        expect(save().disabled).toBe(true);
+
+        (
+            inertia.router.put.mock.calls[0][2] as { onFinish: () => void }
+        ).onFinish();
+        flushSync();
+        expect(save().disabled).toBe(false);
+    });
+});

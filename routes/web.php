@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Admin\MailSettingsController;
 use App\Http\Controllers\Admin\OidcProviderController;
+use App\Http\Controllers\Admin\PlexSettingsController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SignInSettingsController;
 use App\Http\Controllers\Admin\UserController;
@@ -26,6 +27,7 @@ use App\Http\Controllers\Tokens\TokenPageController;
 use App\Http\Middleware\LimitRequestBody;
 use App\Identity\Oidc\OidcLoginController;
 use App\Identity\Oidc\OidcProviderLogos;
+use App\Identity\Plex\PlexLoginController;
 use Dedoc\Scramble\Scramble;
 use Illuminate\Support\Facades\Route;
 use Scalar\Controllers\ScalarController;
@@ -64,6 +66,10 @@ Route::post('auth/oidc/{provider}/start', [OidcLoginController::class, 'start'])
     ->where('provider', OidcProviderController::SLUG_PATTERN)->middleware('throttle:oidc-start')->name('oidc.start');
 Route::get('auth/oidc/{provider}/callback', [OidcLoginController::class, 'callback'])
     ->where('provider', OidcProviderController::SLUG_PATTERN)->middleware('throttle:oidc-callback')->name('oidc.callback');
+
+// Sign-in with Plex (task 14): public, the PIN in the session is the proof.
+Route::post('auth/plex/start', [PlexLoginController::class, 'start'])->middleware('throttle:plex-start')->name('plex.start');
+Route::get('auth/plex/callback', [PlexLoginController::class, 'callback'])->middleware('throttle:plex-callback')->name('plex.callback');
 
 Route::middleware('guest')->group(function () {
     Route::post('invite/reserve', [RedeemController::class, 'reserve'])->middleware('throttle:invite-reserve')->name('invite.reserve');
@@ -158,6 +164,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // The logo of a provider: uploaded on its own (multipart, a body limit just above the largest logo).
     Route::post('settings/sign-in/oidc/{provider}/logo', [OidcProviderController::class, 'uploadLogo'])->whereNumber('provider')
         ->middleware(['can:login_methods.manage', LimitRequestBody::ALIAS.':'.OidcProviderLogos::BODY_LIMIT.','.LimitRequestBody::ALLOW_MULTIPART])->defaults('audited', true)->name('settings.oidc.logo.store');
+    // Plex sign-in (task 14): the switch and the trust of the method.
+    Route::put('settings/sign-in/plex', [PlexSettingsController::class, 'update'])->middleware('can:login_methods.manage')->defaults('audited', true)->name('settings.plex.update');
     Route::delete('settings/sign-in/oidc/{provider}/logo', [OidcProviderController::class, 'removeLogo'])->whereNumber('provider')->middleware('can:login_methods.manage')->defaults('audited', true)->name('settings.oidc.logo.destroy');
 
     // General settings (Settings-General.dc.html).

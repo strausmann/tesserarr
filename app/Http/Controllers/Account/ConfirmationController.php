@@ -7,8 +7,12 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Account;
 
+use App\Audit\Actor;
+use App\Audit\AuditAction;
+use App\Audit\AuditLogger;
 use App\Http\Controllers\Controller;
 use App\Http\SelfService;
+use App\Mail\PlexBootstrapMail;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\ProofKind;
 use App\Mfa\SecurityAction;
@@ -18,6 +22,7 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Laravel\Passkeys\Actions\GenerateVerificationOptions;
@@ -119,10 +124,20 @@ final class ConfirmationController extends Controller
      * set-up of its first one with the fresh upstream sign-in of this session
      * (operator ruling 02.12.2026). Uses the sign-in up: once.
      */
-    public function upstream(Request $request, string $action, #[CurrentUser] User $user, UpstreamBootstrap $upstream): JsonResponse
+    public function upstream(Request $request, string $action, #[CurrentUser] User $user, UpstreamBootstrap $upstream, AuditLogger $audit): JsonResponse
     {
         $action = $this->allowed($request, $user, self::action($action), ProofKind::UpstreamBootstrap);
-        abort_unless($upstream->consume($request->session(), $user), 403, __('confirmation.kind_not_available'));
+        $kind = $upstream->consumeKind($request->session(), $user);
+        abort_unless($kind !== null, 403, __('confirmation.kind_not_available'));
+        if ($kind === UpstreamBootstrap::KIND_PLEX) {
+            // A Plex approval can be talked out of somebody (a PIN someone else
+            // started): the holder hears of it, and the log records it.
+            $audit->record(AuditAction::MfaBootstrapPlex, Actor::user($user), $user, ['action' => $action->value]);
+            $address = $user->confirmedEmail();
+            if ($address !== null) {
+                Mail::to($address)->locale($user->locale)->queue(new PlexBootstrapMail($user->username, $user->pgp_public_key));
+            }
+        }
 
         return $this->confirmed($request, $user, $action, ProofKind::UpstreamBootstrap);
     }

@@ -47,7 +47,7 @@ final class RedeemController extends Controller
 
     public function show(): Response
     {
-        return Inertia::render('auth/Redeem', ['invitation' => null, 'methods' => $this->methods(), 'oidc' => $this->oidc->buttons(), 'reservation' => null]);
+        return Inertia::render('auth/Redeem', ['invitation' => null, 'methods' => $this->methods(), 'oidc' => $this->oidc->buttons(), 'plex' => $this->loginMethods->enabled(LoginMethod::Plex), 'reservation' => null]);
     }
 
     /**
@@ -113,7 +113,7 @@ final class RedeemController extends Controller
         return Inertia::render('auth/Redeem', [...$this->describe($invitation), 'reservation' => null]);
     }
 
-    /** @return array{invitation: array<string, mixed>, methods: list<string>, oidc: list<array{slug: string, name: string, logo: string|null}>} */
+    /** @return array{invitation: array<string, mixed>, methods: list<string>, oidc: list<array{slug: string, name: string, logo: string|null}>, plex: bool} */
     private function describe(Invitation $invitation): array
     {
         $by = $invitation->created_by_actor;
@@ -132,6 +132,8 @@ final class RedeemController extends Controller
             'methods' => $this->methods(),
             // Task 13: redeem with an OIDC provider (the button starts its sign-in with the token).
             'oidc' => $this->oidc->buttons(),
+            // Task 14: redeem with Plex (the button starts its sign-in with the token).
+            'plex' => $this->loginMethods->enabled(LoginMethod::Plex),
         ];
     }
 

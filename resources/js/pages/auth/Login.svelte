@@ -14,6 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { Passkeys } from '@laravel/passkeys';
     import AppHead from '@/components/AppHead.svelte';
     import OidcButtons from '@/components/OidcButtons.svelte';
+    import PlexButton from '@/components/PlexButton.svelte';
     import Field from '@/components/ui/Field.svelte';
     import { locale, t } from '@/lib/i18n';
     import type { OidcButton } from '@/lib/oidc';
@@ -27,19 +28,23 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      * switched on are shown. A failure never says whether a name exists.
      * On a phone the password form opens with "Mit Benutzername anmelden".
      * OIDC (task 13): one button per enabled provider, in the operator's
-     * order ("oder über"); Plex (task 14) adds its own.
+     * order ("oder über"); Plex (task 14) adds its own button when the
+     * operator switched it on.
      */
     let {
         status = '',
         methods = { password: true, passkey: true },
         oidc = [],
+        plex = false,
     }: {
         status?: string;
         methods?: { password: boolean; passkey: boolean };
         oidc?: OidcButton[];
+        plex?: boolean;
     } = $props();
 
     const oidcError = $derived(((page.props as { errors?: Record<string, string> }).errors ?? {}).oidc ?? '');
+    const plexError = $derived(((page.props as { errors?: Record<string, string> }).errors ?? {}).plex ?? '');
 
     const rpId = $derived((page.props as { passkeys?: { rp_id?: string } }).passkeys?.rp_id ?? '');
 
@@ -109,6 +114,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <OidcButtons providers={oidc} error={oidcError} />
     {#if oidcError && oidc.length === 0}
         <p class="tr-error" role="alert">{oidcError}</p>
+    {/if}
+    {#if plex}
+        <PlexButton divider={oidc.length === 0} error={plexError} />
+    {:else if plexError}
+        <p class="tr-error" role="alert">{plexError}</p>
     {/if}
 
     <p class="tr-sub">{t('login.no_account')}</p>

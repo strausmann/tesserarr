@@ -26,6 +26,9 @@ An external provider only signs in an account that exists. It never creates one 
    - **Passkey** (recommended): pick a user name, then confirm with your fingerprint, face or the device PIN. Your
      account has no password at all.
    - **User name and password**: pick a user name and a password.
+   - **Sign in with Plex** (when the operator switched it on): approve the sign-in at plex.tv. Your account is tied to
+     your Plex account number, so renaming yourself at Plex changes nothing here.
+     Approve only a code you started yourself: whoever approves somebody else's code signs that person in.
 4. You are signed in.
 
 If you take longer than ten minutes, nothing is created: open the link again. A link can be held like this five times.

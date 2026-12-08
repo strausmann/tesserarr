@@ -84,7 +84,8 @@ redirects are not followed.
 session in counts. "Trust if proven" works with authentik, Authelia and Keycloak (with the mapper "Authentication Method
 Reference (AMR)"), Entra ID (add `amr` and `auth_time` as optional claims of the ID token in the app registration) and,
 with a reservation, Zitadel. Authelia and oauth2-proxy can also sit in front as a header sign-in; that is a different
-method (task 15) and has no `amr`.
+method (task 15) and has no `amr`. Whatever the trust setting, an account with administrative rights always
+needs a second factor of its own.
 
 ### Automatic assignment by the confirmed address
 
@@ -115,6 +116,45 @@ An account that signs in with OIDC only has no password to confirm setting up it
 itself counts instead: within five minutes of a fresh sign-in (its `auth_time` within the provider's `max_age`), the
 dialog offers "Confirm with this sign-in", once, and only to set up the first passkey or authenticator app, only in that
 session. Afterwards the new factor confirms everything else.
+
+Administrators do not get Tesserarr's trust in the provider: an administrator who signs in with OIDC only needs a
+provider that sends `auth_time` for this one confirmation. Without it there is no "Confirm with this sign-in", and the
+operator has to reset the account's second factor.
+
+## Plex
+
+People sign in with their Plex account: **Sign in with Plex** on the sign-in page and on the invitation page. Switch it
+on under **Settings → Sign-in → Plex**. It is off until you do.
+
+How it works: Tesserarr asks plex.tv for a one-time PIN, sends the browser to plex.tv to approve it, and asks once more
+when the browser comes back. The PIN lives in the session of the browser that started it, works once, and runs out at
+the time plex.tv reports (never later than an hour). Tesserarr knows a person by the **number of their Plex account**,
+not by their name: a name can be changed and handed to somebody else. The Plex token is used for that one question and
+dropped; it is not stored, not logged and not shown anywhere.
+
+- Plex only signs in an account that exists, or redeems an invitation. It never creates an account without one, and it
+  never links to an account by address: Plex's address is not one Tesserarr has confirmed.
+- Starting a sign-in is limited to ten a minute per address.
+- Requests to plex.tv go through the same guarded client as OIDC: https only, no redirects, no proxy from the
+  environment, five seconds to connect and ten in all, at most 1 MiB of answer. A host name listed in
+  `TESSERARR_OIDC_PRIVATE_HOSTS` is also allowed to resolve to a private address, for `plex.tv` too; do not list it.
+- **Second factor.** Plex tells Tesserarr nothing about how the person signed in, so only two settings exist: **ask
+  for Tesserarr's own second factor** (the default) and **trust the Plex sign-in**. "Trust if proven" is not offered.
+  Accounts with administrative rights always need a second factor of their own, whatever you choose: the trust
+  applies to ordinary accounts only, for every upstream method (OIDC, Plex, header).
+- Switching Plex on and changing the trust ask for a fresh second factor; switching it off does not.
+- **Accounts without a password.** An account that signs in with Plex only has no password to confirm setting up its
+  first second factor. A fresh Plex approval counts instead, once ("Confirm with this sign-in"): the PIN was started
+  in this session, the approval came at most ten minutes later, and the confirmation is made within five minutes of the
+  moment Tesserarr saw the approval (its own clock; Plex sends no `auth_time`). It only sets up the first passkey or
+  authenticator app, only for an account with no password and no factor, only through an identity that was invited or
+  linked by hand (never one bound by auto-link), and never when linking. The holder gets an email, if the account has
+  a confirmed address, and the log records `mfa.bootstrap.plex`. "Fresh" means "an approval was just completed in this
+  browser", not "signed in at Plex again": the approval page uses the session plex.tv may already hold.
+- **A foreign PIN.** Anyone who approves a code somebody else started signs that other browser in. Where Tesserarr asks
+  for its own second factor (the default, and always for administrators) that is not enough on its own. It is
+  enough for an ordinary account under "trust the Plex sign-in", and for the first factor of an account without a
+  password and without a factor. Say so to the people who sign in with Plex: approve only a code you started yourself.
 
 ## Confirming security changes
 

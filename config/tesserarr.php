@@ -116,6 +116,13 @@ return [
         'max_response_bytes' => 1048576,
     ],
 
+    // Plex sign-in (task 14). The API base is fixed, not an environment
+    // variable: nobody who runs the container can point the server elsewhere.
+    // Only tests/Feature/Identity/PlexTransportTest moves it, to a local server.
+    'plex' => [
+        'api_base' => 'https://plex.tv/api/v2',
+    ],
+
     'release_check' => [
         'enabled' => (bool) env('TESSERARR_RELEASE_CHECK', false),
         'url' => env('TESSERARR_RELEASE_CHECK_URL', 'https://api.github.com/repos/strausmann/tesserarr/releases/latest'),

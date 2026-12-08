@@ -99,6 +99,8 @@ const UNAUDITED_MUTATIONS = [
     // Starts an OIDC sign-in (task 13): a flow in the own session, nothing
     // else; an auto-link of the callback is logged as identity.auto_linked.
     'auth/oidc/*/start' => 'sign-in',
+    // Starts a Plex sign-in (task 14): a PIN in the own session, nothing else.
+    'auth/plex/start' => 'sign-in',
     // Proving who one is before a sensitive action changes nothing.
     'passkeys/confirm' => 'confirmation of the own identity',
     // A fresh second factor for one security change (task 11): proves who one
