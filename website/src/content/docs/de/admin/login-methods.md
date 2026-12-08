@@ -88,7 +88,7 @@ Weiterleitungen werden nicht verfolgt.
 den die Sitzung angemeldet wurde. „Vertrauen, wenn belegt“ funktioniert mit authentik, Authelia und Keycloak (mit dem
 Mapper „Authentication Method Reference (AMR)“), Entra ID (`amr` und `auth_time` als optionale Claims des ID-Tokens in
 der App-Registrierung hinzufügen) und mit Vorbehalt Zitadel. Authelia und oauth2-proxy lassen sich auch als
-Kopfzeilen-Anmeldung davorschalten; das ist ein anderer Anmeldeweg (Aufgabe 15) ohne `amr`.
+Kopfzeilen-Anmeldung davorschalten; das ist ein anderer Anmeldeweg (Aufgabe 15) ohne `amr`. Egal wie das Vertrauen eingestellt ist: Ein Konto mit Verwaltungsrechten braucht immer einen eigenen zweiten Faktor.
 
 ### Automatische Zuordnung über die bestätigte Adresse
 
@@ -145,8 +145,9 @@ angezeigt.
   ein.
 - **Zweiter Faktor.** Plex sagt Tesserarr nichts darüber, wie sich die Person angemeldet hat. Deshalb gibt es nur zwei
   Einstellungen: **den eigenen zweiten Faktor von Tesserarr verlangen** (Standard) und **der Plex-Anmeldung
-  vertrauen**. „Vertrauen, wenn belegt“ wird nicht angeboten. Betreiberrechte verlangen immer einen eigenen zweiten
-  Faktor, egal was du wählst.
+  vertrauen**. „Vertrauen, wenn belegt“ wird nicht angeboten. Konten mit Verwaltungsrechten verlangen immer einen
+  eigenen zweiten Faktor, egal was du wählst: Das Vertrauen gilt nur für normale Konten, für jede vorgeschaltete Methode
+  (OIDC, Plex, Header).
 - Plex einzuschalten und das Vertrauen zu ändern verlangt einen frischen zweiten Faktor; Ausschalten nicht.
 - Ein Konto, das sich nur mit Plex anmeldet, hat kein Passwort, mit dem es seinen ersten zweiten Faktor bestätigen
   könnte, und Plex liefert keine `auth_time`, die das ersetzen könnte. Ein solches Konto richtet seinen ersten Faktor

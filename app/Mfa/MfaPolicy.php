@@ -27,7 +27,9 @@ use App\Settings\SettingsRegistry;
  * - isSatisfied(): a passkey sign-in with user verification, or a second
  *   factor proven in this session, or the trust rule of the sign-in method
  *   (UpstreamMfaTrust; only for the upstream methods OIDC, Plex and header,
- *   and "trust if proven" only for OIDC, whose ID token carries `amr`).
+ *   and "trust if proven" only for OIDC, whose ID token carries `amr`). That
+ *   trust never counts for an account with administrative permissions: it
+ *   needs a second factor of its own, whatever the setting says.
  */
 final class MfaPolicy
 {
@@ -44,6 +46,11 @@ final class MfaPolicy
             return true;
         }
 
+        return $this->holdsAdministrativePermission($user);
+    }
+
+    public function holdsAdministrativePermission(User $user): bool
+    {
         return array_intersect(
             array_map(fn (Permission $p) => $p->value, Permission::administrative()),
             array_map(fn (Permission $p) => $p->value, $user->grantedPermissions()),
@@ -84,7 +91,9 @@ final class MfaPolicy
         }
 
         return match ($context->method) {
-            LoginMethod::Oidc, LoginMethod::Plex, LoginMethod::Header => $this->trusts($context),
+            // Upstream trust never covers an account with administrative rights: it
+            // needs a factor of its own, whatever the sign-in method's trust says.
+            LoginMethod::Oidc, LoginMethod::Plex, LoginMethod::Header => ! $this->holdsAdministrativePermission($user) && $this->trusts($context),
             LoginMethod::Password, LoginMethod::Passkey => false,
         };
     }

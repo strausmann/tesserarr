@@ -739,7 +739,7 @@
     "plex.trust.require_own": "Ask for Tesserarr's own second factor",
     "plex.trust.require_own_desc": "Recommended. Plex does not tell Tesserarr whether the person used a second factor.",
     "plex.trust.trust": "Trust the Plex sign-in",
-    "plex.trust.trust_desc": "Counts the Plex sign-in as a second factor. Operator rights still need a second factor of their own.",
+    "plex.trust.trust_desc": "Counts the Plex sign-in as a second factor. Accounts with administrative rights always need a second factor of their own; the trust applies to ordinary accounts only.",
     "profile.description": "Your username and the name others see",
     "profile.display_name": "Display name",
     "profile.username": "Username",

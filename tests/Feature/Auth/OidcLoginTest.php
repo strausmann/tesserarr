@@ -160,33 +160,37 @@ it('rejects callbacks for a disabled provider but keeps its identities', functio
 it('applies the mfa trust of the provider that signed in, not of another', function () {
     $trusting = oidcProvider('trusting', ['mfa_trust' => UpstreamMfaTrust::TrustUpstream]);
     $strict = oidcProvider('strict', ['mfa_trust' => UpstreamMfaTrust::RequireOwnFactor]);
-    $operator = User::factory()->operator()->create();
+    // Trust never covers administrators; a plain account under "a second factor for everybody" shows it.
+    app(Settings::class)->set('mfa.required', true, Actor::cli('test'));
+    $operator = User::factory()->create();
     withConfirmedTotp($operator);
     oidcAccount($trusting, 'op', $operator);
     oidcAccount($strict, 'op', $operator);
 
     oidcSignIn($strict, ['sub' => 'op'])->assertRedirect(route('home'));
-    $this->get(route('dashboard'))->assertRedirect(route('mfa.challenge'));
+    $this->get(route('account'))->assertRedirect(route('mfa.challenge'));
     auth()->logout();
 
     oidcSignIn($trusting, ['sub' => 'op'])->assertRedirect();
-    $this->get(route('dashboard'))->assertOk();
+    $this->get(route('account'))->assertOk();
 });
 
 it('asks for an own factor when trust is trust_if_proven and amr is missing', function () {
     $provider = oidcProvider(attributes: ['mfa_trust' => UpstreamMfaTrust::TrustIfProven]);
-    $operator = User::factory()->operator()->create();
+    // Trust never covers administrators; a plain account under "a second factor for everybody" shows it.
+    app(Settings::class)->set('mfa.required', true, Actor::cli('test'));
+    $operator = User::factory()->create();
     withConfirmedTotp($operator);
     oidcAccount($provider, 'op', $operator);
 
     oidcSignIn($provider, ['sub' => 'op'])->assertRedirect(route('home'));
-    $this->get(route('dashboard'))->assertRedirect(route('mfa.challenge'));
+    $this->get(route('account'))->assertRedirect(route('mfa.challenge'));
     expect(SessionAuthContext::of(session()->driver(), $operator)?->upstreamEvidence)->toBe(MfaEvidence::NotProven);
 
     // The same provider with amr naming a second factor: trusted.
     auth()->logout();
     oidcSignIn($provider, ['sub' => 'op', 'amr' => ['pwd', 'otp']])->assertRedirect();
-    $this->get(route('dashboard'))->assertOk();
+    $this->get(route('account'))->assertOk();
 });
 
 it('never offers trust_if_proven for plex or header', function () {

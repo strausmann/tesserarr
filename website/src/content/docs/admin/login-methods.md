@@ -84,7 +84,8 @@ redirects are not followed.
 session in counts. "Trust if proven" works with authentik, Authelia and Keycloak (with the mapper "Authentication Method
 Reference (AMR)"), Entra ID (add `amr` and `auth_time` as optional claims of the ID token in the app registration) and,
 with a reservation, Zitadel. Authelia and oauth2-proxy can also sit in front as a header sign-in; that is a different
-method (task 15) and has no `amr`.
+method (task 15) and has no `amr`. Whatever the trust setting, an account with administrative rights always
+needs a second factor of its own.
 
 ### Automatic assignment by the confirmed address
 
@@ -135,7 +136,8 @@ dropped; it is not stored, not logged and not shown anywhere.
   `TESSERARR_OIDC_PRIVATE_HOSTS` is also allowed to resolve to a private address, for `plex.tv` too; do not list it.
 - **Second factor.** Plex tells Tesserarr nothing about how the person signed in, so only two settings exist: **ask
   for Tesserarr's own second factor** (the default) and **trust the Plex sign-in**. "Trust if proven" is not offered.
-  Operator rights always need a second factor of their own, whatever you choose.
+  Accounts with administrative rights always need a second factor of their own, whatever you choose: the trust
+  applies to ordinary accounts only, for every upstream method (OIDC, Plex, header).
 - Switching Plex on and changing the trust ask for a fresh second factor; switching it off does not.
 - An account that signs in with Plex only has no password to confirm its first second factor, and Plex gives no
   `auth_time` that could stand in for it. Such an account sets up its first factor after another sign-in.

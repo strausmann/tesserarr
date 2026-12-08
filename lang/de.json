@@ -739,7 +739,7 @@
     "plex.trust.require_own": "Den eigenen zweiten Faktor von Tesserarr verlangen",
     "plex.trust.require_own_desc": "Empfohlen. Plex sagt Tesserarr nicht, ob die Person einen zweiten Faktor benutzt hat.",
     "plex.trust.trust": "Der Plex-Anmeldung vertrauen",
-    "plex.trust.trust_desc": "Zählt die Plex-Anmeldung als zweiten Faktor. Betreiberrechte brauchen weiterhin einen eigenen zweiten Faktor.",
+    "plex.trust.trust_desc": "Zählt die Plex-Anmeldung als zweiten Faktor. Konten mit Verwaltungsrechten brauchen immer einen eigenen zweiten Faktor; das Vertrauen gilt nur für normale Konten.",
     "profile.description": "Dein Benutzername und der Name, den andere sehen",
     "profile.display_name": "Anzeigename",
     "profile.username": "Benutzername",

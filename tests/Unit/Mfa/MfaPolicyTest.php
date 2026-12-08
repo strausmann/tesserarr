@@ -69,7 +69,7 @@ it('counts no context of another account', function () {
 });
 
 it('follows the trust rule of an upstream sign-in method', function (LoginMethod $method, UpstreamMfaTrust $trust, MfaEvidence $evidence, bool $satisfied) {
-    $user = User::factory()->operator()->create();
+    $user = User::factory()->create();
     // OIDC per provider (its row, task 13), the other methods in app_settings.
     $providerKey = $method === LoginMethod::Oidc ? oidcProvider(attributes: ['mfa_trust' => $trust])->key() : null;
     if ($method !== LoginMethod::Oidc) {
@@ -121,3 +121,23 @@ it('knows whether an account has a second factor of its own', function () {
         ->and($policy->hasSecondFactor($unconfirmed))->toBeFalse()
         ->and($policy->hasSecondFactor(User::factory()->withTwoFactor()->create()))->toBeTrue();
 });
+
+it('never lets upstream trust stand in for the own factor of an account with administrative rights', function (LoginMethod $method, UpstreamMfaTrust $trust, MfaEvidence $evidence) {
+    $user = User::factory()->operator()->create();
+    $providerKey = $method === LoginMethod::Oidc ? oidcProvider(attributes: ['mfa_trust' => $trust])->key() : null;
+    if ($method !== LoginMethod::Oidc) {
+        app(Settings::class)->set('login.'.$method->value.'.mfa_trust', $trust->value, Actor::cli('test'));
+    }
+    $context = new SessionAuthContext((int) $user->id, $method, upstreamEvidence: $evidence, providerKey: $providerKey);
+
+    expect(app(MfaPolicy::class)->isSatisfied($user, $context))->toBeFalse();
+
+    // Their own factor, proven in this session, still counts.
+    $own = new SessionAuthContext((int) $user->id, $method, upstreamEvidence: $evidence, providerKey: $providerKey, secondFactorAt: CarbonImmutable::now());
+    expect(app(MfaPolicy::class)->isSatisfied($user, $own))->toBeTrue();
+})->with([
+    'plex trust' => [LoginMethod::Plex, UpstreamMfaTrust::TrustUpstream, MfaEvidence::NotProven],
+    'header trust' => [LoginMethod::Header, UpstreamMfaTrust::TrustUpstream, MfaEvidence::NotProven],
+    'oidc trust' => [LoginMethod::Oidc, UpstreamMfaTrust::TrustUpstream, MfaEvidence::NotProven],
+    'oidc trust if proven' => [LoginMethod::Oidc, UpstreamMfaTrust::TrustIfProven, MfaEvidence::Proven],
+]);

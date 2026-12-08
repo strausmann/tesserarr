@@ -365,13 +365,33 @@ describe('redeeming an invitation', function () {
 
 describe('the second factor after a Plex sign-in', function () {
     it('asks for the own factor by default and trusts Plex only when the operator says so', function () {
-        $user = User::factory()->operator()->withTwoFactor()->create();
+        $user = User::factory()->withTwoFactor()->create();
         $context = SessionAuthContext::upstream($user, LoginMethod::Plex, MfaEvidence::NotProven, 'plex');
 
         expect(app(MfaPolicy::class)->isSatisfied($user, $context))->toBeFalse();
 
         app(Settings::class)->set('login.plex.mfa_trust', 'trust', Actor::cli('test'));
         expect(app(MfaPolicy::class)->isSatisfied($user, $context))->toBeTrue();
+    });
+
+    it('sends an administrator to the second factor even when Plex is trusted', function () {
+        app(Settings::class)->set('login.plex.mfa_trust', 'trust', Actor::cli('test'));
+        plexAccount(4242, User::factory()->operator()->withTwoFactor()->create());
+        fakePlex()->account = ['id' => 4242, 'username' => 'someone'];
+
+        plexSignIn()->assertRedirect(route('home'));
+
+        $this->get(route('dashboard'))->assertRedirect(route('mfa.challenge'));
+    });
+
+    it('lets an ordinary account through on a trusted Plex sign-in', function () {
+        app(Settings::class)->set('login.plex.mfa_trust', 'trust', Actor::cli('test'));
+        plexAccount(4242, User::factory()->withRole(Roles::USER)->withTwoFactor()->create());
+        fakePlex()->account = ['id' => 4242, 'username' => 'someone'];
+
+        plexSignIn()->assertRedirect(route('home'));
+
+        $this->get(route('account'))->assertOk();
     });
 
     it('never counts "trust if proven" for Plex, which sends nothing to prove it with', function () {
