@@ -209,9 +209,16 @@ describe('OIDC providers of the sign-in settings', () => {
             .filter((b) => b.textContent?.trim() === 'oidc.remove')
             .pop()!;
         confirm.click();
-        expect(inertia.router.delete).toHaveBeenCalledWith(
-            '/settings/sign-in/oidc/7',
-            expect.anything(),
+        // Removing needs a fresh second factor first (task review M6).
+        await vi.waitFor(() =>
+            expect(inertia.router.delete).toHaveBeenCalledWith(
+                '/settings/sign-in/oidc/7',
+                expect.anything(),
+            ),
+        );
+        expect(confirmation.ensureConfirmed).toHaveBeenCalledWith(
+            'oidc_provider',
+            'confirmation.action.oidc_provider',
         );
         (
             inertia.router.delete.mock.calls[0][1] as { onSuccess: () => void }
@@ -219,6 +226,26 @@ describe('OIDC providers of the sign-in settings', () => {
         flushSync();
         await tick();
         expect(document.body.textContent).toContain('oidc.edit.new');
+    });
+
+    it('removes nothing when the second factor is not confirmed', async () => {
+        confirmation.ensureConfirmed.mockResolvedValue(false);
+        await render([home]);
+        (document.getElementById('oidc-7') as HTMLAnchorElement).click();
+        flushSync();
+        await tick();
+        buttonNamed('oidc.remove').click();
+        flushSync();
+        await tick();
+        [...document.querySelectorAll('button')]
+            .filter((b) => b.textContent?.trim() === 'oidc.remove')
+            .pop()!
+            .click();
+        await vi.waitFor(() =>
+            expect(confirmation.ensureConfirmed).toHaveBeenCalledOnce(),
+        );
+        await tick();
+        expect(inertia.router.delete).not.toHaveBeenCalled();
     });
 
     it('shows the errors of the server under their fields', async () => {

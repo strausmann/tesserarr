@@ -42,7 +42,8 @@ use Inertia\Inertia;
  *   stored; an empty field on update keeps it.
  * - "Trust if proven" exists for OIDC only (UpstreamMfaTrust::availableFor).
  * - Removing a provider removes its identities (their accounts keep every
- *   other way to sign in). Switching it off keeps them.
+ *   other way to sign in) and needs a fresh second factor, as adding one.
+ *   Switching it off keeps them.
  *
  * - Adding a provider, and changing its issuer, client ID, trust, max_age or
  *   auto-link, needs a fresh second factor (SecurityAction::OidcProvider);
@@ -125,10 +126,18 @@ final class OidcProviderController extends Controller
         return back();
     }
 
-    public function destroy(int $provider, #[CurrentUser] User $user): RedirectResponse
+    public function destroy(Request $request, int $provider, #[CurrentUser] User $user): RedirectResponse
     {
         $oidcProvider = OidcProvider::query()->findOrFail($provider);
+        // It takes every account's way in through this provider (task review M6).
+        if (! $this->confirmed($request, $user)) {
+            return back()->withErrors(['confirmation' => __('confirmation.required')]);
+        }
         $removed = $this->db->transaction(function () use ($oidcProvider): int {
+            // First the row: a sign-in that binds an identity holds it FOR SHARE
+            // (OidcSignIn::whileProviderUnchanged), so no identity is made after
+            // the delete below and left without its provider.
+            $this->db->table('oidc_providers')->where('id', $oidcProvider->getKey())->lockForUpdate()->first(['id']);
             $count = Identity::query()->where('method', LoginMethod::Oidc->value)->where('provider_key', $oidcProvider->key())->delete();
             $oidcProvider->delete();
 

@@ -99,12 +99,26 @@ it('removes a provider with its identities and logs how many', function () {
     app(IdentityLinker::class)->attach($friend, new IdentityClaim(LoginMethod::Oidc, $provider->key(), 'sub-1'), AttachReason::Invited);
     app(IdentityLinker::class)->attach($friend, new IdentityClaim(LoginMethod::Oidc, 'oidc:999', 'sub-1'), AttachReason::Invited);
 
-    $this->delete(route('settings.oidc.destroy', $provider))->assertRedirect();
+    ($this->proved)()->delete(route('settings.oidc.destroy', $provider))->assertRedirect()->assertSessionHasNoErrors();
 
     expect(OidcProvider::query()->count())->toBe(0)
         ->and(Identity::query()->pluck('provider_key')->all())->toBe(['oidc:999'])
         ->and(AuditEntry::query()->where('action', AuditAction::OidcProviderDeleted->value)->sole()->context)
         ->toBe(['provider' => $provider->id, 'identities' => 1]);
+});
+
+// Task review M6: removing a provider takes every account's way in through it.
+it('removes a provider only with a fresh second factor', function () {
+    ($this->proved)()->post(route('settings.oidc.store'), oidcForm())->assertSessionHasNoErrors();
+    $provider = OidcProvider::query()->sole();
+    $friend = User::factory()->withRole(Roles::USER)->create();
+    app(IdentityLinker::class)->attach($friend, new IdentityClaim(LoginMethod::Oidc, $provider->key(), 'sub-1'), AttachReason::Invited);
+
+    $this->delete(route('settings.oidc.destroy', $provider))->assertRedirect()->assertSessionHasErrors(['confirmation' => __('confirmation.required')]);
+
+    expect(OidcProvider::query()->count())->toBe(1)
+        ->and(Identity::query()->count())->toBe(1)
+        ->and(AuditEntry::query()->where('action', AuditAction::OidcProviderDeleted->value)->exists())->toBeFalse();
 });
 
 it('lets only accounts with login_methods.manage change providers', function () {

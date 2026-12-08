@@ -95,11 +95,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         router.put(`/settings/sign-in/oidc/${row.id}`, payload(next), { preserveScroll: true });
     }
 
-    function remove(): void {
+    /** Removing takes every account's way in through the provider: a fresh second factor first. */
+    async function remove(): Promise<void> {
         if (!current) {
             return;
         }
         const id = current.id;
+        if (!(await ensureConfirmed('oidc_provider', t('confirmation.action.oidc_provider')))) {
+            return;
+        }
         router.delete(`/settings/sign-in/oidc/${id}`, {
             preserveScroll: true,
             onSuccess: () => {
