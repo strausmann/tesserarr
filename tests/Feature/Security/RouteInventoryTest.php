@@ -403,7 +403,7 @@ function auditedRouteCalls(): array
         ],
         'settings.oidc.destroy' => [
             'setup' => fn () => ['operator' => $operator(), 'provider' => oidcProvider('removed')],
-            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->delete('/settings/sign-in/oidc/'.$c['provider']->id),
+            'call' => fn (array $c) => $confirmed($c['operator'])->delete('/settings/sign-in/oidc/'.$c['provider']->id),
             'expect' => fn () => [AuditAction::OidcProviderDeleted, null, null],
         ],
         'settings.sign-in.update' => [
