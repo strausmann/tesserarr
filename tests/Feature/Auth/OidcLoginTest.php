@@ -6,6 +6,8 @@
 declare(strict_types=1);
 
 use App\Audit\Actor;
+use App\Audit\AuditAction;
+use App\Audit\AuditEntry;
 use App\Authorization\Roles;
 use App\Identity\AttachReason;
 use App\Identity\Identity;
@@ -311,6 +313,21 @@ it('refuses a locked account and a sign-in without an account', function () {
     $this->assertGuest();
     oidcSignIn($provider, ['sub' => 'nobody'])->assertRedirect(route('login'))->assertSessionHasErrors(['oidc' => __('oidc.no_account')]);
     $this->assertGuest();
+});
+
+// Task review M1: redeeming an invitation with the identity of a locked account
+// adopts that identity; the locked account must not be signed in that way either.
+it('refuses a locked account that redeems an invitation with its identity', function () {
+    $provider = oidcProvider();
+    $locked = oidcAccount($provider, 'locked');
+    $locked->forceFill(['locked_at' => now()])->save();
+    $token = app(InvitationService::class)->issue(Actor::cli('test'))->plainToken;
+
+    oidcSignIn($provider, ['sub' => 'locked'], ['intent' => 'redeem', 'token' => $token])
+        ->assertRedirect(route('invite.show'))->assertSessionHasErrors(['token' => __('oidc.failed')]);
+
+    $this->assertGuest();
+    expect(AuditEntry::query()->where('action', AuditAction::InvitationRedeemed->value)->exists())->toBeFalse();
 });
 
 it('refuses a callback the provider answered with an error', function () {

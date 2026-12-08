@@ -85,9 +85,17 @@ final class OidcSignIn
 
         if ($flow->intent === OidcFlow::REDEEM) {
             try {
+                // A locked account is never signed in, also not when the
+                // redemption adopts its identity (task review M1): refused
+                // inside the transaction, so the redemption is not recorded.
                 $redeemed = $this->db->transaction(fn () => $this->whileProviderUnchanged(
                     $provider,
-                    fn () => $this->invitations->redeem((string) $flow->invitation, $claim, $ip),
+                    function () use ($flow, $claim, $ip) {
+                        $redeemed = $this->invitations->redeem((string) $flow->invitation, $claim, $ip);
+                        $this->unlocked($redeemed->user);
+
+                        return $redeemed;
+                    },
                 ));
             } catch (InvitationNotRedeemable $e) {
                 throw new OidcSignInFailed(OidcSignInFailed::INVITATION, $e);
