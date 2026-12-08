@@ -49,7 +49,7 @@ describe('OIDC buttons', () => {
                 {
                     slug: 'firm',
                     name: 'Firm',
-                    logo: 'https://cdn.example.org/l.svg',
+                    logo: '/auth/oidc/logos/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
                 },
             ],
         });
@@ -60,7 +60,7 @@ describe('OIDC buttons', () => {
         ]);
         expect(buttons[0].querySelector('svg')).not.toBeNull();
         expect(buttons[1].querySelector('img')?.getAttribute('src')).toBe(
-            'https://cdn.example.org/l.svg',
+            '/auth/oidc/logos/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         );
         expect(buttons[1].querySelector('img')?.getAttribute('alt')).toBe('');
     });
@@ -71,7 +71,7 @@ describe('OIDC buttons', () => {
                 {
                     slug: 'firm',
                     name: 'Firm',
-                    logo: 'https://cdn.example.org/missing.svg',
+                    logo: '/auth/oidc/logos/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
                 },
             ],
         });

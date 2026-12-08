@@ -23,7 +23,10 @@ use App\Http\Controllers\Invite\FirstFactorController;
 use App\Http\Controllers\Invite\SetupController;
 use App\Http\Controllers\Mfa\MfaController;
 use App\Http\Controllers\Tokens\TokenPageController;
+use App\Http\Middleware\LimitRequestBody;
 use App\Identity\Oidc\OidcLoginController;
+use App\Identity\Oidc\OidcLogoController;
+use App\Identity\Oidc\OidcProviderLogos;
 use Dedoc\Scramble\Scramble;
 use Illuminate\Support\Facades\Route;
 use Scalar\Controllers\ScalarController;
@@ -58,6 +61,9 @@ Route::post('invite', [RedeemController::class, 'check'])->middleware('throttle:
 // Sign-in with an OIDC provider (task 13): public, the flow of the provider in
 // the session (state, nonce, PKCE) is the proof. The button posts to start
 // (CSRF token), the provider sends the browser back to the callback.
+// The logo of a provider (operator ruling 08.12.2026): public, the sign-in
+// page shows it; addressed by the SHA-256 of the image (OidcProviderLogos).
+Route::get('auth/oidc/logos/{hash}', OidcLogoController::class)->where('hash', '[0-9a-f]{64}')->name('oidc.logo');
 Route::post('auth/oidc/{provider}/start', [OidcLoginController::class, 'start'])
     ->where('provider', OidcProviderController::SLUG_PATTERN)->middleware('throttle:oidc-start')->name('oidc.start');
 Route::get('auth/oidc/{provider}/callback', [OidcLoginController::class, 'callback'])
@@ -153,6 +159,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('settings/sign-in/oidc', [OidcProviderController::class, 'store'])->middleware('can:login_methods.manage')->defaults('audited', true)->name('settings.oidc.store');
     Route::put('settings/sign-in/oidc/{provider}', [OidcProviderController::class, 'update'])->whereNumber('provider')->middleware('can:login_methods.manage')->defaults('audited', true)->name('settings.oidc.update');
     Route::delete('settings/sign-in/oidc/{provider}', [OidcProviderController::class, 'destroy'])->whereNumber('provider')->middleware('can:login_methods.manage')->defaults('audited', true)->name('settings.oidc.destroy');
+    // The logo of a provider: uploaded on its own (multipart, a body limit just above the largest logo).
+    Route::post('settings/sign-in/oidc/{provider}/logo', [OidcProviderController::class, 'uploadLogo'])->whereNumber('provider')
+        ->middleware(['can:login_methods.manage', LimitRequestBody::ALIAS.':'.OidcProviderLogos::BODY_LIMIT.','.LimitRequestBody::ALLOW_MULTIPART])->defaults('audited', true)->name('settings.oidc.logo.store');
+    Route::delete('settings/sign-in/oidc/{provider}/logo', [OidcProviderController::class, 'removeLogo'])->whereNumber('provider')->middleware('can:login_methods.manage')->defaults('audited', true)->name('settings.oidc.logo.destroy');
 
     // General settings (Settings-General.dc.html).
     Route::get('settings/general', [GeneralSettingsController::class, 'edit'])->middleware('can:settings.manage')->name('settings.general.edit');

@@ -25,7 +25,7 @@ const row: OidcProviderRow = {
     max_age: 600,
     sort_order: 2,
     auto_link_by_verified_email: true,
-    logo_url: null,
+    logo: null,
     users: 4,
     callback_url: 'https://tesserarr.example.org/auth/oidc/home/callback',
 };
@@ -47,7 +47,6 @@ describe('the provider form', () => {
             slug: 'home',
             client_secret: '',
             max_age: '600',
-            logo_url: '',
             auto_link_by_verified_email: true,
         });
     });

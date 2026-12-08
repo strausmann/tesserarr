@@ -40,11 +40,16 @@ niemand, welche Konten es gibt; Anmeldeseite und Einladung zeigen nur die einges
 ## OpenID Connect
 
 Unter **Einstellungen → Anmeldung → OIDC-Anbieter** legst du beliebig viele Anbieter parallel an. Jeder aktive Anbieter
-bekommt auf der Anmeldeseite und auf der Einladungsseite einen eigenen Knopf mit seinem Anzeigenamen (und einem Logo,
-wenn du eine https-Adresse dafür angibst; das lädt der Browser jeder Person, die die Anmeldeseite öffnet), in der von
-dir festgelegten Reihenfolge. Ein abgeschalteter Anbieter zeigt keinen Knopf, seine Anmeldungen werden abgelehnt; die
-Konten behalten ihre Identitäten, ein erneutes Einschalten wirkt sofort. Wer einen Anbieter entfernt, entfernt auch
-seine Identitäten.
+bekommt auf der Anmeldeseite und auf der Einladungsseite einen eigenen Knopf mit seinem Anzeigenamen und, wenn du eines
+hochlädst, seinem Logo, in der von dir festgelegten Reihenfolge. Ein abgeschalteter Anbieter zeigt keinen Knopf, seine
+Anmeldungen werden abgelehnt; die Konten behalten ihre Identitäten, ein erneutes Einschalten wirkt sofort. Wer einen
+Anbieter entfernt, entfernt auch seine Identitäten.
+
+**Das Logo** lädst du im Formular des Anbieters hoch, sobald er gespeichert ist: ein PNG-, JPEG- oder WebP-Bild mit
+höchstens 256 KiB und 1024 × 1024 Pixeln. Tesserarr erkennt die Art am Inhalt der Datei, nicht an ihrem Namen; SVG wird
+nicht angenommen (ein SVG kann Skript enthalten). Tesserarr speichert das Logo in seiner Datenbank und liefert es selbst
+aus, die Anmeldeseite fragt also keine andere Seite an, und die Datenbanksicherung enthält es. Ein neues Logo ersetzt das
+alte; „Logo entfernen“ bringt das neutrale Symbol zurück.
 
 **Tesserarr beim Anbieter eintragen** als vertraulichen Client mit Authorization-Code-Flow, dazu:
 

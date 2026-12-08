@@ -13,6 +13,7 @@ declare(strict_types=1);
 use App\Identity\Oidc\OidcHttpClient;
 use App\Identity\Oidc\OidcProvider;
 use App\Mfa\UpstreamMfaTrust;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\Oidc\FakeIdp;
 
@@ -103,7 +104,6 @@ function oidcForm(array $overrides = []): array
         'max_age' => 300,
         'sort_order' => 0,
         'auto_link_by_verified_email' => false,
-        'logo_url' => '',
     ], $overrides);
 }
 
@@ -115,4 +115,26 @@ function oidcForm(array $overrides = []): array
 function keepSessionId(): void
 {
     test()->withCredentials()->withCookie((string) config('session.cookie'), session()->getId());
+}
+
+/** Tiny images of 16 x 16 pixels for the provider logo (operator ruling 08.12.2026), made once with Pillow. */
+const OIDC_LOGOS = [
+    'png' => 'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGOUqzjBQApgIkn1qIZRDUNKAwBgxgF+DAqMFgAAAABJRU5ErkJggg==',
+    'jpeg' => '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAQABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDFooor7E+RP//Z',
+    'webp' => 'UklGRjoAAABXRUJQVlA4IC4AAAAQAgCdASoQABAAAUAmJaACdLoB+AH4AAPIAP7tTd/9QWCsy/ew/+jBcBwPeEAA',
+];
+
+/** The bytes of a logo fixture. */
+function oidcLogoBytes(string $type = 'png'): string
+{
+    return (string) base64_decode(OIDC_LOGOS[$type], true);
+}
+
+/** An uploaded file with $bytes, under the name and type the browser claims. */
+function oidcLogoUpload(string $bytes, string $name = 'logo.png', string $claimedType = 'image/png'): UploadedFile
+{
+    $path = tempnam(sys_get_temp_dir(), 'logo');
+    file_put_contents($path, $bytes);
+
+    return new UploadedFile($path, $name, $claimedType, null, true);
 }

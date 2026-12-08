@@ -17,6 +17,7 @@ use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
 use App\Identity\Oidc\OidcFlow;
 use App\Identity\Oidc\OidcProvider;
+use App\Identity\Oidc\OidcProviderLogos;
 use App\Invitations\InvitationService;
 use App\Mfa\MfaEvidence;
 use App\Mfa\SecurityAction;
@@ -129,7 +130,8 @@ it('refuses a callback whose state was used already or never started', function 
 
 it('shows one button per enabled provider in sort order and none for a disabled one', function () {
     oidcProvider('zeta', ['display_name' => 'Zeta', 'sort_order' => 1]);
-    oidcProvider('alpha', ['display_name' => 'Firm', 'sort_order' => 2, 'logo_url' => 'https://cdn.example.org/firm.svg']);
+    $firm = oidcProvider('alpha', ['display_name' => 'Firm', 'sort_order' => 2]);
+    app(OidcProviderLogos::class)->put($firm, oidcLogoBytes(), 'image/png');
     oidcProvider('home', ['display_name' => 'Home', 'sort_order' => 0]);
     oidcProvider('off', ['display_name' => 'Off', 'enabled' => false]);
 
@@ -137,7 +139,8 @@ it('shows one button per enabled provider in sort order and none for a disabled 
         ->where('oidc', [
             ['slug' => 'home', 'name' => 'Home', 'logo' => null],
             ['slug' => 'zeta', 'name' => 'Zeta', 'logo' => null],
-            ['slug' => 'alpha', 'name' => 'Firm', 'logo' => 'https://cdn.example.org/firm.svg'],
+            // The logo comes from Tesserarr itself (operator ruling 08.12.2026).
+            ['slug' => 'alpha', 'name' => 'Firm', 'logo' => '/auth/oidc/logos/'.hash('sha256', oidcLogoBytes())],
         ]));
 });
 

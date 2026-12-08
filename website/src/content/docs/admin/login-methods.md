@@ -39,10 +39,15 @@ accounts exist; the sign-in page and the invitation show only the methods that a
 ## OpenID Connect
 
 Under **Settings → Sign-in → OIDC providers** you add any number of providers in parallel. Each enabled provider gets
-its own button on the sign-in page and on the invitation page, with its display name (and a logo, if you give an https
-address for one; the browser of whoever opens the sign-in page loads it), in the order you set. A switched-off provider
-shows no button and its sign-ins are refused; the accounts keep their identities, so switching it on again works at
-once. Removing a provider removes its identities too.
+its own button on the sign-in page and on the invitation page, with its display name and, if you upload one, its logo,
+in the order you set. A switched-off provider shows no button and its sign-ins are refused; the accounts keep their
+identities, so switching it on again works at once. Removing a provider removes its identities too.
+
+**The logo** is uploaded on the provider's form once it is saved: a PNG, JPEG or WebP image of at most 256 KiB and
+1024 × 1024 pixels. Tesserarr recognises the type by the content of the file, not by its name; SVG is not accepted (an
+SVG can carry script). Tesserarr keeps the logo in its database and serves it itself, so the sign-in page asks no other
+site, and the database backup includes it. A new logo replaces the old one; "Remove the logo" brings back the neutral
+symbol.
 
 **Register Tesserarr at the provider** as a confidential client with the authorization code flow and enter:
 

@@ -10,7 +10,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     /**
      * One button per enabled OIDC provider (Login.dc.html, "oder über"; task
-     * 13): the display name, the provider's logo when the operator set one,
+     * 13): the display name, the provider's logo when the operator uploaded
+     * one (served by Tesserarr itself, /auth/oidc/logos/<sha256>),
      * otherwise a neutral shield. A click posts to the provider's start, which
      * sends the browser on to the provider (Inertia::location). With a token
      * the sign-in redeems that invitation (Invite-Phone.dc.html).

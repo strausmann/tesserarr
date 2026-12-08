@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Field from '@/components/ui/Field.svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
-    import { emptyForm, formOf, MFA_TRUSTS, needsProof, payload, shortIssuer, slugFrom } from '@/lib/oidc-providers';
+    import { emptyForm, formOf, LOGO_TYPES, MFA_TRUSTS, needsProof, payload, shortIssuer, slugFrom } from '@/lib/oidc-providers';
     import type { MfaTrust, OidcProviderForm, OidcProviderRow } from '@/lib/oidc-providers';
 
     /**
@@ -18,7 +18,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      * not) and its trust in the provider's second factor, both saved at once;
      * below, the form of the provider picked (or of a new one), with the
      * address to register at the provider, the auto-link option and its
-     * warning, and the danger zone. The client secret never comes back to
+     * warning, the logo (uploaded on its own, once the provider exists), and
+     * the danger zone. The client secret never comes back to
      * the page: an empty field keeps it. Adding a provider and changing a
      * security setting asks for a fresh second factor first (ConfirmDialog).
      */
@@ -93,6 +94,22 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         router.put(`/settings/sign-in/oidc/${row.id}`, payload(next), { preserveScroll: true });
+    }
+
+    /** Uploads the chosen image as the provider's logo at once; the server checks its content. */
+    function uploadLogo(event: Event): void {
+        const field = event.currentTarget as HTMLInputElement;
+        const file = field.files?.[0];
+        if (!current || !file) {
+            return;
+        }
+        router.post(`/settings/sign-in/oidc/${current.id}/logo`, { logo: file }, { preserveScroll: true, forceFormData: true, onFinish: () => (field.value = '') });
+    }
+
+    function removeLogo(): void {
+        if (current) {
+            router.delete(`/settings/sign-in/oidc/${current.id}/logo`, { preserveScroll: true });
+        }
     }
 
     /** Removing takes every account's way in through the provider: a fresh second factor first. */
@@ -201,7 +218,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <Field purpose="identifier" label={t('oidc.field.scopes')} bind:value={form.scopes} error={errors.scopes ?? null} />
                 <Field purpose="number" label={t('oidc.field.max_age')} bind:value={form.max_age} required error={errors.max_age ?? null} hint={t('oidc.field.max_age_hint')} />
                 <Field purpose="number" label={t('oidc.field.sort_order')} bind:value={form.sort_order} required error={errors.sort_order ?? null} />
-                <Field purpose="url" label={t('oidc.field.logo_url')} bind:value={form.logo_url} error={errors.logo_url ?? null} hint={t('oidc.field.logo_hint')} />
             </div>
             {#if current}
                 <p class="flex flex-col gap-1">
@@ -226,6 +242,32 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </div>
         </form>
 
+        <section aria-labelledby="h-ologo" class="flex flex-col gap-2">
+            <h4 id="h-ologo" class="font-bold">{t('oidc.logo.title')}</h4>
+            {#if current}
+                <div class="flex flex-wrap items-center gap-3">
+                    {#if current.logo}
+                        <img class="tr-oidc-logo" src={current.logo} alt={t('oidc.logo.current', { name: current.display_name })} width="32" height="32" />
+                    {:else}
+                        <span class="tr-sub">{t('oidc.logo.none')}</span>
+                    {/if}
+                    <label class="tr-button">
+                        {current.logo ? t('oidc.logo.replace') : t('oidc.logo.choose')}
+                        <input class="sr-only" type="file" accept={LOGO_TYPES} aria-describedby="oidc-logo-hint{errors.logo ? ' oidc-logo-error' : ''}" onchange={uploadLogo} />
+                    </label>
+                    {#if current.logo}
+                        <button type="button" class="tr-button" onclick={removeLogo}>{t('oidc.logo.remove')}</button>
+                    {/if}
+                </div>
+                <p id="oidc-logo-hint" class="tr-sub">{t('oidc.logo.hint')}</p>
+                {#if errors.logo}
+                    <p id="oidc-logo-error" class="tr-field-error" role="alert">{errors.logo}</p>
+                {/if}
+            {:else}
+                <p class="tr-sub">{t('oidc.logo.after_save')}</p>
+            {/if}
+        </section>
+
         {#if current}
             <section aria-labelledby="h-gefahr" class="tr-danger-zone">
                 <div class="flex flex-1 flex-col gap-1">
@@ -249,6 +291,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </Dialog>
 
 <style>
+    /* The file field is hidden; its label is the button and shows the focus. */
+    label.tr-button:focus-within {
+        outline: var(--tr-focus-ring);
+        outline-offset: var(--tr-focus-offset);
+    }
+    .tr-oidc-logo {
+        width: 32px;
+        height: 32px;
+        object-fit: contain;
+    }
     .tr-oidc-list {
         list-style: none;
         margin: 0;

@@ -28,7 +28,8 @@ export type OidcProviderRow = {
     max_age: number;
     sort_order: number;
     auto_link_by_verified_email: boolean;
-    logo_url: string | null;
+    /** The address of the uploaded logo on this server, or null. */
+    logo: string | null;
     users: number;
     callback_url: string;
 };
@@ -45,7 +46,6 @@ export type OidcProviderForm = {
     max_age: string;
     sort_order: string;
     auto_link_by_verified_email: boolean;
-    logo_url: string;
 };
 
 export function emptyForm(nextOrder = 0): OidcProviderForm {
@@ -61,7 +61,6 @@ export function emptyForm(nextOrder = 0): OidcProviderForm {
         max_age: '300',
         sort_order: String(nextOrder),
         auto_link_by_verified_email: false,
-        logo_url: '',
     };
 }
 
@@ -79,7 +78,6 @@ export function formOf(row: OidcProviderRow): OidcProviderForm {
         max_age: String(row.max_age),
         sort_order: String(row.sort_order),
         auto_link_by_verified_email: row.auto_link_by_verified_email,
-        logo_url: row.logo_url ?? '',
     };
 }
 
@@ -119,6 +117,9 @@ export function slugFrom(name: string): string {
         .replace(/^-+|-+$/g, '')
         .slice(0, 63);
 }
+
+/** The images the logo field takes (OidcProviderLogos): PNG, JPEG, WebP; never SVG. */
+export const LOGO_TYPES = 'image/png,image/jpeg,image/webp';
 
 /** The settings whose change needs a fresh second factor (OidcProviderController::SECURITY_FIELDS). */
 export const SECURITY_FIELDS = [

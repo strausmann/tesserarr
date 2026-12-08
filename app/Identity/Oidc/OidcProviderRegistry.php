@@ -17,6 +17,8 @@ use Illuminate\Support\Collection;
  */
 final class OidcProviderRegistry
 {
+    public function __construct(private readonly OidcProviderLogos $logos) {}
+
     /** @return Collection<int, OidcProvider> */
     public function enabled(): Collection
     {
@@ -36,10 +38,12 @@ final class OidcProviderRegistry
      */
     public function buttons(): array
     {
+        $logos = $this->logos->urls();
+
         return array_values($this->enabled()->map(fn (OidcProvider $p) => [
             'slug' => $p->slug,
             'name' => $p->display_name,
-            'logo' => $p->logo_url,
+            'logo' => $logos[(int) $p->getKey()] ?? null,
         ])->all());
     }
 }

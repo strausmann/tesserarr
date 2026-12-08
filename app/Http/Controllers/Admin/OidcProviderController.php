@@ -16,6 +16,7 @@ use App\Identity\LoginMethod;
 use App\Identity\Oidc\OidcEndpointPolicy;
 use App\Identity\Oidc\OidcLoginController;
 use App\Identity\Oidc\OidcProvider;
+use App\Identity\Oidc\OidcProviderLogos;
 use App\Identity\Oidc\ProviderAddressRefused;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\SecurityAction;
@@ -41,6 +42,8 @@ use Inertia\Inertia;
  * - The client secret is write-only: the page learns only whether one is
  *   stored; an empty field on update keeps it.
  * - "Trust if proven" exists for OIDC only (UpstreamMfaTrust::availableFor).
+ * - The logo is an uploaded PNG, JPEG or WebP, set and removed on its own
+ *   (uploadLogo, removeLogo; OidcProviderLogos, operator ruling 08.12.2026).
  * - Removing a provider removes its identities (their accounts keep every
  *   other way to sign in) and needs a fresh second factor, as adding one.
  *   Switching it off keeps them.
@@ -65,13 +68,14 @@ final class OidcProviderController extends Controller
     /** The settings that name whose `sub` an identity is: fixed while the provider has identities. */
     public const IDENTITY_FIELDS = ['issuer', 'client_id'];
 
-    private const FIELDS = ['slug', 'display_name', 'issuer', 'client_id', 'scopes', 'enabled', 'mfa_trust', 'max_age', 'sort_order', 'auto_link_by_verified_email', 'logo_url'];
+    private const FIELDS = ['slug', 'display_name', 'issuer', 'client_id', 'scopes', 'enabled', 'mfa_trust', 'max_age', 'sort_order', 'auto_link_by_verified_email'];
 
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly OidcEndpointPolicy $policy,
         private readonly ConnectionInterface $db,
         private readonly ConfirmationProofs $proofs,
+        private readonly OidcProviderLogos $logos,
     ) {}
 
     public function store(Request $request, #[CurrentUser] User $user): RedirectResponse
@@ -149,6 +153,30 @@ final class OidcProviderController extends Controller
         return back();
     }
 
+    /** Sets or replaces the logo of a provider (operator ruling 08.12.2026); checked on its content. */
+    public function uploadLogo(Request $request, int $provider, #[CurrentUser] User $user): RedirectResponse
+    {
+        $oidcProvider = OidcProvider::query()->findOrFail($provider);
+        $file = $request->validate(['logo' => ['required', 'file']])['logo'];
+        $logo = OidcProviderLogos::read($file);
+        $this->logos->put($oidcProvider, $logo['bytes'], $logo['type']);
+        $this->audit->record(AuditAction::OidcProviderChanged, Actor::user($user), $oidcProvider, ['changed' => ['logo']]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('oidc.logo.saved')]);
+
+        return back();
+    }
+
+    public function removeLogo(int $provider, #[CurrentUser] User $user): RedirectResponse
+    {
+        $oidcProvider = OidcProvider::query()->findOrFail($provider);
+        if ($this->logos->remove($oidcProvider)) {
+            $this->audit->record(AuditAction::OidcProviderChanged, Actor::user($user), $oidcProvider, ['changed' => ['logo']]);
+        }
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('oidc.logo.removed')]);
+
+        return back();
+    }
+
     private function hasIdentities(OidcProvider $provider): bool
     {
         return Identity::query()->where('method', LoginMethod::Oidc->value)->where('provider_key', $provider->key())->exists();
@@ -193,6 +221,8 @@ final class OidcProviderController extends Controller
         $counts = Identity::query()->where('method', LoginMethod::Oidc->value)
             ->selectRaw('provider_key, count(distinct user_id) as users')->groupBy('provider_key')->pluck('users', 'provider_key');
 
+        $logos = app(OidcProviderLogos::class)->urls();
+
         return array_values(OidcProvider::query()->orderBy('sort_order')->orderBy('id')->get()->map(fn (OidcProvider $p) => [
             'id' => (int) $p->getKey(),
             'slug' => $p->slug,
@@ -206,7 +236,7 @@ final class OidcProviderController extends Controller
             'max_age' => $p->max_age,
             'sort_order' => $p->sort_order,
             'auto_link_by_verified_email' => $p->auto_link_by_verified_email,
-            'logo_url' => $p->logo_url,
+            'logo' => $logos[(int) $p->getKey()] ?? null,
             'users' => (int) ($counts[$p->key()] ?? 0),
             'callback_url' => OidcLoginController::redirectUri($p),
         ])->all());
@@ -227,7 +257,6 @@ final class OidcProviderController extends Controller
             'max_age' => ['required', 'integer', 'min:60', 'max:86400'],
             'sort_order' => ['required', 'integer', 'min:0', 'max:1000'],
             'auto_link_by_verified_email' => ['required', 'boolean'],
-            'logo_url' => ['nullable', 'string', 'max:2048', 'url:https'],
         ]);
 
         try {
@@ -238,7 +267,6 @@ final class OidcProviderController extends Controller
 
         $data = array_intersect_key($valid, array_flip(self::FIELDS));
         $data['scopes'] = trim((string) ($valid['scopes'] ?? '')) === '' ? 'openid email profile' : trim((string) $valid['scopes']);
-        $data['logo_url'] = ($valid['logo_url'] ?? '') === '' ? null : $valid['logo_url'];
         $secret = $valid['client_secret'] ?? null;
         if (is_string($secret) && $secret !== '') {
             $data['client_secret'] = $secret;

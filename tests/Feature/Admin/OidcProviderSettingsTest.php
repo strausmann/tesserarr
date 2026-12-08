@@ -35,7 +35,7 @@ beforeEach(function () {
 
 it('adds a provider and shows it without its secret', function () {
     config(['app.url' => 'https://tesserarr.example.org']);
-    ($this->proved)()->post(route('settings.oidc.store'), oidcForm(['auto_link_by_verified_email' => true, 'logo_url' => 'https://cdn.example.org/l.svg']))
+    ($this->proved)()->post(route('settings.oidc.store'), oidcForm(['auto_link_by_verified_email' => true]))
         ->assertRedirect()->assertSessionHasNoErrors();
 
     $provider = OidcProvider::query()->sole();
@@ -82,12 +82,11 @@ it('refuses an issuer that is no https address outside the own network', functio
     ($this->proved)()->post(route('settings.oidc.store'), oidcForm(['issuer' => $issuer]))->assertSessionHasErrors('issuer');
 })->with(['http://auth.example.org/', 'https://'.implode('.', [10, 0, 0, 5]).'/', 'https://[::1]/', 'https://user:pw@auth.example.org/', 'not a url']);
 
-it('refuses an invalid slug, a taken slug, a logo without https and an unknown trust value', function () {
+it('refuses an invalid slug, a taken slug and an unknown trust value', function () {
     ($this->proved)()->post(route('settings.oidc.store'), oidcForm())->assertSessionHasNoErrors();
 
     ($this->proved)()->post(route('settings.oidc.store'), oidcForm())->assertSessionHasErrors('slug');
     ($this->proved)()->post(route('settings.oidc.store'), oidcForm(['slug' => 'Has Space']))->assertSessionHasErrors('slug');
-    ($this->proved)()->post(route('settings.oidc.store'), oidcForm(['slug' => 'logo', 'logo_url' => 'http://cdn.example.org/l.svg']))->assertSessionHasErrors('logo_url');
     ($this->proved)()->post(route('settings.oidc.store'), oidcForm(['slug' => 'trust', 'mfa_trust' => 'always']))->assertSessionHasErrors('mfa_trust');
     ($this->proved)()->post(route('settings.oidc.store'), oidcForm(['slug' => 'age', 'max_age' => 5]))->assertSessionHasErrors('max_age');
 });

@@ -35,11 +35,10 @@ use Illuminate\Support\Carbon;
  * @property int $max_age
  * @property int $sort_order
  * @property bool $auto_link_by_verified_email
- * @property string|null $logo_url
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['slug', 'display_name', 'issuer', 'client_id', 'client_secret', 'scopes', 'enabled', 'mfa_trust', 'max_age', 'sort_order', 'auto_link_by_verified_email', 'logo_url'])]
+#[Fillable(['slug', 'display_name', 'issuer', 'client_id', 'client_secret', 'scopes', 'enabled', 'mfa_trust', 'max_age', 'sort_order', 'auto_link_by_verified_email'])]
 #[Hidden(['client_secret'])]
 final class OidcProvider extends Model
 {

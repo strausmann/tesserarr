@@ -17,7 +17,9 @@ use Illuminate\Support\Facades\Schema;
  * An identity names its provider by the id (`identities.provider_key` =
  * `oidc:<id>`), never by the slug, so renaming a provider keeps its
  * identities. `client_secret` is encrypted with the application key.
- * `auto_link_by_verified_email` (Spec 16.17 a, K26) is off by default.
+ * `auto_link_by_verified_email` (Spec 16.17 a, K26) is off by default. The
+ * optional logo lives in `oidc_provider_logos` (uploaded, operator ruling
+ * 08.12.2026; it replaces the logo address of K26).
  *
  * `identities.requires_own_factor` marks an identity that was bound through
  * the confirmed address (auto-link) and has not yet been followed by the
@@ -41,7 +43,18 @@ return new class extends Migration
             $table->unsignedInteger('max_age')->default(300);
             $table->integer('sort_order')->default(0);
             $table->boolean('auto_link_by_verified_email')->default(false);
-            $table->text('logo_url')->nullable();
+            $table->timestamps();
+        });
+
+        // The logo of a provider (operator ruling 08.12.2026): uploaded and
+        // served by Tesserarr, never loaded from another site. Kept in the
+        // database (the image has no data volume, and pg_dump backs it up);
+        // addressed by its SHA-256, so a new logo has a new address.
+        Schema::create('oidc_provider_logos', function (Blueprint $table) {
+            $table->foreignId('oidc_provider_id')->primary()->constrained('oidc_providers')->cascadeOnDelete();
+            $table->binary('content');
+            $table->string('content_type', 16);
+            $table->char('sha256', 64)->index();
             $table->timestamps();
         });
 

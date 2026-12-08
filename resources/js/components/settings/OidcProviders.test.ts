@@ -38,7 +38,7 @@ const home: OidcProviderRow = {
     max_age: 300,
     sort_order: 0,
     auto_link_by_verified_email: false,
-    logo_url: null,
+    logo: null,
     users: 4,
     callback_url: 'https://tesserarr.example.org/auth/oidc/home/callback',
 };
@@ -246,6 +246,47 @@ describe('OIDC providers of the sign-in settings', () => {
         );
         await tick();
         expect(inertia.router.delete).not.toHaveBeenCalled();
+    });
+
+    it('uploads a logo for a saved provider and removes it again', async () => {
+        await render([{ ...home, logo: '/auth/oidc/logos/' + 'a'.repeat(64) }]);
+        (document.getElementById('oidc-7') as HTMLAnchorElement).click();
+        flushSync();
+        await tick();
+
+        const shown =
+            document.querySelector<HTMLImageElement>('img.tr-oidc-logo')!;
+        expect(shown.getAttribute('src')).toBe(
+            '/auth/oidc/logos/' + 'a'.repeat(64),
+        );
+        const field =
+            document.querySelector<HTMLInputElement>('input[type="file"]')!;
+        expect(field.accept).toBe('image/png,image/jpeg,image/webp');
+
+        const file = new File(
+            [new Uint8Array([0x89, 0x50, 0x4e, 0x47])],
+            'logo.png',
+            { type: 'image/png' },
+        );
+        Object.defineProperty(field, 'files', { value: [file] });
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+        expect(inertia.router.post).toHaveBeenCalledWith(
+            '/settings/sign-in/oidc/7/logo',
+            { logo: file },
+            expect.objectContaining({ forceFormData: true }),
+        );
+
+        buttonNamed('oidc.logo.remove').click();
+        expect(inertia.router.delete).toHaveBeenCalledWith(
+            '/settings/sign-in/oidc/7/logo',
+            expect.anything(),
+        );
+    });
+
+    it('asks to save a new provider before its logo', async () => {
+        await render([]);
+        expect(document.querySelector('input[type="file"]')).toBeNull();
+        expect(document.body.textContent).toContain('oidc.logo.after_save');
     });
 
     it('shows the errors of the server under their fields', async () => {
