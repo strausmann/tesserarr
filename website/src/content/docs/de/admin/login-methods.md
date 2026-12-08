@@ -58,15 +58,17 @@ seine Identitäten.
 - Client-ID und Client-Geheimnis. Das Geheimnis wird verschlüsselt gespeichert und nie wieder angezeigt; ein leeres
   Feld behält es.
 
-Einen Anbieter anlegen und seinen Issuer, die Client-ID, das Vertrauen in den zweiten Faktor, `max_age` oder die
-automatische Zuordnung ändern verlangt einen frischen eigenen zweiten Faktor; jede solche Änderung wird mit altem und
+Einen Anbieter anlegen oder entfernen und seinen Issuer, die Client-ID, das Vertrauen in den zweiten Faktor, `max_age`
+oder die automatische Zuordnung ändern verlangt einen frischen eigenen zweiten Faktor; jede solche Änderung wird mit altem und
 neuem Wert protokolliert (nie das Geheimnis). **Issuer und Client-ID bleiben fest, solange Konten über den Anbieter
 verbunden sind:** Eine Identität ist der Anbieter plus das von ihm vergebene `sub`, und ein anderer Issuer könnte dasselbe
 `sub` für eine andere Person schicken. Für einen anderen IdP lege ihn als neuen Anbieter an und schalte den alten ab.
 
 Tesserarr nutzt den Code-Flow mit PKCE (S256), Nonce und State je Anbieter in der Sitzung, schickt `max_age`, nimmt nur
 ID-Tokens an, die mit einem asymmetrischen, vom Anbieter angekündigten Verfahren signiert sind (nie `none`, nie mit dem
-Client-Geheimnis), und prüft Aussteller, Empfänger, Ablauf und Nonce mit 60 Sekunden Uhr-Toleranz. Alles stammt aus dem
+Client-Geheimnis), und prüft Aussteller, Empfänger, Ablauf und Nonce mit 60 Sekunden Uhr-Toleranz. Ein Token für mehrere
+Empfänger muss die Client-ID von Tesserarr als berechtigte Partei (`azp`) nennen, und ein vorhandenes `azp` muss diese
+Client-ID sein. Alles stammt aus dem
 ID-Token des Token-Endpunkts, nichts aus der Rückleitungsadresse und nichts vom Userinfo-Endpunkt. Erlaubt sind 20
 Anmeldestarts je Minute und Adresse.
 

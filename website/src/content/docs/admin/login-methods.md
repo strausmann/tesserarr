@@ -55,15 +55,16 @@ once. Removing a provider removes its identities too.
   its internal id, not the short name);
 - client ID and client secret. The secret is stored encrypted and never shown again; leave the field empty to keep it.
 
-Adding a provider, and changing its issuer, client ID, second-factor trust, `max_age` or automatic assignment, needs a
-fresh second factor of your own; each such change is logged with its old and new value (never the secret). **Issuer and
+Adding or removing a provider, and changing its issuer, client ID, second-factor trust, `max_age` or automatic
+assignment, needs a fresh second factor of your own; each such change is logged with its old and new value (never the secret). **Issuer and
 client ID are fixed while accounts are connected through the provider:** an identity is the provider plus the `sub` it
 issued, and another issuer could send the same `sub` for a different person. To move to another IdP, add it as a new
 provider and switch the old one off.
 
 Tesserarr uses the code flow with PKCE (S256), a nonce and a state per provider in the session, sends `max_age`, accepts
 only ID tokens signed with an asymmetric algorithm the provider announces (never `none`, never the client secret) and
-checks issuer, audience, expiry and nonce with 60 seconds of clock leeway. It reads everything from the ID token of the
+checks issuer, audience, expiry and nonce with 60 seconds of clock leeway. A token for several audiences must name
+Tesserarr's client ID as its authorised party (`azp`), and an `azp` that is present must be that client ID. It reads everything from the ID token of the
 token endpoint, nothing from the callback address and nothing from the userinfo endpoint. 20 sign-in starts a minute per
 address are allowed.
 
