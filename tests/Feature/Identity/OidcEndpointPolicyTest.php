@@ -135,6 +135,65 @@ it('connects to the address it checked, not to a second dns answer', function ()
     fclose($server);
 });
 
+// Rereview N2: a proxy from the environment (HTTPS_PROXY and its relatives,
+// read by Guzzle and libcurl) would carry the request past the checked
+// address. The variables are set for these tests only and restored after.
+describe('with a proxy in the environment', function () {
+    $names = ['HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy', 'NO_PROXY', 'no_proxy'];
+
+    beforeEach(function () use ($names) {
+        $this->proxy = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
+        expect($this->proxy)->not->toBeFalse();
+        $address = 'http://'.stream_socket_get_name($this->proxy, false);
+
+        $this->savedEnv = [];
+        foreach ($names as $name) {
+            $this->savedEnv[$name] = [getenv($name), $_SERVER[$name] ?? null, $_ENV[$name] ?? null];
+            $value = str_contains(strtolower($name), 'no_proxy') ? null : $address;
+            if ($value === null) {
+                putenv($name);
+                unset($_SERVER[$name], $_ENV[$name]);
+            } else {
+                putenv($name.'='.$value);
+                $_SERVER[$name] = $_ENV[$name] = $value;
+            }
+        }
+    });
+
+    afterEach(function () {
+        foreach ($this->savedEnv as $name => [$env, $server, $envArray]) {
+            $env === false ? putenv($name) : putenv($name.'='.$env);
+            if ($server === null) {
+                unset($_SERVER[$name]);
+            } else {
+                $_SERVER[$name] = $server;
+            }
+            if ($envArray === null) {
+                unset($_ENV[$name]);
+            } else {
+                $_ENV[$name] = $envArray;
+            }
+        }
+        fclose($this->proxy);
+    });
+
+    it('still connects straight to the checked address', function () {
+        $server = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
+        expect($server)->not->toBeFalse();
+        $port = (int) substr((string) strrchr((string) stream_socket_get_name($server, false), ':'), 1);
+        config(['tesserarr.oidc.private_hosts' => ['idp.tesserarr-pin.invalid'], 'tesserarr.oidc.connect_timeout' => 1, 'tesserarr.oidc.timeout' => 1]);
+        $client = new GuardedOidcClient(policyWith(['idp.tesserarr-pin.invalid' => ['127.0.0.1']]));
+
+        expect(fn () => $client->sendRequest(new Request('GET', 'https://idp.tesserarr-pin.invalid:'.$port.'/.well-known/openid-configuration')))
+            ->toThrow(OidcTransportFailed::class);
+
+        // The pinned address got the connection, the proxy none.
+        expect(@stream_socket_accept($server, 0))->not->toBeFalse()
+            ->and(@stream_socket_accept($this->proxy, 0))->toBeFalse();
+        fclose($server);
+    });
+});
+
 it('pins ipv4 and ipv6 addresses in the form curl expects', function (string $host, int $port, string $ip, string $entry) {
     expect(GuardedOidcClient::resolveEntry($host, $port, $ip))->toBe($entry);
 })->with([
