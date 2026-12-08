@@ -84,6 +84,9 @@ final class OidcSignIn
         $claim = $this->claimOf($provider, $claims);
 
         if ($flow->intent === OidcFlow::REDEEM) {
+            // As in autoLink(): the token is verified, the identity is not made yet.
+            $this->barrier->reached('identity.create');
+
             try {
                 // A locked account is never signed in, also not when the
                 // redemption adopts its identity (task review M1): refused

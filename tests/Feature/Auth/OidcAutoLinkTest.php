@@ -274,6 +274,30 @@ it('binds no identity when the provider changed its issuer during the sign-in (C
     expect(Identity::query()->count())->toBe(0);
 });
 
+// Task review M3: the same lock on the way of an invitation, which binds an identity too.
+it('binds no identity when the provider changed its issuer during a redemption', function () {
+    $provider = oidcProvider();
+    $token = app(InvitationService::class)->issue(Actor::cli('test'))->plainToken;
+    app()->instance(ConcurrencyBarrier::class, new class($provider) implements ConcurrencyBarrier
+    {
+        public function __construct(private OidcProvider $provider) {}
+
+        public function reached(string $point): void
+        {
+            if ($point === 'identity.create') {
+                DB::table('oidc_providers')->where('id', $this->provider->id)->update(['issuer' => 'https://other-idp.example.net/']);
+            }
+        }
+    });
+
+    oidcSignIn($provider, ['sub' => 'new-person', 'preferred_username' => 'kim'], ['intent' => 'redeem', 'token' => $token])
+        ->assertRedirect(route('invite.show'))->assertSessionHasErrors(['token' => __('oidc.failed')]);
+
+    $this->assertGuest();
+    expect(Identity::query()->count())->toBe(0)
+        ->and(User::query()->where('username', 'kim')->exists())->toBeFalse();
+});
+
 /*
 | Task review I1: the own factor the auto-link relied on can go away later
 | (the holder removes it, an operator resets it after a lost device). The
