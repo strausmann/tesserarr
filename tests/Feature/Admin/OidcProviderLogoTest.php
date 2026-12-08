@@ -155,6 +155,19 @@ it('lets only accounts with login_methods.manage set a logo', function () {
     $this->delete(route('settings.oidc.logo.destroy', $this->provider))->assertForbidden();
 });
 
+it('serves a logo without a session or a cookie, so a shared cache never keeps one (rereview N1)', function () {
+    uploadLogo($this->provider, oidcLogoUpload(oidcLogoBytes()))->assertSessionHasNoErrors();
+    $url = (string) storedLogoUrl();
+    auth()->logout();
+
+    $response = $this->get($url)->assertOk();
+
+    // Cached publicly for a year: nothing in it may belong to one visitor.
+    expect($response->headers->getCookies())->toBe([])
+        ->and($response->headers->has('Set-Cookie'))->toBeFalse()
+        ->and($response->headers->get('Cache-Control'))->toContain('public');
+});
+
 it('answers 404 for a logo nobody stored and for an address that is no hash', function () {
     $this->get('/auth/oidc/logos/'.str_repeat('a', 64))->assertNotFound();
     $this->get('/auth/oidc/logos/logo.png')->assertNotFound();

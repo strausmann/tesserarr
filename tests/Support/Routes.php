@@ -80,6 +80,9 @@ const UNGROUPED_ROUTES = [
     // RoleBoot::routes): the checks of an unattended tab must not keep its
     // sign-in alive. It sends no cookie and reads none.
     'api/v1/app/version',
+    // The logo of an OIDC provider (operator ruling 08.12.2026, rereview N1):
+    // public and cached for a year, so it sends no cookie and reads none.
+    'auth/oidc/logos/{hash}',
 ];
 
 /**
