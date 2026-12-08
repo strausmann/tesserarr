@@ -7,7 +7,8 @@ import { signInAs } from './support/gate';
 // OIDC providers (task 13, Settings-Auth.dc.html and Login.dc.html): an
 // operator adds a provider in the sign-in settings, sees the address to
 // register at the provider, and the sign-in page shows its button; switched
-// off, the button is gone; removed after a question. No provider is
+// off, the button is gone; removed after a question and a fresh second
+// factor. No provider is
 // contacted: the issuer is a reserved example address.
 
 test.use({ locale: 'de-DE' });
@@ -65,6 +66,12 @@ test('an operator adds a provider, the sign-in page shows its button until it is
         login.getByRole('button', { name: 'Mit Heim-Anmeldung anmelden' }),
     ).toHaveCount(0);
 
+    // Removing takes every account's way in through the provider: it needs a
+    // fresh second factor (task review M6). Saving the provider used up the
+    // proof of the e2e sign-in; signing in again gives a fresh one.
+    await signInAs(page, 'operator');
+    await page.goto('/settings/sign-in');
+    await page.getByRole('link', { name: 'Heim-Anmeldung' }).click();
     await page
         .getByRole('button', { name: 'Anbieter Heim-Anmeldung entfernen' })
         .click();
