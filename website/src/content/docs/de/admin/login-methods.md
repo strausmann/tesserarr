@@ -195,7 +195,7 @@ Identitäts-Kopfzeilen werden nie angesehen. Das Log vermerkt nur ein Kennwort (
 | `TESSERARR_HEADER_AUTH_SECRET_HEADER` | Die Kopfzeile, die das Geheimnis trägt (Vorgabe `X-Tesserarr-Header-Auth`). |
 | `TESSERARR_HEADER_AUTH_PROXIES` | Adressen oder Netze des Wächters, durch Komma getrennt (`192.0.2.5`, `192.0.2.0/24`). Leer vertraut niemandem. |
 | `TESSERARR_HEADER_AUTH_PRESET` | Die Kopfzeilen-Namen deines Wächters (Tabelle unten). Vorgabe `pangolin`. |
-| `TESSERARR_HEADER_AUTH_HEADER_SUBJECT`, `_NAME`, `_EMAIL` | Überschreibt einen einzelnen Kopfzeilen-Namen, wenn dein Aufbau vom Preset abweicht. |
+| `TESSERARR_HEADER_AUTH_HEADER_SUBJECT`, `_NAME`, `_EMAIL` | Überschreibt einen einzelnen Kopfzeilen-Namen, wenn dein Aufbau vom Preset abweicht (die Subjekt-Kopfzeile: höchstens 57 Zeichen). |
 
 **Je Wächter.** Der Wächter muss das Geheimnis **selbst hinzufügen** und **jede Identitäts-Kopfzeile verwerfen, die ein
 Client geschickt hat**, bevor er seine eigene setzt. Sonst könnte jeder, der die Adresse des Wächters erreicht,

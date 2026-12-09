@@ -181,7 +181,7 @@ address, the name or the secret.
 | `TESSERARR_HEADER_AUTH_SECRET_HEADER` | The header that carries the secret (default `X-Tesserarr-Header-Auth`). |
 | `TESSERARR_HEADER_AUTH_PROXIES` | The addresses or networks of the guard, comma-separated (`192.0.2.5`, `192.0.2.0/24`). Empty trusts nobody. |
 | `TESSERARR_HEADER_AUTH_PRESET` | The header names of your guard (table below). Default `pangolin`. |
-| `TESSERARR_HEADER_AUTH_HEADER_SUBJECT`, `_NAME`, `_EMAIL` | Override a single header name when your setup differs from the preset. |
+| `TESSERARR_HEADER_AUTH_HEADER_SUBJECT`, `_NAME`, `_EMAIL` | Override a single header name when your setup differs from the preset (the subject header: at most 57 characters). |
 
 **Per guard.** The guard must **add the secret itself** and **drop every identity header a client sent** before it adds
 its own. Otherwise anybody who reaches the guard's address could claim to be somebody else.

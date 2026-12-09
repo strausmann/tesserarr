@@ -518,6 +518,13 @@ describe('the settings of the environment', function () {
         expect(HeaderAuthConfig::fromConfig(['secret' => str_repeat('s', 32)])->configured())->toBeTrue();
     });
 
+    it('refuses a subject header whose namespace would not fit the identity column', function () {
+        // `header:` and the name are the provider key, which the column holds up to 64 characters.
+        expect(HeaderAuthConfig::fromConfig(['headers' => ['subject' => str_repeat('a', 57)]])->providerKey())->toHaveLength(64);
+        expect(fn () => HeaderAuthConfig::fromConfig(['headers' => ['subject' => str_repeat('a', 58)]]))
+            ->toThrow(HeaderAuthMisconfigured::class, 'TESSERARR_HEADER_AUTH_HEADER_SUBJECT');
+    });
+
     it('refuses a shared secret with a comma: a repeated header line would be joined with one', function () {
         expect(fn () => HeaderAuthConfig::fromConfig(['secret' => str_repeat('s', 31).',']))
             ->toThrow(HeaderAuthMisconfigured::class, 'TESSERARR_HEADER_AUTH_SECRET must not contain a comma');

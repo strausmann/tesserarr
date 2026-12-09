@@ -26,6 +26,9 @@ final readonly class HeaderAuthConfig
 {
     public const MIN_SECRET_BYTES = 32;
 
+    /** The longest subject header name: with `header:` it is the provider key of the identity, a 64 character column. */
+    public const SUBJECT_HEADER_MAX = 57;
+
     public const DEFAULT_SECRET_HEADER = 'X-Tesserarr-Header-Auth';
 
     /**
@@ -85,7 +88,7 @@ final readonly class HeaderAuthConfig
             $secretHeader,
             $proxies,
             $preset,
-            self::headerName($headers['subject'] ?? null, 'TESSERARR_HEADER_AUTH_HEADER_SUBJECT') ?? $preset->subject,
+            self::headerName($headers['subject'] ?? null, 'TESSERARR_HEADER_AUTH_HEADER_SUBJECT', self::SUBJECT_HEADER_MAX) ?? $preset->subject,
             self::headerName($headers['name'] ?? null, 'TESSERARR_HEADER_AUTH_HEADER_NAME') ?? $preset->name,
             self::headerName($headers['email'] ?? null, 'TESSERARR_HEADER_AUTH_HEADER_EMAIL') ?? $preset->email,
         );
@@ -150,15 +153,15 @@ final readonly class HeaderAuthConfig
         return preg_match('/\A[0-9]{1,3}\z/', $bits) === 1 && (int) $bits <= $max;
     }
 
-    private static function headerName(mixed $value, string $variable): ?string
+    private static function headerName(mixed $value, string $variable, int $max = 100): ?string
     {
         $name = self::text($value);
         if ($name === '') {
             return null;
         }
         // An HTTP token: letters, digits and the few signs RFC 9110 allows.
-        if (preg_match('/\A[A-Za-z0-9!#$%&\'*+.^_`|~-]{1,100}\z/', $name) !== 1) {
-            throw new HeaderAuthMisconfigured('header_name_invalid', $variable.' is not a valid HTTP header name.');
+        if (preg_match('/\A[A-Za-z0-9!#$%&\'*+.^_`|~-]{1,'.$max.'}\z/', $name) !== 1) {
+            throw new HeaderAuthMisconfigured('header_name_invalid', $variable.' is not a valid HTTP header name (at most '.$max.' characters).');
         }
 
         return $name;
