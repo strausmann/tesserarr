@@ -10,6 +10,7 @@ use App\Audit\AuditEntry;
 use App\Audit\AuditOutcome;
 use App\Authorization\Permission;
 use App\Authorization\Roles;
+use App\Identity\Identity;
 use App\Invitations\Invitation;
 use App\Invitations\InvitationKind;
 use App\Mfa\ConfirmationProofs;
@@ -45,6 +46,7 @@ function signedInSessionRoutes(User $user): array
     // A passkey of another account: route model binding runs before the door.
     $owner = User::factory()->create();
     $passkey = $owner->passkeys()->forceCreate(['user_id' => $owner->id, 'name' => 'Spare', 'credential_id' => 'spare-'.$owner->id, 'credential' => []]);
+    $identity = Identity::query()->forceCreate(['user_id' => $owner->id, 'method' => 'plex', 'provider_key' => 'plex', 'subject' => 'enforcement-'.$owner->id]);
     $values = [
         'user' => (string) $user->id,
         'role' => (string) Role::findByName(Roles::OPERATOR, Roles::GUARD)->id,
@@ -53,6 +55,7 @@ function signedInSessionRoutes(User $user): array
         'passkey' => (string) $passkey->getKey(),
         'action' => SecurityAction::AddPasskey->value,
         'provider' => '1',
+        'identity' => (string) $identity->getKey(),
     ];
     $routes = [];
     foreach (RouteFacade::getRoutes()->getRoutes() as $route) {

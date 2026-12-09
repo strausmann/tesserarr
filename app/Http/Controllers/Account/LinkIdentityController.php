@@ -74,7 +74,7 @@ final class LinkIdentityController extends Controller
         try {
             $this->intents->begin($user, $proof, $target, $provider === null ? null : (int) $provider->getKey(), $request->session());
             $url = match ($target) {
-                LoginMethod::Oidc => $this->oidcUrl($request, $provider ?? abort(404)),
+                LoginMethod::Oidc => $this->oidcUrl($request, $provider),
                 LoginMethod::Plex => $this->pins->start(PlexPinFlow::LINK)->authUrl,
                 default => route('header.enter'),
             };

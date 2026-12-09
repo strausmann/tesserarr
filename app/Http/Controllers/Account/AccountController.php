@@ -125,7 +125,7 @@ final class AccountController extends Controller
      * account has no identity at yet (one per provider).
      *
      * @param  Collection<int, Identity>  $identities
-     * @return array{password: bool, passkeys: int, identities: list<array<string, mixed>>, only: bool, targets: list<array<string, mixed>>}
+     * @return array{password: bool, passkeys: int, identities: array<int, array<string, mixed>>, only: bool, targets: array<int, array<string, mixed>>}
      */
     private function ways(User $user, Collection $identities): array
     {
