@@ -10,6 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { Link } from '@inertiajs/svelte';
     import AccountEmailForm from '@/components/account/AccountEmailForm.svelte';
     import type { EmailState } from '@/components/account/AccountEmailForm.svelte';
+    import ConnectedWays from '@/components/account/ConnectedWays.svelte';
     import ActivityList from '@/components/account/ActivityList.svelte';
     import PgpKey from '@/components/account/PgpKey.svelte';
     import type { ActivityEntry } from '@/components/account/ActivityList.svelte';
@@ -17,6 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import EmptyState from '@/components/EmptyState.svelte';
     import LanguageChoice from '@/components/LanguageChoice.svelte';
     import { t } from '@/lib/i18n';
+    import type { Ways } from '@/lib/ways';
     import Security from './Security.svelte';
 
     // My account (Account.dc.html, pre-flight K22): the own account in plain
@@ -32,6 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         identities,
         suggestion,
         security,
+        ways,
         pgp = { fingerprint: null, state: null },
         activity,
     }: {
@@ -40,6 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         identities: Identity[];
         suggestion: string | null;
         security: { passkeys: number; two_factor: boolean };
+        ways: Ways;
         pgp?: { fingerprint: string | null; state?: string | null };
         activity: ActivityEntry[];
     } = $props();
@@ -77,6 +81,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     </div>
 
     <PgpKey fingerprint={pgp.fingerprint} status={pgp.state ?? null} />
+
+    <ConnectedWays {ways} hasFactor={security.passkeys > 0 || security.two_factor} />
 
     <section aria-labelledby="h-identities" class="tr-panel">
         <h2 id="h-identities" class="tr-panel-title">{t('account.identities.title')}</h2>
