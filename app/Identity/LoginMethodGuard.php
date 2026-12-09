@@ -9,6 +9,8 @@ namespace App\Identity;
 
 use App\Concurrency\ConcurrencyBarrier;
 use App\Concurrency\InvariantGuard;
+use App\Identity\Header\HeaderAuthConfig;
+use App\Identity\Header\HeaderAuthMisconfigured;
 use App\Identity\Oidc\OidcProvider;
 use App\Identity\Oidc\OidcProviderRegistry;
 use App\Models\User;
@@ -95,7 +97,8 @@ final class LoginMethodGuard
 
     /**
      * Can an identity sign in right now? OIDC is switched on per provider
-     * (the provider must be enabled), Plex and the header by their setting.
+     * (the provider must be enabled), Plex and the header by their setting; a header identity
+     * also only in the namespace of the configured subject header.
      */
     public function identityUsable(string $method, string $providerKey): bool
     {
@@ -109,6 +112,18 @@ final class LoginMethodGuard
             return $id !== null && $this->providers->isEnabled($id);
         }
 
-        return $this->settings->enabled($login);
+        if (! $this->settings->enabled($login)) {
+            return false;
+        }
+        if ($login === LoginMethod::Header) {
+            // The header namespace follows the configured subject header: an identity of an old one is never found again.
+            try {
+                return $providerKey === HeaderAuthConfig::fromConfig((array) config('tesserarr.header_auth'))->providerKey();
+            } catch (HeaderAuthMisconfigured) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

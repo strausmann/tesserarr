@@ -592,6 +592,7 @@ describe('unlinking and keeping one way in', function () {
         headerAccount('portal-user-77', $user);
         $set(LoginMethod::Plex, true);
         $set(LoginMethod::Header, true);
+        enableHeaderAuth();
         expect($guard->methods($user))->toBe(3);
 
         // Each switch takes away exactly its own way in.
@@ -603,6 +604,37 @@ describe('unlinking and keeping one way in', function () {
         expect($guard->methods($user))->toBe(0);
         $set(LoginMethod::Plex, true);
         expect($guard->methods($user))->toBe(1);
+    });
+
+    it('refuses to unlink the only working identity next to a header identity of an old namespace', function () {
+        app(Settings::class)->set(LoginMethodSettings::key(LoginMethod::Header), true, Actor::cli('test'));
+        [$user] = passkeyOnlyAccount();
+        $user->passkeys()->delete();
+        $identity = linkedToOidc($user, oidcProvider(), 'working-sub')->identities()->sole();
+        headerAccount('portal-user-5', $user, 'old-subject-header');
+        enableHeaderAuth();
+        $this->actingAs($user)->withSession(linkProof($user));
+
+        $this->deleteJson(route('account.identities.destroy', $identity))->assertUnprocessable()->assertJson(['error' => 'last_login_method']);
+
+        expect(Identity::query()->where('user_id', $user->id)->count())->toBe(2);
+    });
+
+    it('does not count a header identity of an old namespace or of a header setup that does not load', function () {
+        $guard = app(LoginMethodGuard::class);
+        app(Settings::class)->set(LoginMethodSettings::key(LoginMethod::Header), true, Actor::cli('test'));
+        $user = User::factory()->withRole(Roles::USER)->create(['password' => null]);
+        headerAccount('portal-user-5', $user, 'remote-user-id');
+        enableHeaderAuth();
+        expect($guard->methods($user))->toBe(1);
+
+        // The operator names another subject header: the old identity is never found again.
+        enableHeaderAuth(['headers' => ['subject' => 'X-Other-Subject']]);
+        expect($guard->methods($user))->toBe(0);
+
+        // A header setup that cannot load counts nothing.
+        config(['tesserarr.header_auth' => ['secret' => 'short']]);
+        expect($guard->methods($user))->toBe(0);
     });
 
     it('refuses to delete the last passkey through DELETE /user/passkeys/{id}', function () {
