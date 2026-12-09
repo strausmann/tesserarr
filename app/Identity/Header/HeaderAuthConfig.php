@@ -100,6 +100,23 @@ final readonly class HeaderAuthConfig
         return $this->secret !== '';
     }
 
+    /**
+     * Why no request can pass at all, or null when one can: no shared secret
+     * (not set up), or no trusted proxy (nobody is a trusted peer). The one
+     * answer for HeaderAuthMiddleware and for LoginMethodGuard, which counts
+     * a header identity as a way in only while this is null.
+     *
+     * @return HeaderSignInFailed::NOT_CONFIGURED|HeaderSignInFailed::UNTRUSTED_PEER|null
+     */
+    public function setupProblem(): ?string
+    {
+        if (! $this->configured()) {
+            return HeaderSignInFailed::NOT_CONFIGURED;
+        }
+
+        return $this->proxies === [] ? HeaderSignInFailed::UNTRUSTED_PEER : null;
+    }
+
     /** Whether $given is the shared secret (constant time). */
     public function secretMatches(#[\SensitiveParameter] string $given): bool
     {

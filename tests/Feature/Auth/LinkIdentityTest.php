@@ -620,6 +620,22 @@ describe('unlinking and keeping one way in', function () {
         expect(Identity::query()->where('user_id', $user->id)->count())->toBe(2);
     });
 
+    it('refuses to unlink the only working identity next to a header identity without a trusted proxy', function () {
+        app(Settings::class)->set(LoginMethodSettings::key(LoginMethod::Header), true, Actor::cli('test'));
+        [$user] = passkeyOnlyAccount();
+        $user->passkeys()->delete();
+        $identity = linkedToOidc($user, oidcProvider(), 'working-sub')->identities()->sole();
+        headerAccount('portal-user-5', $user);
+        // A secret but no trusted proxy: the middleware refuses every entry (untrusted peer).
+        enableHeaderAuth();
+        config(['tesserarr.header_auth.proxies' => []]);
+        $this->actingAs($user)->withSession(linkProof($user));
+
+        $this->deleteJson(route('account.identities.destroy', $identity))->assertUnprocessable()->assertJson(['error' => 'last_login_method']);
+
+        expect(Identity::query()->where('user_id', $user->id)->count())->toBe(2);
+    });
+
     it('does not count a header identity of an old namespace or of a header setup that does not load', function () {
         $guard = app(LoginMethodGuard::class);
         app(Settings::class)->set(LoginMethodSettings::key(LoginMethod::Header), true, Actor::cli('test'));

@@ -120,8 +120,9 @@ final class LoginMethodGuard
             try {
                 $config = HeaderAuthConfig::fromConfig((array) config('tesserarr.header_auth'));
 
-                // Without a shared secret every entry is refused; in the namespace of today's subject header only.
-                return $config->configured() && $providerKey === $config->providerKey();
+                // Only while a request can pass at all (HeaderAuthConfig::setupProblem, as the middleware asks),
+                // and in the namespace of today's subject header.
+                return $config->setupProblem() === null && $providerKey === $config->providerKey();
             } catch (HeaderAuthMisconfigured) {
                 return false;
             }
