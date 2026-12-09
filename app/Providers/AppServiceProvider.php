@@ -14,6 +14,7 @@ use App\Database\Backup\DatabaseDumper;
 use App\Database\Backup\PgDump;
 use App\Database\MigrationLock;
 use App\Database\PostgresMigrationLock;
+use App\Identity\Header\HeaderAuthConfig;
 use App\Identity\Oidc\DnsHostResolver;
 use App\Identity\Oidc\GuardedOidcClient;
 use App\Identity\Oidc\HostResolver;
@@ -113,6 +114,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
 
         $this->refuseToServeWithoutPiiKeys();
+        $this->refuseToServeWithBadHeaderAuthSettings();
 
         TrustProxies::at(config('tesserarr.trusted_proxies'));
 
@@ -148,12 +150,33 @@ class AppServiceProvider extends ServiceProvider
             return;
         }
 
-        $serves = ! $this->app->runningInConsole() || $this->app->runningConsoleCommand(
+        if ($this->servesOrMigrates()) {
+            $this->app->make(PiiKeys::class);
+        }
+    }
+
+    /** A web request, the queue worker, the scheduler, or a command that migrates or rotates the data. */
+    private function servesOrMigrates(): bool
+    {
+        return ! $this->app->runningInConsole() || $this->app->runningConsoleCommand(
             'queue:work', 'queue:listen', 'schedule:work', 'schedule:run', 'tesserarr:migrate', 'tesserarr:pii:rotate',
         );
+    }
 
-        if ($serves) {
-            $this->app->make(PiiKeys::class);
+    /**
+     * The same processes do not start when the header sign-in is set up
+     * wrongly (task 15, Go audit #5.2): a shared secret shorter than 32 bytes,
+     * a proxy entry that is no address, an unknown portal. An empty secret is
+     * no mistake: the method is just not set up and refuses every request.
+     */
+    private function refuseToServeWithBadHeaderAuthSettings(): void
+    {
+        if (app(InstanceRole::class) !== InstanceRole::Central) {
+            return;
+        }
+
+        if ($this->servesOrMigrates()) {
+            HeaderAuthConfig::fromConfig((array) $this->app->make('config')->get('tesserarr.header_auth'));
         }
     }
 

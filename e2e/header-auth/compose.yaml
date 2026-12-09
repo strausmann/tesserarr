@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# The test portal of the header sign-in (task 15) for a run by hand next to a
+# local instance: a proxy on :8081 that sends the shared secret and the
+# identity headers of an account `portal-user-e2e`. scripts/e2e/run.sh starts
+# the same image with the same configuration in the e2e network.
+#
+#   APP_UPSTREAM=host.docker.internal:8080 HEADER_AUTH_SECRET=<32+ bytes> docker compose up
+#
+# The instance needs TESSERARR_HEADER_AUTH_SECRET with the same value and the
+# address of this proxy in TESSERARR_HEADER_AUTH_PROXIES.
+services:
+  portal:
+    image: nginx:1.29-alpine
+    environment:
+      APP_UPSTREAM: ${APP_UPSTREAM:?address of the instance, host:port}
+      HEADER_AUTH_SECRET: ${HEADER_AUTH_SECRET:?the shared secret, 32 bytes or more}
+    volumes:
+      - ./nginx.conf:/etc/nginx/templates/default.conf.template:ro
+    ports:
+      - "8081:8081"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

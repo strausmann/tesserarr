@@ -14,7 +14,7 @@ The operator decides which sign-in methods exist. You can have several at once, 
 | User name and password | no |
 | OpenID Connect (for example Authentik, Authelia, Keycloak, Entra ID) | the provider's |
 | Plex account | the provider's |
-| Sign-in by a proxy in front of Tesserarr (forward-auth) | no |
+| Sign-in by a proxy in front of Tesserarr (forward-auth) | no, the proxy's address is only shown |
 
 An external provider only signs in an account that exists. It never creates one without an invitation.
 
@@ -29,6 +29,9 @@ An external provider only signs in an account that exists. It never creates one 
    - **Sign in with Plex** (when the operator switched it on): approve the sign-in at plex.tv. Your account is tied to
      your Plex account number, so renaming yourself at Plex changes nothing here.
      Approve only a code you started yourself: whoever approves somebody else's code signs that person in.
+   - **Continue with your portal sign-in** (when the operator switched it on): you are already signed in at the portal in
+     front of Tesserarr; the button takes the invitation along to it. Your account is tied to the identifier the portal
+     sends for you.
 4. You are signed in.
 
 If you take longer than ten minutes, nothing is created: open the link again. A link can be held like this five times.

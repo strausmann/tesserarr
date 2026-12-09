@@ -14,6 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import AppHead from '@/components/AppHead.svelte';
     import FirstFactorStep from '@/components/invitations/FirstFactorStep.svelte';
     import OidcButtons from '@/components/OidcButtons.svelte';
+    import HeaderButton from '@/components/HeaderButton.svelte';
     import PlexButton from '@/components/PlexButton.svelte';
     import Field from '@/components/ui/Field.svelte';
     import { locale, t } from '@/lib/i18n';
@@ -29,7 +30,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // way to sign in. "Let's go" reserves the invitation for this session
     // (ten minutes); the passkey or the password then makes the account
     // (task 11). An OIDC provider redeems it in its own sign-in (task 13);
-    // Plex redeems it the same way (task 14); the header adds its way (task 15).
+    // Plex redeems it the same way (task 14); behind a sign-in proxy the header
+    // sign-in hands the token over and enters (task 15).
     type Invitation = {
         kind: 'access' | 'recovery';
         inviter: string | null;
@@ -43,8 +45,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         methods = [],
         oidc = [],
         plex = false,
+        header = false,
         reservation = null,
-    }: { invitation?: Invitation | null; methods?: string[]; oidc?: OidcButton[]; plex?: boolean; reservation?: Reservation | null } = $props();
+    }: {
+        invitation?: Invitation | null;
+        methods?: string[];
+        oidc?: OidcButton[];
+        plex?: boolean;
+        header?: boolean;
+        reservation?: Reservation | null;
+    } = $props();
 
     const shared = $derived(page.props as { name?: string; errors?: Record<string, string> });
     const errors = $derived(shared.errors ?? {});
@@ -149,7 +159,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {#if errors.token}
                     <p class="tr-error" role="alert">{errors.token}</p>
                 {/if}
-                {#if methods.length > 0 || (oidc.length === 0 && !plex)}
+                {#if methods.length > 0 || (oidc.length === 0 && !plex && !header)}
                     <button type="button" class="tr-button tr-button--primary tr-redeem-next" disabled={reserving} onclick={reserve}>
                         {t('invitations.redeem.start')}
                     </button>
@@ -158,6 +168,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     <OidcButtons providers={oidc} {token} />
                     {#if plex}
                         <PlexButton {token} divider={oidc.length === 0} />
+                    {/if}
+                    {#if header}
+                        <HeaderButton {token} divider={oidc.length === 0 && !plex} />
                     {/if}
                 {/if}
             </section>

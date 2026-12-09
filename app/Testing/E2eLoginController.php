@@ -78,6 +78,8 @@ final class E2eLoginController extends Controller
             app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::OidcProvider, ProofKind::Totp);
             // And e2e/plex-settings.spec.ts switches the Plex sign-in on (task 14).
             app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::PlexSignIn, ProofKind::Totp);
+            // And e2e/header-settings.spec.ts switches the header sign-in on (task 15).
+            app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::HeaderSignIn, ProofKind::Totp);
         }
 
         return redirect()->route($role === 'friend' ? 'friend.home' : 'dashboard');

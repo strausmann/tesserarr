@@ -412,6 +412,16 @@ function auditedRouteCalls(): array
             'call' => fn (array $c) => $confirmed($c['operator'])->put('/settings/sign-in/plex', ['enabled' => true, 'mfa_trust' => 'require_own']),
             'expect' => fn () => [AuditAction::SettingChanged, null, null],
         ],
+        'settings.header.update' => [
+            'setup' => function () use ($operator) {
+                // Switching on needs a shared secret in the environment.
+                config(['tesserarr.header_auth.secret' => HEADER_TEST_SECRET]);
+
+                return ['operator' => $operator()];
+            },
+            'call' => fn (array $c) => $confirmed($c['operator'])->put('/settings/sign-in/header', ['enabled' => true, 'mfa_trust' => 'require_own']),
+            'expect' => fn () => [AuditAction::SettingChanged, null, null],
+        ],
         'settings.oidc.logo.store' => [
             'setup' => fn () => ['operator' => $operator(), 'provider' => oidcProvider('logo')],
             'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')

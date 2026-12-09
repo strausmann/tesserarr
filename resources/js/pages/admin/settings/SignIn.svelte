@@ -10,10 +10,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { router } from '@inertiajs/svelte';
     import ConfirmDialog from '@/components/account/ConfirmDialog.svelte';
     import AppHead from '@/components/AppHead.svelte';
+    import HeaderSettings from '@/components/settings/HeaderSettings.svelte';
     import OidcProviders from '@/components/settings/OidcProviders.svelte';
     import PlexSettings from '@/components/settings/PlexSettings.svelte';
     import { t } from '@/lib/i18n';
     import type { OidcProviderRow } from '@/lib/oidc-providers';
+    import type { HeaderSettings as HeaderState } from '@/lib/header';
     import type { PlexSettings as PlexState } from '@/lib/plex';
 
     /**
@@ -21,14 +23,28 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      * "Zweiter Faktor": the switch "a second factor for everybody", and the
      * fixed rule for whoever holds an administrative permission (shown, not
      * switchable). Task 13 adds the OIDC providers (their own forms, saved
-     * on their own), task 14 the Plex sign-in (switch and trust); the header
-     * sign-in and "Konten und Einladungen" come with tasks 15 and 16.
+     * on their own), task 14 the Plex sign-in (switch and trust), task 15 the
+     * header sign-in (switch and trust; the proxy settings are shown, they
+     * come from the environment); "Konten und Einladungen" comes with task 16.
      */
     let {
         mfa,
         oidc = [],
         plex = { enabled: false, mfa_trust: 'require_own', options: ['require_own', 'trust'] },
-    }: { mfa: { everybody: boolean }; oidc?: OidcProviderRow[]; plex?: PlexState } = $props();
+        header = {
+            enabled: false,
+            mfa_trust: 'require_own',
+            options: ['require_own', 'trust'],
+            configured: false,
+            portal: '',
+            subject_header: '',
+            name_header: null,
+            email_header: null,
+            secret_header: '',
+            proxies: [],
+            stable: true,
+        },
+    }: { mfa: { everybody: boolean }; oidc?: OidcProviderRow[]; plex?: PlexState; header?: HeaderState } = $props();
 
     let everybody = $state(false);
     let busy = $state(false);
@@ -80,5 +96,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <OidcProviders providers={oidc} />
 <PlexSettings {plex} />
+<HeaderSettings {header} />
 <ConfirmDialog />
 </div>

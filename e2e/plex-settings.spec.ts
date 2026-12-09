@@ -22,9 +22,11 @@ test('an operator switches Plex on, the sign-in page shows its button until it i
 
     await expect(page.getByRole('heading', { name: 'Plex' })).toBeVisible();
     // Only the two settings Plex has: it sends nothing to prove a factor with.
-    await expect(page.getByRole('radio')).toHaveCount(2);
+    // (Scoped to its form: the header sign-in below it has two of its own.)
+    const plexForm = page.getByRole('form', { name: 'Plex' });
+    await expect(plexForm.getByRole('radio')).toHaveCount(2);
     await expect(
-        page.getByRole('radio', { name: /Den eigenen zweiten Faktor/ }),
+        plexForm.getByRole('radio', { name: /Den eigenen zweiten Faktor/ }),
     ).toBeChecked();
 
     const guest = await browser.newContext({ locale: 'de-DE' });

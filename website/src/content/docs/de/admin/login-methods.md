@@ -4,7 +4,7 @@ description: Welche Anmeldewege es gibt, wie sie an Konten binden und wie weit e
 ---
 
 Du schaltest jeden Weg ein oder aus: Passkey, Benutzername und Passwort, OpenID Connect (mehrere Anbieter gleichzeitig),
-Plex und die Kopfzeilen-Anmeldung eines Forward-Auth-Proxys (Authelia, oauth2-proxy und ähnliche, Entscheidung 0010).
+Plex und die [Kopfzeilen-Anmeldung](#kopfzeilen-anmeldung-hinter-einem-forward-auth-proxy) eines Forward-Auth-Proxys (Authelia, oauth2-proxy und ähnliche, Entscheidung 0010).
 Jeder Weg meldet ein bestehendes Konto an; keiner legt eines an (Entscheidung 0004).
 
 **Zweiter Faktor eines vorgelagerten Anbieters.** Je Anmeldeweg wählst du (Entscheidung 0015):
@@ -88,7 +88,7 @@ Weiterleitungen werden nicht verfolgt.
 den die Sitzung angemeldet wurde. „Vertrauen, wenn belegt“ funktioniert mit authentik, Authelia und Keycloak (mit dem
 Mapper „Authentication Method Reference (AMR)“), Entra ID (`amr` und `auth_time` als optionale Claims des ID-Tokens in
 der App-Registrierung hinzufügen) und mit Vorbehalt Zitadel. Authelia und oauth2-proxy lassen sich auch als
-Kopfzeilen-Anmeldung davorschalten; das ist ein anderer Anmeldeweg (Aufgabe 15) ohne `amr`. Egal wie das Vertrauen eingestellt ist: Ein Konto mit Verwaltungsrechten braucht immer einen eigenen zweiten Faktor.
+Kopfzeilen-Anmeldung davorschalten; das ist ein [anderer Anmeldeweg](#kopfzeilen-anmeldung-hinter-einem-forward-auth-proxy) ohne `amr`. Egal wie das Vertrauen eingestellt ist: Ein Konto mit Verwaltungsrechten braucht immer einen eigenen zweiten Faktor.
 
 ### Automatische Zuordnung über die bestätigte Adresse
 
@@ -168,6 +168,84 @@ angezeigt.
   Es genügt für ein normales Konto unter „der Plex-Anmeldung vertrauen“ und für den ersten Faktor eines Kontos ohne
   Passwort und ohne Faktor. Sag den Leuten, die sich mit Plex anmelden: Gib nur einen Code frei, den du selbst
   gestartet hast.
+
+## Kopfzeilen-Anmeldung hinter einem Forward-Auth-Proxy
+
+Steht schon ein Wächter vor Tesserarr (Pangolin, authentik, tinyauth, Authelia, oauth2-proxy, traefik-forward-auth),
+können Menschen mit **dessen** Anmeldung hereinkommen, statt sich ein zweites Mal anzumelden. Du schaltest sie unter
+**Einstellungen → Anmeldung → Kopfzeilen-Anmeldung** ein. Sie ist aus, bis du es tust, und sie lässt sich nur einschalten,
+wenn das gemeinsame Geheimnis unten gesetzt ist.
+
+**So läuft es.** Der Wächter meldet den Besucher an und leitet die Anfrage mit Identitäts-Kopfzeilen an `/auth/header`
+weiter. Tesserarr liest diese Kopfzeilen nur, wenn **beides** stimmt:
+
+1. Die Gegenstelle, die die Verbindung geöffnet hat, steht in `TESSERARR_HEADER_AUTH_PROXIES`. Tesserarr prüft die
+   Adresse der Verbindung selbst (`REMOTE_ADDR`), nie `X-Forwarded-For` oder eine andere Kopfzeile, die ein Client
+   schreiben kann;
+2. die Anfrage trägt das gemeinsame Geheimnis in der Kopfzeile aus `TESSERARR_HEADER_AUTH_SECRET_HEADER` (Vorgabe
+   `X-Tesserarr-Header-Auth`).
+
+Besteht eine Anfrage eine der beiden Prüfungen nicht, bekommt sie die allgemeine „hat nicht geklappt“-Antwort, und die
+Identitäts-Kopfzeilen werden nie angesehen. Das Log vermerkt nur ein Kennwort (`header_untrusted_peer`,
+`header_missing_secret`, `header_bad_secret`, …), nie Adresse, Namen oder Geheimnis.
+
+| Variable | Bedeutung |
+| --- | --- |
+| `TESSERARR_HEADER_AUTH_SECRET` | Das gemeinsame Geheimnis, **mindestens 32 Bytes** (`openssl rand -hex 32` ergibt 64). Mit einem kürzeren startet Tesserarr nicht und nennt Variable und Mindestlänge in der Meldung. Nicht gesetzt: Der Weg lässt sich nicht einschalten. |
+| `TESSERARR_HEADER_AUTH_SECRET_HEADER` | Die Kopfzeile, die das Geheimnis trägt (Vorgabe `X-Tesserarr-Header-Auth`). |
+| `TESSERARR_HEADER_AUTH_PROXIES` | Adressen oder Netze des Wächters, durch Komma getrennt (`192.0.2.5`, `192.0.2.0/24`). Leer vertraut niemandem. |
+| `TESSERARR_HEADER_AUTH_PRESET` | Die Kopfzeilen-Namen deines Wächters (Tabelle unten). Vorgabe `pangolin`. |
+| `TESSERARR_HEADER_AUTH_HEADER_SUBJECT`, `_NAME`, `_EMAIL` | Überschreibt einen einzelnen Kopfzeilen-Namen, wenn dein Aufbau vom Preset abweicht. |
+
+**Je Wächter.** Der Wächter muss das Geheimnis **selbst hinzufügen** und **jede Identitäts-Kopfzeile verwerfen, die ein
+Client geschickt hat**, bevor er seine eigene setzt. Sonst könnte jeder, der die Adresse des Wächters erreicht,
+behaupten, jemand anderes zu sein.
+
+| Preset | Kopfzeile für die Person | Unveränderlich? | Wohin das Geheimnis gehört |
+| --- | --- | --- | --- |
+| `pangolin` | `Remote-User-Id` (Name `Remote-Name`, Adresse `Remote-Email`) | ja | die eigenen Anfrage-Kopfzeilen der Ressource |
+| `authentik` | `X-authentik-uid` | ja | die zusätzlichen Kopfzeilen des Proxy-Anbieters |
+| `tinyauth` | `Remote-Sub` | ja | die `headers` des Reverse-Proxys an der weitergeleiteten Anfrage |
+| `authelia` | `Remote-User` | **nein** | die `headers` des Reverse-Proxys an der weitergeleiteten Anfrage |
+| `oauth2-proxy` | `X-Auth-Request-Preferred-Username` | **nein** | die `headers` des Reverse-Proxys an der weitergeleiteten Anfrage |
+| `traefik-forward-auth` | `X-Forwarded-User` | **nein** | die `headers` des Reverse-Proxys an der weitergeleiteten Anfrage |
+
+:::caution[Eine Kopfzeile, die sich ändern kann]
+Pangolin, authentik und tinyauth senden eine Kennung, die eine Umbenennung beim Wächter übersteht. Authelia,
+oauth2-proxy und traefik-forward-auth senden nur einen Benutzernamen oder eine Adresse, und beide können sich ändern.
+Tesserarr kennt einen Menschen an diesem Wert: Ändert er sich, ist die Person ein Fremder, braucht eine neue Einladung,
+und das alte Konto bleibt ungenutzt zurück. Die Einstellungsseite zeigt diese Warnung, wenn das Preset keine
+unveränderliche Kennung hat. Kann dein Wächter eine unveränderliche Kennung senden (ein OIDC-`sub`), setze
+`TESSERARR_HEADER_AUTH_HEADER_SUBJECT` darauf.
+:::
+
+:::caution[Unterstriche in Kopfzeilen-Namen]
+PHP macht aus `Remote_User` und `Remote-User` dieselbe Variable. Ein Client, der den Proxy
+erreicht, könnte also eine Kopfzeile mit Unterstrich einschmuggeln, die der Proxy nicht zu verwerfen weiß. Stelle den
+Proxy so ein, dass er **Kopfzeilen mit Unterstrichen verwirft** (nginx tut das von Haus aus, `underscores_in_headers
+off`; Traefik und Caddy nicht), und halte das Geheimnis aus dem Zugriffslog des Proxys heraus. Das FrankenPHP des Tesserarr-Images reicht eine solche
+Kopfzeile nicht weiter (geprüft), andere PHP-Laufzeiten schon, und der Proxy ist die erste Verteidigungslinie: Er muss
+auch **jede Identitäts-Kopfzeile entfernen, die ein Client gesendet hat**, bevor er die echten setzt.
+:::
+
+**Wer hereinkommt.** Nur ein Konto, das es gibt, oder eine Einladung. Die Kopfzeilen-Anmeldung legt nie von selbst ein
+Konto an und verknüpft nie über die Adresse mit einem Konto; die Adresse, die der Wächter sendet, bleibt zur Anzeige an
+der Identität und wird nie in das Konto geschrieben. Anzeigename und Adresse der Identität folgen dem Wächter bei jeder
+Anmeldung. **Eine Rollen-Kopfzeile wird nie gelesen.** Rollen bleiben bei Tesserarr.
+
+**Eine Einladung einlösen.** Auf der Einladungsseite übergibt der Knopf „Mit deiner Portal-Anmeldung weiter“ das Token
+im Rumpf einer Anfrage an Tesserarr (nie in einer Adresse) und schickt den Browser an `/auth/header`; das Token wird zehn
+Minuten in der Sitzung gehalten und einmal verwendet.
+
+**Zweiter Faktor.** Wie bei Plex gibt es zwei Einstellungen: den eigenen zweiten Faktor von Tesserarr verlangen
+(Vorgabe) oder dem Wächter vertrauen. „Vertrauen, wenn belegt“ wird nicht angeboten, eine Kopfzeile belegt nichts. Ein
+Konto mit Verwaltungsrechten braucht immer einen eigenen zweiten Faktor, was du auch wählst.
+
+**Erster Faktor für ein Konto, das nur über den Wächter hereinkam.** So ein Konto hat weder Passwort noch Passkey, und
+der Wächter liefert keinen frischen Beleg, mit dem Tesserarr das Einrichten eines ersten Faktors bestätigen könnte.
+Konten mit Verwaltungsrechten wird ein zweiter Faktor abverlangt, und sie können ihn auf diesem Weg nicht einrichten; die
+Seite sagt das. Ein Betreiber stellt eine Wiederherstellungs-Einladung aus (`php artisan tesserarr:invite:recovery`), die
+Person löst sie ein und registriert einen Passkey, und danach fragt die Kopfzeilen-Anmeldung wie gewohnt danach.
 
 ## Sicherheitsänderungen bestätigen
 

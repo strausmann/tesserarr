@@ -71,6 +71,8 @@ final class MfaController extends Controller
             // Whether the set-up can be confirmed now: the password, or for an
             // account without one a fresh OIDC sign-in of this session (task 13).
             'can_confirm' => $this->proofs->kindsFor($user, SecurityAction::SetupTotp, $request->session()) !== [],
+            // How this session signed in: behind a header proxy nothing confirms the set-up (task 15), and the page says what to do.
+            'signed_in_via' => SessionAuthContext::of($request->session(), $user)?->method->value,
         ]);
     }
 

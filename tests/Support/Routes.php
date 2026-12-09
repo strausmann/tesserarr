@@ -101,6 +101,9 @@ const UNAUDITED_MUTATIONS = [
     'auth/oidc/*/start' => 'sign-in',
     // Starts a Plex sign-in (task 14): a PIN in the own session, nothing else.
     'auth/plex/start' => 'sign-in',
+    // Hands the token of an invitation over for the next header sign-in (task
+    // 15): a value in the own session for ten minutes, nothing else.
+    'auth/header/invitation' => 'sign-in',
     // Proving who one is before a sensitive action changes nothing.
     'passkeys/confirm' => 'confirmation of the own identity',
     // A fresh second factor for one security change (task 11): proves who one

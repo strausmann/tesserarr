@@ -295,6 +295,22 @@ describe('The enrolment', () => {
         expect(inertia.router.post).toHaveBeenCalledWith('/logout');
     });
 
+    it('tells an account that came in through the proxy to ask for a recovery invitation (task 15)', async () => {
+        await render(MfaEnroll, {
+            reason: 'administrative',
+            has_password: false,
+            can_confirm: false,
+            signed_in_via: 'header',
+        });
+        expect(document.body.textContent).toContain(
+            'mfa.enroll.no_bootstrap_header',
+        );
+        expect(document.body.textContent).not.toContain(
+            'mfa.enroll.no_password',
+        );
+        expect(button('account.passkeys.add').disabled).toBe(true);
+    });
+
     it('lets an account without a password set up its factor after a fresh oidc sign-in (task 13)', async () => {
         await render(MfaEnroll, {
             reason: 'everybody',
