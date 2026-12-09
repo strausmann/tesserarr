@@ -9,11 +9,14 @@ namespace App\Identity\Plex;
 
 use App\Http\Controllers\Controller;
 use App\Identity\IdentityLinker;
+use App\Identity\LinkIntentService;
+use App\Identity\LinkRefused;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
 use App\Mfa\MfaEvidence;
 use App\Mfa\SessionAuthContext;
 use App\Mfa\UpstreamBootstrap;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -35,8 +38,9 @@ use Symfony\Component\HttpFoundation\Response;
  *   an account says so (plex.no_account) and points to an invitation. The
  *   reason goes to the log as a fixed word. Neither the PIN, nor the code,
  *   nor the Plex token is ever logged.
- * - Linking an identity to the signed-in account is task 16: the intent
- *   `link` answers 501 until then (K27).
+ * - Linking an identity to the signed-in account (task 16): a PIN of intent
+ *   `link` (started by LinkIdentityController) binds the Plex account to the
+ *   account of the LinkIntent and signs nobody in.
  */
 final class PlexLoginController extends Controller
 {
@@ -46,6 +50,7 @@ final class PlexLoginController extends Controller
         private readonly LoginMethodSettings $methods,
         private readonly IdentityLinker $identities,
         private readonly UpstreamBootstrap $bootstrap,
+        private readonly LinkIntentService $intents,
     ) {}
 
     public function start(Request $request): Response
@@ -78,8 +83,7 @@ final class PlexLoginController extends Controller
             return $this->failed($request, PlexPinFlow::SIGN_IN, new PlexSignInFailed(PlexSignInFailed::PIN));
         }
         if ($purpose['intent'] === PlexPinFlow::LINK) {
-            // Task 16 (K27): linking an identity to the signed-in account.
-            abort(501);
+            return $this->link($request, $pinId);
         }
 
         try {
@@ -108,6 +112,55 @@ final class PlexLoginController extends Controller
         }
 
         return redirect()->intended(route('home'));
+    }
+
+    /**
+     * The callback of a link PIN (task 16): asks plex.tv once, and binds the
+     * account that approved to the account of the LinkIntent. Nobody is
+     * signed in, the session stays as it is, and no first-factor proof is
+     * remembered.
+     */
+    private function link(Request $request, int $pinId): RedirectResponse
+    {
+        $user = $request->user();
+        if (! $user instanceof User) {
+            // A link PIN without a signed-in account is none: back to the sign-in, nothing bound.
+            $request->session()->forget('plex.pin');
+            Log::info('Plex link refused', ['reason' => LinkRefused::NO_INTENT]);
+
+            return redirect()->route('login')->withErrors(['plex' => __('plex.failed')]);
+        }
+
+        try {
+            $intent = $this->intents->pending($request->session(), $user, LoginMethod::Plex) ?? throw new LinkRefused(LinkRefused::NO_INTENT);
+            $claim = $this->pins->poll($pinId);
+            $this->pins->pullApproval();
+            if ($claim === null) {
+                // Not approved: nothing to bind. A new link asks for a new confirmation.
+                throw new LinkRefused(LinkRefused::NOT_APPROVED);
+            }
+            $this->identities->link($user, $intent, $claim);
+        } catch (PlexSignInFailed $failed) {
+            return $this->linkRefused($request, new LinkRefused(LinkRefused::FAILED, $failed), $failed->reason);
+        } catch (LinkRefused $refused) {
+            return $this->linkRefused($request, $refused);
+        }
+
+        $request->session()->forget('plex.pin');
+        $this->intents->forget($request->session());
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('identities.linked', ['name' => 'Plex'])]);
+
+        return redirect()->route('account');
+    }
+
+    private function linkRefused(Request $request, LinkRefused $refused, ?string $detail = null): RedirectResponse
+    {
+        // The reason as a fixed word: never the PIN, the code, the Plex token or the account.
+        Log::info('Plex link refused', ['reason' => $refused->reason, 'detail' => $detail]);
+        $request->session()->forget('plex.pin');
+        $this->intents->forget($request->session());
+
+        return redirect()->route('account')->withErrors(['link' => $refused->shown()]);
     }
 
     private function enabled(): void

@@ -12,6 +12,10 @@ use App\Audit\AuditPresenter;
 use App\Http\Controllers\Controller;
 use App\Http\SelfService;
 use App\Identity\Identity;
+use App\Identity\LoginMethod;
+use App\Identity\LoginMethodSettings;
+use App\Identity\Oidc\OidcProvider;
+use App\Identity\Oidc\OidcProviderRegistry;
 use App\Mail\InvalidRecipientKey;
 use App\Mail\RecipientKey;
 use App\Mfa\ConfirmationProof;
@@ -30,6 +34,7 @@ use App\Privacy\EmailKeyUnusable;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -58,6 +63,8 @@ final class AccountController extends Controller
         private readonly ConfirmationProofs $proofs,
         private readonly RecoveryCodes $codes,
         private readonly MfaPolicy $mfa,
+        private readonly OidcProviderRegistry $oidc,
+        private readonly LoginMethodSettings $methods,
     ) {}
 
     public function show(#[CurrentUser] User $user): Response
@@ -100,6 +107,8 @@ final class AccountController extends Controller
                         'last_used_at' => $passkey->last_used_at?->toIso8601String(),
                     ])->values()->all(),
             ],
+            // The sign-in methods of the account (task 16; Account.dc.html "Verbundene Anmeldewege").
+            'ways' => $this->ways($user, $identities),
             // The key holds the address and stays on the server; the page shows
             // its fingerprint and whether it still encrypts (expired, revoked …).
             'pgp' => ['fingerprint' => $user->pgp_fingerprint, 'state' => self::keyState($user->pgp_public_key)],
@@ -107,6 +116,53 @@ final class AccountController extends Controller
                 AuditPresenter::involving($user)->orderByDesc('id')->limit(self::RECENT_ACTIVITY)->get(),
             ),
         ]);
+    }
+
+    /**
+     * What the account signs in with and what it may still connect: the
+     * identities (never the subject), whether a password is set and how many
+     * passkeys there are, and the methods the operator switched on that the
+     * account has no identity at yet (one per provider).
+     *
+     * @param  Collection<int, Identity>  $identities
+     * @return array{password: bool, passkeys: int, identities: list<array<string, mixed>>, only: bool, targets: list<array<string, mixed>>}
+     */
+    private function ways(User $user, Collection $identities): array
+    {
+        $providers = OidcProvider::query()->whereIn('id', $identities->map(fn (Identity $i) => OidcProvider::idOf($i->provider_key))->filter()->all())->get()->keyBy('id');
+        $passkeys = $user->passkeys()->count();
+        $list = $identities->map(function (Identity $identity) use ($providers) {
+            $providerId = OidcProvider::idOf($identity->provider_key);
+
+            return [
+                'id' => (int) $identity->id,
+                'method' => $identity->method,
+                // The operator's name of the provider; null for Plex and the header, and for a provider that is gone.
+                'name' => $providerId === null ? null : $providers->get($providerId)?->display_name,
+                'linked_at' => $identity->created_at?->toIso8601String(),
+            ];
+        })->values()->all();
+
+        $linked = $identities->pluck('provider_key')->all();
+        $targets = $this->oidc->enabled()
+            ->reject(fn (OidcProvider $p) => in_array($p->key(), $linked, true))
+            ->map(fn (OidcProvider $p) => ['method' => LoginMethod::Oidc->value, 'provider' => $p->slug, 'name' => $p->display_name])->values()->all();
+        if ($this->methods->enabled(LoginMethod::Plex) && ! in_array('plex', $linked, true)) {
+            $targets[] = ['method' => LoginMethod::Plex->value, 'provider' => null, 'name' => null];
+        }
+        // The header identity is namespaced by the header that names the subject (`header:<name>`): one per account is enough to offer.
+        if ($this->methods->enabled(LoginMethod::Header) && $identities->where('method', LoginMethod::Header->value)->isEmpty()) {
+            $targets[] = ['method' => LoginMethod::Header->value, 'provider' => null, 'name' => null];
+        }
+
+        return [
+            'password' => $user->password !== null,
+            'passkeys' => $passkeys,
+            'identities' => $list,
+            // The only way in: nothing may be disconnected or deleted (LoginMethodGuard says the last word).
+            'only' => count($list) + $passkeys + ($user->password !== null ? 1 : 0) <= 1,
+            'targets' => $targets,
+        ];
     }
 
     public function activity(#[CurrentUser] User $user): Response

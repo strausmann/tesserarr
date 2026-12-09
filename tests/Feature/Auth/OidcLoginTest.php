@@ -15,7 +15,6 @@ use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
-use App\Identity\Oidc\OidcFlow;
 use App\Identity\Oidc\OidcProvider;
 use App\Identity\Oidc\OidcProviderLogos;
 use App\Invitations\InvitationService;
@@ -397,13 +396,6 @@ it('sends a used invitation back to the invitation page', function () {
     oidcSignIn($provider, ['sub' => 'second'], ['intent' => 'redeem', 'token' => $token])
         ->assertRedirect(route('invite.show'))->assertSessionHasErrors('token');
     $this->assertGuest();
-});
-
-it('answers 501 for the link intent of task 16', function () {
-    $provider = oidcProvider();
-    $flow = OidcFlow::begin(session()->driver(), $provider, OidcFlow::LINK);
-
-    $this->get(route('oidc.callback', ['provider' => 'home', 'code' => 'c', 'state' => $flow->state]))->assertStatus(501);
 });
 
 it('refuses intents other than sign-in and redeem at the start', function () {

@@ -224,16 +224,6 @@ it('lets one of two parallel requests use the marker', function () {
     expect(app(UpstreamBootstrap::class)->consume($session, $user))->toBeFalse();
 });
 
-it('writes no marker for the link intent', function () {
-    headerOnlyAccount();
-    $this->withSession(['header.intent' => 'link']);
-
-    headerEntry()->assertStatus(501);
-
-    $this->assertGuest();
-    expect(session('mfa.upstream_bootstrap'))->toBeNull();
-});
-
 it('lets a plain account set up the first factor when a second factor is required for everybody', function () {
     Mail::fake();
     everybodyNeedsMfa(true);

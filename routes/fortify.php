@@ -5,6 +5,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Account\PasskeyDeleteController;
 use App\Http\Controllers\Account\TotpSetupController;
 use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use Illuminate\Support\Facades\Route;
@@ -36,6 +37,10 @@ use Laravel\Passkeys\Http\Controllers\PasskeyRegistrationController;
 | The QR code and the key of a new app come from TotpSetupController: they
 | show the secret being set up (a pending one replaces the confirmed app only
 | once confirmed), never the confirmed one (review round 1, I1).
+| One more change (task 16): `passkey.destroy` is our PasskeyDeleteController, which
+| deletes through LoginMethodGuard (an account keeps one way to sign in) and is
+| listed here, not re-registered after Fortify's, because the file replaces
+| Fortify's routes and `route:cache` keeps what is registered last.
 | Names, paths and middleware are Fortify's; RequireConfirmation and
 | EnsureMfaSatisfied find these routes by name.
 */
@@ -63,4 +68,4 @@ Route::get('passkeys/confirm/options', [PasskeyConfirmationController::class, 'i
 Route::post('passkeys/confirm', [PasskeyConfirmationController::class, 'store'])->middleware(['auth:web', 'throttle:passkeys'])->name('passkey.confirm');
 Route::get('user/passkeys/options', [PasskeyRegistrationController::class, 'index'])->middleware(['auth:web', 'throttle:passkeys'])->name('passkey.registration-options');
 Route::post('user/passkeys', [PasskeyRegistrationController::class, 'store'])->middleware(['auth:web', 'throttle:passkeys'])->defaults('audited', true)->name('passkey.store');
-Route::delete('user/passkeys/{passkey}', [PasskeyRegistrationController::class, 'destroy'])->middleware('auth:web')->defaults('audited', true)->name('passkey.destroy');
+Route::delete('user/passkeys/{passkey}', [PasskeyDeleteController::class, 'destroy'])->middleware('auth:web')->defaults('audited', true)->name('passkey.destroy');

@@ -104,6 +104,9 @@ const UNAUDITED_MUTATIONS = [
     // Hands the token of an invitation over for the next header sign-in (task
     // 15): a value in the own session for ten minutes, nothing else.
     'auth/header/invitation' => 'sign-in',
+    // Starts linking one more sign-in method (task 16): a link intent and a flow in the own
+    // session, nothing else; the link itself is logged as identity.linked by its callback.
+    'account/identities/link' => 'starts a link flow in the own session',
     // Proving who one is before a sensitive action changes nothing.
     'passkeys/confirm' => 'confirmation of the own identity',
     // A fresh second factor for one security change (task 11): proves who one

@@ -10,6 +10,10 @@ use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Audit\AuditOutcome;
 use App\Authorization\Roles;
+use App\Identity\AttachReason;
+use App\Identity\IdentityClaim;
+use App\Identity\IdentityLinker;
+use App\Identity\LoginMethod;
 use App\Identity\Oidc\OidcProviderLogos;
 use App\Invitations\InvitationService;
 use App\Invitations\Reservation;
@@ -240,6 +244,17 @@ function auditedRouteCalls(): array
             'setup' => fn () => ['operator' => $operator(), 'invitation' => $invitation()],
             'call' => fn (array $c) => $bearer($c['operator'], ['invitations.revoke'])->deleteJson("/api/v1/invitations/{$c['invitation']->id}"),
             'expect' => $onInvitation(AuditAction::InvitationRevoked),
+        ],
+        'account.identities.destroy' => [
+            'setup' => function () use ($friend) {
+                $user = $friend();
+                $provider = oidcProvider('inventory');
+                app(IdentityLinker::class)->attach($user, new IdentityClaim(LoginMethod::Oidc, $provider->key(), 'inventory-sub'), AttachReason::Invited);
+
+                return ['user' => $user, 'identity' => $user->identities()->sole()];
+            },
+            'call' => fn (array $c) => $confirmed($c['user'])->delete('/account/identities/'.$c['identity']->id),
+            'expect' => $onUser(AuditAction::IdentityUnlinked),
         ],
         'account.pgp-key' => [
             'setup' => fn () => ['user' => $friend()],

@@ -340,14 +340,6 @@ describe('accounts', function () {
         $this->assertGuest();
     });
 
-    it('answers 501 for the link intent of task 16', function () {
-        headerAccount('portal-user-1');
-
-        $this->withSession(['header.intent' => 'link']);
-        headerEntry()->assertStatus(501);
-        $this->assertGuest();
-    });
-
     it('never reads the role header', function () {
         $user = headerAccount('portal-user-1');
 
