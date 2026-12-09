@@ -5,9 +5,9 @@
 
 declare(strict_types=1);
 
+use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
-use App\Audit\Actor;
 use App\Authorization\Roles;
 use App\Identity\Identity;
 use App\Identity\LoginMethod;
