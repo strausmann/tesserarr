@@ -67,7 +67,7 @@
     "account.email.title": "E-Mail-Adresse",
     "account.email.use_suggestion": ":address übernehmen",
     "account.identities.none": "Noch keine Anmeldung über einen Anbieter.",
-    "account.identities.title": "Verbundene Anmeldewege",
+    "account.identities.title": "Adressen, die deine Anbieter gemeldet haben",
     "account.lead": ":name, angemeldet als :username.",
     "account.mfa.administrative": "Mit deiner Rolle brauchst du immer einen zweiten Faktor.",
     "account.mfa.by_both": "Erfüllt durch Passkey und Authenticator-App.",

@@ -67,7 +67,7 @@
     "account.email.title": "Email address",
     "account.email.use_suggestion": "Use :address",
     "account.identities.none": "No sign-in through a provider yet.",
-    "account.identities.title": "Connected sign-in methods",
+    "account.identities.title": "Addresses your providers reported",
     "account.lead": ":name, signed in as :username.",
     "account.mfa.administrative": "Your role needs a second factor at all times.",
     "account.mfa.by_both": "Fulfilled by passkey and authenticator app.",
