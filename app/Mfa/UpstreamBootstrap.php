@@ -44,6 +44,13 @@ use Illuminate\Contracts\Session\Session;
  * and the identity are part of the HMAC, so a Plex marker is never an OIDC
  * one and the other way round.
  *
+ * The header sign-in (task 15) leaves a third kind (`header`): the same
+ * rules as for Plex, measured from the sign-in by this server's clock,
+ * bound to the identity it signed in through. The difference is the risk,
+ * which the operator accepted: a header entry needs no approval, so any open
+ * portal session in a browser can mint the offer. That is why the dialog's
+ * POST is the only way to use it, and why the holder is told by mail.
+ *
  * consume() hands it out once: a ConfirmationProof is issued from it, and
  * that proof is single use with the usual lifetime.
  */
@@ -59,6 +66,8 @@ final class UpstreamBootstrap
     public const KIND_OIDC = 'oidc';
 
     public const KIND_PLEX = 'plex';
+
+    public const KIND_HEADER = 'header';
 
     public function __construct(private readonly Cache $cache) {}
 
@@ -100,6 +109,32 @@ final class UpstreamBootstrap
         ]);
     }
 
+    /**
+     * The marker of a header sign-in (task 15, operator ruling 09.12.2026),
+     * written after the session was regenerated. A header entry needs no
+     * interaction at all, so the marker alone proves little: it is only an
+     * offer. Nothing is used until the person presses the button of the
+     * confirmation dialog (consumeKind(), by POST), within
+     * ConfirmationProof::TTL_SECONDS. Never through an identity that waits for
+     * the own factor.
+     */
+    public function rememberHeader(Session $session, User $user, Identity $identity): void
+    {
+        if ($identity->requires_own_factor || (int) $identity->user_id !== (int) $user->getKey() || $identity->method !== LoginMethod::Header->value) {
+            return;
+        }
+        $this->store($session, [
+            'user' => (int) $user->getKey(),
+            'kind' => self::KIND_HEADER,
+            'provider' => 'header',
+            'identity' => (int) $identity->getKey(),
+            'auth_time' => 0,
+            'max_age' => 0,
+            'started' => 0,
+            'at' => CarbonImmutable::now()->getTimestamp(),
+        ]);
+    }
+
     /** @param  array<string, int|string|null>  $entry */
     private function store(Session $session, array $entry): void
     {
@@ -118,7 +153,7 @@ final class UpstreamBootstrap
         return $this->consumeKind($session, $user) !== null;
     }
 
-    /** Uses the marker up and says which kind it was (KIND_OIDC, KIND_PLEX); null when there was none to use. */
+    /** Uses the marker up and says which kind it was (KIND_OIDC, KIND_PLEX, KIND_HEADER); null when there was none to use. */
     public function consumeKind(Session $session, User $user): ?string
     {
         $entry = $this->valid($session, $user, $session->pull(self::SESSION_KEY));
@@ -164,6 +199,7 @@ final class UpstreamBootstrap
                 && $now - $entry['auth_time'] <= $entry['max_age'] + self::LEEWAY_SECONDS && $entry['auth_time'] - $now <= self::LEEWAY_SECONDS,
             // The method check is isolated by its own test (a Plex marker in a session of another method with provider key `plex`).
             self::KIND_PLEX => $context->method === LoginMethod::Plex && $this->plexIdentityUsable($user, $entry),
+            self::KIND_HEADER => $context->method === LoginMethod::Header && $this->identityUsable($user, $entry['identity'], LoginMethod::Header),
             default => false,
         };
 
@@ -180,6 +216,17 @@ final class UpstreamBootstrap
 
         return $identity !== null && (int) $identity->user_id === (int) $user->getKey()
             && $identity->method === LoginMethod::Plex->value && ! $identity->requires_own_factor;
+    }
+
+    private function identityUsable(User $user, int $identityId, LoginMethod $method): bool
+    {
+        if ($user->locked_at !== null) {
+            return false;
+        }
+        $identity = Identity::query()->find($identityId);
+
+        return $identity !== null && (int) $identity->user_id === (int) $user->getKey()
+            && $identity->method === $method->value && ! $identity->requires_own_factor;
     }
 
     /** @param  array<string, int|string|null>  $fields */

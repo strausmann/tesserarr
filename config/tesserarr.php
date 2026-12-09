@@ -123,6 +123,38 @@ return [
         'api_base' => 'https://plex.tv/api/v2',
     ],
 
+    /*
+    | Sign-in through the headers of a forward-auth proxy (task 15, Spec 9.2).
+    | Everything here comes from the environment of whoever runs the
+    | container, never from the database: an account of the app must not be
+    | able to widen who may speak for the portal.
+    |
+    | - secret: TESSERARR_HEADER_AUTH_SECRET, at least 32 bytes. The proxy adds
+    |   it as the header named by secret_header; without it, or with the wrong
+    |   one, no identity header is read. Empty means the method is not set up.
+    | - proxies: TESSERARR_HEADER_AUTH_PROXIES, comma-separated addresses or
+    |   CIDR ranges of the proxies. Only the direct peer of the connection
+    |   (REMOTE_ADDR) counts, never X-Forwarded-For.
+    | - preset: TESSERARR_HEADER_AUTH_PRESET names the portal (see
+    |   App\Identity\Header\HeaderPresets); the header names can be set one by
+    |   one and win over the preset. A role header is never read (Spec 9.4).
+    */
+
+    'header_auth' => [
+        'secret' => Env::getRepository()->get('TESSERARR_HEADER_AUTH_SECRET'),
+        'secret_header' => Env::getRepository()->get('TESSERARR_HEADER_AUTH_SECRET_HEADER'),
+        'proxies' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) Env::getRepository()->get('TESSERARR_HEADER_AUTH_PROXIES')),
+        ))),
+        'preset' => Env::getRepository()->get('TESSERARR_HEADER_AUTH_PRESET'),
+        'headers' => [
+            'subject' => Env::getRepository()->get('TESSERARR_HEADER_AUTH_HEADER_SUBJECT'),
+            'name' => Env::getRepository()->get('TESSERARR_HEADER_AUTH_HEADER_NAME'),
+            'email' => Env::getRepository()->get('TESSERARR_HEADER_AUTH_HEADER_EMAIL'),
+        ],
+    ],
+
     'release_check' => [
         'enabled' => (bool) env('TESSERARR_RELEASE_CHECK', false),
         'url' => env('TESSERARR_RELEASE_CHECK_URL', 'https://api.github.com/repos/strausmann/tesserarr/releases/latest'),

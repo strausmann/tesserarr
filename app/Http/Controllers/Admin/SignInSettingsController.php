@@ -42,6 +42,8 @@ final class SignInSettingsController extends Controller
             'oidc' => OidcProviderController::listing(),
             // Task 14: the Plex sign-in (PlexSettingsController changes it).
             'plex' => PlexSettingsController::state(),
+            // Task 15: the header sign-in (HeaderSettingsController changes it).
+            'header' => HeaderSettingsController::state(),
         ]);
     }
 

@@ -24,14 +24,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      * (task 12, EnsureMfaSatisfied): a passkey (also a way to sign in) or
      * the authenticator app. The password confirms setting up this first
      * factor (and nothing else); an account without a password confirms it
-     * with a fresh OIDC sign-in of this session, once (task 13). Once it is
+     * with a fresh OIDC sign-in of this session, once (task 13). A portal
+     * sign-in behind a proxy cannot confirm it (task 15): the page says to ask
+     * for a recovery invitation and redeem it with a passkey. Once it is
      * set up, the session has it, and the new recovery codes are shown once.
      */
     let {
         reason = 'administrative',
         has_password: hasPassword = true,
         can_confirm: canConfirm = true,
-    }: { reason?: 'administrative' | 'everybody'; has_password?: boolean; can_confirm?: boolean } = $props();
+        signed_in_via: signedInVia = null,
+    }: { reason?: 'administrative' | 'everybody'; has_password?: boolean; can_confirm?: boolean; signed_in_via?: string | null } = $props();
 
     const rpId = $derived((page.props as { passkeys?: { rp_id?: string } }).passkeys?.rp_id ?? '');
 
@@ -70,7 +73,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <div class="flex flex-col gap-5" aria-busy={busy}>
     <p>{t(reason === 'everybody' ? 'mfa.enroll.everybody' : 'mfa.enroll.administrative')}</p>
     {#if !canConfirm}
-        <p class="tr-error" role="alert">{t(hasPassword ? 'confirmation.none' : 'mfa.enroll.no_password')}</p>
+        <p class="tr-error" role="alert">{t(hasPassword ? 'confirmation.none' : signedInVia === 'header' ? 'mfa.enroll.no_bootstrap_header' : 'mfa.enroll.no_password')}</p>
     {:else if !hasPassword}
         <p class="tr-sub">{t('mfa.enroll.upstream')}</p>
     {/if}

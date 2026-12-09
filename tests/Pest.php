@@ -45,6 +45,7 @@ require_once __DIR__.'/Support/Confirmation.php';
 require_once __DIR__.'/Support/Mfa.php';
 require_once __DIR__.'/Support/Oidc.php';
 require_once __DIR__.'/Support/Plex.php';
+require_once __DIR__.'/Support/Header.php';
 
 /*
 |--------------------------------------------------------------------------

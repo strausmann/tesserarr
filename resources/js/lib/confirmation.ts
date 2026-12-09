@@ -26,7 +26,8 @@ export type SecurityAction =
     | 'mail_settings'
     | 'pgp_key'
     | 'oidc_provider'
-    | 'plex_sign_in';
+    | 'plex_sign_in'
+    | 'header_sign_in';
 
 export type ProofKind =
     | 'passkey'

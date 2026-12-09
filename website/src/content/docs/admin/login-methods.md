@@ -84,7 +84,7 @@ redirects are not followed.
 session in counts. "Trust if proven" works with authentik, Authelia and Keycloak (with the mapper "Authentication Method
 Reference (AMR)"), Entra ID (add `amr` and `auth_time` as optional claims of the ID token in the app registration) and,
 with a reservation, Zitadel. Authelia and oauth2-proxy can also sit in front as a header sign-in; that is a different
-method (task 15) and has no `amr`. Whatever the trust setting, an account with administrative rights always
+method ([below](#header-sign-in-behind-a-forward-auth-proxy)) and has no `amr`. Whatever the trust setting, an account with administrative rights always
 needs a second factor of its own.
 
 ### Automatic assignment by the confirmed address
@@ -155,6 +155,107 @@ dropped; it is not stored, not logged and not shown anywhere.
   for its own second factor (the default, and always for administrators) that is not enough on its own. It is
   enough for an ordinary account under "trust the Plex sign-in", and for the first factor of an account without a
   password and without a factor. Say so to the people who sign in with Plex: approve only a code you started yourself.
+
+## Header sign-in behind a forward-auth proxy
+
+If a guard already stands in front of Tesserarr (Pangolin, authentik, tinyauth, Authelia, oauth2-proxy,
+traefik-forward-auth), people can come in with **its** sign-in instead of signing in a second time. Switch it on under
+**Settings → Sign-in → Header sign-in**. It is off until you do, and it only switches on when the shared secret below is
+set.
+
+**How it works.** The guard signs the visitor in and forwards the request to `/auth/header` with identity headers. Tesserarr
+reads those headers only when **both** hold:
+
+1. the peer that opened the connection is one of `TESSERARR_HEADER_AUTH_PROXIES`. Tesserarr looks at the address of the
+   connection itself (`REMOTE_ADDR`), never at `X-Forwarded-For` or any other header a client can write;
+2. the request carries the shared secret in the header named by `TESSERARR_HEADER_AUTH_SECRET_HEADER` (default
+   `X-Tesserarr-Header-Auth`).
+
+A request that fails either test gets the generic "did not work" answer, and the identity headers are never looked at.
+The log notes only a reason word (`header_untrusted_peer`, `header_missing_secret`, `header_bad_secret`, …), never the
+address, the name or the secret.
+
+| Variable | Meaning |
+| --- | --- |
+| `TESSERARR_HEADER_AUTH_SECRET` | The shared secret, **at least 32 bytes** (`openssl rand -hex 32` makes 64). Tesserarr does not start with a shorter one and names the variable and the minimum in the message. Not set: the method cannot be switched on. |
+| `TESSERARR_HEADER_AUTH_SECRET_HEADER` | The header that carries the secret (default `X-Tesserarr-Header-Auth`). |
+| `TESSERARR_HEADER_AUTH_PROXIES` | The addresses or networks of the guard, comma-separated (`192.0.2.5`, `192.0.2.0/24`). Empty trusts nobody. |
+| `TESSERARR_HEADER_AUTH_PRESET` | The header names of your guard (table below). Default `pangolin`. |
+| `TESSERARR_HEADER_AUTH_HEADER_SUBJECT`, `_NAME`, `_EMAIL` | Override a single header name when your setup differs from the preset (the subject header: at most 57 characters). |
+
+**Per guard.** The guard must **add the secret itself** and **drop every identity header a client sent** before it adds
+its own. Otherwise anybody who reaches the guard's address could claim to be somebody else.
+
+| Preset | Header for the person | Immutable? | Where the secret goes |
+| --- | --- | --- | --- |
+| `pangolin` | `Remote-User-Id` (name `Remote-Name`, address `Remote-Email`) | yes | the resource's custom request headers |
+| `authentik` | `X-authentik-uid` | yes | the proxy provider's additional headers |
+| `tinyauth` | `Remote-Sub` | yes | the reverse proxy's `headers` on the forwarded request |
+| `authelia` | `Remote-User` | **no** | the reverse proxy's `headers` on the forwarded request |
+| `oauth2-proxy` | `X-Auth-Request-Preferred-Username` | **no** | the reverse proxy's `headers` on the forwarded request |
+| `traefik-forward-auth` | `X-Forwarded-User` | **no** | the reverse proxy's `headers` on the forwarded request |
+
+:::caution[A header that can change]
+Pangolin, authentik and tinyauth send an identifier that survives a rename at the guard. Authelia, oauth2-proxy and
+traefik-forward-auth send only a user name or an address, and both can change. Tesserarr knows a person by this value:
+if it changes, the person is a stranger, needs a new invitation, and the old account stays behind unused. The settings
+page shows this warning when the preset has no immutable identifier. If your guard can send an immutable identifier
+(an OIDC `sub`), set `TESSERARR_HEADER_AUTH_HEADER_SUBJECT` to it.
+
+The same holds when **you** change the guard. A value means something only under the header it came from, so Tesserarr
+stores every identity under that header (`header:<name of the subject header>`). After you switch the preset or the
+subject header, nobody who signed in before is known any more and everyone needs a new invitation; this is on purpose.
+Otherwise a value of the new source that happens to equal an old subject, say the number `7`, would sign somebody else
+into the old account. Switching back brings the old identities back.
+:::
+
+:::caution[Underscores in header names]
+PHP turns `Remote_User`, `Remote.User` and `Remote-User` into the same variable. A client that reaches the
+proxy could therefore smuggle in a header with an underscore or a dot that the proxy does not know to drop. Configure
+the proxy to **discard such headers**: nginx drops underscores by default (`underscores_in_headers off`) and, with
+`ignore_invalid_headers on`, other invalid names; check what your own proxy does, and keep the secret out of its access
+log. The FrankenPHP of the Tesserarr image does not pass an underscore or dot header on (the end-to-end suite checks it
+against the built image on every run), but the image is the only supported runtime, and the proxy is the first line: it
+also has to **remove every identity header a client sent** under its own spelling before it adds the real ones.
+
+A header sent twice reaches PHP as one value joined with `, `. Tesserarr therefore refuses a subject (and an address)
+with a comma in it, and does not start with a shared secret that contains one.
+
+Tesserarr's own limit for the entry (30 requests a minute per address) is keyed on the client address Tesserarr sees:
+set `TESSERARR_TRUSTED_PROXIES` to the address of the guard as well as `TESSERARR_HEADER_AUTH_PROXIES`, or every person
+behind the guard shares one counter.
+:::
+
+**Who may come in.** Only an account that exists, or an invitation. The header sign-in never creates an account on its
+own and never links to an account by address; the address the guard sends is kept on the identity for display and is
+never written to the account. Display name and the identity's address follow the guard on every sign-in. A display name that arrives with a comma is kept as sent: it is shown, never used to find an account. **A role header
+is never read.** Roles stay with Tesserarr.
+
+**Redeeming an invitation.** On the invitation page the button "Continue with your portal sign-in" hands the token to
+Tesserarr in the body of a request (never in an address) and sends the browser to `/auth/header`; the token is held in
+the session for ten minutes and used once.
+
+**Second factor.** As with Plex there are two settings: ask for Tesserarr's own second factor (the default) or trust the
+guard. "Trust if proven" is not offered, a header proves nothing. An account with administrative rights always needs its
+own second factor, whatever you choose.
+
+**First factor for an account that came in only through the guard.** An account without a password and without a
+second factor, which comes in only through the guard, sets up its first passkey or authenticator app with a fresh header
+sign-in as the proof, under the same rules as for Plex: only within five minutes of a header sign-in of this session,
+once ("Confirm with this sign-in"), for the account and the session that signed in, never through an identity that
+waits for its own factor, and never when linking. Nothing happens by itself: the proof is used only when the person
+presses the button of the confirmation dialog on the "Set up a second factor" page. The holder gets an email, if the
+account has a confirmed address (without one nobody is told, and only the log records it), and the log records `mfa.bootstrap.header`. This holds for accounts with
+administrative rights too, because they have no other way to a first factor; they still need a factor of their own for
+everything else, and the guard's trust never replaces it.
+
+:::caution[Accepted risk]
+A header sign-in needs no action by the person: any browser that has an open session at the guard can make the entry
+and then press the button. Whoever does so can set up the **first** second factor of that account, and with "second
+factor for everybody" switched on lock the real holder out until an operator issues a recovery invitation. The mail and
+the log entry are the only warning. The operator accepted this (ruling of 9 December 2026); where it is not acceptable,
+leave the guard's own session short and do not let accounts rely on the guard alone.
+:::
 
 ## Confirming security changes
 

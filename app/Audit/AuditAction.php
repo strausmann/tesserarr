@@ -82,6 +82,7 @@ enum AuditAction: string
     case IdentityAutoLinked = 'identity.auto_linked';
     case IdentityAutoLinkConflict = 'identity.auto_link_conflict';
     // The first second factor of an account without a password, set up with a fresh Plex approval (task 14).
+    case MfaBootstrapHeader = 'mfa.bootstrap.header';
     case MfaBootstrapPlex = 'mfa.bootstrap.plex';
     // A sign-in through an auto-linked identity refused because its account
     // lost the own second factor the identity still waits for (task review I1).

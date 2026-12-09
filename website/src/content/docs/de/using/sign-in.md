@@ -14,7 +14,7 @@ Der Betreiber entscheidet, welche Anmeldewege es gibt. Du kannst mehrere gleichz
 | Benutzername und Passwort | nein |
 | OpenID Connect (zum Beispiel Authentik, Authelia, Keycloak, Entra ID) | die des Anbieters |
 | Plex-Konto | die des Anbieters |
-| Anmeldung durch einen Proxy vor Tesserarr (Forward-Auth) | nein |
+| Anmeldung durch einen Proxy vor Tesserarr (Forward-Auth) | nein, die Adresse des Proxys wird nur angezeigt |
 
 Ein externer Anbieter meldet nur ein bestehendes Konto an. Ohne Einladung legt er nie eines an.
 
@@ -28,6 +28,9 @@ Ein externer Anbieter meldet nur ein bestehendes Konto an. Ohne Einladung legt e
    - **Mit Plex anmelden** (wenn der Betreiber es eingeschaltet hat): Bestätige die Anmeldung bei plex.tv. Dein Konto
      hängt an der Nummer deines Plex-Kontos; wenn du dich bei Plex umbenennst, ändert sich hier nichts.
      Gib nur einen Code frei, den du selbst gestartet hast: Wer den Code eines anderen freigibt, meldet ihn an.
+   - **Mit deiner Portal-Anmeldung weiter** (wenn der Betreiber es eingeschaltet hat): Du bist beim Portal vor Tesserarr
+     schon angemeldet; der Knopf nimmt die Einladung dorthin mit. Dein Konto hängt an der Kennung, die das Portal für dich
+     sendet.
 4. Du bist angemeldet.
 
 Brauchst du länger als zehn Minuten, entsteht nichts: Öffne den Link noch einmal. So reservieren lässt sich ein Link

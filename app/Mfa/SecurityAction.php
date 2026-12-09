@@ -37,6 +37,8 @@ enum SecurityAction: string
     case OidcProvider = 'oidc_provider';
     // Task 14: switching Plex sign-in on, and how far its second factor counts.
     case PlexSignIn = 'plex_sign_in';
+    // Task 15: switching the header sign-in on, and how far its second factor counts.
+    case HeaderSignIn = 'header_sign_in';
 
     /**
      * Setting up the first second factor: the one change an account without

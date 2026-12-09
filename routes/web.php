@@ -10,6 +10,7 @@ use App\Http\Controllers\Account\PgpKeyController;
 use App\Http\Controllers\Account\RecoveryCodeController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
+use App\Http\Controllers\Admin\HeaderSettingsController;
 use App\Http\Controllers\Admin\MailSettingsController;
 use App\Http\Controllers\Admin\OidcProviderController;
 use App\Http\Controllers\Admin\PlexSettingsController;
@@ -25,6 +26,8 @@ use App\Http\Controllers\Invite\SetupController;
 use App\Http\Controllers\Mfa\MfaController;
 use App\Http\Controllers\Tokens\TokenPageController;
 use App\Http\Middleware\LimitRequestBody;
+use App\Identity\Header\HeaderAuthMiddleware;
+use App\Identity\Header\HeaderLoginController;
 use App\Identity\Oidc\OidcLoginController;
 use App\Identity\Oidc\OidcProviderLogos;
 use App\Identity\Plex\PlexLoginController;
@@ -70,6 +73,13 @@ Route::get('auth/oidc/{provider}/callback', [OidcLoginController::class, 'callba
 // Sign-in with Plex (task 14): public, the PIN in the session is the proof.
 Route::post('auth/plex/start', [PlexLoginController::class, 'start'])->middleware('throttle:plex-start')->name('plex.start');
 Route::get('auth/plex/callback', [PlexLoginController::class, 'callback'])->middleware('throttle:plex-callback')->name('plex.callback');
+
+// Sign-in behind a forward-auth proxy (task 15): public, the request must come
+// from a proxy of TESSERARR_HEADER_AUTH_PROXIES and carry the shared secret
+// (HeaderAuthMiddleware). The redeem page hands its token over by POST (body,
+// never the URL); the entry uses it once.
+Route::get('auth/header', [HeaderLoginController::class, 'enter'])->middleware(['throttle:header-entry', HeaderAuthMiddleware::class])->name('header.enter');
+Route::post('auth/header/invitation', [HeaderLoginController::class, 'invitation'])->middleware('throttle:header-invitation')->name('header.invitation');
 
 Route::middleware('guest')->group(function () {
     Route::post('invite/reserve', [RedeemController::class, 'reserve'])->middleware('throttle:invite-reserve')->name('invite.reserve');
@@ -166,6 +176,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware(['can:login_methods.manage', LimitRequestBody::ALIAS.':'.OidcProviderLogos::BODY_LIMIT.','.LimitRequestBody::ALLOW_MULTIPART])->defaults('audited', true)->name('settings.oidc.logo.store');
     // Plex sign-in (task 14): the switch and the trust of the method.
     Route::put('settings/sign-in/plex', [PlexSettingsController::class, 'update'])->middleware('can:login_methods.manage')->defaults('audited', true)->name('settings.plex.update');
+    // Header sign-in (task 15): the switch and the trust of the method.
+    Route::put('settings/sign-in/header', [HeaderSettingsController::class, 'update'])->middleware('can:login_methods.manage')->defaults('audited', true)->name('settings.header.update');
     Route::delete('settings/sign-in/oidc/{provider}/logo', [OidcProviderController::class, 'removeLogo'])->whereNumber('provider')->middleware('can:login_methods.manage')->defaults('audited', true)->name('settings.oidc.logo.destroy');
 
     // General settings (Settings-General.dc.html).

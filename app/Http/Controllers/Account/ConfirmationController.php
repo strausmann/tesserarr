@@ -12,6 +12,7 @@ use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Http\Controllers\Controller;
 use App\Http\SelfService;
+use App\Mail\HeaderBootstrapMail;
 use App\Mail\PlexBootstrapMail;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\ProofKind;
@@ -129,6 +130,15 @@ final class ConfirmationController extends Controller
         $action = $this->allowed($request, $user, self::action($action), ProofKind::UpstreamBootstrap);
         $kind = $upstream->consumeKind($request->session(), $user);
         abort_unless($kind !== null, 403, __('confirmation.kind_not_available'));
+        if ($kind === UpstreamBootstrap::KIND_HEADER) {
+            // A header entry needs no approval at all: any open portal session mints it. The
+            // holder hears of every use, and the log records it (operator ruling 09.12.2026).
+            $audit->record(AuditAction::MfaBootstrapHeader, Actor::user($user), $user, ['action' => $action->value]);
+            $address = $user->confirmedEmail();
+            if ($address !== null) {
+                Mail::to($address)->locale($user->locale)->queue(new HeaderBootstrapMail($user->username, $user->pgp_public_key));
+            }
+        }
         if ($kind === UpstreamBootstrap::KIND_PLEX) {
             // A Plex approval can be talked out of somebody (a PIN someone else
             // started): the holder hears of it, and the log records it.
