@@ -25,7 +25,7 @@ final class HeaderSignIn implements RaceScenario
 
     public function run(array $arguments): mixed
     {
-        $claim = new IdentityClaim(LoginMethod::Header, 'header', $arguments[1], null, null, 'Race Person');
+        $claim = new IdentityClaim(LoginMethod::Header, 'header:remote-user-id', $arguments[1], null, null, 'Race Person');
 
         try {
             $user = $this->signIn->complete($claim, $arguments[0], '192.0.2.1');

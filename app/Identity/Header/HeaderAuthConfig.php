@@ -46,7 +46,7 @@ final readonly class HeaderAuthConfig
      *
      * @throws HeaderAuthMisconfigured
      */
-    public static function fromConfig(array $config): self
+    public static function fromConfig(#[\SensitiveParameter] array $config): self
     {
         $secret = self::text($config['secret'] ?? null);
         if ($secret !== '' && strlen($secret) < self::MIN_SECRET_BYTES) {
@@ -54,6 +54,11 @@ final readonly class HeaderAuthConfig
                 'secret_too_short',
                 sprintf('TESSERARR_HEADER_AUTH_SECRET must be at least %d bytes long (it is %d).', self::MIN_SECRET_BYTES, strlen($secret)),
             );
+        }
+
+        // A repeated header line reaches PHP joined with ", " (FrankenPHP): a secret with a comma could be forged from two values.
+        if (str_contains($secret, ',')) {
+            throw new HeaderAuthMisconfigured('secret_has_comma', 'TESSERARR_HEADER_AUTH_SECRET must not contain a comma.');
         }
 
         $secretHeader = self::headerName($config['secret_header'] ?? null, 'TESSERARR_HEADER_AUTH_SECRET_HEADER') ?? self::DEFAULT_SECRET_HEADER;
@@ -102,6 +107,18 @@ final readonly class HeaderAuthConfig
     public function isProxy(string $address): bool
     {
         return $this->proxies !== [] && filter_var($address, FILTER_VALIDATE_IP) !== false && IpUtils::checkIp($address, $this->proxies);
+    }
+
+    /**
+     * The namespace of the identities this setup issues: `header:` and the
+     * (lower-case) subject header. A subject means something only under the
+     * header it came from: after another preset or another subject header the
+     * same value may belong to somebody else, so it is another identity, and
+     * the people of the old source need a new invitation (task review I2).
+     */
+    public function providerKey(): string
+    {
+        return 'header:'.strtolower($this->subjectHeader);
     }
 
     /**

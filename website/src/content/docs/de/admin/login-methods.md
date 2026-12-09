@@ -217,15 +217,30 @@ Tesserarr kennt einen Menschen an diesem Wert: Ändert er sich, ist die Person e
 und das alte Konto bleibt ungenutzt zurück. Die Einstellungsseite zeigt diese Warnung, wenn das Preset keine
 unveränderliche Kennung hat. Kann dein Wächter eine unveränderliche Kennung senden (ein OIDC-`sub`), setze
 `TESSERARR_HEADER_AUTH_HEADER_SUBJECT` darauf.
+
+Dasselbe gilt, wenn **du** den Wächter wechselst. Ein Wert bedeutet nur unter der Kopfzeile etwas, aus der er kam;
+deshalb speichert Tesserarr jede Identität unter ihrer Kopfzeile (`header:<Name der Subjekt-Kopfzeile>`). Wechselst du
+das Preset oder die Subjekt-Kopfzeile, ist niemand, der sich vorher angemeldet hat, mehr bekannt, und alle brauchen eine
+neue Einladung; das ist Absicht. Sonst würde ein Wert der neuen Quelle, der zufällig einem alten Subjekt gleicht, etwa
+die Zahl `7`, einen anderen Menschen in das alte Konto anmelden. Wechselst du zurück, sind die alten Identitäten wieder da.
 :::
 
 :::caution[Unterstriche in Kopfzeilen-Namen]
-PHP macht aus `Remote_User` und `Remote-User` dieselbe Variable. Ein Client, der den Proxy
-erreicht, könnte also eine Kopfzeile mit Unterstrich einschmuggeln, die der Proxy nicht zu verwerfen weiß. Stelle den
-Proxy so ein, dass er **Kopfzeilen mit Unterstrichen verwirft** (nginx tut das von Haus aus, `underscores_in_headers
-off`; Traefik und Caddy nicht), und halte das Geheimnis aus dem Zugriffslog des Proxys heraus. Das FrankenPHP des Tesserarr-Images reicht eine solche
-Kopfzeile nicht weiter (geprüft), andere PHP-Laufzeiten schon, und der Proxy ist die erste Verteidigungslinie: Er muss
-auch **jede Identitäts-Kopfzeile entfernen, die ein Client gesendet hat**, bevor er die echten setzt.
+PHP macht aus `Remote_User`, `Remote.User` und `Remote-User` dieselbe Variable. Ein Client, der den Proxy erreicht,
+könnte also eine Kopfzeile mit Unterstrich oder Punkt einschmuggeln, die der Proxy nicht zu verwerfen weiß. Stelle den
+Proxy so ein, dass er **solche Kopfzeilen verwirft**: nginx verwirft Unterstriche von Haus aus
+(`underscores_in_headers off`) und mit `ignore_invalid_headers on` weitere ungültige Namen; prüfe, was dein Proxy tut,
+und halte das Geheimnis aus seinem Zugriffslog heraus. Das FrankenPHP des Tesserarr-Images reicht eine Kopfzeile mit
+Unterstrich oder Punkt nicht weiter (die Ende-zu-Ende-Prüfung testet das bei jedem Lauf gegen das gebaute Image), aber
+das Image ist die einzige unterstützte Laufzeit, und der Proxy ist die erste Verteidigungslinie: Er muss auch **jede
+Identitäts-Kopfzeile entfernen, die ein Client gesendet hat**, bevor er die echten setzt.
+
+Eine doppelt gesendete Kopfzeile erreicht PHP als ein Wert, verbunden mit `, `. Tesserarr lehnt deshalb ein Subjekt
+(und eine Adresse) mit Komma ab und startet nicht mit einem gemeinsamen Geheimnis, das eines enthält.
+
+Die eigene Begrenzung für den Eintritt (30 Anfragen pro Minute und Adresse) hängt an der Client-Adresse, die Tesserarr
+sieht: Setze neben `TESSERARR_HEADER_AUTH_PROXIES` auch `TESSERARR_TRUSTED_PROXIES` auf die Adresse des Wächters,
+sonst teilen sich alle Personen hinter dem Wächter einen Zähler.
 :::
 
 **Wer hereinkommt.** Nur ein Konto, das es gibt, oder eine Einladung. Die Kopfzeilen-Anmeldung legt nie von selbst ein
@@ -241,11 +256,25 @@ Minuten in der Sitzung gehalten und einmal verwendet.
 (Vorgabe) oder dem Wächter vertrauen. „Vertrauen, wenn belegt“ wird nicht angeboten, eine Kopfzeile belegt nichts. Ein
 Konto mit Verwaltungsrechten braucht immer einen eigenen zweiten Faktor, was du auch wählst.
 
-**Erster Faktor für ein Konto, das nur über den Wächter hereinkam.** So ein Konto hat weder Passwort noch Passkey, und
-der Wächter liefert keinen frischen Beleg, mit dem Tesserarr das Einrichten eines ersten Faktors bestätigen könnte.
-Konten mit Verwaltungsrechten wird ein zweiter Faktor abverlangt, und sie können ihn auf diesem Weg nicht einrichten; die
-Seite sagt das. Ein Betreiber stellt eine Wiederherstellungs-Einladung aus (`php artisan tesserarr:invite:recovery`), die
-Person löst sie ein und registriert einen Passkey, und danach fragt die Kopfzeilen-Anmeldung wie gewohnt danach.
+**Erster Faktor für ein Konto, das nur über den Wächter hereinkam.** Ein Konto ohne Passwort und ohne zweiten Faktor,
+das nur über den Wächter hereinkommt, richtet seinen ersten Passkey oder seine erste Authenticator-App mit einer frischen
+Kopfzeilen-Anmeldung als Beleg ein, nach denselben Regeln wie bei Plex: nur binnen fünf Minuten nach einer
+Kopfzeilen-Anmeldung dieser Sitzung, einmal („Mit dieser Anmeldung bestätigen“), für das Konto und die Sitzung, die sich
+angemeldet haben, nie über eine Identität, die auf ihren eigenen Faktor wartet, und nie beim Verknüpfen. Von selbst
+geschieht nichts: Der Beleg wird erst verbraucht, wenn die Person auf der Seite „Zweiten Faktor einrichten“ den Knopf
+des Bestätigungsdialogs drückt. Der Inhaber bekommt eine E-Mail, wenn das Konto eine bestätigte Adresse hat, und das
+Protokoll hält `mfa.bootstrap.header` fest. Das gilt auch für Konten mit Verwaltungsrechten, denn sie haben sonst keinen
+Weg zu einem ersten Faktor; für alles andere brauchen sie weiter einen eigenen Faktor, und das Vertrauen in den Wächter
+ersetzt ihn nie.
+
+:::caution[Angenommenes Risiko]
+Eine Kopfzeilen-Anmeldung verlangt von der Person nichts: Jeder Browser mit offener Sitzung beim Wächter kann den
+Eintritt auslösen und danach den Knopf drücken. Wer das tut, kann den **ersten** zweiten Faktor dieses Kontos einrichten
+und, wenn „zweiter Faktor für alle“ eingeschaltet ist, den eigentlichen Inhaber aussperren, bis ein Betreiber eine
+Wiederherstellungs-Einladung ausstellt. Die E-Mail und der Protokolleintrag sind die einzige Warnung. Der Betreiber hat
+das angenommen (Entscheidung vom 9. Dezember 2026); wo das nicht tragbar ist, halte die eigene Sitzung des Wächters
+kurz und lass Konten nicht allein auf den Wächter bauen.
+:::
 
 ## Sicherheitsänderungen bestätigen
 

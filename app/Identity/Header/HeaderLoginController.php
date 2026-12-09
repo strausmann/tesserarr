@@ -9,11 +9,13 @@ namespace App\Identity\Header;
 
 use App\Http\Controllers\Controller;
 use App\Identity\IdentityClaim;
+use App\Identity\IdentityLinker;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
 use App\Invitations\InvitationService;
 use App\Mfa\MfaEvidence;
 use App\Mfa\SessionAuthContext;
+use App\Mfa\UpstreamBootstrap;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -52,6 +54,8 @@ final class HeaderLoginController extends Controller
     public function __construct(
         private readonly HeaderSignIn $signIn,
         private readonly LoginMethodSettings $methods,
+        private readonly IdentityLinker $identities,
+        private readonly UpstreamBootstrap $bootstrap,
     ) {}
 
     public function enter(Request $request): RedirectResponse
@@ -74,6 +78,12 @@ final class HeaderLoginController extends Controller
         $request->session()->regenerate();
         // After the Login event (which starts a password context): what this sign-in was.
         SessionAuthContext::upstream($user, LoginMethod::Header, MfaEvidence::NotProven, 'header')->store($request->session());
+        // After regenerate(): the marker is bound to the session id. It is only an offer for the first second
+        // factor; the person presses the button of the dialog to use it (UpstreamBootstrap::rememberHeader).
+        $identity = $this->identities->find($claim);
+        if ($identity !== null) {
+            $this->bootstrap->rememberHeader($request->session(), $user, $identity);
+        }
 
         return redirect()->intended(route('home'));
     }

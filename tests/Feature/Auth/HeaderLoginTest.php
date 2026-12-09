@@ -106,6 +106,15 @@ describe('who may speak for the portal', function () {
         'other case' => [strtoupper(HEADER_TEST_SECRET)],
     ]);
 
+    it('refuses a shared secret that came joined with another value', function () {
+        headerAccount('portal-user-1');
+
+        $reasons = headerRefusals(fn () => headerEntry(['X-Tesserarr-Header-Auth' => HEADER_TEST_SECRET.', other']));
+
+        expect($reasons)->toBe([HeaderSignInFailed::BAD_SECRET]);
+        $this->assertGuest();
+    });
+
     it('reads the shared secret from the header the operator named', function () {
         enableHeaderAuth(['secret_header' => 'X-Portal-Guard']);
         $user = headerAccount('portal-user-1');
@@ -154,7 +163,7 @@ describe('who may speak for the portal', function () {
 
     it('reads the headers at the entry only, never on another route', function () {
         $user = headerAccount('portal-user-1');
-        $other = headerAccount('portal-user-2');
+        headerAccount('portal-user-2');
         headerEntry()->assertRedirect(route('home'));
 
         // Later requests of the session carry other headers, even perfect ones: the session counts.
@@ -163,7 +172,6 @@ describe('who may speak for the portal', function () {
             ->get('/account')
             ->assertOk();
         $this->assertAuthenticatedAs($user);
-        expect($user->is($other))->toBeFalse();
     });
 
     it('does not sign anybody in on a route other than the entry, whatever the headers say', function () {
@@ -217,17 +225,61 @@ describe('the subject', function () {
         'bad encoding' => ["alice\xC3\x28"],
     ]);
 
-    it('does not take a subject sent twice', function () {
+    it('does not take a subject sent twice, as a list or joined the way FrankenPHP joins repeated lines', function (callable $send) {
         headerAccount('portal-user-1');
 
-        // The request builder cannot send two values in one header; a hand-made server bag can.
-        $request = Request::create(route('header.enter'), 'GET', server: ['REMOTE_ADDR' => '192.0.2.2']);
-        $request->headers->set('X-Tesserarr-Header-Auth', HEADER_TEST_SECRET);
-        $request->headers->set('Remote-User-Id', ['portal-user-1', 'portal-user-2']);
+        $reasons = headerRefusals(fn () => $send());
 
-        $response = app(Kernel::class)->handle($request);
+        expect($reasons)->toBe([HeaderSignInFailed::BAD_SUBJECT]);
+        $this->assertGuest();
+    })->with([
+        // The request builder cannot send two values in one header; a hand-made header bag can (other SAPIs keep them apart).
+        'as a list' => [function () {
+            $request = Request::create(route('header.enter'), 'GET', server: ['REMOTE_ADDR' => '192.0.2.2']);
+            $request->headers->set('X-Tesserarr-Header-Auth', HEADER_TEST_SECRET);
+            $request->headers->set('Remote-User-Id', ['portal-user-1', 'portal-user-2']);
 
-        expect($response->getStatusCode())->toBe(302)->and($response->headers->get('Location'))->toBe(route('login'));
+            return app(Kernel::class)->handle($request);
+        }],
+        // FrankenPHP puts repeated header lines into one variable, joined with ", ": PHP never sees two values there.
+        'joined with a comma' => [fn () => headerEntry(['Remote-User-Id' => 'portal-user-1, portal-user-2'])],
+        'joined without a space' => [fn () => headerEntry(['Remote-User-Id' => 'portal-user-1,portal-user-2'])],
+    ]);
+
+    it('drops an address that came joined, and keeps the one it has', function () {
+        $user = headerAccount('portal-user-1');
+
+        headerEntry(['Remote-Email' => 'a@portal.example.org, b@portal.example.org'])->assertRedirect(route('home'));
+
+        $this->assertAuthenticatedAs($user);
+        expect(Identity::query()->where('user_id', $user->id)->sole()->email)->toBeNull();
+    });
+
+    it('does not let a changed portal re-map an old subject onto another person', function () {
+        // Alice was invited under Pangolin's id header; her subject is "7".
+        $alice = headerAccount('7');
+
+        // The operator switches to Authelia, whose user NAME header now carries "7" for somebody else.
+        enableHeaderAuth(['preset' => 'authelia']);
+        $reasons = headerRefusals(fn () => headerEntry(['Remote-User-Id' => null, 'Remote-User' => '7'])->assertRedirect(route('login')));
+
+        $this->assertGuest();
+        expect($reasons)->toBe([HeaderSignInFailed::NO_ACCOUNT]);
+
+        // Back at the first source she signs in as before; the namespace is the header, not the preset.
+        enableHeaderAuth();
+        headerEntry(['Remote-User-Id' => '7'])->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($alice);
+    });
+
+    it('treats the same subject under a changed subject header as another identity', function () {
+        headerAccount('7');
+        enableHeaderAuth(['headers' => ['subject' => 'X-Other-Id']]);
+
+        $reasons = headerRefusals(fn () => headerEntry(['X-Other-Id' => '7'])->assertRedirect(route('login')));
+
+        expect($reasons)->toBe([HeaderSignInFailed::NO_ACCOUNT]);
+        $this->assertGuest();
     });
 
     it('takes the subject as sent: another spelling is another identity', function () {
@@ -240,14 +292,14 @@ describe('the subject', function () {
 
     it('takes the subject from the header of the preset, or the one the operator named', function () {
         enableHeaderAuth(['preset' => 'authentik']);
-        $user = headerAccount('uid-77');
+        $user = headerAccount('uid-77', source: 'x-authentik-uid');
 
         headerEntry(['Remote-User-Id' => 'portal-user-1', 'X-authentik-uid' => 'uid-77'])->assertRedirect(route('home'));
         $this->assertAuthenticatedAs($user);
         auth()->logout();
 
         enableHeaderAuth(['preset' => 'authentik', 'headers' => ['subject' => 'X-Custom-Subject']]);
-        $second = headerAccount('custom-1');
+        $second = headerAccount('custom-1', source: 'x-custom-subject');
         headerEntry(['X-authentik-uid' => 'uid-77', 'X-Custom-Subject' => 'custom-1'])->assertRedirect(route('home'));
         $this->assertAuthenticatedAs($second);
     });
@@ -266,8 +318,9 @@ describe('accounts', function () {
     it('refuses a locked account', function () {
         headerAccount('portal-user-1')->forceFill(['locked_at' => now()])->save();
 
-        headerEntry()->assertRedirect(route('login'))->assertSessionHasErrors(['header' => __('header.failed')]);
+        $reasons = headerRefusals(fn () => headerEntry()->assertRedirect(route('login'))->assertSessionHasErrors(['header' => __('header.failed')]));
 
+        expect($reasons)->toBe([HeaderSignInFailed::LOCKED]);
         $this->assertGuest();
     });
 
@@ -456,18 +509,6 @@ describe('the second factor', function () {
 
         $this->get('/account')->assertRedirect(route('mfa.enroll'));
     });
-
-    it('offers no way to confirm the first factor behind a header, and says what to do', function () {
-        everybodyNeedsMfa(true);
-        headerAccount('portal-user-1', User::factory()->withRole(Roles::USER)->create(['password' => null]));
-        headerEntry()->assertRedirect(route('home'));
-
-        $this->get(route('mfa.enroll'))->assertInertia(fn ($page) => $page
-            ->component('auth/MfaEnroll')
-            ->where('has_password', false)
-            ->where('can_confirm', false)
-            ->where('signed_in_via', 'header'));
-    });
 });
 
 describe('the settings of the environment', function () {
@@ -475,6 +516,11 @@ describe('the settings of the environment', function () {
         expect(fn () => HeaderAuthConfig::fromConfig(['secret' => str_repeat('s', 31)]))
             ->toThrow(HeaderAuthMisconfigured::class, 'TESSERARR_HEADER_AUTH_SECRET must be at least 32 bytes');
         expect(HeaderAuthConfig::fromConfig(['secret' => str_repeat('s', 32)])->configured())->toBeTrue();
+    });
+
+    it('refuses a shared secret with a comma: a repeated header line would be joined with one', function () {
+        expect(fn () => HeaderAuthConfig::fromConfig(['secret' => str_repeat('s', 31).',']))
+            ->toThrow(HeaderAuthMisconfigured::class, 'TESSERARR_HEADER_AUTH_SECRET must not contain a comma');
     });
 
     it('does not put the secret into the message', function () {

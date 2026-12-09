@@ -86,13 +86,15 @@ final class HeaderAuthMiddleware
             throw new HeaderSignInFailed(HeaderSignInFailed::MISSING_SUBJECT);
         }
         $value = trim((string) ($subject[0] ?? ''));
-        if (count($subject) !== 1 || $value === '' || strlen($value) > self::SUBJECT_MAX || ! mb_check_encoding($value, 'UTF-8') || preg_match('/\p{C}/u', $value) === 1) {
+        // FrankenPHP joins repeated header lines into one value with ", ": PHP then sees a single entry, so the
+        // count only guards the SAPIs that keep them apart. No preset sends a comma in an id or a user name.
+        if (count($subject) !== 1 || str_contains($value, ',') || $value === '' || strlen($value) > self::SUBJECT_MAX || ! mb_check_encoding($value, 'UTF-8') || preg_match('/\p{C}/u', $value) === 1) {
             throw new HeaderSignInFailed(HeaderSignInFailed::BAD_SUBJECT);
         }
 
         return new IdentityClaim(
             LoginMethod::Header,
-            'header',
+            $config->providerKey(),
             $value,
             null,
             $this->optional($request, $config->emailHeader, HeaderSignIn::usableEmail(...)),

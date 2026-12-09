@@ -25,7 +25,7 @@ image="${1:-tesserarr:e2e}"
 [ "$#" -gt 0 ] && shift
 
 PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
-NGINX_IMAGE=nginx:1.29-alpine
+NGINX_IMAGE=nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
 POSTGRES_IMAGE=postgres:18.7-trixie@sha256:c699303802144847d238196173655dbbecf7a96aeca1565f2b02eb671a1f0b6b
 
 # The browsers come from the container, the test runner from node_modules:
@@ -126,7 +126,7 @@ fi
 status=0
 docker run --rm --network "$net" --ipc=host \
     --user "$(id -u):$(id -g)" -e HOME=/tmp \
-    -e CI="${CI:-}" -e E2E_BASE_URL="http://$app:8080" -e E2E_NEXT_URL="$next_url" -e E2E_HEADER_URL="http://$portal:8081" \
+    -e CI="${CI:-}" -e E2E_BASE_URL="http://$app:8080" -e E2E_NEXT_URL="$next_url" -e E2E_HEADER_URL="http://$portal:8081" -e E2E_HEADER_RAW_URL="http://$portal:8082" \
     -v "$PWD":/work -w /work \
     "$PLAYWRIGHT_IMAGE" npx playwright test "$@" || status=$?
 

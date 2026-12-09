@@ -39,11 +39,14 @@ function enableHeaderAuth(array $overrides = []): void
     app(Settings::class)->set('login.header.enabled', true, Actor::cli('test'));
 }
 
-/** An account with the header identity $subject. */
-function headerAccount(string $subject, ?User $user = null): User
+/**
+ * An account with the header identity $subject, issued by the header $source
+ * (the identity is namespaced by it: `header:<source>`; Pangolin's id header by default).
+ */
+function headerAccount(string $subject, ?User $user = null, string $source = 'remote-user-id'): User
 {
     $user ??= User::factory()->withRole(Roles::USER)->create();
-    app(IdentityLinker::class)->attach($user, new IdentityClaim(LoginMethod::Header, 'header', $subject), AttachReason::Invited);
+    app(IdentityLinker::class)->attach($user, new IdentityClaim(LoginMethod::Header, 'header:'.$source, $subject), AttachReason::Invited);
 
     return $user;
 }

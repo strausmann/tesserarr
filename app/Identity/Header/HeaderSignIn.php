@@ -113,7 +113,7 @@ final class HeaderSignIn
     public static function usableEmail(string $value): ?string
     {
         $value = trim($value);
-        if ($value === '' || strlen($value) > 320 || ! mb_check_encoding($value, 'UTF-8') || filter_var($value, FILTER_VALIDATE_EMAIL) === false) {
+        if ($value === '' || strlen($value) > 320 || str_contains($value, ',') || ! mb_check_encoding($value, 'UTF-8') || filter_var($value, FILTER_VALIDATE_EMAIL) === false) {
             return null;
         }
 

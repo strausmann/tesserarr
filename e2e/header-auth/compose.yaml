@@ -12,7 +12,7 @@
 # address of this proxy in TESSERARR_HEADER_AUTH_PROXIES.
 services:
   portal:
-    image: nginx:1.29-alpine
+    image: nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
     environment:
       APP_UPSTREAM: ${APP_UPSTREAM:?address of the instance, host:port}
       HEADER_AUTH_SECRET: ${HEADER_AUTH_SECRET:?the shared secret, 32 bytes or more}
@@ -20,5 +20,6 @@ services:
       - ./nginx.conf:/etc/nginx/templates/default.conf.template:ro
     ports:
       - "8081:8081"
+      - "8082:8082"
     extra_hosts:
       - "host.docker.internal:host-gateway"

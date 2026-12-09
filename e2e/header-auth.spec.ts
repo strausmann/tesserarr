@@ -17,6 +17,7 @@ import { signInAs } from './support/gate';
 test.use({ locale: 'de-DE' });
 
 const portal = process.env.E2E_HEADER_URL ?? '';
+const rawPortal = process.env.E2E_HEADER_RAW_URL ?? '';
 
 test.skip(portal === '', 'no test portal (E2E_HEADER_URL is not set)');
 
@@ -61,6 +62,29 @@ test('the entry is honoured through the portal and refused straight at the insta
     await expect(refused.getByRole('alert')).toContainText(
         'Die Anmeldung über dein Portal hat nicht geklappt',
     );
+
+    // A portal that lets underscore and dot spellings through (e2e/header-auth/nginx.conf, :8082) and sets
+    // no identity header itself: the instance must not take `Remote_User_Id` / `Remote.User.Id` for the
+    // subject. Were one taken, the answer would be "no account yet"; a missing subject is the generic refusal.
+    if (rawPortal !== '') {
+        const forged = await browser.newContext({
+            locale: 'de-DE',
+            extraHTTPHeaders: {
+                Remote_User_Id: 'portal-user-e2e',
+                'Remote.User.Id': 'portal-user-e2e',
+            },
+        });
+        const rawPage = await forged.newPage();
+        await rawPage.goto(`${rawPortal}/auth/header`);
+        await expect(rawPage).toHaveURL(/\/login$/);
+        await expect(rawPage.getByRole('alert')).toContainText(
+            'Die Anmeldung über dein Portal hat nicht geklappt',
+        );
+        await expect(rawPage.getByRole('alert')).not.toContainText(
+            'noch kein Konto',
+        );
+        await forged.close();
+    }
 
     // Switched off again: the other specs expect the sign-in page as it is.
     await settings

@@ -201,15 +201,29 @@ traefik-forward-auth send only a user name or an address, and both can change. T
 if it changes, the person is a stranger, needs a new invitation, and the old account stays behind unused. The settings
 page shows this warning when the preset has no immutable identifier. If your guard can send an immutable identifier
 (an OIDC `sub`), set `TESSERARR_HEADER_AUTH_HEADER_SUBJECT` to it.
+
+The same holds when **you** change the guard. A value means something only under the header it came from, so Tesserarr
+stores every identity under that header (`header:<name of the subject header>`). After you switch the preset or the
+subject header, nobody who signed in before is known any more and everyone needs a new invitation; this is on purpose.
+Otherwise a value of the new source that happens to equal an old subject, say the number `7`, would sign somebody else
+into the old account. Switching back brings the old identities back.
 :::
 
 :::caution[Underscores in header names]
-PHP turns `Remote_User` and `Remote-User` into the same variable. A client that reaches the
-proxy could therefore smuggle in a header with an underscore that the proxy does not know to drop. Configure the proxy
-to **discard headers with underscores** (nginx does by default, `underscores_in_headers off`; Traefik and Caddy do not),
-and keep the secret out of the proxy's access log. The FrankenPHP of the Tesserarr image does not pass such a header on
-(checked), but other PHP runtimes do, and the proxy is the first line: it also has to **remove every identity header a
-client sent** under its own spelling before it adds the real ones.
+PHP turns `Remote_User`, `Remote.User` and `Remote-User` into the same variable. A client that reaches the
+proxy could therefore smuggle in a header with an underscore or a dot that the proxy does not know to drop. Configure
+the proxy to **discard such headers**: nginx drops underscores by default (`underscores_in_headers off`) and, with
+`ignore_invalid_headers on`, other invalid names; check what your own proxy does, and keep the secret out of its access
+log. The FrankenPHP of the Tesserarr image does not pass an underscore or dot header on (the end-to-end suite checks it
+against the built image on every run), but the image is the only supported runtime, and the proxy is the first line: it
+also has to **remove every identity header a client sent** under its own spelling before it adds the real ones.
+
+A header sent twice reaches PHP as one value joined with `, `. Tesserarr therefore refuses a subject (and an address)
+with a comma in it, and does not start with a shared secret that contains one.
+
+Tesserarr's own limit for the entry (30 requests a minute per address) is keyed on the client address Tesserarr sees:
+set `TESSERARR_TRUSTED_PROXIES` to the address of the guard as well as `TESSERARR_HEADER_AUTH_PROXIES`, or every person
+behind the guard shares one counter.
 :::
 
 **Who may come in.** Only an account that exists, or an invitation. The header sign-in never creates an account on its
@@ -225,11 +239,23 @@ the session for ten minutes and used once.
 guard. "Trust if proven" is not offered, a header proves nothing. An account with administrative rights always needs its
 own second factor, whatever you choose.
 
-**First factor for an account that came in only through the guard.** Such an account has no password and no passkey, and
-the guard gives no fresh proof Tesserarr could use to confirm setting up a first factor. Accounts with administrative
-rights are asked for a second factor and cannot set one up this way; the page says so. An operator issues a recovery
-invitation (`php artisan tesserarr:invite:recovery`), the person redeems it and registers a passkey, and from then on the
-header sign-in asks for it as usual.
+**First factor for an account that came in only through the guard.** An account without a password and without a
+second factor, which comes in only through the guard, sets up its first passkey or authenticator app with a fresh header
+sign-in as the proof, under the same rules as for Plex: only within five minutes of a header sign-in of this session,
+once ("Confirm with this sign-in"), for the account and the session that signed in, never through an identity that
+waits for its own factor, and never when linking. Nothing happens by itself: the proof is used only when the person
+presses the button of the confirmation dialog on the "Set up a second factor" page. The holder gets an email, if the
+account has a confirmed address, and the log records `mfa.bootstrap.header`. This holds for accounts with
+administrative rights too, because they have no other way to a first factor; they still need a factor of their own for
+everything else, and the guard's trust never replaces it.
+
+:::caution[Accepted risk]
+A header sign-in needs no action by the person: any browser that has an open session at the guard can make the entry
+and then press the button. Whoever does so can set up the **first** second factor of that account, and with "second
+factor for everybody" switched on lock the real holder out until an operator issues a recovery invitation. The mail and
+the log entry are the only warning. The operator accepted this (ruling of 9 December 2026); where it is not acceptable,
+leave the guard's own session short and do not let accounts rely on the guard alone.
+:::
 
 ## Confirming security changes
 
