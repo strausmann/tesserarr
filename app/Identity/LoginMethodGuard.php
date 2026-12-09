@@ -9,6 +9,7 @@ namespace App\Identity;
 
 use App\Concurrency\ConcurrencyBarrier;
 use App\Concurrency\InvariantGuard;
+use App\Identity\Oidc\OidcProvider;
 use App\Models\User;
 use Illuminate\Database\ConnectionInterface;
 
@@ -35,6 +36,7 @@ final class LoginMethodGuard
         private readonly InvariantGuard $invariants,
         private readonly ConcurrencyBarrier $barrier,
         private readonly ConnectionInterface $db,
+        private readonly LoginMethodSettings $settings,
     ) {}
 
     /**
@@ -64,13 +66,38 @@ final class LoginMethodGuard
         return self::LOCK_PREFIX.$userId;
     }
 
-    /** Identities, passkeys and a set password of $user, counted now. */
+    /**
+     * The sign-in methods of $user that can be used right now, counted now:
+     * a set password, passkeys and identities, each only while the operator
+     * has that method switched on (an identity of a provider also while the
+     * provider is enabled). A method that cannot sign in is no way in.
+     */
     public function methods(User $user): int
     {
         $id = (int) $user->getKey();
+        $count = 0;
+        if ($this->settings->enabled(LoginMethod::Password) && $this->db->table('users')->where('id', $id)->whereNotNull('password')->exists()) {
+            $count++;
+        }
+        if ($this->settings->enabled(LoginMethod::Passkey)) {
+            $count += (int) $this->db->table('passkeys')->where('user_id', $id)->count();
+        }
+        $enabledProviders = null;
+        foreach ($this->db->table('identities')->where('user_id', $id)->get(['method', 'provider_key']) as $identity) {
+            $method = LoginMethod::tryFrom((string) $identity->method);
+            // OIDC is switched on per provider, Plex and the header by their setting.
+            if ($method === null || ($method !== LoginMethod::Oidc && ! $this->settings->enabled($method))) {
+                continue;
+            }
+            if ($method === LoginMethod::Oidc) {
+                $enabledProviders ??= $this->db->table('oidc_providers')->where('enabled', true)->pluck('id')->map(fn ($v) => (int) $v)->all();
+                if (! in_array(OidcProvider::idOf((string) $identity->provider_key), $enabledProviders, true)) {
+                    continue;
+                }
+            }
+            $count++;
+        }
 
-        return (int) $this->db->table('identities')->where('user_id', $id)->count()
-            + (int) $this->db->table('passkeys')->where('user_id', $id)->count()
-            + ($this->db->table('users')->where('id', $id)->whereNotNull('password')->exists() ? 1 : 0);
+        return $count;
     }
 }

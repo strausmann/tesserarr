@@ -7,17 +7,20 @@ declare(strict_types=1);
 
 namespace Tests\Support\RaceScenarios;
 
-use App\Identity\LastLoginMethodProtected;
+use App\Http\Controllers\Account\PasskeyDeleteController;
 use App\Identity\LoginMethodGuard;
 use App\Models\User;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Http\Request;
 use Illuminate\Support\Env;
 use Illuminate\Support\Facades\DB;
+use Laravel\Passkeys\Actions\DeletePasskey as DeletePasskeyAction;
 
 /**
- * Deletes every passkey of the account named in the first argument
- * through LoginMethodGuard::assertKeepsOne, which stops at the barrier point
- * `login-methods.check` after the change and before it counts the ways in.
+ * Deletes the passkey of the account named in the first argument through
+ * PasskeyDeleteController::destroy, which runs LoginMethodGuard::assertKeepsOne
+ * and stops at the barrier point `login-methods.check` after the change and
+ * before it counts the ways in.
  * Like Demote, the removal commits only once the other side has counted as
  * well or waits at the advisory lock of the account: with the lock exactly
  * one of two removals wins, without it both see the other way still there
@@ -27,19 +30,21 @@ final class DeletePasskey implements RaceScenario
 {
     private const WAIT_SECONDS = 10.0;
 
-    public function __construct(private readonly LoginMethodGuard $guard) {}
+    public function __construct(private readonly PasskeyDeleteController $controller) {}
 
     public function run(array $arguments): mixed
     {
         $user = User::query()->where('username', $arguments[0])->firstOrFail();
+        $passkey = $user->passkeys()->firstOrFail();
         $signal = self::signalConnection();
         $key = (int) Env::get('TESSERARR_TEST_BARRIER_KEY') + 1;
 
         DB::beginTransaction();
 
-        try {
-            $this->guard->assertKeepsOne($user, fn () => $user->passkeys()->delete());
-        } catch (LastLoginMethodProtected) {
+        // The controller of DELETE /user/passkeys/{id}: the guarded path of production, called as the route does.
+        $request = Request::create('/user/passkeys/'.$passkey->getKey(), 'DELETE', server: ['HTTP_ACCEPT' => 'application/json']);
+        $response = $this->controller->destroy($request, $passkey, app(DeletePasskeyAction::class), app(LoginMethodGuard::class), $user);
+        if ($response->getStatusCode() === 422) {
             DB::rollBack();
 
             return ['removed' => false];

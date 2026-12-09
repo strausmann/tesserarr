@@ -36,7 +36,8 @@ final class PasskeyDeleteController extends Controller
 {
     public function destroy(Request $request, Passkey $passkey, DeletePasskey $delete, LoginMethodGuard $guard, #[CurrentUser] User $user): Response
     {
-        abort_unless((int) $passkey->user_id === (int) $user->getKey(), 403);
+        // Another account's passkey is no passkey here: the same 404 as an unknown id (and as an identity).
+        abort_unless((int) $passkey->user_id === (int) $user->getKey(), 404);
 
         try {
             $guard->assertKeepsOne($user, fn () => $delete($user, $passkey));

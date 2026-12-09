@@ -10,6 +10,7 @@ namespace App\Identity;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
+use App\Concurrency\ConcurrencyBarrier;
 use App\Identity\Oidc\OidcProvider;
 use App\Mfa\ConfirmationProof;
 use App\Models\User;
@@ -40,6 +41,7 @@ final class IdentityLinker
         private readonly ConnectionInterface $db,
         private readonly AuditLogger $audit,
         private readonly LoginMethodGuard $guard,
+        private readonly ConcurrencyBarrier $barrier,
     ) {}
 
     /** $why is named in the caller's audit entry (invitation.redeem, and the sign-ins of tasks 13 to 16). */
@@ -67,18 +69,14 @@ final class IdentityLinker
     }
 
     /**
-     * Binds $claim to $user for the one intent $intent, which is used up here
-     * (at most once, five minutes). The callback must come from the method and
-     * the provider the intent names; the subject must not belong to an account
-     * already (not even this one: LinkRefused::TAKEN names nobody), and the
-     * account has one identity per provider.
+     * Uses the intent up: at most once, only while it is not expired, only for
+     * its own account. A caller that wraps link() in a transaction of its own
+     * consumes first, outside of it, so a refusal inside cannot roll the
+     * consumption back.
      *
-     * The intent is used up before anything is compared: a callback that
-     * does not fit is the end of it, a new link asks for a new confirmation.
-     *
-     * @throws LinkRefused
+     * @throws LinkRefused NO_INTENT
      */
-    public function link(User $user, LinkIntent $intent, IdentityClaim $claim): Identity
+    public function consume(User $user, LinkIntent $intent): void
     {
         $used = $this->db->table('link_intents')
             ->where('id', $intent->getKey())
@@ -88,6 +86,26 @@ final class IdentityLinker
             ->update(['used_at' => now()]);
         if ($used !== 1) {
             throw new LinkRefused(LinkRefused::NO_INTENT);
+        }
+    }
+
+    /**
+     * Binds $claim to $user for the one intent $intent, which is used up here
+     * (at most once, five minutes) unless the caller did that already with
+     * consume(). The callback must come from the method and the provider the
+     * intent names; the subject must not belong to an account already (not
+     * even this one: LinkRefused::TAKEN names nobody), and the account has
+     * one identity per provider.
+     *
+     * The intent is used up before anything is compared: a callback that
+     * does not fit is the end of it, a new link asks for a new confirmation.
+     *
+     * @throws LinkRefused
+     */
+    public function link(User $user, LinkIntent $intent, IdentityClaim $claim, bool $consumed = false): Identity
+    {
+        if (! $consumed) {
+            $this->consume($user, $intent);
         }
         if (! $this->fits($intent, $claim)) {
             throw new LinkRefused(LinkRefused::MISMATCH);
@@ -105,6 +123,8 @@ final class IdentityLinker
                 if ($own) {
                     throw new LinkRefused(LinkRefused::PROVIDER_TAKEN);
                 }
+                // Two accounts that bind one subject at once both miss the lookup; the unique index decides below.
+                $this->barrier->reached('identity.link');
                 $identity = $this->attach($user, $claim, AttachReason::Linked);
                 $this->audit->record(AuditAction::IdentityLinked, Actor::user($user), $user, self::context($identity));
 

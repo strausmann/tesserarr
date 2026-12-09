@@ -13,6 +13,7 @@ use App\Http\Controllers\Controller;
 use App\Http\SelfService;
 use App\Identity\Identity;
 use App\Identity\LoginMethod;
+use App\Identity\LoginMethodGuard;
 use App\Identity\LoginMethodSettings;
 use App\Identity\Oidc\OidcProvider;
 use App\Identity\Oidc\OidcProviderRegistry;
@@ -65,6 +66,7 @@ final class AccountController extends Controller
         private readonly MfaPolicy $mfa,
         private readonly OidcProviderRegistry $oidc,
         private readonly LoginMethodSettings $methods,
+        private readonly LoginMethodGuard $guard,
     ) {}
 
     public function show(#[CurrentUser] User $user): Response
@@ -160,7 +162,7 @@ final class AccountController extends Controller
             'passkeys' => $passkeys,
             'identities' => $list,
             // The only way in: nothing may be disconnected or deleted (LoginMethodGuard says the last word).
-            'only' => count($list) + $passkeys + ($user->password !== null ? 1 : 0) <= 1,
+            'only' => $this->guard->methods($user) <= 1,
             'targets' => $targets,
         ];
     }

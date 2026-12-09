@@ -220,8 +220,21 @@ describe('an OIDC provider', function () {
         oidcLinkCallback($second, ['state' => $flow->state, 'nonce' => $flow->nonce], ['sub' => 'other-sub'])
             ->assertRedirect(route('account'))->assertSessionHasErrors(['link' => __('identities.refused.mismatch')]);
 
+        // The refusal does not give the intent back: it is used up for good (also in the OIDC path with its outer transaction).
         expect(Identity::query()->count())->toBe(0)
+            ->and(LinkIntent::query()->where('target_provider_id', $first->id)->sole()->used_at)->not->toBeNull()
             ->and(AuditEntry::query()->where('action', AuditAction::IdentityLinked->value)->count())->toBe(0);
+    });
+
+    it('keeps a link intent used up after a refused answer of the provider', function () {
+        [$user] = passkeyOnlyAccount();
+        $provider = oidcProvider();
+        linkedToOidc(User::factory()->withRole(Roles::USER)->create(), $provider, 'taken-elsewhere');
+        $started = startOidcLink($user, $provider);
+
+        oidcLinkCallback($provider, $started, ['sub' => 'taken-elsewhere'])->assertSessionHasErrors(['link' => __('identities.refused.taken')]);
+
+        expect(LinkIntent::query()->where('user_id', $user->id)->sole()->used_at)->not->toBeNull();
     });
 
     it('consumes a link intent once and rejects it after 5 minutes', function () {
@@ -446,6 +459,22 @@ describe('the header of a proxy', function () {
         expect(Identity::query()->count())->toBe(1);
     });
 
+    it('uses up the pending header link with a refused attempt, also while staying signed in', function () {
+        [$user] = passkeyOnlyAccount();
+        headerAccount('portal-user-9', User::factory()->withRole(Roles::USER)->create());
+        $this->actingAs($user)->withSession(linkProof($user));
+        keepSession();
+        $this->post(route('account.identities.link'), ['method' => 'header'])->assertRedirect();
+
+        headerEntry(['Remote-User-Id' => 'portal-user-9'])->assertSessionHasErrors(['link' => __('identities.refused.taken')]);
+        expect(session()->has(LinkIntentService::SESSION_KEY))->toBeFalse();
+
+        // A second entry is no second attempt: an ordinary entry that binds nothing (it has no account for this subject).
+        headerEntry(['Remote-User-Id' => 'portal-user-10'])->assertSessionDoesntHaveErrors('link');
+        expect(Identity::query()->where('user_id', $user->id)->count())->toBe(0);
+        $this->assertAuthenticatedAs($user);
+    });
+
     it('ignores link_pending=header after 5 minutes', function () {
         [$user] = passkeyOnlyAccount();
         $this->actingAs($user)->withSession(linkProof($user));
@@ -531,6 +560,28 @@ describe('unlinking and keeping one way in', function () {
         expect($guard->methods($user->fresh()))->toBe(1);
     });
 
+    it('does not count a method that cannot sign in', function () {
+        $guard = app(LoginMethodGuard::class);
+        $user = User::factory()->withRole(Roles::USER)->create(['password' => null]);
+        $home = oidcProvider('home');
+        $firm = oidcProvider('firm');
+        linkedToOidc($user, $home, 'one');
+        linkedToOidc($user, $firm, 'two');
+        expect($guard->methods($user))->toBe(2);
+
+        // A disabled provider is no way in: the other identity is the last one.
+        $firm->forceFill(['enabled' => false])->save();
+        expect($guard->methods($user))->toBe(1);
+        $identity = $user->identities()->where('provider_key', $home->key())->sole();
+        $this->actingAs($user)->withSession(linkProof($user));
+        $this->deleteJson(route('account.identities.destroy', $identity))->assertUnprocessable()->assertJson(['error' => 'last_login_method']);
+
+        // A switched-off sign-in method does not count either: passkeys, password, plex.
+        app(Settings::class)->set('login.passkey.enabled', false, Actor::cli('test'));
+        $user->passkeys()->forceCreate(['user_id' => $user->id, 'name' => 'Phone', 'credential_id' => 'phone-'.$user->id, 'credential' => []]);
+        expect($guard->methods($user))->toBe(1);
+    });
+
     it('refuses to delete the last passkey through DELETE /user/passkeys/{id}', function () {
         [$user] = passkeyOnlyAccount();
         $passkey = $user->passkeys()->sole();
@@ -550,10 +601,12 @@ describe('unlinking and keeping one way in', function () {
         $this->delete(route('passkey.destroy', $passkey))->assertRedirect()->assertSessionHasNoErrors();
 
         expect($user->passkeys()->count())->toBe(0);
-        // Removing a passkey of another account stays refused.
+        // Removing a passkey of another account is refused like an unknown one (404, no hint that it exists).
         $other = User::factory()->create();
         $foreign = registerPasskeyFor($other) ? $other->passkeys()->sole() : null;
-        $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::RemovePasskey))->deleteJson(route('passkey.destroy', $foreign))->assertForbidden();
+        $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::RemovePasskey))->deleteJson(route('passkey.destroy', $foreign))->assertNotFound();
+        // The same answer as for an id that does not exist: nothing tells that the passkey is there.
+        $this->withSession(confirmedFor($user, SecurityAction::RemovePasskey))->deleteJson(route('passkey.destroy', 999999))->assertNotFound();
     });
 
     it('routes passkey.destroy to the guarded controller', function () {

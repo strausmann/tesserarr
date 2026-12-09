@@ -133,10 +133,12 @@ final class OidcSignIn
     public function link(OidcProvider $provider, array $claims, User $user, LinkIntent $intent): Identity
     {
         $claim = $this->claimOf($provider, $claims);
+        // Used up in a statement of its own: a refusal below rolls back the outer transaction, not the use.
+        $this->linker->consume($user, $intent);
 
         return $this->db->transaction(fn (): Identity => $this->whileProviderUnchanged(
             $provider,
-            fn (): Identity => $this->linker->link($user, $intent, $claim),
+            fn (): Identity => $this->linker->link($user, $intent, $claim, consumed: true),
         ));
     }
 

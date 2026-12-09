@@ -27,6 +27,8 @@ use Tests\Support\AdvisoryBarrier;
 beforeEach(fn () => (new RolesSeeder)->run());
 
 afterEach(function () {
+    DB::table('link_intents')->delete();
+    DB::table('oidc_providers')->delete();
     DB::table('identities')->delete();
     DB::table('passkeys')->delete();
     DB::table('model_has_roles')->delete();
@@ -50,4 +52,31 @@ it('keeps one sign-in method when a passkey deletion and an unlink race', functi
     expect(array_column($results, 'ok'))->toBe([true, true], json_encode($results))
         ->and(collect($results)->pluck('result.removed')->sort()->values()->all())->toBe([false, true])
         ->and($left)->toBe(1);
+});
+
+it('refuses the second account with taken, not an error, when two accounts bind one subject at once', function () {
+    // Both lookups miss at the barrier `identity.link`; the unique index on (method, provider_key, subject)
+    // lets one insert win, and the other must come back as LinkRefused::TAKEN (the catch in IdentityLinker::link).
+    User::factory()->create(['username' => 'race-first-owner']);
+    User::factory()->create(['username' => 'race-second-owner']);
+    $provider = oidcProvider();
+
+    $results = AdvisoryBarrier::race(2, [
+        ['point' => 'identity.link', 'scenario' => 'LinkIdentity', 'args' => ['race-first-owner', (string) $provider->id, 'contested-subject']],
+        ['point' => 'identity.link', 'scenario' => 'LinkIdentity', 'args' => ['race-second-owner', (string) $provider->id, 'contested-subject']],
+    ]);
+
+    $outcomes = collect($results)->pluck('result.outcome')->sort()->values()->all();
+    $winner = Identity::query()->sole();
+    $refused = collect($results)->first(fn (array $r) => ($r['result']['outcome'] ?? '') !== 'ok');
+    $loserName = $winner->user->username === 'race-first-owner' ? 'race-second-owner' : 'race-first-owner';
+
+    expect(array_column($results, 'ok'))->toBe([true, true], json_encode($results))
+        ->and($outcomes)->toBe(['ok', 'refused: taken'])
+        ->and(Identity::query()->count())->toBe(1)
+        ->and($winner->subject)->toBe('contested-subject')
+        // The refusal and the log name nobody.
+        ->and(json_encode($refused))->not->toContain('race-first-owner')->not->toContain('race-second-owner')
+        ->and(DB::table('audit_entries')->where('action', 'identity.linked')->count())->toBe(1)
+        ->and(DB::table('audit_entries')->where('action', 'identity.linked')->where('subject_id', User::query()->where('username', $loserName)->value('id'))->count())->toBe(0);
 });

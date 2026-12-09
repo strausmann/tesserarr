@@ -8,16 +8,22 @@ declare(strict_types=1);
 namespace Tests\Support\RaceScenarios;
 
 use App\Identity\Identity;
+use App\Identity\IdentityLinker;
 use App\Identity\LastLoginMethodProtected;
 use App\Identity\LoginMethodGuard;
+use App\Mfa\ConfirmationProof;
+use App\Mfa\ProofKind;
+use App\Mfa\SecurityAction;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Env;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Removes every identity of the account named in the first argument
- * through LoginMethodGuard::assertKeepsOne, which stops at the barrier point
+ * Unlinks the identity of the account named in the first argument through
+ * IdentityLinker::unlink (what the controller calls), which runs
+ * LoginMethodGuard::assertKeepsOne and stops at the barrier point
  * `login-methods.check` after the change and before it counts the ways in.
  * Like Demote, the removal commits only once the other side has counted as
  * well or waits at the advisory lock of the account: with the lock exactly
@@ -28,7 +34,7 @@ final class UnlinkIdentity implements RaceScenario
 {
     private const WAIT_SECONDS = 10.0;
 
-    public function __construct(private readonly LoginMethodGuard $guard) {}
+    public function __construct(private readonly IdentityLinker $linker) {}
 
     public function run(array $arguments): mixed
     {
@@ -39,7 +45,7 @@ final class UnlinkIdentity implements RaceScenario
         DB::beginTransaction();
 
         try {
-            $this->guard->assertKeepsOne($user, fn () => Identity::query()->where('user_id', $user->getKey())->delete());
+            $this->linker->unlink($user, new ConfirmationProof(ProofKind::Passkey, (int) $user->getKey(), SecurityAction::LinkIdentity, CarbonImmutable::now(), 'race'), Identity::query()->where('user_id', $user->getKey())->firstOrFail());
         } catch (LastLoginMethodProtected) {
             DB::rollBack();
 
