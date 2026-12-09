@@ -84,22 +84,31 @@ final class LoginMethodGuard
         if ($this->settings->enabled(LoginMethod::Passkey)) {
             $count += (int) $this->db->table('passkeys')->where('user_id', $id)->count();
         }
-        $enabledProviders = null;
         foreach ($this->db->table('identities')->where('user_id', $id)->get(['method', 'provider_key']) as $identity) {
-            $method = LoginMethod::tryFrom((string) $identity->method);
-            // OIDC is switched on per provider, Plex and the header by their setting.
-            if ($method === null || ($method !== LoginMethod::Oidc && ! $this->settings->enabled($method))) {
-                continue;
+            if ($this->identityUsable((string) $identity->method, (string) $identity->provider_key)) {
+                $count++;
             }
-            if ($method === LoginMethod::Oidc) {
-                $enabledProviders ??= $this->providers->enabledIds();
-                if (! in_array(OidcProvider::idOf((string) $identity->provider_key), $enabledProviders, true)) {
-                    continue;
-                }
-            }
-            $count++;
         }
 
         return $count;
+    }
+
+    /**
+     * Can an identity sign in right now? OIDC is switched on per provider
+     * (the provider must be enabled), Plex and the header by their setting.
+     */
+    public function identityUsable(string $method, string $providerKey): bool
+    {
+        $login = LoginMethod::tryFrom($method);
+        if ($login === null) {
+            return false;
+        }
+        if ($login === LoginMethod::Oidc) {
+            $id = OidcProvider::idOf($providerKey);
+
+            return $id !== null && $this->providers->isEnabled($id);
+        }
+
+        return $this->settings->enabled($login);
     }
 }

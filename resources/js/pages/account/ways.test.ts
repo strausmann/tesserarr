@@ -199,4 +199,57 @@ describe('connected sign-in methods', () => {
 
         expect(document.body.textContent).toContain('refused-link');
     });
+
+    it('lets a stale identity be disconnected even when it sits next to the only usable way', async () => {
+        await render({
+            passkeys: 0,
+            only: true,
+            identities: [
+                { ...home, usable: true },
+                {
+                    id: 8,
+                    method: 'oidc',
+                    name: 'Old',
+                    linked_at: null,
+                    usable: false,
+                },
+            ],
+        });
+        const edits = [
+            ...document.querySelectorAll<HTMLButtonElement>(
+                'button[aria-haspopup="dialog"]',
+            ),
+        ];
+
+        edits[0]!.click();
+        await settle();
+        expect(button('account.ways.disconnect')!.disabled).toBe(true);
+    });
+
+    it('enables the disconnect button of a stale identity', async () => {
+        await render({
+            passkeys: 0,
+            only: true,
+            identities: [
+                { ...home, usable: true },
+                {
+                    id: 8,
+                    method: 'oidc',
+                    name: 'Old',
+                    linked_at: null,
+                    usable: false,
+                },
+            ],
+        });
+        const edits = [
+            ...document.querySelectorAll<HTMLButtonElement>(
+                'button[aria-haspopup="dialog"]',
+            ),
+        ];
+
+        edits[1]!.click();
+        await settle();
+        expect(button('account.ways.disconnect')!.disabled).toBe(false);
+        expect(document.body.textContent).not.toContain('account.ways.only');
+    });
 });

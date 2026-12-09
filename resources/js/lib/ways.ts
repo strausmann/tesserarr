@@ -12,6 +12,7 @@ export type WayIdentity = {
     method: string;
     name: string | null;
     linked_at: string | null;
+    usable?: boolean;
 };
 
 export type WayTarget = {
@@ -61,4 +62,13 @@ export function linkBody(target: WayTarget): Record<string, string> {
 /** Where the person goes to disconnect an identity. */
 export function unlinkUrl(identity: WayIdentity): string {
     return `/account/identities/${identity.id}`;
+}
+
+/**
+ * Is disconnecting this identity blocked on the page? Only when it is the
+ * last usable way in: a stale entry (a provider switched off) can always go.
+ * The server says the last word either way.
+ */
+export function disconnectBlocked(ways: Ways, identity: WayIdentity): boolean {
+    return ways.only && identity.usable !== false;
 }

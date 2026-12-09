@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Dialog from '@/components/ui/Dialog.svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { locale, t } from '@/lib/i18n';
-    import { identityLabel, linkBody, targetLabel, unlinkUrl } from '@/lib/ways';
+    import { disconnectBlocked, identityLabel, linkBody, targetLabel, unlinkUrl } from '@/lib/ways';
     import type { WayIdentity, WayTarget, Ways } from '@/lib/ways';
 
     // Connected sign-in methods (task 16): the ways in the account has, the
@@ -122,10 +122,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <section aria-labelledby="h-way-danger" class="flex flex-col gap-2">
         <h3 id="h-way-danger" class="font-bold">{t('account.ways.danger')}</h3>
         <p class="tr-sub">{t('account.ways.danger_text')}</p>
-        {#if ways.only}
+        {#if editing !== null && disconnectBlocked(ways, editing)}
             <p class="tr-sub" role="note">{t('account.ways.only')}</p>
         {/if}
-        <button type="button" class="tr-button tr-button--danger self-start" disabled={busy || ways.only} onclick={disconnect}>
+        <button type="button" class="tr-button tr-button--danger self-start" disabled={busy || (editing !== null && disconnectBlocked(ways, editing))} onclick={disconnect}>
             {t('account.ways.disconnect')}
         </button>
         {#if shownProblem}

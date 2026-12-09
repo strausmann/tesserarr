@@ -142,6 +142,8 @@ final class AccountController extends Controller
                 // The operator's name of the provider; null for Plex and the header, and for a provider that is gone.
                 'name' => $providerId === null ? null : $providers->get($providerId)?->display_name,
                 'linked_at' => $identity->created_at?->toIso8601String(),
+                // Can it sign in now? Only a usable identity may be the one that cannot be disconnected.
+                'usable' => $this->guard->identityUsable($identity->method, $identity->provider_key),
             ];
         })->values()->all();
 

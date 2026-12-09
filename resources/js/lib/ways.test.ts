@@ -2,7 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { identityLabel, linkBody, targetLabel, unlinkUrl } from './ways';
+import {
+    disconnectBlocked,
+    identityLabel,
+    linkBody,
+    targetLabel,
+    unlinkUrl,
+} from './ways';
+import type { Ways } from './ways';
 
 const t = (
     key: string,
@@ -60,5 +67,32 @@ describe('sign-in methods of the account', () => {
         expect(
             unlinkUrl({ id: 7, method: 'oidc', name: null, linked_at: null }),
         ).toBe('/account/identities/7');
+    });
+
+    it('blocks disconnecting only the last usable identity, never a stale one', () => {
+        const ways = (only: boolean) =>
+            ({
+                password: false,
+                passkeys: 0,
+                identities: [],
+                only,
+                targets: [],
+            }) as Ways;
+        const live = {
+            id: 1,
+            method: 'oidc',
+            name: 'Home',
+            linked_at: null,
+            usable: true,
+        };
+        const stale = { ...live, id: 2, usable: false };
+
+        expect(disconnectBlocked(ways(true), live)).toBe(true);
+        expect(disconnectBlocked(ways(true), stale)).toBe(false);
+        expect(disconnectBlocked(ways(false), live)).toBe(false);
+        // An answer from an older server without the flag stays blocked.
+        expect(
+            disconnectBlocked(ways(true), { ...live, usable: undefined }),
+        ).toBe(true);
     });
 });

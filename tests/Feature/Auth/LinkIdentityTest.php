@@ -713,6 +713,17 @@ describe('the page', function () {
             ->where('ways.targets', [['method' => 'oidc', 'provider' => 'firm', 'name' => 'Firm'], ['method' => 'plex', 'provider' => null, 'name' => null]]));
     });
 
+    it('marks an identity that cannot sign in, so that a stale entry can still be disconnected', function () {
+        $user = User::factory()->withRole(Roles::USER)->create(['password' => null]);
+        linkedToOidc($user, oidcProvider('live'), 'live-sub');
+        $dead = oidcProvider('dead', ['enabled' => false]);
+        linkedToOidc($user, $dead, 'dead-sub');
+
+        $this->actingAs($user)->get(route('account'))->assertOk()->assertInertia(fn ($page) => $page
+            ->where('ways.only', true)
+            ->where('ways.identities', fn ($list) => collect($list)->pluck('usable', 'name')->all() === ['Live' => true, 'Dead' => false]));
+    });
+
     it('says when this is the only way in', function () {
         $user = User::factory()->withRole(Roles::USER)->create(['password' => null]);
         linkedToOidc($user, oidcProvider(), 'only-sub');
