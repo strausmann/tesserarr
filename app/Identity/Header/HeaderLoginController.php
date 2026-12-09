@@ -10,12 +10,16 @@ namespace App\Identity\Header;
 use App\Http\Controllers\Controller;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
+use App\Identity\LinkIntent;
+use App\Identity\LinkIntentService;
+use App\Identity\LinkRefused;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
 use App\Invitations\InvitationService;
 use App\Mfa\MfaEvidence;
 use App\Mfa\SessionAuthContext;
 use App\Mfa\UpstreamBootstrap;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -37,7 +41,11 @@ use Symfony\Component\HttpFoundation\Response;
  * - `POST /auth/header/invitation` (invitation): the redeem page hands over the
  *   token of the invitation in the body (never in the URL); it waits in the
  *   session for ten minutes and is used by the next entry, once.
- * - The intent `link` (task 16) answers 501 until then (K27).
+ * - Linking (task 16): when the signed-in session carries a LinkIntent for
+ *   `header` (five minutes, used by one entry), the entry binds the proxy's
+ *   identity to that account instead of signing anybody in. An intent that is
+ *   missing, used or older than five minutes is ignored: the entry is an
+ *   ordinary sign-in again.
  * - Every failure shows one message (header.failed); only a sign-in without an
  *   account says so (header.no_account) and points to an invitation. The reason
  *   goes to the log as a fixed word, never the subject or a header value.
@@ -45,8 +53,6 @@ use Symfony\Component\HttpFoundation\Response;
 final class HeaderLoginController extends Controller
 {
     private const INVITATION_KEY = 'header.invitation';
-
-    private const INTENT_KEY = 'header.intent';
 
     /** How long a token handed over by the redeem page waits for the entry. */
     private const INVITATION_SECONDS = 600;
@@ -56,15 +62,17 @@ final class HeaderLoginController extends Controller
         private readonly LoginMethodSettings $methods,
         private readonly IdentityLinker $identities,
         private readonly UpstreamBootstrap $bootstrap,
+        private readonly LinkIntentService $intents,
     ) {}
 
     public function enter(Request $request): RedirectResponse
     {
         $claim = $request->attributes->get(HeaderAuthMiddleware::CLAIM);
         abort_unless($claim instanceof IdentityClaim, 500);
-        if ($request->session()->get(self::INTENT_KEY) === 'link') {
-            // Task 16 (K27): linking a header identity to the signed-in account.
-            abort(501);
+        $user = $request->user();
+        $intent = $user instanceof User ? $this->intents->pending($request->session(), $user, LoginMethod::Header) : null;
+        if ($user instanceof User && $intent !== null) {
+            return $this->link($request, $user, $intent, $claim);
         }
 
         $invitation = $this->heldInvitation($request);
@@ -86,6 +94,24 @@ final class HeaderLoginController extends Controller
         }
 
         return redirect()->intended(route('home'));
+    }
+
+    /** The entry of a signed-in account that asked to link its header identity (task 16): binds, signs nobody in. */
+    private function link(Request $request, User $user, LinkIntent $intent, IdentityClaim $claim): RedirectResponse
+    {
+        // One attempt, whatever comes of it: the mark leaves the session first.
+        $this->intents->forget($request->session());
+        try {
+            $this->identities->link($user, $intent, $claim);
+        } catch (LinkRefused $refused) {
+            // The reason as a fixed word: never the subject or a header value.
+            Log::info('Header link refused', ['reason' => $refused->reason]);
+
+            return redirect()->route('account')->withErrors(['link' => $refused->shown()]);
+        }
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('identities.linked', ['name' => __('identities.method.header')])]);
+
+        return redirect()->route('account');
     }
 
     public function invitation(Request $request): Response

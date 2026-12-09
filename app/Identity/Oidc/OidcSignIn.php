@@ -17,6 +17,8 @@ use App\Identity\AttachReason;
 use App\Identity\Identity;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
+use App\Identity\LinkIntent;
+use App\Identity\LinkRefused;
 use App\Identity\LoginMethod;
 use App\Invitations\InvitationNotRedeemable;
 use App\Invitations\InvitationService;
@@ -115,6 +117,29 @@ final class OidcSignIn
         }
 
         return $this->autoLink($provider, $claim, $claims);
+    }
+
+    /**
+     * Binds the identity of the verified ID token to $user for the intent
+     * the account holder confirmed (task 16): nobody is signed in, no
+     * account is found or made, no marker for a first factor is written.
+     * Under the same hold on the provider as a first sign-in
+     * (whileProviderUnchanged).
+     *
+     * @param  array<string, mixed>  $claims  the verified ID token
+     *
+     * @throws LinkRefused
+     */
+    public function link(OidcProvider $provider, array $claims, User $user, LinkIntent $intent): Identity
+    {
+        $claim = $this->claimOf($provider, $claims);
+        // Used up in a statement of its own: a refusal below rolls back the outer transaction, not the use.
+        $this->linker->consume($user, $intent);
+
+        return $this->db->transaction(fn (): Identity => $this->whileProviderUnchanged(
+            $provider,
+            fn (): Identity => $this->linker->link($user, $intent, $claim, consumed: true),
+        ));
     }
 
     /**

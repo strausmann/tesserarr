@@ -25,4 +25,10 @@ enum ProofKind: string
      * issues it before task 13 (ConfirmationProofs::kindsFor).
      */
     case UpstreamBootstrap = 'upstream_bootstrap';
+
+    /** A passkey assertion or a TOTP code: a second factor of the account itself, not a bootstrap. */
+    public function isSecondFactor(): bool
+    {
+        return $this === self::Passkey || $this === self::Totp;
+    }
 }

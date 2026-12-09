@@ -81,6 +81,12 @@ enum AuditAction: string
     // operator's changes to the providers. Only ids, never an address.
     case IdentityAutoLinked = 'identity.auto_linked';
     case IdentityAutoLinkConflict = 'identity.auto_link_conflict';
+    // Task 16: the account holder binds one more sign-in method (an OIDC
+    // provider, Plex, the header of a proxy) or lets one go. The entry names
+    // the method and the provider id, and the subject only as the first
+    // characters of its SHA-256, never as it is.
+    case IdentityLinked = 'identity.linked';
+    case IdentityUnlinked = 'identity.unlinked';
     // The first second factor of an account without a password, set up with a fresh Plex approval (task 14).
     case MfaBootstrapHeader = 'mfa.bootstrap.header';
     case MfaBootstrapPlex = 'mfa.bootstrap.plex';

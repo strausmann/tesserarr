@@ -5,9 +5,11 @@ declare(strict_types=1);
 use App\Http\Controllers\Account\AccountController;
 use App\Http\Controllers\Account\ConfirmationController;
 use App\Http\Controllers\Account\EmailConfirmationController;
+use App\Http\Controllers\Account\LinkIdentityController;
 use App\Http\Controllers\Account\PasskeyController;
 use App\Http\Controllers\Account\PgpKeyController;
 use App\Http\Controllers\Account\RecoveryCodeController;
+use App\Http\Controllers\Account\UnlinkIdentityController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Admin\HeaderSettingsController;
@@ -110,7 +112,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('account/pgp-key', [PgpKeyController::class, 'update'])->middleware('confirmed:pgp_key')->defaults('audited', true)->name('account.pgp-key');
     Route::delete('account/pgp-key', [PgpKeyController::class, 'destroy'])->middleware('confirmed:pgp_key')->defaults('audited', true)->name('account.pgp-key.destroy');
 
-    // Rename an own passkey (task 11); adding and removing are Fortify's routes.
+    // More ways to sign in (task 16; Account.dc.html, "Verbundene Anmeldewege"). Linking uses up a
+    // fresh second factor itself (`link_identity`, ConfirmationProof) and sends the browser to the
+    // provider; the callbacks bind. Letting one go needs the same proof and never removes the last way in.
+    Route::post('account/identities/link', [LinkIdentityController::class, 'store'])->middleware('throttle:10,1')->name('account.identities.link');
+    Route::delete('account/identities/{identity}', [UnlinkIdentityController::class, 'destroy'])->whereNumber('identity')->defaults('audited', true)->name('account.identities.destroy');
+
+    // Rename an own passkey (task 11); adding is Fortify's route, removing is ours (routes/fortify.php, task 16).
     Route::patch('user/passkeys/{passkey}', [PasskeyController::class, 'rename'])->middleware('confirmed:rename_passkey')->defaults('audited', true)->name('passkey.rename');
 
     // The own recovery codes (task 12): a new set needs a fresh second factor

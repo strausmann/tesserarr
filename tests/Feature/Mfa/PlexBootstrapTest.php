@@ -195,17 +195,6 @@ it('lets one of two parallel requests use the marker', function () {
     expect(app(UpstreamBootstrap::class)->consume($session, $user))->toBeFalse();
 });
 
-it('writes no marker for the link intent', function () {
-    plexOnlyAccount();
-    $this->post(route('plex.start'))->assertRedirect();
-    session(['plex.pin' => [...session('plex.pin'), 'intent' => 'link']]);
-    fakePlex()->approve();
-
-    $this->get(route('plex.callback'))->assertStatus(501);
-
-    expect(session('mfa.upstream_bootstrap'))->toBeNull();
-});
-
 it('lets an operator who redeems a recovery invitation with plex set up the first factor', function () {
     $operator = User::factory()->operator()->create(['password' => null]);
     $token = app(InvitationService::class)->issue(Actor::cli('test'), InvitationKind::Recovery, $operator)->plainToken;

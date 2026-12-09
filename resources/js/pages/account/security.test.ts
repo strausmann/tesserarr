@@ -165,7 +165,7 @@ describe('Passkeys in My account', () => {
         );
         expect(passkeys.register).toHaveBeenCalledOnce();
         expect(inertia.router.reload).toHaveBeenCalledWith({
-            only: ['security'],
+            only: ['security', 'ways'],
         });
     });
 
@@ -345,7 +345,7 @@ describe('The authenticator app and the recovery codes in My account', () => {
             expect.any(String),
         );
         expect(inertia.router.reload).toHaveBeenCalledWith({
-            only: ['security'],
+            only: ['security', 'ways'],
         });
 
         mfa.removeTotp.mockImplementation(async () => ({

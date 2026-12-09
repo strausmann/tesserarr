@@ -8,9 +8,12 @@ declare(strict_types=1);
 namespace App\Identity\Oidc;
 
 use App\Http\Controllers\Controller;
+use App\Identity\LinkIntentService;
+use App\Identity\LinkRefused;
 use App\Identity\LoginMethod;
 use App\Mfa\SessionAuthContext;
 use App\Mfa\UpstreamBootstrap;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -31,8 +34,9 @@ use Symfony\Component\HttpFoundation\Response;
  * - Every failure shows one message (oidc.failed); only a sign-in without
  *   an account says so (oidc.no_account) and points to an invitation. The
  *   reason goes to the log as a fixed word, with the provider id.
- * - Linking an identity to the signed-in account is task 16: the flow of
- *   intent `link` answers 501 until then (K27).
+ * - Linking an identity to the signed-in account (task 16): a flow of intent
+ *   `link` (started by LinkIdentityController, never by start()) binds the
+ *   identity to the account of the LinkIntent and signs nobody in.
  */
 final class OidcLoginController extends Controller
 {
@@ -41,6 +45,7 @@ final class OidcLoginController extends Controller
         private readonly OidcClient $client,
         private readonly OidcSignIn $signIn,
         private readonly UpstreamBootstrap $upstream,
+        private readonly LinkIntentService $intents,
     ) {}
 
     public function start(Request $request, string $provider): Response
@@ -72,8 +77,7 @@ final class OidcLoginController extends Controller
             return $this->failed($request, $model, null, new OidcSignInFailed(OidcSignInFailed::STATE));
         }
         if ($flow->intent === OidcFlow::LINK) {
-            // Task 16 (K27): linking an identity to the signed-in account.
-            abort(501);
+            return $this->link($request, $model, $flow);
         }
         $code = $request->query('code');
         if ($request->query('error') !== null || ! is_string($code) || $code === '') {
@@ -100,6 +104,51 @@ final class OidcLoginController extends Controller
         }
 
         return redirect()->intended(route('home'));
+    }
+
+    /**
+     * The callback of a link flow (task 16): the provider answered the
+     * account holder who confirmed linking. Nobody is signed in, the session
+     * stays as it is, and nothing is written for a first-factor proof.
+     */
+    private function link(Request $request, OidcProvider $provider, OidcFlow $flow): RedirectResponse
+    {
+        $user = $request->user();
+        $session = $request->session();
+        if (! $user instanceof User) {
+            // A link flow without a signed-in account is none: back to the sign-in, nothing bound.
+            Log::info('OIDC link refused', ['provider' => (int) $provider->getKey(), 'reason' => LinkRefused::NO_INTENT]);
+
+            return redirect()->route('login')->withErrors(['oidc' => __('oidc.failed')]);
+        }
+
+        $code = $request->query('code');
+        try {
+            $intent = $this->intents->pending($session, $user, LoginMethod::Oidc) ?? throw new LinkRefused(LinkRefused::NO_INTENT);
+            if ($request->query('error') !== null || ! is_string($code) || $code === '') {
+                throw new LinkRefused(LinkRefused::FAILED);
+            }
+            $claims = $this->client->claims($provider, $flow, $code, self::redirectUri($provider));
+            $this->signIn->link($provider, $claims, $user, $intent);
+        } catch (OidcSignInFailed $failed) {
+            return $this->linkRefused($request, $provider, new LinkRefused(LinkRefused::FAILED, $failed), $failed->reason);
+        } catch (LinkRefused $refused) {
+            return $this->linkRefused($request, $provider, $refused);
+        }
+
+        $this->intents->forget($session);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('identities.linked', ['name' => $provider->display_name])]);
+
+        return redirect()->route('account');
+    }
+
+    private function linkRefused(Request $request, OidcProvider $provider, LinkRefused $refused, ?string $detail = null): RedirectResponse
+    {
+        // The reason as a fixed word and the provider id: never the subject, the code or an address.
+        Log::info('OIDC link refused', ['provider' => (int) $provider->getKey(), 'reason' => $refused->reason, 'detail' => $detail]);
+        $this->intents->forget($request->session());
+
+        return redirect()->route('account')->withErrors(['link' => $refused->shown()]);
     }
 
     /** The callback address registered at the provider, from APP_URL. */

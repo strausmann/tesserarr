@@ -63,8 +63,9 @@ final class HeaderAuthMiddleware
     /** @throws HeaderSignInFailed */
     private function claimOf(Request $request, HeaderAuthConfig $config): IdentityClaim
     {
-        if (! $config->configured()) {
-            throw new HeaderSignInFailed(HeaderSignInFailed::NOT_CONFIGURED);
+        $problem = $config->setupProblem();
+        if ($problem !== null) {
+            throw new HeaderSignInFailed($problem);
         }
         // The peer of the connection itself: never `ip()`, which follows X-Forwarded-For from a trusted proxy.
         $peer = $request->server('REMOTE_ADDR');

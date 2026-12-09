@@ -81,6 +81,13 @@ const indexProps = (over: Record<string, unknown> = {}) => ({
     identities: [],
     suggestion: null,
     security: { passkeys: 0, two_factor: false },
+    ways: {
+        password: true,
+        passkeys: 0,
+        identities: [],
+        only: true,
+        targets: [],
+    },
     activity: [],
     ...over,
 });

@@ -77,7 +77,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
         const result = await removeTotp();
         if (result.ok) {
-            router.reload({ only: ['security'] });
+            router.reload({ only: ['security', 'ways'] });
         } else {
             totpProblem = result.message || t('account.totp.remove_failed');
         }
@@ -113,7 +113,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             await Passkeys.register({ name: t('redeem.passkey_name') });
             // The first second factor comes with recovery codes, shown once on their page (Codex review).
             if (hadFactor) {
-                router.reload({ only: ['security'] });
+                router.reload({ only: ['security', 'ways'] });
             } else {
                 router.visit('/account/recovery-codes');
             }

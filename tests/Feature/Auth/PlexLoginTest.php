@@ -277,12 +277,6 @@ describe('the callback', function () {
         $this->assertGuest();
     });
 
-    it('answers 501 for the link intent of task 16', function () {
-        $this->post(route('plex.start'))->assertRedirect();
-        session(['plex.pin' => [...session('plex.pin'), 'intent' => 'link']]);
-
-        $this->get(route('plex.callback'))->assertStatus(501);
-    });
 });
 
 describe('plex.tv does not answer as expected', function () {

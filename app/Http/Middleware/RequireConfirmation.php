@@ -152,6 +152,15 @@ final class RequireConfirmation
 
     private function refuse(Request $request, SecurityAction $action): Response
     {
+        return self::refusal($request, $action);
+    }
+
+    /**
+     * The answer for a change that has no proof: for a controller that uses
+     * the proof up itself (to hand it on, as LinkIdentityController does).
+     */
+    public static function refusal(Request $request, SecurityAction $action): Response
+    {
         $message = __('confirmation.required');
         if ($request->expectsJson() && ! $request->header('X-Inertia')) {
             return response()->json(['error' => 'confirmation_required', 'action' => $action->value, 'message' => $message], 403);
