@@ -246,7 +246,7 @@ sonst teilen sich alle Personen hinter dem Wächter einen Zähler.
 **Wer hereinkommt.** Nur ein Konto, das es gibt, oder eine Einladung. Die Kopfzeilen-Anmeldung legt nie von selbst ein
 Konto an und verknüpft nie über die Adresse mit einem Konto; die Adresse, die der Wächter sendet, bleibt zur Anzeige an
 der Identität und wird nie in das Konto geschrieben. Anzeigename und Adresse der Identität folgen dem Wächter bei jeder
-Anmeldung. **Eine Rollen-Kopfzeile wird nie gelesen.** Rollen bleiben bei Tesserarr.
+Anmeldung. Ein Anzeigename, der mit Komma ankommt, wird so übernommen, wie er gesendet wurde: Er wird angezeigt und nie benutzt, um ein Konto zu finden. **Eine Rollen-Kopfzeile wird nie gelesen.** Rollen bleiben bei Tesserarr.
 
 **Eine Einladung einlösen.** Auf der Einladungsseite übergibt der Knopf „Mit deiner Portal-Anmeldung weiter“ das Token
 im Rumpf einer Anfrage an Tesserarr (nie in einer Adresse) und schickt den Browser an `/auth/header`; das Token wird zehn
@@ -262,7 +262,8 @@ Kopfzeilen-Anmeldung als Beleg ein, nach denselben Regeln wie bei Plex: nur binn
 Kopfzeilen-Anmeldung dieser Sitzung, einmal („Mit dieser Anmeldung bestätigen“), für das Konto und die Sitzung, die sich
 angemeldet haben, nie über eine Identität, die auf ihren eigenen Faktor wartet, und nie beim Verknüpfen. Von selbst
 geschieht nichts: Der Beleg wird erst verbraucht, wenn die Person auf der Seite „Zweiten Faktor einrichten“ den Knopf
-des Bestätigungsdialogs drückt. Der Inhaber bekommt eine E-Mail, wenn das Konto eine bestätigte Adresse hat, und das
+des Bestätigungsdialogs drückt. Der Inhaber bekommt eine E-Mail, wenn das Konto eine bestätigte Adresse hat (ohne sie erfährt niemand davon, nur das
+Protokoll hält es fest), und das
 Protokoll hält `mfa.bootstrap.header` fest. Das gilt auch für Konten mit Verwaltungsrechten, denn sie haben sonst keinen
 Weg zu einem ersten Faktor; für alles andere brauchen sie weiter einen eigenen Faktor, und das Vertrauen in den Wächter
 ersetzt ihn nie.

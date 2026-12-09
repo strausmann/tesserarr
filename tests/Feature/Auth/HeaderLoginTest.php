@@ -14,6 +14,9 @@ use App\Identity\Header\HeaderAuthConfig;
 use App\Identity\Header\HeaderAuthMisconfigured;
 use App\Identity\Header\HeaderPresets;
 use App\Identity\Header\HeaderSignInFailed;
+use App\Identity\AttachReason;
+use App\Identity\IdentityClaim;
+use App\Identity\IdentityLinker;
 use App\Identity\Identity;
 use App\Identity\LoginMethod;
 use App\Invitations\Invitation;
@@ -270,6 +273,19 @@ describe('the subject', function () {
         enableHeaderAuth();
         headerEntry(['Remote-User-Id' => '7'])->assertRedirect(route('home'));
         $this->assertAuthenticatedAs($alice);
+    });
+
+    it('refuses an identity stored under the bare provider key, and says there is no account', function () {
+        // The key before identities were namespaced by their source (`header:<subject header>`).
+        $user = User::factory()->withRole(Roles::USER)->create();
+        app(IdentityLinker::class)->attach($user, new IdentityClaim(LoginMethod::Header, 'header', 'portal-user-1'), AttachReason::Invited);
+
+        $reasons = headerRefusals(fn () => headerEntry()
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors(['header' => __('header.no_account')]));
+
+        expect($reasons)->toBe([HeaderSignInFailed::NO_ACCOUNT]);
+        $this->assertGuest();
     });
 
     it('treats the same subject under a changed subject header as another identity', function () {

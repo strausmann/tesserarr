@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
+use App\Audit\Actor;
 use App\Authorization\Roles;
 use App\Identity\Identity;
 use App\Identity\LoginMethod;
@@ -17,6 +18,7 @@ use App\Mfa\SecurityAction;
 use App\Mfa\SessionAuthContext;
 use App\Mfa\UpstreamBootstrap;
 use App\Models\User;
+use App\Settings\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Mail;
 
@@ -251,4 +253,22 @@ it('keeps the proof out of reach for a locked account', function () {
     $user->forceFill(['locked_at' => CarbonImmutable::now()])->save();
 
     expect(app(ConfirmationProofs::class)->kindsFor($user->fresh(), SecurityAction::SetupTotp, session()->driver()))->toBe([]);
+});
+
+it('lets an administrative account only enrol a factor with it, and keeps MfaPolicy in force until it has one', function () {
+    Mail::fake();
+    // Even the operator's own "trust the portal" setting never satisfies the factor of an administrator.
+    app(Settings::class)->set('login.header.mfa_trust', 'trust', Actor::cli('test'));
+    headerOnlyAccount(true);
+
+    headerEntry()->assertRedirect(route('home'));
+    keepSessionId();
+
+    $this->get('/account')->assertRedirect(route('mfa.enroll'));
+    $this->getJson('/confirmation/setup_totp')->assertJson(['kinds' => ['upstream_bootstrap']]);
+    $this->postJson('/confirmation/setup_totp/upstream')->assertOk();
+    $this->postJson(route('two-factor.enable'))->assertOk();
+
+    // Enrolled but not confirmed: the factor is not proven in this session, so the block stays.
+    $this->get('/account')->assertRedirect(route('mfa.enroll'));
 });

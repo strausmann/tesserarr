@@ -228,7 +228,7 @@ behind the guard shares one counter.
 
 **Who may come in.** Only an account that exists, or an invitation. The header sign-in never creates an account on its
 own and never links to an account by address; the address the guard sends is kept on the identity for display and is
-never written to the account. Display name and the identity's address follow the guard on every sign-in. **A role header
+never written to the account. Display name and the identity's address follow the guard on every sign-in. A display name that arrives with a comma is kept as sent: it is shown, never used to find an account. **A role header
 is never read.** Roles stay with Tesserarr.
 
 **Redeeming an invitation.** On the invitation page the button "Continue with your portal sign-in" hands the token to
@@ -245,7 +245,7 @@ sign-in as the proof, under the same rules as for Plex: only within five minutes
 once ("Confirm with this sign-in"), for the account and the session that signed in, never through an identity that
 waits for its own factor, and never when linking. Nothing happens by itself: the proof is used only when the person
 presses the button of the confirmation dialog on the "Set up a second factor" page. The holder gets an email, if the
-account has a confirmed address, and the log records `mfa.bootstrap.header`. This holds for accounts with
+account has a confirmed address (without one nobody is told, and only the log records it), and the log records `mfa.bootstrap.header`. This holds for accounts with
 administrative rights too, because they have no other way to a first factor; they still need a factor of their own for
 everything else, and the guard's trust never replaces it.
 
