@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace App\Identity;
 
 use App\Identity\Oidc\OidcProvider;
+use App\Identity\Oidc\OidcProviderRegistry;
 use App\Mfa\ConfirmationProof;
 use App\Mfa\SecurityAction;
 use App\Models\User;
@@ -38,7 +39,10 @@ final class LinkIntentService
     /** The session key of the pending mark: array{token: string, method: string, provider: int|null}. */
     public const SESSION_KEY = 'link_pending';
 
-    public function __construct(private readonly LoginMethodSettings $methods) {}
+    public function __construct(
+        private readonly LoginMethodSettings $methods,
+        private readonly OidcProviderRegistry $providers,
+    ) {}
 
     /**
      * @throws LinkRefused NO_INTENT without a usable proof, UNAVAILABLE for a target that is switched off or no
@@ -126,7 +130,7 @@ final class LinkIntentService
     private function assertTarget(LoginMethod $target, ?int $oidcProviderId): void
     {
         $valid = match ($target) {
-            LoginMethod::Oidc => $oidcProviderId !== null && OidcProvider::query()->whereKey($oidcProviderId)->where('enabled', true)->exists(),
+            LoginMethod::Oidc => $oidcProviderId !== null && $this->providers->isEnabled($oidcProviderId),
             LoginMethod::Plex, LoginMethod::Header => $oidcProviderId === null,
             LoginMethod::Password, LoginMethod::Passkey => false,
         };

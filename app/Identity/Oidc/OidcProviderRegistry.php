@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Oidc;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -22,13 +23,35 @@ final class OidcProviderRegistry
     /** @return Collection<int, OidcProvider> */
     public function enabled(): Collection
     {
-        return OidcProvider::query()->where('enabled', true)->orderBy('sort_order')->orderBy('id')->get();
+        return self::enabledQuery()->orderBy('sort_order')->orderBy('id')->get();
     }
 
     /** The enabled provider with $slug, or null. */
     public function enabledBySlug(string $slug): ?OidcProvider
     {
-        return OidcProvider::query()->where('enabled', true)->where('slug', $slug)->first();
+        return self::enabledQuery()->where('slug', $slug)->first();
+    }
+
+    /** Is the provider with this id enabled (the one condition of "can sign in" for its identities)? */
+    public function isEnabled(int $id): bool
+    {
+        return self::enabledQuery()->whereKey($id)->exists();
+    }
+
+    /** @return list<int> */
+    public function enabledIds(): array
+    {
+        return array_values(self::enabledQuery()->pluck('id')->map(fn ($id) => (int) $id)->all());
+    }
+
+    /**
+     * The one place that says what an enabled provider is.
+     *
+     * @return Builder<OidcProvider>
+     */
+    private static function enabledQuery(): Builder
+    {
+        return OidcProvider::query()->where('enabled', true);
     }
 
     /**

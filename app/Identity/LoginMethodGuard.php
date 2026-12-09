@@ -10,6 +10,7 @@ namespace App\Identity;
 use App\Concurrency\ConcurrencyBarrier;
 use App\Concurrency\InvariantGuard;
 use App\Identity\Oidc\OidcProvider;
+use App\Identity\Oidc\OidcProviderRegistry;
 use App\Models\User;
 use Illuminate\Database\ConnectionInterface;
 
@@ -37,6 +38,7 @@ final class LoginMethodGuard
         private readonly ConcurrencyBarrier $barrier,
         private readonly ConnectionInterface $db,
         private readonly LoginMethodSettings $settings,
+        private readonly OidcProviderRegistry $providers,
     ) {}
 
     /**
@@ -90,7 +92,7 @@ final class LoginMethodGuard
                 continue;
             }
             if ($method === LoginMethod::Oidc) {
-                $enabledProviders ??= $this->db->table('oidc_providers')->where('enabled', true)->pluck('id')->map(fn ($v) => (int) $v)->all();
+                $enabledProviders ??= $this->providers->enabledIds();
                 if (! in_array(OidcProvider::idOf((string) $identity->provider_key), $enabledProviders, true)) {
                     continue;
                 }

@@ -20,6 +20,7 @@ use App\Identity\LinkIntentService;
 use App\Identity\LinkRefused;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodGuard;
+use App\Identity\LoginMethodSettings;
 use App\Identity\Oidc\OidcFlow;
 use App\Identity\Oidc\OidcProvider;
 use App\Mfa\ConfirmationProof;
@@ -579,6 +580,28 @@ describe('unlinking and keeping one way in', function () {
         // A switched-off sign-in method does not count either: passkeys, password, plex.
         app(Settings::class)->set('login.passkey.enabled', false, Actor::cli('test'));
         $user->passkeys()->forceCreate(['user_id' => $user->id, 'name' => 'Phone', 'credential_id' => 'phone-'.$user->id, 'credential' => []]);
+        expect($guard->methods($user))->toBe(1);
+    });
+
+    it('counts the password, Plex and the header only while the operator has them switched on', function () {
+        $guard = app(LoginMethodGuard::class);
+        $settings = app(Settings::class);
+        $set = fn (LoginMethod $m, bool $on) => $settings->set(LoginMethodSettings::key($m), $on, Actor::cli('test'));
+        $user = User::factory()->withRole(Roles::USER)->create(['password' => 'a-long-password-1']);
+        plexAccount(4711, $user);
+        headerAccount('portal-user-77', $user);
+        $set(LoginMethod::Plex, true);
+        $set(LoginMethod::Header, true);
+        expect($guard->methods($user))->toBe(3);
+
+        // Each switch takes away exactly its own way in.
+        $set(LoginMethod::Password, false);
+        expect($guard->methods($user))->toBe(2);
+        $set(LoginMethod::Plex, false);
+        expect($guard->methods($user))->toBe(1);
+        $set(LoginMethod::Header, false);
+        expect($guard->methods($user))->toBe(0);
+        $set(LoginMethod::Plex, true);
         expect($guard->methods($user))->toBe(1);
     });
 
