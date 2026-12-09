@@ -31,6 +31,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
+use Laravel\Passkeys\Actions\GenerateVerificationOptions;
+use Laravel\Passkeys\Support\WebAuthn;
 
 /*
 | Linking more sign-in methods to the own account (task 16, Spec 9.2, 16.14):
@@ -583,10 +585,12 @@ describe('unlinking and keeping one way in', function () {
         auth()->logout();
         $this->flushSession();
         [, $bobsAuthenticator] = passkeyOnlyAccount();
-        // Alice asks for the options of her own account; the answer comes from Bob's passkey.
-        $options = $this->actingAs($alice)->getJson('/confirmation/link_identity/passkey/options')->assertOk()->json('options');
+        // Options without a list of allowed credentials (as for a discoverable passkey): the library alone
+        // would take Bob's passkey, so only the account passed to VerifyPasskey refuses it.
+        $options = app(GenerateVerificationOptions::class)(null);
+        $this->actingAs($alice)->withSession(['confirmation.passkey_options.link_identity' => WebAuthn::toJson($options)]);
 
-        $this->postJson('/confirmation/link_identity/passkey', ['credential' => $bobsAuthenticator->assert($options)])
+        $this->postJson('/confirmation/link_identity/passkey', ['credential' => $bobsAuthenticator->assert(WebAuthn::toBrowserArray($options))])
             ->assertUnprocessable()->assertJsonValidationErrors('credential');
 
         $this->postJson(route('account.identities.link'), ['method' => 'oidc', 'provider' => oidcProvider()->slug])->assertForbidden();
