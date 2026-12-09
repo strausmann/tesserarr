@@ -118,7 +118,10 @@ final class LoginMethodGuard
         if ($login === LoginMethod::Header) {
             // The header namespace follows the configured subject header: an identity of an old one is never found again.
             try {
-                return $providerKey === HeaderAuthConfig::fromConfig((array) config('tesserarr.header_auth'))->providerKey();
+                $config = HeaderAuthConfig::fromConfig((array) config('tesserarr.header_auth'));
+
+                // Without a shared secret every entry is refused; in the namespace of today's subject header only.
+                return $config->configured() && $providerKey === $config->providerKey();
             } catch (HeaderAuthMisconfigured) {
                 return false;
             }

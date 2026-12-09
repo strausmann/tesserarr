@@ -632,6 +632,12 @@ describe('unlinking and keeping one way in', function () {
         enableHeaderAuth(['headers' => ['subject' => 'X-Other-Subject']]);
         expect($guard->methods($user))->toBe(0);
 
+        // Without the shared secret the method is not set up and refuses every entry.
+        enableHeaderAuth(['secret' => '']);
+        expect($guard->methods($user))->toBe(0);
+        enableHeaderAuth();
+        expect($guard->methods($user))->toBe(1);
+
         // A header setup that cannot load counts nothing.
         config(['tesserarr.header_auth' => ['secret' => 'short']]);
         expect($guard->methods($user))->toBe(0);
