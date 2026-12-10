@@ -26,7 +26,8 @@ final class HealthFile
     public function clear(): void
     {
         if (is_file($this->path)) {
-            @unlink($this->path);
+            // The path is a constant of config/tesserarr.php, never request or job input.
+            @unlink($this->path); // nosemgrep: php.lang.security.unlink-use.unlink-use
         }
     }
 }
