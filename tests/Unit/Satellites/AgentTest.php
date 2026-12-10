@@ -411,7 +411,7 @@ it('refuses plain http for the name localhost and for any other address', functi
     AgentSettings::fromConfig(['central_url' => $url, 'token' => 'tsr_x']);
 })->with([
     'the name localhost' => ['http://localhost'],
-    'a private address' => ['http://192.168.1.5'],
+    'a non-loopback address' => ['http://192.0.2.5'],
     'a host name' => ['http://central.example'],
 ])->throws(SatelliteMisconfigured::class);
 
