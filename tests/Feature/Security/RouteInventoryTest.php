@@ -18,6 +18,7 @@ use App\Identity\Oidc\OidcProviderLogos;
 use App\Invitations\InvitationService;
 use App\Invitations\Reservation;
 use App\Mail\ConfirmEmailMail;
+use App\MediaShares\MediaShare;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\ProofKind;
 use App\Mfa\RecoveryCodes;
@@ -205,6 +206,21 @@ function auditedRouteCalls(): array
             'setup' => fn () => ['role' => Role::create(['name' => 'leavers', 'guard_name' => Roles::GUARD]), 'operator' => $operator()],
             'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->delete("/roles/{$c['role']->id}"),
             'expect' => $onRole(AuditAction::RoleDeleted),
+        ],
+        'media-shares.store' => [
+            'setup' => fn () => ['operator' => $operator(), 'root' => mediaShareRoot()],
+            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->post('/media-shares', ['name' => 'Series', 'site_type' => 'central', 'root_path' => $c['root']]),
+            'expect' => fn () => [AuditAction::MediaShareCreated, 'media_share', null],
+        ],
+        'media-shares.update' => [
+            'setup' => fn () => ['operator' => $operator(), 'share' => MediaShare::query()->create(['name' => 'Renaming', 'site_type' => 'central', 'root_path' => '/srv/media/tv'])],
+            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->put("/media-shares/{$c['share']->id}", ['name' => 'TV']),
+            'expect' => fn (array $c) => [AuditAction::MediaShareChanged, 'media_share', (int) $c['share']->id],
+        ],
+        'media-shares.destroy' => [
+            'setup' => fn () => ['operator' => $operator(), 'share' => MediaShare::query()->create(['name' => 'Leaving', 'site_type' => 'central', 'root_path' => '/srv/media/tv'])],
+            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->delete("/media-shares/{$c['share']->id}"),
+            'expect' => fn (array $c) => [AuditAction::MediaShareDeleted, 'media_share', (int) $c['share']->id],
         ],
         'settings.general.update' => [
             'setup' => fn () => ['operator' => $operator()],

@@ -13,4 +13,4 @@ Nutzer.
 - Hardlinks gehen nur innerhalb eines Dateisystems, deshalb bekommt jede Medienfreigabe ihren eigenen Ausgangsbereich
   (Entscheidung 0003).
 
-**Stand:** Medienfreigaben, Freigaberegeln und der Ordnerindex kommen mit 0.1.0.
+**Stand:** Medienfreigaben sind da ([Medienfreigaben](/tesserarr/de/admin/media-shares/)); Freigaberegeln und der Ordnerindex kommen mit 0.1.0.

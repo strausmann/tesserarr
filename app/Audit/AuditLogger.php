@@ -10,6 +10,7 @@ namespace App\Audit;
 use App\Identity\Oidc\OidcProvider;
 use App\Invitations\Invitation;
 use App\Mail\MailAccount;
+use App\MediaShares\MediaShare;
 use App\Models\User;
 use App\Privacy\EmailNormalizer;
 use Illuminate\Database\Eloquent\Model;
@@ -55,9 +56,9 @@ final class AuditLogger
 
     /**
      * Top-level context keys that carry a name somebody chose: a role name
-     * (or a list of them), the name of an API token.
+     * (or a list of them), the name of an API token, the name of a media share.
      */
-    private const OPERATOR_LABELS = ['role', 'previous', 'label'];
+    private const OPERATOR_LABELS = ['role', 'previous', 'label', 'share'];
 
     /**
      * @param  array<string, mixed>  $context
@@ -99,6 +100,7 @@ final class AuditLogger
             $subject instanceof Invitation => 'invitation',
             $subject instanceof MailAccount => 'mail_account',
             $subject instanceof OidcProvider => 'oidc_provider',
+            $subject instanceof MediaShare => 'media_share',
             default => $subject->getMorphClass(),
         };
     }

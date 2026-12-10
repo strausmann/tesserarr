@@ -1,0 +1,184 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Admin;
+
+use App\Audit\Actor;
+use App\Audit\AuditAction;
+use App\Audit\AuditLogger;
+use App\Execution\PathOutsideShare;
+use App\Execution\PathResolver;
+use App\Http\Controllers\Controller;
+use App\Identity\Rules\DisplayName;
+use App\MediaShares\AbsolutePath;
+use App\MediaShares\InvalidMediaShare;
+use App\MediaShares\MediaShare;
+use App\MediaShares\SiteType;
+use App\Models\User;
+use Closure;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * The media shares page (task 17, Shares.dc.html, the part "Medienfreigaben"):
+ * create a share with a name and the root folder on this server, rename it,
+ * remove it. Needs `shares.manage` (route `can:`). Every change writes an
+ * audit entry in the same transaction.
+ *
+ * - A root folder must be an absolute path that Tesserarr can read at the
+ *   moment of saving (PathResolver::resolveWithin(root, '') succeeds). The
+ *   refusal says only that it cannot be read, never what the file system
+ *   answered.
+ * - The root of a share is not changed afterwards: grants (task 20) name paths
+ *   below it, and a moved root would silently give them another meaning. To
+ *   point at another folder, make a new share.
+ * - Only the central site type is offered in 0.1.0: a satellite share needs a
+ *   satellite to belong to, which arrives with task 18. The model already
+ *   holds both shapes.
+ * - The page props list the fields the page shows and nothing else: the path
+ *   mappings of a share (Spec 16.17 e) are never among them, and no request
+ *   field sets them.
+ */
+final class MediaShareController extends Controller
+{
+    private const NAME_MAX = 80;
+
+    public function __construct(private readonly AuditLogger $audit) {}
+
+    public function index(): Response
+    {
+        return Inertia::render('admin/MediaShares', [
+            'shares' => MediaShare::query()->orderByRaw('lower(name)')->get()->map(fn (MediaShare $share) => [
+                'id' => $share->id,
+                'name' => $share->name,
+                'site_type' => $share->site_type->value,
+                'root_path' => $share->root_path,
+                'root_name' => $share->root_name,
+                'readable' => $share->site_type === SiteType::Central && $this->readable((string) $share->root_path),
+            ])->all(),
+        ]);
+    }
+
+    public function store(Request $request, #[CurrentUser] User $actor): RedirectResponse
+    {
+        $valid = $request->validate([
+            'name' => $this->nameRules(null),
+            'site_type' => ['required', 'string', 'in:'.SiteType::Central->value],
+            'root_path' => ['required', 'string', $this->readableRoot()],
+        ]);
+
+        try {
+            $share = DB::transaction(function () use ($valid, $actor): MediaShare {
+                $share = MediaShare::query()->create([
+                    'name' => (string) $valid['name'],
+                    'site_type' => SiteType::Central,
+                    'root_path' => (string) $valid['root_path'],
+                ]);
+                $this->audit->record(AuditAction::MediaShareCreated, Actor::user($actor), $share, ['share' => $share->name, 'site' => $share->site_type->value]);
+
+                return $share;
+            }, 3);
+        } catch (UniqueConstraintViolationException) {
+            // Two shares of one name at once: the index on lower(name) keeps one.
+            throw ValidationException::withMessages(['name' => __('media_shares.name.taken')]);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('media_shares.created', ['name' => $share->name])]);
+
+        return to_route('media-shares.index');
+    }
+
+    public function update(Request $request, int $share, #[CurrentUser] User $actor): RedirectResponse
+    {
+        $model = MediaShare::query()->findOrFail($share);
+        $valid = $request->validate(['name' => $this->nameRules($model)]);
+        $previous = $model->name;
+
+        try {
+            DB::transaction(function () use ($model, $valid, $previous, $actor): void {
+                $model->update(['name' => (string) $valid['name']]);
+                $this->audit->record(AuditAction::MediaShareChanged, Actor::user($actor), $model, ['share' => $model->name, 'previous' => $previous]);
+            }, 3);
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['name' => __('media_shares.name.taken')]);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('media_shares.saved')]);
+
+        return to_route('media-shares.index');
+    }
+
+    public function destroy(int $share, #[CurrentUser] User $actor): RedirectResponse
+    {
+        $model = MediaShare::query()->findOrFail($share);
+
+        DB::transaction(function () use ($model, $actor): void {
+            $model->delete();
+            $this->audit->record(AuditAction::MediaShareDeleted, Actor::user($actor), $model, ['share' => $model->name]);
+        }, 3);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('media_shares.deleted', ['name' => $model->name])]);
+
+        return to_route('media-shares.index');
+    }
+
+    /** @return list<mixed> */
+    private function nameRules(?MediaShare $own): array
+    {
+        return [
+            'required', 'string', 'min:1', 'max:'.self::NAME_MAX, new DisplayName,
+            function (string $attribute, mixed $value, Closure $fail) use ($own): void {
+                $taken = MediaShare::query()->whereRaw('lower(name) = ?', [mb_strtolower((string) $value)])
+                    ->when($own !== null, fn ($q) => $q->whereKeyNot($own?->getKey()))->exists();
+                if ($taken) {
+                    $fail('media_shares.name.taken')->translate();
+                }
+            },
+        ];
+    }
+
+    /**
+     * An absolute path to a folder Tesserarr can read now. The share stores
+     * the clean form of the text (no trailing or doubled slash, the model does
+     * that); the refusal is about the typed text, and its message does not
+     * repeat it.
+     */
+    private function readableRoot(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            try {
+                $clean = AbsolutePath::clean($value);
+            } catch (InvalidMediaShare) {
+                $fail('media_shares.root.format')->translate();
+
+                return;
+            }
+            if (! $this->readable($clean)) {
+                $fail('media_shares.root.unreadable')->translate();
+
+                return;
+            }
+        };
+    }
+
+    private function readable(string $root): bool
+    {
+        try {
+            PathResolver::resolveWithin($root, '');
+        } catch (PathOutsideShare) {
+            return false;
+        }
+
+        return true;
+    }
+}

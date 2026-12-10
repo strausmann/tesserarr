@@ -99,4 +99,9 @@ enum AuditAction: string
     // One entry per security setting of a provider that changed, with the old
     // and the new value (issuer, client ID, trust, max_age, auto-link; never the secret).
     case OidcProviderSecurityChanged = 'oidc_provider.security_change';
+    // Media shares (task 17): created, renamed, removed. The entry names the
+    // share (id and name), never its path.
+    case MediaShareCreated = 'media_share.create';
+    case MediaShareChanged = 'media_share.update';
+    case MediaShareDeleted = 'media_share.delete';
 }
