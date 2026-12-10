@@ -34,10 +34,9 @@ test('an operator creates, renames and removes a media share', async ({
     await expect(refusal).toBeVisible();
     await expect(refusal).not.toContainText('nothing-here');
 
+    // Enter in the last field sends the form, like the button does.
     await create.getByLabel('Ordner auf diesem Server').fill('/app/public/');
-    await create
-        .getByRole('button', { name: 'Medienfreigabe anlegen' })
-        .click();
+    await create.getByLabel('Ordner auf diesem Server').press('Enter');
 
     const row = page.getByRole('row', { name: /E2E Filme/ });
     await expect(row).toBeVisible();

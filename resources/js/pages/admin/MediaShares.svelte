@@ -151,6 +151,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <Dialog bind:open={creating} title={t('media_shares.create')}>
     <form
+        id="tr-media-share-create"
         class="flex flex-col gap-3"
         onsubmit={(e) => {
             e.preventDefault();
@@ -170,7 +171,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     </form>
     {#snippet footer()}
         <button type="button" class="tr-button" onclick={() => (creating = false)}>{t('common.cancel')}</button>
-        <button type="button" class="tr-button tr-button--primary" onclick={create}>{t('media_shares.create')}</button>
+        <!-- Outside the form, tied to it: Enter in the last field and the button send the same form. -->
+        <button type="submit" form="tr-media-share-create" class="tr-button tr-button--primary">
+            {t('media_shares.create')}
+        </button>
     {/snippet}
 </Dialog>
 
@@ -180,6 +184,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     onclose={() => (renaming = null)}
 >
     <form
+        id="tr-media-share-rename"
         class="flex flex-col gap-3"
         onsubmit={(e) => {
             e.preventDefault();
@@ -191,7 +196,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     </form>
     {#snippet footer()}
         <button type="button" class="tr-button" onclick={() => (renaming = null)}>{t('common.cancel')}</button>
-        <button type="button" class="tr-button tr-button--primary" onclick={rename}>{t('media_shares.save')}</button>
+        <button type="submit" form="tr-media-share-rename" class="tr-button tr-button--primary">
+            {t('media_shares.save')}
+        </button>
     {/snippet}
 </Dialog>
 
