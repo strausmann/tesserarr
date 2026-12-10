@@ -78,7 +78,13 @@ version) pause the satellite for **15 minutes** and are logged. A result the cen
 
 An address with 10 failed token checks in 5 minutes is locked for 5 minutes: while it is locked, a failed check is
 answered `429` instead of `401`. A request with a valid satellite token still passes, so a satellite is not stopped by
-someone else's bad requests from its address. The lock is in the [audit log](/tesserarr/admin/audit-log/).
+someone else's bad requests from its address. A failed check during the lock starts the 5 minutes over, and locking the
+same address again within an hour doubles the lock (5, 10, 20, 40 minutes, 1 hour at most). The lock is in the
+[audit log](/tesserarr/admin/audit-log/).
+
+Why a valid token may pass a locked address: a satellite token is `tsr_` plus 40 random characters of `A-Z a-z 0-9`
+(about 238 bits), so guessing one is infeasible. The lock keeps noise and log flooding down; it is not what protects the
+token.
 
 !!! warning "Behind a reverse proxy, set `TESSERARR_TRUSTED_PROXIES`"
     The lock counts per client address. Without `TESSERARR_TRUSTED_PROXIES` naming the proxy, every request arrives

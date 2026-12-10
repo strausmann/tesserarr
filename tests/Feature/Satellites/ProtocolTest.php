@@ -11,6 +11,7 @@ use App\Audit\AuditEntry;
 use App\Audit\AuditOutcome;
 use App\Authorization\Permission;
 use App\Authorization\Roles;
+use App\Http\Middleware\LimitSatelliteAuthFailures;
 use App\MediaShares\MediaShare;
 use App\Mfa\SecurityAction;
 use App\Models\User;
@@ -432,6 +433,46 @@ it('locks an address after 10 failed token checks for 5 minutes, and only that a
     // After the lock, the address is free again.
     $this->travel(301)->seconds();
     $this->withServerVariables($attacker)->withToken($plain)->postJson('/api/v1/satellite/heartbeat', beat())->assertNoContent();
+});
+
+it('extends the lock while the address keeps failing', function () {
+    Cache::flush();
+    $address = ['REMOTE_ADDR' => '203.0.113.30'];
+    $bad = fn () => $this->withServerVariables($address)->withToken('tsr_wrong')->postJson('/api/v1/satellite/heartbeat', beat());
+
+    foreach (range(1, 10) as $_) {
+        $bad()->assertUnauthorized();
+    }
+    $this->travel(200)->seconds();
+    $bad()->assertStatus(429);   // a failure inside the lock starts the 5 minutes over
+    $this->travel(200)->seconds();   // 400 s after the lock began: past the original end
+    $bad()->assertStatus(429);
+    $this->travel(301)->seconds();   // quiet for more than 5 minutes: free again
+    $bad()->assertUnauthorized();
+});
+
+it('doubles the lock when the same address is locked again within the hour', function () {
+    Cache::flush();
+    $address = ['REMOTE_ADDR' => '203.0.113.31'];
+    $bad = fn () => $this->withServerVariables($address)->withToken('tsr_wrong')->postJson('/api/v1/satellite/heartbeat', beat());
+
+    foreach (range(1, 10) as $_) {
+        $bad()->assertUnauthorized();
+    }
+    $this->travel(301)->seconds();
+    foreach (range(1, 10) as $_) {
+        $bad()->assertUnauthorized();
+    }
+
+    $second = AuditEntry::query()->where('action', AuditAction::SatelliteAuthThrottled->value)->orderByDesc('id')->first();
+    expect($second?->context['locked_for_seconds'])->toBe(600);
+    $this->travel(301)->seconds();   // the first lock length would be over
+    $bad()->assertStatus(429);
+});
+
+it('doubles the lock per strike and stops at one hour', function () {
+    expect(array_map(LimitSatelliteAuthFailures::lockSeconds(...), [1, 2, 3, 4, 5, 9]))
+        ->toBe([300, 600, 1200, 2400, 3600, 3600]);
 });
 
 it('a valid satellite token passes a locked address', function () {

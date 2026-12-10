@@ -84,7 +84,13 @@ Satellit abgeholt und nicht beantwortet hat, verfällt nach 5 Minuten.
 Eine Adresse mit 10 fehlgeschlagenen Token-Prüfungen in 5 Minuten wird 5 Minuten lang gesperrt: Währenddessen wird
 eine fehlgeschlagene Prüfung mit `429` statt `401` beantwortet. Eine Anfrage mit gültigem Satelliten-Token geht weiter
 durch, ein Satellit wird also nicht von fremden schlechten Anfragen derselben Adresse aufgehalten. Die Sperre steht im
-[Protokoll](/tesserarr/de/admin/audit-log/).
+[Protokoll](/tesserarr/de/admin/audit-log/). Eine fehlgeschlagene Prüfung während der Sperre beginnt die 5 Minuten neu,
+und wird dieselbe Adresse innerhalb einer Stunde erneut gesperrt, verdoppelt sich die Sperre (5, 10, 20, 40 Minuten,
+höchstens 1 Stunde).
+
+Warum ein gültiges Token eine gesperrte Adresse passieren darf: Ein Satelliten-Token ist `tsr_` plus 40 zufällige
+Zeichen aus `A-Z a-z 0-9` (etwa 238 Bit), Raten ist aussichtslos. Die Sperre hält Rauschen und Log-Überflutung klein;
+sie ist nicht das, was das Token schützt.
 
 !!! warning "Hinter einem Reverse Proxy `TESSERARR_TRUSTED_PROXIES` setzen"
     Die Sperre zählt je Client-Adresse. Ohne `TESSERARR_TRUSTED_PROXIES` mit dem Proxy kommt jede Anfrage von der

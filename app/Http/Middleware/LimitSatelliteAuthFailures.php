@@ -27,8 +27,14 @@ use Symfony\Component\HttpFoundation\Response;
  * - While an address is locked, a request with a valid satellite token still
  *   passes ("valid requests are unaffected"): the request goes through the
  *   sign-in, and only a failed check is answered 429 instead of 401. So an
- *   attacker cannot keep a satellite offline by sharing its address. A failure
- *   during the lock is not counted again and does not extend the lock.
+ *   attacker cannot keep a satellite offline by sharing its address.
+ * - Why a valid token may pass: a satellite token is a Sanctum plain-text token,
+ *   `tsr_` plus 40 random characters of [A-Za-z0-9] (Str::random(40), about
+ *   238 bits), so guessing one is infeasible. The lock bounds noise and log
+ *   flooding, not entropy.
+ * - A failed check during the lock extends it: the 5 minutes start again. A
+ *   repeated lock of the same address within an hour doubles its length
+ *   (5, 10, 20, 40 minutes, then 60 at most).
  *
  * Its own middleware ahead of `auth:sanctum`, like LimitTokenPathByAddress:
  * Laravel sorts a `throttle:` entry behind the sign-in, and the failure has to
@@ -41,6 +47,10 @@ final class LimitSatelliteAuthFailures
     public const WINDOW_SECONDS = 300;
 
     public const LOCK_SECONDS = 300;
+
+    public const MAX_LOCK_SECONDS = 3600;
+
+    public const STRIKE_WINDOW_SECONDS = 3600;
 
     public function __construct(
         private readonly RateLimiter $limiter,
@@ -65,6 +75,9 @@ final class LimitSatelliteAuthFailures
         }
 
         if ($locked) {
+            // Keeps the lock running while the address keeps guessing.
+            $this->lock($address, self::lockSeconds($this->limiter->attempts(self::strikeKey($address))));
+
             return response()->json(['message' => 'too_many_attempts'], 429, [
                 'Retry-After' => (string) $this->limiter->availableIn($lock),
             ]);
@@ -81,14 +94,34 @@ final class LimitSatelliteAuthFailures
         $this->limiter->hit($key, self::WINDOW_SECONDS);
 
         if ($this->limiter->attempts($key) >= self::FAILURES) {
-            $this->limiter->hit(self::lockKey($address), self::LOCK_SECONDS);
+            $this->limiter->hit(self::strikeKey($address), self::STRIKE_WINDOW_SECONDS);
+            $seconds = self::lockSeconds($this->limiter->attempts(self::strikeKey($address)));
+            $this->lock($address, $seconds);
             $this->limiter->clear($key);
             $this->audit->record(AuditAction::SatelliteAuthThrottled, Actor::guest(), null, [
                 'address' => $address,
                 'failures' => self::FAILURES,
-                'locked_for_seconds' => self::LOCK_SECONDS,
+                'locked_for_seconds' => $seconds,
             ]);
         }
+    }
+
+    /** Starts the lock over with the given length. */
+    private function lock(string $address, int $seconds): void
+    {
+        $this->limiter->clear(self::lockKey($address));
+        $this->limiter->hit(self::lockKey($address), $seconds);
+    }
+
+    /** The lock after the n-th lock of an address within the strike window: 5 minutes, doubled each time, 1 hour at most. */
+    public static function lockSeconds(int $strikes): int
+    {
+        return min(self::MAX_LOCK_SECONDS, self::LOCK_SECONDS * (2 ** max(0, $strikes - 1)));
+    }
+
+    public static function strikeKey(string $address): string
+    {
+        return 'satellite-auth-strikes:'.$address;
     }
 
     public static function failureKey(string $address): string
