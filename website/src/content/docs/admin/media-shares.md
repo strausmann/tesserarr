@@ -19,7 +19,7 @@ says so in one sentence and does not repeat what the operating system answered. 
 the user the container runs as. A relative path, one with `.` or `..` parts and one with a NUL byte are refused as
 not being a full path.
 
-The path is stored in its clean form: one slash between the parts, none at the end.
+The path is stored in its clean form: one slash between the parts, none at the end. If the path leads through a symbolic link, the folder the link points to is stored, so retargeting the link later does not move the share.
 
 A share on a **satellite** (a folder on another machine) is made once satellites exist. Until then the page offers only
 folders of this server.

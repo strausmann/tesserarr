@@ -166,6 +166,16 @@ it('rejects a root the process may not read', function () {
     }
 })->skip(fn () => function_exists('posix_geteuid') && posix_geteuid() === 0, 'root reads every directory');
 
+it('rejects a root that can be read but not entered', function () {
+    chmod($this->root, 0o444);
+
+    try {
+        expect(refusalOf($this->root, ''))->toBe(PathOutsideShare::UNREADABLE_ROOT);
+    } finally {
+        chmod($this->root, 0o755);
+    }
+})->skip(fn () => function_exists('posix_geteuid') && posix_geteuid() === 0, 'root enters every directory');
+
 it('works for the file system root: every absolute path is inside it', function () {
     expect(PathResolver::resolveWithin('/', 'etc'))->toBe('/etc')
         ->and(PathResolver::resolveWithin('/', ''))->toBe('/');

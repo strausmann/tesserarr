@@ -93,14 +93,15 @@ it('creates a central share and writes an audit entry', function () {
         ->and(json_encode($entry->context))->not->toContain($root);
 });
 
-it('accepts a root that is a symlink to a folder', function () {
+it('accepts a root that is a symlink to a folder and stores the folder it points to', function () {
     $root = mediaShareRoot();
     $link = dirname($root).'/link-'.bin2hex(random_bytes(3));
     symlink($root, $link);
 
     $this->post(route('media-shares.store'), postShare(['root_path' => $link]))->assertSessionHasNoErrors();
 
-    expect(MediaShare::query()->sole()->root_path)->toBe($link);
+    // The resolved folder, not the link: retargeting the link later must not move the share.
+    expect(MediaShare::query()->sole()->root_path)->toBe($root)->not->toBe($link);
 });
 
 it('refuses a root that cannot be read, and does not say what the file system answered', function (string $root) {

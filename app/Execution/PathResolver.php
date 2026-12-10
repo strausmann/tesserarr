@@ -111,7 +111,7 @@ final class PathResolver
         }
 
         $root = realpath($rootPath);
-        if ($root === false || ! is_dir($root) || ! is_readable($root)) {
+        if ($root === false || ! is_dir($root) || ! is_readable($root) || ! is_executable($root)) {
             throw PathOutsideShare::because(PathOutsideShare::UNREADABLE_ROOT);
         }
 

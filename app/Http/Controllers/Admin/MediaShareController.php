@@ -77,12 +77,16 @@ final class MediaShareController extends Controller
             'root_path' => ['required', 'string', $this->readableRoot()],
         ]);
 
+        // The folder itself, not a path that leads to it: a root given through a symlink must
+        // not move the share when the link is retargeted later (the root never changes).
+        $root = PathResolver::resolveWithin((string) $valid['root_path'], '');
+
         try {
-            $share = DB::transaction(function () use ($valid, $actor): MediaShare {
+            $share = DB::transaction(function () use ($valid, $actor, $root): MediaShare {
                 $share = MediaShare::query()->create([
                     'name' => (string) $valid['name'],
                     'site_type' => SiteType::Central,
-                    'root_path' => (string) $valid['root_path'],
+                    'root_path' => $root,
                 ]);
                 $this->audit->record(AuditAction::MediaShareCreated, Actor::user($actor), $share, ['share' => $share->name, 'site' => $share->site_type->value]);
 

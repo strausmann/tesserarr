@@ -20,7 +20,7 @@ sagt die Seite es in einem Satz und wiederholt nicht, was das Betriebssystem gea
 Berechtigungen des Benutzers, unter dem der Container läuft. Ein Pfad mit `.`- oder `..`-Teilen, ein relativer Pfad
 oder einer mit einem NUL-Byte wird als kein vollständiger Pfad abgelehnt.
 
-Der Pfad wird in sauberer Form gespeichert: ein Schrägstrich zwischen den Teilen, keiner am Ende.
+Der Pfad wird in sauberer Form gespeichert: ein Schrägstrich zwischen den Teilen, keiner am Ende. Führt der Pfad über einen symbolischen Link, wird der Ordner gespeichert, auf den der Link zeigt; ein späteres Umlenken des Links verschiebt die Freigabe also nicht.
 
 Eine Freigabe auf einem **Satelliten** (ein Ordner auf einem anderen Rechner) legst du an, sobald es Satelliten gibt.
 Bis dahin bietet die Seite nur Ordner dieses Servers an.
