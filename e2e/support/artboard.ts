@@ -211,6 +211,29 @@ export const stateFixtures: Record<
             ).toBeDisabled();
         },
     },
+    // At least one share, made through its dialog as on the artboard; the
+    // folder is one the image holds and the app may read.
+    'Media shares': {
+        filled: async (page) => {
+            const table = page.getByRole('table', { name: 'Medienfreigaben' });
+            if ((await table.count()) === 0) {
+                await page
+                    .getByRole('button', { name: 'Medienfreigabe anlegen' })
+                    .click();
+                const dialog = page.getByRole('dialog', {
+                    name: 'Medienfreigabe anlegen',
+                });
+                await dialog.getByLabel('Name der Freigabe').fill('Serien');
+                await dialog
+                    .getByLabel('Ordner auf diesem Server')
+                    .fill('/app/public');
+                await dialog
+                    .getByRole('button', { name: 'Medienfreigabe anlegen' })
+                    .click();
+            }
+            await expect(table).toBeVisible();
+        },
+    },
     // A friend nothing has been shared with yet.
     'Friend home': {
         empty: async (page) => {

@@ -20,7 +20,6 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 const NAVIGATION_PENDING = [
     '/catalog' => 'task 21 (catalogue)',
     '/connections' => 'task 19 (connections)',
-    '/media-shares' => 'task 17 (media shares)',
     '/satellites' => 'task 18 (satellites)',
     '/status' => 'task 23 (status)',
 ];

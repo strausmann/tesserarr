@@ -16,6 +16,7 @@ import { openPasswordForm } from './artboard';
 import { login } from './artboards/login';
 import { roles } from './artboards/roles';
 import { settingsAuth } from './artboards/settings-auth';
+import { shares } from './artboards/shares';
 import { settingsGeneral } from './artboards/settings-general';
 import { tokens } from './artboards/tokens';
 import { users } from './artboards/users';
@@ -239,6 +240,22 @@ export const gatedViews: GatedView[] = [
         artboard: tokens.artboard,
         locale: 'de-DE',
         expect: tokens.expect,
+    },
+    // Task 17: the media shares. The artboard's rules ("Freigaberegeln in
+    // „Serien“", task 20) and the folder browser ("Ordner durchsuchen", task 21)
+    // come with their tasks; this view has the heading and "Medienfreigabe
+    // anlegen". The empty state of the artboard is the one of the rules.
+    {
+        name: 'Media shares',
+        path: '/media-shares',
+        as: 'operator',
+        artboard: shares.artboard,
+        locale: 'de-DE',
+        expect: {
+            headings: shares.expect.headings.slice(0, 1),
+            controls: shares.expect.controls.slice(0, 1),
+            states: ['filled'],
+        },
     },
     {
         name: 'Audit log',

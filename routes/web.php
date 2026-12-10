@@ -14,6 +14,7 @@ use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Admin\HeaderSettingsController;
 use App\Http\Controllers\Admin\MailSettingsController;
+use App\Http\Controllers\Admin\MediaShareController;
 use App\Http\Controllers\Admin\OidcProviderController;
 use App\Http\Controllers\Admin\PlexSettingsController;
 use App\Http\Controllers\Admin\RoleController;
@@ -168,6 +169,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // itself shows no secret (a token is shown once, when it is issued), so it
     // has no password gate: an account without a password could not open it.
     Route::get('tokens', TokenPageController::class)->name('tokens.index');
+
+    // Media shares (Shares.dc.html, task 17): a root folder at a place of execution. Not the grants
+    // on them (task 20) nor the folder browser (task 21).
+    Route::get('media-shares', [MediaShareController::class, 'index'])->middleware('can:shares.manage')->name('media-shares.index');
+    Route::post('media-shares', [MediaShareController::class, 'store'])->middleware('can:shares.manage')->defaults('audited', true)->name('media-shares.store');
+    Route::put('media-shares/{share}', [MediaShareController::class, 'update'])->whereNumber('share')->middleware('can:shares.manage')->defaults('audited', true)->name('media-shares.update');
+    Route::delete('media-shares/{share}', [MediaShareController::class, 'destroy'])->whereNumber('share')->middleware('can:shares.manage')->defaults('audited', true)->name('media-shares.destroy');
 
     Route::get('audit', AuditLogController::class)->middleware('can:audit.view')->name('audit.index');
 
