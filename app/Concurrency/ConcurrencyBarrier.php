@@ -31,6 +31,8 @@ interface ConcurrencyBarrier
         'identity.link',
         // Task 11, security review round 1: parallel password attempts on one account.
         'sign-in.count',
+        // Task 18: two requests of one satellite claim a job at the same moment (start of the claim transaction).
+        'satellite.claim',
     ];
 
     public function reached(string $point): void;

@@ -8,6 +8,7 @@ use App\Http\Middleware\EnsureLoginMethodEnabled;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LimitRequestBody;
+use App\Http\Middleware\LimitSatelliteAuthFailures;
 use App\Http\Middleware\LimitTokenPathByAddress;
 use App\Http\Middleware\RequireAppHeader;
 use App\Http\Middleware\RequireConfirmation;
@@ -100,6 +101,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // so only a token that signed in counts against its own budget.
         $middleware->group('token-api', [
             LimitTokenPathByAddress::class,
+            // Only /api/v1/satellite/*: 10 failed token checks from one address, 5 minutes locked (task 18).
+            LimitSatelliteAuthFailures::class,
             'auth:sanctum',
             'throttle:'.AppServiceProvider::TOKEN_API_TOKEN_LIMITER,
             SubstituteBindings::class,

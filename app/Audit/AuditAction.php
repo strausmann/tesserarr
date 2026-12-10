@@ -104,4 +104,13 @@ enum AuditAction: string
     case MediaShareCreated = 'media_share.create';
     case MediaShareChanged = 'media_share.update';
     case MediaShareDeleted = 'media_share.delete';
+    // Satellites (task 18): registered, revoked, a probe job sent, every job that
+    // ended (done, failed, expired) and a source address locked out after
+    // repeated failed token checks. The entries name the satellite by id and
+    // name, a job by id and type; never a token, a payload or a result.
+    case SatelliteRegistered = 'satellite.register';
+    case SatelliteRevoked = 'satellite.revoke';
+    case SatelliteProbeSent = 'satellite.probe';
+    case SatelliteJobFinished = 'satellite_job.finish';
+    case SatelliteAuthThrottled = 'satellite.auth_throttled';
 }

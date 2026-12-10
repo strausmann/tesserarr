@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Api\App\FactorResetController;
 use App\Http\Controllers\Api\App\InvitationController;
+use App\Http\Controllers\Api\App\SatelliteController;
 use App\Http\Controllers\Api\App\TokenController;
 use App\Http\Controllers\Api\App\UserController;
 use App\Http\Controllers\Api\MeController;
@@ -48,3 +49,12 @@ Route::post('invitations', [InvitationController::class, 'store'])
     ->middleware(['can:invitations.create', 'throttle:30,1'])->defaults('audited', true)->name('invitations.store');
 Route::delete('invitations/{invitation}', [InvitationController::class, 'destroy'])->whereNumber('invitation')
     ->middleware('can:invitations.revoke')->defaults('audited', true)->name('invitations.destroy');
+
+// Satellites (task 18): register (the token is in the answer once, behind a
+// fresh second factor like any API token), send a probe job, revoke.
+Route::post('satellites', [SatelliteController::class, 'store'])
+    ->middleware(['can:satellites.manage', 'throttle:20,1', 'confirmed:issue_token'])->defaults('audited', true)->name('satellites.store');
+Route::post('satellites/{satellite}/probe', [SatelliteController::class, 'probe'])->whereNumber('satellite')
+    ->middleware(['can:satellites.manage', 'throttle:30,1'])->defaults('audited', true)->name('satellites.probe');
+Route::delete('satellites/{satellite}', [SatelliteController::class, 'destroy'])->whereNumber('satellite')
+    ->middleware('can:satellites.manage')->defaults('audited', true)->name('satellites.destroy');

@@ -13,6 +13,8 @@ use App\Mail\MailAccount;
 use App\MediaShares\MediaShare;
 use App\Models\User;
 use App\Privacy\EmailNormalizer;
+use App\Satellites\Satellite;
+use App\Satellites\SatelliteJob;
 use Illuminate\Database\Eloquent\Model;
 use Laravel\Sanctum\PersonalAccessToken;
 use Spatie\Permission\Models\Role;
@@ -56,9 +58,9 @@ final class AuditLogger
 
     /**
      * Top-level context keys that carry a name somebody chose: a role name
-     * (or a list of them), the name of an API token, the name of a media share.
+     * (or a list of them), the name of an API token, the name of a media share, the name of a satellite.
      */
-    private const OPERATOR_LABELS = ['role', 'previous', 'label', 'share'];
+    private const OPERATOR_LABELS = ['role', 'previous', 'label', 'share', 'satellite'];
 
     /**
      * @param  array<string, mixed>  $context
@@ -101,6 +103,8 @@ final class AuditLogger
             $subject instanceof MailAccount => 'mail_account',
             $subject instanceof OidcProvider => 'oidc_provider',
             $subject instanceof MediaShare => 'media_share',
+            $subject instanceof Satellite => 'satellite',
+            $subject instanceof SatelliteJob => 'satellite_job',
             default => $subject->getMorphClass(),
         };
     }

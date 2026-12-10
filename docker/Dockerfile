@@ -208,8 +208,15 @@ ENV TESSERARR_VERSION="${TESSERARR_VERSION}" \
 USER tesserarr
 EXPOSE 8080
 
+# The satellite has no port: it is healthy when its loop touched the health file
+# within the last three minutes (a heartbeat is due every 30 s). Every other
+# role answers /up.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD curl --fail --silent --show-error --output /dev/null http://127.0.0.1:8080/up || exit 1
+    CMD if [ "${TESSERARR_ROLE:-central}" = "satellite" ]; then \
+            test -n "$(find /tmp/tesserarr-satellite-ok -mmin -3 2>/dev/null)"; \
+        else \
+            curl --fail --silent --show-error --output /dev/null http://127.0.0.1:8080/up; \
+        fi || exit 1
 
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/docker-entrypoint"]
 CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]

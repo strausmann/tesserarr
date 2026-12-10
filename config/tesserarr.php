@@ -155,6 +155,35 @@ return [
         ],
     ],
 
+    /*
+    | The satellite role (task 18, TESSERARR_ROLE=satellite): where it dials
+    | out to and how it signs in. From the environment of whoever runs the
+    | container, raw text (see App\Satellites\Agent\AgentSettings, which checks
+    | it and never repeats a value in a message).
+    |
+    | - central_url: TESSERARR_CENTRAL_URL, https only (plain http for a
+    |   loopback address, for development and tests).
+    | - token / token_file: TESSERARR_SATELLITE_TOKEN or, recommended,
+    |   TESSERARR_SATELLITE_TOKEN_FILE (a Docker secret: environment variables
+    |   show in container listings). Not both. Only ever sent as
+    |   `Authorization: Bearer`, never in a URL.
+    | - ca_file: TESSERARR_CENTRAL_CA_FILE, a CA bundle for a central instance
+    |   with its own CA. Certificate checking itself cannot be switched off.
+    | - roots: TESSERARR_SATELLITE_ROOTS, `name=/path,name=/path`: the folders
+    |   this satellite may read, the second barrier next to the central check.
+    | - health_file: written after each answered heartbeat and removed when one
+    |   fails; the container HEALTHCHECK reads it (the satellite has no port).
+    */
+
+    'satellite' => [
+        'central_url' => Env::getRepository()->get('TESSERARR_CENTRAL_URL'),
+        'token' => Env::getRepository()->get('TESSERARR_SATELLITE_TOKEN'),
+        'token_file' => Env::getRepository()->get('TESSERARR_SATELLITE_TOKEN_FILE'),
+        'ca_file' => Env::getRepository()->get('TESSERARR_CENTRAL_CA_FILE'),
+        'roots' => Env::getRepository()->get('TESSERARR_SATELLITE_ROOTS'),
+        'health_file' => '/tmp/tesserarr-satellite-ok',
+    ],
+
     'release_check' => [
         'enabled' => (bool) env('TESSERARR_RELEASE_CHECK', false),
         'url' => env('TESSERARR_RELEASE_CHECK_URL', 'https://api.github.com/repos/strausmann/tesserarr/releases/latest'),

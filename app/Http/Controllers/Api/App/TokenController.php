@@ -101,10 +101,10 @@ final class TokenController extends Controller
         return $this->revoke($found, $user);
     }
 
-    /** Revokes any token (`tokens.manage_all`). */
+    /** Revokes any token of an account (`tokens.manage_all`); a satellite's token is revoked with its satellite. */
     public function destroyAny(int $token, #[CurrentUser] User $user): Response
     {
-        return $this->revoke(PersonalAccessToken::query()->find($token), $user);
+        return $this->revoke(PersonalAccessToken::query()->where('tokenable_type', $user->getMorphClass())->find($token), $user);
     }
 
     private function revoke(?PersonalAccessToken $token, User $user): Response
