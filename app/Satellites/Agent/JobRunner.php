@@ -107,14 +107,17 @@ final class JobRunner
 
     private function list(string $directory, string $relative): JobOutcome
     {
-        $names = scandir($directory);
-        if ($names === false) {
+        // Read the names one by one and stop after MAX_ENTRIES: a folder with millions of
+        // entries must not cost the memory or the time of reading all of them.
+        $handle = @opendir($directory);
+        if ($handle === false) {
             return JobOutcome::failed('unreadable');
         }
 
-        $entries = [];
+        $names = [];
         $skipped = 0;
-        foreach ($names as $name) {
+        $more = false;
+        while (($name = readdir($handle)) !== false) {
             if ($name === '.' || $name === '..') {
                 continue;
             }
@@ -124,6 +127,18 @@ final class JobRunner
 
                 continue;
             }
+            if (count($names) >= self::MAX_ENTRIES) {
+                $more = true;
+
+                break;
+            }
+            $names[] = $name;
+        }
+        closedir($handle);
+        sort($names, SORT_STRING);
+
+        $entries = [];
+        foreach ($names as $name) {
             $full = $directory.'/'.$name;
             $entries[] = ['name' => $name, 'type' => match (true) {
                 is_link($full) => 'link',
@@ -146,7 +161,7 @@ final class JobRunner
         return JobOutcome::done([
             'path' => $relative,
             'entries' => $kept,
-            'truncated' => count($kept) < count($entries),
+            'truncated' => $more || count($kept) < count($entries),
             'skipped' => $skipped,
         ]);
     }

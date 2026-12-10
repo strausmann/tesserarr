@@ -482,3 +482,26 @@ it('fails a job of a type or a payload it cannot use', function () {
         ->and($runner->run('index_scan', ['root' => 'tv', 'path' => ['x'], 'mode' => 'full'])->result)->toBe(['error' => 'invalid_payload'])
         ->and($runner->run('index_scan', ['root' => 'tv', 'path' => '', 'mode' => 'everything'])->result)->toBe(['error' => 'invalid_payload']);
 });
+
+it('reads at most 1000 names of a big folder and says the listing is cut', function () {
+    $base = realpath(sys_get_temp_dir()).'/t18-big-'.bin2hex(random_bytes(4));
+    mkdir($base);
+    foreach (range(1, 1200) as $i) {
+        touch(sprintf('%s/f%04d', $base, $i));
+    }
+    $outcome = (new JobRunner(LocalRoots::of(['big' => $base]), '0.1.0'))->run('index_scan', ['root' => 'big', 'path' => '', 'mode' => 'full']);
+    array_map('unlink', glob($base.'/*') ?: []);
+    rmdir($base);
+
+    expect($outcome->status)->toBe('done')
+        ->and($outcome->result['entries'])->toHaveCount(1000)
+        ->and($outcome->result['truncated'])->toBeTrue();
+});
+
+it('names a root that is a number as a string', function () {
+    $roots = LocalRoots::parse('123=/srv/a,tv=/srv/b');
+
+    expect($roots->names())->toBe(['123', 'tv'])
+        ->and($roots->has('123'))->toBeTrue()
+        ->and($roots->path('123'))->toBe('/srv/a');
+});

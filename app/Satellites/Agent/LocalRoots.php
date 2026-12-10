@@ -64,7 +64,8 @@ final class LocalRoots
     /** @return list<string> */
     public function names(): array
     {
-        return array_keys($this->roots);
+        // PHP turns a numeric key such as "123" into an integer; the wire carries strings.
+        return array_map(strval(...), array_keys($this->roots));
     }
 
     public function has(string $name): bool
