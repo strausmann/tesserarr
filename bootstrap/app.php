@@ -44,6 +44,11 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance']);
 
+        // A satellite's result carries file names as they are on disk: no trimming, and an empty
+        // string (the root folder's path) stays an empty string.
+        $middleware->trimStrings(except: [fn (Request $request): bool => $request->is('api/v1/satellite/*')]);
+        $middleware->convertEmptyStringsToNull(except: [fn (Request $request): bool => $request->is('api/v1/satellite/*')]);
+
         // Only the host of APP_URL (plus loopback and TESSERARR_TRUSTED_HOSTS);
         // a forged Host header is refused (task 8a). Laravel skips the check
         // in the local and testing environments.

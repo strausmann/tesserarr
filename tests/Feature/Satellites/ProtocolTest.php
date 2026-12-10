@@ -26,6 +26,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Sanctum\PersonalAccessToken;
 use Spatie\Permission\Models\Role;
 
@@ -287,6 +288,17 @@ it('cannot claim a job that belongs to another satellite', function () {
         ->and(app(SatelliteJobs::class)->claim($mine))->toBeNull();
 });
 
+it('stores a result as it came: no trimmed names, an empty path stays empty', function () {
+    [$satellite, $plain] = satelliteWithToken();
+    $job = app(SatelliteJobs::class)->enqueue($satellite, JobType::Probe, []);
+    app(SatelliteJobs::class)->claim($satellite);
+    $result = ['path' => '', 'entries' => [['name' => ' movie.mkv ', 'type' => 'file']]];
+
+    $this->withToken($plain)->postJson("/api/v1/satellite/jobs/{$job->id}/result", ['status' => 'done', 'result' => $result])->assertNoContent();
+
+    expect($job->fresh()->result)->toBe($result);
+});
+
 it('accepts a result once, answers a repeat of it with 204, and a different one with 409', function () {
     [$satellite, $plain] = satelliteWithToken();
     $job = app(SatelliteJobs::class)->enqueue($satellite, JobType::Probe, []);
@@ -473,6 +485,18 @@ it('doubles the lock when the same address is locked again within the hour', fun
 it('doubles the lock per strike and stops at one hour', function () {
     expect(array_map(LimitSatelliteAuthFailures::lockSeconds(...), [1, 2, 3, 4, 5, 9]))
         ->toBe([300, 600, 1200, 2400, 3600, 3600]);
+});
+
+it('keeps the length of a running lock when the strike counter has run out', function () {
+    Cache::flush();
+    $address = ['REMOTE_ADDR' => '203.0.113.32'];
+    // A 40-minute lock is running; the one-hour strike counter is gone.
+    RateLimiter::hit(LimitSatelliteAuthFailures::lockKey('203.0.113.32'), 2400);
+    Cache::put(LimitSatelliteAuthFailures::lengthKey('203.0.113.32'), 2400, 2400);
+
+    $response = $this->withServerVariables($address)->withToken('tsr_wrong')->postJson('/api/v1/satellite/heartbeat', beat())->assertStatus(429);
+
+    expect((int) $response->headers->get('Retry-After'))->toBeGreaterThan(2300);
 });
 
 it('a valid satellite token passes a locked address', function () {

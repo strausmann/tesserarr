@@ -13,6 +13,7 @@ use App\Audit\AuditLogger;
 use Closure;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -76,7 +77,9 @@ final class LimitSatelliteAuthFailures
 
         if ($locked) {
             // Keeps the lock running while the address keeps guessing.
-            $this->lock($address, self::lockSeconds($this->limiter->attempts(self::strikeKey($address))));
+            // The length of the running lock, not the strike counter: that one may have run out already.
+            $current = Cache::get(self::lengthKey($address));
+            $this->lock($address, max(self::lockSeconds($this->limiter->attempts(self::strikeKey($address))), is_int($current) ? $current : 0));
 
             return response()->json(['message' => 'too_many_attempts'], 429, [
                 'Retry-After' => (string) $this->limiter->availableIn($lock),
@@ -111,6 +114,12 @@ final class LimitSatelliteAuthFailures
     {
         $this->limiter->clear(self::lockKey($address));
         $this->limiter->hit(self::lockKey($address), $seconds);
+        Cache::put(self::lengthKey($address), $seconds, $seconds);
+    }
+
+    public static function lengthKey(string $address): string
+    {
+        return 'satellite-auth-lock-length:'.$address;
     }
 
     /** The lock after the n-th lock of an address within the strike window: 5 minutes, doubled each time, 1 hour at most. */

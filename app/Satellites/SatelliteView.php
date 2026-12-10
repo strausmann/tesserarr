@@ -35,10 +35,8 @@ final class SatelliteView
 
         /** @var Collection<int, SatelliteJob> $lastJobs */
         $lastJobs = SatelliteJob::query()
-            ->whereIn('satellite_id', $ids)
-            ->orderByDesc('id')
+            ->whereIn('id', SatelliteJob::query()->selectRaw('max(id)')->whereIn('satellite_id', $ids)->groupBy('satellite_id'))
             ->get(['id', 'satellite_id', 'type', 'status', 'finished_at', 'created_at'])
-            ->unique('satellite_id')
             ->keyBy('satellite_id');
 
         $tokenUse = PersonalAccessToken::query()

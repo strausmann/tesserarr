@@ -43,6 +43,7 @@ it('lists the satellites with state, last job and shares, and never a token', fu
     Satellite::query()->create(['name' => 'Garage']);
     Satellite::query()->forceCreate(['name' => 'Alt', 'revoked_at' => now()]);
     MediaShare::query()->create(['name' => 'Filme', 'site_type' => 'satellite', 'satellite_id' => $seen->id, 'root_name' => 'tv']);
+    app(SatelliteJobs::class)->enqueue($seen, JobType::Probe, []);   // an older job: the page shows the newest
     $job = app(SatelliteJobs::class)->enqueue($seen, JobType::Probe, []);
 
     $this->actingAs($this->operator)->get('/satellites')->assertOk()->assertInertia(fn (Assert $page) => $page
