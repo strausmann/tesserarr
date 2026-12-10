@@ -241,7 +241,12 @@ export const stateFixtures: Record<
             const table = page.getByRole('table', {
                 name: 'Registrierte Satelliten',
             });
-            if ((await table.count()) === 0) {
+            // Other browser tests register satellites of their own: look for this one.
+            const canvas = table.getByRole('link', {
+                name: 'Altes NAS',
+                exact: true,
+            });
+            if ((await canvas.count()) === 0) {
                 await page
                     .getByRole('button', {
                         name: 'Satellit registrieren',
@@ -258,8 +263,8 @@ export const stateFixtures: Record<
                     .getByRole('button', { name: 'Satellit registrieren' })
                     .click();
             }
-            await expect(table).toBeVisible();
-            await table.getByRole('link', { name: 'Altes NAS' }).click();
+            await expect(canvas).toBeVisible();
+            await canvas.click();
         },
     },
     // A friend nothing has been shared with yet.

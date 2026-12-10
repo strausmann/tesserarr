@@ -14,10 +14,6 @@ test('an operator registers a satellite, sees its token once and revokes it', as
 }) => {
     await signInAs(page, 'operator');
     await page.goto('/satellites');
-    await expect(
-        page.getByRole('heading', { name: 'Noch keine Satelliten' }),
-    ).toBeVisible();
-
     await page
         .getByRole('button', { name: 'Satellit registrieren', exact: true })
         .click();
