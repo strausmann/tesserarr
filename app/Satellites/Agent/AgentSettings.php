@@ -13,7 +13,7 @@ namespace App\Satellites\Agent;
  * repeats its value: the token, a path or an address stays out of logs and
  * the terminal.
  *
- * - The central address is https. Plain http only for a loopback address
+ * - The central address is https. Plain http only for a literal loopback address (127.0.0.0/8 or ::1)
  *   (development, tests): a token never crosses a network in the clear.
  * - The token comes from TESSERARR_SATELLITE_TOKEN_FILE (a Docker secret,
  *   recommended) or from TESSERARR_SATELLITE_TOKEN, not both; it holds no
@@ -68,7 +68,11 @@ final readonly class AgentSettings
             throw new SatelliteMisconfigured('TESSERARR_CENTRAL_URL must be an address like https://host, without credentials, query or fragment.');
         }
 
-        $loopback = in_array(strtolower($host), ['localhost', '127.0.0.1', '[::1]', '::1'], true);
+        // A literal loopback address only: the name "localhost" is resolved by the machine's
+        // hosts file and could point elsewhere.
+        $literal = trim($host, '[]');
+        $loopback = (filter_var($literal, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false && str_starts_with($literal, '127.'))
+            || (filter_var($literal, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false && inet_pton($literal) === inet_pton('::1'));
         if ($scheme !== 'https' && ! ($scheme === 'http' && $loopback)) {
             throw new SatelliteMisconfigured('TESSERARR_CENTRAL_URL must use https (http only for a loopback address).');
         }

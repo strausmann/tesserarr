@@ -24,9 +24,11 @@ use Symfony\Component\HttpFoundation\Response;
  * - Per address: another address is untouched.
  * - A failed check is an answer 401 of the token path; a valid request is no
  *   failure, and does not count against the address.
- * - The lock is checked before the token is looked up, so an address in the
- *   lock cannot even try (and costs no query). That includes a valid satellite
- *   behind the same address; the satellite waits and tries again.
+ * - While an address is locked, a request with a valid satellite token still
+ *   passes ("valid requests are unaffected"): the request goes through the
+ *   sign-in, and only a failed check is answered 429 instead of 401. So an
+ *   attacker cannot keep a satellite offline by sharing its address. A failure
+ *   during the lock is not counted again and does not extend the lock.
  *
  * Its own middleware ahead of `auth:sanctum`, like LimitTokenPathByAddress:
  * Laravel sorts a `throttle:` entry behind the sign-in, and the failure has to
@@ -54,17 +56,21 @@ final class LimitSatelliteAuthFailures
         $address = (string) $request->ip();
         $lock = self::lockKey($address);
 
-        if ($this->limiter->tooManyAttempts($lock, 1)) {
+        $locked = $this->limiter->tooManyAttempts($lock, 1);
+
+        $response = $next($request);
+
+        if ($response->getStatusCode() !== 401) {
+            return $response;
+        }
+
+        if ($locked) {
             return response()->json(['message' => 'too_many_attempts'], 429, [
                 'Retry-After' => (string) $this->limiter->availableIn($lock),
             ]);
         }
 
-        $response = $next($request);
-
-        if ($response->getStatusCode() === 401) {
-            $this->failed($address);
-        }
+        $this->failed($address);
 
         return $response;
     }

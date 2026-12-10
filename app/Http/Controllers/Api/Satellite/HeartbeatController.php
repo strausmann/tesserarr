@@ -48,7 +48,7 @@ final class HeartbeatController extends Controller
     #[ResponseDoc(426, 'The protocol version is not supported', examples: [['supported' => [1]]])]
     public function __invoke(Request $request, #[CurrentUser('sanctum')] Satellite $satellite): JsonResponse|Response
     {
-        $protocol = $request->validate(['protocol' => ['required', 'integer', 'min:0']])['protocol'];
+        $protocol = $request->validate(['protocol' => ['required', 'integer', 'min:0', 'max:32767']])['protocol'];
 
         $satellite->forceFill([
             'last_seen_at' => now(),

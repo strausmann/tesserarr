@@ -26,6 +26,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\PersonalAccessToken;
+use Spatie\Permission\Models\Role;
 
 /*
 | The three satellite routes of the token path (task 18, Spec 16.2): heartbeat,
@@ -147,6 +148,21 @@ it('cannot use an account token on the satellite routes, whatever it can do', fu
     $this->withToken($plain)->postJson('/api/v1/satellite/jobs/1/result', ['status' => 'done'])->assertForbidden();
 });
 
+it('keeps satellite.execute away from a user even when a role row carries it', function () {
+    $role = Role::create(['name' => 'odd', 'guard_name' => Roles::GUARD]);
+    DB::table('role_has_permissions')->insert([
+        'role_id' => $role->id,
+        'permission_id' => DB::table('permissions')->where('name', Permission::SatelliteExecute->value)->where('guard_name', Roles::GUARD)->value('id'),
+    ]);
+    $user = User::factory()->withRole('odd')->create();
+    $plain = $user->createToken('t', [Permission::SatelliteExecute->value])->plainTextToken;
+
+    expect($user->grantedPermissions())->not->toContain(Permission::SatelliteExecute);
+    // 403 from the gate, not a TypeError (500) in the controller.
+    $this->withToken($plain)->postJson('/api/v1/satellite/heartbeat', beat())->assertForbidden();
+    $this->withToken($plain)->postJson('/api/v1/satellite/jobs/claim')->assertForbidden();
+});
+
 it('keeps satellite tokens out of the lists and revocations of account tokens', function () {
     [$satellite] = satelliteWithToken();
     $token = $satellite->tokens()->sole();
@@ -202,6 +218,8 @@ it('rejects a heartbeat that names no protocol or a malformed body', function (a
 })->with([
     'no protocol' => [[]],
     'a text protocol' => [['protocol' => 'one']],
+    'a protocol too big for its column' => [['protocol' => 40000, 'version' => '9.0.0']],
+    'a negative protocol' => [['protocol' => -1]],
     'capabilities not a list' => [fn () => beat(['capabilities' => 'probe'])],
     'job ids not numbers' => [fn () => beat(['active_job_ids' => ['x']])],
     'too many roots' => [fn () => beat(['roots' => array_fill(0, 51, 'r')])],
@@ -402,11 +420,9 @@ it('locks an address after 10 failed token checks for 5 minutes, and only that a
         $this->withServerVariables($attacker)->withToken('tsr_wrong')->postJson('/api/v1/satellite/heartbeat', beat())->assertUnauthorized();
     }
 
-    // The 11th attempt is refused before the token is looked at.
+    // The 11th failed attempt is answered 429 instead of 401.
     $this->withServerVariables($attacker)->withToken('tsr_wrong')->postJson('/api/v1/satellite/heartbeat', beat())
         ->assertStatus(429)->assertHeader('Retry-After');
-    // Even with the right token: the address is locked, not the token.
-    $this->withServerVariables($attacker)->withToken($plain)->postJson('/api/v1/satellite/heartbeat', beat())->assertStatus(429);
     // Another address is not.
     $this->withServerVariables($neighbour)->withToken($plain)->postJson('/api/v1/satellite/heartbeat', beat())->assertNoContent();
 
@@ -416,6 +432,21 @@ it('locks an address after 10 failed token checks for 5 minutes, and only that a
     // After the lock, the address is free again.
     $this->travel(301)->seconds();
     $this->withServerVariables($attacker)->withToken($plain)->postJson('/api/v1/satellite/heartbeat', beat())->assertNoContent();
+});
+
+it('a valid satellite token passes a locked address', function () {
+    Cache::flush();
+    [, $plain] = satelliteWithToken();
+    $address = ['REMOTE_ADDR' => '203.0.113.20'];
+
+    foreach (range(1, 10) as $i) {
+        $this->withServerVariables($address)->withToken('tsr_wrong')->postJson('/api/v1/satellite/heartbeat', beat())->assertUnauthorized();
+    }
+    $this->withServerVariables($address)->withToken('tsr_wrong')->postJson('/api/v1/satellite/heartbeat', beat())->assertStatus(429);
+
+    // The lock stops failed checks only; the satellite behind the same address works.
+    $this->withServerVariables($address)->withToken($plain)->postJson('/api/v1/satellite/heartbeat', beat())->assertNoContent();
+    $this->withServerVariables($address)->withToken($plain)->postJson('/api/v1/satellite/jobs/claim')->assertNoContent();
 });
 
 it('does not count good requests against an address', function () {

@@ -56,7 +56,7 @@ secrets:
 
 | Variable | Bedeutung |
 | --- | --- |
-| `TESSERARR_CENTRAL_URL` | Die Adresse der Zentrale. **Nur https**; einfaches http gilt nur für eine Loopback-Adresse (Entwicklung). Ohne Zugangsdaten und ohne Query. |
+| `TESSERARR_CENTRAL_URL` | Die Adresse der Zentrale. **Nur https**; einfaches http gilt nur für eine Loopback-Adresse als Zahl (`127.0.0.1`, `::1`), nicht für den Namen `localhost` (Entwicklung). Ohne Zugangsdaten und ohne Query. |
 | `TESSERARR_SATELLITE_TOKEN_FILE` | Die Datei mit dem Token (ein Docker-Secret). Empfohlen. |
 | `TESSERARR_SATELLITE_TOKEN` | Das Token selbst, statt der Datei. Nicht beides. Es steht in Container-Listen. |
 | `TESSERARR_CENTRAL_CA_FILE` | Ein CA-Bündel, wenn die Zentrale eine eigene Zertifizierungsstelle hat. Die Zertifikatsprüfung **lässt sich nicht abschalten**; das ist der einzige Weg, einer anderen CA zu vertrauen. |
@@ -81,8 +81,15 @@ wiederholt, 1 s, verdoppelt bis 60 s, mit ±25 % Streuung; ein beantworteter Auf
 protokolliert. Ein Ergebnis, das die Zentrale nicht mehr will (`404`, `409`), wird verworfen. Ein Auftrag, den ein
 Satellit abgeholt und nicht beantwortet hat, verfällt nach 5 Minuten.
 
-Eine Adresse mit 10 fehlgeschlagenen Token-Prüfungen in 5 Minuten wird 5 Minuten lang von den Satelliten-Routen
-ausgesperrt (`429`); die Sperre steht im [Protokoll](/tesserarr/de/admin/audit-log/).
+Eine Adresse mit 10 fehlgeschlagenen Token-Prüfungen in 5 Minuten wird 5 Minuten lang gesperrt: Währenddessen wird
+eine fehlgeschlagene Prüfung mit `429` statt `401` beantwortet. Eine Anfrage mit gültigem Satelliten-Token geht weiter
+durch, ein Satellit wird also nicht von fremden schlechten Anfragen derselben Adresse aufgehalten. Die Sperre steht im
+[Protokoll](/tesserarr/de/admin/audit-log/).
+
+!!! warning "Hinter einem Reverse Proxy `TESSERARR_TRUSTED_PROXIES` setzen"
+    Die Sperre zählt je Client-Adresse. Ohne `TESSERARR_TRUSTED_PROXIES` mit dem Proxy kommt jede Anfrage von der
+    Adresse des Proxys, alle Satelliten teilen sich einen Zähler, und 10 schlechte Anfragen von irgendwo sperren
+    diese eine Adresse. Siehe [Reverse Proxy](/tesserarr/de/install/reverse-proxy/).
 
 ## Was er in 0.1.0 kann
 

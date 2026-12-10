@@ -399,10 +399,21 @@ it('refuses settings that would send the token somewhere unsafe, without repeati
     'a doubled root name' => [['central_url' => 'https://central.example.org', 'token' => 'tsr_secret-value', 'roots' => 'tv=/a,TV=/b'], 'TESSERARR_SATELLITE_ROOTS'],
 ]);
 
-it('accepts plain http for a loopback address only', function () {
-    expect(AgentSettings::fromConfig(['central_url' => 'http://127.0.0.1:8000/', 'token' => 'tsr_x'])->centralUrl)->toBe('http://127.0.0.1:8000')
-        ->and(AgentSettings::fromConfig(['central_url' => 'http://localhost', 'token' => 'tsr_x'])->centralUrl)->toBe('http://localhost');
-});
+it('accepts plain http for a literal loopback address only', function (string $url) {
+    expect(AgentSettings::fromConfig(['central_url' => $url, 'token' => 'tsr_x'])->centralUrl)->toBe(rtrim($url, '/'));
+})->with([
+    'ipv4 loopback' => ['http://127.0.0.1:8000/'],
+    'ipv4 loopback net' => ['http://127.5.6.7'],
+    'ipv6 loopback' => ['http://[::1]:8000'],
+]);
+
+it('refuses plain http for the name localhost and for any other address', function (string $url) {
+    AgentSettings::fromConfig(['central_url' => $url, 'token' => 'tsr_x']);
+})->with([
+    'the name localhost' => ['http://localhost'],
+    'a private address' => ['http://192.168.1.5'],
+    'a host name' => ['http://central.example'],
+])->throws(SatelliteMisconfigured::class);
 
 // --- the roots and the jobs ------------------------------------------------
 
@@ -435,6 +446,31 @@ it('answers a probe with its version and its root names, no paths', function () 
     expect($outcome->status)->toBe('done')
         ->and($outcome->result)->toBe(['ok' => true, 'version' => '0.1.0', 'protocol' => 1, 'roots' => ['tv']])
         ->and(json_encode($outcome->result))->not->toContain($base);
+});
+
+it('reads the first 1000 names in sorted order, whatever order the folder is read in', function () {
+    $base = realpath(sys_get_temp_dir()).'/t18-sorted-'.bin2hex(random_bytes(4));
+    mkdir($base);
+    // Created in reverse, so a directory that lists in creation order starts with the largest names.
+    foreach (range(2500, 1, -1) as $i) {
+        touch(sprintf('%s/f%04d', $base, $i));
+    }
+    $outcome = (new JobRunner(LocalRoots::of(['big' => $base]), '0.1.0'))->run('index_scan', ['root' => 'big', 'path' => '', 'mode' => 'full']);
+    array_map('unlink', glob($base.'/*') ?: []);
+    rmdir($base);
+
+    $names = array_column($outcome->result['entries'], 'name');
+    expect($names)->toHaveCount(1000)
+        ->and($names[0])->toBe('f0001')
+        ->and($names[999])->toBe('f1000')
+        ->and($outcome->result['truncated'])->toBeTrue();
+});
+
+it('tells a missing local root from a path escape', function () {
+    $outcome = (new JobRunner(LocalRoots::of(['gone' => '/nonexistent/t18-root']), '0.1.0'))
+        ->run('index_scan', ['root' => 'gone', 'path' => '', 'mode' => 'full']);
+
+    expect($outcome->status)->toBe('failed')->and($outcome->result)->toBe(['error' => 'root_unavailable']);
 });
 
 it('rejects a job for a root the satellite does not have locally', function () {

@@ -94,8 +94,9 @@ final class JobRunner
 
         try {
             $resolved = PathResolver::resolveWithin($this->roots->path($root), $path);
-        } catch (PathOutsideShare) {
-            return JobOutcome::failed('path_outside_share');
+        } catch (PathOutsideShare $e) {
+            // A mistyped or unreadable root is a setup error of this machine, not a path escape.
+            return JobOutcome::failed($e->reason === PathOutsideShare::UNREADABLE_ROOT ? 'root_unavailable' : 'path_outside_share');
         }
 
         if (! is_dir($resolved)) {
@@ -127,15 +128,21 @@ final class JobRunner
 
                 continue;
             }
-            if (count($names) >= self::MAX_ENTRIES) {
-                $more = true;
-
-                break;
-            }
             $names[] = $name;
+            // Keep the smallest MAX_ENTRIES names in sorted order, whatever order the
+            // directory is read in: memory stays bounded at twice that.
+            if (count($names) >= 2 * self::MAX_ENTRIES) {
+                sort($names, SORT_STRING);
+                $names = array_slice($names, 0, self::MAX_ENTRIES);
+                $more = true;
+            }
         }
         closedir($handle);
         sort($names, SORT_STRING);
+        if (count($names) > self::MAX_ENTRIES) {
+            $names = array_slice($names, 0, self::MAX_ENTRIES);
+            $more = true;
+        }
 
         $entries = [];
         foreach ($names as $name) {

@@ -52,7 +52,7 @@ secrets:
 
 | Variable | Meaning |
 | --- | --- |
-| `TESSERARR_CENTRAL_URL` | The address of the central instance. **https only**; plain http is accepted for a loopback address (development). No credentials and no query in it. |
+| `TESSERARR_CENTRAL_URL` | The address of the central instance. **https only**; plain http is accepted for a literal loopback address (`127.0.0.1`, `::1`) only, not for the name `localhost` (development). No credentials and no query in it. |
 | `TESSERARR_SATELLITE_TOKEN_FILE` | The file that holds the token (a Docker secret). Recommended. |
 | `TESSERARR_SATELLITE_TOKEN` | The token itself, instead of the file. Not both. It shows in container listings. |
 | `TESSERARR_CENTRAL_CA_FILE` | A CA bundle, when the central instance has its own certificate authority. Checking certificates **cannot be switched off**; this is the only way to trust another CA. |
@@ -76,8 +76,14 @@ Timeouts are 5 s to connect and 15 s in total. A failed call is repeated with a 
 version) pause the satellite for **15 minutes** and are logged. A result the central instance no longer wants (`404`,
 `409`) is dropped. A job a satellite claimed and did not answer expires after 5 minutes.
 
-An address with 10 failed token checks in 5 minutes is locked out of the satellite routes for 5 minutes (`429`); the
-lock is in the [audit log](/tesserarr/admin/audit-log/).
+An address with 10 failed token checks in 5 minutes is locked for 5 minutes: while it is locked, a failed check is
+answered `429` instead of `401`. A request with a valid satellite token still passes, so a satellite is not stopped by
+someone else's bad requests from its address. The lock is in the [audit log](/tesserarr/admin/audit-log/).
+
+!!! warning "Behind a reverse proxy, set `TESSERARR_TRUSTED_PROXIES`"
+    The lock counts per client address. Without `TESSERARR_TRUSTED_PROXIES` naming the proxy, every request arrives
+    from the proxy's address, all satellites share one counter, and 10 bad requests from anywhere lock that one
+    address. See [reverse proxy](/tesserarr/install/reverse-proxy/).
 
 ## What it can do in 0.1.0
 
