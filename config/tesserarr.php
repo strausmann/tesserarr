@@ -21,6 +21,19 @@ return [
     ))),
 
     /*
+    | Host names the instance answers to besides the host of APP_URL (and
+    | localhost / 127.0.0.1 / [::1] for the health check inside the container),
+    | comma-separated. A request with any other Host header is refused
+    | (TrustHosts, App\Http\TrustedHosts): links in mails are built from
+    | APP_URL anyway, never from the request.
+    */
+
+    'trusted_hosts' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', (string) env('TESSERARR_TRUSTED_HOSTS', '')),
+    ))),
+
+    /*
     | Backups written by `artisan tesserarr:migrate` before it migrates
     | (pg_dump, custom format, mode 0600; see backups.keep below). In the
     | container this is a bind mount; see CONTRIBUTING.md.
@@ -55,6 +68,23 @@ return [
     ],
 
     /*
+    | The keys for personal data (task 8a, App\Privacy\PiiKeys): the e-mail
+    | addresses of accounts and identities and the PGP keys are encrypted with
+    | TESSERARR_PII_KEY (32 bytes, raw or "base64:…", never APP_KEY) and found
+    | through an HMAC keyed with TESSERARR_BLIND_INDEX_KEY. The previous keys
+    | serve `tesserarr:pii:rotate`. From the environment only (Infisical in
+    | production), never from the database; the central instance does not
+    | start without them.
+    */
+
+    'pii' => [
+        'key' => Env::getRepository()->get('TESSERARR_PII_KEY'),
+        'previous_keys' => Env::getRepository()->get('TESSERARR_PII_PREVIOUS_KEYS'),
+        'blind_index_key' => Env::getRepository()->get('TESSERARR_BLIND_INDEX_KEY'),
+        'blind_index_previous_key' => Env::getRepository()->get('TESSERARR_BLIND_INDEX_PREVIOUS_KEY'),
+    ],
+
+    /*
     | Whether a newer release of Tesserarr has been published. Off unless
     | TESSERARR_RELEASE_CHECK=true: then the scheduler of the central instance
     | asks GitHub every six hours (artisan tesserarr:release-check) with
@@ -62,6 +92,97 @@ return [
     | only read it, and the operator sees it under "About". Off, nothing is
     | sent. The timeout is in seconds.
     */
+
+    /*
+    | OIDC (task 13). Tesserarr fetches the discovery document, the keys and
+    | the tokens of every configured provider itself, so a provider address is
+    | a request from the server. Only https, and only to public addresses: a
+    | provider on the own network (a host name that resolves to a private,
+    | loopback, link-local or CGNAT address) must be named here, comma-
+    | separated, by its host name (TESSERARR_OIDC_PRIVATE_HOSTS). The setting
+    | belongs to whoever runs the container, not to an account in the app, so
+    | a taken-over operator account cannot point the server at the internal
+    | network. Timeouts in seconds.
+    */
+
+    'oidc' => [
+        'private_hosts' => array_values(array_filter(array_map(
+            fn (string $host) => strtolower(rtrim(trim($host), '.')),
+            explode(',', (string) env('TESSERARR_OIDC_PRIVATE_HOSTS', '')),
+        ))),
+        'connect_timeout' => 5,
+        'timeout' => 10,
+        // The largest answer read from a provider (discovery, keys, tokens).
+        'max_response_bytes' => 1048576,
+    ],
+
+    // Plex sign-in (task 14). The API base is fixed, not an environment
+    // variable: nobody who runs the container can point the server elsewhere.
+    // Only tests/Feature/Identity/PlexTransportTest moves it, to a local server.
+    'plex' => [
+        'api_base' => 'https://plex.tv/api/v2',
+    ],
+
+    /*
+    | Sign-in through the headers of a forward-auth proxy (task 15, Spec 9.2).
+    | Everything here comes from the environment of whoever runs the
+    | container, never from the database: an account of the app must not be
+    | able to widen who may speak for the portal.
+    |
+    | - secret: TESSERARR_HEADER_AUTH_SECRET, at least 32 bytes. The proxy adds
+    |   it as the header named by secret_header; without it, or with the wrong
+    |   one, no identity header is read. Empty means the method is not set up.
+    | - proxies: TESSERARR_HEADER_AUTH_PROXIES, comma-separated addresses or
+    |   CIDR ranges of the proxies. Only the direct peer of the connection
+    |   (REMOTE_ADDR) counts, never X-Forwarded-For.
+    | - preset: TESSERARR_HEADER_AUTH_PRESET names the portal (see
+    |   App\Identity\Header\HeaderPresets); the header names can be set one by
+    |   one and win over the preset. A role header is never read (Spec 9.4).
+    */
+
+    'header_auth' => [
+        'secret' => Env::getRepository()->get('TESSERARR_HEADER_AUTH_SECRET'),
+        'secret_header' => Env::getRepository()->get('TESSERARR_HEADER_AUTH_SECRET_HEADER'),
+        'proxies' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) Env::getRepository()->get('TESSERARR_HEADER_AUTH_PROXIES')),
+        ))),
+        'preset' => Env::getRepository()->get('TESSERARR_HEADER_AUTH_PRESET'),
+        'headers' => [
+            'subject' => Env::getRepository()->get('TESSERARR_HEADER_AUTH_HEADER_SUBJECT'),
+            'name' => Env::getRepository()->get('TESSERARR_HEADER_AUTH_HEADER_NAME'),
+            'email' => Env::getRepository()->get('TESSERARR_HEADER_AUTH_HEADER_EMAIL'),
+        ],
+    ],
+
+    /*
+    | The satellite role (task 18, TESSERARR_ROLE=satellite): where it dials
+    | out to and how it signs in. From the environment of whoever runs the
+    | container, raw text (see App\Satellites\Agent\AgentSettings, which checks
+    | it and never repeats a value in a message).
+    |
+    | - central_url: TESSERARR_CENTRAL_URL, https only (plain http for a
+    |   loopback address, for development and tests).
+    | - token / token_file: TESSERARR_SATELLITE_TOKEN or, recommended,
+    |   TESSERARR_SATELLITE_TOKEN_FILE (a Docker secret: environment variables
+    |   show in container listings). Not both. Only ever sent as
+    |   `Authorization: Bearer`, never in a URL.
+    | - ca_file: TESSERARR_CENTRAL_CA_FILE, a CA bundle for a central instance
+    |   with its own CA. Certificate checking itself cannot be switched off.
+    | - roots: TESSERARR_SATELLITE_ROOTS, `name=/path,name=/path`: the folders
+    |   this satellite may read, the second barrier next to the central check.
+    | - health_file: written after each answered heartbeat and removed when one
+    |   fails; the container HEALTHCHECK reads it (the satellite has no port).
+    */
+
+    'satellite' => [
+        'central_url' => Env::getRepository()->get('TESSERARR_CENTRAL_URL'),
+        'token' => Env::getRepository()->get('TESSERARR_SATELLITE_TOKEN'),
+        'token_file' => Env::getRepository()->get('TESSERARR_SATELLITE_TOKEN_FILE'),
+        'ca_file' => Env::getRepository()->get('TESSERARR_CENTRAL_CA_FILE'),
+        'roots' => Env::getRepository()->get('TESSERARR_SATELLITE_ROOTS'),
+        'health_file' => '/tmp/tesserarr-satellite-ok',
+    ],
 
     'release_check' => [
         'enabled' => (bool) env('TESSERARR_RELEASE_CHECK', false),

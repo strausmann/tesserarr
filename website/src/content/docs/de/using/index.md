@@ -8,6 +8,7 @@ siehst die Ordner, die er mit dir teilt.
 
 1. [Anmelden](/tesserarr/de/using/sign-in/): die Einladung einlösen und den Anmeldeweg wählen.
 2. [Dein Konto](/tesserarr/de/using/account/): Passkeys, zweiter Faktor, Wiederherstellungscodes und API-Token.
+   Mehrere Wege verbinden: [Anmeldewege](/tesserarr/de/using/sign-in-methods/).
 3. [Der Katalog](/tesserarr/de/using/catalog/): was mit dir geteilt ist.
 4. [Die Oberfläche](/tesserarr/de/using/interface/): Navigation, Sprache, zugeklappte Abschnitte, Handy.
 

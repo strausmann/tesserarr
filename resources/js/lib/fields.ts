@@ -22,6 +22,8 @@ export type FieldPurpose =
     | 'one-time-code'
     | 'url'
     | 'api-key'
+    | 'host'
+    | 'identifier'
     | 'number';
 
 export type FieldAttributes = {
@@ -98,6 +100,23 @@ export const fieldPurposes: Record<FieldPurpose, FieldAttributes> = {
         type: 'url',
         inputmode: 'url',
         autocomplete: 'url',
+        ...verbatim,
+        clearable: true,
+    },
+    // A server name (an SMTP host, task 10a): no scheme, so not type url, but
+    // the keyboard with the dot.
+    host: {
+        type: 'text',
+        inputmode: 'url',
+        autocomplete: 'off',
+        ...verbatim,
+        clearable: true,
+    },
+    // A visible identifier another system issued (an OAuth client ID).
+    identifier: {
+        type: 'text',
+        inputmode: 'text',
+        autocomplete: 'off',
         ...verbatim,
         clearable: true,
     },

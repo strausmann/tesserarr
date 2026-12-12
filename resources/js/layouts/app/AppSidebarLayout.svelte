@@ -10,6 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import AppLogoIcon from '@/components/AppLogoIcon.svelte';
     import AboutDialog from '@/components/AboutDialog.svelte';
     import AppNavigation from '@/components/AppNavigation.svelte';
+    import ConfirmDialog from '@/components/account/ConfirmDialog.svelte';
     import UpdateNotice from '@/components/UpdateNotice.svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
     import { Toaster } from '@/components/ui/sonner';
@@ -64,9 +65,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 <div class="tr-app">
-    <a href="#main" class="tr-skip">{t('app.skip')}</a>
+    <!-- data-gate-frame: the app frame, the same on every page; the UI gate
+         counts its tab stops once (e2e/app-shell.spec.ts), not per view. -->
+    <a href="#main" class="tr-skip" data-gate-frame>{t('app.skip')}</a>
 
-    <header class="tr-topbar">
+    <header class="tr-topbar" data-gate-frame>
         <button
             bind:this={menuButton}
             type="button"
@@ -86,7 +89,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <UpdateNotice variant="box" />
     {/snippet}
 
-    <aside class="tr-sidebar" aria-label={t('nav.drawer')}>
+    <aside class="tr-sidebar" aria-label={t('nav.drawer')} data-gate-frame>
         <AppNavigation notice={updateBox} onabout={openAbout} />
     </aside>
 
@@ -106,5 +109,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {@render children?.()}
     </main>
     <UpdateNotice variant="toast" />
+    <!-- The one "Confirm" dialog of the app (task 11, lib/confirmation.svelte.ts). -->
+    <ConfirmDialog />
     <Toaster />
 </div>

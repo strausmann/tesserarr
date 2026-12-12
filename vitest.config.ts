@@ -35,6 +35,29 @@ const components = [
     // Task 8b.
     'resources/js/pages/admin/settings/General.svelte',
     'resources/js/components/ui/Segmented.svelte',
+    // Task 8a.
+    'resources/js/components/account/AccountEmailForm.svelte',
+    'resources/js/components/account/ActivityList.svelte',
+    'resources/js/pages/account/Index.svelte',
+    'resources/js/pages/account/Activity.svelte',
+    'resources/js/pages/account/Security.svelte',
+    'resources/js/pages/admin/UserDetail.svelte',
+    'resources/js/pages/auth/ConfirmEmail.svelte',
+    // Task 9.
+    'resources/js/components/tokens/TokenForm.svelte',
+    'resources/js/components/tokens/TokenManager.svelte',
+    'resources/js/components/tokens/TokenUsage.svelte',
+    'resources/js/pages/friend/Home.svelte',
+    // Task 12.
+    'resources/js/components/account/TotpSetup.svelte',
+    'resources/js/components/users/SecondFactors.svelte',
+    'resources/js/pages/account/RecoveryCodes.svelte',
+    'resources/js/pages/admin/settings/SignIn.svelte',
+    'resources/js/pages/auth/MfaChallenge.svelte',
+    'resources/js/pages/auth/MfaEnroll.svelte',
+    // Task 13.
+    'resources/js/components/OidcButtons.svelte',
+    'resources/js/components/settings/OidcProviders.svelte',
 ];
 
 export default defineConfig({

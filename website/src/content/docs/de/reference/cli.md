@@ -7,6 +7,74 @@ description: Jeder tesserarr-Befehl von artisan, mit seinen Argumenten und Optio
 
 Führe einen Befehl über den Einstiegspunkt `artisan` des Images aus, zum Beispiel `docker compose run --rm --no-deps web artisan list tesserarr`. Die Beschreibungen stammen aus dem Code und sind englisch.
 
+## `tesserarr:email:release-expired`
+
+Free account addresses whose 24-hour reservation ran out without confirmation
+
+### Aufruf
+
+```text
+tesserarr:email:release-expired
+```
+
+## `tesserarr:invite`
+
+Invite somebody: prints a link that makes one new account
+
+### Aufruf
+
+```text
+tesserarr:invite [--days [DAYS]] [--note [NOTE]] [--mail [MAIL]] [--pgp-key [PGP-KEY]]
+```
+
+### Optionen
+
+| Option | Beschreibung | Standard |
+| --- | --- | --- |
+| `--days` | how many days the link stays valid (default: the general setting, 7) |  |
+| `--note` | a label to recognise the invitation by, such as a name (at most 100 characters) |  |
+| `--mail` | also send the link to this address (it is not stored with the invitation) |  |
+| `--pgp-key` | a file with the recipient's armored OpenPGP public key, to encrypt the mail |  |
+
+## `tesserarr:invite:recovery`
+
+Issue a recovery invitation: a link that adds a sign-in method to an existing account
+
+### Aufruf
+
+```text
+tesserarr:invite:recovery [--days [DAYS]] [--mail] [--] <username>
+```
+
+### Argumente
+
+| Argument | Pflicht | Beschreibung |
+| --- | --- | --- |
+| `username` | ja | the account that gets a new way in |
+
+### Optionen
+
+| Option | Beschreibung | Standard |
+| --- | --- | --- |
+| `--days` | how many days the link stays valid, 1 to 3 (default: one day) |  |
+| `--mail` | also send the link to the confirmed address of the account, encrypted to its PGP key when it has one |  |
+
+## `tesserarr:invite:revoke`
+
+Revoke an invitation that nobody has redeemed yet
+
+### Aufruf
+
+```text
+tesserarr:invite:revoke <id>
+```
+
+### Argumente
+
+| Argument | Pflicht | Beschreibung |
+| --- | --- | --- |
+| `id` | ja | the id of the invitation (printed when it was issued) |
+
 ## `tesserarr:migrate`
 
 Back up the database, then run the pending migrations
@@ -22,6 +90,22 @@ tesserarr:migrate [--lock-timeout [LOCK-TIMEOUT]]
 | Option | Beschreibung | Standard |
 | --- | --- | --- |
 | `--lock-timeout` | seconds to wait for another tesserarr:migrate | `300` |
+
+## `tesserarr:pii:rotate`
+
+Re-encrypt personal data with TESSERARR_PII_KEY and recompute the blind index after a key change
+
+### Aufruf
+
+```text
+tesserarr:pii:rotate [--dry-run]
+```
+
+### Optionen
+
+| Option | Beschreibung | Standard |
+| --- | --- | --- |
+| `--dry-run` | count what would change, write nothing |  |
 
 ## `tesserarr:release-check`
 
@@ -49,6 +133,54 @@ tesserarr:role:assign <username> <role>
 | --- | --- | --- |
 | `username` | ja | the account, by username (never an e-mail address) |
 | `role` | ja | operator, user or the name of an own role |
+
+## `tesserarr:satellite:register`
+
+Register a satellite and print its token once
+
+### Aufruf
+
+```text
+tesserarr:satellite:register <name>
+```
+
+### Argumente
+
+| Argument | Pflicht | Beschreibung |
+| --- | --- | --- |
+| `name` | ja | what to call the satellite, e.g. the machine it runs on (1 to 80 characters) |
+
+## `tesserarr:satellite:revoke`
+
+Revoke a satellite: its token stops working at once; its media shares stay
+
+### Aufruf
+
+```text
+tesserarr:satellite:revoke <name>
+```
+
+### Argumente
+
+| Argument | Pflicht | Beschreibung |
+| --- | --- | --- |
+| `name` | ja | the name of the satellite |
+
+## `tesserarr:satellite:run`
+
+Run the satellite: heartbeat, fetch jobs, send results (needs TESSERARR_ROLE=satellite)
+
+### Aufruf
+
+```text
+tesserarr:satellite:run [--once]
+```
+
+### Optionen
+
+| Option | Beschreibung | Standard |
+| --- | --- | --- |
+| `--once` | send one heartbeat, fetch one job, then exit (0 when the central instance answered both) |  |
 
 ## `tesserarr:settings:get`
 
@@ -82,6 +214,67 @@ tesserarr:settings:set <key> <value>
 | --- | --- | --- |
 | `key` | ja | a general setting such as ui.page_size |
 | `value` | ja | the new value |
+
+## `tesserarr:setup-code`
+
+First run: print a new one-time setup code (only while no operator exists)
+
+### Aufruf
+
+```text
+tesserarr:setup-code
+```
+
+## `tesserarr:start`
+
+Start of the web process: warm the sign-in, write the setup code of the first run to the log
+
+### Aufruf
+
+```text
+tesserarr:start
+```
+
+## `tesserarr:token:issue`
+
+Issue an API token for an account, capped at what the account holds; the token is printed once
+
+### Aufruf
+
+```text
+tesserarr:token:issue [--name [NAME]] [--permission [PERMISSION]] [--preset [PRESET]] [--expires [EXPIRES]] [--] <username>
+```
+
+### Argumente
+
+| Argument | Pflicht | Beschreibung |
+| --- | --- | --- |
+| `username` | ja | the owner of the token, by username (never an e-mail address) |
+
+### Optionen
+
+| Option | Beschreibung | Standard |
+| --- | --- | --- |
+| `--name` | what the token is for, shown in the token list (1 to 100 characters) |  |
+| `--permission` | a permission of the catalogue the token carries; repeat for several |  |
+| `--preset` | a ready-made selection instead of --permission: arr (catalog.browse) or invitations (invitations.create) |  |
+| `--expires` | days until the token expires, or "never" | `90` |
+
+## `tesserarr:token:revoke`
+
+Revoke an API token: it stops working at once
+
+### Aufruf
+
+```text
+tesserarr:token:revoke <id>
+```
+
+### Argumente
+
+| Argument | Pflicht | Beschreibung |
+| --- | --- | --- |
+| `id` | ja | the id of the token of an account (the number before the bar, shown in the token list); a satellite is revoked with tesserarr:satellite:revoke |
 
 ## `tesserarr:user:lock`
 

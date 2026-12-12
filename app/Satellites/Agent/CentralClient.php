@@ -1,0 +1,87 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+namespace App\Satellites\Agent;
+
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\PendingRequest;
+
+/**
+ * The satellite's three calls to the central instance (Spec 16.2, task 18).
+ *
+ * - The token is sent as `Authorization: Bearer` and nowhere else: not in the
+ *   URL, not in a log line, not in a message.
+ * - Timeouts of N13: 5 s to connect, 15 s in all.
+ * - Certificates are always checked. The only choice is a CA bundle of the
+ *   operator (`verify` names the file); there is no way to switch checking off.
+ * - Redirects are not followed: the token is only ever sent to the address the
+ *   operator named.
+ *
+ * A call never throws: a failure to connect is a Reply with status 0.
+ */
+final class CentralClient
+{
+    public const CONNECT_TIMEOUT = 5;
+
+    public const TIMEOUT = 15;
+
+    public function __construct(
+        private readonly Factory $http,
+        private readonly AgentSettings $settings,
+        private readonly string $version,
+    ) {}
+
+    /** @param array<string, mixed> $body */
+    public function heartbeat(array $body): Reply
+    {
+        return $this->send('/api/v1/satellite/heartbeat', $body);
+    }
+
+    public function claim(): Reply
+    {
+        return $this->send('/api/v1/satellite/jobs/claim', []);
+    }
+
+    /** @param array<string, mixed> $result */
+    public function result(int $jobId, string $status, array $result): Reply
+    {
+        return $this->send("/api/v1/satellite/jobs/{$jobId}/result", ['status' => $status, 'result' => $result === [] ? new \stdClass : $result]);
+    }
+
+    /** @param array<string, mixed> $body */
+    private function send(string $path, array $body): Reply
+    {
+        try {
+            $response = $this->request()->post($this->settings->centralUrl.$path, $body === [] ? new \stdClass : $body);
+        } catch (ConnectionException) {
+            return Reply::unreachable();
+        }
+
+        $json = $response->json();
+        $retryAfter = $response->header('Retry-After');
+
+        return new Reply(
+            $response->status(),
+            is_array($json) ? $json : null,
+            ctype_digit($retryAfter) ? (int) $retryAfter : null,
+        );
+    }
+
+    /** The request every call is made with; public so a test can read its options. */
+    public function request(): PendingRequest
+    {
+        return $this->http->asJson()
+            ->acceptJson()
+            ->withUserAgent('Tesserarr-Satellite/'.$this->version)
+            ->withToken($this->settings->token)
+            ->connectTimeout(self::CONNECT_TIMEOUT)
+            ->timeout(self::TIMEOUT)
+            ->withoutRedirecting()
+            ->withOptions(['verify' => $this->settings->caFile ?? true]);
+    }
+}

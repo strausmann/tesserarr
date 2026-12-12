@@ -7,5 +7,35 @@ declare(strict_types=1);
 
 /*
 | Token API under /api/v1 (middleware group "token-api"), central role only.
-| Routes are added by later steps.
+| A bearer token and nothing else signs a request in (ADR-0007). Every route
+| names its permission with `can:` (exported as the token ability) or is
+| self-service; a route that changes something carries
+| ->defaults('audited', true) (tests/Feature/Security/RouteInventoryTest.php).
 */
+
+use App\Http\Controllers\Api\InvitationController;
+use App\Http\Controllers\Api\MeController;
+use App\Http\Controllers\Api\Satellite\ClaimJobController;
+use App\Http\Controllers\Api\Satellite\HeartbeatController;
+use App\Http\Controllers\Api\Satellite\SubmitResultController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('me', [MeController::class, 'token'])->name('me');
+
+// Invitations (task 10): for a script or bot that hands them out.
+Route::post('invitations', [InvitationController::class, 'store'])->middleware('can:invitations.create')
+    ->defaults('audited', true)->name('invitations.store');
+Route::delete('invitations/{invitation}', [InvitationController::class, 'destroy'])->whereNumber('invitation')
+    ->middleware('can:invitations.revoke')->defaults('audited', true)->name('invitations.destroy');
+
+// Satellites (task 18, Spec 16.2): the token of a satellite and nothing else
+// calls these (`satellite.execute`; a user's token never carries it). They sit
+// on the token path, with a limit of their own on failed token checks per
+// source address (App\Http\Middleware\LimitSatelliteAuthFailures). The heartbeat
+// and the fetch are routine and write no audit entry (tests/Support/Routes.php);
+// a result does: every job that ends is in the log.
+Route::post('satellite/heartbeat', HeartbeatController::class)->middleware('can:satellite.execute')->name('satellite.heartbeat');
+Route::post('satellite/jobs/claim', ClaimJobController::class)->middleware('can:satellite.execute')->name('satellite.jobs.claim');
+Route::post('satellite/jobs/{job}/result', SubmitResultController::class)->whereNumber('job')
+    // The result may weigh 256 KiB (SubmitResultController::MAX_RESULT_BYTES) plus its frame: more than the 64 KiB of the other API routes.
+    ->middleware(['limit.body:270000', 'can:satellite.execute'])->defaults('audited', true)->name('satellite.jobs.result');

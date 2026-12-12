@@ -25,6 +25,7 @@ image="${1:-tesserarr:e2e}"
 [ "$#" -gt 0 ] && shift
 
 PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+NGINX_IMAGE=nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
 POSTGRES_IMAGE=postgres:18.7-trixie@sha256:c699303802144847d238196173655dbbecf7a96aeca1565f2b02eb671a1f0b6b
 
 # The browsers come from the container, the test runner from node_modules:
@@ -48,22 +49,40 @@ net="$run_id"
 db="$run_id-db"
 app="$run_id-app"
 next_app="$run_id-next"
+portal="$run_id-portal"
 next_image="${E2E_NEXT_IMAGE:-}"
 
 cleanup() {
-    docker rm -f "$app" "$next_app" "$db" >/dev/null 2>&1 || true
+    docker rm -f "$app" "$next_app" "$portal" "$db" >/dev/null 2>&1 || true
     docker network rm "$net" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
+# The test portal of the header sign-in (task 15, e2e/header-auth): it starts
+# first, because the instance trusts the portal's address and nothing else.
+header_secret="$(head -c 32 /dev/urandom | base64 | tr -d '=+/')"
+docker network create "$net" >/dev/null
+docker run -d --name "$portal" --network "$net" \
+    -e APP_UPSTREAM="$app:8080" -e HEADER_AUTH_SECRET="$header_secret" \
+    -v "$PWD/e2e/header-auth/nginx.conf":/etc/nginx/templates/default.conf.template:ro \
+    "$NGINX_IMAGE" >/dev/null
+portal_ip="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$net\").IPAddress}}" "$portal")"
+
 app_env=(
+    -e TESSERARR_HEADER_AUTH_SECRET="$header_secret" -e TESSERARR_HEADER_AUTH_PROXIES="$portal_ip" -e TESSERARR_HEADER_AUTH_PRESET=pangolin
     -e APP_KEY="base64:$(head -c 32 /dev/urandom | base64)"
+    # The keys for personal data (task 8a); the central instance does not start without them.
+    -e TESSERARR_PII_KEY="base64:$(head -c 32 /dev/urandom | base64)" -e TESSERARR_BLIND_INDEX_KEY="base64:$(head -c 32 /dev/urandom | base64)"
     -e APP_URL="http://$app:8080"
+    # Passkeys need a secure context: e2e/login.spec.ts reaches the app through
+    # a forward on localhost, which Chromium treats as secure (task 11).
+    -e TESSERARR_PASSKEY_RP_ID=localhost -e TESSERARR_PASSKEY_ORIGINS=http://localhost:8080
+    # The second instance answers to its own host name as well (TrustHosts).
+    -e TESSERARR_TRUSTED_HOSTS="$next_app"
     -e DB_CONNECTION=pgsql -e DB_HOST="$db" -e DB_PORT=5432
     -e DB_DATABASE=tesserarr -e DB_USERNAME=tesserarr -e DB_PASSWORD=tesserarr
 )
 
-docker network create "$net" >/dev/null
 docker run -d --name "$db" --network "$net" \
     -e POSTGRES_DB=tesserarr -e POSTGRES_USER=tesserarr -e POSTGRES_PASSWORD=tesserarr \
     "$POSTGRES_IMAGE" >/dev/null
@@ -107,7 +126,7 @@ fi
 status=0
 docker run --rm --network "$net" --ipc=host \
     --user "$(id -u):$(id -g)" -e HOME=/tmp \
-    -e CI="${CI:-}" -e E2E_BASE_URL="http://$app:8080" -e E2E_NEXT_URL="$next_url" \
+    -e CI="${CI:-}" -e E2E_BASE_URL="http://$app:8080" -e E2E_NEXT_URL="$next_url" -e E2E_HEADER_URL="http://$portal:8081" -e E2E_HEADER_RAW_URL="http://$portal:8082" \
     -v "$PWD":/work -w /work \
     "$PLAYWRIGHT_IMAGE" npx playwright test "$@" || status=$?
 

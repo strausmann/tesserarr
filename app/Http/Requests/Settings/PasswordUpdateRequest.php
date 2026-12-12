@@ -19,8 +19,14 @@ class PasswordUpdateRequest extends FormRequest
      */
     public function rules(): array
     {
+        // An account without a password (made with a passkey) sets its first
+        // one without a current password: the fresh confirmation of the
+        // change (change_password, a passkey or TOTP) is the proof (task
+        // review M4, Spec "Bestätigung von Sicherheitsänderungen").
+        $hasPassword = $this->user()?->getAuthPassword() !== null;
+
         return [
-            'current_password' => $this->currentPasswordRules(),
+            'current_password' => $hasPassword ? $this->currentPasswordRules() : ['prohibited'],
             'password' => $this->passwordRules(),
         ];
     }

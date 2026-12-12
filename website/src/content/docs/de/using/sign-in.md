@@ -14,8 +14,65 @@ Der Betreiber entscheidet, welche Anmeldewege es gibt. Du kannst mehrere gleichz
 | Benutzername und Passwort | nein |
 | OpenID Connect (zum Beispiel Authentik, Authelia, Keycloak, Entra ID) | die des Anbieters |
 | Plex-Konto | die des Anbieters |
-| Anmeldung durch einen Proxy vor Tesserarr (Forward-Auth) | nein |
+| Anmeldung durch einen Proxy vor Tesserarr (Forward-Auth) | nein, die Adresse des Proxys wird nur angezeigt |
 
 Ein externer Anbieter meldet nur ein bestehendes Konto an. Ohne Einladung legt er nie eines an.
 
-**Stand:** Die Anmeldung kommt mit 0.1.0.
+## Eine Einladung einlösen
+
+1. Öffne den Link. Die Seite zeigt, wer dich einlädt und bis wann der Link gilt.
+2. Wähle **Los geht’s**. Die Einladung ist jetzt zehn Minuten für dich reserviert; niemand sonst kann sie solange nutzen.
+3. Wähle, wie du dich anmeldest:
+   - **Passkey** (empfohlen): Wähle einen Benutzernamen und bestätige mit Fingerabdruck, Gesicht oder Geräte-PIN. Dein
+     Konto hat dann gar kein Passwort.
+   - **Mit Plex anmelden** (wenn der Betreiber es eingeschaltet hat): Bestätige die Anmeldung bei plex.tv. Dein Konto
+     hängt an der Nummer deines Plex-Kontos; wenn du dich bei Plex umbenennst, ändert sich hier nichts.
+     Gib nur einen Code frei, den du selbst gestartet hast: Wer den Code eines anderen freigibt, meldet ihn an.
+   - **Mit deiner Portal-Anmeldung weiter** (wenn der Betreiber es eingeschaltet hat): Du bist beim Portal vor Tesserarr
+     schon angemeldet; der Knopf nimmt die Einladung dorthin mit. Dein Konto hängt an der Kennung, die das Portal für dich
+     sendet.
+4. Du bist angemeldet.
+
+Brauchst du länger als zehn Minuten, entsteht nichts: Öffne den Link noch einmal. So reservieren lässt sich ein Link
+fünfmal.
+
+## Anmelden
+
+- **Mit Passkey anmelden** steht oben: Es braucht keinen Namen und zählt allein schon als zweiter Faktor.
+- Oder gib deinen **Benutzernamen oder deine E-Mail** und dein Passwort ein. Die E-Mail funktioniert erst, wenn du sie
+  auf deiner Kontoseite bestätigt hast; bis dahin nimm den Benutzernamen. Groß und klein zählt im Benutzernamen gleich.
+- Eine fehlgeschlagene Anmeldung sagt nur, dass sie fehlgeschlagen ist, nie, ob es den Namen gibt. Nach fünf Versuchen
+  in einer Minute für einen Namen von einer Adresse (20 je Stunde für einen Namen, 30 je Minute von einer Adresse)
+  wartest du kurz. Nach fünf Fehlversuchen für dein Konto in einer Minute scheitert für diese Minute auch das richtige
+  Passwort; warte kurz und versuch es noch einmal. Nach 20 Fehlversuchen in einer Stunde pausiert die Anmeldung mit
+  Passwort bis zum Ende dieser Stunde, und du bekommst eine Mail, bis wann; ein Passkey, falls du einen hast, funktioniert weiter.
+
+Auf dem Handy öffnet **Mit Benutzername anmelden** das Passwortformular.
+
+Hat der Betreiber OpenID-Connect-Anbieter eingerichtet, hat jeder seinen eigenen Knopf, **Mit … anmelden**, unter dem
+Formular; die Einladungsseite zeigt dieselben Knöpfe, um eine Einladung über diesen Anbieter einzulösen. Ohne Konto und
+ohne Einladung sagt die Anmeldung nur, dass es noch kein Konto gibt. Hat dein Konto kein Passwort und noch keinen zweiten
+Faktor, richtest du ihn direkt nach so einer Anmeldung ein: Die Bestätigung bietet fünf Minuten lang **Mit dieser
+Anmeldung bestätigen** an.
+
+## Passkeys und die Adresse der Instanz
+
+Ein Passkey gehört zu einer Adresse (dem Host, den der Betreiber eingestellt hat). Unter einer anderen, zum Beispiel
+über die IP-Adresse, lehnt der Browser ab, und die Seite nennt dir die Adresse, auf der Passkeys funktionieren.
+
+## Eine Sicherheitsänderung bestätigen
+
+Einen Passkey hinzufügen oder entfernen, das Passwort, die bestätigte E-Mail-Adresse oder den PGP-Schlüssel ändern, die
+Authenticator-App einrichten oder entfernen und ein API-Token ausstellen fragen jeweils nach einer frischen Bestätigung:
+**Mit Passkey bestätigen** oder ein Code aus der Authenticator-App. Sie gilt für diese eine Änderung und fünf Minuten.
+Nur ein Konto, das weder Passkey noch Authenticator-App hat, bestätigt mit dem Passwort, und nur, um das erste davon
+einzurichten.
+
+Wird eine Passkey-Registrierung im letzten Schritt abgelehnt (etwa wegen eines zu langen Namens), endet die bestätigte
+Änderung: Für den nächsten Versuch bestätigst du erneut.
+
+Wird das Passwortformular abgelehnt (etwa wegen eines falschen aktuellen Passworts), bleibt die Bestätigung für den
+korrigierten Versuch erhalten; andere Änderungen verbrauchen sie mit dem Versuch. Ein mit Passkey angelegtes Konto setzt sein erstes Passwort in den Sicherheitseinstellungen: Die
+Bestätigung ersetzt dabei das aktuelle Passwort. Codes aus der Authenticator-App, das Passwort im Bestätigungsdialog und das
+aktuelle Passwort im Passwortformular teilen sich eine Grenze von 5 je Minute und 20 je Stunde; das Erreichen der
+Stundengrenze wird protokolliert.

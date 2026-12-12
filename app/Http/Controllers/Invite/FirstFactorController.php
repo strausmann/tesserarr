@@ -1,0 +1,186 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Invite;
+
+use App\Http\Controllers\Controller;
+use App\Identity\IdentityClaim;
+use App\Identity\LoginMethod;
+use App\Identity\LoginMethodSettings;
+use App\Identity\Rules\Username;
+use App\Invitations\FirstFactor;
+use App\Invitations\InvitationKind;
+use App\Invitations\InvitationNotRedeemable;
+use App\Invitations\InvitationService;
+use App\Invitations\RedeemedInvitation;
+use App\Invitations\Reservation;
+use App\Mfa\RecoveryCodes;
+use App\Mfa\RecoveryCodeView;
+use App\Mfa\SessionAuthContext;
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
+use Laravel\Passkeys\Actions\GenerateRegistrationOptions;
+use Laravel\Passkeys\Support\WebAuthn;
+use Throwable;
+use Webauthn\PublicKeyCredential;
+use Webauthn\PublicKeyCredentialCreationOptions;
+
+/**
+ * The first factor of a redemption (task 11, Spec 9.2; Invite-Phone.dc.html
+ * step "Wie willst du dich anmelden?"): a password, or a passkey for an
+ * account without a password. Public: the reservation of this session is
+ * the proof (ReservationGate). It never confirms a password for the session
+ * (no passwordConfirmed(), N3): after it, the account is signed in like any
+ * other, and every security change still needs a fresh second factor.
+ *
+ * The passkey is registered through these routes, not Fortify's: the
+ * account does not exist yet. Its options are made for an unsaved account
+ * with the key reserved for it (S2), so the user handle the authenticator
+ * keeps is the account's; complete() then makes the account with that key
+ * and stores the passkey in the same transaction (FirstFactor).
+ */
+final class FirstFactorController extends Controller
+{
+    private const OPTIONS = 'invitation.passkey_options.';
+
+    public function __construct(
+        private readonly InvitationService $invitations,
+        private readonly ReservationGate $gate,
+        private readonly LoginMethodSettings $methods,
+        private readonly RecoveryCodes $codes,
+    ) {}
+
+    public function password(Request $request, int $invitation): RedirectResponse
+    {
+        abort_unless($this->methods->enabled(LoginMethod::Password), 403, __('auth.method_disabled'));
+        $reservation = $this->gate->current($request, $invitation);
+        $valid = $request->validate([
+            ...$this->usernameRules($reservation),
+            'password' => ['required', 'string', 'confirmed', Password::defaults()],
+        ]);
+        $username = $reservation->kind === InvitationKind::Recovery ? null : (string) $valid['username'];
+
+        $redeemed = $this->complete($request, $reservation, LoginMethod::Password, $username, FirstFactor::password((string) $valid['password']));
+
+        return redirect()->to($this->home($redeemed));
+    }
+
+    public function passkeyOptions(Request $request, int $invitation, GenerateRegistrationOptions $generate): JsonResponse
+    {
+        abort_unless($this->methods->enabled(LoginMethod::Passkey), 403, __('auth.method_disabled'));
+        $reservation = $this->gate->current($request, $invitation);
+        $valid = $request->validate($this->usernameRules($reservation));
+        if ($reservation->kind !== InvitationKind::Recovery) {
+            $reservation = $reservation->withUsername((string) $valid['username']);
+            $reservation->store($request->session());
+        }
+
+        $options = $generate($this->accountFor($reservation));
+        $request->session()->put(self::OPTIONS.$invitation, WebAuthn::toJson($options));
+
+        return response()->json(['options' => WebAuthn::toBrowserArray($options)]);
+    }
+
+    public function passkey(Request $request, int $invitation): JsonResponse
+    {
+        abort_unless($this->methods->enabled(LoginMethod::Passkey), 403, __('auth.method_disabled'));
+        $reservation = $this->gate->current($request, $invitation);
+        $valid = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'credential' => ['required', 'array'],
+            'credential.type' => ['required', 'string', 'in:public-key'],
+        ]);
+        $serialized = $request->session()->pull(self::OPTIONS.$invitation);
+        if (! is_string($serialized) || ($reservation->kind !== InvitationKind::Recovery && $reservation->username === null)) {
+            throw ValidationException::withMessages(['credential' => __('passkeys.invalid')]);
+        }
+        try {
+            $credential = WebAuthn::fromJson((string) json_encode($request->input('credential')), PublicKeyCredential::class);
+            $options = WebAuthn::fromJson($serialized, PublicKeyCredentialCreationOptions::class);
+        } catch (Throwable) {
+            throw ValidationException::withMessages(['credential' => __('passkeys.invalid')]);
+        }
+
+        $redeemed = $this->complete($request, $reservation, LoginMethod::Passkey, $reservation->username, FirstFactor::passkey($credential, $options, (string) $valid['name']));
+
+        // The passkey is the account's first second factor: it comes with a set of
+        // recovery codes, shown once, now that the account is signed in (review round 1, M8).
+        if (! $this->codes->exists($redeemed->user)) {
+            $passkey = (string) $redeemed->user->passkeys()->orderByDesc('id')->value('id');
+            RecoveryCodeView::offer($request->session(), $this->codes->regenerate($redeemed->user, 'passkey', $passkey));
+
+            return response()->json(['redirect' => route('account.recovery-codes')]);
+        }
+
+        return response()->json(['redirect' => $this->home($redeemed)]);
+    }
+
+    private function complete(Request $request, Reservation $reservation, LoginMethod $method, ?string $username, FirstFactor $factor): RedeemedInvitation
+    {
+        // Password and passkey belong to the account: the identity names it by its key.
+        $claim = new IdentityClaim($method, 'local', (string) $reservation->accountId, username: $username, displayName: $username, usernameChosen: $username !== null);
+
+        try {
+            $redeemed = $this->invitations->complete($reservation, $claim, $factor, (string) $request->ip());
+        } catch (InvitationNotRedeemable) {
+            Reservation::forget($request->session(), $reservation->invitationId);
+            abort(403, __('invitations.redeem.reservation_gone'));
+        }
+
+        Reservation::forget($request->session(), $reservation->invitationId);
+        Auth::login($redeemed->user);
+        $request->session()->regenerate();
+        // A passkey just made with user verification is a second factor of this sign-in (task 12).
+        if ($method === LoginMethod::Passkey) {
+            SessionAuthContext::passkey($redeemed->user)->store($request->session());
+        }
+
+        return $redeemed;
+    }
+
+    /** @return array<string, list<mixed>> */
+    private function usernameRules(Reservation $reservation): array
+    {
+        if ($reservation->kind === InvitationKind::Recovery) {
+            return [];
+        }
+        // Stored in one form (lower case, NFC): "Sam" is taken when "sam" is.
+        $request = request();
+        if (is_string($request->input('username'))) {
+            $request->merge(['username' => Username::normalise($request->input('username'))]);
+        }
+
+        return ['username' => ['required', 'string', new Username, Rule::unique('users', 'username')]];
+    }
+
+    /**
+     * The account the passkey is made for: the recovery invitation's, or an
+     * unsaved one with the reserved key (its excludeCredentials stay empty).
+     */
+    private function accountFor(Reservation $reservation): User
+    {
+        if ($reservation->kind === InvitationKind::Recovery) {
+            return User::query()->findOrFail($reservation->accountId);
+        }
+
+        $user = new User;
+        $user->forceFill(['id' => $reservation->accountId, 'username' => (string) $reservation->username, 'display_name' => (string) $reservation->username]);
+
+        return $user;
+    }
+
+    private function home(RedeemedInvitation $redeemed): string
+    {
+        return $redeemed->kind === InvitationKind::Setup ? route('dashboard') : route('home');
+    }
+}

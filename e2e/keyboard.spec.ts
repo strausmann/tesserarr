@@ -55,6 +55,118 @@ export const keyboardCases: KeyboardCase[] = [
             };
         },
     },
+    {
+        // Task 10: the note of a new invitation (Users.dc.html).
+        name: 'new invitation',
+        path: '/users',
+        as: 'operator',
+        focus: async (page) => {
+            await page
+                .getByRole('button', { name: /^(Invite|Einladen)$/ })
+                .first()
+                .click();
+            const dialog = page.getByRole('dialog', {
+                name: /^(Invite a user|Nutzer einladen)$/,
+            });
+            const field = dialog.getByRole('textbox', {
+                name: /^(Note or name|Notiz oder Name)$/,
+            });
+            await field.focus();
+            await page.keyboard.type('Noa');
+
+            return {
+                field,
+                buttons: [
+                    dialog.getByRole('button', {
+                        name: /^(Cancel|Abbrechen)$/,
+                    }),
+                    dialog.getByRole('button', {
+                        name: /^(Create invitation|Einladung erstellen)$/,
+                    }),
+                ],
+            };
+        },
+    },
+    {
+        // Task 12: the first code of a new authenticator app, below its QR code.
+        name: 'authenticator app set up anew',
+        path: '/account',
+        as: 'operator',
+        focus: async (page) => {
+            await page
+                .getByRole('button', { name: /^(Set up anew|Neu einrichten)$/ })
+                .click();
+            const dialog = page.getByRole('dialog', {
+                name: /^(Set up the authenticator app anew|Authenticator-App neu einrichten)$/,
+            });
+            const field = dialog.getByRole('textbox', {
+                name: /^(Code from the authenticator app|Code aus der Authenticator-App)$/,
+            });
+            await field.focus();
+            await page.keyboard.type('123456');
+
+            return {
+                field,
+                buttons: [
+                    dialog.getByRole('button', {
+                        name: /^(Confirm and switch on|Bestätigen und einschalten)$/,
+                    }),
+                ],
+            };
+        },
+    },
+    {
+        // Task 10a: the address the invitation is mailed to, below the note.
+        name: 'invitation mailed to an address',
+        path: '/users',
+        as: 'operator',
+        focus: async (page) => {
+            await page
+                .getByRole('button', { name: /^(Invite|Einladen)$/ })
+                .first()
+                .click();
+            const dialog = page.getByRole('dialog', {
+                name: /^(Invite a user|Nutzer einladen)$/,
+            });
+            const field = dialog.getByRole('textbox', {
+                name: /^(Send the link to \(optional\)|Link senden an \(optional\))$/,
+            });
+            await field.focus();
+            await page.keyboard.type('sam@example.org');
+
+            return {
+                field,
+                buttons: [
+                    dialog.getByRole('button', {
+                        name: /^(Create invitation|Einladung erstellen)$/,
+                    }),
+                ],
+            };
+        },
+    },
+    {
+        // Task 10: the redemption page without a link in the address, where
+        // the link is pasted (Invite-Phone.dc.html).
+        name: 'pasted invitation link',
+        path: '/invite',
+        as: 'guest',
+        focus: async (page) => {
+            const field = page.getByRole('textbox', {
+                name: /^(Invitation link|Einladungslink)$/,
+            });
+            await field.focus();
+            await page.keyboard.type('https://tesserarr.example.org/invite#');
+
+            return {
+                field,
+                buttons: [
+                    page.getByRole('button', {
+                        name: /^(Open invitation|Einladung öffnen)$/,
+                    }),
+                ],
+            };
+        },
+    },
 ];
 
 test.describe('on-screen keyboard', () => {

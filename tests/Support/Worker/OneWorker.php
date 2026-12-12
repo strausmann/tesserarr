@@ -7,6 +7,10 @@ declare(strict_types=1);
 
 namespace Tests\Support\Worker;
 
+use App\Identity\LoginMethod;
+use App\Mfa\SessionAuthContext;
+use App\Models\User;
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Container\Container;
 use Illuminate\Foundation\Application;
@@ -62,6 +66,13 @@ final class OneWorker
                 $user = $event->request->attributes->get(UserRequest::ATTRIBUTE);
                 if ($user !== null) {
                     $event->sandbox->make('auth')->guard('web')->setUser($user);
+                    // Signed in as after a complete sign-in, second factor
+                    // included (task 12): the session of the request starts
+                    // with this context (Store::start() keeps what is there).
+                    if ($user instanceof User) {
+                        (new SessionAuthContext((int) $user->getKey(), LoginMethod::Password, CarbonImmutable::now()))
+                            ->store($event->sandbox->make('session')->driver());
+                    }
                 }
             });
 
