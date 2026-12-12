@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Runtime\InstanceRole;
+use App\Satellites\SatelliteJobs;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -18,4 +19,10 @@ Artisan::command('inspire', function () {
 // released after 10 minutes, so a crashed run does not block the next day.
 if (app(InstanceRole::class) === InstanceRole::Central) {
     Schedule::command('tesserarr:release-check')->everySixHours()->withoutOverlapping(10);
+    // An unconfirmed account address holds its blind index for 24 hours at
+    // most (App\Privacy\EmailConfirmation).
+    Schedule::command('tesserarr:email:release-expired')->hourly()->withoutOverlapping(10);
+    // A job a satellite claimed and never answered expires after 5 minutes
+    // (App\Satellites\SatelliteJobs::expireStale); a silent satellite cannot do it itself.
+    Schedule::call(fn () => app(SatelliteJobs::class)->expireStale())->name('satellite-jobs-expire')->everyMinute()->withoutOverlapping(10);
 }

@@ -15,29 +15,51 @@ import type {
  */
 export type StateFixture = (page: Page) => Promise<void>;
 
+/**
+ * On a phone the password form of the sign-in is folded behind "Mit
+ * Benutzername anmelden" (Login-Phone.dc.html); the artboard shows it open.
+ */
+export async function openPasswordForm(page: Page): Promise<void> {
+    const reveal = page.getByRole('button', {
+        name: 'Mit Benutzername anmelden',
+    });
+    if (await reveal.isVisible()) {
+        // A programmatic click: the focus (and with it the start of the
+        // gate's Tab walk) stays at the top of the page.
+        await reveal.evaluate((el) => (el as HTMLButtonElement).click());
+    }
+}
+
 export const stateFixtures: Record<
     string,
     Partial<Record<ArtboardState, StateFixture>>
 > = {
+    // Task 11: the sign-in of Login.dc.html, checked in German.
     Login: {
         empty: async (page) => {
+            await openPasswordForm(page);
             await expect(
-                page.getByRole('textbox', { name: 'Username or email' }),
+                page.getByRole('textbox', { name: 'Benutzername oder E-Mail' }),
             ).toHaveValue('');
             await expect(
-                page.getByLabel('Password', { exact: true }),
+                page.getByLabel('Passwort', { exact: true }),
             ).toHaveValue('');
         },
         error: async (page) => {
+            await openPasswordForm(page);
             await page
-                .getByRole('textbox', { name: 'Username or email' })
+                .getByRole('textbox', { name: 'Benutzername oder E-Mail' })
                 .fill('nobody');
             await page
-                .getByLabel('Password', { exact: true })
+                .getByLabel('Passwort', { exact: true })
                 .fill('not-the-password');
-            await page.getByRole('button', { name: 'Log in' }).click();
+            await page
+                .getByRole('button', { name: 'Anmelden', exact: true })
+                .click();
             await expect(
-                page.getByText('These credentials do not match our records.'),
+                page.getByText(
+                    'Anmeldung fehlgeschlagen. Prüfe Namen und Passwort.',
+                ),
             ).toBeVisible();
         },
     },
@@ -49,7 +71,9 @@ export const stateFixtures: Record<
             ).toBeVisible();
         },
     },
-    // At least the operator of the sign-in is listed.
+    // At least the operator of the sign-in is listed. Filled: one open
+    // invitation, made through its dialog; empty: every open one revoked
+    // through the detail dialog (task 10).
     Users: {
         filled: async (page) => {
             await expect(
@@ -57,6 +81,48 @@ export const stateFixtures: Record<
                     .getByRole('cell', { name: 'e2e-operator' })
                     .or(page.getByText('e2e-operator'))
                     .first(),
+            ).toBeVisible();
+            const table = page.getByRole('table', {
+                name: 'Offene Einladungen',
+            });
+            if (!(await table.isVisible())) {
+                await page.getByRole('button', { name: 'Einladen' }).click();
+                const create = page.getByRole('dialog', {
+                    name: 'Nutzer einladen',
+                });
+                await create
+                    .getByRole('textbox', { name: 'Notiz oder Name' })
+                    .fill('Noa');
+                await create
+                    .getByRole('button', { name: 'Einladung erstellen' })
+                    .click();
+                const done = page.getByRole('dialog', {
+                    name: 'Einladung für Noa erstellt',
+                });
+                await expect(done.getByText('/invite#')).toBeVisible();
+                await done.getByRole('button', { name: 'Fertig' }).click();
+            }
+            await expect(table).toBeVisible();
+        },
+        empty: async (page) => {
+            const open = page.getByRole('button', {
+                name: /^Einladung für .* öffnen$/,
+            });
+            while ((await open.count()) > 0) {
+                await open.first().click();
+                const detail = page.getByRole('dialog', {
+                    name: /^Einladung für /,
+                });
+                await detail
+                    .getByRole('button', { name: 'Einladung widerrufen' })
+                    .click();
+                await detail
+                    .getByRole('button', { name: 'Widerrufen', exact: true })
+                    .click();
+                await expect(detail).toBeHidden();
+            }
+            await expect(
+                page.getByText('Keine offenen Einladungen'),
             ).toBeVisible();
         },
     },
@@ -76,12 +142,129 @@ export const stateFixtures: Record<
             ).toBeVisible();
         },
     },
+    // At least one token, created through the form as on the artboard; its
+    // detail with the danger zone opens with the list.
+    'API tokens': {
+        filled: async (page) => {
+            const table = page.getByRole('table', { name: 'Bestehende Token' });
+            if ((await table.count()) === 0) {
+                await page
+                    .getByRole('textbox', { name: 'Name' })
+                    .fill('Katalog-Export');
+                await page
+                    .getByRole('radio', { name: 'Arr-Anbindung' })
+                    .check();
+                await page
+                    .getByRole('button', { name: 'Token erzeugen' })
+                    .click();
+                await expect(
+                    page.getByRole('heading', {
+                        name: '„Katalog-Export“ erzeugt',
+                    }),
+                ).toBeVisible();
+            }
+            await expect(table).toBeVisible();
+        },
+    },
     // The settings of a fresh instance: every field shows its default.
     'General settings': {
         filled: async (page) => {
             await expect(page.getByLabel('Anzeigename')).toHaveValue(
                 'Tesserarr',
             );
+        },
+    },
+    // A friend without an address on an instance that has not allowed
+    // addresses yet: the field is there, locked, and says why.
+    'My account': {
+        empty: async (page) => {
+            await expect(
+                page.getByRole('textbox', { name: 'E-Mail (optional)' }),
+            ).toBeDisabled();
+            await expect(
+                page.getByText(
+                    'Der Betreiber hat Konto-Adressen nicht freigegeben.',
+                    { exact: false },
+                ),
+            ).toBeVisible();
+        },
+    },
+    // Task 12: the operator with an authenticator app and recovery codes.
+    'My account (operator)': {
+        filled: async (page) => {
+            await expect(page.getByText(/von 10 Codes übrig\./)).toBeVisible();
+            await expect(page.getByText(/^Eingerichtet am /)).toBeVisible();
+        },
+    },
+    // Task 12: the switch for everybody, and the fixed rule for operators.
+    'Sign-in settings': {
+        filled: async (page) => {
+            await expect(
+                page.getByRole('checkbox', {
+                    name: /Zweiter Faktor für alle Pflicht/,
+                }),
+            ).toBeVisible();
+            await expect(
+                page.getByRole('checkbox', {
+                    name: /Betreiber immer mit zweitem Faktor/,
+                }),
+            ).toBeDisabled();
+        },
+    },
+    // At least one share, made through its dialog as on the artboard; the
+    // folder is one the image holds and the app may read.
+    'Media shares': {
+        filled: async (page) => {
+            const table = page.getByRole('table', { name: 'Medienfreigaben' });
+            if ((await table.count()) === 0) {
+                await page
+                    .getByRole('button', { name: 'Medienfreigabe anlegen' })
+                    .click();
+                const dialog = page.getByRole('dialog', {
+                    name: 'Medienfreigabe anlegen',
+                });
+                await dialog.getByLabel('Name der Freigabe').fill('Serien');
+                await dialog
+                    .getByLabel('Ordner auf diesem Server')
+                    .fill('/app/public');
+                await dialog
+                    .getByRole('button', { name: 'Medienfreigabe anlegen' })
+                    .click();
+            }
+            await expect(table).toBeVisible();
+        },
+    },
+    // At least one satellite, registered through its dialog as on the artboard,
+    // and its detail open: the canvas selects "Altes NAS".
+    Satellites: {
+        filled: async (page) => {
+            const table = page.getByRole('table', {
+                name: 'Registrierte Satelliten',
+            });
+            // Other browser tests register satellites of their own: look for this one.
+            const canvas = table.getByRole('link', {
+                name: 'Altes NAS',
+                exact: true,
+            });
+            if ((await canvas.count()) === 0) {
+                await page
+                    .getByRole('button', {
+                        name: 'Satellit registrieren',
+                        exact: true,
+                    })
+                    .click();
+                const dialog = page.getByRole('dialog', {
+                    name: 'Satellit registrieren',
+                });
+                await dialog
+                    .getByLabel('Name des Satelliten')
+                    .fill('Altes NAS');
+                await dialog
+                    .getByRole('button', { name: 'Satellit registrieren' })
+                    .click();
+            }
+            await expect(canvas).toBeVisible();
+            await canvas.click();
         },
     },
     // A friend nothing has been shared with yet.

@@ -1,89 +1,204 @@
+<!--
+SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
 <script module lang="ts">
     export const layout = {
-        title: 'Log in to your account',
-        description: 'Enter your username or email and your password to log in',
+        title: 'login.title',
+        description: 'login.lead',
     };
 </script>
 
 <script lang="ts">
-    import { Form } from '@inertiajs/svelte';
+    import { Form, page, router } from '@inertiajs/svelte';
+    import { Passkeys } from '@laravel/passkeys';
     import AppHead from '@/components/AppHead.svelte';
-    import InputError from '@/components/InputError.svelte';
-    import PasswordInput from '@/components/PasswordInput.svelte';
-    import { Button } from '@/components/ui/button';
-    import { Checkbox } from '@/components/ui/checkbox';
-    import { Input } from '@/components/ui/input';
-    import { Label } from '@/components/ui/label';
-    import { Spinner } from '@/components/ui/spinner';
+    import OidcButtons from '@/components/OidcButtons.svelte';
+    import HeaderButton from '@/components/HeaderButton.svelte';
+    import PlexButton from '@/components/PlexButton.svelte';
+    import Field from '@/components/ui/Field.svelte';
+    import { locale, t } from '@/lib/i18n';
+    import type { OidcButton } from '@/lib/oidc';
+    import { explainPasskeyError } from '@/lib/passkeys';
     import { store } from '@/routes/login';
-    import PasskeyVerify from '@/components/PasskeyVerify.svelte';
 
+    /**
+     * The sign-in (Login.dc.html, Login-Phone.dc.html; task 11): the passkey
+     * first (it needs no email and fulfils MFA on its own), then username or
+     * confirmed account address and password. Only the ways the operator
+     * switched on are shown. A failure never says whether a name exists.
+     * On a phone the password form opens with "Mit Benutzername anmelden".
+     * OIDC (task 13): one button per enabled provider, in the operator's
+     * order ("oder über"); Plex (task 14) adds its own button when the
+     * operator switched it on, and the header sign-in (task 15) a link to
+     * its entry for an instance behind a sign-in proxy.
+     */
     let {
         status = '',
+        methods = { password: true, passkey: true },
+        oidc = [],
+        plex = false,
+        header = false,
     }: {
         status?: string;
+        methods?: { password: boolean; passkey: boolean };
+        oidc?: OidcButton[];
+        plex?: boolean;
+        header?: boolean;
     } = $props();
+
+    const oidcError = $derived(((page.props as { errors?: Record<string, string> }).errors ?? {}).oidc ?? '');
+    const plexError = $derived(((page.props as { errors?: Record<string, string> }).errors ?? {}).plex ?? '');
+    const headerError = $derived(((page.props as { errors?: Record<string, string> }).errors ?? {}).header ?? '');
+
+    const rpId = $derived((page.props as { passkeys?: { rp_id?: string } }).passkeys?.rp_id ?? '');
+
+    let login = $state('');
+    let password = $state('');
+    let remember = $state(false);
+    let passkeyBusy = $state(false);
+    let passkeyProblem = $state('');
+    // On a phone the form is folded until asked for (Login-Phone.dc.html).
+    let showForm = $state(false);
+
+    async function withPasskey(): Promise<void> {
+        passkeyBusy = true;
+        passkeyProblem = '';
+        try {
+            const answer = (await Passkeys.verify({ remember: () => remember })) as unknown as { redirect?: string };
+            router.visit(answer.redirect ?? '/');
+        } catch (error) {
+            passkeyProblem = explainPasskeyError(error, rpId).message;
+        } finally {
+            passkeyBusy = false;
+        }
+    }
 </script>
 
-<AppHead title="Log in" />
+<AppHead title={t('login.title')} />
+
+<nav aria-label={t('login.language')} class="tr-lang">
+    <a href="?lang=de" aria-current={locale() === 'de' ? 'true' : undefined}>DE</a>
+    <a href="?lang=en" aria-current={locale() === 'en' ? 'true' : undefined}>EN</a>
+</nav>
 
 {#if status}
-    <div class="mb-4 text-center text-sm font-medium text-green-600">
-        {status}
-    </div>
+    <p class="tr-sub" role="status">{status}</p>
 {/if}
 
-<PasskeyVerify />
+<div class="tr-login flex flex-col gap-4">
+    {#if methods.passkey}
+        <button type="button" class="tr-button tr-button--primary tr-login-main" disabled={passkeyBusy} onclick={withPasskey}>
+            {t('login.passkey')}
+        </button>
+        {#if passkeyProblem}
+            <p class="tr-error" role="alert">{passkeyProblem}</p>
+        {/if}
+    {/if}
 
-<Form
-    {...store.form()}
-    resetOnSuccess={['password']}
-    class="flex flex-col gap-6"
->
-    {#snippet children({ errors, processing })}
-        <div class="grid gap-6">
-            <div class="grid gap-2">
-                <Label for="login">Username or email</Label>
-                <Input
-                    id="login"
-                    type="text"
-                    name="login"
-                    required
-                    autocomplete="username"
-                    placeholder="alice or alice@example.org"
-                />
-                <InputError message={errors.login} />
-            </div>
+    {#if methods.password}
+        {#if methods.passkey}
+            <p class="tr-divider" aria-hidden="true"><span>{t('login.or_password')}</span></p>
+            <button type="button" class="tr-button tr-login-reveal" aria-expanded={showForm} onclick={() => (showForm = !showForm)}>
+                {t('login.with_username')}
+            </button>
+        {/if}
+        <Form {...store.form()} resetOnSuccess={['password']} class="tr-login-form flex flex-col gap-3" data-open={showForm || !methods.passkey}>
+            {#snippet children({ errors, processing })}
+                <Field purpose="username" name="login" label={t('login.name')} bind:value={login} required error={errors.login ?? null} />
+                <Field purpose="password" name="password" label={t('login.password')} bind:value={password} required error={errors.password ?? null} />
+                <label class="tr-check">
+                    <input type="checkbox" name="remember" value="1" bind:checked={remember} />
+                    <span>{t('login.remember')}</span>
+                </label>
+                <button type="submit" class="tr-button" disabled={processing} data-test="login-button">{t('login.submit')}</button>
+            {/snippet}
+        </Form>
+    {/if}
 
-            <div class="grid gap-2">
-                <Label for="password">Password</Label>
-                <PasswordInput
-                    id="password"
-                    name="password"
-                    required
-                    autocomplete="current-password"
-                    placeholder="Password"
-                />
-                <InputError message={errors.password} />
-            </div>
+    <OidcButtons providers={oidc} error={oidcError} />
+    {#if oidcError && oidc.length === 0}
+        <p class="tr-error" role="alert">{oidcError}</p>
+    {/if}
+    {#if plex}
+        <PlexButton divider={oidc.length === 0} error={plexError} />
+    {:else if plexError}
+        <p class="tr-error" role="alert">{plexError}</p>
+    {/if}
+    {#if header}
+        <HeaderButton divider={oidc.length === 0 && !plex} error={headerError} />
+    {:else if headerError}
+        <p class="tr-error" role="alert">{headerError}</p>
+    {/if}
 
-            <div class="flex items-center justify-between">
-                <Label for="remember" class="flex items-center space-x-3">
-                    <Checkbox id="remember" name="remember" />
-                    <span>Remember me</span>
-                </Label>
-            </div>
+    <p class="tr-sub">{t('login.no_account')}</p>
+    <a class="self-start" style="color: var(--tr-link); min-height: 44px; display: inline-flex; align-items: center" href="/invite">{t('login.have_invitation')}</a>
+</div>
 
-            <Button
-                type="submit"
-                class="mt-4 w-full"
-                disabled={processing}
-                data-test="login-button"
-            >
-                {#if processing}<Spinner />{/if}
-                Log in
-            </Button>
-        </div>
-
-    {/snippet}
-</Form>
+<style>
+    .tr-lang {
+        display: flex;
+        justify-content: center;
+        gap: 4px;
+        font-size: 13px;
+    }
+    .tr-lang a {
+        min-width: 44px;
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 10px;
+        text-decoration: none;
+        color: var(--tr-ink-2);
+        -webkit-tap-highlight-color: transparent;
+        touch-action: manipulation;
+    }
+    .tr-lang a[aria-current='true'] {
+        background: var(--tr-sunken);
+        color: var(--tr-ink);
+        font-weight: 700;
+    }
+    .tr-login-main {
+        min-height: 52px;
+        font-size: 16px;
+    }
+    .tr-divider {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        color: var(--tr-ink-3);
+        font-size: 13px;
+        margin: 0;
+    }
+    .tr-divider::before,
+    .tr-divider::after {
+        content: '';
+        flex: 1;
+        height: 1px;
+        background: var(--tr-line);
+    }
+    .tr-check {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 44px;
+    }
+    .tr-check input {
+        width: 20px;
+        height: 20px;
+    }
+    /* Desktop: the form is always open, the reveal button is not needed. */
+    .tr-login-reveal {
+        display: none;
+    }
+    @media (max-width: 639px) {
+        .tr-login-reveal {
+            display: inline-flex;
+            justify-content: center;
+        }
+        :global(.tr-login-form[data-open='false']) {
+            display: none;
+        }
+    }
+</style>

@@ -13,3 +13,9 @@ secret:
         # Listed by SHA-256 of the value, so the file does not repeat it.
         - name: throwaway dev and test database password
           match: c5879666e2f7ce9767db991a75ad79a499430e1dd64bed1cad65e0cbc17bf9d0
+        # Not a secret: the address 192.0.2.1 (documentation range, RFC 5737)
+        # after a `$password` argument in a test scenario of task 11
+        # (tests/Support/RaceScenarios/SignIn.php, commit 06be348), read by the
+        # generic password detector as its value. Listed by SHA-256 of the value.
+        - name: documentation address after a password argument in a test
+          match: 37fcff24bf62035b2b08020afc08b4fecd4fcffce57ab23518e3561ff0fe76b9

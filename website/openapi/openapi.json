@@ -11,12 +11,699 @@
             "description": "This installation"
         }
     ],
+    "paths": {
+        "/satellite/jobs/claim": {
+            "post": {
+                "operationId": "satellite.jobs.claim",
+                "description": "Gives the oldest queued job of the calling satellite to this call and to\nno other (two fetches at once never get the same job); the job is then\nclaimed. Answers 204 when there is none. A claimed job that gets no result\nwithin 5 minutes expires.",
+                "summary": "Fetch the next job",
+                "tags": [
+                    "ClaimJob"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The job to run",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "examples": [
+                                        {
+                                            "id": 42,
+                                            "type": "probe",
+                                            "payload": {}
+                                        }
+                                    ],
+                                    "properties": {
+                                        "id": {
+                                            "type": "integer"
+                                        },
+                                        "type": {
+                                            "type": "string",
+                                            "enum": [
+                                                "probe",
+                                                "index_scan",
+                                                "syncthing_check"
+                                            ]
+                                        },
+                                        "payload": {
+                                            "description": "An empty payload is an object on the wire, not a list.",
+                                            "anyOf": [
+                                                {
+                                                    "type": "object"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "additionalProperties": {}
+                                                }
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "id",
+                                        "type",
+                                        "payload"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "204": {
+                        "description": "No content"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "security": [
+                    {
+                        "apiToken": [
+                            "satellite.execute"
+                        ]
+                    }
+                ]
+            }
+        },
+        "/satellite/heartbeat": {
+            "post": {
+                "operationId": "satellite.heartbeat",
+                "description": "Sent every 30 seconds. Names the protocol version the satellite speaks,\nits own version, what it can run (`capabilities`), the names of the roots\nit has locally and the ids of the jobs it is working on or has finished\nlately. A protocol version the central instance does not speak is answered\nwith 426 and the versions it does; the satellite then waits 15 minutes.\nThe job ids are only shown to the operator in 0.1.0.",
+                "summary": "Report that a satellite is alive",
+                "tags": [
+                    "Heartbeat"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "protocol": {
+                                        "type": "integer",
+                                        "description": "The protocol version the satellite speaks; 1 in 0.1.0",
+                                        "examples": [
+                                            1
+                                        ]
+                                    },
+                                    "version": {
+                                        "type": "string",
+                                        "description": "The satellite's own version, at most 40 characters",
+                                        "examples": [
+                                            "0.1.0"
+                                        ]
+                                    },
+                                    "capabilities": {
+                                        "type": "array",
+                                        "description": "The job types it can run: probe, index_scan, syncthing_check; unknown names are ignored",
+                                        "examples": [
+                                            [
+                                                "probe",
+                                                "index_scan"
+                                            ]
+                                        ],
+                                        "items": {}
+                                    },
+                                    "roots": {
+                                        "type": "array",
+                                        "description": "The names of the roots it has locally (never their paths)",
+                                        "examples": [
+                                            [
+                                                "tv"
+                                            ]
+                                        ],
+                                        "items": {}
+                                    },
+                                    "active_job_ids": {
+                                        "type": "array",
+                                        "description": "The ids of the jobs it is working on",
+                                        "examples": [
+                                            [
+                                                42
+                                            ]
+                                        ],
+                                        "items": {}
+                                    },
+                                    "finished_job_ids": {
+                                        "type": "array",
+                                        "description": "The ids of the jobs it finished lately",
+                                        "examples": [
+                                            [
+                                                41
+                                            ]
+                                        ],
+                                        "items": {}
+                                    }
+                                },
+                                "required": [
+                                    "protocol",
+                                    "version",
+                                    "capabilities",
+                                    "roots",
+                                    "active_job_ids",
+                                    "finished_job_ids"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "426": {
+                        "description": "The protocol version is not supported",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "examples": [
+                                        {
+                                            "supported": [
+                                                1
+                                            ]
+                                        }
+                                    ],
+                                    "properties": {
+                                        "supported": {
+                                            "type": "array",
+                                            "prefixItems": [
+                                                {
+                                                    "type": "integer",
+                                                    "const": 1
+                                                }
+                                            ],
+                                            "minItems": 1,
+                                            "maxItems": 1
+                                        }
+                                    },
+                                    "required": [
+                                        "supported"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "security": [
+                    {
+                        "apiToken": [
+                            "satellite.execute"
+                        ]
+                    }
+                ]
+            }
+        },
+        "/invitations": {
+            "post": {
+                "operationId": "invitations.store",
+                "description": "Makes an invitation for one new account and answers its link, which\ncan be redeemed once. The link is in this answer only; pass it on in a\nway you trust. Needs `invitations.create`.",
+                "summary": "Create an invitation",
+                "tags": [
+                    "Invitation"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "days": {
+                                        "type": "integer",
+                                        "description": "How many days the link stays valid, 1 to 90; the instance default (7) when left out",
+                                        "examples": [
+                                            7
+                                        ]
+                                    },
+                                    "note": {
+                                        "type": "string",
+                                        "description": "A label to recognise the invitation by, at most 100 characters",
+                                        "examples": [
+                                            "For Sam"
+                                        ]
+                                    },
+                                    "email": {
+                                        "type": "string",
+                                        "description": "Send the link to this address. It is not stored with the invitation",
+                                        "examples": [
+                                            "sam@example.org"
+                                        ]
+                                    },
+                                    "pgp_public_key": {
+                                        "type": "string",
+                                        "description": "The recipient's armored OpenPGP public key; the mail is then PGP/MIME encrypted. Needs email",
+                                        "examples": [
+                                            "-----BEGIN PGP PUBLIC KEY BLOCK-----..."
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The new invitation and its link. `mail` says what became of the mail: none (no email given), encrypted, plain, withheld (no key, and the instance withholds mail without one), no_address, key_invalid, no_transport (no mail account is set up) or reauth_required (the mail account needs a new sign-in)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "examples": [
+                                        {
+                                            "id": 12,
+                                            "url": "https://tesserarr.example.org/invite#EXAMPLE_invitation_token_000000000000000000",
+                                            "expires_at": "2026-12-04T18:00:00+00:00",
+                                            "mail": "encrypted"
+                                        }
+                                    ],
+                                    "properties": {
+                                        "id": {
+                                            "type": "integer"
+                                        },
+                                        "url": {
+                                            "type": "string"
+                                        },
+                                        "expires_at": {
+                                            "type": "string"
+                                        },
+                                        "mail": {
+                                            "type": "string",
+                                            "enum": [
+                                                "encrypted",
+                                                "plain",
+                                                "withheld",
+                                                "key_invalid",
+                                                "reauth_required",
+                                                "no_transport",
+                                                "no_address",
+                                                "none"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "id",
+                                        "url",
+                                        "expires_at",
+                                        "mail"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The token or its owner lacks invitations.create",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "const": "owner_lacks_permission"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "days is out of range, note is too long, email is no address or the key cannot encrypt",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Errors overview."
+                                        },
+                                        "errors": {
+                                            "type": "object",
+                                            "description": "A detailed description of each field that failed validation.",
+                                            "additionalProperties": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "errors"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "apiToken": [
+                            "invitations.create"
+                        ]
+                    }
+                ]
+            }
+        },
+        "/invitations/{invitation}": {
+            "delete": {
+                "operationId": "invitations.destroy",
+                "description": "The link stops working at once. Only an invitation nobody has\nredeemed yet can be revoked. Needs `invitations.revoke`.",
+                "summary": "Revoke an invitation",
+                "tags": [
+                    "Invitation"
+                ],
+                "parameters": [
+                    {
+                        "name": "invitation",
+                        "in": "path",
+                        "required": true,
+                        "description": "The id of the invitation, as the answer of creating it names it",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "example": 12
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "403": {
+                        "description": "The token or its owner lacks invitations.revoke",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "const": "owner_lacks_permission"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No open invitation with this id",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview."
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "apiToken": [
+                            "invitations.revoke"
+                        ]
+                    }
+                ]
+            }
+        },
+        "/me": {
+            "get": {
+                "operationId": "me.show",
+                "description": "Names the account the token belongs to and the permissions the token\nmay use now: those it carries and its owner still holds. Needs no\npermission; any valid token may ask. Use it to check a token.",
+                "summary": "Read the token's owner",
+                "tags": [
+                    "Me"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The owner of the token and what the token may do now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "examples": [
+                                        {
+                                            "id": 7,
+                                            "username": "alice",
+                                            "display_name": "Alice",
+                                            "permissions": [
+                                                "catalog.browse"
+                                            ]
+                                        }
+                                    ],
+                                    "properties": {
+                                        "id": {
+                                            "type": "integer"
+                                        },
+                                        "username": {
+                                            "type": "string"
+                                        },
+                                        "display_name": {
+                                            "type": "string"
+                                        },
+                                        "permissions": {
+                                            "type": "array",
+                                            "items": {}
+                                        }
+                                    },
+                                    "required": [
+                                        "id",
+                                        "username",
+                                        "display_name",
+                                        "permissions"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The token belongs to a satellite, not to an account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "const": "not_an_account_token"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No token, an unknown, revoked or expired token, or the token of a locked account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "apiToken": []
+                    }
+                ],
+                "x-self-service": true
+            }
+        },
+        "/satellite/jobs/{job}/result": {
+            "post": {
+                "operationId": "satellite.jobs.result",
+                "description": "Only for a job the calling satellite claimed. The job id is the\nidempotency key: the same status again for a job that is finished\nalready answers 204 and changes nothing; another status answers 409; a\njob of another satellite, or none, answers 404.",
+                "summary": "Send the result of a job",
+                "tags": [
+                    "SubmitResult"
+                ],
+                "parameters": [
+                    {
+                        "name": "job",
+                        "in": "path",
+                        "required": true,
+                        "description": "The id of the job, as the claim answered it",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "example": 42
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "description": "How the job ended: done or failed",
+                                        "examples": [
+                                            "done"
+                                        ]
+                                    },
+                                    "result": {
+                                        "type": "object",
+                                        "description": "What the job found, at most 256 KiB as JSON; for a failed job `{\"error\": \"<reason>\"}`",
+                                        "examples": [
+                                            {
+                                                "ok": true,
+                                                "roots": [
+                                                    "tv"
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "status"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "409": {
+                        "description": "The job is not claimed, or finished with another status",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such job for this satellite",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "const": "not_found"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "security": [
+                    {
+                        "apiToken": [
+                            "satellite.execute"
+                        ]
+                    }
+                ]
+            }
+        }
+    },
     "components": {
         "securitySchemes": {
             "apiToken": {
                 "type": "http",
                 "description": "An API token of a user (Settings > API tokens). The scopes of an operation name the permission the token must carry; the owner must hold it as well.",
                 "scheme": "bearer"
+            }
+        },
+        "responses": {
+            "ValidationException": {
+                "description": "Validation error",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "message": {
+                                    "type": "string",
+                                    "description": "Errors overview."
+                                },
+                                "errors": {
+                                    "type": "object",
+                                    "description": "A detailed description of each field that failed validation.",
+                                    "additionalProperties": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            },
+                            "required": [
+                                "message",
+                                "errors"
+                            ]
+                        }
+                    }
+                }
+            },
+            "AuthorizationException": {
+                "description": "Authorization error",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "message": {
+                                    "type": "string",
+                                    "description": "Error overview."
+                                }
+                            },
+                            "required": [
+                                "message"
+                            ]
+                        }
+                    }
+                }
             }
         }
     }

@@ -1,0 +1,31 @@
+{
+    "name": "strausmann/laravel-jmap-client",
+    "description": "A small JMAP client for sending mail (RFC 8620, RFC 8621) as a Laravel mail transport, with session discovery and OAuth sign-in.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["jmap", "mail", "laravel", "oauth"],
+    "require": {
+        "php": "^8.3",
+        "illuminate/http": "^12.0 || ^13.0",
+        "illuminate/support": "^12.0 || ^13.0",
+        "symfony/mailer": "^7.0 || ^8.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Strausmann\\JmapClient\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Strausmann\\JmapClient\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Strausmann\\JmapClient\\JmapClientServiceProvider"
+            ]
+        }
+    },
+    "minimum-stability": "stable"
+}

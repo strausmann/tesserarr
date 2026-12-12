@@ -75,6 +75,9 @@ class HandleInertiaRequests extends Middleware
             'audience' => $audience->value,
             'permissions' => Permission::values($granted),
             'version' => AddVersionHeader::running(),
+            // The host passkeys are bound to (task 11): the page explains a
+            // mismatch when it is opened under another address (lib/passkeys.ts).
+            'passkeys' => ['rp_id' => (string) config('passkeys.relying_party_id')],
             // The newest published release, for the operator's "About"
             // dialog only. Optional: loaded by the dialog with a partial
             // reload, never with a page (App\Updates\ReleaseCheck).

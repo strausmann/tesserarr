@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
+use App\Authorization\Permission;
 use App\Authorization\Roles;
 use App\Http\SelfService;
 use App\Models\User;
@@ -34,12 +35,19 @@ const PUBLIC_ROUTES = [
     'login',
     'passkeys/login*',
     'auth/*',
+    // The link of an invitation (task 10): the token is the proof; the
+    // redemption with a password or a passkey (task 11): the reservation is.
+    'invite',
     'invite/*',
+    // The first run (task 11): the one-time setup code is the proof; 404 once an operator exists.
+    'setup',
     'two-factor-challenge',
     // The running version, without a session (task 7a, RoleBoot::routes).
     'api/v1/app/version',
     // Where a password manager finds the passkey pages (well-known URI).
     '.well-known/passkey-endpoints',
+    // The link of the address confirmation mail; the token is the proof (task 8a, K9).
+    'email/confirm',
 ];
 
 /**
@@ -59,6 +67,107 @@ const VENDOR_SELF_SERVICE_ROUTES = [
     // permission asks the Authorizer.
     'broadcasting/auth',
 ];
+
+/**
+ * Routes outside the three auth groups (web, session-api, token-api), each
+ * with its reason. Everything else belongs to exactly one group
+ * (tests/Feature/Security/RouteInventoryTest.php).
+ */
+const UNGROUPED_ROUTES = [
+    // The health check of the framework, for both roles; no session, no token.
+    'up',
+    // The running version, without a session on purpose (task 7a,
+    // RoleBoot::routes): the checks of an unattended tab must not keep its
+    // sign-in alive. It sends no cookie and reads none.
+    'api/v1/app/version',
+    // The logo of an OIDC provider (operator ruling 08.12.2026, rereview N1):
+    // public and cached for a year, so it sends no cookie and reads none.
+    'auth/oidc/logos/{hash}',
+];
+
+/**
+ * Routes that change something but write no audit entry, keyed by URI
+ * pattern, each with its reason. Every other mutating route carries
+ * `->defaults('audited', true)` and writes an entry (Spec 12.10).
+ */
+const UNAUDITED_MUTATIONS = [
+    // Signing in and out (Spec 12.10: "except the sign-in"); task 11 logs sign-ins.
+    'login' => 'sign-in',
+    'logout' => 'sign-out',
+    'two-factor-challenge' => 'sign-in',
+    'passkeys/login' => 'sign-in',
+    // Starts an OIDC sign-in (task 13): a flow in the own session, nothing
+    // else; an auto-link of the callback is logged as identity.auto_linked.
+    'auth/oidc/*/start' => 'sign-in',
+    // Starts a Plex sign-in (task 14): a PIN in the own session, nothing else.
+    'auth/plex/start' => 'sign-in',
+    // Hands the token of an invitation over for the next header sign-in (task
+    // 15): a value in the own session for ten minutes, nothing else.
+    'auth/header/invitation' => 'sign-in',
+    // Starts linking one more sign-in method (task 16): a link intent and a flow in the own
+    // session, nothing else; the link itself is logged as identity.linked by its callback.
+    'account/identities/link' => 'starts a link flow in the own session',
+    // Proving who one is before a sensitive action changes nothing.
+    'passkeys/confirm' => 'confirmation of the own identity',
+    // A fresh second factor for one security change (task 11): proves who one
+    // is, changes nothing; the change it allows is logged by its own route.
+    'confirmation/*/passkey' => 'confirmation of the own identity',
+    'confirmation/*/totp' => 'confirmation of the own identity',
+    'confirmation/*/password' => 'confirmation of the own identity',
+    'confirmation/*/upstream' => 'confirmation of the own identity',
+    'user/confirm-password' => 'confirmation of the own identity',
+    // Answers whether a channel may be joined; no change.
+    'broadcasting/auth' => 'channel authorisation',
+    // Asks the mail server once whether a device sign-in was confirmed; the
+    // sign-in it completes (or fails) is logged as mail.connect (task 10a).
+    'settings/mail/device/poll' => 'poll of a sign-in in progress',
+    // Route::redirect answers every method with a redirect.
+    'settings' => 'redirect',
+    // Shows who invites and until when; nothing is used up. The redemption
+    // itself is logged by the sign-in method that does it (task 10, K18).
+    'invite' => 'reads an invitation',
+    // Hold an invitation (or the setup code) for one session for ten minutes
+    // (task 11); a refusal is logged, the redemption when it completes.
+    'invite/reserve' => 'reservation of a redemption in progress',
+    'setup' => 'reservation of the first run in progress',
+    // Preferences of the own interface, not an administrative action.
+    'settings/language' => 'own preference',
+    'api/v1/app/me/ui/collapsed' => 'own preference',
+    // The second factor of a signed-in session (task 12): proves who one is,
+    // like the challenge of the sign-in; a recovery code used here is logged.
+    'mfa/challenge/totp' => 'second factor of the sign-in',
+    'mfa/challenge/passkey' => 'second factor of the sign-in',
+    // The satellite's two calls that run all day (task 18): a heartbeat updates
+    // last_seen_at, a claim hands out a job. Logging each would bury the log
+    // under one entry every 5 s; what matters is logged: registration,
+    // revocation, the probe, every finished job and every address lock.
+    'api/v1/satellite/heartbeat' => 'presence signal of a satellite, every 30 s',
+    'api/v1/satellite/jobs/claim' => 'polling of a satellite, every 5 s; the job it ends is logged',
+];
+
+/** @return list<string> the auth groups (web, session-api, token-api) of $route */
+function authGroupsOf(Route $route): array
+{
+    return array_values(array_intersect(['web', 'session-api', 'token-api'], $route->gatherMiddleware()));
+}
+
+/** Changes something: POST, PUT, PATCH or DELETE. */
+function isMutating(Route $route): bool
+{
+    return array_intersect(['POST', 'PUT', 'PATCH', 'DELETE'], $route->methods()) !== [];
+}
+
+/** Why $route writes no audit entry, or null when it must write one. */
+function unauditedReason(Route $route): ?string
+{
+    foreach (UNAUDITED_MUTATIONS as $pattern => $reason) {
+        if (fnmatch($pattern, $route->uri())) {
+            return $reason;
+        }
+    }
+
+    return null;
+}
 
 /** An API token of $owner (an operator by default) that carries $abilities. */
 function tokenWith(array $abilities, ?User $owner = null): PersonalAccessToken
@@ -129,8 +238,27 @@ function callWithLeastPrivilege(Route $route): TestResponse
 
     $uri = preg_replace_callback('/\{(\w+)\??\}/', fn (array $m) => match ($m[1]) {
         'role' => (string) Role::findByName(Roles::USER, 'web')->id,
+        'token' => (string) $nobody->createToken('route parameter', ['catalog.browse'])->accessToken->getKey(),
         default => (string) $nobody->id,
     }, $route->uri());
 
-    return test()->actingAs($nobody, 'web')->json($method, '/'.ltrim((string) $uri, '/'));
+    $uri = '/'.ltrim((string) $uri, '/');
+
+    // The token path signs in with a bearer token only: a token of the same
+    // account that carries every permission, so the owner's missing
+    // permission is what refuses.
+    if (in_array('token-api', $route->gatherMiddleware(), true)) {
+        $plain = $nobody->createToken('least privilege', Permission::values(Permission::cases()))->plainTextToken;
+
+        return test()->withToken($plain)->json($method, $uri);
+    }
+
+    $request = test()->actingAs($nobody, 'web');
+    // The session path needs the app's header (RequireAppHeader), or it
+    // refuses before the permission is asked.
+    if (in_array('session-api', $route->gatherMiddleware(), true)) {
+        $request = $request->withHeader('X-Requested-With', 'tesserarr');
+    }
+
+    return $request->json($method, $uri);
 }

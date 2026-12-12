@@ -14,6 +14,13 @@
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
         </testsuite>
+        <testsuite name="Contract">
+            <directory>tests/Contract</directory>
+        </testsuite>
+        <!-- The MIT package packages/laravel-jmap-client, without a Laravel application. -->
+        <testsuite name="Package">
+            <directory>packages/laravel-jmap-client/tests</directory>
+        </testsuite>
         <!-- Races between child processes on committed rows (DatabaseTruncation). -->
         <testsuite name="Concurrency">
             <directory>tests/Concurrency</directory>
@@ -23,9 +30,16 @@
             <directory>tests/Worker</directory>
         </testsuite>
     </testsuites>
+    <!-- Measurements of time run nightly (the group "timing"), not in every run. -->
+    <groups>
+        <exclude>
+            <group>timing</group>
+        </exclude>
+    </groups>
     <source>
         <include>
             <directory>app</directory>
+            <directory>packages/laravel-jmap-client/src</directory>
         </include>
     </source>
     <php>
@@ -34,6 +48,8 @@
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
+        <!-- Failed sign-ins wait this long; the timing tests (group "timing") set the production value. -->
+        <env name="TESSERARR_SIGN_IN_TIMEBOX_MS" value="1"/>
         <!-- Real driver with test keys: the null broadcaster authorises every channel (Spec 17). -->
         <env name="BROADCAST_CONNECTION" value="reverb"/>
         <env name="REVERB_APP_ID" value="tesserarr-test"/>
@@ -53,6 +69,9 @@
         <env name="DB_USERNAME" value="tesserarr"/>
         <env name="DB_PASSWORD" value="tesserarr"/>
         <env name="DB_URL" value=""/>
+        <!-- Test keys for personal data (task 8a), obviously not secret. -->
+        <env name="TESSERARR_PII_KEY" value="tesserarr-test-pii-key-32-bytes!"/>
+        <env name="TESSERARR_BLIND_INDEX_KEY" value="tesserarr-test-blind-index-key-0032"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

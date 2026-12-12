@@ -1,0 +1,180 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Passkeys } from '@laravel/passkeys';
+import { appHeaders } from './app-api';
+
+/**
+ * A fresh second factor for one security change (task 11, App\Mfa\ConfirmationProof):
+ * the dialog "Bestätigen" asks which ways the account has for the change,
+ * then confirms with a passkey, a code of the authenticator app, or (only to
+ * set up the first second factor) the password, or for an account without a
+ * password the fresh OIDC sign-in of this session (task 13). The proof stays in the
+ * session for that one change and at most five minutes.
+ */
+export type SecurityAction =
+    | 'add_passkey'
+    | 'remove_passkey'
+    | 'rename_passkey'
+    | 'change_password'
+    | 'setup_totp'
+    | 'remove_totp'
+    | 'regenerate_recovery_codes'
+    | 'link_identity'
+    | 'change_email'
+    | 'issue_token'
+    | 'mail_settings'
+    | 'pgp_key'
+    | 'oidc_provider'
+    | 'plex_sign_in'
+    | 'header_sign_in';
+
+export type ProofKind =
+    | 'passkey'
+    | 'totp'
+    | 'password_bootstrap'
+    | 'upstream_bootstrap';
+
+const KINDS: readonly ProofKind[] = [
+    'passkey',
+    'totp',
+    'password_bootstrap',
+    'upstream_bootstrap',
+];
+
+export type ConfirmResult =
+    | { ok: true }
+    | { ok: false; field: string; message: string };
+
+type Send = typeof fetch;
+
+const json = (
+    send: Send,
+    url: string,
+    method: 'GET' | 'POST',
+    body?: unknown,
+) =>
+    send(url, {
+        method,
+        credentials: 'same-origin',
+        headers: appHeaders(),
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+
+export type ConfirmationState = { confirmed: boolean; kinds: ProofKind[] };
+
+/** Whether a fresh proof for $action is there, and the ways the signed-in account can confirm it. */
+export async function confirmationState(
+    action: SecurityAction,
+    send: Send = fetch,
+): Promise<ConfirmationState> {
+    const response = await json(send, `/confirmation/${action}`, 'GET');
+    if (!response.ok) {
+        return { confirmed: false, kinds: [] };
+    }
+    const body = (await response.json()) as {
+        confirmed?: unknown;
+        kinds?: unknown;
+    };
+    const kinds = Array.isArray(body.kinds)
+        ? (body.kinds.filter((k) =>
+              KINDS.includes(k as ProofKind),
+          ) as ProofKind[])
+        : [];
+
+    return { confirmed: body.confirmed === true, kinds };
+}
+
+/** The first message of a Laravel validation answer, under one of $fields. */
+async function refusal(
+    response: Response,
+    fields: string[],
+): Promise<ConfirmResult> {
+    let message = '';
+    let field = fields[0];
+    try {
+        const body = (await response.json()) as {
+            message?: string;
+            errors?: Record<string, string[]>;
+        };
+        for (const name of fields) {
+            const first = body.errors?.[name]?.[0];
+            if (first) {
+                field = name;
+                message = first;
+                break;
+            }
+        }
+        message ||= body.message ?? '';
+    } catch {
+        // No JSON: the message stays empty, the dialog shows its own.
+    }
+
+    return { ok: false, field, message };
+}
+
+/** Confirms with a code of the authenticator app (6 digits). */
+export async function confirmWithCode(
+    action: SecurityAction,
+    code: string,
+    send: Send = fetch,
+): Promise<ConfirmResult> {
+    const response = await json(send, `/confirmation/${action}/totp`, 'POST', {
+        code: code.replace(/\s+/g, ''),
+    });
+
+    return response.ok ? { ok: true } : refusal(response, ['code']);
+}
+
+/** Confirms with the password: only to set up the first second factor. */
+export async function confirmWithPassword(
+    action: SecurityAction,
+    password: string,
+    send: Send = fetch,
+): Promise<ConfirmResult> {
+    const response = await json(
+        send,
+        `/confirmation/${action}/password`,
+        'POST',
+        { password },
+    );
+
+    return response.ok ? { ok: true } : refusal(response, ['password']);
+}
+
+/**
+ * Confirms with the fresh OIDC sign-in of this session (task 13): only for
+ * an account without a password and without a second factor, only to set
+ * up the first one, once.
+ */
+export async function confirmWithUpstream(
+    action: SecurityAction,
+    send: Send = fetch,
+): Promise<ConfirmResult> {
+    const response = await json(
+        send,
+        `/confirmation/${action}/upstream`,
+        'POST',
+        {},
+    );
+
+    return response.ok ? { ok: true } : refusal(response, ['upstream']);
+}
+
+/** Confirms with a passkey of the account; throws what the passkey client throws. */
+export async function confirmWithPasskey(
+    action: SecurityAction,
+    verify: typeof Passkeys.verify = (o) => Passkeys.verify(o),
+): Promise<void> {
+    await verify({
+        routes: {
+            options: `/confirmation/${action}/passkey/options`,
+            submit: `/confirmation/${action}/passkey`,
+        },
+    });
+}
+
+/** Is $value a complete code of the authenticator app? */
+export function isCode(value: string): boolean {
+    return /^[0-9]{6}$/.test(value.replace(/\s+/g, ''));
+}

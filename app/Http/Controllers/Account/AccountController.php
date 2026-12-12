@@ -1,0 +1,239 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Account;
+
+use App\Audit\Actor;
+use App\Audit\AuditPresenter;
+use App\Http\Controllers\Controller;
+use App\Http\SelfService;
+use App\Identity\Identity;
+use App\Identity\LoginMethod;
+use App\Identity\LoginMethodGuard;
+use App\Identity\LoginMethodSettings;
+use App\Identity\Oidc\OidcProvider;
+use App\Identity\Oidc\OidcProviderRegistry;
+use App\Mail\InvalidRecipientKey;
+use App\Mail\RecipientKey;
+use App\Mfa\ConfirmationProof;
+use App\Mfa\ConfirmationProofs;
+use App\Mfa\MfaPolicy;
+use App\Mfa\RecoveryCodes;
+use App\Mfa\SecurityAction;
+use App\Models\User;
+use App\Privacy\AccountEmailPolicy;
+use App\Privacy\AccountEmailState;
+use App\Privacy\EmailAlreadyClaimed;
+use App\Privacy\EmailClaimThrottled;
+use App\Privacy\EmailConfirmation;
+use App\Privacy\EmailEntryDisabled;
+use App\Privacy\EmailKeyUnusable;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * "My account" (Account.dc.html, pre-flight K22): the frame page of the own
+ * account. Task 8a puts in the account address, the addresses the sign-in
+ * providers reported, the display language and the own activity; tokens (9),
+ * the PGP key (10a), passkeys and TOTP (11, 12) and the sign-in methods (16)
+ * add their sections.
+ *
+ * The account sees its own addresses in plain text, nobody else's. Changing
+ * a confirmed address needs a fresh second factor (ConfirmationProof, task 11,
+ * pre-flight K14); EmailConfirmation refuses it on every other path.
+ */
+#[SelfService]
+final class AccountController extends Controller
+{
+    public const RECENT_ACTIVITY = 5;
+
+    public const ACTIVITY_PAGE = 50;
+
+    public function __construct(
+        private readonly EmailConfirmation $confirmation,
+        private readonly AccountEmailPolicy $policy,
+        private readonly AuditPresenter $presenter,
+        private readonly ConfirmationProofs $proofs,
+        private readonly RecoveryCodes $codes,
+        private readonly MfaPolicy $mfa,
+        private readonly OidcProviderRegistry $oidc,
+        private readonly LoginMethodSettings $methods,
+        private readonly LoginMethodGuard $guard,
+    ) {}
+
+    public function show(#[CurrentUser] User $user): Response
+    {
+        $identities = $user->identities()->orderBy('id')->get();
+        $email = AccountEmailState::of($user, $this->policy);
+
+        return Inertia::render('account/Index', [
+            'account' => ['username' => $user->username, 'display_name' => $user->display_name],
+            'email' => $email,
+            'identities' => $identities->map(fn (Identity $identity) => [
+                'id' => $identity->id,
+                'method' => $identity->method,
+                'provider_key' => $identity->provider_key,
+                'email' => $identity->email,
+            ])->values()->all(),
+            // The provider's address as a proposal while the account has none;
+            // taking it over is a request like any other (unique, confirmed by link).
+            'suggestion' => $email['confirmed'] === null && $email['pending'] === null
+                ? $identities->pluck('email')->filter()->first()
+                : null,
+            'security' => [
+                'passkeys' => $user->passkeys()->count(),
+                'two_factor' => $user->two_factor_confirmed_at !== null,
+                // Task 12: since when the authenticator app counts, the recovery
+                // codes left (never a code), and whether the account needs a
+                // second factor and why.
+                'two_factor_at' => $user->two_factor_confirmed_at?->toIso8601String(),
+                'recovery' => ['remaining' => $this->codes->remaining($user), 'exists' => $this->codes->exists($user), 'total' => RecoveryCodes::COUNT],
+                'mfa' => [
+                    'required' => $this->mfa->requiredFor($user),
+                    'everybody' => $this->mfa->requiredForEverybody(),
+                ],
+                // The own passkeys by name (task 11): never the credential.
+                'passkey_list' => $user->passkeys()->orderBy('id')->get(['id', 'name', 'created_at', 'last_used_at'])
+                    ->map(fn ($passkey) => [
+                        'id' => (int) $passkey->id,
+                        'name' => (string) $passkey->name,
+                        'created_at' => $passkey->created_at?->toIso8601String(),
+                        'last_used_at' => $passkey->last_used_at?->toIso8601String(),
+                    ])->values()->all(),
+            ],
+            // The sign-in methods of the account (task 16; Account.dc.html "Verbundene Anmeldewege").
+            'ways' => $this->ways($user, $identities),
+            // The key holds the address and stays on the server; the page shows
+            // its fingerprint and whether it still encrypts (expired, revoked …).
+            'pgp' => ['fingerprint' => $user->pgp_fingerprint, 'state' => self::keyState($user->pgp_public_key)],
+            'activity' => $this->presenter->present(
+                AuditPresenter::involving($user)->orderByDesc('id')->limit(self::RECENT_ACTIVITY)->get(),
+            ),
+        ]);
+    }
+
+    /**
+     * What the account signs in with and what it may still connect: the
+     * identities (never the subject), whether a password is set and how many
+     * passkeys there are, and the methods the operator switched on that the
+     * account has no identity at yet (one per provider).
+     *
+     * @param  Collection<int, Identity>  $identities
+     * @return array{password: bool, passkeys: int, identities: array<int, array<string, mixed>>, only: bool, targets: array<int, array<string, mixed>>}
+     */
+    private function ways(User $user, Collection $identities): array
+    {
+        $providers = OidcProvider::query()->whereIn('id', $identities->map(fn (Identity $i) => OidcProvider::idOf($i->provider_key))->filter()->all())->get()->keyBy('id');
+        $passkeys = $user->passkeys()->count();
+        $list = $identities->map(function (Identity $identity) use ($providers) {
+            $providerId = OidcProvider::idOf($identity->provider_key);
+
+            return [
+                'id' => (int) $identity->id,
+                'method' => $identity->method,
+                // The operator's name of the provider; null for Plex and the header, and for a provider that is gone.
+                'name' => $providerId === null ? null : $providers->get($providerId)?->display_name,
+                'linked_at' => $identity->created_at?->toIso8601String(),
+                // Can it sign in now? Only a usable identity may be the one that cannot be disconnected.
+                'usable' => $this->guard->identityUsable($identity->method, $identity->provider_key),
+            ];
+        })->values()->all();
+
+        $linked = $identities->pluck('provider_key')->all();
+        $targets = $this->oidc->enabled()
+            ->reject(fn (OidcProvider $p) => in_array($p->key(), $linked, true))
+            ->map(fn (OidcProvider $p) => ['method' => LoginMethod::Oidc->value, 'provider' => $p->slug, 'name' => $p->display_name])->values()->all();
+        if ($this->methods->enabled(LoginMethod::Plex) && ! in_array('plex', $linked, true)) {
+            $targets[] = ['method' => LoginMethod::Plex->value, 'provider' => null, 'name' => null];
+        }
+        // The header identity is namespaced by the header that names the subject (`header:<name>`): one per account is enough to offer.
+        if ($this->methods->enabled(LoginMethod::Header) && $identities->where('method', LoginMethod::Header->value)->isEmpty()) {
+            $targets[] = ['method' => LoginMethod::Header->value, 'provider' => null, 'name' => null];
+        }
+
+        return [
+            'password' => $user->password !== null,
+            'passkeys' => $passkeys,
+            'identities' => $list,
+            // The only way in: nothing may be disconnected or deleted (LoginMethodGuard says the last word).
+            'only' => $this->guard->methods($user) <= 1,
+            'targets' => $targets,
+        ];
+    }
+
+    public function activity(#[CurrentUser] User $user): Response
+    {
+        return Inertia::render('account/Activity', [
+            'entries' => $this->presenter->present(
+                AuditPresenter::involving($user)->orderByDesc('id')->limit(self::ACTIVITY_PAGE)->get(),
+            ),
+        ]);
+    }
+
+    /**
+     * The first address needs no proof; changing a confirmed one needs a
+     * fresh second factor for exactly that change (ConfirmationProof,
+     * SecurityAction::ChangeEmail). The proof is used up only then.
+     */
+    public function updateEmail(Request $request, #[CurrentUser] User $user): RedirectResponse
+    {
+        $valid = $request->validate(['email' => ['required', 'string', 'max:254', 'email:rfc,strict']]);
+        $proof = $user->email_confirmed_at !== null
+            ? $this->proofs->consume($request->session(), $user, SecurityAction::ChangeEmail)
+            : null;
+
+        return $this->request($user, (string) $valid['email'], $proof);
+    }
+
+    public function resendEmail(#[CurrentUser] User $user): RedirectResponse
+    {
+        // As stored now: an operator may have entered the address meanwhile.
+        $pending = AccountEmailState::of($user->refresh(), $this->policy)['pending'];
+        if ($pending === null) {
+            return back()->withErrors(['email' => __('account.email.nothing_pending')]);
+        }
+
+        return $this->request($user, $pending);
+    }
+
+    private function request(User $user, string $email, ?ConfirmationProof $proof = null): RedirectResponse
+    {
+        try {
+            $this->confirmation->request($user, $email, Actor::user($user), proof: $proof);
+        } catch (EmailEntryDisabled $e) {
+            // A change of the confirmed address without a proof: the page asks for the factor.
+            return back()->withErrors($e->reason === 'confirmed_exists'
+                ? ['confirmation' => __('confirmation.required'), 'email' => __('confirmation.required')]
+                : ['email' => $e->getMessage()]);
+        } catch (EmailAlreadyClaimed|EmailClaimThrottled|EmailKeyUnusable $e) {
+            return back()->withErrors(['email' => $e->getMessage()]);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('account.email.link_sent')]);
+
+        return back();
+    }
+
+    /** usable, a reason of InvalidRecipientKey, or null without a key. */
+    private static function keyState(?string $armored): ?string
+    {
+        if ($armored === null) {
+            return null;
+        }
+        try {
+            RecipientKey::fromArmored($armored);
+        } catch (InvalidRecipientKey $invalid) {
+            return $invalid->reason;
+        }
+
+        return 'usable';
+    }
+}

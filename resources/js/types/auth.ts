@@ -24,9 +24,3 @@ export type Passkey = {
     created_at_diff: string;
     last_used_at_diff: string | null;
 };
-
-export type TwoFactorConfigContent = {
-    title: string;
-    description: string;
-    buttonText: string;
-};

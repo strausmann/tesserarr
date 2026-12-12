@@ -6,11 +6,17 @@ description: Passkeys, der zweite Faktor, Wiederherstellungscodes und deine eige
 - **Passkeys.** Ein Passkey mit Benutzerbestätigung zählt allein schon als zwei Faktoren.
 - **Zweiter Faktor.** Mit Passwort fügst du einen Passkey oder eine Authenticator-App (TOTP) hinzu, wenn der Betreiber es
   verlangt.
-- **Wiederherstellungscodes.** Zehn Codes je zweitem Faktor, einmal angezeigt, jeder einmal gültig. Ein neuer Satz macht
-  den alten ungültig.
+- **Authenticator-App.** *Neu einrichten* ersetzt sie, sobald der erste Code der neuen bestätigt ist; bis dahin gilt
+  die alte weiter. *Entfernen* geht nicht, solange sie dein letzter zweiter Faktor ist und dein Konto einen braucht.
+- **Wiederherstellungscodes.** Zehn Codes, entstehen mit deinem ersten zweiten Faktor, einmal angezeigt, jeder einmal
+  gültig. Ein neuer Satz macht den alten ungültig; siehe [Wiederherstellungscodes](/tesserarr/de/using/recovery/).
 - **Sicherheitsänderungen** (ein neuer Passkey, ein neuer Faktor) brauchen eine frische Bestätigung per Passkey oder TOTP,
   nicht nur das Passwort.
 - **API-Token** für eigene Skripte oder Arr-Dienste: Jedes Token trägt nur die Rechte, die du auswählst, nie mehr, als du
   selbst hast, und lässt sich jederzeit widerrufen.
+- **E-Mail-Adresse.** Freiwillig, unter *Mein Konto*. Sie gilt, sobald du den Link öffnest, der an sie geht (60 Minuten
+  gültig); bis dahin meldest du dich mit deinem Benutzernamen an. Hat ein Anmeldeanbieter Tesserarr deine Adresse
+  genannt, bietet die Seite sie an. Eine bestätigte Adresse zu ändern kommt mit der Bestätigung per zweitem Faktor.
+- **Deine Aktivität.** *Mein Konto* zeigt, was du getan hast und was an deinem Konto geändert wurde.
 
 **Stand:** Die Kontoseite kommt mit 0.1.0.

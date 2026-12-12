@@ -14,7 +14,8 @@ void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
     layout: (name) => {
         switch (true) {
-            case name.startsWith('auth/'):
+            // The first run (setup/) is a page without an account, like the sign-in.
+            case name.startsWith('auth/') || name.startsWith('setup/'):
                 return AuthLayout;
             case name.startsWith('settings/'):
                 return [AppLayout, SettingsLayout];

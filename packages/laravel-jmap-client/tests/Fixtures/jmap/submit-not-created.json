@@ -1,0 +1,34 @@
+{
+    "methodResponses": [
+        [
+            "Email/import",
+            {
+                "accountId": "A13824",
+                "created": {
+                    "m": {
+                        "id": "Mf40b5f831efa7233b9eb1c7f",
+                        "blobId": "G4c6751edf9dd6903ff54b792e432fba781271beb",
+                        "threadId": "Td957e72e89f516dc",
+                        "size": 1803
+                    }
+                }
+            },
+            "import"
+        ],
+        [
+            "EmailSubmission/set",
+            {
+                "accountId": "A13824",
+                "created": null,
+                "notCreated": {
+                    "s": {
+                        "type": "forbiddenToSend",
+                        "description": "Recipient bob@example.net rejected: mailbox full of secret plans"
+                    }
+                }
+            },
+            "submit"
+        ]
+    ],
+    "sessionState": "75128aab4b1b"
+}

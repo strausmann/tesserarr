@@ -32,11 +32,19 @@ fi
 case "$command" in
     web)
         need web central
+        # Warm the sign-in and, on the first run, write the setup code to the
+        # log (tesserarr:start). A failure must not keep the server down: the
+        # operator can still run `artisan tesserarr:setup-code`.
+        php /app/artisan tesserarr:start || echo "entrypoint: tesserarr:start failed; run 'artisan tesserarr:setup-code' for the first-run code" >&2
         serve
         ;;
     satellite)
         need satellite satellite
-        serve
+        # No web server and no port: the satellite only calls the central
+        # instance (php artisan tesserarr:satellite:run, task 18). Its health
+        # is a file the loop touches after each answered heartbeat; the image
+        # HEALTHCHECK reads it.
+        exec php /app/artisan tesserarr:satellite:run
         ;;
     worker)
         need worker central

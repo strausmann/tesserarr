@@ -20,14 +20,27 @@ export async function signInAs(page: Page, role: Role): Promise<void> {
     );
 }
 
-type FocusStop = { tag: string; name: string; ring: boolean };
+type FocusStop = { tag: string; name: string; ring: boolean; frame: boolean };
 
 /**
- * The most tab stops the gate walks. A view with more stops than this is
- * either too dense to work through with a keyboard or traps the focus; the
- * gate fails on it instead of checking only a sample.
+ * The most tab stops a view may have in its own content. A view with more
+ * stops than this is too dense to work through with a keyboard.
+ *
+ * Counted are the stops outside the app frame (`data-gate-frame`: the skip
+ * link, the top bar and the sidebar of AppSidebarLayout). The frame is the
+ * same on every page: counted per view, every new navigation entry would
+ * push the densest view over the limit without that view changing at all
+ * (task 10a, the entry "Mail & PGP"). The frame has its own limit,
+ * FRAME_STOPS, checked once in e2e/app-shell.spec.ts. Every stop, frame or
+ * not, still has to show a focus ring, and Tab has to come back to the start.
  */
 export const FOCUS_STOPS = 30;
+
+/** The most tab stops the app frame may have (e2e/app-shell.spec.ts). */
+export const FRAME_STOPS = 20;
+
+/** The most stops walked in all: a longer tab order is taken as a focus trap. */
+const WALK_LIMIT = FOCUS_STOPS + FRAME_STOPS;
 
 /**
  * Walks the tab order from the start of the page and reports each stop:
@@ -35,32 +48,54 @@ export const FOCUS_STOPS = 30;
  * (`outline-style: auto`), an opaque outline of at least 2 px, or a
  * box-shadow that only the focused state has (the kit draws its rings with
  * box-shadow and also has a resting shadow). Walks until the focus leaves the
- * page or comes back to the first stop (`complete`), at most FOCUS_STOPS.
+ * page or comes back to the first stop (`complete`), at most WALK_LIMIT.
+ * Each stop says whether it belongs to the app frame (`data-gate-frame`).
  */
 async function walkFocus(
     page: Page,
 ): Promise<{ tabbable: number; stops: FocusStop[]; complete: boolean }> {
-    const tabbable = await page.evaluate(
-        () =>
-            [
-                ...document.querySelectorAll<HTMLElement>(
-                    'a[href], button, input, select, textarea, summary, [tabindex]',
-                ),
-            ].filter(
-                (el) =>
-                    el.tabIndex >= 0 &&
-                    !(el as HTMLButtonElement).disabled &&
-                    el.getClientRects().length > 0 &&
-                    !el.closest('[inert]'),
-            ).length,
-    );
+    // A group of radio buttons is one tab stop (the checked one, or the
+    // first while none is checked); the arrow keys move inside it (HTML). A
+    // group is the name within its form (or outside any form).
+    const tabbable = await page.evaluate(() => {
+        const groups = new Map<HTMLFormElement | null, Set<string>>();
+
+        return [
+            ...document.querySelectorAll<HTMLElement>(
+                'a[href], button, input, select, textarea, summary, [tabindex]',
+            ),
+        ].filter((el) => {
+            if (
+                el.tabIndex < 0 ||
+                (el as HTMLButtonElement).disabled ||
+                el.getClientRects().length === 0 ||
+                el.closest('[inert]')
+            ) {
+                return false;
+            }
+            if (
+                el instanceof HTMLInputElement &&
+                el.type === 'radio' &&
+                el.name !== ''
+            ) {
+                const names = groups.get(el.form) ?? new Set<string>();
+                if (names.has(el.name)) {
+                    return false;
+                }
+                names.add(el.name);
+                groups.set(el.form, names);
+            }
+
+            return true;
+        }).length;
+    });
     await page.evaluate(() =>
         (document.activeElement as HTMLElement | null)?.blur(),
     );
     const stops: FocusStop[] = [];
     let first: string | null = null;
     let complete = false;
-    for (let i = 0; i <= FOCUS_STOPS; i++) {
+    for (let i = 0; i <= WALK_LIMIT; i++) {
         await page.keyboard.press('Tab');
         const stop = await page.evaluate(async () => {
             const el = document.activeElement as HTMLElement | null;
@@ -114,17 +149,23 @@ async function walkFocus(
                 tag: el.tagName.toLowerCase(),
                 name,
                 ring: outlined || shadowed,
+                frame: el.closest('[data-gate-frame]') !== null,
             };
         });
         if (!stop || stop.id === first) {
             complete = true;
             break;
         }
-        if (stops.length === FOCUS_STOPS) {
+        if (stops.length === WALK_LIMIT) {
             break;
         }
         first ??= stop.id;
-        stops.push({ tag: stop.tag, name: stop.name, ring: stop.ring });
+        stops.push({
+            tag: stop.tag,
+            name: stop.name,
+            ring: stop.ring,
+            frame: stop.frame,
+        });
     }
 
     return { tabbable, stops, complete };
@@ -143,7 +184,8 @@ const PAGE_RESOURCES = new Set([
 /**
  * The UI gate of ADR-0006 for one view, one viewport and one theme. Renders the
  * view and requires: every heading and control of the artboard, no horizontal
- * scrolling, a visible focus ring on every tab stop (at most FOCUS_STOPS),
+ * scrolling, a visible focus ring on every tab stop, at most FOCUS_STOPS of
+ * them outside the app frame,
  * no serious or critical axe violation, no failed request (DNS, connection,
  * abort), no 5xx answer, no 4xx answer for the document or a stylesheet,
  * script, image, font or media file (4xx on fetch/XHR is allowed), and no
@@ -152,7 +194,7 @@ const PAGE_RESOURCES = new Set([
  */
 export async function assertUiGate(
     page: Page,
-    view: Pick<GatedView, 'name' | 'path' | 'as' | 'expect'>,
+    view: Pick<GatedView, 'name' | 'path' | 'as' | 'expect' | 'prepare'>,
     viewport: Viewport,
     theme: Theme,
 ): Promise<void> {
@@ -211,6 +253,9 @@ export async function assertUiGate(
             theme === 'dark',
         );
 
+        // A view whose artboard shows a folded part open (the password form of
+        // the sign-in on a phone) opens it first, as a person would.
+        await view.prepare?.(page);
         await assertArtboard(page, view.expect);
 
         const scroll = await page.evaluate(() => ({
@@ -225,8 +270,13 @@ export async function assertUiGate(
         const focus = await walkFocus(page);
         expect(
             focus.complete,
-            `Tab comes back to the start within ${FOCUS_STOPS} stops (walked ${focus.stops.length}; more stops or a focus trap)`,
+            `Tab comes back to the start within ${WALK_LIMIT} stops (walked ${focus.stops.length}; more stops or a focus trap)`,
         ).toBe(true);
+        const own = focus.stops.filter((s) => !s.frame).length;
+        expect(
+            own,
+            `at most ${FOCUS_STOPS} tab stops in the content of the view, outside the app frame (has ${own})`,
+        ).toBeLessThanOrEqual(FOCUS_STOPS);
         expect(
             focus.stops.length,
             `Tab reaches each of the ${focus.tabbable} tabbable elements`,
@@ -273,4 +323,28 @@ export async function assertUiGate(
                 },
             );
     }
+}
+
+/**
+ * The app frame (`data-gate-frame`) of the page as it is: at most FRAME_STOPS
+ * tab stops, each with a focus ring. Checked once (e2e/app-shell.spec.ts)
+ * instead of in every view, because the frame is the same on every page.
+ */
+export async function assertFrameStops(page: Page): Promise<number> {
+    const focus = await walkFocus(page);
+    expect(
+        focus.complete,
+        `Tab comes back to the start within ${WALK_LIMIT} stops (walked ${focus.stops.length}; more stops or a focus trap)`,
+    ).toBe(true);
+    const frame = focus.stops.filter((s) => s.frame);
+    expect(
+        frame.length,
+        `at most ${FRAME_STOPS} tab stops in the app frame (has ${frame.length})`,
+    ).toBeLessThanOrEqual(FRAME_STOPS);
+    expect(
+        frame.filter((s) => !s.ring).map((s) => `${s.tag} "${s.name}"`),
+        'every tab stop of the frame shows a focus ring',
+    ).toEqual([]);
+
+    return frame.length;
 }
