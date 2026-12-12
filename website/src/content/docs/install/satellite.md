@@ -10,9 +10,104 @@ read-only checks.
 - It **knows no users and no shares**. It gets narrow jobs that are decided already.
 - It **dials out**. It fetches its jobs from the central instance; nothing on its host listens for the centre.
 - It has **no database and no queue**, only its own revocable token with the permission `satellite.execute`.
-- It checks **itself** that every resolved path lies inside a media share it was given, as a second, independent barrier.
+- It checks **itself** that every resolved path lies inside a root it was given (`TESSERARR_SATELLITE_ROOTS`), as a
+  second, independent barrier next to the check of the central instance.
 
-A compromised satellite costs that one machine, not the user management.
+A compromised satellite costs that one machine, not the user management. The decision behind this design is
+[ADR-0013](https://github.com/strausmann/tesserarr/blob/main/docs/decisions/0013-satellite-pull-model.md).
 
-**Status:** registration, heartbeat and a harmless probe job arrive with 0.1.0. The variables of the satellite are added
-to [configuration](/tesserarr/install/configuration/) then.
+## Register a satellite
+
+1. Open **Satellites** (you need the permission *Manage satellites*) and choose **Register satellite**. Give it the name of
+   the machine, for example `Garage`. Tesserarr asks for a fresh second factor, as it does for any API token.
+2. Tesserarr shows the **token once**, with a Docker Compose file for the machine. Save the token in a file next to the
+   compose file (`tesserarr_satellite_token`); the file is safer than an environment variable, which shows in every
+   container listing. Afterwards Tesserarr keeps only the hash.
+3. Start the container. The satellite appears as *Waiting for first report* and turns *Online* with its first heartbeat.
+
+On the command line, `php artisan tesserarr:satellite:register <name>` does the same and prints the token once;
+`tesserarr:satellite:revoke <name>` revokes it.
+
+```yaml
+services:
+  tesserarr-satellite:
+    image: docker.io/bstrausmann/tesserarr:<version>
+    command: ["satellite"]
+    restart: unless-stopped
+    environment:
+      TESSERARR_ROLE: satellite
+      TESSERARR_CENTRAL_URL: https://tesserarr.example.org
+      TESSERARR_SATELLITE_TOKEN_FILE: /run/secrets/tesserarr_satellite_token
+      TESSERARR_SATELLITE_ROOTS: media=/media
+    secrets:
+      - tesserarr_satellite_token
+    volumes:
+      - /srv/media:/media:ro
+secrets:
+  tesserarr_satellite_token:
+    file: ./tesserarr_satellite_token
+```
+
+## Settings of the satellite
+
+| Variable | Meaning |
+| --- | --- |
+| `TESSERARR_CENTRAL_URL` | The address of the central instance. **https only**; plain http is accepted for a literal loopback address (`127.0.0.1`, `::1`) only, not for the name `localhost` (development). No credentials and no query in it. |
+| `TESSERARR_SATELLITE_TOKEN_FILE` | The file that holds the token (a Docker secret). Recommended. |
+| `TESSERARR_SATELLITE_TOKEN` | The token itself, instead of the file. Not both. It shows in container listings. |
+| `TESSERARR_CENTRAL_CA_FILE` | A CA bundle, when the central instance has its own certificate authority. Checking certificates **cannot be switched off**; this is the only way to trust another CA. |
+| `TESSERARR_SATELLITE_ROOTS` | The folders this satellite may read, `name=/path` comma-separated. The names are the root names of the media shares. |
+
+A wrong setting stops the start with a message that names the variable and never repeats its value.
+
+## How it talks to the central instance
+
+Everything is a request from the satellite to the central instance, over https, with the token as `Authorization: Bearer`
+(never in a URL).
+
+| Call | Every | Answer |
+| --- | --- | --- |
+| `POST /api/v1/satellite/heartbeat` | 30 s | `204`; `426` with `{"supported":[1]}` when the satellite speaks a protocol version the central instance does not |
+| `POST /api/v1/satellite/jobs/claim` | 5 s | `200` with `{id, type, payload}`, or `204` when there is no job |
+| `POST /api/v1/satellite/jobs/{id}/result` | once per job | `204`; the job id is the idempotency key: the same status again is `204`, another status is `409`, a job of another satellite is `404` |
+
+Timeouts are 5 s to connect and 15 s in total. A failed call is repeated with a growing pause, 1 s doubling to 60 s with
+±25 % jitter; one answered call starts again at 1 s. A `401` or `403` (token revoked or wrong) and a `426` (protocol
+version) pause the satellite for **15 minutes** and are logged. A result the central instance no longer wants (`404`,
+`409`) is dropped. A job a satellite claimed and did not answer expires after 5 minutes.
+
+An address with 10 failed token checks in 5 minutes is locked for 5 minutes: while it is locked, a failed check is
+answered `429` instead of `401`. A request with a valid satellite token still passes, so a satellite is not stopped by
+someone else's bad requests from its address. A failed check during the lock starts the 5 minutes over, and locking the
+same address again within an hour doubles the lock (5, 10, 20, 40 minutes, 1 hour at most). The lock is in the
+[audit log](/tesserarr/admin/audit-log/).
+
+Why a valid token may pass a locked address: a satellite token is `tsr_` plus 40 random characters of `A-Z a-z 0-9`
+(about 238 bits), so guessing one is infeasible. The lock keeps noise and log flooding down; it is not what protects the
+token.
+
+!!! warning "Behind a reverse proxy, set `TESSERARR_TRUSTED_PROXIES`"
+    The lock counts per client address. Without `TESSERARR_TRUSTED_PROXIES` naming the proxy, every request arrives
+    from the proxy's address, all satellites share one counter, and 10 bad requests from anywhere lock that one
+    address. See [reverse proxy](/tesserarr/install/reverse-proxy/).
+
+## What it can do in 0.1.0
+
+| Job | Does |
+| --- | --- |
+| `probe` | Answers with its version, the protocol and the names of its roots. Harmless; the *Send probe job* button of the page sends it. |
+| `index_scan` | Lists one folder inside one of its roots (names and types, at most 1000 entries). Never leaves the root: a path with `..`, an absolute path or a link that points out is refused. |
+
+Writing, hardlinks and the Syncthing check come with 0.2.0. The satellite names what it can run in each heartbeat, and the
+central instance sends nothing else.
+
+## Health check
+
+The satellite has no port. It touches the file `/tmp/tesserarr-satellite-ok` after each answered heartbeat and removes it
+when one fails or the process stops. The image's `HEALTHCHECK` reads it: healthy when the file is younger than three
+minutes. Use `docker inspect` or your monitoring on the container health, not a URL.
+
+## Revoking
+
+*Revoke satellite* on its page (or `tesserarr:satellite:revoke`) blocks the token at once and gives up its open jobs. The
+container keeps running but is refused and pauses for 15 minutes between tries. Its media shares stay registered.

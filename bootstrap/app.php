@@ -8,6 +8,7 @@ use App\Http\Middleware\EnsureLoginMethodEnabled;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LimitRequestBody;
+use App\Http\Middleware\LimitSatelliteAuthFailures;
 use App\Http\Middleware\LimitTokenPathByAddress;
 use App\Http\Middleware\RequireAppHeader;
 use App\Http\Middleware\RequireConfirmation;
@@ -42,6 +43,11 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance']);
+
+        // A satellite's result carries file names as they are on disk: no trimming, and an empty
+        // string (the root folder's path) stays an empty string.
+        $middleware->trimStrings(except: [fn (Request $request): bool => $request->is('api/v1/satellite/*')]);
+        $middleware->convertEmptyStringsToNull(except: [fn (Request $request): bool => $request->is('api/v1/satellite/*')]);
 
         // Only the host of APP_URL (plus loopback and TESSERARR_TRUSTED_HOSTS);
         // a forged Host header is refused (task 8a). Laravel skips the check
@@ -100,6 +106,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // so only a token that signed in counts against its own budget.
         $middleware->group('token-api', [
             LimitTokenPathByAddress::class,
+            // Only /api/v1/satellite/*: 10 failed token checks from one address, 5 minutes locked (task 18).
+            LimitSatelliteAuthFailures::class,
             'auth:sanctum',
             'throttle:'.AppServiceProvider::TOKEN_API_TOKEN_LIMITER,
             SubstituteBindings::class,

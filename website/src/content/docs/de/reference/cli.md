@@ -134,6 +134,54 @@ tesserarr:role:assign <username> <role>
 | `username` | ja | the account, by username (never an e-mail address) |
 | `role` | ja | operator, user or the name of an own role |
 
+## `tesserarr:satellite:register`
+
+Register a satellite and print its token once
+
+### Aufruf
+
+```text
+tesserarr:satellite:register <name>
+```
+
+### Argumente
+
+| Argument | Pflicht | Beschreibung |
+| --- | --- | --- |
+| `name` | ja | what to call the satellite, e.g. the machine it runs on (1 to 80 characters) |
+
+## `tesserarr:satellite:revoke`
+
+Revoke a satellite: its token stops working at once; its media shares stay
+
+### Aufruf
+
+```text
+tesserarr:satellite:revoke <name>
+```
+
+### Argumente
+
+| Argument | Pflicht | Beschreibung |
+| --- | --- | --- |
+| `name` | ja | the name of the satellite |
+
+## `tesserarr:satellite:run`
+
+Run the satellite: heartbeat, fetch jobs, send results (needs TESSERARR_ROLE=satellite)
+
+### Aufruf
+
+```text
+tesserarr:satellite:run [--once]
+```
+
+### Optionen
+
+| Option | Beschreibung | Standard |
+| --- | --- | --- |
+| `--once` | send one heartbeat, fetch one job, then exit (0 when the central instance answered both) |  |
+
 ## `tesserarr:settings:get`
 
 Show a general setting, its value in force and where the value comes from
@@ -226,7 +274,7 @@ tesserarr:token:revoke <id>
 
 | Argument | Pflicht | Beschreibung |
 | --- | --- | --- |
-| `id` | ja | the id of the token (the number before the bar, shown in the token list) |
+| `id` | ja | the id of the token of an account (the number before the bar, shown in the token list); a satellite is revoked with tesserarr:satellite:revoke |
 
 ## `tesserarr:user:lock`
 

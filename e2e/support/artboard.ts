@@ -234,6 +234,39 @@ export const stateFixtures: Record<
             await expect(table).toBeVisible();
         },
     },
+    // At least one satellite, registered through its dialog as on the artboard,
+    // and its detail open: the canvas selects "Altes NAS".
+    Satellites: {
+        filled: async (page) => {
+            const table = page.getByRole('table', {
+                name: 'Registrierte Satelliten',
+            });
+            // Other browser tests register satellites of their own: look for this one.
+            const canvas = table.getByRole('link', {
+                name: 'Altes NAS',
+                exact: true,
+            });
+            if ((await canvas.count()) === 0) {
+                await page
+                    .getByRole('button', {
+                        name: 'Satellit registrieren',
+                        exact: true,
+                    })
+                    .click();
+                const dialog = page.getByRole('dialog', {
+                    name: 'Satellit registrieren',
+                });
+                await dialog
+                    .getByLabel('Name des Satelliten')
+                    .fill('Altes NAS');
+                await dialog
+                    .getByRole('button', { name: 'Satellit registrieren' })
+                    .click();
+            }
+            await expect(canvas).toBeVisible();
+            await canvas.click();
+        },
+    },
     // A friend nothing has been shared with yet.
     'Friend home': {
         empty: async (page) => {

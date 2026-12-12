@@ -40,7 +40,11 @@ case "$command" in
         ;;
     satellite)
         need satellite satellite
-        serve
+        # No web server and no port: the satellite only calls the central
+        # instance (php artisan tesserarr:satellite:run, task 18). Its health
+        # is a file the loop touches after each answered heartbeat; the image
+        # HEALTHCHECK reads it.
+        exec php /app/artisan tesserarr:satellite:run
         ;;
     worker)
         need worker central

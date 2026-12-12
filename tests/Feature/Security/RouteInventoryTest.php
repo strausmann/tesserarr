@@ -26,6 +26,9 @@ use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Privacy\EmailConfirmation;
+use App\Satellites\JobType;
+use App\Satellites\Satellite;
+use App\Satellites\SatelliteJobs;
 use App\Settings\Settings;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Http;
@@ -479,6 +482,32 @@ function auditedRouteCalls(): array
             'setup' => fn () => ['user' => User::factory()->withRole(Roles::USER)->withTwoFactor()->create(), 'operator' => $operator()],
             'call' => fn (array $c) => $app($c['operator'])->postJson("/api/v1/app/users/{$c['user']->id}/factors/reset", ['factor' => 'totp']),
             'expect' => $onUser(AuditAction::FactorReset),
+        ],
+        'app-api.satellites.store' => [
+            'setup' => fn () => ['operator' => $operator()],
+            'call' => fn (array $c) => $app($c['operator'])->postJson('/api/v1/app/satellites', ['name' => 'Old NAS']),
+            'expect' => fn () => [AuditAction::SatelliteRegistered, 'satellite', null],
+        ],
+        'app-api.satellites.probe' => [
+            'setup' => fn () => ['operator' => $operator(), 'satellite' => Satellite::query()->create(['name' => 'Probed NAS', 'capabilities' => ['probe']])],
+            'call' => fn (array $c) => $app($c['operator'])->postJson("/api/v1/app/satellites/{$c['satellite']->id}/probe"),
+            'expect' => fn (array $c) => [AuditAction::SatelliteProbeSent, 'satellite', (int) $c['satellite']->id],
+        ],
+        'app-api.satellites.destroy' => [
+            'setup' => fn () => ['operator' => $operator(), 'satellite' => Satellite::query()->create(['name' => 'Revoked NAS'])],
+            'call' => fn (array $c) => $app($c['operator'])->deleteJson("/api/v1/app/satellites/{$c['satellite']->id}"),
+            'expect' => fn (array $c) => [AuditAction::SatelliteRevoked, 'satellite', (int) $c['satellite']->id],
+        ],
+        'api.satellite.jobs.result' => [
+            'setup' => function () {
+                $satellite = Satellite::query()->create(['name' => 'Working NAS', 'capabilities' => ['probe']]);
+                $job = app(SatelliteJobs::class)->enqueue($satellite, JobType::Probe, []);
+                app(SatelliteJobs::class)->claim($satellite);
+
+                return ['job' => $job, 'token' => $satellite->createToken('satellite', ['satellite.execute'])->plainTextToken];
+            },
+            'call' => fn (array $c) => test()->withToken($c['token'])->postJson("/api/v1/satellite/jobs/{$c['job']->id}/result", ['status' => 'done', 'result' => ['ok' => true]]),
+            'expect' => fn (array $c) => [AuditAction::SatelliteJobFinished, 'satellite_job', (int) $c['job']->id],
         ],
         'app-api.admin.tokens.destroy' => [
             'setup' => fn () => ['token' => $friend()->createToken('old', ['catalog.browse'])->accessToken, 'operator' => $operator()],

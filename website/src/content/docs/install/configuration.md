@@ -38,6 +38,7 @@ there, not here. Each release adds the variables of its features to this page.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `TESSERARR_ROLE` | `central` | `central` or `satellite`. Any other value stops the start. |
+| `TESSERARR_CENTRAL_URL`, `TESSERARR_SATELLITE_TOKEN_FILE`, `TESSERARR_SATELLITE_TOKEN`, `TESSERARR_CENTRAL_CA_FILE`, `TESSERARR_SATELLITE_ROOTS` | empty | Only with `TESSERARR_ROLE=satellite`: where the satellite calls, how it signs in, the CA of the central instance and the folders it may read. Described on [Satellite](/tesserarr/install/satellite/#settings-of-the-satellite). |
 | `TESSERARR_TRUSTED_PROXIES` | empty | Reverse proxies whose `X-Forwarded-For` header is trusted, comma-separated addresses or ranges, for example `192.0.2.10`. Empty trusts none. |
 | `SESSION_ENCRYPT` | `true` | Sessions are stored encrypted with `APP_KEY`. Switching it on for an existing installation signs everybody out once (the old sessions cannot be read). |
 | `TESSERARR_PASSKEY_RP_ID` | the host of `APP_URL` | The host passkeys are bound to (the WebAuthn relying party). Passkeys work only on this host and its subdomains; opened under another address (an IP, a second domain), the page says where they work. Changing it later makes the passkeys made so far unusable. |

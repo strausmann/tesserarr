@@ -10,7 +10,7 @@ Rollen und API-Token schöpfen aus **einem** Rechtekatalog (Entscheidungen 0007 
 - **Schutzregeln.** Der letzte Betreiber kann sich nicht entfernen oder herabstufen; niemand vergibt ein Recht, das er
   nicht hat; jede Rechteänderung wird protokolliert.
 - **API-Token** tragen die Rechte, die für sie ausgewählt wurden, mit Vorgaben für „Arr-Anbindung“ und „Einladungen
-  erzeugen“ (Satelliten-Token kommen mit den Satelliten). Ein Token kann nie mehr als sein Besitzer *jetzt*: Wird der
+  erzeugen“ (ein Satellit hat sein eigenes Token, erzeugt auf der Seite [Satelliten](/tesserarr/de/install/satellite/); es steht hier nicht). Ein Token kann nie mehr als sein Besitzer *jetzt*: Wird der
   Besitzer herabgestuft, verlieren seine Token mit.
 - Token werden als Hash gespeichert, zeigen ihre letzte Nutzung, können ablaufen und lassen sich jederzeit widerrufen.
 

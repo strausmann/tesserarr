@@ -18,6 +18,7 @@ use App\Http\Controllers\Admin\MediaShareController;
 use App\Http\Controllers\Admin\OidcProviderController;
 use App\Http\Controllers\Admin\PlexSettingsController;
 use App\Http\Controllers\Admin\RoleController;
+use App\Http\Controllers\Admin\SatelliteController;
 use App\Http\Controllers\Admin\SignInSettingsController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\DashboardController;
@@ -176,6 +177,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('media-shares', [MediaShareController::class, 'store'])->middleware('can:shares.manage')->defaults('audited', true)->name('media-shares.store');
     Route::put('media-shares/{share}', [MediaShareController::class, 'update'])->whereNumber('share')->middleware('can:shares.manage')->defaults('audited', true)->name('media-shares.update');
     Route::delete('media-shares/{share}', [MediaShareController::class, 'destroy'])->whereNumber('share')->middleware('can:shares.manage')->defaults('audited', true)->name('media-shares.destroy');
+
+    // Satellites (Satellites.dc.html, task 18): the page; registering, probing and revoking go through /api/v1/app.
+    Route::get('satellites', [SatelliteController::class, 'index'])->middleware('can:satellites.manage')->name('satellites.index');
 
     Route::get('audit', AuditLogController::class)->middleware('can:audit.view')->name('audit.index');
 
