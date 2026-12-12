@@ -22,7 +22,7 @@ it('stores a value, reads it back and logs who changed which key', function () {
 
     $entry = AuditEntry::query()->where('action', 'setting.update')->sole();
     expect(app(Settings::class)->get('email.allowed', false))->toBeTrue()
-        ->and($entry->context)->toBe(['key' => 'email.allowed'])
+        ->and($entry->context)->toBe(['key' => 'email.allowed', 'value' => true])
         ->and($entry->actor_id)->toBe($operator->id);
     $this->assertDatabaseHas('app_settings', ['key' => 'email.allowed', 'updated_by' => $operator->id]);
 });

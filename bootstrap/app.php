@@ -4,18 +4,34 @@ declare(strict_types=1);
 
 use App\Http\Middleware\AccessLog;
 use App\Http\Middleware\AddVersionHeader;
+use App\Http\Middleware\EnsureLoginMethodEnabled;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LimitRequestBody;
+use App\Http\Middleware\LimitSatelliteAuthFailures;
+use App\Http\Middleware\LimitTokenPathByAddress;
+use App\Http\Middleware\RequireAppHeader;
+use App\Http\Middleware\RequireConfirmation;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\SignOutLockedAccount;
+use App\Http\PersonalInput;
+use App\Http\TrustedHosts;
+use App\Mfa\EnsureMfaSatisfied;
+use App\Mfa\KeepRequiredSecondFactor;
+use App\Providers\AppServiceProvider;
 use App\Runtime\InstanceRole;
 use App\Runtime\RoleBoot;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Session\Middleware\StartSession;
+use Webauthn\Exception\WebauthnException;
 
 return Application::configure(basePath: dirname(__DIR__))
     // The role is resolved once, after .env is loaded (AppServiceProvider,
@@ -28,6 +44,16 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance']);
 
+        // A satellite's result carries file names as they are on disk: no trimming, and an empty
+        // string (the root folder's path) stays an empty string.
+        $middleware->trimStrings(except: [fn (Request $request): bool => $request->is('api/v1/satellite/*')]);
+        $middleware->convertEmptyStringsToNull(except: [fn (Request $request): bool => $request->is('api/v1/satellite/*')]);
+
+        // Only the host of APP_URL (plus loopback and TESSERARR_TRUSTED_HOSTS);
+        // a forged Host header is refused (task 8a). Laravel skips the check
+        // in the local and testing environments.
+        $middleware->trustHosts(at: fn () => TrustedHosts::patterns(), subdomains: false);
+
         // First, so it also logs responses that later middleware short-circuits.
         $middleware->prepend(AccessLog::class);
         $middleware->append(LimitRequestBody::class);
@@ -35,14 +61,71 @@ return Application::configure(basePath: dirname(__DIR__))
         // /api/v1 (lib/updates.svelte.ts compares it with the bundle).
         $middleware->append(AddVersionHeader::class);
 
-        $middleware->alias([LimitRequestBody::ALIAS => LimitRequestBody::class]);
+        $middleware->alias([
+            LimitRequestBody::ALIAS => LimitRequestBody::class,
+            RequireConfirmation::ALIAS => RequireConfirmation::class,
+        ]);
 
-        // Token API (/api/v1); filled with authentication in a later step.
-        $middleware->group('token-api', []);
+        // ADR-0007: two paths, each with exactly one sign-in check.
+        //
+        // The session path (/api/v1/app/*) for the web interface: the session
+        // cookie and nothing else (auth:web; a bearer token is never read
+        // here), then the app's own header (403 missing_app_header) and the
+        // CSRF token on top of SameSite.
+        $middleware->group('session-api', [
+            EncryptCookies::class,
+            AddQueuedCookiesToResponse::class,
+            StartSession::class,
+            'auth:web',
+            SignOutLockedAccount::class,
+            // As on the pages: no session API for an account held at the MFA door (403 mfa_required).
+            EnsureMfaSatisfied::class,
+            RequireAppHeader::class,
+            ValidateCsrfToken::class,
+            SubstituteBindings::class,
+            SetLocale::class,
+        ]);
+
+        // The token path (/api/v1/*) for other systems: a bearer token and
+        // nothing else. No cookie, session or CSRF middleware: with
+        // sanctum.guard = [] the session is never consulted, and none is
+        // started, so the path sets no cookie either.
+        //
+        // No CSRF check, on purpose: a browser never sends an Authorization
+        // header by itself, and a foreign page cannot set one without a CORS
+        // preflight that fails. A "safety" CSRF check would tie this path to
+        // browser state and lock the arr apps out (ADR-0007 point 5).
+        //
+        // LimitRequestBody runs before it as global middleware (appended
+        // above), so an oversized body is refused before the token is looked up.
+        //
+        // Two rate limits: per source address before the token is looked up
+        // (LimitTokenPathByAddress), so a flood of made-up bearers is cut off
+        // early; and per token after the sign-in (AppServiceProvider::
+        // limitTheTokenApi). Laravel sorts `throttle:` behind `auth:` anyway,
+        // so only a token that signed in counts against its own budget.
+        $middleware->group('token-api', [
+            LimitTokenPathByAddress::class,
+            // Only /api/v1/satellite/*: 10 failed token checks from one address, 5 minutes locked (task 18).
+            LimitSatelliteAuthFailures::class,
+            'auth:sanctum',
+            'throttle:'.AppServiceProvider::TOKEN_API_TOKEN_LIMITER,
+            SubstituteBindings::class,
+        ]);
 
         $middleware->web(append: [
             // Before anything reads the account: a locked one is signed out.
             SignOutLockedAccount::class,
+            // A sign-in method the operator switched off answers 403 (task 11).
+            EnsureLoginMethodEnabled::class,
+            // An account that needs a second factor and has none in this
+            // session is sent to set one up or to prove it (task 12).
+            EnsureMfaSatisfied::class,
+            // Nor does it remove its last one itself (task 12).
+            KeepRequiredSecondFactor::class,
+            // The security changes of Fortify's routes need a fresh second
+            // factor (task 11); our routes name it with `confirmed:<action>`.
+            RequireConfirmation::class,
             HandleAppearance::class,
             // After the session (the user's profile), before the page props.
             SetLocale::class,
@@ -51,6 +134,18 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // A failed validation flashes the input into the session; personal
+        // data and tokens never go there (task 8a). `login` is the username
+        // or, from task 11, an address.
+        $exceptions->dontFlash(PersonalInput::FIELDS);
+
+        // A passkey the WebAuthn library rejects (wrong origin, bad signature,
+        // a challenge of another ceremony) is a refused request, not an error
+        // of the server; laravel/passkeys lets some of these through unhandled.
+        $exceptions->render(fn (WebauthnException $e, Request $request) => $request->expectsJson()
+            ? response()->json(['message' => __('passkeys.invalid'), 'errors' => ['credential' => [__('passkeys.invalid')]]], 422)
+            : back()->withErrors(['credential' => __('passkeys.invalid')]));
+
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

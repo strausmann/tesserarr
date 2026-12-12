@@ -1,0 +1,25 @@
+---
+title: Wiederherstellungscodes
+description: Wieder hineinkommen, wenn Handy oder Passkey weg sind.
+---
+
+## Deine Codes
+
+- Wenn du deinen ersten zweiten Faktor einrichtest (einen Passkey oder die Authenticator-App), erzeugt Tesserarr **zehn
+  Wiederherstellungscodes** und zeigt sie **einmal**. Kopiere sie oder lade sie als Textdatei und bewahre sie getrennt von
+  Handy und Passkeys auf: auf Papier oder im Passwortmanager.
+- *Mein Konto → Wiederherstellungscodes* zeigt, wie viele übrig sind, nie einen Code. **Neue Codes erzeugen** (mit
+  frischem Passkey oder App-Code) macht alle bisherigen ungültig und zeigt die neuen einmal.
+
+## Einen Code benutzen
+
+Im zweiten Schritt der Anmeldung, oder wenn Tesserarr nach deinem zweiten Faktor fragt, wählst du
+**Wiederherstellungscode verwenden** und gibst einen Code ein. Groß- und Kleinschreibung, Leerzeichen und der Bindestrich
+spielen keine Rolle. Jeder Code gilt einmal; der Betreiber sieht im Protokoll, dass einer benutzt wurde. Erzeuge neue,
+wenn nur noch wenige übrig sind.
+
+## Alles verloren?
+
+Frag einen Betreiber. Er entfernt den verlorenen Faktor und gibt dir eine **Wiederherstellungs-Einladung**: einen Link,
+der deinem Konto einen neuen Anmeldeweg hinzufügt. Freigaben, Token und Verlauf bleiben. Solange der Link offen ist, bist
+du überall abgemeldet.

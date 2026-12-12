@@ -8,15 +8,17 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Authorization\Permission;
+use App\Http\Controllers\Invite\SetupController;
 use App\Http\SelfService;
 use App\Http\Ui\Audience;
+use App\Invitations\SetupCode;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** "/": the sign-in for a guest, the home of the account otherwise. */
+/** "/": the setup page on the first run, the sign-in for a guest, the home of the account otherwise. */
 #[SelfService]
 final class HomeController extends Controller
 {
@@ -25,7 +27,8 @@ final class HomeController extends Controller
         $user = $request->user();
 
         if (! $user instanceof User) {
-            return redirect()->route('login');
+            // The first run (task 11): while no operator exists, the setup page.
+            return app(SetupCode::class)->isOpen() ? app(SetupController::class)->show($request) : redirect()->route('login');
         }
 
         $granted = Audience::granted($user);

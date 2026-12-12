@@ -1,0 +1,170 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: MIT
+
+declare(strict_types=1);
+
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
+use Strausmann\JmapClient\Discovery\Challenge;
+use Strausmann\JmapClient\Discovery\DiscoveredSession;
+use Strausmann\JmapClient\Discovery\HostGuard;
+use Strausmann\JmapClient\Discovery\SessionLocator;
+use Strausmann\JmapClient\Exceptions\DiscoveryFailed;
+use Strausmann\JmapClient\Exceptions\HostNotAllowed;
+use Strausmann\JmapClient\Tests\FakeDns;
+use Strausmann\JmapClient\Tests\Support;
+
+/*
+| Session discovery (RFC 8620 §2.2, draft-ietf-mailmaint-pacc): PACC first,
+| then SRV, then /.well-known/jmap; redirects at most three, https only, no
+| private targets unless allowed. The DNS answers documentation addresses.
+*/
+
+function locatorFor(Factory $http, FakeDns $dns, bool $allowPrivate = false): SessionLocator
+{
+    return new SessionLocator($http, $dns, new HostGuard($dns, $allowPrivate));
+}
+
+function publicDns(array $srv = [], array $extra = []): FakeDns
+{
+    return new FakeDns([
+        'example.org' => ['192.0.2.10'],
+        'mail.example.org' => ['192.0.2.20'],
+        ...$extra,
+    ], $srv);
+}
+
+it('locates the session via well-known with redirects', function () {
+    $http = Support::http([
+        'https://example.org/.well-known/jmap' => Factory::response('', 301, ['Location' => 'https://mail.example.org/.well-known/jmap']),
+        'mail.example.org/.well-known/jmap' => Factory::response('', 307, ['Location' => '/jmap/session']),
+        'mail.example.org/jmap/session' => Factory::response(Support::fixture('session-anonymous.json')),
+    ]);
+
+    $found = locatorFor($http, publicDns())->locate('alice@Example.org');
+
+    expect($found->source)->toBe(DiscoveredSession::WELL_KNOWN)
+        ->and($found->sessionUrl)->toBe('https://mail.example.org/jmap/session')
+        ->and($found->signInRequired)->toBeTrue()
+        ->and($found->session?->apiUrl)->toBe('https://mail.example.org/jmap/');
+    $http->assertNotSent(fn (Request $r) => $r->hasHeader('Authorization'));
+});
+
+it('prefers a pacc document over srv and well-known', function () {
+    $http = Support::http([
+        'ua-auto-config.example.org/.well-known/user-agent-configuration.json' => Factory::response(Support::fixture('pacc.json')),
+        'mail.example.org/jmap/session' => Factory::response(Support::fixture('session-anonymous.json')),
+    ]);
+    $dns = publicDns(['_jmap._tcp.example.org' => [['target' => 'other.example.org', 'port' => 443, 'priority' => 0, 'weight' => 0]]], ['ua-auto-config.example.org' => ['192.0.2.30']]);
+
+    $found = locatorFor($http, $dns)->locate('example.org');
+
+    expect($found->source)->toBe(DiscoveredSession::PACC)
+        ->and($found->issuer)->toBe('https://mail.example.org')
+        ->and($found->sessionUrl)->toBe('https://mail.example.org/jmap/session');
+    $http->assertNotSent(fn (Request $r) => str_contains($r->url(), 'other.example.org') || $r->url() === 'https://example.org/.well-known/jmap');
+});
+
+it('uses the srv record before well-known on the domain', function () {
+    $http = Support::http([
+        'ua-auto-config.example.org/*' => Factory::response('', 404),
+        'mail.example.org:8443/.well-known/jmap' => Factory::response('', 307, ['Location' => '/jmap/session']),
+        'mail.example.org:8443/jmap/session' => Factory::response('', 401, ['WWW-Authenticate' => 'Bearer realm="mail", resource_metadata="https://mail.example.org/.well-known/oauth-protected-resource/jmap/"']),
+    ]);
+    $dns = publicDns(['_jmap._tcp.example.org' => [
+        ['target' => 'backup.example.org.', 'port' => 443, 'priority' => 20, 'weight' => 0],
+        ['target' => 'mail.example.org.', 'port' => 8443, 'priority' => 10, 'weight' => 5],
+    ]], ['ua-auto-config.example.org' => ['192.0.2.30']]);
+
+    $found = locatorFor($http, $dns)->locate('example.org');
+
+    expect($found->source)->toBe(DiscoveredSession::SRV)
+        ->and($found->sessionUrl)->toBe('https://mail.example.org:8443/jmap/session')
+        ->and($found->signInRequired)->toBeTrue()
+        ->and($found->challenge?->offers('bearer'))->toBeTrue()
+        ->and($found->challenge?->resourceMetadata)->toBe('https://mail.example.org/.well-known/oauth-protected-resource/jmap/');
+});
+
+it('refuses a redirect to a private address unless allowed', function () {
+    $routes = [
+        'https://example.org/.well-known/jmap' => Factory::response('', 302, ['Location' => 'https://intranet.example.org/jmap/session']),
+        'intranet.example.org/jmap/session' => Factory::response(Support::fixture('session-anonymous.json')),
+    ];
+    $dns = publicDns(extra: ['intranet.example.org' => [implode('.', [10, 20, 0, 5])]]);
+
+    expect(fn () => locatorFor(Support::http($routes), $dns)->locate('example.org'))
+        ->toThrow(HostNotAllowed::class, 'private_address');
+
+    $found = locatorFor(Support::http($routes), $dns, allowPrivate: true)->locate('example.org');
+    expect($found->sessionUrl)->toBe('https://intranet.example.org/jmap/session');
+});
+
+it('refuses a redirect to plain http and stops after three redirects', function () {
+    $insecure = Support::http(['example.org/.well-known/jmap' => Factory::response('', 302, ['Location' => 'http://mail.example.org/jmap/session'])]);
+    expect(fn () => locatorFor($insecure, publicDns())->locate('example.org'))->toThrow(HostNotAllowed::class, 'not_https');
+
+    $loop = Support::http(['example.org/*' => Factory::response('', 302, ['Location' => '/.well-known/jmap'])]);
+    expect(fn () => locatorFor($loop, publicDns())->locate('example.org'))->toThrow(DiscoveryFailed::class, 'too_many_redirects');
+    // No PACC host in the DNS, no SRV record: the request and three redirects on the domain.
+    expect(count($loop->recorded()))->toBe(4);
+});
+
+it('answers not_found when no step finds a session', function () {
+    $http = Support::http(['*' => Factory::response('', 404)]);
+
+    expect(fn () => locatorFor($http, publicDns())->locate('example.org'))->toThrow(DiscoveryFailed::class, 'not_found');
+});
+
+it('refuses something that is no domain', function (string $input) {
+    expect(fn () => SessionLocator::domainOf($input))->toThrow(DiscoveryFailed::class, 'invalid_domain');
+})->with(['', 'alice@', 'localhost', 'http://example.org', 'exa mple.org']);
+
+it('probes a session url the operator typed in', function () {
+    $http = Support::http(['mail.example.org/jmap/session' => Factory::response(Support::fixture('session.json'))]);
+
+    $found = locatorFor($http, publicDns())->fromUrl('https://mail.example.org/jmap/session');
+
+    expect($found->source)->toBe(DiscoveredSession::MANUAL)->and($found->signInRequired)->toBeFalse();
+    expect(fn () => locatorFor(Support::http(['*' => Factory::response('', 404)]), publicDns())->fromUrl('https://mail.example.org/x'))
+        ->toThrow(DiscoveryFailed::class, 'no_session_at_url');
+});
+
+it('reads the schemes and the resource metadata of a challenge', function () {
+    $challenge = Challenge::parse('Basic realm="Stalwart Server", Bearer realm="Stalwart Server", resource_metadata="https://mail.example.org/.well-known/oauth-protected-resource/jmap/"');
+
+    expect($challenge?->schemes)->toBe(['basic', 'bearer'])
+        ->and($challenge?->resourceMetadata)->toBe('https://mail.example.org/.well-known/oauth-protected-resource/jmap/')
+        ->and(Challenge::parse(''))->toBeNull()
+        ->and(Challenge::parse('Bearer resource_metadata=https://mail.example.org/prm')?->resourceMetadata)->toBe('https://mail.example.org/prm');
+});
+
+it('judges addresses as public or private', function (string $ip, bool $public) {
+    expect(HostGuard::isPublic($ip))->toBe($public);
+})->with([
+    ['192.0.2.10', true],
+    ['2001:db8::1', true],
+    [implode('.', [10, 1, 2, 3]), false],
+    [implode('.', [172, 16, 0, 1]), false],
+    [implode('.', [192, 168, 1, 1]), false],
+    ['127.0.0.1', false],
+    ['169.254.1.1', false],
+    [implode('.', [100, 64, 0, 1]), false],
+    [implode('.', [100, 127, 255, 254]), false],
+    ['224.0.0.1', false],
+    ['::1', false],
+    ['fd00::1', false],
+    ['fe80::1', false],
+    ['ff02::1', false],
+    ['::ffff:'.implode('.', [10, 0, 0, 1]), false],
+    ['not-an-ip', false],
+]);
+
+it('pins the request to the addresses it checked', function () {
+    $options = (new HostGuard(new FakeDns(['mail.example.org' => ['192.0.2.20', '2001:db8::20']])))->check('https://mail.example.org/jmap/session');
+
+    expect($options['curl'][CURLOPT_RESOLVE])->toBe(['mail.example.org:443:192.0.2.20,[2001:db8::20]']);
+    expect(fn () => (new HostGuard(new FakeDns))->check('https://user:pw@mail.example.org/'))->toThrow(HostNotAllowed::class, 'credentials_in_url');
+    expect(fn () => (new HostGuard(new FakeDns))->check('https://unknown.example.org/'))->toThrow(HostNotAllowed::class, 'unresolvable');
+});

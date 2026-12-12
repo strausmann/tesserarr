@@ -7,11 +7,19 @@
  * of the artboard in the mockup canvas and what that artboard shows.
  */
 
+import { account } from './artboards/account';
 import { audit } from './artboards/audit';
 import { dashboard } from './artboards/dashboard';
 import { friendHome } from './artboards/friend-home';
+import type { Page } from '@playwright/test';
+import { openPasswordForm } from './artboard';
+import { login } from './artboards/login';
 import { roles } from './artboards/roles';
+import { settingsAuth } from './artboards/settings-auth';
+import { satellites } from './artboards/satellites';
+import { shares } from './artboards/shares';
 import { settingsGeneral } from './artboards/settings-general';
+import { tokens } from './artboards/tokens';
 import { users } from './artboards/users';
 
 export type Role = 'guest' | 'friend' | 'operator';
@@ -56,25 +64,31 @@ export type GatedView = {
      * German, so a view checked against their labels runs in `de-DE`.
      */
     locale?: string;
+    /** Opens what the artboard shows open but the page folds (task 11: the password form on a phone). */
+    prepare?: (page: Page) => Promise<void>;
 };
 
-// The sign-in of the starter kit stands for a guest page until task 11
-// rebuilds it. Dashboard and the friend's home are the views of task 7: each
-// takes the part of its artboard that exists without data, named below with
-// the task that adds the rest.
+// Dashboard and the friend's home are the views of task 7: each takes the
+// part of its artboard that exists without data, named below with the task
+// that adds the rest.
 export const gatedViews: GatedView[] = [
+    // Task 11: the sign-in (Login.dc.html) without "Mit Plex anmelden": Plex
+    // is off until the operator switches it on (task 14), and a fresh
+    // instance has it off; e2e/plex-settings.spec.ts checks that the button
+    // appears once it is on. The page adds "Angemeldet bleiben", which the
+    // artboard lacks (see PR).
     {
         name: 'Login',
         path: '/login',
         as: 'guest',
-        artboard: 'Login.dc.html',
+        artboard: login.artboard,
+        locale: 'de-DE',
+        prepare: openPasswordForm,
         expect: {
-            headings: ['Log in to your account'],
+            headings: login.expect.headings,
             controls: [
-                'textbox:Username or email',
-                'password:Password',
-                'checkbox:Remember me',
-                'button:Log in',
+                ...without(login.expect.controls, ['button:Mit Plex anmelden']),
+                'checkbox:Angemeldet bleiben',
             ],
             states: ['empty', 'error'],
         },
@@ -129,15 +143,16 @@ export const gatedViews: GatedView[] = [
             },
         },
     },
-    // Task 8. The user list without the invitations (button "Einladen",
-    // table "Offene Einladungen", their empty state: task 10).
+    // Task 8, with the open invitations of task 10 (filled: one invitation;
+    // empty: none, with its empty state).
     {
         name: 'Users',
         path: '/users',
         as: 'operator',
         artboard: users.artboard,
         locale: 'de-DE',
-        expect: { ...users.expect, states: ['filled'] },
+        expect: users.expect,
+        inState: users.inState,
     },
     {
         name: 'Roles',
@@ -166,6 +181,93 @@ export const gatedViews: GatedView[] = [
             ]),
             states: ['filled'],
         },
+    },
+    // Task 8a. My account as the frame page: the address, the sign-in methods
+    // and the language. Task 11 brings the passkeys in ("Passkeys", "Passkey
+    // hinzufügen"), task 12 the authenticator app and the recovery codes. A
+    // friend without an app sees "Authenticator-App einrichten" in place of
+    // "Neu einrichten" and "Entfernen", which the operator's view checks.
+    {
+        name: 'My account',
+        path: '/account',
+        as: 'friend',
+        artboard: account.artboard,
+        locale: 'de-DE',
+        expect: {
+            headings: account.expect.headings,
+            controls: without(account.expect.controls, [
+                'button:Neu einrichten',
+                'button:Entfernen',
+            ]),
+            states: ['empty'],
+        },
+    },
+    // Task 12. The operator of the artboard: an authenticator app and a set
+    // of recovery codes (the e2e operator gets both, App\Testing\E2eLoginController).
+    {
+        name: 'My account (operator)',
+        path: '/account',
+        as: 'operator',
+        artboard: account.artboard,
+        locale: 'de-DE',
+        expect: account.expect,
+    },
+    // Task 12 builds the part "Zweiter Faktor" of the sign-in settings, task
+    // 13 the OIDC providers (without a provider the form shows "Neuer
+    // Anbieter"); the sign-in methods and "Konten und Einladungen" come with
+    // tasks 14 to 16.
+    {
+        name: 'Sign-in settings',
+        path: '/settings/sign-in',
+        as: 'operator',
+        artboard: settingsAuth.artboard,
+        locale: 'de-DE',
+        expect: {
+            headings: without(settingsAuth.expect.headings, [
+                'Anmeldewege',
+                'Konten und Einladungen',
+            ]),
+            controls: settingsAuth.expect.controls,
+            states: ['filled'],
+        },
+    },
+    // Task 9. The operator sees every token; the artboard's preset
+    // "Satellit" comes with the satellites (task 18), "Arr-Anbindung" is
+    // available now (catalog.browse).
+    {
+        name: 'API tokens',
+        path: '/tokens',
+        as: 'operator',
+        artboard: tokens.artboard,
+        locale: 'de-DE',
+        expect: tokens.expect,
+    },
+    // Task 17: the media shares. The artboard's rules ("Freigaberegeln in
+    // „Serien“", task 20) and the folder browser ("Ordner durchsuchen", task 21)
+    // come with their tasks; this view has the heading and "Medienfreigabe
+    // anlegen". The empty state of the artboard is the one of the rules.
+    {
+        name: 'Media shares',
+        path: '/media-shares',
+        as: 'operator',
+        artboard: shares.artboard,
+        locale: 'de-DE',
+        expect: {
+            headings: shares.expect.headings.slice(0, 1),
+            controls: shares.expect.controls.slice(0, 1),
+            states: ['filled'],
+        },
+    },
+    // Task 18: the satellites. The artboard's detail is the one of "Altes NAS"
+    // (the fixture registers it and opens it); the one-time token panel is the
+    // artboard's top section, shown after a registration.
+    {
+        name: 'Satellites',
+        path: '/satellites',
+        as: 'operator',
+        artboard: satellites.artboard,
+        locale: 'de-DE',
+        expect: satellites.expect,
     },
     {
         name: 'Audit log',

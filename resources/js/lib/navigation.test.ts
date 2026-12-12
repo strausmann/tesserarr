@@ -65,6 +65,30 @@ describe('navigationFor', () => {
         ).toEqual(['nav.catalog', 'nav.account']);
     });
 
+    it('lists the mail settings beside the settings, for settings.manage only', () => {
+        const admin = navigationFor('operator').find(
+            (g) => g.label === 'nav.group.administration',
+        )!;
+        expect(admin.items.slice(0, 2)).toEqual([
+            {
+                label: 'nav.settings',
+                href: '/settings/general',
+                permission: 'settings.manage',
+            },
+            {
+                label: 'nav.mail',
+                href: '/settings/mail',
+                permission: 'settings.manage',
+            },
+        ]);
+        expect(
+            navigationFor('operator', ['users.view']).flatMap((g) =>
+                g.items.map((i) => i.label),
+            ),
+        ).not.toContain('nav.mail');
+        expect(labels('friend')).not.toContain('nav.mail');
+    });
+
     it('gives a guest no navigation', () => {
         expect(navigationFor('guest')).toEqual([]);
     });

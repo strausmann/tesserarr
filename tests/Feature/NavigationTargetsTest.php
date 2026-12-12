@@ -20,11 +20,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 const NAVIGATION_PENDING = [
     '/catalog' => 'task 21 (catalogue)',
     '/connections' => 'task 19 (connections)',
-    '/media-shares' => 'task 17 (media shares)',
-    '/satellites' => 'task 18 (satellites)',
-    '/settings/sign-in' => 'task 13 (sign-in methods)',
     '/status' => 'task 23 (status)',
-    '/tokens' => 'task 9 (API tokens)',
 ];
 
 /**
@@ -58,7 +54,7 @@ function runTargetsMain(): bool
 }
 
 it('reads the targets from navigation.ts', function () {
-    expect(navigationTargets())->toContain('/dashboard', '/shared', '/settings/profile');
+    expect(navigationTargets())->toContain('/dashboard', '/shared', '/account');
 });
 
 it('leads every navigation target to a page or names the task that builds it', function () {

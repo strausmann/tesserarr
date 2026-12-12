@@ -49,3 +49,4 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0014](0014-reachability-through-tunnels-no-own-relay.md) | Reachability through tunnels, no own relay | accepted | 2026-11-24 |
 | [0015](0015-login-methods-and-upstream-mfa-trust.md) | Sign-in methods and trust in an upstream second factor | accepted | 2026-11-24 |
 | [0016](0016-single-authorization-function.md) | Single authorization function | accepted | 2026-11-24 |
+| [0017](0017-satellite-connection-details-and-address-lock.md) | Satellite connection details and the per-address lock | accepted | 2026-12-12 |

@@ -6,14 +6,55 @@
 declare(strict_types=1);
 
 /*
-| App API under /api/v1/app for the web interface (session, "web" group),
-| central role only. Routes are added by later steps.
+| App API under /api/v1/app for the web interface (middleware group
+| "session-api": session cookie, X-Requested-With: tesserarr, CSRF token),
+| central role only. A bearer token is never read here (ADR-0007). A route
+| that changes something carries ->defaults('audited', true).
 */
 
+use App\Http\Controllers\Api\App\FactorResetController;
+use App\Http\Controllers\Api\App\InvitationController;
+use App\Http\Controllers\Api\App\SatelliteController;
+use App\Http\Controllers\Api\App\TokenController;
+use App\Http\Controllers\Api\App\UserController;
+use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Ui\CollapsedSectionController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('auth')->group(function () {
-    // ui.collapsed: whether the user collapsed a section (Collapsible.svelte).
-    Route::put('me/ui/collapsed', CollapsedSectionController::class)->name('me.ui.collapsed');
-});
+Route::get('me', [MeController::class, 'app'])->name('me');
+Route::put('me/ui/collapsed', CollapsedSectionController::class)->name('me.ui.collapsed');
+
+Route::get('users/{user}', [UserController::class, 'show'])->middleware('can:users.view')->name('users.show');
+// The last resort of Spec 9.3 (task 12): remove a second factor of another
+// account together with a recovery invitation for it; the link is in the
+// answer once, like an issued invitation.
+Route::post('users/{user}/factors/reset', [FactorResetController::class, 'store'])
+    ->middleware(['can:users.manage', 'throttle:30,1'])->defaults('audited', true)->name('users.factors.reset');
+
+// API tokens (task 9). Issuing needs a fresh second factor for exactly that
+// (ConfirmationProof, task 11; it replaces the password confirmation of K13).
+Route::post('tokens', [TokenController::class, 'store'])
+    ->middleware(['can:tokens.manage_own', 'throttle:20,1', 'confirmed:issue_token'])
+    ->defaults('audited', true)->name('tokens.store');
+// Revoking an own token is self-service: possible also after tokens.manage_own was taken away.
+Route::delete('tokens/{token}', [TokenController::class, 'destroy'])->whereNumber('token')
+    ->defaults('audited', true)->name('tokens.destroy');
+Route::delete('admin/tokens/{token}', [TokenController::class, 'destroyAny'])->whereNumber('token')
+    ->middleware('can:tokens.manage_all')->defaults('audited', true)->name('admin.tokens.destroy');
+
+// Invitations (task 10): the dialog of the user list issues access
+// invitations, the user detail a recovery invitation (`user`, which also
+// needs users.manage and every permission of that account).
+Route::post('invitations', [InvitationController::class, 'store'])
+    ->middleware(['can:invitations.create', 'throttle:30,1'])->defaults('audited', true)->name('invitations.store');
+Route::delete('invitations/{invitation}', [InvitationController::class, 'destroy'])->whereNumber('invitation')
+    ->middleware('can:invitations.revoke')->defaults('audited', true)->name('invitations.destroy');
+
+// Satellites (task 18): register (the token is in the answer once, behind a
+// fresh second factor like any API token), send a probe job, revoke.
+Route::post('satellites', [SatelliteController::class, 'store'])
+    ->middleware(['can:satellites.manage', 'throttle:20,1', 'confirmed:issue_token'])->defaults('audited', true)->name('satellites.store');
+Route::post('satellites/{satellite}/probe', [SatelliteController::class, 'probe'])->whereNumber('satellite')
+    ->middleware(['can:satellites.manage', 'throttle:30,1'])->defaults('audited', true)->name('satellites.probe');
+Route::delete('satellites/{satellite}', [SatelliteController::class, 'destroy'])->whereNumber('satellite')
+    ->middleware('can:satellites.manage')->defaults('audited', true)->name('satellites.destroy');

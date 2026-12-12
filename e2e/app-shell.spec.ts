@@ -5,7 +5,8 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { assertArtboard } from './support/artboard';
 import { menuPhone } from './support/artboards/menu-phone';
-import { signInAs } from './support/gate';
+import { serveFixtures } from './support/fixtures';
+import { assertFrameStops, FRAME_STOPS, signInAs } from './support/gate';
 
 // The app frame (layouts/app/AppSidebarLayout.svelte): a fixed sidebar from
 // 1024 px, below a top bar with the menu button and the whole navigation in
@@ -160,7 +161,7 @@ test.describe('app frame, narrow', () => {
         await drawer(page)
             .getByRole('link', { name: /Mein Konto/ })
             .click();
-        await expect(page).toHaveURL(/\/settings\/profile$/);
+        await expect(page).toHaveURL(/\/account$/);
         await expect(drawer(page)).toHaveCount(0);
     });
 });
@@ -215,5 +216,33 @@ test.describe('language', () => {
         await expect(
             page.getByRole('heading', { name: 'Startseite', level: 1 }),
         ).toBeVisible();
+    });
+});
+
+// The tab stops of the frame (skip link, top bar, sidebar), checked here once
+// instead of in every view of the UI gate: the frame is the same on every
+// page (e2e/support/gate.ts, FOCUS_STOPS).
+test.describe('app frame, tab stops', () => {
+    test('keeps the frame of the operator within its limit at 1440', async ({
+        page,
+    }) => {
+        await openAt(page, wide);
+        const stops = await assertFrameStops(page);
+        expect(stops, 'the frame has tab stops').toBeGreaterThan(0);
+        expect(stops).toBeLessThanOrEqual(FRAME_STOPS);
+    });
+
+    test('fails on a frame with one stop more than its limit', async ({
+        page,
+    }) => {
+        await serveFixtures(page);
+        await page.setViewportSize(wide);
+        await page.goto('/_fixtures/frame-too-many.html');
+
+        await expect(assertFrameStops(page)).rejects.toThrow(
+            new RegExp(
+                `at most ${FRAME_STOPS} tab stops in the app frame \\(has ${FRAME_STOPS + 1}\\)`,
+            ),
+        );
     });
 });

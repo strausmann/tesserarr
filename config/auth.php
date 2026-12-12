@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Identity\PlaceholderHash;
 use App\Models\User;
 
 return [
@@ -115,5 +116,20 @@ return [
     */
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Sign-in timebox (task 11)
+    |--------------------------------------------------------------------------
+    |
+    | A failed password sign-in takes at least this long (microseconds), so
+    | the answer time does not tell an unknown name from a wrong password.
+    | It must stay above the time of one password hash at the configured
+    | bcrypt cost; the default is about twice the time of cost 12 on a small
+    | server. TESSERARR_SIGN_IN_TIMEBOX_MS sets it in milliseconds.
+    |
+    */
+
+    'timebox_duration' => max(1, (int) env('TESSERARR_SIGN_IN_TIMEBOX_MS', PlaceholderHash::TIMEBOX_DEFAULT_MS)) * 1000,
 
 ];

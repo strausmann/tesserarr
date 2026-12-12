@@ -35,7 +35,15 @@ use Illuminate\Validation\ValidationException;
 final class SettingsRegistry
 {
     /** Request attribute that holds the stored values read in this request. */
-    private const MEMO = 'tesserarr.settings.stored';
+    public const MEMO = 'tesserarr.settings.stored';
+
+    /**
+     * Stored values outside the general settings that every request reads,
+     * fetched with the same query: the switch "a second factor for
+     * everybody" (task 12, App\Mfa\MfaPolicy::SETTING), asked by
+     * EnsureMfaSatisfied on every page of a signed-in account.
+     */
+    public const PER_REQUEST = ['mfa.required'];
 
     public function __construct(
         private readonly Settings $settings,
@@ -213,10 +221,20 @@ final class SettingsRegistry
             return $memo;
         }
 
-        $values = $this->settings->many(array_map(fn (SettingKey $key) => $key->value, SettingKey::cases()));
+        $values = $this->settings->many([...array_map(fn (SettingKey $key) => $key->value, SettingKey::cases()), ...self::PER_REQUEST]);
         $attributes->set(self::MEMO, $values);
 
         return $values;
+    }
+
+    /** The stored value of one key of PER_REQUEST, from the read of this request; null when nobody set it. */
+    public function stored(string $key): mixed
+    {
+        if (! in_array($key, self::PER_REQUEST, true)) {
+            throw new UnknownSetting($key);
+        }
+
+        return $this->storedValues()[$key] ?? null;
     }
 
     /**

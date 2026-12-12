@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace App\Runtime;
 
 use App\Http\Controllers\Ui\VersionController;
+use App\Identity\Oidc\OidcLogoController;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\Facades\Broadcast;
@@ -50,6 +51,8 @@ final class RoleBoot
 
         $routes = dirname(__DIR__, 2).'/routes';
 
+        // Fortify's routes, ours to list (task 12: no recovery code routes of Fortify).
+        Route::middleware('web')->group($routes.'/fortify.php');
         Route::middleware('web')->group($routes.'/web.php');
         // The sign-in of the browser tests, in the e2e image only.
         E2eImage::registerRoutes();
@@ -60,9 +63,15 @@ final class RoleBoot
         // row is created for them. The version is no secret: every answer
         // names it in X-Tesserarr-Version.
         Route::get('api/v1/app/version', VersionController::class)->name('app-api.version');
+        // The logo of an OIDC provider (operator ruling 08.12.2026), shown on
+        // the sign-in page and cached publicly for a year: outside the `web`
+        // group, so the answer carries no session or XSRF cookie a shared
+        // cache could hand to the next visitor (rereview N1). Addressed by the
+        // SHA-256 of the image (OidcProviderLogos).
+        Route::get('auth/oidc/logos/{hash}', OidcLogoController::class)->where('hash', '[0-9a-f]{64}')->name('oidc.logo');
         // The app API (session) before the token API, so /api/v1/app/* never
         // falls into a token route.
-        Route::middleware('web')->prefix('api/v1/app')->name('app-api.')->group($routes.'/api_app.php');
+        Route::middleware('session-api')->prefix('api/v1/app')->name('app-api.')->group($routes.'/api_app.php');
         Route::middleware('token-api')->prefix('api/v1')->name('api.')->group($routes.'/api.php');
 
         Broadcast::routes();

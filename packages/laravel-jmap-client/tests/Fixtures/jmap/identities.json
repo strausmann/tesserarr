@@ -1,0 +1,36 @@
+{
+    "methodResponses": [
+        [
+            "Identity/get",
+            {
+                "accountId": "A13824",
+                "state": "1",
+                "list": [
+                    {
+                        "id": "XD-3301-222-11_22AAz",
+                        "name": "Alice",
+                        "email": "alice@example.com",
+                        "replyTo": null,
+                        "bcc": null,
+                        "textSignature": "",
+                        "htmlSignature": "",
+                        "mayDelete": false
+                    },
+                    {
+                        "id": "XD-9911312-11_22AAz",
+                        "name": "Tesserarr",
+                        "email": "tesserarr@example.com",
+                        "replyTo": null,
+                        "bcc": null,
+                        "textSignature": "",
+                        "htmlSignature": "",
+                        "mayDelete": true
+                    }
+                ],
+                "notFound": []
+            },
+            "identities"
+        ]
+    ],
+    "sessionState": "75128aab4b1b"
+}
