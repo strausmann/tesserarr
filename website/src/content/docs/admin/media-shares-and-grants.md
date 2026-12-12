@@ -11,4 +11,4 @@ the files. You grant folders of a share at any depth, to everyone (a standard gr
   is no.
 - Hardlinks only work inside one file system, so each media share gets its own outgoing area (decision record 0003).
 
-**Status:** media shares, grants and the folder index arrive with 0.1.0.
+**Status:** media shares are in ([Media shares](/tesserarr/admin/media-shares/)); grants and the folder index arrive with 0.1.0.

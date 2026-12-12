@@ -9,6 +9,7 @@ includes:
 parameters:
     paths:
         - app/
+        - packages/laravel-jmap-client/src/
         - bootstrap/app.php
         - config/
         - database/

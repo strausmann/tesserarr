@@ -1,0 +1,13 @@
+{
+    "methodResponses": [
+        [
+            "error",
+            {
+                "type": "serverFail",
+                "description": "Database for alice@example.com is on fire"
+            },
+            "drafts"
+        ]
+    ],
+    "sessionState": "75128aab4b1b"
+}

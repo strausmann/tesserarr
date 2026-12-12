@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Authorization\Authorizer;
 use App\Authorization\Permission;
+use App\Authorization\PermissionSubject;
 use App\Concurrency\AdvisoryConcurrencyBarrier;
 use App\Concurrency\ConcurrencyBarrier;
 use App\Concurrency\NullConcurrencyBarrier;
@@ -13,24 +14,44 @@ use App\Database\Backup\DatabaseDumper;
 use App\Database\Backup\PgDump;
 use App\Database\MigrationLock;
 use App\Database\PostgresMigrationLock;
+use App\Identity\Header\HeaderAuthConfig;
+use App\Identity\Oidc\DnsHostResolver;
+use App\Identity\Oidc\GuardedOidcClient;
+use App\Identity\Oidc\HostResolver;
+use App\Identity\Oidc\OidcHttpClient;
+use App\Mail\MailSetup;
+use App\Mail\Transport\AccountTransport;
+use App\Privacy\PiiEncrypter;
+use App\Privacy\PiiKeys;
+use App\Privacy\RedactingLogManager;
 use App\Runtime\InstanceRole;
 use App\Runtime\RoleBoot;
+use App\Settings\Settings;
 use App\Settings\SettingsRegistry;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\Response;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\ScheduledTaskStarting;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Middleware\TrustProxies;
+use Illuminate\Http\Request;
+use Illuminate\Mail\MailManager;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Env;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Sanctum\Contracts\HasAbilities;
+use Laravel\Sanctum\PersonalAccessToken;
+use Laravel\Sanctum\Sanctum;
+use Strausmann\JmapClient\Discovery\DnsResolver;
+use Strausmann\JmapClient\Discovery\HostGuard;
+use Strausmann\JmapClient\Discovery\SystemDnsResolver;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -53,6 +74,36 @@ class AppServiceProvider extends ServiceProvider
         // Stateless: it reads request and guard on every call. A binding, not
         // a class name in the gates, so a test can decorate it.
         $this->app->bind(Authorizer::class);
+
+        // Personal data (task 8a): the keys are fixed for the process and read
+        // from the environment only. Built on first use, so artisan commands
+        // that never touch an address (key:generate, migrate on an empty
+        // database) run without them; the long-running processes check them
+        // while they boot (boot()).
+        // worker-safe: the keys come from the environment, which is fixed for the process; nothing of a request is read.
+        $this->app->singleton(PiiKeys::class, fn (Application $app) => PiiKeys::fromConfig(
+            (array) $app->make('config')->get('tesserarr.pii'),
+            self::stringOrNull($app->make('config')->get('app.key')),
+        ));
+        $this->app->singleton(PiiEncrypter::class, fn (Application $app) => new PiiEncrypter($app->make(PiiKeys::class)));
+
+        // Mail (task 10a): the DNS lookups of discovery and the guard against
+        // private hosts. The switch is read on every check: a controller and
+        // its services outlive the request under Octane (the route keeps the
+        // controller), and the operator may change the switch at any time.
+        $this->app->bind(DnsResolver::class, SystemDnsResolver::class);
+        $this->app->bind(HostGuard::class, fn (Application $app) => new HostGuard(
+            $app->make(DnsResolver::class),
+            fn (): bool => $app->make(Settings::class)->get(MailSetup::ALLOW_PRIVATE_HOSTS, false) === true,
+        ));
+
+        // OIDC (task 13): every request to a provider goes through the guard
+        // against private addresses (OidcEndpointPolicy, TESSERARR_OIDC_PRIVATE_HOSTS).
+        $this->app->bind(HostResolver::class, DnsHostResolver::class);
+        $this->app->bind(OidcHttpClient::class, GuardedOidcClient::class);
+
+        // No address reaches a log, not even through the emergency logger.
+        $this->app->singleton('log', fn (Application $app) => new RedactingLogManager($app));
     }
 
     /**
@@ -62,9 +113,21 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
 
+        $this->refuseToServeWithoutPiiKeys();
+        $this->refuseToServeWithBadHeaderAuthSettings();
+
         TrustProxies::at(config('tesserarr.trusted_proxies'));
 
         $this->definePermissionGates();
+
+        $this->refuseTokensOfBlockedOwners();
+
+        $this->limitTheTokenApi();
+
+        // The default mailer sends over the account of the settings page.
+        $this->callAfterResolving('mail.manager', function (MailManager $mail): void {
+            $mail->extend('tesserarr', fn () => $this->app->make(AccountTransport::class));
+        });
 
         // The queue worker and the scheduler run for the whole process with one
         // "request" object; the settings read for one job or task are dropped
@@ -73,6 +136,61 @@ class AppServiceProvider extends ServiceProvider
             [JobProcessing::class, ScheduledTaskStarting::class],
             static fn () => app(SettingsRegistry::class)->forget(),
         );
+    }
+
+    /**
+     * The processes of the central instance that read or write personal data
+     * do not start without usable keys (PiiKeys): a web request, the queue
+     * worker, the scheduler and the commands that migrate or rotate the
+     * data. A satellite holds no personal data.
+     */
+    private function refuseToServeWithoutPiiKeys(): void
+    {
+        if (app(InstanceRole::class) !== InstanceRole::Central) {
+            return;
+        }
+
+        if ($this->servesOrMigrates()) {
+            $this->app->make(PiiKeys::class);
+        }
+    }
+
+    /** A web request, the queue worker, the scheduler, or a command that migrates or rotates the data. */
+    private function servesOrMigrates(): bool
+    {
+        return ! $this->app->runningInConsole() || $this->app->runningConsoleCommand(
+            'queue:work', 'queue:listen', 'schedule:work', 'schedule:run', 'tesserarr:migrate', 'tesserarr:pii:rotate',
+        );
+    }
+
+    /**
+     * The same processes do not start when the header sign-in is set up
+     * wrongly (task 15, Go audit #5.2): a shared secret shorter than 32 bytes,
+     * a proxy entry that is no address, an unknown portal. An empty secret is
+     * no mistake: the method is just not set up and refuses every request.
+     */
+    private function refuseToServeWithBadHeaderAuthSettings(): void
+    {
+        if (app(InstanceRole::class) !== InstanceRole::Central) {
+            return;
+        }
+
+        if ($this->servesOrMigrates()) {
+            HeaderAuthConfig::fromConfig((array) $this->app->make('config')->get('tesserarr.header_auth'));
+        }
+    }
+
+    public const TOKEN_API_TOKEN_LIMITER = 'token-api-token';
+
+    /** Requests per minute and source address on the token path, valid token or not. */
+    public const TOKEN_API_PER_ADDRESS = 600;
+
+    /** Requests per minute and token on the token path. */
+    public const TOKEN_API_PER_TOKEN = 300;
+
+    private static function stringOrNull(mixed $value): ?string
+    {
+        return is_string($value) ? $value : null;
     }
 
     /**
@@ -95,6 +213,37 @@ class AppServiceProvider extends ServiceProvider
                 return $decision->allowed ? Response::allow() : Response::deny($decision->reason);
             });
         }
+    }
+
+    /**
+     * The rate limits of the token path (bootstrap/app.php, group token-api),
+     * generous on purpose: the arr apps poll an indexer regularly and search
+     * in bursts. Per token after the sign-in, here; per source address before
+     * it, in App\Http\Middleware\LimitTokenPathByAddress.
+     */
+    private function limitTheTokenApi(): void
+    {
+        RateLimiter::for(self::TOKEN_API_TOKEN_LIMITER, static function (Request $request) {
+            $token = $request->user()?->currentAccessToken();
+
+            return Limit::perMinute(self::TOKEN_API_PER_TOKEN)
+                ->by($token instanceof PersonalAccessToken ? 'token:'.$token->getKey() : 'address:'.$request->ip());
+        });
+    }
+
+    /**
+     * A token of a locked account is no sign-in at all (ADR-0008 point 5):
+     * not even on a self-service route that asks no permission. Sanctum
+     * already refuses expired tokens; this adds the owner's state, read
+     * from the database on every request (User::isBlocked).
+     */
+    private function refuseTokensOfBlockedOwners(): void
+    {
+        Sanctum::authenticateAccessTokensUsing(static function (PersonalAccessToken $token, bool $isValid): bool {
+            $owner = $token->getAttribute('tokenable');
+
+            return $isValid && $owner instanceof PermissionSubject && ! $owner->isBlocked();
+        });
     }
 
     /**

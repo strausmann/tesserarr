@@ -7,8 +7,16 @@ declare(strict_types=1);
 
 namespace App\Audit;
 
+use App\Identity\Oidc\OidcProvider;
+use App\Invitations\Invitation;
+use App\Mail\MailAccount;
+use App\MediaShares\MediaShare;
 use App\Models\User;
+use App\Privacy\EmailNormalizer;
+use App\Satellites\Satellite;
+use App\Satellites\SatelliteJob;
 use Illuminate\Database\Eloquent\Model;
+use Laravel\Sanctum\PersonalAccessToken;
 use Spatie\Permission\Models\Role;
 
 /**
@@ -19,6 +27,13 @@ use Spatie\Permission\Models\Role;
  * A context key that names a secret stops the entry with SecretInAuditContext
  * before anything is written; the check runs on every level of a nested
  * context. The value itself is never inspected or repeated.
+ *
+ * A context value (or key) that looks like an e-mail address stops it with
+ * PiiInAuditContext (task 8a): people are named by id, and the names are
+ * looked up when the log is shown (AuditPresenter). Role and token names are
+ * labels somebody chose and may look like an address ("ops@example.org"):
+ * under the keys of OPERATOR_LABELS such a part is written as "[email]"
+ * instead, so the role or the token stays manageable.
  */
 final class AuditLogger
 {
@@ -42,13 +57,28 @@ final class AuditLogger
     ];
 
     /**
+     * Top-level context keys that carry a name somebody chose: a role name
+     * (or a list of them), the name of an API token, the name of a media share, the name of a satellite.
+     */
+    private const OPERATOR_LABELS = ['role', 'previous', 'label', 'share', 'satellite'];
+
+    /**
      * @param  array<string, mixed>  $context
      *
      * @throws SecretInAuditContext
+     * @throws PiiInAuditContext
      */
     public function record(AuditAction $action, Actor $actor, ?Model $subject = null, array $context = [], AuditOutcome $outcome = AuditOutcome::Done): AuditEntry
     {
         self::assertNoSecretKeys($context);
+        foreach (self::OPERATOR_LABELS as $key) {
+            if (is_string($context[$key] ?? null)) {
+                $context[$key] = EmailNormalizer::redact($context[$key]);
+            } elseif (is_array($context[$key] ?? null)) {
+                $context[$key] = array_map(fn ($name) => is_string($name) ? EmailNormalizer::redact($name) : $name, $context[$key]);
+            }
+        }
+        self::assertNoAddresses($context);
 
         return AuditEntry::query()->create([
             'action' => $action->value,
@@ -68,8 +98,37 @@ final class AuditLogger
         return match (true) {
             $subject instanceof User => 'user',
             $subject instanceof Role => 'role',
+            $subject instanceof PersonalAccessToken => 'token',
+            $subject instanceof Invitation => 'invitation',
+            $subject instanceof MailAccount => 'mail_account',
+            $subject instanceof OidcProvider => 'oidc_provider',
+            $subject instanceof MediaShare => 'media_share',
+            $subject instanceof Satellite => 'satellite',
+            $subject instanceof SatelliteJob => 'satellite_job',
             default => $subject->getMorphClass(),
         };
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $context
+     *
+     * @throws PiiInAuditContext
+     */
+    private static function assertNoAddresses(array $context, string $prefix = ''): void
+    {
+        foreach ($context as $key => $value) {
+            // A key that is itself an address is named as "[key]".
+            $name = EmailNormalizer::containsAddress((string) $key) ? '[key]' : (string) $key;
+            $path = $prefix === '' ? $name : $prefix.'.'.$name;
+
+            if ($name === '[key]' || (is_string($value) && EmailNormalizer::containsAddress($value))) {
+                throw new PiiInAuditContext($path);
+            }
+
+            if (is_array($value)) {
+                self::assertNoAddresses($value, $path);
+            }
+        }
     }
 
     /**

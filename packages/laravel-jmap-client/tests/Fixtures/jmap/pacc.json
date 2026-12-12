@@ -1,0 +1,9 @@
+{
+    "protocols": {
+        "jmap": { "url": "https://mail.example.org/jmap/session" },
+        "smtp": { "host": "mail.example.org", "port": 465, "encryption": "tls" }
+    },
+    "authentication": {
+        "oauth-public": { "issuer": "https://mail.example.org" }
+    }
+}

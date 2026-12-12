@@ -52,8 +52,10 @@ RUN install-php-extensions zip
 COPY --from=composer /usr/bin/composer /usr/bin/composer
 ENV COMPOSER_ALLOW_SUPERUSER=1
 
-# Dependencies first: this layer is reused until composer.lock changes.
+# Dependencies first: this layer is reused until composer.lock changes. The
+# path repository packages/laravel-jmap-client (task 10a) is part of them.
 COPY composer.json composer.lock ./
+COPY packages/ packages/
 RUN composer install --no-dev --no-scripts --no-autoloader --no-interaction --prefer-dist
 
 COPY . .
@@ -62,7 +64,9 @@ COPY . .
 RUN rm -rf tests CLAUDE.md playwright.config.ts vitest.config.ts app/Testing routes/testing.php \
     && composer dump-autoload --no-dev --classmap-authoritative --no-interaction \
     && php artisan package:discover --ansi \
-    && php artisan wayfinder:generate --with-form
+    # No APP_KEY at build time: the route scan touches the session guard,
+    # and an encrypted session (SESSION_ENCRYPT, on by default) needs the key.
+    && SESSION_ENCRYPT=false php artisan wayfinder:generate --with-form
 
 # -----------------------------------------------------------------------------
 FROM ${NODE_IMAGE} AS assets
@@ -90,10 +94,16 @@ RUN npm run build
 FROM php-base AS test
 
 RUN install-php-extensions pcov zip
+# GnuPG for the interoperability check of the PGP/MIME mail (task 10a, the CI
+# job "PGP/MIME — GnuPG interop"): only in this stage, never in the runtime.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gnupg \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=composer /usr/bin/composer /usr/bin/composer
 ENV COMPOSER_ALLOW_SUPERUSER=1
 
 COPY composer.json composer.lock ./
+COPY packages/ packages/
 RUN composer install --no-scripts --no-autoloader --no-interaction --prefer-dist
 
 COPY . .
@@ -198,8 +208,15 @@ ENV TESSERARR_VERSION="${TESSERARR_VERSION}" \
 USER tesserarr
 EXPOSE 8080
 
+# The satellite has no port: it is healthy when its loop touched the health file
+# within the last three minutes (a heartbeat is due every 30 s). Every other
+# role answers /up.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD curl --fail --silent --show-error --output /dev/null http://127.0.0.1:8080/up || exit 1
+    CMD if [ "${TESSERARR_ROLE:-central}" = "satellite" ]; then \
+            test -n "$(find /tmp/tesserarr-satellite-ok -mmin -3 2>/dev/null)"; \
+        else \
+            curl --fail --silent --show-error --output /dev/null http://127.0.0.1:8080/up; \
+        fi || exit 1
 
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/docker-entrypoint"]
 CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]

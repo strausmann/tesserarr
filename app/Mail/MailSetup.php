@@ -1,0 +1,539 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+namespace App\Mail;
+
+use App\Audit\Actor;
+use App\Audit\AuditAction;
+use App\Audit\AuditLogger;
+use App\Audit\AuditOutcome;
+use App\Models\User;
+use App\Settings\SettingKey;
+use App\Settings\Settings;
+use App\Settings\SettingsRegistry;
+use Illuminate\Support\Facades\Mail;
+use SensitiveParameter;
+use Strausmann\JmapClient\Auth\AuthorizationCodeFlow;
+use Strausmann\JmapClient\Auth\AuthorizationRequest;
+use Strausmann\JmapClient\Auth\AuthorizationServer;
+use Strausmann\JmapClient\Auth\ClientRegistrar;
+use Strausmann\JmapClient\Auth\DeviceAuthorization;
+use Strausmann\JmapClient\Auth\DeviceFlow;
+use Strausmann\JmapClient\Auth\MetadataClient;
+use Strausmann\JmapClient\Auth\TokenSet;
+use Strausmann\JmapClient\Discovery\SessionLocator;
+use Strausmann\JmapClient\Exceptions\JmapException;
+use Throwable;
+
+/**
+ * The mail settings (task 10a, Settings-SignIn.dc.html): the one sending
+ * account, set up in steps.
+ *
+ * - SMTP: host, port, encryption, user name and password, sender.
+ * - JMAP: the sender's address finds the server (SessionLocator); then a
+ *   sign-in with the mail account (device code, the primary way; the
+ *   authorization code with PKCE for a client the mail server's
+ *   administrator registered), or a token or an app password.
+ * - A test mail to the operator's own confirmed address.
+ *
+ * Every step is logged with what changed, never a value. A sign-in in
+ * progress is kept encrypted in mail_accounts.oauth_pending; it replaces
+ * the working account only when it completed, so an operator who starts a
+ * new sign-in does not stop the mail that goes out now.
+ */
+final class MailSetup
+{
+    /** Setting: discovery and sending may reach hosts in private networks. */
+    public const ALLOW_PRIVATE_HOSTS = 'mail.allow_private_hosts';
+
+    public const CLIENT_NAME = 'Tesserarr';
+
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly Settings $settings,
+        private readonly SettingsRegistry $registry,
+        private readonly SessionLocator $locator,
+        private readonly MetadataClient $metadata,
+        private readonly ClientRegistrar $registrar,
+        private readonly DeviceFlow $device,
+        private readonly AuthorizationCodeFlow $code,
+        private readonly Transport\AccountTransport $transport,
+        private readonly MailAccountTokenStore $tokens,
+    ) {}
+
+    /**
+     * Writes of the account (its server, client and tokens) take the lock of
+     * the token refresh: a refresh in a worker never saves the tokens of the
+     * old grant over a new sign-in, and finds a replaced account changed
+     * (MailAccountTokenStore::forGrant) instead of using the new tokens.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $write
+     * @return T
+     */
+    private function locked(callable $write): mixed
+    {
+        return $this->tokens->lock('1', $write);
+    }
+
+    /**
+     * SMTP. An empty password keeps the stored one.
+     *
+     * @param  array{host: string, port: int, encryption: string, username: ?string, password: ?string, from_address: string, from_name: ?string}  $input
+     */
+    public function saveSmtp(#[SensitiveParameter] array $input, Actor $by): void
+    {
+        [$account, $changed] = $this->locked(fn () => $this->writeSmtp($input, $by));
+
+        $this->audit->record(AuditAction::MailSettingsChanged, $by, $account, ['transport' => MailAccount::SMTP, 'fields' => self::fieldNames($changed)]);
+    }
+
+    /**
+     * @param  array{host: string, port: int, encryption: string, username: ?string, password: ?string, from_address: string, from_name: ?string}  $input
+     * @return array{MailAccount, list<string>}
+     */
+    private function writeSmtp(#[SensitiveParameter] array $input, Actor $by): array
+    {
+        $account = MailAccount::current();
+        $password = $input['password'] ?? null;
+        $account->forceFill([
+            'transport' => MailAccount::SMTP,
+            'state' => MailAccount::READY,
+            'from_address' => $input['from_address'],
+            'from_name' => $input['from_name'] ?? null,
+            'smtp_host' => $input['host'],
+            'smtp_port' => $input['port'],
+            'smtp_encryption' => $input['encryption'],
+            'smtp_username' => ($input['username'] ?? '') === '' ? null : $input['username'],
+            'smtp_password' => $password !== null && $password !== '' ? $password : (($input['username'] ?? '') === '' ? null : $account->smtp_password),
+            'jmap_session_url' => null, 'jmap_auth' => null, 'jmap_username' => null, 'jmap_secret' => null,
+            'oauth_issuer' => null, 'oauth_metadata' => null, 'oauth_client_id' => null,
+            'oauth_access_token' => null, 'oauth_refresh_token' => null, 'oauth_expires_at' => null, 'oauth_pending' => null,
+            'updated_by' => $by->type === Actor::USER ? $by->id : null,
+        ]);
+        $changed = array_keys($account->getDirty());
+        $account->save();
+
+        return [$account, $changed];
+    }
+
+    /**
+     * Finds the JMAP session for the sender's address (or a typed session
+     * URL) and which sign-in methods it offers.
+     *
+     * @return array{session_url: string, source: string, methods: list<string>, issuer: ?string}
+     *
+     * @throws MailSetupFailed
+     */
+    public function discover(#[SensitiveParameter] string $address, ?string $fromName, ?string $sessionUrl, Actor $by): array
+    {
+        try {
+            $found = $sessionUrl !== null && $sessionUrl !== '' ? $this->locator->fromUrl($sessionUrl) : $this->locator->locate($address);
+        } catch (JmapException $failed) {
+            $this->audit->record(AuditAction::MailSignInStarted, $by, null, ['step' => 'discover', 'reason' => $failed->reason], AuditOutcome::Denied);
+
+            throw new MailSetupFailed($failed->reason);
+        }
+
+        $server = null;
+        try {
+            $server = $this->metadata->authorizationServer($this->metadata->issuerFor($found));
+        } catch (JmapException) {
+            // No OAuth: the token and the app password remain.
+        }
+
+        $methods = [];
+        if ($server?->supportsDeviceFlow()) {
+            $methods[] = 'device';
+        }
+        if ($server?->supportsAuthorizationCode()) {
+            $methods[] = 'code';
+        }
+        $methods = [...$methods, 'token', 'password'];
+
+        $account = MailAccount::current();
+        $account->forceFill(['oauth_pending' => json_encode([
+            'step' => 'discovered',
+            'address' => $address,
+            'name' => $fromName,
+            'session_url' => $found->sessionUrl,
+            'source' => $found->source,
+            'metadata' => $server?->toArray(),
+            'methods' => $methods,
+        ], JSON_THROW_ON_ERROR)])->save();
+
+        $this->audit->record(AuditAction::MailSignInStarted, $by, $account, ['step' => 'discover', 'source' => $found->source, 'methods' => $methods]);
+
+        return ['session_url' => $found->sessionUrl, 'source' => $found->source, 'methods' => $methods, 'issuer' => $server?->issuer];
+    }
+
+    /**
+     * Starts the device sign-in: registers a public client when the server
+     * allows it (or uses the client id the operator typed) and asks for a
+     * user code.
+     *
+     * @return array{user_code: string, verification_uri: string, verification_uri_complete: ?string, expires_at: string, interval: int}
+     *
+     * @throws MailSetupFailed
+     */
+    public function startDeviceSignIn(?string $clientId, Actor $by): array
+    {
+        [$account, $pending, $server] = $this->pendingDiscovery();
+        try {
+            $clientId = $clientId !== null && $clientId !== '' ? $clientId : $this->registrar->register($server, self::CLIENT_NAME);
+            $device = $this->device->start($server, $clientId);
+        } catch (JmapException $failed) {
+            $this->audit->record(AuditAction::MailSignInStarted, $by, $account, ['step' => 'device', 'reason' => $failed->reason], AuditOutcome::Denied);
+
+            throw new MailSetupFailed($failed->reason);
+        }
+
+        $this->keepPending($account, [...$pending, 'step' => 'device', 'client_id' => $clientId, 'device' => $device->toArray()]);
+        $this->audit->record(AuditAction::MailSignInStarted, $by, $account, ['step' => 'device']);
+
+        return self::deviceView($device);
+    }
+
+    /**
+     * Asks once whether the device sign-in was confirmed; never before the
+     * interval the server set (DeviceFlow::poll).
+     *
+     * @return array{done: bool, user_code?: string, verification_uri?: string, verification_uri_complete?: ?string, expires_at?: string, interval?: int}
+     *
+     * @throws MailSetupFailed
+     */
+    public function pollDeviceSignIn(Actor $by): array
+    {
+        $account = MailAccount::current();
+        $pending = $this->pending($account);
+        if (($pending['step'] ?? null) !== 'device' || ! is_array($pending['device'] ?? null) || ! is_array($pending['metadata'] ?? null)) {
+            throw new MailSetupFailed('no_signin_in_progress');
+        }
+        try {
+            $server = AuthorizationServer::fromArray($pending['metadata']);
+            $device = DeviceAuthorization::fromArray($pending['device']);
+            $poll = $this->device->poll($server, (string) $pending['client_id'], $device);
+        } catch (JmapException $failed) {
+            // Another tab polled the same code and completed the sign-in:
+            // the server refuses the second use, which is no failure here.
+            if ($this->deviceSignInEnded($pending)) {
+                return ['done' => true];
+            }
+            $this->keepPending($account, null);
+            $this->audit->record(AuditAction::MailConnected, $by, $account, ['method' => 'device', 'reason' => $failed->reason], AuditOutcome::Denied);
+
+            throw new MailSetupFailed($failed->reason);
+        }
+
+        if ($poll->tokens === null) {
+            if ($this->deviceSignInEnded($pending)) {
+                return ['done' => true];
+            }
+            $this->keepPending($account, [...$pending, 'device' => $poll->authorization->toArray()]);
+
+            return ['done' => false, ...self::deviceView($poll->authorization)];
+        }
+
+        $this->connectOAuth($account, $pending, $server, $poll->tokens, 'device', $by);
+
+        return ['done' => true];
+    }
+
+    /**
+     * Starts the authorization code sign-in for a client the mail server's
+     * administrator registered with the redirect $redirectUri.
+     *
+     * @throws MailSetupFailed
+     */
+    public function startCodeSignIn(string $clientId, string $redirectUri, Actor $by): string
+    {
+        [$account, $pending, $server] = $this->pendingDiscovery();
+        try {
+            $request = $this->code->begin($server, $clientId, $redirectUri);
+        } catch (JmapException $failed) {
+            throw new MailSetupFailed($failed->reason);
+        }
+
+        $this->keepPending($account, [...$pending, 'step' => 'code', 'client_id' => $clientId, 'request' => $request->toArray()]);
+        $this->audit->record(AuditAction::MailSignInStarted, $by, $account, ['step' => 'code']);
+
+        return $request->url;
+    }
+
+    /**
+     * The redirect back from the mail server.
+     *
+     * @param  array<string, mixed>  $query
+     *
+     * @throws MailSetupFailed
+     */
+    public function completeCodeSignIn(array $query, Actor $by): void
+    {
+        $account = MailAccount::current();
+        $pending = $this->pending($account);
+        if (($pending['step'] ?? null) !== 'code' || ! is_array($pending['request'] ?? null) || ! is_array($pending['metadata'] ?? null)) {
+            throw new MailSetupFailed('no_signin_in_progress');
+        }
+        try {
+            $server = AuthorizationServer::fromArray($pending['metadata']);
+            $tokens = $this->code->complete($server, (string) $pending['client_id'], AuthorizationRequest::fromArray($pending['request']), $query);
+        } catch (JmapException $failed) {
+            $this->keepPending($account, null);
+            $this->audit->record(AuditAction::MailConnected, $by, $account, ['method' => 'code', 'reason' => $failed->reason], AuditOutcome::Denied);
+
+            throw new MailSetupFailed($failed->reason);
+        }
+
+        $this->connectOAuth($account, $pending, $server, $tokens, 'code', $by);
+    }
+
+    /**
+     * JMAP with a bearer token or an app password: checked against the
+     * session (it must be able to send) before it is saved.
+     *
+     * @throws MailSetupFailed
+     */
+    public function connectWithSecret(string $method, ?string $username, #[SensitiveParameter] string $secret, Actor $by): void
+    {
+        [$account, $pending] = $this->pendingDiscovery(requireOAuth: false);
+        $candidate = (clone $account)->forceFill([
+            'transport' => MailAccount::JMAP,
+            'jmap_session_url' => $pending['session_url'],
+            'jmap_auth' => $method,
+            'jmap_username' => $method === 'password' ? $username : null,
+            'jmap_secret' => $secret,
+        ]);
+        $this->verify($candidate, $method, $by);
+
+        $this->replace($account, [
+            'transport' => MailAccount::JMAP,
+            'jmap_session_url' => $pending['session_url'],
+            'jmap_auth' => $method,
+            'jmap_username' => $method === 'password' ? $username : null,
+            'jmap_secret' => $secret,
+        ], $pending, $by);
+        $this->audit->record(AuditAction::MailConnected, $by, $account, ['method' => $method]);
+    }
+
+    public function disconnect(Actor $by): void
+    {
+        $account = $this->locked(function (): ?MailAccount {
+            $account = MailAccount::query()->find(1);
+            $account?->delete();
+
+            return $account;
+        });
+        if ($account === null) {
+            return;
+        }
+        $this->audit->record(AuditAction::MailDisconnected, $by, $account, []);
+    }
+
+    /** @param array{without_key: string, allow_private_hosts: bool} $input */
+    public function savePolicy(array $input, Actor $by): void
+    {
+        if (WithoutKeyPolicy::current($this->settings)->value !== $input['without_key']) {
+            $this->settings->set(WithoutKeyPolicy::SETTING, $input['without_key'], $by);
+        }
+        if (($this->settings->get(self::ALLOW_PRIVATE_HOSTS, false) === true) !== $input['allow_private_hosts']) {
+            $this->settings->set(self::ALLOW_PRIVATE_HOSTS, $input['allow_private_hosts'], $by);
+        }
+    }
+
+    /**
+     * Sends the test mail now to the operator's own confirmed address.
+     *
+     * @throws MailSetupFailed
+     */
+    public function sendTest(User $operator, Actor $by): void
+    {
+        $account = MailAccount::current();
+        $to = $operator->confirmedEmail();
+        if ($to === null) {
+            throw new MailSetupFailed('no_own_address');
+        }
+        if (! $account->isReady()) {
+            throw new MailSetupFailed($account->state === MailAccount::REAUTH_REQUIRED ? 'reauth_required' : 'mail_not_configured');
+        }
+        // A stored key that expired or was revoked since fails the mail when
+        // it is built: checked first, so the page names the reason.
+        if ($operator->pgp_public_key !== null) {
+            try {
+                RecipientKey::fromArmored($operator->pgp_public_key);
+            } catch (InvalidRecipientKey $invalid) {
+                $this->audit->record(AuditAction::MailTested, $by, $account, ['transport' => $account->transport, 'reason' => 'key_invalid', 'key' => $invalid->reason], AuditOutcome::Denied);
+
+                throw new MailSetupFailed('key_invalid');
+            }
+        }
+
+        try {
+            Mail::mailer('tesserarr')->to($to)->locale($operator->locale)->sendNow(new TestMail(
+                (string) $this->registry->value(SettingKey::DisplayName),
+                (string) $account->transport,
+                $operator->pgp_public_key,
+            ));
+        } catch (MailDeliveryFailed $failed) {
+            $this->audit->record(AuditAction::MailTested, $by, $account, ['transport' => $account->transport], AuditOutcome::Denied);
+
+            throw new MailSetupFailed(MailAccount::current()->state === MailAccount::REAUTH_REQUIRED ? 'reauth_required' : 'delivery_failed');
+        }
+
+        $this->audit->record(AuditAction::MailTested, $by, $account, ['transport' => $account->transport]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $pending
+     */
+    private function connectOAuth(MailAccount $account, array $pending, AuthorizationServer $server, TokenSet $tokens, string $method, Actor $by): void
+    {
+        $fields = [
+            'transport' => MailAccount::JMAP,
+            'jmap_session_url' => $pending['session_url'],
+            'jmap_auth' => 'oauth',
+            'jmap_username' => null,
+            'jmap_secret' => null,
+            'oauth_issuer' => $server->issuer,
+            'oauth_metadata' => $server->toArray(),
+            'oauth_client_id' => $pending['client_id'],
+            'oauth_access_token' => $tokens->accessToken,
+            'oauth_refresh_token' => $tokens->refreshToken,
+            'oauth_expires_at' => $tokens->expiresAt,
+        ];
+        $this->verify((clone $account)->forceFill([...$fields, 'jmap_auth' => 'token', 'jmap_secret' => $tokens->accessToken]), $method, $by);
+        $this->replace($account, $fields, $pending, $by);
+        $this->audit->record(AuditAction::MailConnected, $by, $account, ['method' => $method]);
+    }
+
+    /** The session must answer with an account that may submit mail. */
+    private function verify(MailAccount $candidate, string $method, Actor $by): void
+    {
+        try {
+            $this->transport->jmapClient($candidate)->session();
+        } catch (JmapException $failed) {
+            $this->audit->record(AuditAction::MailConnected, $by, MailAccount::query()->find(1), ['method' => $method, 'reason' => $failed->reason], AuditOutcome::Denied);
+
+            throw new MailSetupFailed($failed->reason);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $fields
+     * @param  array<string, mixed>  $pending
+     */
+    private function replace(MailAccount $account, array $fields, array $pending, Actor $by): void
+    {
+        // Read again under the lock: a worker may have changed the row (marked
+        // it reauth_required) while the new sign-in was verified, and a stale
+        // model would leave out what it believes unchanged. And the account may
+        // be gone (disconnected in another tab): then the write would hit no
+        // row and the page would report a connection that does not exist.
+        $this->locked(fn () => $account->setRawAttributes($this->stored()->getAttributes(), true)->forceFill([
+            'smtp_host' => null, 'smtp_port' => null, 'smtp_encryption' => null, 'smtp_username' => null, 'smtp_password' => null,
+            'oauth_issuer' => null, 'oauth_metadata' => null, 'oauth_client_id' => null,
+            'oauth_access_token' => null, 'oauth_refresh_token' => null, 'oauth_expires_at' => null,
+            ...$fields,
+            'from_address' => $pending['address'],
+            'from_name' => $pending['name'] ?? null,
+            'oauth_pending' => null,
+            'state' => MailAccount::READY,
+            'updated_by' => $by->type === Actor::USER ? $by->id : null,
+        ])->save());
+    }
+
+    /** The stored account, for a write under the lock. */
+    private function stored(): MailAccount
+    {
+        return MailAccount::query()->find(1) ?? throw new MailSetupFailed('account_gone');
+    }
+
+    /**
+     * @return array{MailAccount, array<string, mixed>, AuthorizationServer}
+     *
+     * @throws MailSetupFailed
+     */
+    private function pendingDiscovery(bool $requireOAuth = true): array
+    {
+        $account = MailAccount::current();
+        $pending = $this->pending($account);
+        if (! is_string($pending['session_url'] ?? null)) {
+            throw new MailSetupFailed('discover_first');
+        }
+        if (! is_array($pending['metadata'] ?? null)) {
+            if ($requireOAuth) {
+                throw new MailSetupFailed('oauth_not_offered');
+            }
+
+            return [$account, $pending, new AuthorizationServer('', '')];
+        }
+
+        try {
+            return [$account, $pending, AuthorizationServer::fromArray($pending['metadata'])];
+        } catch (JmapException $failed) {
+            throw new MailSetupFailed($failed->reason);
+        }
+    }
+
+    /**
+     * Whether the device sign-in of $pending is no longer the one in progress
+     * (another poll completed it, or a new sign-in replaced it), read now.
+     *
+     * @param  array<string, mixed>  $pending
+     */
+    private function deviceSignInEnded(array $pending): bool
+    {
+        $now = $this->pending(MailAccount::current());
+
+        return ($now['device']['device_code'] ?? null) !== ($pending['device']['device_code'] ?? null);
+    }
+
+    /** @return array<string, mixed> */
+    public function pending(MailAccount $account): array
+    {
+        if ($account->oauth_pending === null) {
+            return [];
+        }
+        try {
+            $data = json_decode($account->oauth_pending, true, 512, JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            return [];
+        }
+
+        return is_array($data) ? $data : [];
+    }
+
+    /** @param array<string, mixed>|null $pending */
+    private function keepPending(MailAccount $account, ?array $pending): void
+    {
+        $account->forceFill(['oauth_pending' => $pending === null ? null : json_encode($pending, JSON_THROW_ON_ERROR)])->save();
+    }
+
+    /** @return array{user_code: string, verification_uri: string, verification_uri_complete: ?string, expires_at: string, interval: int} */
+    public static function deviceView(DeviceAuthorization $device): array
+    {
+        return [
+            'user_code' => $device->userCode,
+            'verification_uri' => $device->verificationUri,
+            'verification_uri_complete' => $device->verificationUriComplete,
+            'expires_at' => $device->expiresAt->toIso8601String(),
+            'interval' => $device->interval,
+        ];
+    }
+
+    /**
+     * Column names as the audit log shows them: secrets as "password" etc.,
+     * never a value.
+     *
+     * @param  list<string>  $columns
+     * @return list<string>
+     */
+    private static function fieldNames(array $columns): array
+    {
+        return array_values(array_diff($columns, ['updated_by', 'updated_at', 'created_at', 'id']));
+    }
+}

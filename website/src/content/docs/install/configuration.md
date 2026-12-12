@@ -11,16 +11,47 @@ there, not here. Each release adds the variables of its features to this page.
 
 | Variable | Meaning |
 | --- | --- |
-| `APP_KEY` | Key for sessions and encrypted values. Generate it once with `artisan key:generate --show` and keep it: without it, encrypted values cannot be read again. Secret. |
+| `APP_KEY` | Key for sessions and encrypted values. Generate it once with `artisan key:generate --show` and keep it: without it, encrypted values cannot be read again. The recovery codes of the second factor are keyed with it too: to change it, put the old key into `APP_PREVIOUS_KEYS` (comma-separated), or every recovery code stops working. Secret. |
 | `APP_URL` | The address the web interface is opened at, for example `https://media.example.org`. |
 | `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | The PostgreSQL 18 database of the central instance. `DB_PASSWORD` is secret. |
+| `TESSERARR_PII_KEY` | Key for personal data (the e-mail addresses and PGP keys): 32 bytes, raw or as `base64:` followed by 32 bytes in Base64, for example from `echo "base64:$(openssl rand -base64 32)"`. Must differ from `APP_KEY`; the central instance does not start without it. Secret. See [Personal data](/tesserarr/admin/privacy/). |
+| `TESSERARR_BLIND_INDEX_KEY` | Key of the blind index by which an address is found: at least 32 bytes, generated like `TESSERARR_PII_KEY` but a different value. Changing it needs `tesserarr:pii:rotate`. Secret. |
+
+## Changing the keys for personal data
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `TESSERARR_PII_PREVIOUS_KEYS` | empty | Old values of `TESSERARR_PII_KEY`, comma-separated, still used to read until `tesserarr:pii:rotate` rewrote everything. Secret. |
+| `TESSERARR_BLIND_INDEX_PREVIOUS_KEY` | empty | The old `TESSERARR_BLIND_INDEX_KEY`; while it is set, `tesserarr:pii:rotate` computes the blind index again. Secret. |
+
+## Mail
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `MAIL_MAILER` | `tesserarr` | The mailer. `tesserarr` sends over the account set up on the mail settings page ([Mail](/tesserarr/admin/mail/)). In an emergency `smtp` takes the `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` and `MAIL_FROM_ADDRESS` variables of Laravel, `jmap` the four `TESSERARR_JMAP_*` variables below. The `log` mailer, which writes messages with their addresses into the log, exists only with `APP_ENV=local`. Without a mailer that can send, no account address can be entered. |
+| `TESSERARR_JMAP_SESSION_URL` | empty | Only with `MAIL_MAILER=jmap`: the JMAP session resource, https, for example `https://mail.example.org/.well-known/jmap`. |
+| `TESSERARR_JMAP_TOKEN` | empty | Only with `MAIL_MAILER=jmap`: a bearer token of the sending account. Secret. |
+| `TESSERARR_JMAP_USERNAME`, `TESSERARR_JMAP_PASSWORD` | empty | Only with `MAIL_MAILER=jmap` and no token: user name and app password (HTTP Basic). The password is secret. |
 
 ## Roles and network
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `TESSERARR_ROLE` | `central` | `central` or `satellite`. Any other value stops the start. |
+| `TESSERARR_CENTRAL_URL`, `TESSERARR_SATELLITE_TOKEN_FILE`, `TESSERARR_SATELLITE_TOKEN`, `TESSERARR_CENTRAL_CA_FILE`, `TESSERARR_SATELLITE_ROOTS` | empty | Only with `TESSERARR_ROLE=satellite`: where the satellite calls, how it signs in, the CA of the central instance and the folders it may read. Described on [Satellite](/tesserarr/install/satellite/#settings-of-the-satellite). |
 | `TESSERARR_TRUSTED_PROXIES` | empty | Reverse proxies whose `X-Forwarded-For` header is trusted, comma-separated addresses or ranges, for example `192.0.2.10`. Empty trusts none. |
+| `SESSION_ENCRYPT` | `true` | Sessions are stored encrypted with `APP_KEY`. Switching it on for an existing installation signs everybody out once (the old sessions cannot be read). |
+| `TESSERARR_PASSKEY_RP_ID` | the host of `APP_URL` | The host passkeys are bound to (the WebAuthn relying party). Passkeys work only on this host and its subdomains; opened under another address (an IP, a second domain), the page says where they work. Changing it later makes the passkeys made so far unusable. |
+| `TESSERARR_PASSKEY_ORIGINS` | empty | More origins a passkey ceremony may come from besides `APP_URL`, comma-separated, for example `https://tesserarr.example.org:8443`. Each must belong to `TESSERARR_PASSKEY_RP_ID`. |
+| `PASSKEYS_USER_HANDLE_SECRET` | `APP_KEY` | Key of the user handle a passkey stores (an HMAC of the account's key). Changing it makes existing passkeys unusable. Secret. |
+| `TESSERARR_SIGN_IN_TIMEBOX_MS` | `750` | Minimum time of a failed password sign-in, in milliseconds, so the answer time does not tell an unknown name from a wrong password. Keep it above the time of one password hash at your `BCRYPT_ROUNDS` (the nightly timing test checks 1.25 times that). |
+| `TESSERARR_OIDC_PRIVATE_HOSTS` | empty | Host names of OpenID Connect providers on your own network, comma-separated, for example `auth.home.example`. Tesserarr fetches discovery, keys and tokens itself and otherwise connects only to public addresses over https; a listed host may resolve to a private one. Host names only, never addresses or ranges ([sign-in methods](/tesserarr/admin/login-methods/#openid-connect)). |
+| `TESSERARR_HEADER_AUTH_PRESET` | `pangolin` | Which guard sends the identity headers: `authelia`, `authentik`, `oauth2-proxy`, `pangolin`, `tinyauth` or `traefik-forward-auth` ([header sign-in](/tesserarr/admin/login-methods/#header-sign-in-behind-a-forward-auth-proxy)). |
+| `TESSERARR_HEADER_AUTH_PROXIES` | empty | Addresses or networks of the guard, comma-separated. Only a connection from one of them may use the header sign-in; empty trusts nobody. |
+| `TESSERARR_HEADER_AUTH_SECRET` | empty | The secret the guard adds to every request it forwards, 32 bytes or more. Tesserarr does not start with a shorter one; without one the header sign-in cannot be switched on. |
+| `TESSERARR_HEADER_AUTH_SECRET_HEADER` | `X-Tesserarr-Header-Auth` | The header that carries the secret. |
+| `TESSERARR_HEADER_AUTH_HEADER_SUBJECT`, `_NAME`, `_EMAIL` | the preset's | Override one header name of the preset. |
+| `TESSERARR_TRUSTED_HOSTS` | empty | Host names the instance answers to besides the host of `APP_URL`, comma-separated. Requests with any other `Host` header are refused; `localhost` and `127.0.0.1` stay allowed for the health check inside the container. A health check that calls the container by its name, for example the target health check of Pangolin (`healthcheck.hostname`), sends that name as `Host`: put it here (for a container `tesserarr`: `TESSERARR_TRUSTED_HOSTS=tesserarr`), or the check gets 400. Links in mails are always built from `APP_URL`. |
 
 ## Backups and logs
 

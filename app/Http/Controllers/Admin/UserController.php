@@ -11,6 +11,8 @@ use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Audit\AuditOutcome;
+use App\Audit\AuditPresenter;
+use App\Authorization\Authorizer;
 use App\Authorization\LastOperatorProtected;
 use App\Authorization\Permission;
 use App\Authorization\PrivilegeEscalation;
@@ -18,7 +20,19 @@ use App\Authorization\RoleGuard;
 use App\Authorization\Roles;
 use App\Http\Controllers\Controller;
 use App\Identity\Identity;
+use App\Invitations\InvitationView;
+use App\Mfa\MfaPolicy;
+use App\Mfa\RecoveryCodes;
 use App\Models\User;
+use App\Privacy\AccountEmailPolicy;
+use App\Privacy\AccountEmailState;
+use App\Privacy\EmailAlreadyClaimed;
+use App\Privacy\EmailClaimThrottled;
+use App\Privacy\EmailConfirmation;
+use App\Privacy\EmailEntryDisabled;
+use App\Privacy\EmailKeyUnusable;
+use App\Settings\SettingKey;
+use App\Settings\SettingsRegistry;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -31,8 +45,8 @@ use Spatie\Permission\Models\Role;
 
 /**
  * The account list of the operator (Users.dc.html): who has which role, how
- * they sign in, and the actions on an account (role, lock). Invitations join
- * the page with task 10, second factors with task 12.
+ * they sign in, the actions on an account (role, lock) and the open
+ * invitations (task 10), the second factors of each account (task 12).
  *
  * Every change goes through RoleGuard: the actor needs every permission of
  * the role they give and of the account they change, and at least one active
@@ -42,15 +56,25 @@ final class UserController extends Controller
 {
     use RefusesGuardedChanges;
 
+    public const RECENT_ENTRIES = 10;
+
     public function __construct(
         private readonly RoleGuard $guard,
         private readonly AuditLogger $audit,
+        private readonly EmailConfirmation $confirmation,
+        private readonly AccountEmailPolicy $policy,
+        private readonly AuditPresenter $presenter,
+        private readonly Authorizer $authorizer,
+        private readonly SettingsRegistry $settings,
+        private readonly MfaPolicy $mfa,
+        private readonly RecoveryCodes $codes,
     ) {}
 
     public function index(#[CurrentUser] User $actor): Response
     {
         $users = User::query()
             ->with(['roles:id,name', 'identities'])
+            ->withCount('passkeys')
             ->orderBy('username')
             ->get();
 
@@ -61,7 +85,7 @@ final class UserController extends Controller
                 'display_name' => $user->display_name,
                 // The contact address of the account, labelled as such; the
                 // addresses of the sign-in providers are listed per identity.
-                'contact_email' => $user->email,
+                'contact_email' => $user->confirmedEmail(),
                 'locked_at' => $user->locked_at?->toIso8601String(),
                 'role' => $user->roles->first()?->getAttribute('name'),
                 'identities' => $user->identities->map(fn (Identity $identity) => [
@@ -70,10 +94,144 @@ final class UserController extends Controller
                     'provider_email' => $identity->email,
                 ])->values()->all(),
                 'self' => $user->id === $actor->id,
+                // Which second factors the account has (task 12, Users.dc.html "MFA: …").
+                'mfa' => self::factorsOf($user),
             ])->values()->all(),
+            // The open invitations (task 10), for whom may make or revoke them.
+            'invitations' => $this->seesInvitations($actor) ? InvitationView::open() : [],
+            // The validity the invitation dialog preselects (general settings, #173).
+            'invitation_days' => (int) $this->settings->value(SettingKey::InvitationDays),
             // Whether the actions show is read from the shared prop `permissions`.
             'roles' => Role::query()->where('guard_name', Roles::GUARD)->orderBy('id')->pluck('name')->all(),
         ]);
+    }
+
+    private function seesInvitations(User $actor): bool
+    {
+        foreach ([Permission::InvitationsCreate, Permission::InvitationsRevoke] as $permission) {
+            if ($this->authorizer->allows($actor, null, $permission)->allowed) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * One account (User-Detail.dc.html): role, sign-in methods with the
+     * provider addresses, the account address with its confirmation state,
+     * the latest log entries about it. Task 8a builds the contact section and
+     * the entries; invitations (10), second factors (12) and grants (21a)
+     * join with their tasks.
+     */
+    public function show(User $user, #[CurrentUser] User $actor): Response
+    {
+        $user->load(['roles:id,name', 'identities']);
+
+        return Inertia::render('admin/UserDetail', [
+            'account' => [
+                'id' => $user->id,
+                'username' => $user->username,
+                'display_name' => $user->display_name,
+                'role' => $user->roles->first()?->getAttribute('name'),
+                'locked_at' => $user->locked_at?->toIso8601String(),
+                'self' => $user->id === $actor->id,
+            ],
+            'email' => AccountEmailState::of($user, $this->policy),
+            'identities' => $user->identities->map(fn (Identity $identity) => [
+                'id' => $identity->id,
+                'method' => $identity->method,
+                'provider_key' => $identity->provider_key,
+                'provider_email' => $identity->email,
+            ])->values()->all(),
+            'entries' => $this->presenter->present(
+                AuditPresenter::involving($user)->orderByDesc('id')->limit(self::RECENT_ENTRIES)->get(),
+            ),
+            // Second factors (task 12, User-Detail.dc.html "Zweiter Faktor (MFA)"):
+            // never a secret or a code, the passkeys by name.
+            'mfa' => [
+                'required' => $this->mfa->requiredFor($user),
+                'everybody' => $this->mfa->requiredForEverybody(),
+                'totp_at' => $user->two_factor_secret !== null ? $user->two_factor_confirmed_at?->toIso8601String() : null,
+                'passkeys' => $user->passkeys()->orderBy('id')->get(['id', 'name', 'created_at'])->map(fn ($passkey) => [
+                    'id' => (int) $passkey->id,
+                    'name' => (string) $passkey->name,
+                    'created_at' => $passkey->created_at?->toIso8601String(),
+                ])->values()->all(),
+                'recovery' => ['remaining' => $this->codes->remaining($user), 'exists' => $this->codes->exists($user), 'total' => RecoveryCodes::COUNT],
+            ],
+        ]);
+    }
+
+    /** `passkey`, `totp`, `both` or null: the second factors of $user (passkeys counted with withCount). */
+    private static function factorsOf(User $user): ?string
+    {
+        $totp = $user->two_factor_secret !== null && $user->two_factor_confirmed_at !== null;
+        $passkey = (int) ($user->getAttribute('passkeys_count') ?? 0) > 0;
+
+        return match (true) {
+            $totp && $passkey => 'both',
+            $totp => 'totp',
+            $passkey => 'passkey',
+            default => null,
+        };
+    }
+
+    /**
+     * The operator enters an account address for somebody (task 8a). It
+     * counts once its owner opened the link; a confirmed old address stays
+     * valid until then and is told about the change. Like every change of an
+     * account, it needs the permissions the account holds.
+     */
+    public function updateEmail(Request $request, User $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
+    {
+        $valid = $request->validate(['email' => ['required', 'string', 'max:254', 'email:rfc,strict']]);
+        $by = Actor::user($actor);
+
+        try {
+            // The check runs under its locks in the transaction of the change.
+            $this->confirmation->request($user, (string) $valid['email'], $by, function () use ($by, $actor, $user): void {
+                $this->guard->lockAccounts([$user], [$actor]);
+                $this->guard->lockPermissionsOf($user);
+                $this->guard->assertCanGrant($by, $user->grantedPermissions());
+            });
+        } catch (PrivilegeEscalation $e) {
+            return $this->refuse($request, 'privilege_escalation', 403, 'email', $e->getMessage(), $e->permissions);
+        } catch (EmailEntryDisabled $e) {
+            // Also an operator changing their own confirmed address here: that
+            // needs the fresh second factor of the own page (task 11).
+            $error = $e->reason === 'confirmed_exists' ? 'own_address_needs_confirmation' : 'email_entry_disabled';
+
+            return $this->refuse($request, $error, 409, 'email', $e->getMessage());
+        } catch (EmailAlreadyClaimed $e) {
+            return $this->refuse($request, 'email_taken', 409, 'email', $e->getMessage());
+        } catch (EmailClaimThrottled $e) {
+            return $this->refuse($request, 'email_throttled', 429, 'email', $e->getMessage());
+        } catch (EmailKeyUnusable $e) {
+            return $this->refuse($request, 'account_key_unusable', 409, 'email', $e->getMessage());
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('account.email.link_sent')]);
+
+        return back();
+    }
+
+    /** Frees the reserved, unconfirmed address of an account at once (logged). */
+    public function releaseEmail(Request $request, User $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
+    {
+        $by = Actor::user($actor);
+
+        try {
+            $this->confirmation->release($user, $by, function () use ($by, $actor, $user): void {
+                $this->guard->lockAccounts([$user], [$actor]);
+                $this->guard->lockPermissionsOf($user);
+                $this->guard->assertCanGrant($by, $user->grantedPermissions());
+            });
+        } catch (PrivilegeEscalation $e) {
+            return $this->refuse($request, 'privilege_escalation', 403, 'email', $e->getMessage(), $e->permissions);
+        }
+
+        return back();
     }
 
     public function updateRole(Request $request, User $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse

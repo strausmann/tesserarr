@@ -36,6 +36,12 @@ final class RaceCommand extends Command
 
     public function handle(ConcurrencyBarrier $barrier): int
     {
+        // How long the framework took to boot, for the diagnosis of a barrier
+        // timeout (tests/Support/AdvisoryBarrier.php reads it from stderr).
+        if (defined('LARAVEL_START')) {
+            fwrite(STDERR, sprintf("booted after %d ms\n", (int) ((microtime(true) - LARAVEL_START) * 1000)));
+        }
+
         if (! $barrier instanceof AdvisoryConcurrencyBarrier) {
             return $this->finish(false, error: 'the advisory barrier is not bound (TESSERARR_TEST_BARRIER=advisory missing)');
         }

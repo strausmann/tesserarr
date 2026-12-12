@@ -1,7 +1,7 @@
 <script lang="ts">
     import { router } from '@inertiajs/svelte';
     import KeyRound from '@lucide/svelte/icons/key-round';
-    import { destroy } from '@/actions/Laravel/Passkeys/Http/Controllers/PasskeyRegistrationController';
+    import { destroy } from '@/actions/App/Http/Controllers/Account/PasskeyDeleteController';
     import Heading from '@/components/Heading.svelte';
     import PasskeyItem from '@/components/PasskeyItem.svelte';
     import PasskeyRegister from '@/components/PasskeyRegister.svelte';
