@@ -137,6 +137,12 @@ const UNAUDITED_MUTATIONS = [
     // like the challenge of the sign-in; a recovery code used here is logged.
     'mfa/challenge/totp' => 'second factor of the sign-in',
     'mfa/challenge/passkey' => 'second factor of the sign-in',
+    // The satellite's two calls that run all day (task 18): a heartbeat updates
+    // last_seen_at, a claim hands out a job. Logging each would bury the log
+    // under one entry every 5 s; what matters is logged: registration,
+    // revocation, the probe, every finished job and every address lock.
+    'api/v1/satellite/heartbeat' => 'presence signal of a satellite, every 30 s',
+    'api/v1/satellite/jobs/claim' => 'polling of a satellite, every 5 s; the job it ends is logged',
 ];
 
 /** @return list<string> the auth groups (web, session-api, token-api) of $route */

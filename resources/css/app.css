@@ -1548,6 +1548,64 @@
         color: var(--tr-ink);
     }
 
+    /* Satellites (task 18). A panel that holds something to act on now is framed in the accent;
+       a state is a shape and a colour, never the colour alone; a pre block scrolls, never wraps. */
+    .tr-panel--accent {
+        border: 2px solid var(--tr-accent);
+    }
+
+    .tr-panel-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--tr-space-2) var(--tr-space-4);
+    }
+
+    .tr-pre {
+        margin: 0;
+        padding: 14px 16px;
+        overflow-x: auto;
+        border-radius: var(--tr-r-2);
+        background: var(--tr-sunken);
+        color: var(--tr-ink);
+        font-family: var(--tr-font-mono, monospace);
+        font-size: 0.8125rem;
+        line-height: 1.6;
+    }
+
+    .tr-sub-block {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .tr-state {
+        display: inline-flex;
+        align-items: flex-start;
+        gap: var(--tr-space-2);
+    }
+
+    .tr-state svg {
+        flex: none;
+        margin-top: 5px;
+    }
+
+    .tr-state--ok svg {
+        color: var(--tr-ok);
+    }
+
+    .tr-state--warn svg {
+        color: var(--tr-warn);
+    }
+
+    .tr-state--bad svg {
+        color: var(--tr-bad);
+    }
+
+    .tr-state--none svg {
+        color: var(--tr-ink-3);
+    }
+
     .tr-token-facts {
         display: grid;
         grid-template-columns: max-content minmax(0, 1fr);

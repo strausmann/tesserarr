@@ -15,6 +15,7 @@ use App\Models\User;
 use Dedoc\Scramble\Attributes\Endpoint;
 use Dedoc\Scramble\Attributes\Response;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\JsonResponse;
 use Laravel\Sanctum\Contracts\HasAbilities;
 
@@ -45,9 +46,16 @@ final class MeController extends Controller
         'permissions' => ['catalog.browse'],
     ]])]
     #[Response(401, 'No token, an unknown, revoked or expired token, or the token of a locked account')]
-    public function token(#[CurrentUser('sanctum')] User $user): JsonResponse
+    #[Response(403, 'The token belongs to a satellite, not to an account')]
+    public function token(#[CurrentUser('sanctum')] Authenticatable $owner): JsonResponse
     {
-        return $this->answer($user, $user->currentAccessToken());
+        // A satellite's token signs in on the token path too (its own routes,
+        // /api/v1/satellite/*), but it belongs to no account.
+        if (! $owner instanceof User) {
+            return response()->json(['message' => 'not_an_account_token'], 403);
+        }
+
+        return $this->answer($owner, $owner->currentAccessToken());
     }
 
     /** The signed-in account of the interface (session path, not exported). */

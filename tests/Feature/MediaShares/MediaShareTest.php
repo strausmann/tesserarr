@@ -9,6 +9,7 @@ use App\MediaShares\InvalidMediaShare;
 use App\MediaShares\MediaShare;
 use App\MediaShares\PathMappings;
 use App\MediaShares\SiteType;
+use App\Satellites\Satellite;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
@@ -27,7 +28,10 @@ function centralShare(array $overrides = []): MediaShare
 
 function satelliteShare(array $overrides = []): MediaShare
 {
-    return MediaShare::query()->create([...['name' => 'Cellar', 'site_type' => 'satellite', 'satellite_id' => 7, 'root_name' => 'tv'], ...$overrides]);
+    // The satellite exists: media_shares.satellite_id has a foreign key since task 18.
+    $satellite = Satellite::query()->firstOrCreate(['name' => 'Cellar NAS']);
+
+    return MediaShare::query()->create([...['name' => 'Cellar', 'site_type' => 'satellite', 'satellite_id' => $satellite->id, 'root_name' => 'tv'], ...$overrides]);
 }
 
 it('keeps a central share with its root path', function () {
@@ -44,7 +48,7 @@ it('keeps a satellite share with the name of its root and no path', function () 
     $share = satelliteShare();
 
     expect($share->fresh()->site_type)->toBe(SiteType::Satellite)
-        ->and($share->fresh()->satellite_id)->toBe(7)
+        ->and($share->fresh()->satellite_id)->toBe(Satellite::query()->sole()->id)
         ->and($share->fresh()->root_name)->toBe('tv')
         ->and($share->fresh()->root_path)->toBeNull();
 });

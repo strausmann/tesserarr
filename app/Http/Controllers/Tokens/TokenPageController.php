@@ -42,9 +42,10 @@ final class TokenPageController extends Controller
     {
         $all = $this->allows($user, Permission::TokensManageAll);
 
-        $query = PersonalAccessToken::query()->orderByDesc('id');
+        // Tokens of accounts only: a satellite's token belongs to the satellite and is managed on its page (task 18).
+        $query = PersonalAccessToken::query()->where('tokenable_type', $user->getMorphClass())->orderByDesc('id');
         if (! $all) {
-            $query->where('tokenable_type', $user->getMorphClass())->where('tokenable_id', $user->getKey());
+            $query->where('tokenable_id', $user->getKey());
         }
         $tokens = $query->get(['id', 'tokenable_type', 'tokenable_id', 'name', 'abilities', 'last_used_at', 'expires_at', 'created_at']);
 

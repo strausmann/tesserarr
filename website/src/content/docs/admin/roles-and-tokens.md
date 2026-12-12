@@ -10,7 +10,7 @@ Roles and API tokens draw on **one** catalogue of permissions (decision records 
 - **Guard rules.** The last operator cannot remove or demote themselves; nobody grants a permission they lack; every
   change of permissions is logged.
 - **API tokens** carry the permissions picked for them, with presets for "arr connection" and "create invitations"
-  (satellite tokens come with the satellites). A token never does more than its owner can do *now*: a demoted owner
+  (a satellite has its own token, made on the [Satellites](/tesserarr/install/satellite/) page, and it is not listed here). A token never does more than its owner can do *now*: a demoted owner
   takes their tokens down with them.
 - Tokens are stored as hashes, show when they were last used, can expire and can be revoked at any time.
 

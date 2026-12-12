@@ -16,6 +16,7 @@ import { openPasswordForm } from './artboard';
 import { login } from './artboards/login';
 import { roles } from './artboards/roles';
 import { settingsAuth } from './artboards/settings-auth';
+import { satellites } from './artboards/satellites';
 import { shares } from './artboards/shares';
 import { settingsGeneral } from './artboards/settings-general';
 import { tokens } from './artboards/tokens';
@@ -256,6 +257,17 @@ export const gatedViews: GatedView[] = [
             controls: shares.expect.controls.slice(0, 1),
             states: ['filled'],
         },
+    },
+    // Task 18: the satellites. The artboard's detail is the one of "Altes NAS"
+    // (the fixture registers it and opens it); the one-time token panel is the
+    // artboard's top section, shown after a registration.
+    {
+        name: 'Satellites',
+        path: '/satellites',
+        as: 'operator',
+        artboard: satellites.artboard,
+        locale: 'de-DE',
+        expect: satellites.expect,
     },
     {
         name: 'Audit log',

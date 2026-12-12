@@ -151,10 +151,12 @@ class User extends Authenticatable implements PasskeyUser, PermissionSubject
             ->pluck('permissions.name')
             ->all();
 
+        // satellite.execute belongs to satellites only: a role row that carries it
+        // must not give a user a permission the satellite routes cannot serve.
         return Permission::ordered(array_values(array_filter(array_map(
             fn (string $name) => Permission::tryFrom($name),
             $names,
-        ))));
+        ), fn (?Permission $p) => $p !== null && $p !== Permission::SatelliteExecute)));
     }
 
     /** Locked now, read from the database. */
