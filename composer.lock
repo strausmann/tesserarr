@@ -3930,16 +3930,16 @@
         },
         {
             "name": "php-privacy/openpgp",
-            "version": "2.2.15",
+            "version": "2.2.22",
             "source": {
                 "type": "git",
                 "url": "https://github.com/web-of-trust/php-privacy.git",
-                "reference": "4b30b2aadffa93d07083eee6cb50911b07f839c0"
+                "reference": "45c0503bba2f98eadbe7baf0485ee0263ab5b333"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/web-of-trust/php-privacy/zipball/4b30b2aadffa93d07083eee6cb50911b07f839c0",
-                "reference": "4b30b2aadffa93d07083eee6cb50911b07f839c0",
+                "url": "https://api.github.com/repos/web-of-trust/php-privacy/zipball/45c0503bba2f98eadbe7baf0485ee0263ab5b333",
+                "reference": "45c0503bba2f98eadbe7baf0485ee0263ab5b333",
                 "shasum": ""
             },
             "require": {
@@ -3948,7 +3948,7 @@
                 "symfony/process": "^6.1 | ^7.0 | ^8.0"
             },
             "require-dev": {
-                "fakerphp/faker": "^1.0",
+                "fakerphp/faker": "^1.23",
                 "phpunit/phpunit": "^10.0"
             },
             "type": "library",
@@ -3977,10 +3977,10 @@
             ],
             "support": {
                 "issues": "https://github.com/web-of-trust/php-privacy/issues",
-                "source": "https://github.com/web-of-trust/php-privacy/tree/2.2.15"
+                "source": "https://github.com/web-of-trust/php-privacy/tree/2.2.22"
             },
-            "time": "2026-11-23T10:03:20+00:00",
-            "published-time": "2026-11-23T10:05:15+00:00"
+            "time": "2026-12-09T00:39:48+00:00",
+            "published-time": "2026-12-09T00:46:36+00:00"
         },
         {
             "name": "phpdocumentor/reflection-common",
