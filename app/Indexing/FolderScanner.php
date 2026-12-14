@@ -84,14 +84,16 @@ final class FolderScanner
     {
         FolderIndexEntry::assertCleanPath($relativePath);
         // The scanned folder itself is not skipped quietly: its refusal is the caller's answer.
-        $resolved = PathResolver::resolveWithin($rootPath, $relativePath);
+        // The root is resolved once for the whole scan; every folder below is still resolved and checked against it.
+        $root = PathResolver::resolveRoot($rootPath);
+        $resolved = PathResolver::resolveBelow($root, $relativePath);
         // A scope that leads through a link inside the share resolves to another spelling than it was given in:
         // the folder would be indexed under both names. The path is clean here, so the plain join is the spelling.
-        if ($relativePath !== '' && $resolved !== rtrim(PathResolver::resolveWithin($rootPath, ''), '/').'/'.$relativePath) {
+        if ($relativePath !== '' && $resolved !== rtrim($root, '/').'/'.$relativePath) {
             throw PathOutsideShare::because(PathOutsideShare::SYMLINK);
         }
 
-        $entry = yield from $this->walk($rootPath, $relativePath, $mode, $known);
+        $entry = yield from $this->walk($root, $relativePath, $mode, $known);
         if ($entry === null) {
             throw PathOutsideShare::because(PathOutsideShare::MISSING);
         }
@@ -127,7 +129,7 @@ final class FolderScanner
     private function walk(string $root, string $relative, ScanMode $mode, ?callable $known): Generator
     {
         try {
-            $absolute = PathResolver::resolveWithin($root, $relative);
+            $absolute = PathResolver::resolveBelow($root, $relative);
         } catch (PathOutsideShare) {
             return null;
         }

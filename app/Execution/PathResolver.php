@@ -11,7 +11,7 @@ namespace App\Execution;
  * Decides whether a path of a media share lies inside the share's root, on
  * the file system of the execution site (Spec 16.1): the central instance in
  * the shared mode, and the satellite, run this very function. Pure PHP, no
- * framework, no state: the satellite has no application around it.
+ * framework, no state of its own (one counter for measuring): the satellite has no application around it.
  *
  * Fail closed. The answer is a resolved path or PathOutsideShare, never a
  * guess:
@@ -40,6 +40,23 @@ namespace App\Execution;
 final class PathResolver
 {
     /**
+     * How often a root was resolved (realpath and the directory checks) in this process. A counter for measuring, not
+     * for decisions: a scan of many folders must resolve its root once, not once per folder (tests count it).
+     */
+    // worker-safe: a counter of a measurement; no decision reads it, and a stale value only matters to a test that resets it first.
+    private static int $rootResolutions = 0;
+
+    public static function rootResolutions(): int
+    {
+        return self::$rootResolutions;
+    }
+
+    public static function resetRootResolutions(): void
+    {
+        self::$rootResolutions = 0;
+    }
+
+    /**
      * The real path of `$relativePath` below `$rootPath`.
      *
      * @param  string  $rootPath  absolute path of the share root
@@ -50,8 +67,20 @@ final class PathResolver
      */
     public static function resolveWithin(string $rootPath, string $relativePath): string
     {
-        $root = self::resolveRoot($rootPath);
+        return self::resolveBelow(self::resolveRoot($rootPath), $relativePath);
+    }
 
+    /**
+     * The same answer as resolveWithin() for a root that resolveRoot() has already resolved: a caller that checks many
+     * paths of one share resolves the root once (on a network file system each resolution is a round trip) and every
+     * path is still checked against it.
+     *
+     * @param  string  $root  what resolveRoot() returned
+     *
+     * @throws PathOutsideShare
+     */
+    public static function resolveBelow(string $root, string $relativePath): string
+    {
         if (str_contains($relativePath, "\0")) {
             throw PathOutsideShare::because(PathOutsideShare::NUL_BYTE);
         }
@@ -104,8 +133,9 @@ final class PathResolver
      *
      * @throws PathOutsideShare
      */
-    private static function resolveRoot(string $rootPath): string
+    public static function resolveRoot(string $rootPath): string
     {
+        self::$rootResolutions++;
         if ($rootPath === '' || $rootPath[0] !== '/' || str_contains($rootPath, "\0")) {
             throw PathOutsideShare::because(PathOutsideShare::UNREADABLE_ROOT);
         }
