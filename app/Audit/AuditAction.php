@@ -104,6 +104,9 @@ enum AuditAction: string
     case MediaShareCreated = 'media_share.create';
     case MediaShareChanged = 'media_share.update';
     case MediaShareDeleted = 'media_share.delete';
+    // The operator had the folder index of a share read again (task 18a,
+    // tesserarr:index:rebuild NAME). Names the share and the mode, never a path.
+    case MediaShareReindexed = 'media_share.reindex';
     // Satellites (task 18): registered, revoked, a probe job sent, every job that
     // ended (done, failed, expired) and a source address locked out after
     // repeated failed token checks. The entries name the satellite by id and

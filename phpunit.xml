@@ -25,15 +25,21 @@
         <testsuite name="Concurrency">
             <directory>tests/Concurrency</directory>
         </testsuite>
+        <!-- The synthetic folder tree of the index measurements (group "performance"; an own CI job). -->
+        <testsuite name="Performance">
+            <directory>tests/Performance</directory>
+        </testsuite>
         <!-- Last: booting a second application (Octane's FakeWorker) changes process-wide state. -->
         <testsuite name="Worker">
             <directory>tests/Worker</directory>
         </testsuite>
     </testsuites>
-    <!-- Measurements of time run nightly (the group "timing"), not in every run. -->
+    <!-- Measurements of time run nightly (the group "timing"), not in every run.
+         The folder index on a large tree (the group "performance") has a CI job of its own. -->
     <groups>
         <exclude>
             <group>timing</group>
+            <group>performance</group>
         </exclude>
     </groups>
     <source>

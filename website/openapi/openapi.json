@@ -220,6 +220,191 @@
                 ]
             }
         },
+        "/satellite/jobs/{job}/index-batch": {
+            "post": {
+                "operationId": "satellite.jobs.index_batch",
+                "description": "Only for an `index_scan` job the calling satellite claimed. A batch holds at\nmost 500 folders (`path`, `entry_count`, `child_folder_count`, `size_bytes`,\n`mtime`); the body may weigh up to 1 MiB. The pair of job and `batch_no`\nmakes a batch idempotent: the same number again answers 204 and changes\nnothing. The scanned folder is the last entry of the last batch, which says\n`final`: the folders of the scan that were not reported are then removed,\nand the batches 1 to `batch_no` must all have arrived (409 otherwise). Each\nbatch counts as a sign of life of the job, which expires after 5 minutes\nwithout one.",
+                "summary": "Send a batch of folders of a scan",
+                "tags": [
+                    "IndexBatch"
+                ],
+                "parameters": [
+                    {
+                        "name": "job",
+                        "in": "path",
+                        "required": true,
+                        "description": "The id of the job, as the claim answered it",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "example": 42
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "entries": {
+                                        "type": "array",
+                                        "description": "The folders, at most 500; children before the folder that holds them",
+                                        "examples": [
+                                            [
+                                                {
+                                                    "path": "Season 1",
+                                                    "entry_count": 10,
+                                                    "child_folder_count": 0,
+                                                    "size_bytes": 1048576,
+                                                    "mtime": 1767225600
+                                                }
+                                            ]
+                                        ],
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "path": {
+                                                    "type": "string",
+                                                    "maxLength": 2048
+                                                },
+                                                "entry_count": {
+                                                    "type": "integer",
+                                                    "minimum": 0
+                                                },
+                                                "child_folder_count": {
+                                                    "type": "integer",
+                                                    "minimum": 0
+                                                },
+                                                "size_bytes": {
+                                                    "type": "integer",
+                                                    "minimum": 0
+                                                },
+                                                "mtime": {
+                                                    "type": "integer",
+                                                    "minimum": 0
+                                                }
+                                            },
+                                            "required": [
+                                                "path",
+                                                "entry_count",
+                                                "child_folder_count",
+                                                "size_bytes",
+                                                "mtime"
+                                            ]
+                                        }
+                                    },
+                                    "batch_no": {
+                                        "type": "integer",
+                                        "description": "The number of the batch, counted from 1 without a gap",
+                                        "examples": [
+                                            1
+                                        ]
+                                    },
+                                    "final": {
+                                        "type": "boolean",
+                                        "description": "Whether this is the last batch of the scan",
+                                        "examples": [
+                                            false
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "entries",
+                                    "batch_no",
+                                    "final"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "404": {
+                        "description": "No such job for this satellite",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "message"
+                                            ]
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string",
+                                                    "const": "not_found"
+                                                }
+                                            },
+                                            "required": [
+                                                "message"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The job is not an index scan, is not claimed, or batches are missing before the final one",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "An entry is not valid or lies outside the scanned folder",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "security": [
+                    {
+                        "apiToken": [
+                            "satellite.execute"
+                        ]
+                    }
+                ]
+            }
+        },
         "/invitations": {
             "post": {
                 "operationId": "invitations.store",

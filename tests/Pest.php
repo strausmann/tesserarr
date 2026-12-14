@@ -36,6 +36,14 @@ pest()->extend(TestCase::class)->in('Unit/Mail');
 // The satellite side (task 18): no database; the application is booted for the HTTP client and the config only.
 pest()->extend(TestCase::class)->in('Unit/Satellites');
 
+// The folder scanner and its entries (task 18a): real folders, no database.
+pest()->extend(TestCase::class)->in('Unit/Indexing');
+
+// The synthetic tree of the index measurements (group "performance", an own CI job).
+pest()->extend(TestCase::class)
+    ->use(RefreshDatabase::class)
+    ->in('Performance');
+
 // Races between child processes: they only see committed rows.
 pest()->extend(ConcurrencyTestCase::class)
     ->use(DatabaseTruncation::class)
@@ -50,6 +58,7 @@ require_once __DIR__.'/Support/Oidc.php';
 require_once __DIR__.'/Support/Plex.php';
 require_once __DIR__.'/Support/Header.php';
 require_once __DIR__.'/Support/MediaShares.php';
+require_once __DIR__.'/Support/Indexing.php';
 require_once __DIR__.'/Support/CentralStub.php';
 
 /*

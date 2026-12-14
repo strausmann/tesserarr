@@ -17,6 +17,29 @@ Free account addresses whose 24-hour reservation ran out without confirmation
 tesserarr:email:release-expired
 ```
 
+## `tesserarr:index:rebuild`
+
+Read the folder index of one media share, or of all, again; the scheduler runs this every 6 hours (incremental) and weekly (--full)
+
+### Aufruf
+
+```text
+tesserarr:index:rebuild [--full] [--path [PATH]] [--] [<share>]
+```
+
+### Argumente
+
+| Argument | Pflicht | Beschreibung |
+| --- | --- | --- |
+| `share` | nein | the name or the id of a media share; leave it out to read all of them |
+
+### Optionen
+
+| Option | Beschreibung | Standard |
+| --- | --- | --- |
+| `--full` | read every folder, not only the ones that changed |  |
+| `--path` | read only this folder and the ones below it (with a share) |  |
+
 ## `tesserarr:invite`
 
 Invite somebody: prints a link that makes one new account

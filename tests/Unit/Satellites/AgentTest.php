@@ -448,24 +448,6 @@ it('answers a probe with its version and its root names, no paths', function () 
         ->and(json_encode($outcome->result))->not->toContain($base);
 });
 
-it('reads the first 1000 names in sorted order, whatever order the folder is read in', function () {
-    $base = realpath(sys_get_temp_dir()).'/t18-sorted-'.bin2hex(random_bytes(4));
-    mkdir($base);
-    // Created in reverse, so a directory that lists in creation order starts with the largest names.
-    foreach (range(2500, 1, -1) as $i) {
-        touch(sprintf('%s/f%04d', $base, $i));
-    }
-    $outcome = (new JobRunner(LocalRoots::of(['big' => $base]), '0.1.0'))->run('index_scan', ['root' => 'big', 'path' => '', 'mode' => 'full']);
-    array_map('unlink', glob($base.'/*') ?: []);
-    rmdir($base);
-
-    $names = array_column($outcome->result['entries'], 'name');
-    expect($names)->toHaveCount(1000)
-        ->and($names[0])->toBe('f0001')
-        ->and($names[999])->toBe('f1000')
-        ->and($outcome->result['truncated'])->toBeTrue();
-});
-
 it('tells a missing local root from a path escape', function () {
     $outcome = (new JobRunner(LocalRoots::of(['gone' => '/nonexistent/t18-root']), '0.1.0'))
         ->run('index_scan', ['root' => 'gone', 'path' => '', 'mode' => 'full']);
@@ -486,29 +468,18 @@ it('rejects an index_scan path escaping its local root', function (string $path)
 
     expect($outcome->status)->toBe('failed')->and($outcome->result)->toBe(['error' => 'path_outside_share']);
 })->with([
-    'parent' => ['../outside'],
-    'absolute' => ['/etc'],
     'a link out of the root' => ['escape'],
     'inside a link out of the root' => ['escape/secret.txt'],
     'missing' => ['season9'],
-    'a NUL byte' => ["season1\0"],
 ]);
 
-it('lists a folder inside its root and reports links as links', function () {
+// A path that is not clean never reaches the file system: it is not a path the index can hold.
+it('rejects an index_scan path that is not a clean relative path', function (string $path) {
     [$runner] = runnerWithRoot();
-    $outcome = $runner->run('index_scan', ['root' => 'tv', 'path' => '', 'mode' => 'incremental']);
+    $outcome = $runner->run('index_scan', ['root' => 'tv', 'path' => $path, 'mode' => 'incremental']);
 
-    expect($outcome->status)->toBe('done')
-        ->and($outcome->result['entries'])->toBe([
-            ['name' => 'escape', 'type' => 'link'],
-            ['name' => 'readme.txt', 'type' => 'file'],
-            ['name' => 'season1', 'type' => 'dir'],
-        ])
-        ->and($outcome->result['truncated'])->toBeFalse();
-
-    $file = $runner->run('index_scan', ['root' => 'tv', 'path' => 'readme.txt', 'mode' => 'full']);
-    expect($file->result)->toBe(['error' => 'not_a_directory']);
-});
+    expect($outcome->status)->toBe('failed')->and($outcome->result)->toBe(['error' => 'invalid_payload']);
+})->with(['parent' => ['../outside'], 'absolute' => ['/etc'], 'a NUL byte' => ["season1\0"]]);
 
 it('fails a job of a type or a payload it cannot use', function () {
     [$runner] = runnerWithRoot();
@@ -517,21 +488,6 @@ it('fails a job of a type or a payload it cannot use', function () {
         ->and($runner->run('syncthing_check', ['base_url' => 'http://127.0.0.1:8384'])->result)->toBe(['error' => 'not_implemented'])
         ->and($runner->run('index_scan', ['root' => 'tv', 'path' => ['x'], 'mode' => 'full'])->result)->toBe(['error' => 'invalid_payload'])
         ->and($runner->run('index_scan', ['root' => 'tv', 'path' => '', 'mode' => 'everything'])->result)->toBe(['error' => 'invalid_payload']);
-});
-
-it('reads at most 1000 names of a big folder and says the listing is cut', function () {
-    $base = realpath(sys_get_temp_dir()).'/t18-big-'.bin2hex(random_bytes(4));
-    mkdir($base);
-    foreach (range(1, 1200) as $i) {
-        touch(sprintf('%s/f%04d', $base, $i));
-    }
-    $outcome = (new JobRunner(LocalRoots::of(['big' => $base]), '0.1.0'))->run('index_scan', ['root' => 'big', 'path' => '', 'mode' => 'full']);
-    array_map('unlink', glob($base.'/*') ?: []);
-    rmdir($base);
-
-    expect($outcome->status)->toBe('done')
-        ->and($outcome->result['entries'])->toHaveCount(1000)
-        ->and($outcome->result['truncated'])->toBeTrue();
 });
 
 it('names a root that is a number as a string', function () {

@@ -143,6 +143,24 @@ const UNAUDITED_MUTATIONS = [
     // revocation, the probe, every finished job and every address lock.
     'api/v1/satellite/heartbeat' => 'presence signal of a satellite, every 30 s',
     'api/v1/satellite/jobs/claim' => 'polling of a satellite, every 5 s; the job it ends is logged',
+    // The folders of a scan (task 18a): dozens of batches per scan; the job they belong to is logged when it ends.
+    'api/v1/satellite/jobs/*/index-batch' => 'bulk data of a scan in progress; the job it belongs to is logged when it ends',
+];
+
+/**
+ * The routes that take a body of another size than the 64 KiB of the rest of
+ * the API (limit.body:<bytes>), each with its limit and its reason. A route
+ * that raises its limit is added here on purpose or the inventory fails
+ * (tests/Feature/Security/RouteInventoryTest.php, pre-flight K3, P10).
+ */
+const BODY_LIMIT_EXCEPTIONS = [
+    // Keep sorted by name: the inventory compares the list in that order.
+    // The result of a job may weigh 256 KiB (SubmitResultController::MAX_RESULT_BYTES) plus its frame.
+    'api.satellite.jobs.result' => 270_000,
+    // 500 folder entries (task 18a); at most about 800 KB, the satellite closes a batch before that.
+    'api.satellite.jobs.index_batch' => 1_048_576,
+    // The logo of an OIDC provider is uploaded as multipart (operator ruling 08.12.2026).
+    'settings.oidc.logo.store' => 278_528,
 ];
 
 /** @return list<string> the auth groups (web, session-api, token-api) of $route */

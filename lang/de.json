@@ -170,6 +170,7 @@
     "audit.action.mail.withheld_no_key": "Mail zurückgehalten: kein Schlüssel",
     "audit.action.media_share.create": "Medienfreigabe angelegt",
     "audit.action.media_share.delete": "Medienfreigabe entfernt",
+    "audit.action.media_share.reindex": "Ordnerindex einer Medienfreigabe neu eingelesen",
     "audit.action.media_share.update": "Medienfreigabe umbenannt",
     "audit.action.mfa.bootstrap.header": "Einrichtung eines ersten zweiten Faktors mit einer Portal-Anmeldung (Kopfzeile) freigegeben",
     "audit.action.mfa.bootstrap.plex": "Einrichtung eines ersten zweiten Faktors mit einer Plex-Freigabe freigegeben",

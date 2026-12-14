@@ -10,6 +10,7 @@ use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Audit\AuditOutcome;
 use App\Authorization\Roles;
+use App\Http\Middleware\LimitRequestBody;
 use App\Identity\AttachReason;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
@@ -605,4 +606,24 @@ it('writes an audit entry for every mutating route', function () {
         $this->flushSession();
         $this->flushHeaders();
     }
+});
+
+it('gives exactly the listed routes a body limit other than 64 KiB', function () {
+    $other = [];
+    foreach (RouteFacade::getRoutes()->getRoutes() as $route) {
+        foreach ($route->gatherMiddleware() as $middleware) {
+            if (is_string($middleware) && str_starts_with($middleware, 'limit.body:')) {
+                $bytes = (int) explode(',', substr($middleware, strlen('limit.body:')))[0];
+                if ($bytes !== LimitRequestBody::DEFAULT_LIMIT) {
+                    $other[(string) $route->getName()] = $bytes;
+                }
+            }
+        }
+    }
+    ksort($other);
+
+    $listed = Tests\Support\BODY_LIMIT_EXCEPTIONS;
+    ksort($listed);
+
+    expect($other)->toBe($listed);
 });

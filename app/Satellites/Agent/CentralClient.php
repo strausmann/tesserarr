@@ -12,7 +12,7 @@ use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\PendingRequest;
 
 /**
- * The satellite's three calls to the central instance (Spec 16.2, task 18).
+ * The satellite's calls to the central instance (Spec 16.2, task 18).
  *
  * - The token is sent as `Authorization: Bearer` and nowhere else: not in the
  *   URL, not in a log line, not in a message.
@@ -51,6 +51,16 @@ final class CentralClient
     public function result(int $jobId, string $status, array $result): Reply
     {
         return $this->send("/api/v1/satellite/jobs/{$jobId}/result", ['status' => $status, 'result' => $result === [] ? new \stdClass : $result]);
+    }
+
+    /**
+     * One batch of the folders of a scan (task 18a); a body of up to 1 MiB.
+     *
+     * @param  list<array<string, mixed>>  $entries
+     */
+    public function indexBatch(int $jobId, int $batchNo, array $entries, bool $final): Reply
+    {
+        return $this->send("/api/v1/satellite/jobs/{$jobId}/index-batch", ['batch_no' => $batchNo, 'final' => $final, 'entries' => $entries]);
     }
 
     /** @param array<string, mixed> $body */

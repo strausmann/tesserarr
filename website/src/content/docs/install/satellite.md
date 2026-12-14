@@ -96,7 +96,7 @@ token.
 | Job | Does |
 | --- | --- |
 | `probe` | Answers with its version, the protocol and the names of its roots. Harmless; the *Send probe job* button of the page sends it. |
-| `index_scan` | Lists one folder inside one of its roots (names and types, at most 1000 entries). Never leaves the root: a path with `..`, an absolute path or a link that points out is refused. |
+| `index_scan` | Reads the folder tree below one folder of one of its roots and sends the folders (path, counts, size, modification time; never a file name) to the central instance in batches of at most 500. Incremental or full, see [Media shares, Index](/tesserarr/admin/media-shares/#index). Never leaves the root: a path with `..`, an absolute path or a link that points out is refused; symbolic links are not followed. |
 
 Writing, hardlinks and the Syncthing check come with 0.2.0. The satellite names what it can run in each heartbeat, and the
 central instance sends nothing else.
