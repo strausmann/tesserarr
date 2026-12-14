@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Indexing;
 
+use App\Catalog\FolderSortKey;
 use App\MediaShares\MediaShare;
 use Carbon\CarbonInterface;
 use Illuminate\Database\ConnectionInterface;
@@ -36,7 +37,7 @@ final class IndexWriter
     /** Stored back to the database in one statement per this many rows. */
     private const ROWS_PER_STATEMENT = 500;
 
-    public function __construct(private readonly ConnectionInterface $db) {}
+    public function __construct(private readonly ConnectionInterface $db, private readonly FolderSortKey $sortKeys) {}
 
     /**
      * @param  iterable<FolderIndexEntry>  $entries
@@ -71,6 +72,7 @@ final class IndexWriter
                 'path' => $entry->path,
                 'parent_path' => $entry->parentPath(),
                 'name' => $entry->name(),
+                'sort_key' => $this->sortKeys->of($entry->name()),
                 'depth' => $entry->depth(),
                 'entry_count' => $entry->entryCount,
                 'child_folder_count' => $entry->childFolderCount,
@@ -91,7 +93,7 @@ final class IndexWriter
                 $this->db->table('folder_index')->upsert(
                     $chunk,
                     ['media_share_id', 'path'],
-                    ['parent_path', 'name', 'depth', 'entry_count', 'child_folder_count', 'size_bytes', 'mtime', 'scanned_at'],
+                    ['parent_path', 'name', 'sort_key', 'depth', 'entry_count', 'child_folder_count', 'size_bytes', 'mtime', 'scanned_at'],
                 );
             }
 

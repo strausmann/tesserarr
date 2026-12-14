@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property string $path
  * @property string|null $parent_path
  * @property string $name
+ * @property string $sort_key the key a level is sorted by (App\Catalog\FolderSortKey)
  * @property int $depth
  * @property int $entry_count
  * @property int $child_folder_count
