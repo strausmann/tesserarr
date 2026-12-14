@@ -117,9 +117,29 @@ describe('the session API', () => {
             await pollPlexLink('plex-a', 7, answer(200, { linked: false })),
         ).toEqual({ linked: false });
         expect(await pollPlexLink('plex-a', 7, answer(409))).toBe('refused');
-        expect(await pollPlexLink('plex-a', 7, answer(422))).toBe(
-            'wrong_server',
-        );
+        expect(
+            await pollPlexLink(
+                'plex-a',
+                7,
+                answer(422, { error: 'server_not_in_account' }),
+            ),
+        ).toBe('wrong_server');
+        expect(
+            await pollPlexLink(
+                'plex-a',
+                7,
+                answer(422, { error: 'server_not_owned' }),
+            ),
+        ).toBe('not_owned');
+        // A 422 with another reason (or none) is not "wrong server".
+        expect(
+            await pollPlexLink(
+                'plex-a',
+                7,
+                answer(422, { error: 'https_required' }),
+            ),
+        ).toBe('failed');
+        expect(await pollPlexLink('plex-a', 7, answer(422))).toBe('failed');
         expect(await pollPlexLink('plex-a', 7, answer(502))).toBe('failed');
     });
 });

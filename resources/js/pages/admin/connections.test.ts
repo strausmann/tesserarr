@@ -21,6 +21,17 @@ vi.mock('@/lib/confirmation.svelte', () => ({
     ensureConfirmed: vi.fn(async () => false),
 }));
 
+const plexLink = vi.hoisted(() => ({
+    start: vi.fn(),
+    poll: vi.fn(),
+}));
+
+vi.mock('@/lib/connections', async (original) => ({
+    ...(await original<Record<string, unknown>>()),
+    startPlexLink: plexLink.start,
+    pollPlexLink: plexLink.poll,
+}));
+
 const { default: Connections } = await import('./Connections.svelte');
 const { default: ConnectionEdit } = await import('./ConnectionEdit.svelte');
 
@@ -356,6 +367,79 @@ describe('the detail page', () => {
             'connections.plex.https_required',
         );
         expect(document.querySelector('input[type="password"]')).not.toBeNull();
+    });
+
+    describe('Plex sign-in refusals', () => {
+        const signInAndPoll = async (poll: unknown) => {
+            vi.useFakeTimers();
+            vi.spyOn(window, 'open').mockReturnValue(null);
+            plexLink.start.mockResolvedValue({
+                pin_id: 7,
+                auth_url: 'https://app.plex.tv/auth',
+                expires_in: 900,
+            });
+            plexLink.poll.mockResolvedValue(poll);
+            await render(ConnectionEdit, {
+                connection: detail({
+                    kind: 'plex',
+                    slug: 'plex-a',
+                    base_url: 'https://plex.example.invalid:32400',
+                    has_key: false,
+                }),
+                kind: 'plex',
+                satellites: [],
+                can_manage: true,
+            });
+            [...document.querySelectorAll('button')]
+                .find((b) =>
+                    b.textContent?.includes('connections.plex.sign_in'),
+                )!
+                .click();
+            await vi.advanceTimersByTimeAsync(2100);
+            flushSync();
+            vi.useRealTimers();
+        };
+
+        afterEach(() => {
+            vi.useRealTimers();
+            vi.restoreAllMocks();
+        });
+
+        it('says a shared server is not accepted, and only that', async () => {
+            await signInAndPoll('not_owned');
+
+            expect(document.body.textContent).toContain(
+                'connections.plex.not_owned',
+            );
+            expect(document.body.textContent).not.toContain(
+                'connections.plex.wrong_server',
+            );
+        });
+
+        it('says an address plex.tv does not list for the server is not accepted, and only that', async () => {
+            await signInAndPoll('wrong_server');
+
+            expect(document.body.textContent).toContain(
+                'connections.plex.wrong_server',
+            );
+            expect(document.body.textContent).not.toContain(
+                'connections.plex.not_owned',
+            );
+        });
+
+        it('shows neither refusal for a plain failure', async () => {
+            await signInAndPoll('failed');
+
+            expect(document.body.textContent).toContain(
+                'connections.plex.failed',
+            );
+            expect(document.body.textContent).not.toContain(
+                'connections.plex.not_owned',
+            );
+            expect(document.body.textContent).not.toContain(
+                'connections.plex.wrong_server',
+            );
+        });
     });
 
     it('offers no change to somebody who may only look', async () => {
