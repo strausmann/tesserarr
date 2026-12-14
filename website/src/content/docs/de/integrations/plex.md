@@ -17,3 +17,5 @@ an der Adresse keiner der Server deines Kontos (falsche oder fremde Adresse), wi
 Sie läuft nur gegen eine `https`-Adresse; ein Token kannst du stattdessen einfügen.
 
 **Adressen:** Die Adresse darf absichtlich privat sein (deine Dienste laufen im eigenen Netz). Wer Verbindungen verwalten darf, kann Tesserarr daher jeden erreichbaren Host prüfen lassen; siehe [Verbindungen](/tesserarr/de/admin/connections/#wer-dein-netz-abtasten-kann).
+
+**Bekannte Einschränkung:** Der Abgleich über `/identity` zeigt Tesserarr, welcher Server antwortet, nicht dass der Host der echte ist: Die Kennung ist öffentlich, und ein Spiegel vor einem Server kann sie durchreichen. Wer Verbindungen verwalten darf, einen frischen zweiten Faktor hat und einen solchen Host an die Adresse setzen kann, könnte nach deiner PIN-Freigabe das Token dieses einen Servers erhalten; das Kontotoken ist nie betroffen. Trage nur Adressen ein, die du selbst kontrollierst. Verfolgt in [#241](https://github.com/strausmann/tesserarr/issues/241).

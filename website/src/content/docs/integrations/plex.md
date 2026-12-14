@@ -17,3 +17,5 @@ of your account's servers (a wrong or foreign address), nothing is stored and th
 against an `https` address; you can paste a token instead.
 
 **Addresses:** the address may be private on purpose (your services run in your own network). Whoever may manage connections can therefore have Tesserarr probe any host it can reach; see [Connections](/tesserarr/admin/connections/#who-can-scan-your-network).
+
+**Known limitation:** the `/identity` match tells Tesserarr which server answers, not that the host is the real one: the identity is public, and a mirror in front of a server can pass it through. Someone who may manage connections, has a fresh second factor and can put such a host at the address could receive that one server token after you approve the PIN; the account token is never affected. Enter only addresses you control. Tracked in [#241](https://github.com/strausmann/tesserarr/issues/241).
