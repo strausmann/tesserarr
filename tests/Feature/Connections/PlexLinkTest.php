@@ -217,7 +217,7 @@ it('refuses a host whose machine identifier is not a server of the account, and 
 });
 
 it('refuses a matching server that carries no access token', function () {
-    fakePlex()->resources = [['name' => 'Plex A', 'provides' => 'server', 'clientIdentifier' => FakePlex::MACHINE, 'connections' => fakePlex()->connections]];
+    fakePlex()->resources = [['name' => 'Plex A', 'provides' => 'server', 'owned' => true, 'clientIdentifier' => FakePlex::MACHINE, 'connections' => fakePlex()->connections]];
     $pin = linkPlex();
 
     plexApi('POST', "/{$pin}/poll")->assertStatus(422);
@@ -359,4 +359,66 @@ it('does not take the scheme of another entry or another port of the host as the
     'other port' => [['protocol' => 'https', 'address' => 'plex-a.example.invalid', 'port' => 8443, 'uri' => 'https://plex-a.example.invalid:8443', 'local' => false, 'relay' => false]],
     'other scheme' => [['protocol' => 'http', 'address' => 'plex-a.example.invalid', 'port' => 32400, 'uri' => 'http://plex-a.example.invalid:32400', 'local' => false, 'relay' => false]],
     'host as a suffix' => [['protocol' => 'https', 'address' => 'x.plex-a.example.invalid', 'port' => 32400, 'uri' => 'https://x.plex-a.example.invalid:32400', 'local' => false, 'relay' => false]],
+]);
+
+// A server another account shares with the account is listed by plex.tv too, but its addresses are kept by the owner
+// of that other account, not by the person who signs in. Only the servers of the signed-in account itself count.
+it('refuses a server that another account shares with the account, even when plex.tv lists the address, and sends it no token', function (mixed $owned) {
+    fakePlex()->resources = [
+        ['name' => 'Plex A', 'provides' => 'server', 'owned' => $owned, 'clientIdentifier' => FakePlex::MACHINE, 'accessToken' => FakePlex::SERVER_TOKEN, 'connections' => fakePlex()->connections],
+    ];
+    $pin = linkPlex();
+
+    plexApi('POST', "/{$pin}/poll")->assertStatus(422)->assertJson(['error' => 'server_not_owned']);
+
+    expect($this->plex->fresh()->api_key)->toBeNull()
+        ->and(AuditEntry::query()->where('action', AuditAction::ConnectionPlexLinked->value)->count())->toBe(0);
+    Http::assertNotSent(fn ($request) => $request->hasHeader('X-Plex-Token'));
+    plexApi('POST', "/{$pin}/poll")->assertStatus(409);
+})->with(['shared' => false, 'flag missing' => null, 'not a boolean' => 'true']);
+
+it('accepts a server of the account that listed owned servers next to shared ones', function () {
+    fakePlex()->resources = [
+        ['name' => 'Shared', 'provides' => 'server', 'owned' => false, 'clientIdentifier' => 'shared-machine', 'accessToken' => 'synthetic-shared-token-3333', 'connections' => fakePlex()->connections],
+        ['name' => 'Plex A', 'provides' => 'server', 'owned' => true, 'clientIdentifier' => FakePlex::MACHINE, 'accessToken' => FakePlex::SERVER_TOKEN, 'connections' => fakePlex()->connections],
+    ];
+    $pin = linkPlex();
+
+    plexApi('POST', "/{$pin}/poll")->assertOk()->assertJson(['linked' => true]);
+
+    expect($this->plex->fresh()->api_key)->toBe(FakePlex::SERVER_TOKEN);
+});
+
+it('takes an address of plex.tv written without brackets for an IPv6 host as the bracketed address', function (array $entry, string $address) {
+    fakePlex()->connections = [$entry];
+    $this->plex->forceFill(['base_url' => $address])->save();
+    Http::fake(['*' => fn ($request) => str_ends_with($request->url(), '/identity')
+        ? Http::response(['MediaContainer' => ['machineIdentifier' => FakePlex::MACHINE]], 200)
+        : Http::response(versionBody(ConnectionKind::Plex, '1.41.2'), 200)]);
+    $pin = linkPlex();
+
+    plexApi('POST', "/{$pin}/poll")->assertOk()->assertJson(['linked' => true]);
+
+    expect($this->plex->fresh()->api_key)->toBe(FakePlex::SERVER_TOKEN);
+})->with([
+    'address without brackets' => [['protocol' => 'https', 'address' => '2001:db8::1', 'port' => 32400, 'local' => false, 'relay' => false], 'https://[2001:db8::1]:32400'],
+    'address with brackets' => [['protocol' => 'https', 'address' => '[2001:db8::1]', 'port' => 32400, 'local' => false, 'relay' => false], 'https://[2001:db8::1]:32400'],
+    'upper case hex digits' => [['protocol' => 'https', 'address' => '2001:DB8::1', 'port' => 32400, 'local' => false, 'relay' => false], 'https://[2001:db8::1]:32400'],
+]);
+
+it('does not take another IPv6 host or port as the address of the server', function (array $entry) {
+    fakePlex()->connections = [$entry];
+    $this->plex->forceFill(['base_url' => 'https://[2001:db8::1]:32400'])->save();
+    Http::fake(['*' => fn ($request) => str_ends_with($request->url(), '/identity')
+        ? Http::response(['MediaContainer' => ['machineIdentifier' => FakePlex::MACHINE]], 200)
+        : Http::response(versionBody(ConnectionKind::Plex, '1.41.2'), 200)]);
+    $pin = linkPlex();
+
+    plexApi('POST', "/{$pin}/poll")->assertStatus(422);
+
+    expect($this->plex->fresh()->api_key)->toBeNull();
+})->with([
+    'other host' => [['protocol' => 'https', 'address' => '2001:db8::2', 'port' => 32400, 'local' => false, 'relay' => false]],
+    'other port' => [['protocol' => 'https', 'address' => '2001:db8::1', 'port' => 8443, 'local' => false, 'relay' => false]],
+    'not an address' => [['protocol' => 'https', 'address' => '2001:db8::1]:1@evil', 'port' => 32400, 'local' => false, 'relay' => false]],
 ]);

@@ -113,8 +113,8 @@ final class FakePlex implements OidcHttpClient
             }
 
             return $this->json(200, $this->resources ?? [
-                ['name' => 'Other Box', 'provides' => 'server', 'clientIdentifier' => 'other-machine', 'accessToken' => 'synthetic-other-token-2222'],
-                ['name' => 'Plex A', 'provides' => 'server', 'clientIdentifier' => self::MACHINE, 'accessToken' => self::SERVER_TOKEN, 'connections' => $this->connections],
+                ['name' => 'Other Box', 'provides' => 'server', 'owned' => true, 'clientIdentifier' => 'other-machine', 'accessToken' => 'synthetic-other-token-2222'],
+                ['name' => 'Plex A', 'provides' => 'server', 'owned' => true, 'clientIdentifier' => self::MACHINE, 'accessToken' => self::SERVER_TOKEN, 'connections' => $this->connections],
             ]);
         }
         if ($request->getMethod() === 'GET' && $path === '/api/v2/user') {

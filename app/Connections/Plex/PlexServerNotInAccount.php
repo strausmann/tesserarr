@@ -13,7 +13,7 @@ use RuntimeException;
  * The server behind the connection's address is not one of the servers of the Plex account that signed in (task 19):
  * a foreign host, or an address that does not answer as a Plex server. Nothing is stored.
  */
-final class PlexServerNotInAccount extends RuntimeException
+class PlexServerNotInAccount extends RuntimeException
 {
     public function __construct()
     {
