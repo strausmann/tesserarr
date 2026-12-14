@@ -268,3 +268,15 @@ it('still scans a scope without a link on the way', function () {
 
     expect(array_keys(scanned($root, 'real')))->toEqualCanonicalizing(['real', 'real/x']);
 });
+
+// Codex P2: a share rooted at `/` joins without a doubled separator, so a scope there is not taken for a link.
+it('does not take a scope of a share rooted at the file system root for a symlink', function () {
+    // A real, readable folder directly below `/` that is no link (`/tmp`, `/etc`, ...).
+    $folders = array_values(array_filter(scandir('/'), fn ($n) => ! str_starts_with($n, '.') && is_dir("/{$n}") && ! is_link("/{$n}") && is_readable("/{$n}")));
+    $folder = $folders[0] ?? '';
+
+    expect($folder)->not->toBe('');
+    $scan = (new FolderScanner)->scan('/', $folder, ScanMode::Full);
+    // Reading the first entry runs the path check; it must not refuse the scope as a symlink.
+    expect(fn () => $scan->current())->not->toThrow(fn (PathOutsideShare $e) => $e->reason === PathOutsideShare::SYMLINK);
+});

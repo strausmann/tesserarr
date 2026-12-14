@@ -87,7 +87,7 @@ final class FolderScanner
         $resolved = PathResolver::resolveWithin($rootPath, $relativePath);
         // A scope that leads through a link inside the share resolves to another spelling than it was given in:
         // the folder would be indexed under both names. The path is clean here, so the plain join is the spelling.
-        if ($relativePath !== '' && $resolved !== PathResolver::resolveWithin($rootPath, '').'/'.$relativePath) {
+        if ($relativePath !== '' && $resolved !== rtrim(PathResolver::resolveWithin($rootPath, ''), '/').'/'.$relativePath) {
             throw PathOutsideShare::because(PathOutsideShare::SYMLINK);
         }
 
