@@ -66,7 +66,9 @@ beforeEach(function () {
 
 function mailEntries(int $base, AuditAction $action): Collection
 {
-    return AuditEntry::query()->where('id', '>', $base)->where('action', $action->value)->get();
+    // Ordered by id: entries of one second share a timestamp, and a select without an order gives no promise
+    // about which of them comes first (the test of the test mail compares the outcomes as a list).
+    return AuditEntry::query()->where('id', '>', $base)->where('action', $action->value)->orderBy('id')->get();
 }
 
 it('shows the page to an operator without any secret', function () {

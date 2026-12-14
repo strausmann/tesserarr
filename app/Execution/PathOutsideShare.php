@@ -35,6 +35,9 @@ final class PathOutsideShare extends RuntimeException
     /** Nothing exists at the path (or a symlink on the way points at nothing). */
     public const MISSING = 'missing';
 
+    /** The path leads through a symlink inside the share: one folder would get two spellings (the index refuses it). */
+    public const SYMLINK = 'symlink';
+
     /** The root is not an absolute, existing, readable directory. */
     public const UNREADABLE_ROOT = 'unreadable_root';
 
