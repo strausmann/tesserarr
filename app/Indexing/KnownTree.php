@@ -67,7 +67,8 @@ final class KnownTree
 
         $oldSize = $this->folders[$scope][3];
         $prefix = $scope.'/';
-        foreach (array_keys($this->folders) as $path) {
+        // PHP turns a key such as '2026' into an integer.
+        foreach (array_map('strval', array_keys($this->folders)) as $path) {
             if ($path === $scope || str_starts_with($path, $prefix)) {
                 unset($this->folders[$path], $this->children[$path], $this->childSizes[$path]);
             }

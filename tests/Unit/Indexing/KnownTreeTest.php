@@ -56,3 +56,18 @@ it('keeps the folders above a replaced subtree trusted', function () {
 
     expect($tree('')->ownFileBytes)->toBe(100)->and($tree('a'))->not->toBeNull();
 });
+
+// Codex on PR 234: PHP turns the array key '2026' into an integer.
+it('replaces a subtree of a tree that holds numeric folder names', function () {
+    $tree = new KnownTree;
+    $tree->add(new FolderIndexEntry('2026', 1, 0, 5, 5), 100);
+    $tree->add(new FolderIndexEntry('a', 1, 0, 10, 5), 100);
+    $tree->add(new FolderIndexEntry('', 3, 2, 115, 5), 100);
+
+    $replaced = $tree->replaceSubtree('a', [new FolderIndexEntry('a', 1, 0, 20, 5)], 400);
+
+    expect($replaced)->toBeTrue()
+        ->and($tree('2026'))->not->toBeNull()
+        ->and($tree('')->ownFileBytes)->toBe(100)
+        ->and($tree('')->childNames)->toBe(['2026', 'a']);
+});
