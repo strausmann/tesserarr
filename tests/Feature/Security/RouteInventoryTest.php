@@ -529,6 +529,11 @@ function auditedRouteCalls(): array
             'call' => fn (array $c) => $app($c['operator'])->postJson("/api/v1/app/users/{$c['user']->id}/factors/reset", ['factor' => 'totp']),
             'expect' => $onUser(AuditAction::FactorReset),
         ],
+        'app-api.shares.rescan' => [
+            'setup' => fn () => ['operator' => $operator(), 'share' => indexShare(indexTree(['Serien' => ['a.mkv' => 'x']]), 'Rescanned')],
+            'call' => fn (array $c) => $app($c['operator'])->postJson("/api/v1/app/shares/{$c['share']->id}/rescan", ['path' => '']),
+            'expect' => fn (array $c) => [AuditAction::MediaShareReindexed, 'media_share', (int) $c['share']->id],
+        ],
         'app-api.satellites.store' => [
             'setup' => fn () => ['operator' => $operator()],
             'call' => fn (array $c) => $app($c['operator'])->postJson('/api/v1/app/satellites', ['name' => 'Old NAS']),

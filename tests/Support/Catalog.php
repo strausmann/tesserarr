@@ -12,11 +12,13 @@ declare(strict_types=1);
 */
 
 use App\Catalog\Grant;
+use App\Indexing\FolderIndex;
 use App\Indexing\FolderIndexEntry;
 use App\Indexing\IndexWriter;
 use App\MediaShares\MediaShare;
 use App\Models\User;
 use Illuminate\Routing\Route;
+use Illuminate\Testing\TestResponse;
 use Spatie\Permission\Models\Role;
 
 /** A friend: signed-in account with the built-in role "user" (catalog.browse). */
@@ -97,4 +99,33 @@ function grantOn(MediaShare $share, ?User $user, string $path): Grant
         'user_id' => $user?->id,
         'relative_path' => $path,
     ]);
+}
+
+/** Calls the level endpoint of the interface as $user. */
+function getLevel(User $user, MediaShare $share, array $query = []): TestResponse
+{
+    return test()->actingAs($user)->withHeader('X-Requested-With', 'tesserarr')
+        ->getJson('/api/v1/app/catalog/shares/'.$share->id.'/level?'.http_build_query($query));
+}
+
+/**
+ * @param  TestResponse  $response
+ * @return list<string>
+ */
+function levelNames($response): array
+{
+    return array_map(fn (array $entry) => $entry['name'], $response->json('entries'));
+}
+
+/**
+ * Sets sizes and times of indexed folders: path => [size, mtime epoch].
+ *
+ * @param  array<string, array{int, int}>  $values
+ */
+function setFolderValues(MediaShare $share, array $values): void
+{
+    foreach ($values as $path => [$size, $mtime]) {
+        FolderIndex::query()->where('media_share_id', $share->id)->where('path', $path)
+            ->update(['size_bytes' => $size, 'mtime' => gmdate('Y-m-d H:i:sO', $mtime)]);
+    }
 }

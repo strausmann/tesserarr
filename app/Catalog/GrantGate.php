@@ -23,12 +23,14 @@ use Illuminate\Database\Eloquent\Model;
  * reaches the folders only through LevelBrowser, FolderSearch or this class,
  * and tests/Feature/Catalog/GrantGateCallersTest.php counts the entries.
  *
- * Three entries, one rule set:
+ * Entries, one rule set:
  *  - check(): may the account open this folder, and which rule says so;
  *  - visibleChildren(): of these names below a folder, which does the account
  *    see, and how (`full` or `path`);
  *  - scopeVisible(): the same rule as a restriction on `folder_index`, so that
- *    paging, totals and sums run on what the account sees, not on everything.
+ *    paging, totals and sums run on what the account sees, not on everything;
+ *  - visibleShares() and checkLibraries(): which shares the account sees at
+ *    all, and whether it sees the Plex libraries (no share, no rule: view_all).
  * All three derive from the same rules (rulesFor) and the same cases: a locked
  * account sees nothing, `catalog.view_all` and `grants.manage` see everything
  * (the second to keep the rules), everybody else sees what a rule covers.
@@ -175,6 +177,48 @@ class GrantGate
         return $query
             ->selectRaw("case when {$isFull} then 'full' else 'path' end as visibility", $fullBindings)
             ->whereRaw("({$isFull} or {$isPath})", [...$fullBindings, ...$ancestorBindings]);
+    }
+
+    /**
+     * The media shares the account sees anything of: all of them with
+     * `catalog.view_all` or `grants.manage`, otherwise the ones it has a rule
+     * on (its own or a default grant). The names are the account's to read,
+     * the folders still go through scopeVisible().
+     *
+     * @return list<MediaShare>
+     */
+    public function visibleShares(User $user): array
+    {
+        [$kind] = $this->access($user);
+        if (in_array($kind, [self::LOCKED, self::NONE], true)) {
+            return [];
+        }
+
+        $shares = MediaShare::query()->orderByRaw('lower(name)');
+        if ($kind === self::RULES) {
+            $shares->whereIn('id', Grant::query()
+                ->where(fn (Builder $who) => $who->whereNull('user_id')->orWhere('user_id', $user->getKey()))
+                ->select('media_share_id'));
+        }
+
+        return array_values($shares->get()->all());
+    }
+
+    /**
+     * May the account see the libraries of the Plex servers? Only with
+     * `catalog.view_all`: a library belongs to no media share, so no rule can
+     * reach it before libraries are assigned to shares (0.2.0).
+     */
+    public function checkLibraries(User $user): GrantDecision
+    {
+        [$kind, $reason] = $this->access($user);
+        if ($kind === self::LOCKED) {
+            return new GrantDecision(false, GrantDecision::LOCKED_USER);
+        }
+
+        return $reason === GrantDecision::VIEW_ALL
+            ? new GrantDecision(true, GrantDecision::VIEW_ALL)
+            : new GrantDecision(false, GrantDecision::NOT_GRANTED);
     }
 
     /**
