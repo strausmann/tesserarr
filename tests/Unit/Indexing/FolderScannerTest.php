@@ -222,3 +222,49 @@ it('calls the progress callback while it reads a long directory', function () {
     // 25 entries, one call per 10 read.
     expect($ticks)->toBe(2);
 });
+
+// M1 (TOCTOU): a folder swapped for another between the stat and the listing is not reported.
+it('leaves out a folder that was swapped for another while it was listed', function () {
+    $root = indexTree(['swap/' => ['a' => '1', 'b' => '2', 'c' => '3']]);
+    $ticks = 0;
+
+    // The tick fires on every entry read: the first one is in the root, the second in `swap`,
+    // that is, while `swap` is open. Here the folder is replaced by a new one.
+    $scanner = new FolderScanner(1, function () use (&$ticks, $root): void {
+        if (++$ticks === 2) {
+            rename("{$root}/swap", "{$root}/swap-old");
+            mkdir("{$root}/swap");
+            touch("{$root}/swap/other-share-file");
+        }
+    });
+    $entries = scanned($root, scanner: $scanner);
+
+    expect($ticks)->toBeGreaterThanOrEqual(2)
+        ->and(array_keys($entries))->toBe([''])
+        // What the swapped folder holds is in no count, not even the parent's folder count.
+        ->and($entries['']->toArray())->toMatchArray(['entry_count' => 1, 'child_folder_count' => 0, 'size_bytes' => 0]);
+});
+
+it('keeps a folder whose listing was not disturbed', function () {
+    $root = indexTree(['calm/' => ['a' => '1', 'b' => '2']]);
+
+    $entries = scanned($root, scanner: new FolderScanner(1, fn () => null));
+
+    expect(array_keys($entries))->toEqualCanonicalizing(['', 'calm'])->and($entries['calm']->entryCount)->toBe(2);
+});
+
+// A scope through a link inside the share would write two spellings of one folder.
+it('refuses a scope that is reached through a symlink inside the share', function (string $path) {
+    $root = indexTree(['real/' => ['x/' => []]]);
+    symlink("{$root}/real", "{$root}/link");
+
+    expect(fn () => iterator_to_array((new FolderScanner)->scan($root, $path, ScanMode::Full), false))
+        ->toThrow(fn (PathOutsideShare $e) => $e->reason === PathOutsideShare::SYMLINK);
+})->with(['the link itself' => ['link'], 'below the link' => ['link/x']]);
+
+it('still scans a scope without a link on the way', function () {
+    $root = indexTree(['real/' => ['x/' => []]]);
+    symlink("{$root}/real", "{$root}/link");
+
+    expect(array_keys(scanned($root, 'real')))->toEqualCanonicalizing(['real', 'real/x']);
+});

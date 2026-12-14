@@ -288,6 +288,28 @@ it('names the satellite\'s reason when it reports the scan as failed', function 
     expect($ctx['share']->fresh()->index_status)->toBe('failed');
 });
 
+// M-new1: the runner refuses an unclean scope before it takes the lock or sends a job.
+it('refuses an unclean scope of a share behind a satellite before any job is queued', function (string $path) {
+    $ctx = claimedIndexJob(name: 'Cellar NAS');
+    DB::table('satellite_jobs')->delete();
+    $waited = false;
+    // The satellite would fail the job later, as `failed`: the runner must not get that far (and
+    // must not wait the hour for a satellite that is not there, so the wait fails at once).
+    $dispatcher = new SatelliteDispatcher(app(SatelliteJobs::class), function () use (&$waited): void {
+        $waited = true;
+
+        throw new RuntimeException('the runner queued a job for an unclean scope');
+    });
+    $runner = new IndexRunner(app(ConnectionInterface::class), app(IndexWriter::class), $dispatcher);
+
+    expect(fn () => $runner->run($ctx['share'], ScanMode::Full, $path))->toThrow(InvalidIndexEntry::class);
+
+    expect(DB::table('satellite_jobs')->count())->toBe(0)
+        ->and($waited)->toBeFalse()
+        ->and($ctx['share']->fresh()->index_status)->toBe('never')
+        ->and($ctx['share']->fresh()->index_started_at)->toBeNull();
+})->with(['a dot segment' => ['a/./b'], 'a climb' => ['a/../b'], 'an empty segment' => ['a//b'], 'a trailing slash' => ['a/']]);
+
 // --- the command ---------------------------------------------------------------
 
 it('reads one share by name and logs the run, without a path', function () {

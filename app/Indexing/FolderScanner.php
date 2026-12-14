@@ -27,6 +27,10 @@ use Generator;
  *   gets read, never the root and the path joined again (the TOCTOU rule of
  *   PathResolver). A folder that vanished, or that now leads out of the root,
  *   is left out.
+ * - A folder that is swapped for another while it is listed (device and inode
+ *   differ after the listing) is left out like one that vanished.
+ * - A scope that leads through a symlink inside the share is refused: the
+ *   folder would be indexed under two spellings.
  * - A folder whose name cannot be indexed (not UTF-8, longer than 255 bytes,
  *   control characters) or that lies deeper than FolderIndexEntry::MAX_DEPTH is
  *   left out and counted in skippedFolders(); it still counts as a direct
@@ -80,7 +84,12 @@ final class FolderScanner
     {
         FolderIndexEntry::assertCleanPath($relativePath);
         // The scanned folder itself is not skipped quietly: its refusal is the caller's answer.
-        PathResolver::resolveWithin($rootPath, $relativePath);
+        $resolved = PathResolver::resolveWithin($rootPath, $relativePath);
+        // A scope that leads through a link inside the share resolves to another spelling than it was given in:
+        // the folder would be indexed under both names. The path is clean here, so the plain join is the spelling.
+        if ($relativePath !== '' && $resolved !== PathResolver::resolveWithin($rootPath, '').'/'.$relativePath) {
+            throw PathOutsideShare::because(PathOutsideShare::SYMLINK);
+        }
 
         $entry = yield from $this->walk($rootPath, $relativePath, $mode, $known);
         if ($entry === null) {
@@ -137,7 +146,7 @@ final class FolderScanner
             return yield from $this->unchanged($root, $relative, $mode, $known, $earlier);
         }
 
-        return yield from $this->listed($root, $relative, $absolute, $mtime, $mode, $known);
+        return yield from $this->listed($root, $relative, $absolute, $stat, $mode, $known);
     }
 
     /**
@@ -167,11 +176,13 @@ final class FolderScanner
     /**
      * A new folder, a changed one, or any in a full scan: read it.
      *
+     * @param  array<int|string, int>  $stat  what stat() said about the folder before it was listed
      * @param  (callable(string): ?KnownFolder)|null  $known
      * @return Generator<int, FolderIndexEntry, mixed, FolderIndexEntry|null>
      */
-    private function listed(string $root, string $relative, string $absolute, int $mtime, ScanMode $mode, ?callable $known): Generator
+    private function listed(string $root, string $relative, string $absolute, array $stat, ScanMode $mode, ?callable $known): Generator
     {
+        $mtime = (int) $stat['mtime'];
         $handle = @opendir($absolute);
         $this->readdirCalls++;
         if ($handle === false) {
@@ -205,6 +216,14 @@ final class FolderScanner
             }
         }
         closedir($handle);
+
+        // TOCTOU: the path may lead to another folder than the one that was listed (swapped while it was read).
+        // Counts and sizes of a folder of someone else must not become this one's; leave it out like a vanished one.
+        clearstatcache(true, $absolute);
+        $after = @stat($absolute);
+        if ($after === false || $after['dev'] !== $stat['dev'] || $after['ino'] !== $stat['ino']) {
+            return null;
+        }
         sort($folderNames, SORT_STRING);
 
         $folders = 0;
