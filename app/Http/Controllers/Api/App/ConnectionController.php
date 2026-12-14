@@ -17,6 +17,7 @@ use App\Connections\ConnectionView;
 use App\Connections\Plex\PlexConnectPin;
 use App\Connections\Plex\PlexPinRefused;
 use App\Connections\Plex\PlexServerNotInAccount;
+use App\Connections\Plex\PlexServerNotOwned;
 use App\Connections\Plex\PlexUnavailable;
 use App\Http\Controllers\Controller;
 use App\Models\User;
@@ -79,6 +80,8 @@ final class ConnectionController extends Controller
             });
         } catch (PlexPinRefused) {
             return response()->json(['error' => 'pin_refused'], 409);
+        } catch (PlexServerNotOwned) {
+            return response()->json(['error' => 'server_not_owned'], 422);
         } catch (PlexServerNotInAccount) {
             return response()->json(['error' => 'server_not_in_account'], 422);
         } catch (PlexUnavailable) {

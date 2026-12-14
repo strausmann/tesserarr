@@ -105,7 +105,7 @@ final class PlexConnectPin
      * @param  Closure(Connection, string): void  $store
      *
      * @throws PlexPinRefused unknown, expired or used PIN, or the connection changed since the PIN was started
-     * @throws PlexServerNotInAccount the server at the address is not a server of the account that signed in
+     * @throws PlexServerNotInAccount the server at the address is not a server of the account that signed in (PlexServerNotOwned: shared with it, not its own)
      * @throws PlexUnavailable
      */
     public function poll(Connection $connection, int $pinId, Closure $store): bool
@@ -193,19 +193,28 @@ final class PlexConnectPin
      *
      * The identity of a server is public and an unauthenticated `/identity` can be passed on by any host in between, so it
      * does not prove who answers at $baseUrl. What does: plex.tv itself lists the addresses of each server, and the
-     * token is only taken for a server that has $baseUrl among them. That list is kept by the owner of the Plex account, not by whoever
-     * edits the connection, so a host of one's own choosing is never in it.
+     * token is only taken for a server that has $baseUrl among them. For a server the account owns, that list is kept
+     * by the owner of the Plex account, not by whoever edits the connection. A server another account shares with this one is
+     * not taken: its list is kept by that other account. Only own servers of the signed-in account count.
      *
      * @throws PlexServerNotInAccount
+     * @throws PlexServerNotOwned
      * @throws PlexUnavailable
      */
     private function serverToken(#[SensitiveParameter] string $account, string $machine, string $baseUrl): string
     {
         $list = $this->json($this->send(new HttpRequest('GET', $this->api('/resources').'?includeHttps=1', $this->headers(['X-Plex-Token' => $account]))));
+        $shared = false;
         foreach ($list as $resource) {
             if (is_array($resource) && ($resource['clientIdentifier'] ?? null) === $machine
                 && is_string($resource['provides'] ?? null) && in_array('server', explode(',', $resource['provides']), true)
                 && $this->listsAddress($resource['connections'] ?? null, $baseUrl)) {
+                // Strictly `true`: a missing or odd flag is not ownership.
+                if (($resource['owned'] ?? null) !== true) {
+                    $shared = true;
+
+                    continue;
+                }
                 $token = $resource['accessToken'] ?? null;
                 if (is_string($token) && $token !== '') {
                     return $token;
@@ -213,7 +222,7 @@ final class PlexConnectPin
             }
         }
 
-        throw new PlexServerNotInAccount;
+        throw $shared ? new PlexServerNotOwned : new PlexServerNotInAccount;
     }
 
     /**
@@ -234,7 +243,9 @@ final class PlexConnectPin
                 $candidates[] = $entry['uri'];
             }
             if (is_string($entry['protocol'] ?? null) && is_string($entry['address'] ?? null) && is_int($entry['port'] ?? null)) {
-                $candidates[] = $entry['protocol'].'://'.$entry['address'].':'.$entry['port'];
+                // plex.tv may give an IPv6 address bare ("2001:db8::1"); in an address it is written in brackets.
+                $host = str_contains($entry['address'], ':') && ! str_starts_with($entry['address'], '[') ? '['.$entry['address'].']' : $entry['address'];
+                $candidates[] = $entry['protocol'].'://'.$host.':'.$entry['port'];
             }
             foreach ($candidates as $candidate) {
                 if (preg_match('/\A(https?):\/\/[^\/?#@\s\\\\]+\/?\z/i', $candidate) === 1 && ConnectionAddress::sameOrigin($candidate, $baseUrl)) {

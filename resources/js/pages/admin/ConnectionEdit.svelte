@@ -177,7 +177,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     // --- plex ----------------------------------------------------------------
 
-    let plexNote = $state<'waiting' | 'linked' | 'failed' | 'expired' | 'wrong_server' | null>(null);
+    let plexNote = $state<'waiting' | 'linked' | 'failed' | 'expired' | 'wrong_server' | 'not_owned' | null>(null);
     let plexUrl = $state<string | null>(null);
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -215,8 +215,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             if (stopped) {
                 return;
             }
-            if (poll === 'refused' || poll === 'failed' || poll === 'wrong_server') {
-                plexNote = poll === 'refused' ? 'expired' : poll === 'wrong_server' ? 'wrong_server' : 'failed';
+            if (poll === 'refused' || poll === 'failed' || poll === 'wrong_server' || poll === 'not_owned') {
+                plexNote = poll === 'refused' ? 'expired' : poll;
 
                 return;
             }

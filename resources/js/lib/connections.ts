@@ -142,6 +142,7 @@ export type PlexPoll =
     | ({ linked: true } & TestAnswer)
     | 'refused'
     | 'wrong_server'
+    | 'not_owned'
     | 'failed';
 
 /** One look at whether the person approved the PIN. */
@@ -160,9 +161,19 @@ export async function pollPlexLink(
         if (response.status === 409) {
             return 'refused';
         }
-        // The server at this address is not one of the servers of the account that signed in.
         if (response.status === 422) {
-            return 'wrong_server';
+            // Why the address was refused: not listed for the server in the account, or a server shared by another account.
+            const reason = (
+                (await response.json().catch(() => null)) as {
+                    error?: string;
+                } | null
+            )?.error;
+
+            return reason === 'server_not_owned'
+                ? 'not_owned'
+                : reason === 'server_not_in_account'
+                  ? 'wrong_server'
+                  : 'failed';
         }
 
         return response.ok ? ((await response.json()) as PlexPoll) : 'failed';
