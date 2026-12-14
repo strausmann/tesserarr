@@ -6,6 +6,7 @@
 declare(strict_types=1);
 
 use App\Execution\PathOutsideShare;
+use App\Execution\PathResolver;
 use App\Indexing\FolderScanner;
 use App\Indexing\InvalidIndexEntry;
 use App\Indexing\KnownTree;
@@ -279,4 +280,29 @@ it('does not take a scope of a share rooted at the file system root for a symlin
     $scan = (new FolderScanner)->scan('/', $folder, ScanMode::Full);
     // Reading the first entry runs the path check; it must not refuse the scope as a symlink.
     expect(fn () => $scan->current())->not->toThrow(fn (PathOutsideShare $e) => $e->reason === PathOutsideShare::SYMLINK);
+});
+
+// On a network file system every resolution of the root is a round trip, and the scanner used to make three
+// plus one per folder. Counted, not timed: a count does not depend on the machine.
+it('resolves the share root once per scan, however many folders it holds', function (string $scope) {
+    $root = indexTree([
+        'a/' => ['b/' => ['c/' => ['f' => 'x']], 'd/' => []],
+        'e/' => ['g/' => [], 'h/' => []],
+    ]);
+    PathResolver::resetRootResolutions();
+
+    $entries = scanned($root, $scope);
+
+    expect(count($entries))->toBeGreaterThanOrEqual(3)
+        ->and(PathResolver::rootResolutions())->toBe(1);
+})->with(['the whole share' => [''], 'one folder' => ['a']]);
+
+it('still refuses a folder that leads out of the root when the root was resolved once', function () {
+    $root = indexTree(['in/' => ['f' => 'x']]);
+    $outside = indexTree(['secret/' => ['f' => 'x']]);
+    symlink("{$outside}/secret", "{$root}/in/escape");
+
+    $entries = scanned($root);
+
+    expect(array_keys($entries))->toEqualCanonicalizing(['', 'in']);
 });
