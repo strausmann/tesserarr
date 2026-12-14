@@ -124,6 +124,8 @@ final class ConnectionTester
             ->where('id', $connection->getKey())
             ->where('base_url', $connection->base_url)
             ->whereRaw('api_key_set_at is not distinct from ?', [$connection->api_key_set_at?->format('Y-m-d H:i:s')])
+            // A move to another satellite at the same address leaves both of the above untouched.
+            ->whereRaw('via_satellite_id is not distinct from ?', [$connection->via_satellite_id])
             ->update(['last_status' => json_encode($status, JSON_THROW_ON_ERROR), 'last_checked_at' => $now]);
 
         if ($written === 1) {

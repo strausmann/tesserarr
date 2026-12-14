@@ -298,3 +298,26 @@ it('keeps reauth_required through an inconclusive test until an ok one', functio
     'a refused connection' => [fn ($answers) => $answers->pushFailedConnection('cURL error 7: connection refused')],
     'a timeout' => [fn ($answers) => $answers->pushFailedConnection('cURL error 28: timed out')],
 ]);
+
+// A result belongs to the satellite that produced it: moving the connection to another satellite at the same
+// address meanwhile must not leave it standing as the answer of the new one.
+it('does not store a satellite result for a connection that moved to another satellite meanwhile', function () {
+    Http::fake();
+    $a = Satellite::query()->create(['name' => 'Cellar', 'capabilities' => ['probe', 'syncthing_check'], 'last_seen_at' => now()]);
+    $b = Satellite::query()->create(['name' => 'Attic', 'capabilities' => ['probe', 'syncthing_check'], 'last_seen_at' => now()]);
+    $c = connectionOf(ConnectionKind::Syncthing, ['via_satellite_id' => $a->id, 'api_key' => null, 'base_url' => 'http://127.0.0.1:8384']);
+
+    $jobs = app(SatelliteJobs::class);
+    $answer = function (int $milliseconds) use ($jobs, $a, $c, $b): void {
+        $job = $jobs->claim($a);
+        if ($job !== null) {
+            $c->newQuery()->whereKey($c->getKey())->update(['via_satellite_id' => $b->id]);
+            $jobs->finish($a, $job->id, JobStatus::Done, ['state' => 'ok', 'version' => 'v2.1.7', 'latency_ms' => 12, 'error_class' => null]);
+        }
+    };
+    app()->instance(SatelliteDispatcher::class, new SatelliteDispatcher($jobs, $answer));
+
+    probed($c);
+
+    expect($c->fresh()->last_status)->toBeNull()->and($c->fresh()->last_checked_at)->toBeNull();
+});

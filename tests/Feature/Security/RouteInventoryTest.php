@@ -32,6 +32,7 @@ use App\Satellites\JobType;
 use App\Satellites\Satellite;
 use App\Satellites\SatelliteJobs;
 use App\Settings\Settings;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -239,6 +240,8 @@ function auditedRouteCalls(): array
         'app-api.connections.plex.poll' => [
             'setup' => function () use ($operator) {
                 fakePlex();
+                // Stubs of an earlier case would win over this one: start from a clean client.
+                Http::swap(new Factory);
                 Http::fake(['plex-e.example.invalid*' => Http::response(versionBody(ConnectionKind::Plex, '1.41.2'), 200)]);
 
                 return ['operator' => $operator(), 'connection' => connectionOf(ConnectionKind::Plex, ['slug' => 'plex-e', 'name' => 'Plex E', 'api_key' => null, 'base_url' => 'https://plex-e.example.invalid:32400'])];

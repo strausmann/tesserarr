@@ -15,7 +15,7 @@ Wähle eine Art und **Hinzufügen**. Jede Verbindung hat:
 | Anzeigename | Eindeutig innerhalb der Art. |
 | Kürzel (Slug) | Buchstaben, Ziffern und einzelne Bindestriche, zum Beispiel `sonarr-4k`; über alle Arten eindeutig. Es ist Teil der Seitenadresse und wird aus dem Namen vorgeschlagen. |
 | Adresse | Schema, Host und Port, ohne `/api`. Nur `http` und `https`; kein Benutzername, keine Query, kein Pfad. Weiterleitungen werden nie verfolgt. |
-| API-Schlüssel | Verschlüsselt gespeichert, nie wieder angezeigt. Eine Plex-Verbindung hat kein Schlüsselfeld: Du meldest dich bei Plex an. |
+| API-Schlüssel | Verschlüsselt gespeichert, nie wieder angezeigt. Bei Plex meldest du dich an oder fügst ein Token ein. |
 | Ausführungsort | Nur Syncthing: die Zentrale oder ein [Satellit](/tesserarr/de/install/satellite/). |
 
 **Der Schlüssel geht nur dorthin, wofür er gespeichert wurde.** Änderst du Schema, Host oder Port einer Verbindung, gibst du
@@ -40,7 +40,7 @@ Gezeigt wird nur eine feste Fehlerklasse, nie, was der Dienst gesagt hat. Diesel
 ## Plex
 
 Wähle **Bei Plex anmelden**: plex.tv bittet dich, in einem anderen Fenster einen PIN zu bestätigen, und Tesserarr speichert
-das Token für den Server verschlüsselt. Statt dessen kannst du auch ein Token einfügen. Die Anmeldung läuft nur gegen eine
+das Zugriffstoken dieses Servers verschlüsselt, aber nichts von deinem Konto. Statt dessen kannst du auch ein Token einfügen. Die Anmeldung läuft nur gegen eine
 **https**-Adresse, denn das Token ist der Schlüssel zu deinem Plex-Konto; bei einer http-Adresse ist der Knopf gesperrt, das
 Einfügen bleibt möglich. Wer die Adresse einer Plex-Verbindung ändert, verwirft das gespeicherte Token: Melde dich neu an oder füge ein neues ein.
 

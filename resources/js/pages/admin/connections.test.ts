@@ -3,6 +3,7 @@
 
 import { flushSync, mount, tick, unmount } from 'svelte';
 import type { Component } from 'svelte';
+import { SvelteMap } from 'svelte/reactivity';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const inertia = vi.hoisted(() => ({
@@ -275,6 +276,63 @@ describe('the detail page', () => {
         await tick();
 
         expect(inertia.router.put).not.toHaveBeenCalled();
+    });
+
+    it('keeps what was typed when the save comes back with the same stored connection (a validation error)', async () => {
+        const box = new SvelteMap<string, any>([['c', detail()]]);
+        inertia.page.props = { translations: {}, errors: {} };
+        app = mount(ConnectionEdit, {
+            target: document.body,
+            props: {
+                get connection() {
+                    return box.get('c');
+                },
+                kind: 'sonarr',
+                satellites: [],
+                can_manage: true,
+            },
+        });
+        await tick();
+        const name =
+            document.querySelector<HTMLInputElement>('input[type="text"]')!;
+        name.value = 'Typed meanwhile';
+        name.dispatchEvent(new Event('input', { bubbles: true }));
+        flushSync();
+
+        // The redirect after a failed validation: the same stored values, as a new object.
+        box.set('c', { ...detail() });
+        flushSync();
+        expect(
+            document.querySelector<HTMLInputElement>('input[type="text"]')!
+                .value,
+        ).toBe('Typed meanwhile');
+
+        // A saved change hands over different stored values: the form follows them.
+        box.set('c', detail({ name: 'Saved name' }));
+        flushSync();
+        expect(
+            document.querySelector<HTMLInputElement>('input[type="text"]')!
+                .value,
+        ).toBe('Saved name');
+    });
+
+    it('keeps the execution selector for a connection whose satellite is revoked, so it can move back to central', async () => {
+        await render(ConnectionEdit, {
+            connection: detail({
+                kind: 'syncthing',
+                slug: 'st-a',
+                base_url: 'http://127.0.0.1:8384',
+                has_key: false,
+                via_satellite_id: 7,
+            }),
+            kind: 'syncthing',
+            satellites: [],
+            can_manage: true,
+        });
+
+        expect(document.body.textContent).toContain('connections.run_at');
+        expect(document.body.textContent).toContain('connections.run_revoked');
+        expect(document.body.textContent).toContain('connections.run_central');
     });
 
     it('disables the Plex sign-in for an http address and says why, while pasting stays possible', async () => {

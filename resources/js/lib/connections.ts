@@ -141,6 +141,7 @@ export type PlexPoll =
     | { linked: false }
     | ({ linked: true } & TestAnswer)
     | 'refused'
+    | 'wrong_server'
     | 'failed';
 
 /** One look at whether the person approved the PIN. */
@@ -158,6 +159,10 @@ export async function pollPlexLink(
         );
         if (response.status === 409) {
             return 'refused';
+        }
+        // The server at this address is not one of the servers of the account that signed in.
+        if (response.status === 422) {
+            return 'wrong_server';
         }
 
         return response.ok ? ((await response.json()) as PlexPoll) : 'failed';

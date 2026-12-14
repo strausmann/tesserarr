@@ -9,6 +9,7 @@ namespace App\Connections\Plex;
 
 use App\Connections\Connection;
 use App\Connections\ConnectionAddress;
+use App\Connections\Probes\GuardedGet;
 use App\Identity\Oidc\OidcHttpClient;
 use App\Identity\Plex\PlexPinFlow;
 use Carbon\CarbonImmutable;
@@ -17,6 +18,7 @@ use GuzzleHttp\Psr7\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Message\ResponseInterface;
+use SensitiveParameter;
 use Throwable;
 
 /**
@@ -103,6 +105,7 @@ final class PlexConnectPin
      * @param  Closure(Connection, string): void  $store
      *
      * @throws PlexPinRefused unknown, expired or used PIN, or the connection changed since the PIN was started
+     * @throws PlexServerNotInAccount the server at the address is not a server of the account that signed in
      * @throws PlexUnavailable
      */
     public function poll(Connection $connection, int $pinId, Closure $store): bool
@@ -126,9 +129,23 @@ final class PlexConnectPin
         }
 
         $answer = $this->json($this->send(new HttpRequest('GET', $this->api('/pins').'/'.$pinId.'?'.http_build_query(['code' => $entry['code']]), $this->headers())));
-        $token = $answer['authToken'] ?? null;
-        if (! is_string($token) || $token === '') {
+        $account = $answer['authToken'] ?? null;
+        unset($answer);
+        if (! is_string($account) || $account === '') {
             return false;
+        }
+
+        try {
+            // Who answers at the address (asked without any token), and which token plex.tv gives for exactly that server.
+            $token = $this->serverToken($account, $this->machineIdentifier($connection));
+        } catch (PlexServerNotInAccount $refused) {
+            // The approval is spent on a server that is not the account's: the PIN is not offered again.
+            $session->forget(self::SESSION_KEY);
+            cache()->add('connections.plex.pin.used.'.hash('sha256', $pinId.'|'.$entry['code']), true, self::MAX_LIFETIME + 60);
+
+            throw $refused;
+        } finally {
+            $account = null;
         }
 
         // Two polls of one session can both read the PIN before either saves the session:
@@ -147,6 +164,50 @@ final class PlexConnectPin
         }, 3);
 
         return true;
+    }
+
+    /**
+     * `GET <base_url>/identity` answers `{"MediaContainer":{"machineIdentifier":...}}` to anyone; no token goes along.
+     *
+     * @throws PlexServerNotInAccount an answer that is not a Plex server's
+     * @throws PlexUnavailable the server does not answer
+     */
+    private function machineIdentifier(Connection $connection): string
+    {
+        try {
+            $response = GuardedGet::send(rtrim($connection->base_url, '/').'/identity', []);
+        } catch (Throwable) {
+            // The message of a transport error names the address.
+            throw new PlexUnavailable('connect_failed');
+        }
+        $id = $response->successful() ? ($response->json('MediaContainer.machineIdentifier')) : null;
+        if (! is_string($id) || $id === '' || strlen($id) > 128) {
+            throw new PlexServerNotInAccount;
+        }
+
+        return $id;
+    }
+
+    /**
+     * The access token plex.tv holds for the server $machine, from the account's resources. The account token is sent to plex.tv only.
+     *
+     * @throws PlexServerNotInAccount
+     * @throws PlexUnavailable
+     */
+    private function serverToken(#[SensitiveParameter] string $account, string $machine): string
+    {
+        $list = $this->json($this->send(new HttpRequest('GET', $this->api('/resources').'?includeHttps=1', $this->headers(['X-Plex-Token' => $account]))));
+        foreach ($list as $resource) {
+            if (is_array($resource) && ($resource['clientIdentifier'] ?? null) === $machine
+                && is_string($resource['provides'] ?? null) && in_array('server', explode(',', $resource['provides']), true)) {
+                $token = $resource['accessToken'] ?? null;
+                if (is_string($token) && $token !== '') {
+                    return $token;
+                }
+            }
+        }
+
+        throw new PlexServerNotInAccount;
     }
 
     /** @param  array<string, mixed>  $entry */

@@ -15,7 +15,7 @@ Pick a kind and choose **Add**. Each connection has:
 | Display name | Unique within its kind. |
 | Short name (slug) | Letters, digits and single hyphens, for example `sonarr-4k`; unique over all kinds. It is part of the address of the page and is suggested from the name. |
 | Address | Scheme, host and port, without `/api`. Only `http` and `https`; no user name, query or path. Redirects are never followed. |
-| API key | Stored encrypted, never shown again. A Plex connection has no key field: you sign in with Plex. |
+| API key | Stored encrypted, never shown again. For Plex you sign in with Plex or paste a token. |
 | Runs at | Syncthing only: the central instance, or a [satellite](/tesserarr/install/satellite/). |
 
 **The key goes only where it was saved for.** When you change the scheme, host or port of a connection, you type the key
@@ -38,8 +38,8 @@ Only a fixed class of error is shown, never what the service said. The same stat
 
 ## Plex
 
-Choose **Sign in with Plex**: plex.tv asks you to approve a PIN in another window and Tesserarr stores the token for the
-server, encrypted. You can also paste a token instead. The sign-in only runs against an **https** address, because the token
+Choose **Sign in with Plex**: plex.tv asks you to approve a PIN in another window and Tesserarr stores the access token of
+that server, encrypted, and nothing of your account. You can also paste a token instead. The sign-in only runs against an **https** address, because the token
 is the key to your Plex account; with an http address the button is disabled and pasting stays possible. Changing the address
 of a Plex connection drops the stored token: sign in again or paste a new one.
 

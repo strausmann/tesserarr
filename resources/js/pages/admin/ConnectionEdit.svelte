@@ -58,8 +58,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     // The same component shows the form of a new connection and, after saving, its detail page, and a
     // reload hands it new props: what the form holds follows the connection it is given.
+    // A failed save hands the same stored connection back; only a different one (or a saved change) resets the form,
+    // so that what was typed survives a validation error.
+    let followed: string | null = null;
     $effect(() => {
         const c = connection;
+        const signature = c ? JSON.stringify([c.slug, c.name, c.base_url, c.via_satellite_id, c.has_key, c.key_set_at]) : 'new';
+        if (signature === followed) {
+            return;
+        }
+        followed = signature;
         untrack(() => {
             name = c?.name ?? '';
             slug = c?.slug ?? '';
@@ -169,7 +177,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     // --- plex ----------------------------------------------------------------
 
-    let plexNote = $state<'waiting' | 'linked' | 'failed' | 'expired' | null>(null);
+    let plexNote = $state<'waiting' | 'linked' | 'failed' | 'expired' | 'wrong_server' | null>(null);
     let plexUrl = $state<string | null>(null);
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -207,8 +215,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             if (stopped) {
                 return;
             }
-            if (poll === 'refused' || poll === 'failed') {
-                plexNote = poll === 'refused' ? 'expired' : 'failed';
+            if (poll === 'refused' || poll === 'failed' || poll === 'wrong_server') {
+                plexNote = poll === 'refused' ? 'expired' : poll === 'wrong_server' ? 'wrong_server' : 'failed';
 
                 return;
             }
@@ -238,6 +246,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const runOptions = $derived([
         { value: '', label: t('connections.run_central') },
         ...satellites.map((s) => ({ value: String(s.id), label: t('connections.run_satellite', { name: s.name }) })),
+        // A satellite that is revoked is no longer offered, but the connection may still point at it: it can be moved off.
+        ...(where !== '' && !satellites.some((s) => String(s.id) === where) ? [{ value: where, label: t('connections.run_revoked') }] : []),
     ]);
 </script>
 
@@ -292,7 +302,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             required
         />
 
-        {#if kind === 'syncthing' && satellites.length > 0}
+        {#if kind === 'syncthing' && (satellites.length > 0 || where !== '')}
             <Segmented id="tr-run-at" label={t('connections.run_at')} options={runOptions} bind:value={where} disabled={!can_manage} />
             {#if errors.via_satellite_id}<p class="tr-error" role="alert">{errors.via_satellite_id}</p>{/if}
         {/if}

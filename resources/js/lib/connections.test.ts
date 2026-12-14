@@ -117,6 +117,9 @@ describe('the session API', () => {
             await pollPlexLink('plex-a', 7, answer(200, { linked: false })),
         ).toEqual({ linked: false });
         expect(await pollPlexLink('plex-a', 7, answer(409))).toBe('refused');
+        expect(await pollPlexLink('plex-a', 7, answer(422))).toBe(
+            'wrong_server',
+        );
         expect(await pollPlexLink('plex-a', 7, answer(502))).toBe('failed');
     });
 });
