@@ -47,9 +47,60 @@ yes only if the result lies inside the root:
 The refusal is the same sentence for every reason. The answer is always the resolved path; a caller opens that path and
 never joins the root and the relative path again.
 
+## Index
+
+Each share has a **folder index**: one row per folder, never per file. It is the base of the search and of the level
+browser. A row holds the folder's path inside the share, how many direct entries it has (files, folders and links), how
+many of them are folders, the total size of all files below it, and when it last changed. **No file name and no file
+content is ever read into the index.** Symbolic links are not followed; a link counts as an entry of its folder and adds
+no size.
+
+The index is kept up to date by the scheduler, in a process of its own for each run:
+
+| When | What |
+| --- | --- |
+| Every 6 hours | **Incremental** scan: every known folder is checked with one `stat`; only folders whose modification time changed, and new ones, are read. |
+| Weekly, Sunday 03:30 | **Full** scan: every folder is read. |
+| On demand | `tesserarr:index:rebuild` (see below); the level browser offers *Read this folder again* for one subtree later. |
+
+What each scan finds:
+
+- A new, removed or renamed **folder** shows within 6 hours, at any depth: the scan goes down through unchanged folders
+  by `stat` and reads only the ones that changed.
+- **Sizes** follow the same way: when a folder changes, the sizes of all folders above it are added up again.
+- A file **overwritten in place** (same name, new size) does not change the modification time of its folder, so an
+  incremental scan cannot see it. Only the weekly full scan does: **sizes can be up to 7 days old.**
+- A folder changed in the same second as it was read is read again by the next scan (the modification time is only
+  trusted when it is at least two seconds older than the read).
+
+At most one scan runs per share. A second one is skipped; a scan that died is taken over after two hours. After a
+scan of the whole share the status of the share is **ready**, or **failed** if it did not complete (the index of the
+earlier scan stays); a scan of one subtree leaves the status as it was. A scan removes the folders it did not find, but
+only after it has been read to the end: a scan that stops half-way removes nothing.
+
+### On the command line
+
+```
+php artisan tesserarr:index:rebuild [share] [--full] [--path=<folder>]
+```
+
+Without `share` all shares are read, as the scheduler does. `share` is a name or an id. `--full` reads every folder.
+`--path` reads only that folder and the ones below it; the sizes of the folders above it are corrected by the change.
+Reading a named share is written to the audit log (the share and the mode, never a path); the routine run of all shares
+is not.
+
+### Shares on a satellite
+
+For a share behind a satellite the satellite does the reading, with the same code as the central instance, and sends
+the folders in batches of at most 500 (`POST /api/v1/satellite/jobs/{id}/index-batch`, a body of up to 1 MiB; every
+other API route keeps 64 KiB). A satellite remembers the tree of its last scan of a whole root in memory, so its
+incremental scans read only what changed; after a restart the first scan reads everything. Each batch counts as a sign
+of life, so a scan that takes longer than the 5 minutes a quiet job may last is not given up.
+
 ## The audit log
 
-Creating, renaming and removing a share each write an entry that names the share, never its folder.
+Creating, renaming and removing a share each write an entry that names the share, never its folder. Reading a share's
+index on the command line writes an entry too.
 
 ## Not yet
 

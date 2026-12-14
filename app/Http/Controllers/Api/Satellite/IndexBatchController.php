@@ -62,7 +62,6 @@ final class IndexBatchController extends Controller
     #[BodyParameter('batch_no', 'The number of the batch, counted from 1 without a gap', required: true, type: 'integer', example: 1)]
     #[BodyParameter('final', 'Whether this is the last batch of the scan', required: true, type: 'boolean', example: false)]
     #[BodyParameter('entries', 'The folders, at most 500; children before the folder that holds them', required: true, type: 'array', example: [['path' => 'Season 1', 'entry_count' => 10, 'child_folder_count' => 0, 'size_bytes' => 1048576, 'mtime' => 1767225600]])]
-    #[ResponseDoc(204, 'The batch was taken, or had been taken before')]
     #[ResponseDoc(404, 'No such job for this satellite')]
     #[ResponseDoc(409, 'The job is not an index scan, is not claimed, or batches are missing before the final one')]
     #[ResponseDoc(422, 'An entry is not valid or lies outside the scanned folder')]
@@ -72,25 +71,33 @@ final class IndexBatchController extends Controller
             'batch_no' => ['required', 'integer', 'min:1', 'max:1000000'],
             'final' => ['required', 'boolean'],
             'entries' => ['present', 'array', 'max:'.self::MAX_ENTRIES],
-            'entries.*' => ['array'],
+            'entries.*.path' => ['present', 'string', 'max:'.FolderIndexEntry::MAX_PATH_BYTES],
+            'entries.*.entry_count' => ['required', 'integer', 'min:0'],
+            'entries.*.child_folder_count' => ['required', 'integer', 'min:0'],
+            'entries.*.size_bytes' => ['required', 'integer', 'min:0'],
+            'entries.*.mtime' => ['required', 'integer', 'min:0'],
         ]);
 
         $found = SatelliteJob::query()->whereKey($job)->where('satellite_id', $satellite->getKey())->first();
         if ($found === null) {
-            return $this->refuse('not_found', 404);
+            return response()->json(['message' => 'not_found'], 404);
         }
 
         try {
             $entries = array_map(static fn (array $entry) => FolderIndexEntry::fromArray($entry), array_values($valid['entries']));
         } catch (InvalidIndexEntry $invalid) {
-            return $this->refuse($invalid->getMessage(), 422);
+            return response()->json(['message' => $invalid->getMessage()], 422);
         }
 
         try {
             // A refusal inside the transaction rolls it back, the row of the batch with it: the satellite may send it again.
             $this->db->transaction(fn () => $this->take($satellite, $job, (int) $valid['batch_no'], (bool) $valid['final'], $entries));
         } catch (BatchRefused $refused) {
-            return $this->refuse($refused->getMessage(), $refused->status);
+            return match ($refused->status) {
+                404 => response()->json(['message' => $refused->getMessage()], 404),
+                409 => response()->json(['message' => $refused->getMessage()], 409),
+                default => response()->json(['message' => $refused->getMessage()], 422),
+            };
         }
 
         return response()->noContent();
@@ -167,10 +174,5 @@ final class IndexBatchController extends Controller
     {
         return $this->db->table('satellite_index_batches')->where('satellite_job_id', $job->getKey())->where('batch_no', '<=', $last)->count() === $last
             && $this->db->table('satellite_index_batches')->where('satellite_job_id', $job->getKey())->where('batch_no', '>', $last)->doesntExist();
-    }
-
-    private function refuse(string $message, int $status): JsonResponse
-    {
-        return response()->json(['message' => $message], $status);
     }
 }

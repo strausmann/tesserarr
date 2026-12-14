@@ -143,9 +143,10 @@ jobs:
       #   app/Authorization:90 app/Invitations:90 app/Mfa:90 app/Identity:90 app/Tokens:90
       #   app/Execution:85 app/Catalog:85 app/Satellites:85 app/Connections:85
       #   app/Mail:85 packages/laravel-jmap-client/src:85 (sending mail is a mutation; task 10a)
+      #   app/Indexing:85 (it writes the index of every share, and the scanner runs on the satellite too; task 18a)
       - name: Coverage gate per directory
         if: steps.app.outputs.exists == 'true'
-        run: php scripts/coverage_gate.php clover.xml app/Authorization:90 app/Identity:90 app/Invitations:90 app/Mfa:90 app/Privacy:90 app/Tokens:90 app/Mail:85 app/Satellites:85 packages/laravel-jmap-client/src:85
+        run: php scripts/coverage_gate.php clover.xml app/Authorization:90 app/Identity:90 app/Invitations:90 app/Mfa:90 app/Privacy:90 app/Tokens:90 app/Mail:85 app/Satellites:85 app/Indexing:85 packages/laravel-jmap-client/src:85
 
       # The OpenAPI document of the token API is committed
       # (website/openapi/openapi.json; the website and the API reference in the
@@ -185,6 +186,93 @@ jobs:
       - name: No-op (no PHP application on main yet)
         if: steps.app.outputs.exists != 'true'
         run: echo "No composer.json on main yet; the PHP checks run on the milestone branch and after its merge."
+
+  index-performance:
+    name: PHP — folder index on a large tree
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18.7-trixie@sha256:c699303802144847d238196173655dbbecf7a96aeca1565f2b02eb671a1f0b6b
+        env:
+          POSTGRES_DB: tesserarr_test
+          POSTGRES_USER: tesserarr
+          POSTGRES_PASSWORD: tesserarr
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tesserarr -d tesserarr_test"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+      DB_DATABASE: tesserarr_test
+      DB_USERNAME: tesserarr
+      DB_PASSWORD: tesserarr
+      INDEX_PERF_REPORT: ${{ github.workspace }}/index-performance.jsonl
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Detect PHP application
+        id: app
+        env:
+          TARGET: ${{ github.base_ref || github.ref_name }}
+        run: |
+          if [ -f composer.json ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif [ "$TARGET" = main ]; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::composer.json is missing. Only main may run without the application."
+            exit 1
+          fi
+
+      - name: Set up PHP 8.5
+        if: steps.app.outputs.exists == 'true'
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          extensions: pdo_pgsql, intl, pcntl
+          coverage: none
+          tools: composer:v2
+
+      - name: Composer install
+        if: steps.app.outputs.exists == 'true'
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Environment file and key
+        if: steps.app.outputs.exists == 'true'
+        run: |
+          cp .env.example .env
+          php artisan key:generate --ansi
+
+      # The synthetic tree of 5,200 folders (tests/Performance/LargeTreeTest.php), kept out of the
+      # normal run by phpunit.xml. It gates on counts and on whether the indexes CAN serve the page
+      # and the search query (seqscan off), never on a number of seconds: the times of this run go
+      # into the job summary and the artifact for docs/measurements/index-performance.md.
+      - name: Folder index on the synthetic tree
+        if: steps.app.outputs.exists == 'true'
+        run: ./vendor/bin/pest --group=performance
+
+      - name: Measurements
+        if: steps.app.outputs.exists == 'true' && always()
+        run: |
+          {
+            echo '### Folder index measurements'
+            echo
+            echo "Commit ${GITHUB_SHA}"
+            echo
+            echo '```json'
+            cat index-performance.jsonl 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: No-op (no PHP application on main yet)
+        if: steps.app.outputs.exists != 'true'
+        run: echo "No composer.json on main yet; the performance tests run on the milestone branch and after its merge."
 
   web:
     name: Web — typecheck, lint, test, build
