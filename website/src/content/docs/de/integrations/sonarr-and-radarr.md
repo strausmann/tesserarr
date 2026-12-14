@@ -6,6 +6,21 @@ description: Sonarr und Radarr anbinden, um Stammordner, Qualitätsprofile und T
 Eine Verbindung braucht die Adresse der Instanz und ihren API-Schlüssel (Settings > General in Sonarr oder Radarr).
 Tesserarr speichert den Schlüssel verschlüsselt und liest nur: Stammordner, Qualitätsprofile und Tags.
 
+## Was gelesen wird
+
+| Was | Sonarr v4 und Radarr v5 |
+|---|---|
+| Stammordner (Pfad, freier Platz) | `GET /api/v3/rootfolder` |
+| Qualitätsprofile (ID, Name) | `GET /api/v3/qualityprofile` |
+| Tags (ID, Bezeichnung) | `GET /api/v3/tag` |
+
+Jeder Aufruf ist ein `GET`; der Schlüssel reist im Header `X-Api-Key` und nie in der Adresse. Ein Aufruf wartet 5 Sekunden
+auf die Verbindung und insgesamt 10, folgt keiner Weiterleitung und liest höchstens 1 MiB. Nur die genannten Felder
+bleiben erhalten: Alles andere, was der Dienst schickt, wird verworfen, Einträge, die nicht dem entsprechen, was der
+Dienst sendet, entfallen, lange Texte werden gekürzt. Ein Fehlschlag ist genau eine Klasse (`unauthorized`, `timeout`,
+`connect_failed`, `bad_status`, `redirected`, `bad_response`, `no_key`, `invalid_address`); die Worte des Dienstes und die
+Adresse kommen darin nie vor. Ein abgelehnter Schlüssel (401) markiert die Verbindung zusätzlich als nicht autorisiert.
+
 Ab 0.3.0 dreht sich die Richtung für deine Freunde um: Ihr Sonarr oder Radarr trägt Tesserarr als Newznab-Indexer und
 SABnzbd-Download-Client ein und importiert, was über Syncthing ankommt.
 
