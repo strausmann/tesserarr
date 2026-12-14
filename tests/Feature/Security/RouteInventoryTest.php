@@ -239,7 +239,8 @@ function auditedRouteCalls(): array
         ],
         'app-api.connections.plex.poll' => [
             'setup' => function () use ($operator) {
-                fakePlex();
+                // plex.tv lists the address of the connection below for the server, as it must for a token to be taken.
+                fakePlex()->connections = [['protocol' => 'https', 'address' => 'plex-e.example.invalid', 'port' => 32400, 'uri' => 'https://plex-e.example.invalid:32400', 'local' => false, 'relay' => false]];
                 // Stubs of an earlier case would win over this one: start from a clean client.
                 Http::swap(new Factory);
                 Http::fake(['plex-e.example.invalid*' => Http::response(versionBody(ConnectionKind::Plex, '1.41.2'), 200)]);

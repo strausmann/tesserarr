@@ -47,6 +47,14 @@ final class FakePlex implements OidcHttpClient
     /** @var list<array<string, mixed>>|null the answer of GET /resources; null = the default account with one server */
     public ?array $resources = null;
 
+    /**
+     * @var list<array<string, mixed>> the addresses plex.tv holds for the default server (the shape of the live API:
+     *                                 protocol, address, port, uri, local, relay)
+     */
+    public array $connections = [
+        ['protocol' => 'https', 'address' => 'plex-a.example.invalid', 'port' => 32400, 'uri' => 'https://plex-a.example.invalid:32400', 'local' => false, 'relay' => false],
+    ];
+
     public int $resourcesStatus = 200;
 
     public bool $resourcesUnreachable = false;
@@ -106,7 +114,7 @@ final class FakePlex implements OidcHttpClient
 
             return $this->json(200, $this->resources ?? [
                 ['name' => 'Other Box', 'provides' => 'server', 'clientIdentifier' => 'other-machine', 'accessToken' => 'synthetic-other-token-2222'],
-                ['name' => 'Plex A', 'provides' => 'server', 'clientIdentifier' => self::MACHINE, 'accessToken' => self::SERVER_TOKEN],
+                ['name' => 'Plex A', 'provides' => 'server', 'clientIdentifier' => self::MACHINE, 'accessToken' => self::SERVER_TOKEN, 'connections' => $this->connections],
             ]);
         }
         if ($request->getMethod() === 'GET' && $path === '/api/v2/user') {

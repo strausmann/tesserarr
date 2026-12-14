@@ -137,7 +137,7 @@ final class PlexConnectPin
 
         try {
             // Who answers at the address (asked without any token), and which token plex.tv gives for exactly that server.
-            $token = $this->serverToken($account, $this->machineIdentifier($connection));
+            $token = $this->serverToken($account, $this->machineIdentifier($connection), $connection->base_url);
         } catch (PlexServerNotInAccount $refused) {
             // The approval is spent on a server that is not the account's: the PIN is not offered again.
             $session->forget(self::SESSION_KEY);
@@ -191,15 +191,21 @@ final class PlexConnectPin
     /**
      * The access token plex.tv holds for the server $machine, from the account's resources. The account token is sent to plex.tv only.
      *
+     * The identity of a server is public and an unauthenticated `/identity` can be passed on by any host in between, so it
+     * does not prove who answers at $baseUrl. What does: plex.tv itself lists the addresses of each server, and the
+     * token is only taken for a server that has $baseUrl among them. That list is kept by the owner of the Plex account, not by whoever
+     * edits the connection, so a host of one's own choosing is never in it.
+     *
      * @throws PlexServerNotInAccount
      * @throws PlexUnavailable
      */
-    private function serverToken(#[SensitiveParameter] string $account, string $machine): string
+    private function serverToken(#[SensitiveParameter] string $account, string $machine, string $baseUrl): string
     {
         $list = $this->json($this->send(new HttpRequest('GET', $this->api('/resources').'?includeHttps=1', $this->headers(['X-Plex-Token' => $account]))));
         foreach ($list as $resource) {
             if (is_array($resource) && ($resource['clientIdentifier'] ?? null) === $machine
-                && is_string($resource['provides'] ?? null) && in_array('server', explode(',', $resource['provides']), true)) {
+                && is_string($resource['provides'] ?? null) && in_array('server', explode(',', $resource['provides']), true)
+                && $this->listsAddress($resource['connections'] ?? null, $baseUrl)) {
                 $token = $resource['accessToken'] ?? null;
                 if (is_string($token) && $token !== '') {
                     return $token;
@@ -208,6 +214,36 @@ final class PlexConnectPin
         }
 
         throw new PlexServerNotInAccount;
+    }
+
+    /**
+     * Whether one of the addresses plex.tv holds for a server ("connections": protocol, address, port, uri, relay) is $baseUrl
+     * (same scheme, host and port). A relay of plex.tv is not an address of the server itself.
+     */
+    private function listsAddress(mixed $connections, string $baseUrl): bool
+    {
+        if (! is_array($connections)) {
+            return false;
+        }
+        foreach ($connections as $entry) {
+            if (! is_array($entry) || ($entry['relay'] ?? false) === true) {
+                continue;
+            }
+            $candidates = [];
+            if (is_string($entry['uri'] ?? null)) {
+                $candidates[] = $entry['uri'];
+            }
+            if (is_string($entry['protocol'] ?? null) && is_string($entry['address'] ?? null) && is_int($entry['port'] ?? null)) {
+                $candidates[] = $entry['protocol'].'://'.$entry['address'].':'.$entry['port'];
+            }
+            foreach ($candidates as $candidate) {
+                if (preg_match('/\A(https?):\/\/[^\/?#@\s\\\\]+\/?\z/i', $candidate) === 1 && ConnectionAddress::sameOrigin($candidate, $baseUrl)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /** @param  array<string, mixed>  $entry */
