@@ -111,8 +111,6 @@ it('reads directory entries only for directories whose mtime changed and recompu
 
     // A file added in "b": only "b" changes its mtime.
     file_put_contents("{$root}/a/b/added", str_repeat('x', 100));
-    touch("{$root}/a/b", time() - 5);
-    touch("{$root}/a/c", time() - 3600);
 
     $scanner = new FolderScanner;
     $entries = scanned($root, '', ScanMode::Incremental, $known, $scanner);

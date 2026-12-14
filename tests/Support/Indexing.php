@@ -47,15 +47,23 @@ function indexTree(array $tree, ?string $root = null): string
     return $root;
 }
 
-/** Sets the mtime of $root and every folder below it to $seconds ago, so an unchanged folder is old enough to trust. */
-function ageFolders(string $root, int $seconds = 3600): void
+/**
+ * Sets the mtime of $root and every folder below it to one hour before the
+ * test run began, so an unchanged folder is old enough to trust. The same
+ * moment every time: aging a folder again must not look like a change.
+ */
+function ageFolders(string $root, ?int $at = null): void
 {
+    static $default = null;
+    $default ??= time() - 3600;
+    $at ??= $default;
+
     foreach (scandir($root) ?: [] as $name) {
         if ($name !== '.' && $name !== '..' && ! is_link($root.'/'.$name) && is_dir($root.'/'.$name)) {
-            ageFolders($root.'/'.$name, $seconds);
+            ageFolders($root.'/'.$name, $at);
         }
     }
-    touch($root, time() - $seconds);
+    touch($root, $at);
 }
 
 /**

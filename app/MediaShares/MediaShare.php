@@ -36,6 +36,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $root_name
  * @property string|null $root_path
  * @property list<array{from: string, to: string}>|null $path_mappings
+ * @property string $index_status never, scanning, ready or failed (task 18a)
+ * @property Carbon|null $indexed_at the end of the last scan of the whole share
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -79,6 +81,7 @@ final class MediaShare extends Model
         return [
             'site_type' => SiteType::class,
             'satellite_id' => 'integer',
+            'indexed_at' => 'datetime',
         ];
     }
 
