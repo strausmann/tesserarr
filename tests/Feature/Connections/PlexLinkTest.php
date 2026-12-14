@@ -217,7 +217,7 @@ it('refuses a host whose machine identifier is not a server of the account, and 
 });
 
 it('refuses a matching server that carries no access token', function () {
-    fakePlex()->resources = [['name' => 'Plex A', 'provides' => 'server', 'clientIdentifier' => FakePlex::MACHINE]];
+    fakePlex()->resources = [['name' => 'Plex A', 'provides' => 'server', 'clientIdentifier' => FakePlex::MACHINE, 'connections' => fakePlex()->connections]];
     $pin = linkPlex();
 
     plexApi('POST', "/{$pin}/poll")->assertStatus(422);
@@ -293,3 +293,70 @@ it('stores nothing when the server does not answer for its identity', function (
         ->and($answer->getContent())->not->toContain('plex-a.example.invalid')
         ->and(fakePlex()->to('GET', '#/resources$#'))->toHaveCount(0);
 })->with(['timeout', '500', '404']);
+
+// /identity needs no token and its machine identifier is public: a mirror can pass it on. The address is proven
+// by what plex.tv holds for the server, which an administrator of the connection cannot change.
+it('refuses an address that plex.tv does not hold for the server, even when the identity matches, and sends it no token', function () {
+    fakePlex()->connections = [
+        ['protocol' => 'https', 'address' => 'plex-real.example.invalid', 'port' => 32400, 'uri' => 'https://plex-real.example.invalid:32400', 'local' => false, 'relay' => false],
+    ];
+    $pin = linkPlex();
+
+    plexApi('POST', "/{$pin}/poll")->assertStatus(422)->assertJson(['error' => 'server_not_in_account']);
+
+    expect($this->plex->fresh()->api_key)->toBeNull()
+        ->and(AuditEntry::query()->where('action', AuditAction::ConnectionPlexLinked->value)->count())->toBe(0);
+    Http::assertNotSent(fn ($request) => $request->hasHeader('X-Plex-Token'));
+    plexApi('POST', "/{$pin}/poll")->assertStatus(409);
+});
+
+it('refuses a server for which plex.tv holds no address at all', function () {
+    fakePlex()->connections = [];
+    $pin = linkPlex();
+
+    plexApi('POST', "/{$pin}/poll")->assertStatus(422)->assertJson(['error' => 'server_not_in_account']);
+
+    expect($this->plex->fresh()->api_key)->toBeNull();
+});
+
+it('accepts the address under which plex.tv holds the server, however the entry is written', function (array $entry, string $address) {
+    fakePlex()->connections = [$entry];
+    $this->plex->forceFill(['base_url' => $address])->save();
+    Http::fake(['*' => fn ($request) => str_ends_with($request->url(), '/identity')
+        ? Http::response(['MediaContainer' => ['machineIdentifier' => FakePlex::MACHINE]], 200)
+        : Http::response(versionBody(ConnectionKind::Plex, '1.41.2'), 200)]);
+    $pin = linkPlex();
+
+    plexApi('POST', "/{$pin}/poll")->assertOk()->assertJson(['linked' => true]);
+
+    expect($this->plex->fresh()->api_key)->toBe(FakePlex::SERVER_TOKEN);
+})->with([
+    'plex.direct uri' => [['protocol' => 'https', 'address' => '192.0.2.5', 'port' => 32400, 'uri' => 'https://192-0-2-5.0123456789abcdef0123456789abcdef.plex.direct:32400', 'local' => true, 'relay' => false], 'https://192-0-2-5.0123456789abcdef0123456789abcdef.plex.direct:32400'],
+    'custom address, default port' => [['protocol' => 'https', 'address' => 'plex.example.invalid', 'port' => 443, 'uri' => 'https://plex.example.invalid', 'local' => false, 'relay' => false], 'https://plex.example.invalid'],
+    'address and port only' => [['protocol' => 'https', 'address' => 'plex-b.example.invalid', 'port' => 32400, 'local' => false, 'relay' => false], 'https://plex-b.example.invalid:32400'],
+    'upper case host' => [['protocol' => 'https', 'address' => 'Plex-C.Example.invalid', 'port' => 32400, 'uri' => 'https://Plex-C.Example.invalid:32400', 'local' => false, 'relay' => false], 'https://plex-c.example.invalid:32400'],
+]);
+
+it('does not take a relay entry of plex.tv as the address of the server', function () {
+    fakePlex()->connections = [
+        ['protocol' => 'https', 'address' => 'plex-a.example.invalid', 'port' => 32400, 'uri' => 'https://plex-a.example.invalid:32400', 'local' => false, 'relay' => true],
+    ];
+    $pin = linkPlex();
+
+    plexApi('POST', "/{$pin}/poll")->assertStatus(422);
+
+    expect($this->plex->fresh()->api_key)->toBeNull();
+});
+
+it('does not take the scheme of another entry or another port of the host as the address', function (array $entry) {
+    fakePlex()->connections = [$entry];
+    $pin = linkPlex();
+
+    plexApi('POST', "/{$pin}/poll")->assertStatus(422);
+
+    expect($this->plex->fresh()->api_key)->toBeNull();
+})->with([
+    'other port' => [['protocol' => 'https', 'address' => 'plex-a.example.invalid', 'port' => 8443, 'uri' => 'https://plex-a.example.invalid:8443', 'local' => false, 'relay' => false]],
+    'other scheme' => [['protocol' => 'http', 'address' => 'plex-a.example.invalid', 'port' => 32400, 'uri' => 'http://plex-a.example.invalid:32400', 'local' => false, 'relay' => false]],
+    'host as a suffix' => [['protocol' => 'https', 'address' => 'x.plex-a.example.invalid', 'port' => 32400, 'uri' => 'https://x.plex-a.example.invalid:32400', 'local' => false, 'relay' => false]],
+]);
