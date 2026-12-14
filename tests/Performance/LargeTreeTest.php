@@ -79,6 +79,8 @@ function explainWithoutSeqScan(Builder $query): string
         DB::statement('analyze folder_index');
         DB::statement('set local enable_seqscan = off');
         $plan = implode("\n", array_map(fn ($row) => $row->{'QUERY PLAN'}, DB::select('explain '.$query->toSql(), $query->getBindings())));
+        DB::rollBack();
+        DB::beginTransaction();
     });
 
     return $plan;
@@ -175,7 +177,8 @@ it('can find a folder by a name fragment of at least 3 characters through the tr
     app(IndexRunner::class)->run($this->share, ScanMode::Full);
 
     $search = FolderIndex::nameContains($this->share->id, 'xyz');
-    $plan = explainWithoutSeqScan($search);
+    // The share filter can be served by the composite index too, and on a small table the planner may prefer it: take it away (rolled back) to ask whether the trigram index COULD serve.
+    $plan = explainWithoutSeqScan($search, ['folder_index_children_index']);
 
     expect($plan)->toContain('Bitmap Index Scan')->toContain('folder_index_name_trgm')->not->toContain('Seq Scan')
         ->and($search->get())->toHaveCount(20)
