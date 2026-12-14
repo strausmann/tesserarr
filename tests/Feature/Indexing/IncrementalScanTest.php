@@ -9,9 +9,11 @@ use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Execution\PathOutsideShare;
 use App\Indexing\FolderIndex;
+use App\Indexing\FolderIndexEntry;
 use App\Indexing\IndexRunner;
 use App\Indexing\IndexScanFailed;
 use App\Indexing\IndexWriter;
+use App\Indexing\InvalidIndexEntry;
 use App\Indexing\ScanAlreadyRunning;
 use App\Indexing\ScanMode;
 use App\Satellites\JobStatus;
@@ -218,7 +220,7 @@ it('gives the status back as it was when only a subtree could not be scanned', f
     $runner->run($share, ScanMode::Full);
 
     expect(fn () => $runner->run($share, ScanMode::Full, 'does/not/exist'))->toThrow(PathOutsideShare::class)
-        ->and(fn () => $runner->run($share, ScanMode::Full, '../outside'))->toThrow(PathOutsideShare::class);
+        ->and(fn () => $runner->run($share, ScanMode::Full, '../outside'))->toThrow(InvalidIndexEntry::class);
 
     expect($share->fresh()->index_status)->toBe('ready');
 });
@@ -335,8 +337,59 @@ it('reports a folder outside the share and a failed satellite scan without a pat
     $root = indexTree(['a/' => []]);
     $share = indexShare($root);
 
-    $this->artisan('tesserarr:index:rebuild', ['share' => $share->name, '--path' => '../x'])->expectsOutputToContain('the folder is not inside the share')->assertFailed();
+    $this->artisan('tesserarr:index:rebuild', ['share' => $share->name, '--path' => 'missing'])->expectsOutputToContain('the folder is not inside the share')->assertFailed();
 });
+
+// I1 (review of PR 234): a path that is not clean would be written as a row of its own, next to the clean one.
+it('refuses a subtree path that is not clean, and writes no row for it', function (string $path) {
+    $root = indexTree(['a/' => ['b/' => ['c/' => []]]]);
+    $share = indexShare($root);
+    app(IndexRunner::class)->run($share, ScanMode::Full);
+    $before = indexedPaths($share->id);
+
+    expect(fn () => app(IndexRunner::class)->run($share, ScanMode::Full, $path))->toThrow(InvalidIndexEntry::class)
+        ->and(indexedPaths($share->id))->toBe($before)
+        // The refusal comes before the lock: the share is not left "scanning".
+        ->and($share->fresh()->index_status)->toBe('ready');
+})->with(['dot segment' => ['a/./b'], 'empty segment' => ['a//b'], 'dot dot' => ['a/b/../b'], 'leading dot' => ['./a'], 'absolute' => ['/a'], 'trailing slash' => ['a/'], 'above the root' => ['../x']]);
+
+it('refuses a subtree path that is not clean on the command line', function () {
+    $share = indexShare(indexTree(['a/' => ['b/' => []]]));
+
+    $this->artisan('tesserarr:index:rebuild', ['share' => $share->name, '--path' => 'a/./b'])->expectsOutputToContain('not a clean path')->assertFailed();
+    expect(FolderIndex::query()->count())->toBe(0);
+});
+
+it('lets the writer refuse an entry whose path is not clean, also from the central scan', function () {
+    $share = indexShare(indexTree(['a/' => []]));
+
+    expect(fn () => app(IndexWriter::class)->apply($share, [new FolderIndexEntry('a/./b', 0, 0, 0, 1)], '', true))->toThrow(InvalidIndexEntry::class)
+        ->and(FolderIndex::query()->count())->toBe(0);
+});
+
+// M3 (review of PR 234): a scan that lost the lock must not give back the one of the scan that took over.
+it('does not release the lock of a scan that took over, and a long one stops at its next batch', function (int $folders, bool $stops) {
+    $root = indexTree(['a/' => []]);
+    foreach (range(1, $folders) as $i) {
+        mkdir("{$root}/a/f{$i}");
+    }
+    $share = indexShare($root);
+    $takeover = '2031-01-01 00:00:00.000000+00';
+    $done = false;
+    DB::listen(function ($query) use (&$done, $share, $takeover): void {
+        if (! $done && str_contains($query->sql, 'insert into "folder_index"')) {
+            $done = true;
+            DB::table('media_shares')->where('id', $share->id)->update(['index_status' => 'scanning', 'index_started_at' => $takeover]);
+        }
+    });
+
+    $run = fn () => app(IndexRunner::class)->run($share, ScanMode::Full);
+    $stops ? expect($run)->toThrow(IndexScanFailed::class) : $run();
+
+    $row = DB::table('media_shares')->where('id', $share->id)->first();
+    expect($row->index_status)->toBe('scanning')
+        ->and(str_starts_with((string) $row->index_started_at, '2031-01-01'))->toBeTrue();
+})->with(['one batch, nothing to stop' => [3, false], 'several batches, stops at the second' => [1200, true]]);
 
 it('is on the schedule: incremental every 6 hours, full on Sunday', function () {
     $events = collect(app(Schedule::class)->events())->filter(fn ($event) => is_string($event->command));

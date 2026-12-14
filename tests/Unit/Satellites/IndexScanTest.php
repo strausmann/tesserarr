@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\Http;
  * A client whose answers come from $answers (status per call, the last repeats)
  * and which keeps every request it was sent.
  *
- * @param  list<int>  $answers
+ * @param  list<int|array{status: int, retry?: int}>  $answers
  * @return array{client: CentralClient, sent: ArrayObject<int, array{path: string, body: array<string, mixed>, raw: string}>}
  */
 function scriptedCentral(array $answers = [204]): array
@@ -39,21 +39,22 @@ function scriptedCentral(array $answers = [204]): array
     $http->fake(function (Request $request) use ($answers, $sent) {
         $call = count($sent);
         $sent[] = ['path' => (string) parse_url($request->url(), PHP_URL_PATH), 'body' => $request->data(), 'raw' => $request->body()];
-        $status = $answers[min($call, count($answers) - 1)];
+        $answer = $answers[min($call, count($answers) - 1)];
+        $status = is_array($answer) ? $answer['status'] : $answer;
         if ($status === 0) {
             throw new ConnectionException('timed out');
         }
 
-        return Http::response('', $status);
+        return Http::response('', $status, is_array($answer) && isset($answer['retry']) ? ['Retry-After' => (string) $answer['retry']] : []);
     });
     $settings = AgentSettings::fromConfig(['central_url' => 'https://central.example.org', 'token' => 'tsr_token-for-tests', 'roots' => 'tv=/srv/tv', 'health_file' => sys_get_temp_dir().'/t18a-health-'.getmypid()]);
 
     return ['client' => new CentralClient($http, $settings, '0.1.0-test'), 'sent' => $sent];
 }
 
-function indexRunner(string $root, CentralClient $client, ?Closure $sleep = null): JobRunner
+function indexRunner(string $root, CentralClient $client, ?Closure $sleep = null, ?Closure $clock = null): JobRunner
 {
-    return new JobRunner(LocalRoots::of(['tv' => $root]), '0.1.0-test', $client, $sleep ?? static fn (int $seconds) => null);
+    return new JobRunner(LocalRoots::of(['tv' => $root]), '0.1.0-test', $client, $sleep ?? static fn (int $seconds) => null, $clock);
 }
 
 it('sends the tree in numbered batches, children before the folder that holds them, and says final once', function () {
@@ -233,4 +234,73 @@ it('throws UplinkFailed with a code and the status, never with the answer', func
         return;
     }
     $this->fail('the refusal was not raised');
+});
+
+// I3 (Codex on PR 234): a subtree scan corrects the DB; the next incremental scan must not write the old picture back.
+it('puts a subtree scan into what it remembers, sizes of the folders above included', function () {
+    $root = indexTree(['a/' => ['b/' => []]]);
+    file_put_contents("{$root}/a/data", str_repeat('x', 10));
+    ageFolders($root);
+    ['client' => $client, 'sent' => $sent] = scriptedCentral();
+    $runner = indexRunner($root, $client);
+
+    $runner->run('index_scan', ['root' => 'tv', 'path' => '', 'mode' => 'full'], 1);
+    // Overwritten in place: the mtime of the folder does not change.
+    file_put_contents("{$root}/a/data", str_repeat('x', 20));
+    ageFolders($root);
+    $runner->run('index_scan', ['root' => 'tv', 'path' => 'a', 'mode' => 'full'], 2);
+    $third = $runner->run('index_scan', ['root' => 'tv', 'path' => '', 'mode' => 'incremental'], 3);
+
+    $last = $sent[count($sent) - 1]['body']['entries'];
+    $sizes = array_column($last, 'size_bytes', 'path');
+    expect($third->result['read'])->toBe(0)
+        ->and($sizes['a'])->toBe(20)
+        ->and($sizes[''])->toBe(20);
+});
+
+// I1 on the satellite: the payload is checked before anything is read or sent.
+it('fails a job whose path is not clean without reading or sending', function () {
+    $root = indexTree(['a/' => ['b/' => []]]);
+    ['client' => $client, 'sent' => $sent] = scriptedCentral();
+
+    $outcome = indexRunner($root, $client)->run('index_scan', ['root' => 'tv', 'path' => 'a/./b', 'mode' => 'full'], 1);
+
+    expect($outcome->status)->toBe('failed')->and($outcome->result)->toBe(['error' => 'invalid_payload'])->and($sent)->toHaveCount(0);
+});
+
+// I5 (Codex on PR 234): the central instance says how long to wait.
+it('waits as long as Retry-After says after a 429, up to a limit', function () {
+    $root = indexTree(['a/' => []]);
+    ['client' => $client] = scriptedCentral([['status' => 429, 'retry' => 30], ['status' => 429, 'retry' => 100000], 204]);
+    $waits = [];
+
+    $outcome = indexRunner($root, $client, function (int $seconds) use (&$waits): void {
+        $waits[] = $seconds;
+    })->run('index_scan', ['root' => 'tv', 'path' => '', 'mode' => 'full'], 5);
+
+    expect($outcome->status)->toBe('done')->and($waits)->toBe([30, IndexUplink::MAX_RETRY_AFTER]);
+});
+
+// I4 (Codex on PR 234): a long listing sends nothing, and the job would expire after 5 minutes without a sign.
+it('sends an empty batch while a long listing goes on, once a minute', function () {
+    $root = indexTree(['big/' => []]);
+    foreach (range(1, 2100) as $i) {
+        touch("{$root}/big/file{$i}");
+    }
+    ['client' => $client, 'sent' => $sent] = scriptedCentral();
+    $now = 1000;
+    // Each look at the clock is 40 seconds later than the one before.
+    $clock = function () use (&$now): int {
+        return $now += 40;
+    };
+
+    $outcome = indexRunner($root, $client, null, $clock)->run('index_scan', ['root' => 'tv', 'path' => '', 'mode' => 'full'], 5);
+
+    $bodies = array_map(fn ($call) => $call['body'], $sent->getArrayCopy());
+    $empty = array_values(array_filter($bodies, fn ($body) => $body['entries'] === [] && ! $body['final']));
+    expect($outcome->status)->toBe('done')
+        ->and(count($empty))->toBeGreaterThanOrEqual(1)
+        // The numbers still run without a gap, and the folders are sent once.
+        ->and(array_column($bodies, 'batch_no'))->toBe(range(1, count($bodies)))
+        ->and(array_sum(array_map(fn ($body) => count($body['entries']), $bodies)))->toBe(2);
 });

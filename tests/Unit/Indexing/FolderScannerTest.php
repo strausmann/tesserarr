@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 use App\Execution\PathOutsideShare;
 use App\Indexing\FolderScanner;
+use App\Indexing\InvalidIndexEntry;
 use App\Indexing\KnownTree;
 use App\Indexing\ScanMode;
 
@@ -70,7 +71,7 @@ it('refuses a folder to scan that leaves the root or is not there', function (st
     symlink("{$outside}/elsewhere", "{$root}/inside/out");
 
     expect(fn () => iterator_to_array((new FolderScanner)->scan($root, $path, ScanMode::Full), false))->toThrow(PathOutsideShare::class);
-})->with(['parent' => ['../x'], 'a link out of the root' => ['inside/out'], 'missing' => ['nope'], 'absolute' => ['/etc']]);
+})->with(['a link out of the root' => ['inside/out'], 'missing' => ['nope']]);
 
 it('scans only the folder asked for and the ones below it', function () {
     $root = indexTree(['a/' => ['b/' => ['f' => 'xx'], 'c/' => []], 'z/' => []]);
@@ -197,4 +198,27 @@ it('scans an unreadable folder as gone instead of failing the scan', function ()
     expect(array_keys($entries))->toEqualCanonicalizing(['', 'open'])
         ->and($entries['']->entryCount)->toBe(2)
         ->and($entries['']->childFolderCount)->toBe(1);
+});
+
+// I1: the satellite scans what its payload names; the scanner refuses a path that is not clean itself.
+it('refuses a scan path that is not clean', function (string $path) {
+    $root = indexTree(['a/' => ['b/' => []]]);
+
+    expect(fn () => iterator_to_array((new FolderScanner)->scan($root, $path, ScanMode::Full), false))->toThrow(InvalidIndexEntry::class);
+})->with(['a/./b', 'a//b', 'a/b/../b', './a', '/a', 'a/', '../x', '/etc']);
+
+// I4: a long directory listing makes itself known.
+it('calls the progress callback while it reads a long directory', function () {
+    $root = indexTree(['big/' => []]);
+    foreach (range(1, 25) as $i) {
+        touch("{$root}/big/file{$i}");
+    }
+    $ticks = 0;
+
+    iterator_to_array((new FolderScanner(10, function () use (&$ticks): void {
+        $ticks++;
+    }))->scan($root, '', ScanMode::Full), false);
+
+    // 25 entries, one call per 10 read.
+    expect($ticks)->toBe(2);
 });

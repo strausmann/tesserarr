@@ -14,6 +14,7 @@ use App\Console\Support\TerminalText;
 use App\Execution\PathOutsideShare;
 use App\Indexing\IndexRunner;
 use App\Indexing\IndexScanFailed;
+use App\Indexing\InvalidIndexEntry;
 use App\Indexing\ScanAlreadyRunning;
 use App\Indexing\ScanMode;
 use App\MediaShares\MediaShare;
@@ -63,6 +64,11 @@ final class IndexRebuild extends Command
                 $this->warn(sprintf('"%s": a scan is running already, skipped.', $label));
                 // Asked for one share by name, the operator wants to know it did not happen.
                 $failed = $failed || is_string($name);
+
+                continue;
+            } catch (InvalidIndexEntry) {
+                $this->error(sprintf('"%s": the --path is not a clean path (no ".", "..", empty part, or slash at either end).', $label));
+                $failed = true;
 
                 continue;
             } catch (PathOutsideShare $refused) {

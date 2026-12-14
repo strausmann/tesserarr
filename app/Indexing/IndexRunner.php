@@ -54,34 +54,42 @@ final class IndexRunner
     ) {}
 
     /**
+     * @throws InvalidIndexEntry when the scope is not a clean relative path (no '.', '..', empty segment, leading or trailing slash)
      * @throws ScanAlreadyRunning
      * @throws IndexScanFailed
      * @throws PathOutsideShare on a folder of a share on this server that is outside or missing
      */
     public function run(MediaShare $share, ScanMode $mode, string $scopePath = ''): IndexDelta
     {
-        $scopePath = trim($scopePath, '/');
-        $previous = $this->acquire($share);
+        // Before the lock: a path that is not clean is refused without touching the share.
+        FolderIndexEntry::assertCleanPath($scopePath);
+        [$previous, $token] = $this->acquire($share);
 
         try {
             $delta = $share->site_type === SiteType::Central
-                ? $this->runCentral($share, $mode, $scopePath)
+                ? $this->runCentral($share, $mode, $scopePath, $token)
                 : $this->runSatellite($share, $mode, $scopePath);
         } catch (Throwable $failure) {
-            $this->release($share, $scopePath === '' ? 'failed' : $previous, false);
+            $this->release($share, $token, $scopePath === '' ? 'failed' : $previous, false);
 
             throw $failure;
         }
 
-        $this->release($share, $scopePath === '' ? 'ready' : $previous, $scopePath === '');
+        $this->release($share, $token, $scopePath === '' ? 'ready' : $previous, $scopePath === '');
 
         return $delta;
     }
 
-    /** Takes the status `scanning`; returns the one it had. */
-    private function acquire(MediaShare $share): string
+    /**
+     * Takes the status `scanning`.
+     *
+     * @return array{string, string} the status it had, and the token of this scan: the moment it started, which
+     *                               only this scan (or the one that takes over from it) can have
+     */
+    private function acquire(MediaShare $share): array
     {
         $now = now();
+        $token = $now->format('Y-m-d H:i:s.uP');
         $stale = $now->copy()->subSeconds(self::STALE_AFTER_SECONDS);
         $previous = (string) $this->db->table('media_shares')->where('id', $share->getKey())->value('index_status');
 
@@ -92,27 +100,46 @@ final class IndexRunner
                     ->orWhereNull('index_started_at')
                     ->orWhere('index_started_at', '<', $stale);
             })
-            ->update(['index_status' => 'scanning', 'index_started_at' => $now]);
+            ->update(['index_status' => 'scanning', 'index_started_at' => $token]);
 
         if ($taken === 0) {
             throw new ScanAlreadyRunning;
         }
 
         // A takeover of a dead scan leaves no honest "previous": it was never finished.
-        return in_array($previous, ['ready', 'failed'], true) ? $previous : 'never';
+        return [in_array($previous, ['ready', 'failed'], true) ? $previous : 'never', $token];
     }
 
-    private function release(MediaShare $share, string $status, bool $completeScan): void
+    /** Gives the lock back, but only the one this scan holds: after a takeover it belongs to the other scan. */
+    private function release(MediaShare $share, string $token, string $status, bool $completeScan): void
     {
         $update = ['index_status' => $status, 'index_started_at' => null];
         if ($completeScan && $status === 'ready') {
             $update['indexed_at'] = now();
         }
 
-        $this->db->table('media_shares')->where('id', $share->getKey())->update($update);
+        $this->db->table('media_shares')->where('id', $share->getKey())->where('index_started_at', $token)->update($update);
     }
 
-    private function runCentral(MediaShare $share, ScanMode $mode, string $scopePath): IndexDelta
+    /**
+     * Shows the scan is alive, so a long one is not taken over after STALE_AFTER_SECONDS: that is for a dead scan.
+     * Does nothing but stop the scan when it lost the lock in the meantime.
+     *
+     * @throws IndexScanFailed
+     */
+    private function holdLock(MediaShare $share, string $token): string
+    {
+        $next = now()->format('Y-m-d H:i:s.uP');
+        $held = $this->db->table('media_shares')->where('id', $share->getKey())->where('index_started_at', $token)->update(['index_started_at' => $next]);
+        if ($held === 0) {
+            throw new IndexScanFailed('lock_lost');
+        }
+
+        return $next;
+    }
+
+    /** @param string $token the lock token; moved on with every batch, so the caller releases with the latest */
+    private function runCentral(MediaShare $share, ScanMode $mode, string $scopePath, string &$token): IndexDelta
     {
         $runStart = now();
         $known = $mode === ScanMode::Incremental ? $this->knownTree($share, $scopePath, $runStart->getTimestamp()) : null;
@@ -124,6 +151,7 @@ final class IndexRunner
             // Flush before adding: the scanned folder comes last and must be in the final batch.
             if (count($batch) >= self::BATCH_SIZE) {
                 $delta = $delta->plus($this->writer->apply($share, $batch, $scopePath, false, $runStart));
+                $token = $this->holdLock($share, $token);
                 $batch = [];
             }
             $batch[] = $entry;

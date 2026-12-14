@@ -9,6 +9,7 @@ namespace App\Indexing;
 
 use App\Execution\PathOutsideShare;
 use App\Execution\PathResolver;
+use Closure;
 use Generator;
 
 /**
@@ -59,6 +60,14 @@ final class FolderScanner
 
     private int $skippedFolders = 0;
 
+    private int $read = 0;
+
+    /**
+     * @param  int  $tickEvery  call $tick after this many directory entries were read
+     * @param  (Closure(): void)|null  $tick  a sign of life while a long listing goes on
+     */
+    public function __construct(private readonly int $tickEvery = 1000, private readonly ?Closure $tick = null) {}
+
     /**
      * @param  string  $rootPath  absolute path of the share root
      * @param  string  $relativePath  the folder to scan below the root; '' is the root
@@ -69,7 +78,7 @@ final class FolderScanner
      */
     public function scan(string $rootPath, string $relativePath, ScanMode $mode, ?callable $known = null): Generator
     {
-        $relativePath = trim($relativePath, '/');
+        FolderIndexEntry::assertCleanPath($relativePath);
         // The scanned folder itself is not skipped quietly: its refusal is the caller's answer.
         PathResolver::resolveWithin($rootPath, $relativePath);
 
@@ -181,6 +190,9 @@ final class FolderScanner
                 continue; // gone since it was listed
             }
             $entries++;
+            if ($this->tick !== null && ++$this->read % $this->tickEvery === 0) {
+                ($this->tick)();
+            }
             $type = $found['mode'] & 0o170000;
             if ($type === 0o100000) {
                 $size += (int) $found['size'];

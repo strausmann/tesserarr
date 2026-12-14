@@ -9,7 +9,9 @@ namespace App\Satellites\Agent;
 
 use App\Execution\PathOutsideShare;
 use App\Execution\PathResolver;
+use App\Indexing\FolderIndexEntry;
 use App\Indexing\FolderScanner;
+use App\Indexing\InvalidIndexEntry;
 use App\Indexing\KnownTree;
 use App\Indexing\ScanMode;
 use App\Satellites\JobType;
@@ -42,12 +44,14 @@ final class JobRunner
 
     /**
      * @param  (Closure(int): void)|null  $sleep  waits that many seconds between two tries to send a batch; null really sleeps
+     * @param  (Closure(): int)|null  $clock  the time in seconds, for the sign of life of a long scan; null is time()
      */
     public function __construct(
         private readonly LocalRoots $roots,
         private readonly string $version,
         private readonly ?CentralClient $central = null,
         private readonly ?Closure $sleep = null,
+        private readonly ?Closure $clock = null,
     ) {}
 
     /**
@@ -110,6 +114,13 @@ final class JobRunner
             return JobOutcome::failed('unknown_root');
         }
 
+        try {
+            // The same rule the central instance applies: no two spellings of one folder.
+            FolderIndexEntry::assertCleanPath($path);
+        } catch (InvalidIndexEntry) {
+            return JobOutcome::failed('invalid_payload');
+        }
+
         $rootPath = $this->roots->path($root);
         try {
             $resolved = PathResolver::resolveWithin($rootPath, $path);
@@ -125,19 +136,18 @@ final class JobRunner
             return JobOutcome::failed('no_uplink');
         }
 
-        $scope = trim($path, '/');
-        $scanner = new FolderScanner;
-        $uplink = new IndexUplink($this->central, $jobId, $this->sleep, $alive);
-        $found = new KnownTree;
+        $scope = $path;
+        $uplink = new IndexUplink($this->central, $jobId, $this->sleep, $alive, $this->clock);
+        // A long listing sends no entry; the uplink then still shows the job is alive.
+        $scanner = new FolderScanner(tick: static fn () => $uplink->tick());
+        $found = [];
         $scannedAt = time();
 
         try {
             // The scanner resolves every folder through PathResolver again; nothing of $resolved is reused.
             foreach ($scanner->scan($rootPath, $scope, $mode, $mode === ScanMode::Incremental ? ($this->remembered[$root] ?? null) : null) as $entry) {
                 $uplink->add($entry);
-                if ($scope === '') {
-                    $found->add($entry, $scannedAt);
-                }
+                $found[] = $entry;
             }
             $folders = $uplink->finish();
         } catch (PathOutsideShare) {
@@ -146,9 +156,13 @@ final class JobRunner
             return JobOutcome::failed($failed->reason, ['status' => $failed->status]);
         }
 
-        // Only a scan of the whole root tells what the whole root looks like.
+        // A scan of the whole root tells what the whole root looks like. A scan of a subtree puts its
+        // findings in place of the old ones, or the next incremental scan would write the old picture back
+        // over what the subtree scan corrected; with nothing to correct, the memory is dropped.
         if ($scope === '') {
-            $this->remembered[$root] = $found;
+            $this->remembered[$root] = KnownTree::fromEntries($found, $scannedAt);
+        } elseif (! isset($this->remembered[$root]) || ! $this->remembered[$root]->replaceSubtree($scope, $found, $scannedAt)) {
+            unset($this->remembered[$root]);
         }
 
         return JobOutcome::done([

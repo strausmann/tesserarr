@@ -116,8 +116,14 @@ final readonly class FolderIndexEntry
             && preg_match('/[\x00-\x1F\x7F\/]/', $name) !== 1;
     }
 
-    /** @throws InvalidIndexEntry */
-    private static function assertCleanPath(string $path): void
+    /**
+     * A clean path is relative, '/'-separated and has no empty, '.' or '..'
+     * segment, no leading or trailing slash. Two spellings of one folder
+     * would be two rows of the index.
+     *
+     * @throws InvalidIndexEntry
+     */
+    public static function assertCleanPath(string $path): void
     {
         if ($path === '') {
             return;
@@ -131,7 +137,7 @@ final readonly class FolderIndexEntry
         }
         foreach ($segments as $segment) {
             if (! self::isIndexableName($segment)) {
-                throw new InvalidIndexEntry('The path holds a segment that cannot be indexed.');
+                throw new InvalidIndexEntry('The path is not a clean path: it holds an empty, dot or unusable segment.');
             }
         }
     }

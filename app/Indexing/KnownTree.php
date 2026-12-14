@@ -48,6 +48,62 @@ final class KnownTree
         }
     }
 
+    /**
+     * Puts what a scan of one subtree found in place of what was known of it,
+     * and moves the sizes of the folders above by the difference, so the
+     * numbers still add up. Without an earlier picture of the subtree there is
+     * nothing to correct: false, and the caller drops the whole tree instead.
+     *
+     * @param  iterable<FolderIndexEntry>  $entries  the scan's entries, the scanned folder last
+     * @return bool whether the subtree was replaced
+     */
+    public function replaceSubtree(string $scope, iterable $entries, int $scannedAt): bool
+    {
+        if ($scope === '' || ! isset($this->folders[$scope])) {
+            return false;
+        }
+
+        $oldSize = $this->folders[$scope][3];
+        $prefix = $scope.'/';
+        foreach (array_keys($this->folders) as $path) {
+            if ($path === $scope || str_starts_with($path, $prefix)) {
+                unset($this->folders[$path], $this->children[$path], $this->childSizes[$path]);
+            }
+        }
+
+        $entry = new FolderIndexEntry($scope, 0, 0, 0, 0);
+        $parent = (string) $entry->parentPath();
+        $this->childSizes[$parent] = ($this->childSizes[$parent] ?? 0) - $oldSize;
+        $this->children[$parent] = array_values(array_filter($this->children[$parent] ?? [], fn (string $name) => $name !== $entry->name()));
+
+        $newSize = $oldSize;
+        foreach ($entries as $found) {
+            $this->add($found, $scannedAt);
+            if ($found->path === $scope) {
+                $newSize = $found->sizeBytes;
+            }
+        }
+
+        $delta = $newSize - $oldSize;
+        $ancestor = $parent;
+        while (true) {
+            if (isset($this->folders[$ancestor])) {
+                $this->folders[$ancestor][3] += $delta;
+            }
+            // The direct parent's child sizes were just moved by remove and add; the ones above hold the parent's size.
+            if ($ancestor !== $parent) {
+                $this->childSizes[$ancestor] = ($this->childSizes[$ancestor] ?? 0) + $delta;
+            }
+            if ($ancestor === '') {
+                break;
+            }
+            $slash = strrpos($ancestor, '/');
+            $ancestor = $slash === false ? '' : substr($ancestor, 0, $slash);
+        }
+
+        return true;
+    }
+
     public function count(): int
     {
         return count($this->folders);

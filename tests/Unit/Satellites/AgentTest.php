@@ -468,13 +468,18 @@ it('rejects an index_scan path escaping its local root', function (string $path)
 
     expect($outcome->status)->toBe('failed')->and($outcome->result)->toBe(['error' => 'path_outside_share']);
 })->with([
-    'parent' => ['../outside'],
-    'absolute' => ['/etc'],
     'a link out of the root' => ['escape'],
     'inside a link out of the root' => ['escape/secret.txt'],
     'missing' => ['season9'],
-    'a NUL byte' => ["season1\0"],
 ]);
+
+// A path that is not clean never reaches the file system: it is not a path the index can hold.
+it('rejects an index_scan path that is not a clean relative path', function (string $path) {
+    [$runner] = runnerWithRoot();
+    $outcome = $runner->run('index_scan', ['root' => 'tv', 'path' => $path, 'mode' => 'incremental']);
+
+    expect($outcome->status)->toBe('failed')->and($outcome->result)->toBe(['error' => 'invalid_payload']);
+})->with(['parent' => ['../outside'], 'absolute' => ['/etc'], 'a NUL byte' => ["season1\0"]]);
 
 it('fails a job of a type or a payload it cannot use', function () {
     [$runner] = runnerWithRoot();

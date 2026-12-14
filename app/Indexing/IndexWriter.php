@@ -41,11 +41,11 @@ final class IndexWriter
     /**
      * @param  iterable<FolderIndexEntry>  $entries
      *
-     * @throws InvalidIndexEntry when an entry lies outside the scope
+     * @throws InvalidIndexEntry when an entry or the scope is not a clean path, or an entry lies outside the scope
      */
     public function apply(MediaShare $share, iterable $entries, string $scopePath, bool $final, ?CarbonInterface $runStart = null): IndexDelta
     {
-        $scopePath = trim($scopePath, '/');
+        FolderIndexEntry::assertCleanPath($scopePath);
         $stamp = ($runStart ?? now())->format('Y-m-d H:i:s.uP');
         $shareId = (int) $share->getKey();
 
@@ -53,6 +53,8 @@ final class IndexWriter
         $paths = [];
         $scopeEntry = null;
         foreach ($entries as $entry) {
+            // The satellite's entries were checked by fromArray; the central scanner's are checked here.
+            FolderIndexEntry::assertCleanPath($entry->path);
             if (! self::inside($scopePath, $entry->path)) {
                 throw new InvalidIndexEntry('An entry lies outside the scanned folder.');
             }

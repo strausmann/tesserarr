@@ -29,6 +29,12 @@ final class IndexUplink
 
     private const RETRY_WAITS = [1, 2, 4];
 
+    /** The longest a Retry-After makes the uplink wait; the job expires after 5 minutes without a sign. */
+    public const MAX_RETRY_AFTER = 120;
+
+    /** A batch, empty if need be, at least this often while a scan runs: the sign of life of the job. */
+    public const SIGN_OF_LIFE_SECONDS = 60;
+
     /** @var list<array{path: string, entry_count: int, child_folder_count: int, size_bytes: int, mtime: int}> */
     private array $pending = [];
 
@@ -38,19 +44,28 @@ final class IndexUplink
 
     private int $folders = 0;
 
+    private int $lastSent;
+
+    /** @var Closure(): int */
+    private readonly Closure $clock;
+
     /** @var Closure(int): void */
     private readonly Closure $sleep;
 
     /**
      * @param  (Closure(int): void)|null  $sleep  waits that many seconds; null really sleeps
      * @param  (Closure(): void)|null  $alive  called after every batch the central instance took
+     * @param  (Closure(): int)|null  $clock  the time in seconds; null is time()
      */
     public function __construct(
         private readonly CentralClient $central,
         private readonly int $jobId,
         ?Closure $sleep = null,
         private readonly ?Closure $alive = null,
+        ?Closure $clock = null,
     ) {
+        $this->clock = $clock ?? static fn (): int => time();
+        $this->lastSent = ($this->clock)();
         $this->sleep = $sleep ?? static function (int $seconds): void {
             sleep($seconds);
         };
@@ -69,6 +84,20 @@ final class IndexUplink
         $this->pending[] = $wire;
         $this->pendingBytes += $bytes;
         $this->folders++;
+    }
+
+    /**
+     * Called while a long listing goes on and no entry comes: sends the pending
+     * entries (none, if need be) once SIGN_OF_LIFE_SECONDS have passed since the
+     * last batch, so the job does not expire for want of a sign.
+     *
+     * @throws UplinkFailed
+     */
+    public function tick(): void
+    {
+        if (($this->clock)() - $this->lastSent >= self::SIGN_OF_LIFE_SECONDS) {
+            $this->flush(false);
+        }
     }
 
     /**
@@ -95,17 +124,21 @@ final class IndexUplink
     {
         $batchNo = ++$this->batchNo;
         $status = 0;
+        $retryAfter = null;
 
         foreach ([0, ...self::RETRY_WAITS] as $wait) {
             if ($wait > 0) {
-                ($this->sleep)($wait);
+                // A throttled answer names how long to wait; honour it (up to a limit), never wait less than planned.
+                ($this->sleep)($retryAfter !== null ? max($wait, min($retryAfter, self::MAX_RETRY_AFTER)) : $wait);
             }
 
             $reply = $this->central->indexBatch($this->jobId, $batchNo, $this->pending, $final);
             $status = $reply->status;
+            $retryAfter = $reply->status === 429 ? $reply->retryAfter : null;
             if ($reply->successful()) {
                 $this->pending = [];
                 $this->pendingBytes = 0;
+                $this->lastSent = ($this->clock)();
                 if ($this->alive !== null) {
                     ($this->alive)();
                 }
