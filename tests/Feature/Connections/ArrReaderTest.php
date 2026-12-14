@@ -18,30 +18,45 @@ use Illuminate\Support\Facades\Http;
 /*
 | What Tesserarr reads from Sonarr, Radarr and Prowlarr (task 20): the root
 | folders, the quality profiles and the tags, with the key in the X-Api-Key
-| header and nothing written. The answers below are shaped after the OpenAPI
-| documents of the three projects, with made-up values:
-|   Sonarr v4  https://sonarr.tv/docs/api/       RootFolderResource, QualityProfileResource, TagResource
-|   Radarr v5  https://radarr.video/docs/api/    the same resources under /api/v3
-|   Prowlarr   https://prowlarr.com/docs/api/    TagResource under /api/v1
+| header and nothing written.
+|
+| The answers below follow the OpenAPI documents of the three projects, field
+| by field (names, types, nullable), with made-up values. Sources, develop
+| branch as of 2026-12-14:
+|   Sonarr   src/Sonarr.Api.V3/openapi.json    commit 5c6c271fdabaf3f6dda17511672f1f2ad7596ec5
+|            GET /api/v3/rootfolder (RootFolderResource: id, path?, accessible, freeSpace? int64, totalSpace? int64,
+|            unmappedFolders?), GET /api/v3/qualityprofile (QualityProfileResource: id, name?, upgradeAllowed, cutoff,
+|            items?, minFormatScore, cutoffFormatScore, minUpgradeFormatScore, formatItems?), GET /api/v3/tag (id, label?)
+|   Radarr   src/Radarr.Api.V3/openapi.json    commit 29ac74d49b54eade79e16171ff59b3caaeaf68fc
+|            the same paths; RootFolderResource has no totalSpace, QualityProfileResource has `language` (id, name?)
+|   Prowlarr src/Prowlarr.Api.V1/openapi.json  commit c7e320583bcf035dc2ab5ea4456dd14e7d6deea9
+|            GET /api/v1/tag (TagResource: id, label?)
+| Fields marked `?` are nullable in the documents: path, name, label and freeSpace can be null.
 | Every address and key is made up; the key marker is searched for in every
 | request URL, exception and recorded state.
 */
 
-function rootFolderBody(): array
+function rootFolderBody(ConnectionKind $kind = ConnectionKind::Sonarr): array
 {
+    $extra = $kind === ConnectionKind::Sonarr ? ['totalSpace' => 4_294_967_296] : [];
+
     return [
-        ['path' => '/data/tv', 'accessible' => true, 'freeSpace' => 1_073_741_824, 'unmappedFolders' => [['name' => 'Old', 'path' => '/data/tv/Old', 'relativePath' => 'Old']], 'id' => 1],
-        ['path' => '/data/anime', 'accessible' => true, 'freeSpace' => 0, 'unmappedFolders' => [], 'id' => 2],
-        // An unreachable folder has no free space to report.
-        ['path' => '/data/gone', 'accessible' => false, 'unmappedFolders' => [], 'id' => 3],
+        ['id' => 1, 'path' => '/data/tv', 'accessible' => true, 'freeSpace' => 1_073_741_824, ...$extra, 'unmappedFolders' => [['name' => 'Old', 'path' => '/data/tv/Old', 'relativePath' => 'Old']]],
+        ['id' => 2, 'path' => '/data/anime', 'accessible' => true, 'freeSpace' => 0, ...$extra, 'unmappedFolders' => []],
+        // An unreachable folder: freeSpace is nullable in the documents.
+        ['id' => 3, 'path' => '/data/gone', 'accessible' => false, 'freeSpace' => null, 'unmappedFolders' => null],
     ];
 }
 
-function qualityProfileBody(): array
+function qualityProfileBody(ConnectionKind $kind = ConnectionKind::Sonarr): array
 {
+    $source = $kind === ConnectionKind::Sonarr ? 'television' : 'tv';
+    $quality = ['id' => 1, 'name' => 'SDTV', 'source' => $source, 'resolution' => 480] + ($kind === ConnectionKind::Radarr ? ['modifier' => 'none'] : []);
+    $extra = $kind === ConnectionKind::Radarr ? ['language' => ['id' => 1, 'name' => 'English']] : [];
+
     return [
-        ['id' => 1, 'name' => 'Any', 'upgradeAllowed' => false, 'cutoff' => 1, 'items' => [['quality' => ['id' => 1, 'name' => 'SDTV', 'source' => 'television', 'resolution' => 480], 'items' => [], 'allowed' => true]], 'minFormatScore' => 0, 'cutoffFormatScore' => 0, 'formatItems' => []],
-        ['id' => 6, 'name' => 'HD-1080p', 'upgradeAllowed' => true, 'cutoff' => 7, 'items' => [], 'minFormatScore' => 0, 'cutoffFormatScore' => 0, 'formatItems' => []],
+        ['id' => 1, 'name' => 'Any', 'upgradeAllowed' => false, 'cutoff' => 1, 'items' => [['id' => 1000, 'name' => null, 'quality' => $quality, 'items' => [], 'allowed' => true]], 'minFormatScore' => 0, 'cutoffFormatScore' => 0, 'minUpgradeFormatScore' => 1, 'formatItems' => [['id' => 0, 'format' => 3, 'name' => 'Synthetic', 'score' => 10]], ...$extra],
+        ['id' => 6, 'name' => 'HD-1080p', 'upgradeAllowed' => true, 'cutoff' => 7, 'items' => null, 'minFormatScore' => 0, 'cutoffFormatScore' => 0, 'minUpgradeFormatScore' => 1, 'formatItems' => null, ...$extra],
     ];
 }
 
@@ -51,7 +66,7 @@ function tagBody(): array
 }
 
 it('lists root folders with free space', function (ConnectionKind $kind) {
-    Http::fake(['*' => Http::response(rootFolderBody(), 200)]);
+    Http::fake(['*' => Http::response(rootFolderBody($kind), 200)]);
     $connection = connectionOf($kind);
 
     $folders = app(ArrReader::class)->rootFolders($connection);
@@ -68,7 +83,7 @@ it('lists root folders with free space', function (ConnectionKind $kind) {
 })->with([ConnectionKind::Sonarr, ConnectionKind::Radarr]);
 
 it('lists quality profiles and tags', function (ConnectionKind $kind, string $path) {
-    Http::fake(['*qualityprofile' => Http::response(qualityProfileBody(), 200), '*tag' => Http::response(tagBody(), 200)]);
+    Http::fake(['*qualityprofile' => Http::response(qualityProfileBody($kind), 200), '*tag' => Http::response(tagBody(), 200)]);
     $connection = connectionOf($kind);
 
     $tags = app(ArrReader::class)->tags($connection);
@@ -95,8 +110,8 @@ it('lists quality profiles and tags', function (ConnectionKind $kind, string $pa
 
 it('ignores unknown fields', function () {
     Http::fake([
-        '*rootfolder' => Http::response([['path' => '/data/tv', 'freeSpace' => 5, 'future' => 'UPSTREAM-MARKER', 'unmappedFolders' => [['path' => 'UPSTREAM-MARKER']]]], 200),
-        '*qualityprofile' => Http::response([['id' => 1, 'name' => 'Any', 'future' => 'UPSTREAM-MARKER', 'items' => [['x' => 'UPSTREAM-MARKER']]]], 200),
+        '*rootfolder' => Http::response([['id' => 1, 'path' => '/data/tv', 'accessible' => true, 'freeSpace' => 5, 'totalSpace' => 9, 'future' => 'UPSTREAM-MARKER', 'unmappedFolders' => [['name' => 'UPSTREAM-MARKER', 'path' => 'UPSTREAM-MARKER', 'relativePath' => 'UPSTREAM-MARKER']]]], 200),
+        '*qualityprofile' => Http::response([['id' => 1, 'name' => 'Any', 'upgradeAllowed' => true, 'cutoff' => 1, 'future' => 'UPSTREAM-MARKER', 'language' => ['id' => 1, 'name' => 'UPSTREAM-MARKER'], 'items' => [['id' => 1, 'name' => 'UPSTREAM-MARKER']], 'formatItems' => [['id' => 0, 'name' => 'UPSTREAM-MARKER']]]], 200),
         '*tag' => Http::response([['id' => 1, 'label' => 'kids', 'future' => 'UPSTREAM-MARKER']], 200),
     ]);
     $connection = connectionOf();
@@ -116,6 +131,7 @@ it('leaves out entries that are not what the service sends and cuts what is too 
         '*rootfolder' => Http::response([
             ['path' => '/data/ok', 'freeSpace' => 1],
             ['path' => '', 'freeSpace' => 1],
+            ['id' => 9, 'path' => null, 'accessible' => false, 'freeSpace' => null],
             ['path' => 7],
             ['freeSpace' => 1],
             'junk',
@@ -123,8 +139,8 @@ it('leaves out entries that are not what the service sends and cuts what is too 
             ['path' => '/data/text', 'freeSpace' => 'lots'],
             ['path' => '/'.str_repeat('p', 5000)],
         ], 200),
-        '*qualityprofile' => Http::response([['id' => 1, 'name' => 'Ok'], ['id' => '2', 'name' => 'String id'], ['id' => 3], ['id' => 4, 'name' => ''], ['id' => 5, 'name' => str_repeat('n', 500)]], 200),
-        '*tag' => Http::response([['id' => 1, 'label' => 'ok'], ['label' => 'no id'], ['id' => 2, 'label' => ''], ['id' => 3, 'label' => str_repeat('l', 500)]], 200),
+        '*qualityprofile' => Http::response([['id' => 1, 'name' => 'Ok'], ['id' => '2', 'name' => 'String id'], ['id' => 3], ['id' => 7, 'name' => null], ['id' => 4, 'name' => ''], ['id' => 5, 'name' => str_repeat('n', 500)]], 200),
+        '*tag' => Http::response([['id' => 1, 'label' => 'ok'], ['label' => 'no id'], ['id' => 2, 'label' => ''], ['id' => 5, 'label' => null], ['id' => 3, 'label' => str_repeat('l', 500)]], 200),
     ]);
     $connection = connectionOf();
     $reader = app(ArrReader::class);
