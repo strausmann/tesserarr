@@ -1,0 +1,65 @@
+---
+title: Connections
+description: Connect Sonarr, Radarr, Prowlarr, Syncthing and Plex, test them and see their status.
+---
+
+Connections are under **Connections** in the menu. Seeing them needs the permission `connections.view`, adding, changing,
+testing and removing them `connections.manage`. Every kind can be added any number of times; there is no default instance.
+
+## Add a connection
+
+Pick a kind and choose **Add**. Each connection has:
+
+| Field | Meaning |
+| --- | --- |
+| Display name | Unique within its kind. |
+| Short name (slug) | Letters, digits and single hyphens, for example `sonarr-4k`; unique over all kinds. It is part of the address of the page and is suggested from the name. |
+| Address | Scheme, host and port, without `/api`. Only `http` and `https`; no user name, query or path. Redirects are never followed. |
+| API key | Stored encrypted, never shown again. A Plex connection has no key field: you sign in with Plex. |
+| Runs at | Syncthing only: the central instance, or a [satellite](/tesserarr/install/satellite/). |
+
+**The key goes only where it was saved for.** When you change the scheme, host or port of a connection, you type the key
+again; a stored key is never sent to a new address. Changing the address, the key or the place resets the last test result. Pointing a connection that holds a key or token at another scheme, host or port also needs a fresh second factor.
+
+## Test and status
+
+**Test connection** asks the service for its version (5 s to connect, 10 s in total) and shows one of four states:
+
+| State | Meaning |
+| --- | --- |
+| OK | The service answered with a version. |
+| Key refused | `401`; for Syncthing also `403`. For Plex it says **Sign in again**. |
+| Not reachable | Timeout or connection failed. |
+| Unexpected answer | Another status, a redirect or an answer that is not what this kind sends. |
+
+Only a fixed class of error is shown, never what the service said. The same states are on the
+[status page](/tesserarr/admin/backups-and-upgrades/#backups-on-the-status-page) and from the command line:
+`tesserarr:connection:test <slug>`, `--kind=<kind>` or `--all` (exit code 0 only when every connection tested is OK).
+
+## Plex
+
+Choose **Sign in with Plex**: plex.tv asks you to approve a PIN in another window and Tesserarr stores the token for the
+server, encrypted. You can also paste a token instead. The sign-in only runs against an **https** address, because the token
+is the key to your Plex account; with an http address the button is disabled and pasting stays possible. Changing the address
+of a Plex connection drops the stored token: sign in again or paste a new one.
+
+When Plex refuses the token (`401`), the connection shows **Sign in again**. It stays so through tests that say nothing
+about the token (a timeout, no connection, a server error) until a test succeeds or you sign in again.
+
+## Syncthing through a satellite
+
+A Syncthing next to a satellite is checked by the satellite, with the key of the satellite (`TESSERARR_SATELLITE_SYNCTHING_API_KEY_FILE`);
+no key is stored centrally. The satellite only sends that key to **its own** Syncthing, set by `TESSERARR_SATELLITE_SYNCTHING_URL`;
+a job naming another origin is refused. Creating such a connection, sending one through a satellite or changing its
+address needs a fresh second factor.
+
+## Who can scan your network
+
+Addresses are set by whoever holds `connections.manage`, and private addresses are allowed on purpose: your services run there.
+So that person can make the central instance (or a satellite) send a `GET` of a fixed path to any host it can reach and see
+whether it answered. Nothing the service says is shown, redirects are not followed, and the key stays with its address. Give
+`connections.manage` only to people you would trust with your network.
+
+## Remove
+
+**Remove connection** forgets address and key. Nothing changes at the service.

@@ -38,5 +38,9 @@ final class PersonalInput
         'q',
         // The client secret of an OIDC provider (task 13, Codex review).
         'client_secret',
+        // A connection to Sonarr, Radarr, Prowlarr, Syncthing or Plex (task 19): its key, and its address,
+        // which somebody may have typed with the key in it (http://user:key@host).
+        'api_key',
+        'base_url',
     ];
 }

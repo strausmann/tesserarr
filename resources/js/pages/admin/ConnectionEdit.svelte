@@ -1,0 +1,406 @@
+<!--
+SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<script module lang="ts">
+    export const layout = { title: 'connections.title' };
+</script>
+
+<script lang="ts">
+    import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+    import { Link, page, router } from '@inertiajs/svelte';
+    import { onDestroy, untrack } from 'svelte';
+    import AppHead from '@/components/AppHead.svelte';
+    import ConnectionState from '@/components/ConnectionState.svelte';
+    import Dialog from '@/components/ui/Dialog.svelte';
+    import Field from '@/components/ui/Field.svelte';
+    import Segmented from '@/components/ui/Segmented.svelte';
+    import type { ConnectionDetail, Kind, TestAnswer } from '@/lib/connections';
+    import { ensureConfirmed } from '@/lib/confirmation.svelte';
+    import { errorKey, pollPlexLink, slugFrom, startPlexLink, testConnection } from '@/lib/connections';
+    import { locale, t } from '@/lib/i18n';
+
+    // The detail page of one connection (Connection-Edit.dc.html), also the
+    // form for a new one. The key is written and never read back: the page
+    // only knows that one is stored. A changed address needs the key typed
+    // again (the server enforces it; the form says so up front). Plex has no
+    // key field: the person signs in at plex.tv with a PIN.
+    let {
+        connection,
+        kind,
+        satellites,
+        can_manage,
+    }: {
+        connection: ConnectionDetail | null;
+        kind: Kind;
+        satellites: { id: number; name: string }[];
+        can_manage: boolean;
+    } = $props();
+
+    const errors = $derived(((page.props as { errors?: Record<string, string> }).errors ?? {}) as Record<string, string>);
+    const isNew = $derived(connection === null);
+    const kindName = $derived(t(`connections.kind.${kind}`));
+
+    // svelte-ignore state_referenced_locally
+    let name = $state(connection?.name ?? '');
+    // svelte-ignore state_referenced_locally
+    let slug = $state(connection?.slug ?? '');
+    // svelte-ignore state_referenced_locally
+    let slugTouched = $state(connection !== null);
+    // svelte-ignore state_referenced_locally
+    let address = $state(connection?.base_url ?? '');
+    let key = $state('');
+    // svelte-ignore state_referenced_locally
+    let replacing = $state(connection === null || !connection.has_key);
+    // svelte-ignore state_referenced_locally
+    let where = $state(connection?.via_satellite_id ? String(connection.via_satellite_id) : '');
+    let busy = $state(false);
+
+    // The same component shows the form of a new connection and, after saving, its detail page, and a
+    // reload hands it new props: what the form holds follows the connection it is given.
+    $effect(() => {
+        const c = connection;
+        untrack(() => {
+            name = c?.name ?? '';
+            slug = c?.slug ?? '';
+            slugTouched = c !== null;
+            address = c?.base_url ?? '';
+            key = '';
+            replacing = c === null || !c.has_key;
+            where = c?.via_satellite_id ? String(c.via_satellite_id) : '';
+            answer = c && c.state !== 'unchecked' ? c : null;
+        });
+    });
+
+    $effect(() => {
+        if (!slugTouched) {
+            slug = slugFrom(name);
+        }
+    });
+
+    const viaSatellite = $derived(where !== '');
+    const originChanged = $derived(connection !== null && originOf(address) !== originOf(connection.base_url));
+    const dirty = $derived(
+        connection !== null &&
+            (name !== connection.name ||
+                slug !== connection.slug ||
+                address !== connection.base_url ||
+                key !== '' ||
+                where !== (connection.via_satellite_id ? String(connection.via_satellite_id) : '')),
+    );
+    const keyField = $derived(!viaSatellite);
+    // Plex has no key to type: another address drops the stored token, and the person signs in again or pastes one.
+    const needsKeyAgain = $derived(keyField && kind !== 'plex' && !isNew && originChanged && key === '');
+    const dropsPlexToken = $derived(kind === 'plex' && !isNew && originChanged && key === '' && (connection?.has_key ?? false));
+    // The PIN of plex.tv is only run against an address that is protected in transit; pasting stays possible.
+    const plexNeedsHttps = $derived(kind === 'plex' && connection !== null && !connection.base_url.toLowerCase().startsWith('https://'));
+
+    function originOf(value: string): string {
+        try {
+            return new URL(value).origin;
+        } catch {
+            return value;
+        }
+    }
+
+    function payload(): Record<string, string | number | null> {
+        return {
+            ...(isNew ? { kind } : {}),
+            name,
+            slug,
+            base_url: address,
+            api_key: keyField && key !== '' ? key : null,
+            via_satellite_id: viaSatellite ? Number(where) : null,
+        };
+    }
+
+    async function save(): Promise<void> {
+        if (busy || !can_manage) {
+            return;
+        }
+        // A satellite sends its own key to the address: where it goes needs a fresh second factor.
+        const satelliteChanged =
+            viaSatellite && (connection === null || originChanged || where !== String(connection.via_satellite_id ?? ''));
+        if (satelliteChanged && !(await ensureConfirmed('satellite_connection', t('confirmation.action.satellite_connection')))) {
+            return;
+        }
+        // A stored key or token is sent to the address: pointing it elsewhere needs a fresh second factor.
+        if (!viaSatellite && !isNew && originChanged && (connection?.has_key ?? false)
+            && !(await ensureConfirmed('connection_address', t('confirmation.action.connection_address')))) {
+            return;
+        }
+        busy = true;
+        const options = {
+            preserveScroll: true,
+            onFinish: () => {
+                busy = false;
+                key = '';
+            },
+        };
+        if (connection === null) {
+            router.post('/admin/connections', payload(), options);
+        } else {
+            router.put(`/admin/connections/${connection.slug}`, payload(), options);
+        }
+    }
+
+    // --- test ----------------------------------------------------------------
+
+    let testing = $state(false);
+    // svelte-ignore state_referenced_locally
+    let answer = $state<TestAnswer | null>(connection && connection.state !== 'unchecked' ? connection : null);
+    let testFailed = $state(false);
+
+    async function test(): Promise<void> {
+        if (!connection || testing) {
+            return;
+        }
+        testing = true;
+        testFailed = false;
+        const result = await testConnection(connection.slug);
+        testing = false;
+        if (result === null) {
+            testFailed = true;
+
+            return;
+        }
+        answer = result;
+    }
+
+    // --- plex ----------------------------------------------------------------
+
+    let plexNote = $state<'waiting' | 'linked' | 'failed' | 'expired' | null>(null);
+    let plexUrl = $state<string | null>(null);
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    onDestroy(() => {
+        stopped = true;
+        clearTimeout(timer);
+    });
+
+    async function plexSignIn(): Promise<void> {
+        if (!connection || plexNote === 'waiting') {
+            return;
+        }
+        const slugNow = connection.slug;
+        const pin = await startPlexLink(slugNow);
+        if (pin === null) {
+            plexNote = 'failed';
+
+            return;
+        }
+        plexUrl = pin.auth_url;
+        plexNote = 'waiting';
+        window.open(pin.auth_url, '_blank', 'noopener,noreferrer');
+        const deadline = Date.now() + pin.expires_in * 1000;
+        const look = async (): Promise<void> => {
+            if (stopped) {
+                return;
+            }
+            if (Date.now() > deadline) {
+                plexNote = 'expired';
+
+                return;
+            }
+            const poll = await pollPlexLink(slugNow, pin.pin_id);
+            if (stopped) {
+                return;
+            }
+            if (poll === 'refused' || poll === 'failed') {
+                plexNote = poll === 'refused' ? 'expired' : 'failed';
+
+                return;
+            }
+            if (poll.linked) {
+                plexNote = 'linked';
+                answer = poll;
+                router.reload({ only: ['connection'] });
+
+                return;
+            }
+            timer = setTimeout(look, 2000);
+        };
+        timer = setTimeout(look, 2000);
+    }
+
+    // --- remove --------------------------------------------------------------
+
+    let removing = $state(false);
+
+    function remove(): void {
+        if (connection) {
+            router.delete(`/admin/connections/${connection.slug}`, { onFinish: () => (removing = false) });
+        }
+    }
+
+    const dateFormat = $derived(new Intl.DateTimeFormat(locale(), { dateStyle: 'medium' }));
+    const runOptions = $derived([
+        { value: '', label: t('connections.run_central') },
+        ...satellites.map((s) => ({ value: String(s.id), label: t('connections.run_satellite', { name: s.name }) })),
+    ]);
+</script>
+
+<AppHead title={isNew ? t('connections.new_title', { kind: kindName }) : (connection?.name ?? '')} />
+
+<div class="tr-page">
+    <Link href="/connections" class="tr-back">
+        <ArrowLeft size={18} aria-hidden="true" />
+        <span>{t('connections.back')}</span>
+    </Link>
+
+    <header class="tr-page-header">
+        <div>
+            <h1 class="tr-page-title">{isNew ? t('connections.new_title', { kind: kindName }) : connection?.name}</h1>
+            {#if !isNew && connection}
+                <p class="tr-lead">{kindName} · <code>{connection.slug}</code></p>
+            {/if}
+        </div>
+    </header>
+
+    {#if !can_manage}
+        <p class="tr-sub">{t('connections.no_manage')}</p>
+    {/if}
+
+    <form
+        id="tr-connection-form"
+        class="tr-panel tr-connection-form"
+        onsubmit={(e) => {
+            e.preventDefault();
+            save();
+        }}
+    >
+        <Field purpose="name" label={t('connections.name')} bind:value={name} error={errors.name ?? null} disabled={!can_manage} required />
+        <Field
+            purpose="identifier"
+            label={t('connections.slug')}
+            bind:value={slug}
+            hint={t('connections.slug_hint')}
+            error={errors.slug ?? null}
+            disabled={!can_manage}
+            oninput={() => (slugTouched = true)}
+            required
+        />
+        <Field
+            purpose="url"
+            label={t('connections.address')}
+            bind:value={address}
+            hint={t('connections.address_hint')}
+            placeholder="http://{kind}.example.invalid"
+            error={errors.base_url ?? null}
+            disabled={!can_manage}
+            required
+        />
+
+        {#if kind === 'syncthing' && satellites.length > 0}
+            <Segmented id="tr-run-at" label={t('connections.run_at')} options={runOptions} bind:value={where} disabled={!can_manage} />
+            {#if errors.via_satellite_id}<p class="tr-error" role="alert">{errors.via_satellite_id}</p>{/if}
+        {/if}
+
+        {#if viaSatellite}
+            <p class="tr-sub">{t('connections.satellite_key')}</p>
+        {:else if connection?.has_key && !replacing}
+            <div class="flex flex-col gap-1.5">
+                <span class="tr-field-label">{t('connections.key')}</span>
+                <div class="flex items-center justify-between gap-3">
+                    <span class="tr-sub">
+                        {t('connections.key_set', { date: connection.key_set_at ? dateFormat.format(new Date(connection.key_set_at)) : '–' })}
+                    </span>
+                    {#if can_manage}
+                        <button type="button" class="tr-button" onclick={() => (replacing = true)}>{t('connections.key_replace')}</button>
+                    {/if}
+                </div>
+                {#if originChanged && kind !== 'plex'}<p class="tr-error" role="alert">{t('connections.key_new_address')}</p>{/if}
+                {#if dropsPlexToken}<p class="tr-sub" role="status">{t('connections.plex.address_drops_token')}</p>{/if}
+            </div>
+        {:else}
+            <Field
+                purpose="api-key"
+                label={kind === 'plex' ? t('connections.key_plex') : t('connections.key')}
+                bind:value={key}
+                hint={needsKeyAgain ? t('connections.key_new_address') : kind === 'plex' ? t('connections.plex.hint') : t('connections.key_hint')}
+                error={errors.api_key ?? null}
+                disabled={!can_manage}
+                required={(isNew && kind !== 'plex') || needsKeyAgain}
+            />
+        {/if}
+
+        {#if can_manage}
+            <div class="tr-actions">
+                <button type="submit" class="tr-button tr-button--primary" disabled={busy}>
+                    {isNew ? t('connections.create') : t('connections.save')}
+                </button>
+                <Link href="/connections" class="tr-button">{t('connections.cancel')}</Link>
+            </div>
+        {/if}
+    </form>
+
+    {#if connection}
+        <section class="tr-panel" aria-labelledby="h-conn-test">
+            <div class="tr-panel-head">
+                <h2 id="h-conn-test" class="tr-panel-title">{t('connections.test_title')}</h2>
+                <span class="tr-sub">{t('connections.test_note')}</span>
+            </div>
+            <div class="tr-actions">
+                {#if can_manage}
+                    <button type="button" class="tr-button" onclick={test} disabled={testing}>
+                        {testing ? t('connections.testing') : t('connections.test')}
+                    </button>
+                    {#if kind === 'plex'}
+                        <button type="button" class="tr-button" onclick={plexSignIn} disabled={plexNote === 'waiting' || plexNeedsHttps} aria-describedby={plexNeedsHttps ? 'plex-https-note' : undefined}>
+                            {t('connections.plex.sign_in')}
+                        </button>
+                    {/if}
+                {/if}
+            </div>
+            {#if plexNeedsHttps && can_manage}
+                <p id="plex-https-note" class="tr-sub">{t('connections.plex.https_required')}</p>
+            {/if}
+            <div role="status" class="flex flex-col gap-1.5">
+                {#if testing}
+                    <span class="tr-sub">{t('connections.testing')}</span>
+                {:else if testFailed}
+                    <span class="tr-error">{t('connections.error.unreachable')}</span>
+                {:else if answer}
+                    <ConnectionState state={answer.state} />
+                    {#if answer.state === 'ok'}
+                        <span class="tr-sub">
+                            {t('connections.version', { version: answer.version ?? '–' })}{answer.latency_ms !== null ? ` · ${answer.latency_ms} ms` : ''}
+                        </span>
+                    {:else}
+                        <span class="tr-error">{t(errorKey(answer))}</span>
+                    {/if}
+                {:else}
+                    <ConnectionState state="unchecked" />
+                {/if}
+                {#if dirty}<span class="tr-sub">{t('connections.unsaved')}</span>{/if}
+                {#if plexNote === 'waiting'}
+                    <span class="tr-sub">{t('connections.plex.waiting')}</span>
+                    {#if plexUrl}<a class="tr-row-link" href={plexUrl} target="_blank" rel="noopener noreferrer">{t('connections.plex.open')}</a>{/if}
+                {:else if plexNote}
+                    <span class={plexNote === 'linked' ? 'tr-sub' : 'tr-error'}>{t(`connections.plex.${plexNote}`)}</span>
+                {/if}
+            </div>
+        </section>
+
+        {#if can_manage}
+            <section class="tr-danger-zone" aria-labelledby="h-conn-danger">
+                <div>
+                    <h2 id="h-conn-danger" class="tr-panel-title">{t('connections.danger')}</h2>
+                    <p class="text-ink-2">{t('connections.danger_text')}</p>
+                </div>
+                <button type="button" class="tr-button tr-button--danger" onclick={() => (removing = true)}>
+                    {t('connections.remove')}
+                </button>
+            </section>
+        {/if}
+    {/if}
+</div>
+
+<Dialog open={removing && connection !== null} title={t('connections.remove_title', { name: connection?.name ?? '' })} onclose={() => (removing = false)}>
+    <p>{t('connections.remove_confirm')}</p>
+    {#snippet footer()}
+        <button type="button" class="tr-button" onclick={() => (removing = false)}>{t('connections.keep')}</button>
+        <button type="button" class="tr-button tr-button--danger" onclick={remove}>{t('connections.remove_now')}</button>
+    {/snippet}
+</Dialog>

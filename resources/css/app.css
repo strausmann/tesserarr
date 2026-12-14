@@ -1435,6 +1435,81 @@
         font-weight: var(--tr-weight-bold);
     }
 
+    /* The connections overview (task 19): one card per kind, rows that open the detail page. */
+    .tr-kind-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+        gap: 1rem;
+    }
+
+    .tr-kind-card {
+        align-content: start;
+    }
+
+    .tr-kind-list {
+        display: flex;
+        flex-direction: column;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+
+    .tr-kind-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        min-height: 3.5rem;
+        padding: 0.5rem 0.25rem;
+        color: inherit;
+        text-decoration: none;
+        border-radius: var(--tr-card-radius);
+        transition: background-color 120ms ease-out;
+    }
+
+    .tr-kind-row:active {
+        background-color: var(--tr-surface-2, rgb(0 0 0 / 0.06));
+    }
+
+    .tr-kind-state {
+        align-items: flex-end;
+        text-align: end;
+    }
+
+    .tr-kind-add {
+        display: flex;
+        align-items: center;
+        min-height: 2.75rem;
+        padding: 0 0.75rem;
+        color: inherit;
+        text-decoration: none;
+        border: 1px dashed var(--tr-line-strong);
+        border-radius: var(--tr-card-radius);
+    }
+
+    .tr-connection-form {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        max-width: 40rem;
+    }
+
+    .tr-back {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-height: 2.75rem;
+        color: inherit;
+        text-decoration: none;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+        .tr-kind-row:hover,
+        .tr-kind-add:hover {
+            background-color: var(--tr-surface-2, rgb(0 0 0 / 0.04));
+        }
+    }
+
     .tr-row-link {
         color: inherit;
         text-decoration: underline;

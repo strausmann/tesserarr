@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Database\Backup;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
@@ -30,6 +31,8 @@ final class PreMigrateBackups
     public const KEEP_MAX = 50;
 
     private const PATTERN = '/^pre-migrate-\d{8}T\d{6}\.\d{6}Z-[0-9a-f]{8}-[A-Za-z0-9._-]+\.dump$/';
+
+    private const DESCRIBE = '/^pre-migrate-(\d{8}T\d{6})\.\d{6}Z-[0-9a-f]{8}-([A-Za-z0-9._-]+)\.dump$/';
 
     /** The unfinished file of a backup: the backup name plus `.partial`. */
     private const PARTIAL_PATTERN = '/^pre-migrate-\d{8}T\d{6}\.\d{6}Z-[0-9a-f]{8}-[A-Za-z0-9._-]+\.dump\.partial$/';
@@ -136,6 +139,22 @@ final class PreMigrateBackups
         }
 
         return $removed;
+    }
+
+    /**
+     * The moment (UTC) and the app version a backup name carries, or null when the name is not
+     * one of an own, finished backup (a `.partial` file and everything else).
+     *
+     * @return array{created_at: CarbonImmutable, app_version: string}|null
+     */
+    public static function describe(string $name): ?array
+    {
+        if (preg_match(self::PATTERN, $name) !== 1 || preg_match(self::DESCRIBE, $name, $m) !== 1) {
+            return null;
+        }
+        $at = CarbonImmutable::createFromFormat('Ymd\THis', $m[1], 'UTC');
+
+        return $at === null ? null : ['created_at' => $at, 'app_version' => $m[2]];
     }
 
     /**

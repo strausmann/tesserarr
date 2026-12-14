@@ -7,6 +7,9 @@ declare(strict_types=1);
 
 namespace App\Satellites\Agent;
 
+use App\Connections\ConnectionAddress;
+use App\Connections\InvalidConnectionAddress;
+
 /**
  * What the satellite is told by its environment (config/tesserarr.php,
  * `satellite`), checked once at start. A refusal names the setting and never
@@ -18,6 +21,12 @@ namespace App\Satellites\Agent;
  * - The token comes from TESSERARR_SATELLITE_TOKEN_FILE (a Docker secret,
  *   recommended) or from TESSERARR_SATELLITE_TOKEN, not both; it holds no
  *   whitespace (it ends up in a header).
+ * - The key of the Syncthing next to the satellite (task 19) comes from
+ *   TESSERARR_SATELLITE_SYNCTHING_API_KEY_FILE (a Docker secret) or
+ *   TESSERARR_SATELLITE_SYNCTHING_API_KEY, not both; it is optional (without it
+ *   the Syncthing check answers "unauthorized"). It never leaves the satellite.
+ * - TESSERARR_SATELLITE_SYNCTHING_URL is the one address the Syncthing key may be sent to. The central
+ *   instance names an address in each job; one of another origin is refused. Without it no check runs.
  * - TESSERARR_CENTRAL_CA_FILE adds a CA for a central instance with its own
  *   one. Certificate checking is not a setting.
  */
@@ -29,6 +38,8 @@ final readonly class AgentSettings
         public ?string $caFile,
         public LocalRoots $roots,
         public string $healthFile,
+        public ?string $syncthingKey = null,
+        public ?string $syncthingUrl = null,
     ) {}
 
     /**
@@ -46,6 +57,8 @@ final readonly class AgentSettings
             self::caFile(self::text($config['ca_file'] ?? null)),
             LocalRoots::parse(self::text($config['roots'] ?? null)),
             $healthFile,
+            self::syncthingKey(self::text($config['syncthing_api_key'] ?? null), self::text($config['syncthing_api_key_file'] ?? null)),
+            self::syncthingUrl(self::text($config['syncthing_url'] ?? null)),
         );
     }
 
@@ -102,6 +115,37 @@ final readonly class AgentSettings
         }
 
         return $token;
+    }
+
+    private static function syncthingKey(?string $key, ?string $file): ?string
+    {
+        if ($key !== null && $file !== null) {
+            throw new SatelliteMisconfigured('Set TESSERARR_SATELLITE_SYNCTHING_API_KEY or TESSERARR_SATELLITE_SYNCTHING_API_KEY_FILE, not both.');
+        }
+        if ($file !== null) {
+            $content = is_file($file) && is_readable($file) ? file_get_contents($file) : false;
+            if ($content === false) {
+                throw new SatelliteMisconfigured('TESSERARR_SATELLITE_SYNCTHING_API_KEY_FILE cannot be read.');
+            }
+            $key = self::text($content);
+        }
+        if ($key !== null && preg_match('/^[\x21-\x7E]+$/', $key) !== 1) {
+            throw new SatelliteMisconfigured('The Syncthing key of the satellite holds a character that cannot be part of a key.');
+        }
+
+        return $key;
+    }
+
+    private static function syncthingUrl(?string $url): ?string
+    {
+        if ($url === null) {
+            return null;
+        }
+        try {
+            return ConnectionAddress::parse($url);
+        } catch (InvalidConnectionAddress) {
+            throw new SatelliteMisconfigured('TESSERARR_SATELLITE_SYNCTHING_URL is not an http or https address with a host.');
+        }
     }
 
     private static function caFile(?string $file): ?string

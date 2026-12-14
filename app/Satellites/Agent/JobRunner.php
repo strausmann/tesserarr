@@ -7,6 +7,9 @@ declare(strict_types=1);
 
 namespace App\Satellites\Agent;
 
+use App\Connections\ConnectionAddress;
+use App\Connections\InvalidConnectionAddress;
+use App\Connections\Probes\SyncthingProbe;
 use App\Execution\PathOutsideShare;
 use App\Execution\PathResolver;
 use App\Indexing\FolderIndexEntry;
@@ -17,6 +20,7 @@ use App\Indexing\ScanMode;
 use App\Satellites\JobType;
 use App\Satellites\Protocol;
 use Closure;
+use SensitiveParameter;
 use Throwable;
 
 /**
@@ -52,6 +56,8 @@ final class JobRunner
         private readonly ?CentralClient $central = null,
         private readonly ?Closure $sleep = null,
         private readonly ?Closure $clock = null,
+        #[SensitiveParameter] private readonly ?string $syncthingKey = null,
+        private readonly ?string $syncthingUrl = null,
     ) {}
 
     /**
@@ -63,7 +69,7 @@ final class JobRunner
      */
     public static function capabilities(): array
     {
-        return [JobType::Probe->value, JobType::IndexScan->value];
+        return [JobType::Probe->value, JobType::IndexScan->value, JobType::SyncthingCheck->value];
     }
 
     /**
@@ -77,7 +83,7 @@ final class JobRunner
             return match (JobType::tryFrom($type)) {
                 JobType::Probe => $this->probe(),
                 JobType::IndexScan => $this->indexScan($payload, $jobId, $alive),
-                JobType::SyncthingCheck => JobOutcome::failed('not_implemented'),
+                JobType::SyncthingCheck => $this->syncthingCheck($payload),
                 null => JobOutcome::failed('unsupported'),
             };
         } catch (Throwable) {
@@ -94,6 +100,29 @@ final class JobRunner
             'protocol' => Protocol::SUPPORTED[0],
             'roots' => $this->roots->names(),
         ]);
+    }
+
+    /**
+     * The Syncthing next to this satellite (task 19): the job names the address, the key is this
+     * satellite's own (TESSERARR_SATELLITE_SYNCTHING_API_KEY) and is sent to that address only. The
+     * answer has the form of a probe result; what Syncthing said is not in it.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function syncthingCheck(array $payload): JobOutcome
+    {
+        try {
+            $base = ConnectionAddress::parse($payload['base_url'] ?? null);
+        } catch (InvalidConnectionAddress) {
+            return JobOutcome::failed('invalid_payload');
+        }
+
+        // The key is this satellite's own: it goes to its own Syncthing and nowhere else, whatever the job says.
+        if ($this->syncthingUrl === null || ! ConnectionAddress::sameOrigin($this->syncthingUrl, $base)) {
+            return JobOutcome::failed('address_not_allowed');
+        }
+
+        return JobOutcome::done((new SyncthingProbe)->check($base, $this->syncthingKey)->toArray());
     }
 
     /**

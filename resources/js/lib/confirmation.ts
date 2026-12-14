@@ -27,7 +27,9 @@ export type SecurityAction =
     | 'pgp_key'
     | 'oidc_provider'
     | 'plex_sign_in'
-    | 'header_sign_in';
+    | 'header_sign_in'
+    | 'satellite_connection'
+    | 'connection_address';
 
 export type ProofKind =
     | 'passkey'

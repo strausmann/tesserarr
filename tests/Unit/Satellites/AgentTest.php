@@ -320,7 +320,7 @@ it('names the jobs it holds and has finished in its heartbeat', function () {
         return true;
     });
 
-    expect($beats[0])->toMatchArray(['version' => '0.1.0-test', 'protocol' => 1, 'capabilities' => ['probe', 'index_scan'], 'roots' => ['tv'], 'finished_job_ids' => []]);
+    expect($beats[0])->toMatchArray(['version' => '0.1.0-test', 'protocol' => 1, 'capabilities' => ['probe', 'index_scan', 'syncthing_check'], 'roots' => ['tv'], 'finished_job_ids' => []]);
 });
 
 it('exits 0 after one heartbeat and one fetch, and 1 when the central instance does not answer', function () {
@@ -485,7 +485,7 @@ it('fails a job of a type or a payload it cannot use', function () {
     [$runner] = runnerWithRoot();
 
     expect($runner->run('delete_everything', [])->result)->toBe(['error' => 'unsupported'])
-        ->and($runner->run('syncthing_check', ['base_url' => 'http://127.0.0.1:8384'])->result)->toBe(['error' => 'not_implemented'])
+        ->and($runner->run('syncthing_check', [])->result)->toBe(['error' => 'invalid_payload'])
         ->and($runner->run('index_scan', ['root' => 'tv', 'path' => ['x'], 'mode' => 'full'])->result)->toBe(['error' => 'invalid_payload'])
         ->and($runner->run('index_scan', ['root' => 'tv', 'path' => '', 'mode' => 'everything'])->result)->toBe(['error' => 'invalid_payload']);
 });
@@ -496,4 +496,12 @@ it('names a root that is a number as a string', function () {
     expect($roots->names())->toBe(['123', 'tv'])
         ->and($roots->has('123'))->toBeTrue()
         ->and($roots->path('123'))->toBe('/srv/a');
+});
+
+it('takes the address of its own Syncthing, and refuses one that is not an http or https address', function () {
+    $base = ['central_url' => CENTRAL, 'token' => 'tsr_x', 'roots' => ''];
+
+    expect(AgentSettings::fromConfig($base + ['syncthing_url' => 'http://127.0.0.1:8384/'])->syncthingUrl)->toBe('http://127.0.0.1:8384')
+        ->and(AgentSettings::fromConfig($base)->syncthingUrl)->toBeNull();
+    expect(fn () => AgentSettings::fromConfig($base + ['syncthing_url' => 'ftp://127.0.0.1']))->toThrow(SatelliteMisconfigured::class);
 });

@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Audit;
 
+use App\Connections\Connection;
 use App\Identity\Oidc\OidcProvider;
 use App\Invitations\Invitation;
 use App\Mail\MailAccount;
@@ -58,9 +59,9 @@ final class AuditLogger
 
     /**
      * Top-level context keys that carry a name somebody chose: a role name
-     * (or a list of them), the name of an API token, the name of a media share, the name of a satellite.
+     * (or a list of them), the name of an API token, the name of a media share, the name of a satellite, the name of a connection.
      */
-    private const OPERATOR_LABELS = ['role', 'previous', 'label', 'share', 'satellite'];
+    private const OPERATOR_LABELS = ['role', 'previous', 'label', 'share', 'satellite', 'connection'];
 
     /**
      * @param  array<string, mixed>  $context
@@ -104,6 +105,7 @@ final class AuditLogger
             $subject instanceof OidcProvider => 'oidc_provider',
             $subject instanceof MediaShare => 'media_share',
             $subject instanceof Satellite => 'satellite',
+            $subject instanceof Connection => 'connection',
             $subject instanceof SatelliteJob => 'satellite_job',
             default => $subject->getMorphClass(),
         };

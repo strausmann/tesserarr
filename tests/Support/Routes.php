@@ -137,6 +137,9 @@ const UNAUDITED_MUTATIONS = [
     // like the challenge of the sign-in; a recovery code used here is logged.
     'mfa/challenge/totp' => 'second factor of the sign-in',
     'mfa/challenge/passkey' => 'second factor of the sign-in',
+    // Asks plex.tv for a PIN and keeps it in the session (task 19); nothing is stored. The sign-in that
+    // completes it is logged as connection.plex_link.
+    'api/v1/app/connections/*/plex/pin' => 'asks plex.tv for a PIN; the sign-in it starts is logged when it completes',
     // The satellite's two calls that run all day (task 18): a heartbeat updates
     // last_seen_at, a claim hands out a job. Logging each would bury the log
     // under one entry every 5 s; what matters is logged: registration,

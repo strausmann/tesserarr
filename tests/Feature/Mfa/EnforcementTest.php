@@ -58,6 +58,9 @@ function signedInSessionRoutes(User $user): array
         'identity' => (string) $identity->getKey(),
         'share' => '1',
         'satellite' => '1',
+        'connection' => 'sonarr-hd',
+        'kind' => 'sonarr',
+        'pin' => '1',
     ];
     $routes = [];
     foreach (RouteFacade::getRoutes()->getRoutes() as $route) {

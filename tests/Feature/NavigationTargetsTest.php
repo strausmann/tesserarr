@@ -19,8 +19,6 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 /** Target => the task of 0.1.0 that builds its page. */
 const NAVIGATION_PENDING = [
     '/catalog' => 'task 21 (catalogue)',
-    '/connections' => 'task 19 (connections)',
-    '/status' => 'task 23 (status)',
 ];
 
 /**

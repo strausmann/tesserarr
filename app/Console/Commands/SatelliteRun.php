@@ -50,7 +50,7 @@ final class SatelliteRun extends Command
         $central = new CentralClient($http, $settings, $version);
         $agent = new Agent(
             $central,
-            new JobRunner($settings->roots, $version, $central),
+            new JobRunner($settings->roots, $version, $central, syncthingKey: $settings->syncthingKey, syncthingUrl: $settings->syncthingUrl),
             $settings->roots,
             new HealthFile($settings->healthFile),
             $log,

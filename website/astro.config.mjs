@@ -81,6 +81,7 @@ export default defineConfig({
           { slug: "admin/users" },
           { slug: "admin/privacy" },
           { slug: "admin/roles-and-tokens" },
+          { slug: "admin/connections" },
           { slug: "admin/media-shares" },
           { slug: "admin/media-shares-and-grants" },
           { slug: "admin/audit-log" },

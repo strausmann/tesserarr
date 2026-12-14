@@ -169,6 +169,11 @@ return [
     |   `Authorization: Bearer`, never in a URL.
     | - ca_file: TESSERARR_CENTRAL_CA_FILE, a CA bundle for a central instance
     |   with its own CA. Certificate checking itself cannot be switched off.
+    | - syncthing_url: TESSERARR_SATELLITE_SYNCTHING_URL, the only address its Syncthing key may go to.
+    | - syncthing_api_key / syncthing_api_key_file: the key of the Syncthing next to
+    |   the satellite (task 19), TESSERARR_SATELLITE_SYNCTHING_API_KEY_FILE
+    |   (recommended) or TESSERARR_SATELLITE_SYNCTHING_API_KEY. Used by the
+    |   `syncthing_check` job and never sent anywhere else.
     | - roots: TESSERARR_SATELLITE_ROOTS, `name=/path,name=/path`: the folders
     |   this satellite may read, the second barrier next to the central check.
     | - health_file: written after each answered heartbeat and removed when one
@@ -181,6 +186,9 @@ return [
         'token_file' => Env::getRepository()->get('TESSERARR_SATELLITE_TOKEN_FILE'),
         'ca_file' => Env::getRepository()->get('TESSERARR_CENTRAL_CA_FILE'),
         'roots' => Env::getRepository()->get('TESSERARR_SATELLITE_ROOTS'),
+        'syncthing_url' => Env::getRepository()->get('TESSERARR_SATELLITE_SYNCTHING_URL'),
+        'syncthing_api_key' => Env::getRepository()->get('TESSERARR_SATELLITE_SYNCTHING_API_KEY'),
+        'syncthing_api_key_file' => Env::getRepository()->get('TESSERARR_SATELLITE_SYNCTHING_API_KEY_FILE'),
         'health_file' => '/tmp/tesserarr-satellite-ok',
     ],
 

@@ -39,6 +39,12 @@ enum SecurityAction: string
     case PlexSignIn = 'plex_sign_in';
     // Task 15: switching the header sign-in on, and how far its second factor counts.
     case HeaderSignIn = 'header_sign_in';
+    // Task 19: a connection through a satellite sends the satellite's own key to its address; creating one,
+    // moving one to a satellite or re-addressing one needs a proof.
+    case SatelliteConnection = 'satellite_connection';
+    // Task 19 (review I1): a stored key or token is sent to the address of its connection; pointing it at
+    // another scheme, host or port needs a proof.
+    case ConnectionAddress = 'connection_address';
 
     /**
      * Setting up the first second factor: the one change an account without
