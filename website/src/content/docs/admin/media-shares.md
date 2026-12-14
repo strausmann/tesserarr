@@ -78,6 +78,16 @@ scan of the whole share the status of the share is **ready**, or **failed** if i
 earlier scan stays); a scan of one subtree leaves the status as it was. A scan removes the folders it did not find, but
 only after it has been read to the end: a scan that stops half-way removes nothing.
 
+Limits to know:
+
+- A **bind mount or another file system** inside a share is read like any folder: the scan does not compare device
+  numbers. A bind mount of the share's root into itself would multiply the tree down to the depth limit of 64, so do
+  not do that.
+- A **new subtree** read on its own (`--path`) adds its folders but leaves the counts and sizes of the folders above
+  it as they were; the next scan of the whole share corrects them.
+- The index of a share lives in the database, and a scan holds the known tree of the whole share in memory. That is
+  fine for hundreds of thousands of folders; check the memory of the container before you point it at millions.
+
 ### On the command line
 
 ```
@@ -85,7 +95,7 @@ php artisan tesserarr:index:rebuild [share] [--full] [--path=<folder>]
 ```
 
 Without `share` all shares are read, as the scheduler does. `share` is a name or an id. `--full` reads every folder.
-`--path` reads only that folder and the ones below it; the sizes of the folders above it are corrected by the change.
+`--path` reads only that folder and the ones below it (a clean relative path: no `.`, `..`, empty part or slash at either end); the sizes of the folders above it are corrected by the change.
 Reading a named share is written to the audit log (the share and the mode, never a path); the routine run of all shares
 is not.
 
@@ -95,7 +105,9 @@ For a share behind a satellite the satellite does the reading, with the same cod
 the folders in batches of at most 500 (`POST /api/v1/satellite/jobs/{id}/index-batch`, a body of up to 1 MiB; every
 other API route keeps 64 KiB). A satellite remembers the tree of its last scan of a whole root in memory, so its
 incremental scans read only what changed; after a restart the first scan reads everything. Each batch counts as a sign
-of life, so a scan that takes longer than the 5 minutes a quiet job may last is not given up.
+of life, and a long directory listing sends an empty batch at least once a minute, so a scan that takes longer than the
+5 minutes a quiet job may last is not given up. A throttled batch (429) is sent again after the time the central
+instance names.
 
 ## The audit log
 

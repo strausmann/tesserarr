@@ -83,6 +83,17 @@ nicht vollständig durchlief (der Index des früheren Laufs bleibt); ein Lauf ü
 war. Ein Lauf entfernt die Ordner, die er nicht gefunden hat, aber erst, nachdem er bis zum Ende gelesen hat: Ein Lauf,
 der auf halbem Weg abbricht, entfernt nichts.
 
+Grenzen, die du kennen solltest:
+
+- Ein **Bind-Mount oder ein anderes Dateisystem** innerhalb einer Freigabe wird wie jeder Ordner gelesen: Der Lauf
+  vergleicht keine Gerätenummern. Ein Bind-Mount der Freigabewurzel in sich selbst würde den Baum bis zur Tiefengrenze
+  von 64 vervielfachen; tu das nicht.
+- Ein **neuer Teilbaum**, der allein gelesen wird (`--path`), fügt seine Ordner hinzu, lässt aber die Zähler und Größen
+  der Ordner darüber, wie sie waren; der nächste Lauf über die ganze Freigabe korrigiert sie.
+- Der Index einer Freigabe liegt in der Datenbank, und ein Lauf hält den bekannten Baum der ganzen Freigabe im
+  Arbeitsspeicher. Für Hunderttausende Ordner ist das unproblematisch; prüfe den Speicher des Containers, bevor du ihn
+  auf Millionen richtest.
+
 ### Auf der Kommandozeile
 
 ```
@@ -90,7 +101,7 @@ php artisan tesserarr:index:rebuild [share] [--full] [--path=<folder>]
 ```
 
 Ohne `share` werden alle Freigaben gelesen, so wie es der Planer tut. `share` ist ein Name oder eine ID. `--full` liest
-jeden Ordner. `--path` liest nur diesen Ordner und die darunter; die Größen der Ordner darüber werden um die Änderung
+jeden Ordner. `--path` liest nur diesen Ordner und die darunter (ein sauberer relativer Pfad: kein `.`, `..`, leerer Teil oder Schrägstrich an einem Ende); die Größen der Ordner darüber werden um die Änderung
 berichtigt. Das Lesen einer namentlich genannten Freigabe steht im Protokoll (die Freigabe und der Modus, nie ein
 Pfad); der Routinelauf über alle Freigaben nicht.
 
@@ -100,8 +111,9 @@ Bei einer Freigabe hinter einem Satelliten liest der Satellit, mit demselben Cod
 Ordner in Stapeln von höchstens 500 (`POST /api/v1/satellite/jobs/{id}/index-batch`, ein Körper bis 1 MiB; jede andere
 API-Route behält 64 KiB). Ein Satellit merkt sich den Baum seines letzten Laufs über eine ganze Wurzel im Arbeitsspeicher,
 seine inkrementellen Läufe lesen deshalb nur, was sich geändert hat; nach einem Neustart liest der erste Lauf alles. Jeder
-Stapel gilt als Lebenszeichen, ein Lauf, der länger dauert als die 5 Minuten, die ein stiller Auftrag währen darf, wird
-deshalb nicht aufgegeben.
+Stapel gilt als Lebenszeichen, und eine lange Verzeichnisliste schickt mindestens einmal je Minute einen leeren Stapel;
+ein Lauf, der länger dauert als die 5 Minuten, die ein stiller Auftrag währen darf, wird deshalb nicht aufgegeben. Ein
+drosselter Stapel (429) wird nach der Zeit, die die Zentrale nennt, noch einmal gesendet.
 
 ## Das Protokoll
 

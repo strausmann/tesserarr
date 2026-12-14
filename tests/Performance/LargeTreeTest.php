@@ -72,16 +72,30 @@ function syntheticTree(): string
     return $root;
 }
 
-function explainWithoutSeqScan(Builder $query): string
+/**
+ * The plan of $query with sequential scans switched off, so the question is
+ * whether an index COULD serve it. $drop (statements that remove other indexes)
+ * run first, inside a transaction that is rolled back afterwards: the planner may prefer another
+ * index of the same table (the one on the share), and an index it does not
+ * choose is not proof that the one under test could not serve.
+ *
+ * @param  list<string>  $drop  e.g. 'drop index <name>'
+ */
+function explainWithoutSeqScan(Builder $query, array $drop = []): string
 {
     $plan = '';
-    DB::transaction(function () use ($query, &$plan): void {
+    DB::beginTransaction();
+    try {
+        foreach ($drop as $statement) {
+            DB::statement($statement);
+        }
         DB::statement('analyze folder_index');
         DB::statement('set local enable_seqscan = off');
         $plan = implode("\n", array_map(fn ($row) => $row->{'QUERY PLAN'}, DB::select('explain '.$query->toSql(), $query->getBindings())));
+    } finally {
+        // Drops the dropped indexes again and ends the SET LOCAL.
         DB::rollBack();
-        DB::beginTransaction();
-    });
+    }
 
     return $plan;
 }
@@ -177,8 +191,10 @@ it('can find a folder by a name fragment of at least 3 characters through the tr
     app(IndexRunner::class)->run($this->share, ScanMode::Full);
 
     $search = FolderIndex::nameContains($this->share->id, 'xyz');
-    // The share filter can be served by the composite index too, and on a small table the planner may prefer it: take it away (rolled back) to ask whether the trigram index COULD serve.
-    $plan = explainWithoutSeqScan($search, ['folder_index_children_index']);
+    // Both B-tree indexes that start with the share can serve the share filter, and on a small table the planner may
+    // prefer one of them. Drop them inside the rolled-back transaction: what is left is the trigram index or a scan,
+    // and scans are off, so a plan without the trigram index means it cannot serve.
+    $plan = explainWithoutSeqScan($search, ['drop index folder_index_children_index', 'alter table folder_index drop constraint folder_index_share_path_unique']);
 
     expect($plan)->toContain('Bitmap Index Scan')->toContain('folder_index_name_trgm')->not->toContain('Seq Scan')
         ->and($search->get())->toHaveCount(20)
