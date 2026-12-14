@@ -47,9 +47,10 @@ final class SatelliteRun extends Command
         }
 
         $version = (string) config('app.version');
+        $central = new CentralClient($http, $settings, $version);
         $agent = new Agent(
-            new CentralClient($http, $settings, $version),
-            new JobRunner($settings->roots, $version),
+            $central,
+            new JobRunner($settings->roots, $version, $central),
             $settings->roots,
             new HealthFile($settings->healthFile),
             $log,

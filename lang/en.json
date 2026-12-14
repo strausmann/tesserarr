@@ -170,6 +170,7 @@
     "audit.action.mail.withheld_no_key": "Mail withheld: no key",
     "audit.action.media_share.create": "Media share created",
     "audit.action.media_share.delete": "Media share removed",
+    "audit.action.media_share.reindex": "Folder index of a media share read again",
     "audit.action.media_share.update": "Media share renamed",
     "audit.action.mfa.bootstrap.header": "Set-up of a first second factor released with a portal (header) sign-in",
     "audit.action.mfa.bootstrap.plex": "Set-up of a first second factor released with a Plex approval",

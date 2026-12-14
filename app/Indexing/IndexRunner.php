@@ -1,0 +1,189 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+namespace App\Indexing;
+
+use App\Execution\PathOutsideShare;
+use App\MediaShares\MediaShare;
+use App\MediaShares\SiteType;
+use App\Satellites\JobStatus;
+use App\Satellites\JobType;
+use App\Satellites\Satellite;
+use App\Satellites\SatelliteDispatcher;
+use Illuminate\Database\ConnectionInterface;
+use Throwable;
+
+/**
+ * Runs one scan of a media share (task 18a), wherever its files are, and
+ * keeps the share's `index_status` honest.
+ *
+ * - At most one scan per share: the status `scanning` is taken with one
+ *   conditional UPDATE, so two callers cannot both get it. A scan that died
+ *   without releasing it is taken over after STALE_AFTER_SECONDS.
+ * - A share on this server is scanned here, in batches into IndexWriter. A
+ *   share behind a satellite gets an `index_scan` job; the satellite scans and
+ *   sends batches to IndexBatchController, and the job's end ends the scan. The
+ *   scan counts as complete only if the final batch arrived.
+ * - A scan of the whole share ends in `ready` (and `indexed_at`) or `failed`.
+ *   A scan of a subtree gives the status back as it was: it does not make the
+ *   rest of the share any more or less indexed.
+ *
+ * Long runs: call it from a command or a short-lived process, not from a queue
+ * worker with a short retry_after and not from a web request. Everything else
+ * (the scheduler, tesserarr:index:rebuild) does.
+ */
+final class IndexRunner
+{
+    /** A scan that holds the status longer than this is taken to have died. */
+    public const STALE_AFTER_SECONDS = 7200;
+
+    /** How long the central instance waits for a satellite to finish a scan. */
+    public const SATELLITE_TIMEOUT_SECONDS = 3600;
+
+    /** Entries per write, as many as a satellite may send in a batch. */
+    public const BATCH_SIZE = 500;
+
+    public function __construct(
+        private readonly ConnectionInterface $db,
+        private readonly IndexWriter $writer,
+        private readonly SatelliteDispatcher $dispatcher,
+    ) {}
+
+    /**
+     * @throws ScanAlreadyRunning
+     * @throws IndexScanFailed
+     * @throws PathOutsideShare on a folder of a share on this server that is outside or missing
+     */
+    public function run(MediaShare $share, ScanMode $mode, string $scopePath = ''): IndexDelta
+    {
+        $scopePath = trim($scopePath, '/');
+        $previous = $this->acquire($share);
+
+        try {
+            $delta = $share->site_type === SiteType::Central
+                ? $this->runCentral($share, $mode, $scopePath)
+                : $this->runSatellite($share, $mode, $scopePath);
+        } catch (Throwable $failure) {
+            $this->release($share, $scopePath === '' ? 'failed' : $previous, false);
+
+            throw $failure;
+        }
+
+        $this->release($share, $scopePath === '' ? 'ready' : $previous, $scopePath === '');
+
+        return $delta;
+    }
+
+    /** Takes the status `scanning`; returns the one it had. */
+    private function acquire(MediaShare $share): string
+    {
+        $now = now();
+        $stale = $now->copy()->subSeconds(self::STALE_AFTER_SECONDS);
+        $previous = (string) $this->db->table('media_shares')->where('id', $share->getKey())->value('index_status');
+
+        $taken = $this->db->table('media_shares')
+            ->where('id', $share->getKey())
+            ->where(function ($free) use ($stale): void {
+                $free->where('index_status', '<>', 'scanning')
+                    ->orWhereNull('index_started_at')
+                    ->orWhere('index_started_at', '<', $stale);
+            })
+            ->update(['index_status' => 'scanning', 'index_started_at' => $now]);
+
+        if ($taken === 0) {
+            throw new ScanAlreadyRunning;
+        }
+
+        // A takeover of a dead scan leaves no honest "previous": it was never finished.
+        return in_array($previous, ['ready', 'failed'], true) ? $previous : 'never';
+    }
+
+    private function release(MediaShare $share, string $status, bool $completeScan): void
+    {
+        $update = ['index_status' => $status, 'index_started_at' => null];
+        if ($completeScan && $status === 'ready') {
+            $update['indexed_at'] = now();
+        }
+
+        $this->db->table('media_shares')->where('id', $share->getKey())->update($update);
+    }
+
+    private function runCentral(MediaShare $share, ScanMode $mode, string $scopePath): IndexDelta
+    {
+        $runStart = now();
+        $known = $mode === ScanMode::Incremental ? $this->knownTree($share, $scopePath, $runStart->getTimestamp()) : null;
+
+        $scanner = new FolderScanner;
+        $delta = new IndexDelta;
+        $batch = [];
+        foreach ($scanner->scan((string) $share->root_path, $scopePath, $mode, $known) as $entry) {
+            // Flush before adding: the scanned folder comes last and must be in the final batch.
+            if (count($batch) >= self::BATCH_SIZE) {
+                $delta = $delta->plus($this->writer->apply($share, $batch, $scopePath, false, $runStart));
+                $batch = [];
+            }
+            $batch[] = $entry;
+        }
+
+        return $delta->plus($this->writer->apply($share, $batch, $scopePath, true, $runStart));
+    }
+
+    private function runSatellite(MediaShare $share, ScanMode $mode, string $scopePath): IndexDelta
+    {
+        $satellite = Satellite::query()->find($share->satellite_id);
+        if ($satellite === null) {
+            throw new IndexScanFailed('no_satellite');
+        }
+
+        $job = $this->dispatcher->run($satellite, JobType::IndexScan, [
+            'share_id' => (int) $share->getKey(),
+            'root' => (string) $share->root_name,
+            'path' => $scopePath,
+            'mode' => $mode->value,
+        ], self::SATELLITE_TIMEOUT_SECONDS);
+
+        if ($job->status !== JobStatus::Done) {
+            $reason = is_array($job->result) && is_string($job->result['error'] ?? null) ? $job->result['error'] : $job->status->value;
+
+            throw new IndexScanFailed($reason);
+        }
+
+        // The result alone is not enough: the final batch removes what disappeared, and it must have arrived.
+        $complete = $this->db->table('satellite_index_batches')->where('satellite_job_id', $job->getKey())->where('final', true)->exists();
+        if (! $complete) {
+            throw new IndexScanFailed('incomplete');
+        }
+
+        $folders = is_array($job->result) ? ($job->result['folders'] ?? 0) : 0;
+
+        return new IndexDelta(is_int($folders) ? $folders : 0);
+    }
+
+    /** What the table knows of the scope's subtree, for an incremental scan. */
+    private function knownTree(MediaShare $share, string $scopePath, int $scannedAt): KnownTree
+    {
+        $rows = $this->db->table('folder_index')
+            ->where('media_share_id', $share->getKey())
+            ->when($scopePath !== '', function ($query) use ($scopePath): void {
+                $query->where(function ($inScope) use ($scopePath): void {
+                    $inScope->where('path', $scopePath)->orWhereRaw("path like ? escape '\\'", [addcslashes($scopePath, '\\%_').'/%']);
+                });
+            })
+            ->selectRaw('path, entry_count, child_folder_count, size_bytes, extract(epoch from mtime)::bigint as mtime_epoch, extract(epoch from scanned_at)::bigint as scanned_epoch')
+            ->cursor();
+
+        $tree = new KnownTree;
+        foreach ($rows as $row) {
+            $tree->add(
+                new FolderIndexEntry((string) $row->path, (int) $row->entry_count, (int) $row->child_folder_count, (int) $row->size_bytes, (int) $row->mtime_epoch),
+                min((int) $row->scanned_epoch, $scannedAt),
+            );
+        }
+
+        return $tree;
+    }
+}

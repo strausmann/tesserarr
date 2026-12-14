@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\InvitationController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\Satellite\ClaimJobController;
 use App\Http\Controllers\Api\Satellite\HeartbeatController;
+use App\Http\Controllers\Api\Satellite\IndexBatchController;
 use App\Http\Controllers\Api\Satellite\SubmitResultController;
 use Illuminate\Support\Facades\Route;
 
@@ -39,3 +40,9 @@ Route::post('satellite/jobs/claim', ClaimJobController::class)->middleware('can:
 Route::post('satellite/jobs/{job}/result', SubmitResultController::class)->whereNumber('job')
     // The result may weigh 256 KiB (SubmitResultController::MAX_RESULT_BYTES) plus its frame: more than the 64 KiB of the other API routes.
     ->middleware(['limit.body:270000', 'can:satellite.execute'])->defaults('audited', true)->name('satellite.jobs.result');
+// The folders of a scan (task 18a): up to 500 entries, and so the one route with a body limit of
+// 1 MiB (the rest of the API keeps 64 KiB; tests/Feature/Security/RouteInventoryTest.php lists the
+// exceptions). Not audited: a scan sends dozens of batches, and the job it belongs to is logged
+// when it ends (tests/Support/Routes.php).
+Route::post('satellite/jobs/{job}/index-batch', IndexBatchController::class)->whereNumber('job')
+    ->middleware(['limit.body:1048576', 'can:satellite.execute'])->name('satellite.jobs.index_batch');

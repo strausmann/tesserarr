@@ -143,6 +143,8 @@ const UNAUDITED_MUTATIONS = [
     // revocation, the probe, every finished job and every address lock.
     'api/v1/satellite/heartbeat' => 'presence signal of a satellite, every 30 s',
     'api/v1/satellite/jobs/claim' => 'polling of a satellite, every 5 s; the job it ends is logged',
+    // The folders of a scan (task 18a): dozens of batches per scan; the job they belong to is logged when it ends.
+    'api/v1/satellite/jobs/*/index-batch' => 'bulk data of a scan in progress; the job it belongs to is logged when it ends',
 ];
 
 /** @return list<string> the auth groups (web, session-api, token-api) of $route */

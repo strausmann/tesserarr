@@ -184,7 +184,7 @@ final class Agent
             return;
         }
 
-        $this->unsent[$id] = $this->runner->run($type, $payload);
+        $this->unsent[$id] = $this->runner->run($type, $payload, $id, fn () => $this->health->mark());
         $this->deliver($id, $this->unsent[$id]);
     }
 

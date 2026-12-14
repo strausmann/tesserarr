@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Indexing\IndexSchedule;
 use App\Runtime\InstanceRole;
 use App\Satellites\SatelliteJobs;
 use Illuminate\Foundation\Inspiring;
@@ -25,4 +26,7 @@ if (app(InstanceRole::class) === InstanceRole::Central) {
     // A job a satellite claimed and never answered expires after 5 minutes
     // (App\Satellites\SatelliteJobs::expireStale); a silent satellite cannot do it itself.
     Schedule::call(fn () => app(SatelliteJobs::class)->expireStale())->name('satellite-jobs-expire')->everyMinute()->withoutOverlapping(10);
+
+    // The folder index of every media share: incremental every 6 hours, full weekly (task 18a).
+    IndexSchedule::register(Schedule::getFacadeRoot());
 }

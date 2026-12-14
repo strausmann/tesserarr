@@ -9,8 +9,12 @@ namespace App\Satellites\Agent;
 
 use App\Execution\PathOutsideShare;
 use App\Execution\PathResolver;
+use App\Indexing\FolderScanner;
+use App\Indexing\KnownTree;
+use App\Indexing\ScanMode;
 use App\Satellites\JobType;
 use App\Satellites\Protocol;
+use Closure;
 use Throwable;
 
 /**
@@ -21,23 +25,29 @@ use Throwable;
  * root must be one of its own LocalRoots (`unknown_root`), and the path below
  * it is resolved by the one PathResolver the central instance uses too, so a
  * `..` or a link out of the root fails with `path_outside_share`. The
- * satellite lists the RETURNED path, never a re-joined one.
+ * satellite reads the RETURNED path, never a re-joined one.
+ *
+ * An index scan (task 18a) reads the folder tree below the path with the very
+ * FolderScanner the central instance uses, and sends the folders to it in
+ * batches while it runs (IndexUplink). In incremental mode it remembers the
+ * tree of its last scan of a whole root, in memory, and reads only the folders
+ * whose mtime changed; after a restart the first scan reads everything. What the
+ * central instance keeps does not depend on that memory: a scan always reports
+ * the complete tree, the memory only saves the reading.
  */
 final class JobRunner
 {
-    /** The most entries one listing returns; more is `truncated`. */
-    public const MAX_ENTRIES = 1000;
+    /** @var array<string, KnownTree> the tree the last scan of a whole root found, by root name */
+    private array $remembered = [];
 
     /**
-     * The most one listing weighs as JSON, well below what the central instance
-     * takes (SubmitResultController::MAX_RESULT_BYTES): names are up to 255
-     * bytes and JSON escapes non-ASCII text, so the count alone does not bound it.
+     * @param  (Closure(int): void)|null  $sleep  waits that many seconds between two tries to send a batch; null really sleeps
      */
-    public const MAX_LISTING_BYTES = 200_000;
-
     public function __construct(
         private readonly LocalRoots $roots,
         private readonly string $version,
+        private readonly ?CentralClient $central = null,
+        private readonly ?Closure $sleep = null,
     ) {}
 
     /**
@@ -52,13 +62,17 @@ final class JobRunner
         return [JobType::Probe->value, JobType::IndexScan->value];
     }
 
-    /** @param array<string, mixed> $payload */
-    public function run(string $type, array $payload): JobOutcome
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  int|null  $jobId  the job's id: an index scan sends its batches to it
+     * @param  (Closure(): void)|null  $alive  called while a long job runs, so the container stays healthy
+     */
+    public function run(string $type, array $payload, ?int $jobId = null, ?Closure $alive = null): JobOutcome
     {
         try {
             return match (JobType::tryFrom($type)) {
                 JobType::Probe => $this->probe(),
-                JobType::IndexScan => $this->indexScan($payload),
+                JobType::IndexScan => $this->indexScan($payload, $jobId, $alive),
                 JobType::SyncthingCheck => JobOutcome::failed('not_implemented'),
                 null => JobOutcome::failed('unsupported'),
             };
@@ -78,22 +92,27 @@ final class JobRunner
         ]);
     }
 
-    /** @param array<string, mixed> $payload */
-    private function indexScan(array $payload): JobOutcome
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  (Closure(): void)|null  $alive
+     */
+    private function indexScan(array $payload, ?int $jobId, ?Closure $alive): JobOutcome
     {
         $root = $payload['root'] ?? null;
         $path = $payload['path'] ?? '';
-        $mode = $payload['mode'] ?? 'incremental';
+        $modeName = $payload['mode'] ?? 'incremental';
 
-        if (! is_string($root) || $root === '' || ! is_string($path) || ! in_array($mode, ['incremental', 'full'], true)) {
+        $mode = is_string($modeName) ? ScanMode::tryFrom($modeName) : null;
+        if (! is_string($root) || $root === '' || ! is_string($path) || $mode === null) {
             return JobOutcome::failed('invalid_payload');
         }
         if (! $this->roots->has($root)) {
             return JobOutcome::failed('unknown_root');
         }
 
+        $rootPath = $this->roots->path($root);
         try {
-            $resolved = PathResolver::resolveWithin($this->roots->path($root), $path);
+            $resolved = PathResolver::resolveWithin($rootPath, $path);
         } catch (PathOutsideShare $e) {
             // A mistyped or unreadable root is a setup error of this machine, not a path escape.
             return JobOutcome::failed($e->reason === PathOutsideShare::UNREADABLE_ROOT ? 'root_unavailable' : 'path_outside_share');
@@ -102,74 +121,41 @@ final class JobRunner
         if (! is_dir($resolved)) {
             return JobOutcome::failed('not_a_directory');
         }
-
-        return $this->list($resolved, $path);
-    }
-
-    private function list(string $directory, string $relative): JobOutcome
-    {
-        // Read the names one by one and stop after MAX_ENTRIES: a folder with millions of
-        // entries must not cost the memory or the time of reading all of them.
-        $handle = @opendir($directory);
-        if ($handle === false) {
-            return JobOutcome::failed('unreadable');
+        if ($this->central === null || $jobId === null) {
+            return JobOutcome::failed('no_uplink');
         }
 
-        $names = [];
-        $skipped = 0;
-        $more = false;
-        while (($name = readdir($handle)) !== false) {
-            if ($name === '.' || $name === '..') {
-                continue;
-            }
-            // JSON cannot carry a name that is not UTF-8.
-            if (! mb_check_encoding($name, 'UTF-8')) {
-                $skipped++;
+        $scope = trim($path, '/');
+        $scanner = new FolderScanner;
+        $uplink = new IndexUplink($this->central, $jobId, $this->sleep, $alive);
+        $found = new KnownTree;
+        $scannedAt = time();
 
-                continue;
+        try {
+            // The scanner resolves every folder through PathResolver again; nothing of $resolved is reused.
+            foreach ($scanner->scan($rootPath, $scope, $mode, $mode === ScanMode::Incremental ? ($this->remembered[$root] ?? null) : null) as $entry) {
+                $uplink->add($entry);
+                if ($scope === '') {
+                    $found->add($entry, $scannedAt);
+                }
             }
-            $names[] = $name;
-            // Keep the smallest MAX_ENTRIES names in sorted order, whatever order the
-            // directory is read in: memory stays bounded at twice that.
-            if (count($names) >= 2 * self::MAX_ENTRIES) {
-                sort($names, SORT_STRING);
-                $names = array_slice($names, 0, self::MAX_ENTRIES);
-                $more = true;
-            }
-        }
-        closedir($handle);
-        sort($names, SORT_STRING);
-        if (count($names) > self::MAX_ENTRIES) {
-            $names = array_slice($names, 0, self::MAX_ENTRIES);
-            $more = true;
+            $folders = $uplink->finish();
+        } catch (PathOutsideShare) {
+            return JobOutcome::failed('path_outside_share');
+        } catch (UplinkFailed $failed) {
+            return JobOutcome::failed($failed->reason, ['status' => $failed->status]);
         }
 
-        $entries = [];
-        foreach ($names as $name) {
-            $full = $directory.'/'.$name;
-            $entries[] = ['name' => $name, 'type' => match (true) {
-                is_link($full) => 'link',
-                is_dir($full) => 'dir',
-                is_file($full) => 'file',
-                default => 'other',
-            }];
-        }
-
-        $kept = [];
-        $weight = 0;
-        foreach ($entries as $entry) {
-            $weight += strlen((string) json_encode($entry)) + 1;
-            if (count($kept) >= self::MAX_ENTRIES || $weight > self::MAX_LISTING_BYTES) {
-                break;
-            }
-            $kept[] = $entry;
+        // Only a scan of the whole root tells what the whole root looks like.
+        if ($scope === '') {
+            $this->remembered[$root] = $found;
         }
 
         return JobOutcome::done([
-            'path' => $relative,
-            'entries' => $kept,
-            'truncated' => $more || count($kept) < count($entries),
-            'skipped' => $skipped,
+            'folders' => $folders,
+            'batches' => $uplink->batches(),
+            'read' => $scanner->readdirCalls(),
+            'skipped' => $scanner->skippedFolders(),
         ]);
     }
 }
