@@ -18,6 +18,13 @@ geht es über die Sicherung, eingespielt mit dem Image der Version, die sie gesc
 
 Leg das Sicherungsverzeichnis auf ein Volume, das deine eigene Sicherung erfasst: Die Dumps enthalten die ganze Datenbank.
 
+## Sicherungen auf der Statusseite
+
+Die Seite **Status** listet die Sicherungen vor Migrationen: Datum, App-Version und Größe, die Summe, wie viele erhalten bleiben
+und wie viel Platz im Ordner frei ist. Sie warnt, wenn in den Ordner nicht geschrieben werden kann (die nächste Migration
+liefe nicht) oder weniger als das Doppelte der neuesten Sicherung frei ist. Die Dateien werden aufgelistet, nie zum Download
+angeboten: Ein Dump enthält jede Tabelle.
+
 ## Offene Tabs
 
 Ein Tab, der während einer Aktualisierung offen ist, behält die Oberfläche der alten Version. Er bemerkt die neue Version

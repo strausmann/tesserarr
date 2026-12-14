@@ -9,4 +9,6 @@ empfangen), misst den Fortschritt je Gerät und Ordner und erkennt, wann ein Tit
 
 Syncthing erreicht deine Freunde direkt oder über seine Relays; du öffnest ihnen keinen Port deines eigenen Syncthing.
 
-**Stand:** Diese Verbindung kommt mit 0.1.0.
+**Stand:** Verfügbar seit 0.1.0; siehe [Verbindungen](/tesserarr/de/admin/connections/).
+
+**Adressen:** Die Adresse darf absichtlich privat sein (deine Dienste laufen im eigenen Netz). Wer Verbindungen verwalten darf, kann Tesserarr daher jeden erreichbaren Host prüfen lassen; siehe [Verbindungen](/tesserarr/de/admin/connections/#wer-dein-netz-abtasten-kann).

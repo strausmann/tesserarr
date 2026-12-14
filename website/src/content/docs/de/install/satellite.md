@@ -61,6 +61,7 @@ secrets:
 | `TESSERARR_SATELLITE_TOKEN` | Das Token selbst, statt der Datei. Nicht beides. Es steht in Container-Listen. |
 | `TESSERARR_CENTRAL_CA_FILE` | Ein CA-Bündel, wenn die Zentrale eine eigene Zertifizierungsstelle hat. Die Zertifikatsprüfung **lässt sich nicht abschalten**; das ist der einzige Weg, einer anderen CA zu vertrauen. |
 | `TESSERARR_SATELLITE_ROOTS` | Die Ordner, die dieser Satellit lesen darf, `name=/pfad` durch Komma getrennt. Die Namen sind die Wurzelnamen der Medienfreigaben. |
+| `TESSERARR_SATELLITE_SYNCTHING_URL`, `TESSERARR_SATELLITE_SYNCTHING_API_KEY_FILE`, `TESSERARR_SATELLITE_SYNCTHING_API_KEY` | Das Syncthing neben dem Satelliten: die einzige Adresse, an die sein Schlüssel geschickt werden darf, und der Schlüssel (Datei empfohlen; nicht beides). Ohne die Adresse wird jede Syncthing-Prüfung abgelehnt. Siehe [Verbindungen](/tesserarr/de/admin/connections/#syncthing-über-einen-satelliten). |
 
 Eine falsche Einstellung beendet den Start mit einer Meldung, die die Variable nennt und ihren Wert nie wiederholt.
 

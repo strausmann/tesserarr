@@ -16,6 +16,12 @@ the variables.
 
 Keep the backup directory on a volume that your own backup covers: the dumps contain the whole database.
 
+## Backups on the status page
+
+The **Status** page lists the backups taken before migrations: date, app version and size, the total, how many are kept and
+how much room is left in the folder. It warns when the folder cannot be written (the next migration would not run) or when
+less than twice the size of the newest backup is free. The files are listed, never offered for download: a dump holds every table.
+
 ## Open tabs
 
 A tab that is open during an upgrade keeps the interface of the old version. It notices the new version from the next

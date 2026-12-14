@@ -30,6 +30,24 @@ export async function openPasswordForm(page: Page): Promise<void> {
     }
 }
 
+/** Makes the connection "Sonarr HD" of the artboards through its form (an address that never answers). */
+export async function createSonarrHd(page: Page): Promise<void> {
+    const existing = await page.goto('/admin/connections/sonarr-hd');
+    if (existing?.ok()) {
+        return;
+    }
+    await page.goto('/admin/connections/new/sonarr');
+    await page.getByRole('textbox', { name: 'Anzeigename' }).fill('Sonarr HD');
+    await page
+        .getByRole('textbox', { name: 'Adresse' })
+        .fill('http://sonarr.example.invalid:8989');
+    await page.getByLabel('API-Schlüssel').fill('e2e-fixture-not-a-secret');
+    await page.getByRole('button', { name: 'Verbindung anlegen' }).click();
+    await expect(
+        page.getByRole('heading', { name: 'Sonarr HD', level: 1 }),
+    ).toBeVisible();
+}
+
 export const stateFixtures: Record<
     string,
     Partial<Record<ArtboardState, StateFixture>>
@@ -267,6 +285,22 @@ export const stateFixtures: Record<
             await canvas.click();
         },
     },
+    // At least one connection, made through its form as the artboard shows (Sonarr HD).
+    Connections: {
+        filled: async (page) => {
+            if (
+                (await page
+                    .getByRole('link', { name: /Sonarr HD/ })
+                    .count()) === 0
+            ) {
+                await createSonarrHd(page);
+                await page.goto('/connections');
+            }
+            await expect(
+                page.getByRole('link', { name: /Sonarr HD/ }),
+            ).toBeVisible();
+        },
+    },
     // A friend nothing has been shared with yet.
     'Friend home': {
         empty: async (page) => {
@@ -311,7 +345,7 @@ export function control(page: Page, spec: string): Locator {
     const role = spec.slice(0, at);
     const name = spec.slice(at + 1);
 
-    return role === 'password'
+    return role === 'password' || role === 'masked'
         ? page
               .getByLabel(name, { exact: true })
               .and(page.locator('input[type="password"]'))

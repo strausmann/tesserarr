@@ -23,6 +23,11 @@ final class FakePlex implements OidcHttpClient
 {
     public const TOKEN = 'synthetic-plex-token-0000';
 
+    /** What plex.tv hands out for one server of the account: not the account token. */
+    public const SERVER_TOKEN = 'synthetic-server-token-1111';
+
+    public const MACHINE = 'synthetic-machine';
+
     /** @var list<RequestInterface> */
     public array $requests = [];
 
@@ -38,6 +43,13 @@ final class FakePlex implements OidcHttpClient
 
     /** @var array<string, mixed> the answer of GET /user */
     public array $account = ['id' => 4711, 'uuid' => 'synthetic-uuid', 'username' => 'plex-person', 'email' => 'plex-person@example.invalid', 'title' => 'Plex Person'];
+
+    /** @var list<array<string, mixed>>|null the answer of GET /resources; null = the default account with one server */
+    public ?array $resources = null;
+
+    public int $resourcesStatus = 200;
+
+    public bool $resourcesUnreachable = false;
 
     public int $userStatus = 200;
 
@@ -80,6 +92,22 @@ final class FakePlex implements OidcHttpClient
             }
 
             return $this->json(200, ['id' => (int) $m[1], 'code' => $pin['code'], 'authToken' => $pin['token']]);
+        }
+        if ($request->getMethod() === 'GET' && $path === '/api/v2/resources') {
+            if ($this->resourcesUnreachable) {
+                throw new OidcTransportFailed($request, 'plex.tv could not be reached.');
+            }
+            if ($request->getHeaderLine('X-Plex-Token') !== self::TOKEN) {
+                return $this->json(401, ['errors' => [['code' => 1001, 'message' => 'User could not be authenticated', 'status' => 401]]]);
+            }
+            if ($this->resourcesStatus !== 200) {
+                return new Response($this->resourcesStatus, [], '{}');
+            }
+
+            return $this->json(200, $this->resources ?? [
+                ['name' => 'Other Box', 'provides' => 'server', 'clientIdentifier' => 'other-machine', 'accessToken' => 'synthetic-other-token-2222'],
+                ['name' => 'Plex A', 'provides' => 'server', 'clientIdentifier' => self::MACHINE, 'accessToken' => self::SERVER_TOKEN],
+            ]);
         }
         if ($request->getMethod() === 'GET' && $path === '/api/v2/user') {
             if ($request->getHeaderLine('X-Plex-Token') !== self::TOKEN) {

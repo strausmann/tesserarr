@@ -7,6 +7,29 @@ description: Every tesserarr command of artisan, with its arguments and options.
 
 Run a command with the image's `artisan` entry point, for example `docker compose run --rm --no-deps web artisan list tesserarr`.
 
+## `tesserarr:connection:test`
+
+Test one connection by its slug, all of a kind, or all of them; exit 0 only when every one is ok
+
+### Usage
+
+```text
+tesserarr:connection:test [--kind [KIND]] [--all] [--] [<slug>]
+```
+
+### Arguments
+
+| Argument | Required | Description |
+| --- | --- | --- |
+| `slug` | no | the slug of one connection |
+
+### Options
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--kind` | test every connection of this kind (plex, sonarr, radarr, prowlarr, syncthing) |  |
+| `--all` | test every connection |  |
+
 ## `tesserarr:email:release-expired`
 
 Free account addresses whose 24-hour reservation ran out without confirmation

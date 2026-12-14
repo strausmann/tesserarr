@@ -11,6 +11,7 @@ use App\Http\Controllers\Account\PgpKeyController;
 use App\Http\Controllers\Account\RecoveryCodeController;
 use App\Http\Controllers\Account\UnlinkIdentityController;
 use App\Http\Controllers\Admin\AuditLogController;
+use App\Http\Controllers\Admin\ConnectionController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Admin\HeaderSettingsController;
 use App\Http\Controllers\Admin\MailSettingsController;
@@ -28,6 +29,7 @@ use App\Http\Controllers\Invitations\RedeemController;
 use App\Http\Controllers\Invite\FirstFactorController;
 use App\Http\Controllers\Invite\SetupController;
 use App\Http\Controllers\Mfa\MfaController;
+use App\Http\Controllers\StatusController;
 use App\Http\Controllers\Tokens\TokenPageController;
 use App\Http\Middleware\LimitRequestBody;
 use App\Identity\Header\HeaderAuthMiddleware;
@@ -180,6 +182,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Satellites (Satellites.dc.html, task 18): the page; registering, probing and revoking go through /api/v1/app.
     Route::get('satellites', [SatelliteController::class, 'index'])->middleware('can:satellites.manage')->name('satellites.index');
+
+    // Connections to Sonarr, Radarr, Prowlarr, Syncthing and Plex (Connections.dc.html, Connection-Edit.dc.html,
+    // task 19): the overview, and a page for one connection under its slug. Testing and the Plex sign-in go through /api/v1/app.
+    Route::get('connections', [ConnectionController::class, 'index'])->middleware('can:connections.view')->name('connections.index');
+    Route::get('admin/connections/new/{kind}', [ConnectionController::class, 'create'])->middleware('can:connections.manage')->name('connections.create');
+    Route::post('admin/connections', [ConnectionController::class, 'store'])->middleware('can:connections.manage')->defaults('audited', true)->name('connections.store');
+    Route::get('admin/connections/{connection}', [ConnectionController::class, 'show'])->where('connection', ConnectionController::SLUG_PATTERN)->middleware('can:connections.view')->name('connections.show');
+    Route::put('admin/connections/{connection}', [ConnectionController::class, 'update'])->where('connection', ConnectionController::SLUG_PATTERN)->middleware('can:connections.manage')->defaults('audited', true)->name('connections.update');
+    Route::delete('admin/connections/{connection}', [ConnectionController::class, 'destroy'])->where('connection', ConnectionController::SLUG_PATTERN)->middleware('can:connections.manage')->defaults('audited', true)->name('connections.destroy');
+
+    // The status page (Status.dc.html, task 19: connections and migration backups; the self-test follows with task 23).
+    Route::get('status', StatusController::class)->middleware('can:status.view')->name('status');
 
     Route::get('audit', AuditLogController::class)->middleware('can:audit.view')->name('audit.index');
 

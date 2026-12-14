@@ -116,4 +116,13 @@ enum AuditAction: string
     case SatelliteProbeSent = 'satellite.probe';
     case SatelliteJobFinished = 'satellite_job.finish';
     case SatelliteAuthThrottled = 'satellite.auth_throttled';
+    // Connections (task 19): created, changed, removed, tested, and a Plex
+    // connection signed in again. The entry names the connection (name, kind,
+    // slug), the fields that changed (by name, never a value) and the state of
+    // a test; never an address and never a key.
+    case ConnectionCreated = 'connection.create';
+    case ConnectionChanged = 'connection.update';
+    case ConnectionDeleted = 'connection.delete';
+    case ConnectionTested = 'connection.test';
+    case ConnectionPlexLinked = 'connection.plex_link';
 }

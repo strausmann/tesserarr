@@ -146,7 +146,7 @@ jobs:
       #   app/Indexing:85 (it writes the index of every share, and the scanner runs on the satellite too; task 18a)
       - name: Coverage gate per directory
         if: steps.app.outputs.exists == 'true'
-        run: php scripts/coverage_gate.php clover.xml app/Authorization:90 app/Identity:90 app/Invitations:90 app/Mfa:90 app/Privacy:90 app/Tokens:90 app/Mail:85 app/Satellites:85 app/Indexing:85 packages/laravel-jmap-client/src:85
+        run: php scripts/coverage_gate.php clover.xml app/Authorization:90 app/Identity:90 app/Invitations:90 app/Mfa:90 app/Privacy:90 app/Tokens:90 app/Mail:85 app/Satellites:85 app/Indexing:85 app/Connections:85 packages/laravel-jmap-client/src:85
 
       # The OpenAPI document of the token API is committed
       # (website/openapi/openapi.json; the website and the API reference in the

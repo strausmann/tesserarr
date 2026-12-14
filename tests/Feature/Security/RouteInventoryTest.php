@@ -10,6 +10,7 @@ use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Audit\AuditOutcome;
 use App\Authorization\Roles;
+use App\Connections\ConnectionKind;
 use App\Http\Middleware\LimitRequestBody;
 use App\Identity\AttachReason;
 use App\Identity\IdentityClaim;
@@ -31,6 +32,7 @@ use App\Satellites\JobType;
 use App\Satellites\Satellite;
 use App\Satellites\SatelliteJobs;
 use App\Settings\Settings;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -210,6 +212,48 @@ function auditedRouteCalls(): array
             'setup' => fn () => ['role' => Role::create(['name' => 'leavers', 'guard_name' => Roles::GUARD]), 'operator' => $operator()],
             'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->delete("/roles/{$c['role']->id}"),
             'expect' => $onRole(AuditAction::RoleDeleted),
+        ],
+        'connections.store' => [
+            'setup' => fn () => ['operator' => $operator()],
+            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->post('/admin/connections', ['kind' => 'sonarr', 'slug' => 'sonarr-a', 'name' => 'Sonarr A', 'base_url' => 'http://sonarr.example.invalid:8989', 'api_key' => 'KEY-A']),
+            'expect' => fn () => [AuditAction::ConnectionCreated, 'connection', null],
+        ],
+        'connections.update' => [
+            'setup' => fn () => ['operator' => $operator(), 'connection' => connectionOf(ConnectionKind::Sonarr, ['slug' => 'sonarr-b', 'name' => 'Sonarr B'])],
+            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->put('/admin/connections/sonarr-b', ['slug' => 'sonarr-b', 'name' => 'Sonarr B2', 'base_url' => $c['connection']->base_url]),
+            'expect' => fn (array $c) => [AuditAction::ConnectionChanged, 'connection', (int) $c['connection']->id],
+        ],
+        'connections.destroy' => [
+            'setup' => fn () => ['operator' => $operator(), 'connection' => connectionOf(ConnectionKind::Sonarr, ['slug' => 'sonarr-c', 'name' => 'Sonarr C'])],
+            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->delete('/admin/connections/sonarr-c'),
+            'expect' => fn (array $c) => [AuditAction::ConnectionDeleted, 'connection', (int) $c['connection']->id],
+        ],
+        'app-api.connections.test' => [
+            'setup' => function () use ($operator) {
+                Http::fake(['*' => Http::response(versionBody(ConnectionKind::Sonarr, '4.0.1'), 200)]);
+
+                return ['operator' => $operator(), 'connection' => connectionOf(ConnectionKind::Sonarr, ['slug' => 'sonarr-d', 'name' => 'Sonarr D'])];
+            },
+            'call' => fn (array $c) => $app($c['operator'])->postJson('/api/v1/app/connections/sonarr-d/test'),
+            'expect' => fn (array $c) => [AuditAction::ConnectionTested, 'connection', (int) $c['connection']->id],
+        ],
+        'app-api.connections.plex.poll' => [
+            'setup' => function () use ($operator) {
+                fakePlex();
+                // Stubs of an earlier case would win over this one: start from a clean client.
+                Http::swap(new Factory);
+                Http::fake(['plex-e.example.invalid*' => Http::response(versionBody(ConnectionKind::Plex, '1.41.2'), 200)]);
+
+                return ['operator' => $operator(), 'connection' => connectionOf(ConnectionKind::Plex, ['slug' => 'plex-e', 'name' => 'Plex E', 'api_key' => null, 'base_url' => 'https://plex-e.example.invalid:32400'])];
+            },
+            'call' => function (array $c) use ($app) {
+                $api = $app($c['operator']);
+                $pin = $api->postJson('/api/v1/app/connections/plex-e/plex/pin')->json('pin_id');
+                fakePlex()->approve();
+
+                return $api->postJson("/api/v1/app/connections/plex-e/plex/pin/{$pin}/poll");
+            },
+            'expect' => fn (array $c) => [AuditAction::ConnectionPlexLinked, 'connection', (int) $c['connection']->id],
         ],
         'media-shares.store' => [
             'setup' => fn () => ['operator' => $operator(), 'root' => mediaShareRoot()],

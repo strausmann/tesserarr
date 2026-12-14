@@ -29,7 +29,7 @@ export type ArtboardState = 'empty' | 'error' | 'loading' | 'filled';
 /**
  * What an artboard shows, found by role and accessible name (`getByRole`), not
  * by pixels. A control is written `role:name`, for example `button:Log in` or
- * `password:Password` (a password field has no ARIA role, so `password:` finds
+ * `password:Password` (a password field has no ARIA role, so `password:` or `masked:` find
  * it by its label). Each state needs a fixture in `stateFixtures`
  * (e2e/support/artboard.ts) that puts the view into it.
  */
@@ -268,6 +268,63 @@ export const gatedViews: GatedView[] = [
         artboard: satellites.artboard,
         locale: 'de-DE',
         expect: satellites.expect,
+    },
+    // Task 19: the connections. The artboard's "Ausführungsort" is Syncthing's only (the detail page of a Sonarr
+    // has none, the brief allows a satellite for Syncthing only), and the part "Instanz im Überblick" of
+    // Syncthing comes with 0.2.0. The detail page of "Sonarr HD" needs a connection that the fixture of
+    // "Connections" creates; e2e/connections.spec.ts runs the gate on it.
+    {
+        name: 'Connections',
+        path: '/connections',
+        as: 'operator',
+        artboard: 'Connections.dc.html',
+        locale: 'de-DE',
+        expect: {
+            headings: [
+                'Verbindungen',
+                'Verbindungen nach Art',
+                'Plex',
+                'Sonarr',
+                'Radarr',
+                'Prowlarr',
+                'Syncthing',
+            ],
+            controls: ['link:+ Sonarr hinzufügen'],
+            states: ['filled'],
+        },
+    },
+    {
+        name: 'New connection',
+        path: '/admin/connections/new/sonarr',
+        as: 'operator',
+        artboard: 'Connection-Edit.dc.html',
+        locale: 'de-DE',
+        expect: {
+            headings: ['Neue Sonarr-Verbindung'],
+            controls: [
+                'textbox:Anzeigename',
+                'textbox:Kürzel',
+                'textbox:Adresse',
+                'masked:API-Schlüssel',
+                'button:Verbindung anlegen',
+                'link:Abbrechen',
+            ],
+            states: [],
+        },
+    },
+    // Task 19: the status page as far as it goes (connections and the backups before migrations); the
+    // satellites, the services as live rows and the self-test come with tasks 22 and 23.
+    {
+        name: 'Status',
+        path: '/status',
+        as: 'operator',
+        artboard: 'Status.dc.html',
+        locale: 'de-DE',
+        expect: {
+            headings: ['Status', 'Verbindungen', 'Sicherungen vor Migrationen'],
+            controls: [],
+            states: [],
+        },
     },
     {
         name: 'Audit log',

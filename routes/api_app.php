@@ -12,6 +12,7 @@ declare(strict_types=1);
 | that changes something carries ->defaults('audited', true).
 */
 
+use App\Http\Controllers\Api\App\ConnectionController;
 use App\Http\Controllers\Api\App\FactorResetController;
 use App\Http\Controllers\Api\App\InvitationController;
 use App\Http\Controllers\Api\App\SatelliteController;
@@ -58,3 +59,11 @@ Route::post('satellites/{satellite}/probe', [SatelliteController::class, 'probe'
     ->middleware(['can:satellites.manage', 'throttle:30,1'])->defaults('audited', true)->name('satellites.probe');
 Route::delete('satellites/{satellite}', [SatelliteController::class, 'destroy'])->whereNumber('satellite')
     ->middleware('can:satellites.manage')->defaults('audited', true)->name('satellites.destroy');
+
+// Connections (task 19): test one, and sign a Plex connection in with plex.tv (a PIN; the token is stored, never returned).
+Route::post('connections/{connection}/test', [ConnectionController::class, 'test'])->where('connection', '[a-z0-9-]+')
+    ->middleware(['can:connections.manage', 'throttle:30,1'])->defaults('audited', true)->name('connections.test');
+Route::post('connections/{connection}/plex/pin', [ConnectionController::class, 'startPin'])->where('connection', '[a-z0-9-]+')
+    ->middleware(['can:connections.manage', 'throttle:10,1'])->name('connections.plex.pin');
+Route::post('connections/{connection}/plex/pin/{pin}/poll', [ConnectionController::class, 'pollPin'])->where('connection', '[a-z0-9-]+')->whereNumber('pin')
+    ->middleware(['can:connections.manage', 'throttle:60,1'])->defaults('audited', true)->name('connections.plex.poll');

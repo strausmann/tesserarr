@@ -68,6 +68,7 @@ final class AuditPresenter
                 'token' => is_string($entry->context['label'] ?? null) ? $entry->context['label'] : '#'.$entry->subject_id,
                 'satellite' => is_string($entry->context['satellite'] ?? null) ? $entry->context['satellite'] : '#'.$entry->subject_id,
                 'satellite_job' => '#'.$entry->subject_id,
+                'connection' => is_string($entry->context['connection'] ?? null) ? $entry->context['connection'] : '#'.$entry->subject_id,
                 'media_share' => is_string($entry->context['share'] ?? null) ? $entry->context['share'] : '#'.$entry->subject_id,
                 default => is_string($entry->context['role'] ?? null) ? $entry->context['role'] : '#'.$entry->subject_id,
             },
