@@ -399,3 +399,23 @@ it('is on the schedule: incremental every 6 hours, full on Sunday', function () 
     expect($incremental->expression)->toBe('0 */6 * * *')->and($incremental->runInBackground)->toBeTrue()->and($incremental->withoutOverlapping)->toBeTrue()
         ->and($full->expression)->toBe('30 3 * * 0')->and($full->runInBackground)->toBeTrue()->and($full->withoutOverlapping)->toBeTrue();
 });
+
+// Codex on PR 234: a B-tree entry of PostgreSQL holds about 2.7 KiB; a path that does not fit would abort every scan of the share.
+it('writes a folder whose path is as long as the limit allows, even when it does not compress', function () {
+    $share = indexShare(indexTree(['a/' => []]));
+    $segments = [];
+    $length = 0;
+    mt_srand(18);
+    while ($length + 201 <= FolderIndexEntry::MAX_PATH_BYTES) {
+        // Random hexadecimal does not compress: the index entry is as big as the path.
+        $segments[] = substr(bin2hex(random_bytes(100)), 0, 200);
+        $length += 201;
+    }
+    $path = implode('/', $segments);
+    expect(strlen($path))->toBeLessThanOrEqual(FolderIndexEntry::MAX_PATH_BYTES);
+
+    $entries = [new FolderIndexEntry($path, 0, 0, 0, 1), new FolderIndexEntry('', 0, 1, 0, 1)];
+    app(IndexWriter::class)->apply($share, $entries, '', true);
+
+    expect(FolderIndex::query()->where('path', $path)->count())->toBe(1);
+});

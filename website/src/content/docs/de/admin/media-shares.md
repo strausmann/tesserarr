@@ -85,6 +85,9 @@ der auf halbem Weg abbricht, entfernt nichts.
 
 Grenzen, die du kennen solltest:
 
+- Ein Ordner, dessen Pfad unterhalb der Freigabewurzel länger als **2.048 Byte** ist, tiefer als 64 Ebenen liegt oder dessen
+  Name kein gültiges UTF-8 ist oder länger als 255 Byte, wird nicht in den Index aufgenommen (samt allem darunter); der
+  Lauf zählt ihn als übersprungen.
 - Ein **Bind-Mount oder ein anderes Dateisystem** innerhalb einer Freigabe wird wie jeder Ordner gelesen: Der Lauf
   vergleicht keine Gerätenummern. Ein Bind-Mount der Freigabewurzel in sich selbst würde den Baum bis zur Tiefengrenze
   von 64 vervielfachen; tu das nicht.

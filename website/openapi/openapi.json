@@ -266,7 +266,7 @@
                                             "properties": {
                                                 "path": {
                                                     "type": "string",
-                                                    "maxLength": 4096
+                                                    "maxLength": 2048
                                                 },
                                                 "entry_count": {
                                                     "type": "integer",

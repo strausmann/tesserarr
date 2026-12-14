@@ -80,6 +80,8 @@ only after it has been read to the end: a scan that stops half-way removes nothi
 
 Limits to know:
 
+- A folder whose path below the share root is longer than **2,048 bytes**, deeper than 64 levels, or whose name is not
+  valid UTF-8 or longer than 255 bytes, is left out of the index (and what is below it); the scan counts it as skipped.
 - A **bind mount or another file system** inside a share is read like any folder: the scan does not compare device
   numbers. A bind mount of the share's root into itself would multiply the tree down to the depth limit of 64, so do
   not do that.

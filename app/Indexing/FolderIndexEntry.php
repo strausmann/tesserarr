@@ -20,7 +20,8 @@ namespace App\Indexing;
  */
 final readonly class FolderIndexEntry
 {
-    public const MAX_PATH_BYTES = 4096;
+    /** A B-tree entry of PostgreSQL holds about 2.7 KiB: the path, and with its parent and name the composite key, must fit. */
+    public const MAX_PATH_BYTES = 2048;
 
     public const MAX_NAME_BYTES = 255;
 
