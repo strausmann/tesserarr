@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
 # Folder index measurements
 
 Measured on the synthetic tree of `tests/Performance/LargeTreeTest.php`: 5,201 folders including the root (one folder
