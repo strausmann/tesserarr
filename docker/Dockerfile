@@ -234,7 +234,10 @@ COPY app/Testing/ /app/app/Testing/
 COPY routes/testing.php /app/routes/testing.php
 RUN composer dump-autoload --no-dev --classmap-authoritative --no-scripts --no-interaction \
     && rm /usr/local/bin/composer \
-    && touch /app/.e2e-image
+    && touch /app/.e2e-image \
+    && install -d -m 0755 /srv/media-test/a /srv/media-test/b /srv/media-test/c /srv/media-test/artboard
+# Folders for the media share tests (task 22b): a share may not lie in the application or on a system path, so the
+# tests of the page use these. They exist in this stage only.
 USER tesserarr
 
 # -----------------------------------------------------------------------------

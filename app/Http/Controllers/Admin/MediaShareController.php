@@ -12,16 +12,22 @@ use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Catalog\Grant;
 use App\Catalog\ShareHasGrants;
-use App\Execution\PathOutsideShare;
-use App\Execution\PathResolver;
+use App\Connections\Connection;
+use App\Connections\ConnectionKind;
 use App\Http\Controllers\Controller;
 use App\Identity\Rules\DisplayName;
 use App\MediaShares\AbsolutePath;
+use App\MediaShares\AllowedRoots;
 use App\MediaShares\ContentKind;
+use App\MediaShares\ForbiddenRoots;
 use App\MediaShares\InvalidMediaShare;
 use App\MediaShares\MediaShare;
+use App\MediaShares\MediaShareRootRules;
+use App\MediaShares\MediaShareWriter;
+use App\MediaShares\Plex\FolderState;
 use App\MediaShares\SiteType;
 use App\Models\User;
+use App\Setup\ReturnPath;
 use Closure;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\QueryException;
@@ -58,7 +64,13 @@ final class MediaShareController extends Controller
 {
     private const NAME_MAX = 80;
 
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly MediaShareRootRules $rules,
+        private readonly ForbiddenRoots $forbidden,
+        private readonly AllowedRoots $allowed,
+        private readonly MediaShareWriter $writer,
+    ) {}
 
     public function index(): Response
     {
@@ -71,7 +83,23 @@ final class MediaShareController extends Controller
                 'root_path' => $share->root_path,
                 'root_name' => $share->root_name,
                 'readable' => $share->site_type === SiteType::Central && $this->readable((string) $share->root_path),
+                // A share that was made before its folder was forbidden stays; the list says so (task 22b).
+                'forbidden' => $share->site_type === SiteType::Central && $this->forbiddenNow((string) $share->root_path),
             ])->all(),
+        ]);
+    }
+
+    /**
+     * The page for a new share (task 22b): "From Plex" when a Plex connection exists, otherwise
+     * "By hand". `return` is a way back (the guided setup) and only a relative path is kept.
+     */
+    public function create(Request $request): Response
+    {
+        return Inertia::render('admin/MediaShareNew', [
+            'connections' => Connection::query()->where('kind', ConnectionKind::Plex->value)->orderByRaw('lower(name)')->get()
+                ->map(fn (Connection $connection) => ['id' => $connection->id, 'slug' => $connection->slug, 'name' => $connection->name])->all(),
+            'return' => ReturnPath::parse($request->query('return')),
+            'roots_limited' => $this->allowed->configured(),
         ]);
     }
 
@@ -86,22 +114,11 @@ final class MediaShareController extends Controller
 
         // The folder itself, not a path that leads to it: a root given through a symlink must
         // not move the share when the link is retargeted later (the root never changes).
-        $root = PathResolver::resolveWithin((string) $valid['root_path'], '');
+        $root = (string) $this->rules->resolve(AbsolutePath::clean($valid['root_path']));
 
         try {
-            $share = DB::transaction(function () use ($valid, $actor, $root): MediaShare {
-                $share = MediaShare::query()->create([
-                    'name' => (string) $valid['name'],
-                    'site_type' => SiteType::Central,
-                    'root_path' => $root,
-                    'content_kind' => (string) ($valid['content_kind'] ?? ContentKind::Other->value),
-                ]);
-                $this->audit->record(AuditAction::MediaShareCreated, Actor::user($actor), $share, ['share' => $share->name, 'site' => $share->site_type->value]);
-
-                return $share;
-            }, 3);
+            $share = $this->writer->createCentral(Actor::user($actor), (string) $valid['name'], $root, (string) ($valid['content_kind'] ?? ContentKind::Other->value));
         } catch (UniqueConstraintViolationException) {
-            // Two shares of one name at once: the index on lower(name) keeps one.
             throw ValidationException::withMessages(['name' => __('media_shares.name.taken')]);
         }
 
@@ -196,22 +213,37 @@ final class MediaShareController extends Controller
 
                 return;
             }
-            if (! $this->readable($clean)) {
+            $real = $this->rules->resolve($clean);
+            $refusal = $this->rules->refusal($clean, $real);
+            if ($refusal === FolderState::ForbiddenRoot) {
+                $fail('media_shares.root.forbidden')->translate();
+
+                return;
+            }
+            if ($real === null) {
                 $fail('media_shares.root.unreadable')->translate();
 
                 return;
             }
+            if ($refusal === FolderState::OutsideAllowedRoots) {
+                $fail('media_shares.root.outside_allowed')->translate();
+
+                return;
+            }
+            // One folder, one share is decided in one place only: MediaShareWriter, under the lock.
         };
+    }
+
+    /** Is the folder of a share on a forbidden path today? Text and, where it can be read, the real path count. */
+    private function forbiddenNow(string $root): bool
+    {
+        $real = $this->rules->resolve($root);
+
+        return $this->forbidden->forbids($root) || ($real !== null && $this->forbidden->forbids($real));
     }
 
     private function readable(string $root): bool
     {
-        try {
-            PathResolver::resolveWithin($root, '');
-        } catch (PathOutsideShare) {
-            return false;
-        }
-
-        return true;
+        return $this->rules->resolve($root) !== null;
     }
 }

@@ -9,6 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <script lang="ts">
     import { Link, router } from '@inertiajs/svelte';
     import AppHead from '@/components/AppHead.svelte';
+    import PlexProposals from '@/components/media-shares/PlexProposals.svelte';
     import StepConnection from '@/components/setup/StepConnection.svelte';
     import { t } from '@/lib/i18n';
     import {
@@ -36,12 +37,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      */
     let {
         steps,
+        plex_connections: plexConnections = [],
         current,
         progress,
         complete,
         dismissed,
     }: {
         steps: StepRow[];
+        plex_connections?: { id: number; slug: string; name: string }[];
         current: StepName | null;
         progress: Progress;
         complete: boolean;
@@ -159,6 +162,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                 {#key row.connection.slug}
                                     <StepConnection connection={row.connection} primary={stepIsNext} onTested={tested} />
                                 {/key}
+                            {/if}
+                            {#if row.step === 'media_share' && plexConnections.length > 0}
+                                <!-- The proposals of the Plex servers that answer, here in the step; the page is evaluated again after the import. -->
+                                <PlexProposals
+                                    connections={plexConnections}
+                                    embedded
+                                    oncreated={() => router.reload({ only: ['steps', 'progress', 'complete'] })}
+                                />
                             {/if}
                             <div class="tr-actions">
                                 <Link href={withReturn(row.href)} class="tr-button {stepIsNext && !hasConnection ? 'tr-button--primary' : ''}">

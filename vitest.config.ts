@@ -67,6 +67,10 @@ const components = [
     'resources/js/components/setup/SetupCard.svelte',
     'resources/js/components/setup/StepConnection.svelte',
     'resources/js/pages/setup/Wizard.svelte',
+    // Task 22b.
+    'resources/js/components/media-shares/PlexProposals.svelte',
+    'resources/js/components/media-shares/PlexFolderRow.svelte',
+    'resources/js/pages/admin/MediaShareNew.svelte',
 ];
 
 export default defineConfig({

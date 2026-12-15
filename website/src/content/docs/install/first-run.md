@@ -51,5 +51,7 @@ that was done and is undone shows as open again. **Skip** exists only for the tw
 skipped step counts as handled and shows as "Skipped". A step needs the same permission as the page it opens; an
 account without it sees the step but cannot open it. Skipping and hiding are written to the audit log.
 
+The step **Create a media share** shows the libraries of every Plex server that answers right in the step, to take over as shares ([Media shares](/tesserarr/admin/media-shares/#create-media-shares-from-plex)); without such a server it links to the form by hand. After the import the step is read again, and the way back to this page is kept.
+
 From the command line, `artisan tesserarr:setup:status` prints the same list (`--json` for scripts, `--user=` to see it
 as one account).
