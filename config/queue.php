@@ -42,7 +42,9 @@ return [
             'connection' => env('DB_QUEUE_CONNECTION'),
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => env('DB_QUEUE', 'default'),
-            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 90),
+            // Longer than the longest job: RescanFolder may run 4,200 s (App\Indexing\RescanFolder::$timeout). A shorter
+            // time hands a running job to a second worker, which marks it failed and clears its lock (task 21).
+            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 4800),
             'after_commit' => false,
         ],
 
@@ -70,7 +72,7 @@ return [
             'driver' => 'redis',
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
             'queue' => env('REDIS_QUEUE', 'default'),
-            'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 90),
+            'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 4800),
             'block_for' => null,
             'after_commit' => false,
         ],

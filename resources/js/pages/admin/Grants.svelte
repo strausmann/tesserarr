@@ -96,7 +96,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         return t(errorKey(code));
     }
 
+    let rulesLoading = $state(false);
+
     async function loadRules(more = false): Promise<void> {
+        // One request for the rules at a time: a second click with the same cursor would append the same rules twice.
+        if (more && rulesLoading) return;
+        rulesLoading = true;
         try {
             const result = await listRules(share.id, more ? rulesNext : null);
             rules = more ? [...rules, ...result.rules] : result.rules;
@@ -104,6 +109,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             rulesNext = result.next;
         } catch (error) {
             failure = say(error instanceof GrantError ? error.code : 'failed');
+        } finally {
+            rulesLoading = false;
         }
     }
 
@@ -272,7 +279,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 </table>
             </div>
             {#if rulesNext}
-                <button type="button" class="tr-button" onclick={() => loadRules(true)}>{t('catalog.more')}</button>
+                <button type="button" class="tr-button" disabled={rulesLoading} onclick={() => loadRules(true)}>{t('catalog.more')}</button>
             {/if}
             <p class="tr-sub">{t('grants.rules.total', { n: rulesTotal })}</p>
         {/if}

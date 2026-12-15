@@ -245,4 +245,67 @@ describe('Grants page', () => {
             'grants.rescan.running',
         );
     });
+
+    it('asks for the next rules once, however often "Load 50 more" is pressed before the answer', async () => {
+        let answered = 0;
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (url: string, init?: RequestInit) => {
+                calls.push({
+                    url: String(url),
+                    method: init?.method ?? 'GET',
+                    body: undefined,
+                });
+                if (String(url).includes('/grants')) {
+                    answered++;
+                    if (answered > 1)
+                        await new Promise((resolve) => setTimeout(resolve, 20));
+
+                    return new Response(
+                        JSON.stringify({
+                            rules: [
+                                {
+                                    id: 9 + answered,
+                                    path: 'Serien',
+                                    audience: 'all',
+                                    username: null,
+                                    created_by: 'op',
+                                    created_at: null,
+                                },
+                            ],
+                            total: 3,
+                            next: answered === 1 ? ['Serien', 9] : null,
+                        }),
+                    );
+                }
+
+                return new Response(
+                    JSON.stringify({
+                        entries: [],
+                        total: 0,
+                        next_cursor: null,
+                        previous_cursor: null,
+                        letters: [],
+                        share: { id: 1, name: 'Series' },
+                        path: '',
+                    }),
+                );
+            }),
+        );
+        await render();
+
+        const more = () =>
+            [...document.querySelectorAll('button')].find((b) =>
+                b.textContent?.includes('catalog.more'),
+            ) as HTMLButtonElement;
+        more().click();
+        more()?.click();
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        flushSync();
+
+        expect(calls.filter((c) => c.url.includes('after_path')).length).toBe(
+            1,
+        );
+        expect(document.querySelectorAll('tbody tr').length).toBe(2);
+    });
 });

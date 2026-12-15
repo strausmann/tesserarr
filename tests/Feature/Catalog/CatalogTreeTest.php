@@ -439,3 +439,10 @@ it('keeps the size and the time of a folder that is shown by name only out of th
     $second = getLevel($friend, $share, ['sort' => $sort, 'per_page' => 1, 'cursor' => $cursor])->assertOk();
     expect($second->json('entries.0.name'))->toBe('B');
 })->with(['size', 'mtime']);
+
+it('keeps a job reserved for longer than the longest rescan may run', function () {
+    $longest = (new RescanFolder(1, ''))->timeout;
+
+    expect((int) config('queue.connections.database.retry_after'))->toBeGreaterThan($longest)
+        ->and((int) config('queue.connections.redis.retry_after'))->toBeGreaterThan($longest);
+});
