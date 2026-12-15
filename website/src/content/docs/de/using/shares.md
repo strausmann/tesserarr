@@ -40,7 +40,8 @@ der `catalog.browse` hat. Sie nimmt die optionale Suche `q`.
 
 ## In Plex öffnen
 
-Ist eine Freigabe aus einer Plex-Bibliothek entstanden, hat ihre Zeile **Plex öffnen**. Der Link führt zu Plex auf
-`app.plex.tv`, nie zur Adresse des Servers, und öffnet in einem neuen Tab. Ob du die Bibliothek dort siehst, entscheidet
+Ist eine Freigabe aus einer Plex-Bibliothek entstanden, hat ihre Zeile **In Plex öffnen**, einen Link zur ganzen Plex-Bibliothek auf `app.plex.tv`, nie zur Adresse des
+Servers; er öffnet in einem neuen Tab. Solange die Server-Kennung nicht gelesen ist, steht dort **Plex öffnen** und der Link
+führt auf die Startseite von Plex Web. Ob du die Bibliothek dort siehst, entscheidet
 Plex, nicht Tesserarr. Werkzeuge bekommen denselben Link als `plex_url` in `catalog.share_summary`; er ist `null` bei
 einer Freigabe ohne Plex-Bibliothek.

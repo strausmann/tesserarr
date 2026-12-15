@@ -38,7 +38,7 @@ Seite der Verbindung und auf der Statusseite. Er öffnet in einem neuen Tab.
 
 Bei einer Plex-Verbindung liest der erste erfolgreiche Test die **Server-Kennung** (`machineIdentifier`) mit dem
 gespeicherten Token. Damit zeigt der Katalog (für Konten, die alle Freigaben sehen) **In Plex öffnen** neben jeder
-Bibliothek, und ein Freund, dessen Freigabe aus einer Plex-Bibliothek entstand, bekommt **Plex öffnen** an der Freigabe.
+Bibliothek, und ein Freund, dessen Freigabe aus einer Plex-Bibliothek entstand, bekommt **In Plex öffnen** an der Freigabe (bis die Kennung gelesen ist **Plex öffnen**, die Startseite).
 Beide Links gehen über `app.plex.tv`, nie über die Adresse deines Servers; was ein Freund dort sieht, entscheidet Plex.
 Ändert sich die Adresse einer Plex-Verbindung, wird die Kennung gelöscht; der nächste Test liest sie neu. Bis dahin
 sagt der Katalog „Server-Kennung noch nicht gelesen“ und verweist auf den Test.

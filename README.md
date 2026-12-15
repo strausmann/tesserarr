@@ -119,6 +119,7 @@ Each item says in which release it arrives.
 - Delivery and pickup detection, grace period and clean-up (0.2.0)
 - Hardlink provisioning through satellites, with a copy fallback (0.2.0)
 - Transfer instance and optional own Syncthing relay (0.2.0)
+- Plex link per title (library and item form of Plex Web) and "Open in Sonarr/Radarr" for accounts with `connections.view`, with the title format from Overseerr (0.2.0, item 11a)
 
 **Arr integration**
 

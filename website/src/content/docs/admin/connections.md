@@ -38,7 +38,7 @@ connection and on the status page. It opens in a new tab.
 
 For a Plex connection the first successful test reads the **server identifier** (`machineIdentifier`) with the stored
 token. With it, the catalogue (for accounts that see every share) shows **Open in Plex** beside each library, and a friend
-whose share was made from a Plex library gets **Open Plex** on the share. Both go through `app.plex.tv`, never through
+whose share was made from a Plex library gets **Open in Plex** on the share (**Open Plex**, the opening page, until the identifier is read). Both go through `app.plex.tv`, never through
 the address of your server; what a friend sees there is Plex's decision. Changing the address of a Plex connection
 clears the identifier; the next test reads it again. Until then the catalogue says "Server identifier not read yet" and
 points to the test.

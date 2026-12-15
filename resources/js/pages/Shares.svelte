@@ -118,6 +118,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         sort = nextSort(sort, key);
     }
 
+    // Only the opening page of Plex Web is worded "Open Plex"; a link into the library is "Open in Plex".
+    function isPlexHome(url: string): boolean {
+        return url === 'https://app.plex.tv/desktop/';
+    }
+
     function changed(row: ShareRow): string {
         const when = formatChanged(row.last_changed_at, now, lang);
 
@@ -200,7 +205,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             <Link href={`/catalog?share=${row.id}`} class="tr-share-name" aria-label={t('shares.open', { name: row.name })}>{row.name}</Link>
                             <span class="tr-sub">{t(`shares.kind.${row.content_kind}`)} · {changed(row)}</span>
                             {#if row.plex_url}
-                                <OpenLink href={row.plex_url} label={t('shares.plex.home.named', { name: row.name })} text={t('shares.plex.home')} />
+                                <OpenLink
+                                    href={row.plex_url}
+                                    label={isPlexHome(row.plex_url) ? t('shares.plex.home.named', { name: row.name }) : t('shares.plex.open.named', { name: row.name })}
+                                    text={isPlexHome(row.plex_url) ? t('shares.plex.home') : t('shares.plex.open')}
+                                />
                             {/if}
                         </div>
                         <dl class="tr-share-facts">

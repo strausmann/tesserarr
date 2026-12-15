@@ -5,10 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # ADR-0018: External address of a connection and Plex Web links
 
-- **Status:** accepted
+- **Status:** superseded by 0019
 - **Date:** 2026-12-15
 - **Supersedes:** none
-- **Superseded by:** none
+- **Superseded by:** [ADR-0019](0019-friend-plex-link-opens-the-library.md)
 - **Revises:** none
 - **Revised by:** none
 - **Related:** [ADR-0016](0016-single-authorization-function.md)
