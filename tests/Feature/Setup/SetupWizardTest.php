@@ -241,15 +241,23 @@ it('returns to the wizard after saving on the linked page', function () {
     $this->put('/admin/connections/plex-main', [...$form, 'name' => 'Plex renamed'])->assertRedirect('/admin/connections/plex-main');
 });
 
-it('keeps the way back through a redirect to the same page (a step inside the form)', function () {
+it('returns to the wizard after a save that ends on the same page', function () {
     $operator = User::factory()->operator()->create();
     $form = ['kind' => 'plex', 'name' => 'Plex main', 'slug' => 'plex-main', 'base_url' => 'http://plex.example.invalid:32400', 'api_key' => null];
     connectionOf(ConnectionKind::Plex, ['slug' => 'plex-main', 'name' => 'Plex main']);
 
     $this->actingAs($operator)->withSession(confirmedFor($operator, ...SecurityAction::cases()))->get('/admin/connections/plex-main?return=/first-run')->assertOk();
-    // Saved, and sent back to the page it was saved on: the task is not over, the way back stays.
-    $this->put('/admin/connections/plex-main', [...$form, 'name' => 'Plex one'])->assertRedirect('/admin/connections/plex-main');
-    $this->put('/admin/connections/plex-main', [...$form, 'name' => 'Plex two'])->assertRedirect('/admin/connections/plex-main');
+    $this->put('/admin/connections/plex-main', [...$form, 'name' => 'Plex one'])->assertRedirect('/first-run');
+});
+
+it('keeps the way back through a step inside a form', function () {
+    $operator = User::factory()->operator()->create();
+
+    $this->actingAs($operator)->get('/settings/mail?return=/first-run')->assertOk();
+    // Discovery, a device sign-in or a test mail answer with a redirect back to the form: not the end of the task.
+    Route::middleware('web')->post('/settings/t22a-inside', fn () => redirect('/settings/mail'))->defaults('setup_inside', true);
+    $this->post('/settings/t22a-inside')->assertRedirect('/settings/mail');
+    expect(session('setup.return'))->not->toBeNull();
 });
 
 it('keeps the way back through a redirect to a page beneath the noted one', function () {
@@ -257,7 +265,7 @@ it('keeps the way back through a redirect to a page beneath the noted one', func
 
     $this->actingAs($operator)->get('/account?return=/first-run')->assertOk();
     // A redirect from /account to /account/recovery-codes shows one-time codes: it must not be replaced.
-    Route::middleware('web')->post('/account/t22a-probe', fn () => redirect('/account/recovery-codes'));
+    Route::middleware('web')->post('/account/t22a-probe', fn () => redirect('/account/recovery-codes'))->defaults('setup_inside', true);
     $this->post('/account/t22a-probe')->assertRedirect('/account/recovery-codes');
     // The browser follows it: the page beneath keeps the way back, any other page ends it.
     $this->get('/account/recovery-codes');

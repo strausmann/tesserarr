@@ -58,11 +58,9 @@ final class ReturnToSetup
             return $response;
         }
 
-        // A redirect back to the page the way back was noted on is a step inside that page (mail discovery,
-        // device sign-in, a test mail) or beneath it (the page that shows new recovery codes), not the end of the task: the way back stays for the next request.
-        $target = parse_url($response->getTargetUrl(), PHP_URL_PATH);
-        $from = $kept['from'] ?? null;
-        if (is_string($target) && is_string($from) && ($target = trim($target, '/')) !== '' && ($target === $from || str_starts_with($target, $from.'/'))) {
+        // A route marked `setup_inside` is a step inside its form (mail discovery, device sign-in, a test mail,
+        // the new recovery codes): the task is not over, the way back stays for the next request.
+        if (($request->route()?->defaults['setup_inside'] ?? false) === true) {
             return $response;
         }
 
