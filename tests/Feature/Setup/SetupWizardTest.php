@@ -18,6 +18,7 @@ use App\Setup\SetupState;
 use App\Setup\SetupStep;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /*
@@ -237,6 +238,15 @@ it('keeps the way back through a redirect to the same page (a step inside the fo
     // Saved, and sent back to the page it was saved on: the task is not over, the way back stays.
     $this->put('/admin/connections/plex-main', [...$form, 'name' => 'Plex one'])->assertRedirect('/admin/connections/plex-main');
     $this->put('/admin/connections/plex-main', [...$form, 'name' => 'Plex two'])->assertRedirect('/admin/connections/plex-main');
+});
+
+it('keeps the way back through a redirect to a page beneath the noted one', function () {
+    $operator = User::factory()->operator()->create();
+
+    $this->actingAs($operator)->get('/account?return=/first-run')->assertOk();
+    // A redirect from /account to /account/recovery-codes shows one-time codes: it must not be replaced.
+    Route::middleware('web')->post('/account/t22a-probe', fn () => redirect('/account/recovery-codes'));
+    $this->post('/account/t22a-probe')->assertRedirect('/account/recovery-codes');
 });
 
 it('does not return after a save that failed', function () {
