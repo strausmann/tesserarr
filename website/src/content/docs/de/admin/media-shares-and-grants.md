@@ -42,6 +42,8 @@ ganzen Pfadteilen: Eine Regel für `Serien` gilt nicht für `Serien2`.
 - **Regeln** listet jede Regel der Freigabe nach Ordner, mit dem, für den sie gilt, und dem, der sie angelegt hat.
   **Entfernen** nimmt sie sofort weg; das wird protokolliert. Bleibt der Ordner danach sichtbar (eine Regel auf einem
   übergeordneten Ordner oder die Standardfreigabe deckt ihn noch), nennt die Seite diese Regel.
+- Eine Regel mit dem Hinweis **Konto gesperrt** gilt für ein gesperrtes Konto: Es sieht nichts, die Regel wirkt erst, wenn
+  das Konto entsperrt wird.
 - Eine Regel mit dem Hinweis **Ordner fehlt** gehört zu einem Ordner, den der Index verloren hat (entfernt, oder die
   Platte war während eines Einlesens nicht da). Sie wirkt nicht: Ein neuer Ordner gleichen Namens erbt sie nicht, und ein
   Ordner, der nur ein Einlesen lang fehlte, kostet die Regel nicht. **Aktivieren** nimmt sie wieder auf, sobald der

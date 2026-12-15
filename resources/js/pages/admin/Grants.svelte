@@ -302,7 +302,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                         <span class="tr-tag tr-tag--bad" title={t('grants.orphaned_hint')}>{t('grants.orphaned')}</span>
                                     {/if}
                                 </th>
-                                <td>{rule.audience === 'all' ? t('grants.everybody') : rule.username}</td>
+                                <td>
+                                    {rule.audience === 'all' ? t('grants.everybody') : rule.username}
+                                    {#if rule.user_locked}
+                                        <span class="tr-tag tr-tag--bad" title={t('grants.locked_hint')}>{t('grants.locked')}</span>
+                                    {/if}
+                                </td>
                                 <td>{rule.created_by ?? '–'}</td>
                                 <td>
                                     {#if rule.orphaned}

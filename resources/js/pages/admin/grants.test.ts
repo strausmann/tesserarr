@@ -309,6 +309,32 @@ describe('Grants page', () => {
         expect(q('button[aria-label="grants.remove"]')).not.toBeNull();
     });
 
+    it('marks a rule of a locked account', async () => {
+        server({
+            'GET /api/v1/app/shares/1/grants': {
+                body: {
+                    rules: [
+                        {
+                            id: 9,
+                            path: 'Serien',
+                            audience: 'user',
+                            username: 'bob',
+                            created_by: 'op',
+                            created_at: null,
+                            orphaned: false,
+                            user_locked: true,
+                        },
+                    ],
+                    total: 1,
+                    next: null,
+                },
+            },
+        });
+        await render();
+
+        expect(document.body.textContent).toContain('grants.locked');
+    });
+
     it('offers no reactivation for a rule that is not orphaned', async () => {
         server();
         await render();

@@ -36,6 +36,8 @@ is the whole share. A rule covers the folder and everything below it, compared b
 - **Rules** lists every rule of the share by folder, with who it is for and who created it. **Remove** takes it away at
   once; that is logged. If the folder stays visible after that (a rule on a parent folder or the default grant still
   covers it), the page names that rule.
+- A rule marked **Account locked** is for a locked account: that account sees nothing, so the rule does nothing until
+  the account is unlocked.
 - A rule marked **Folder is gone** belongs to a folder that the index lost (removed, or the disk was not there during a
   scan). It does nothing: a new folder of the same name does not inherit it, and a folder that was only away for one scan
   does not cost you the rule. **Reactivate** takes it up again once the folder is in the index; **Remove** deletes it.

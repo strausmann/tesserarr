@@ -130,6 +130,17 @@ it('locks the folder rows while a bulk grant writes rules, so that a scan cannot
     expect(array_filter($queries, fn (string $sql) => str_contains($sql, 'from "folder_index"') && str_contains($sql, 'for update')))->not->toBeEmpty();
 });
 
+it('marks the rule of a locked account in the list, because it does nothing', function () {
+    $locked = User::factory()->withRole('user')->create(['locked_at' => now()]);
+    grantOn($this->share, $locked, 'Filme');
+    grantOn($this->share, $this->friend, 'Serien');
+    grantOn($this->share, null, 'Neu');
+
+    $rules = test()->actingAs($this->operator)->withHeader('X-Requested-With', 'tesserarr')->getJson('/api/v1/app/shares/'.$this->share->id.'/grants')->assertOk()->json('rules');
+
+    expect(collect($rules)->mapWithKeys(fn ($r) => [$r['path'] => $r['user_locked']])->all())->toBe(['Filme' => true, 'Neu' => false, 'Serien' => false]);
+});
+
 it('lets only grants.manage reactivate a rule', function () {
     $rule = grantOn($this->share, $this->friend, 'Neu');
     scanReporting($this->share, ['Neu', 'Filme']);

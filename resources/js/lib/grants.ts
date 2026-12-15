@@ -25,6 +25,8 @@ export type RuleRow = {
     created_at: string | null;
     /** The folder is gone from the index: the rule does nothing until it is reactivated or deleted. */
     orphaned: boolean;
+    /** The account the rule is for is locked: it sees nothing, so the rule does nothing. */
+    user_locked: boolean;
 };
 
 /** A folder that an audience still sees after a revoke, and the rule that says so ('' is the whole share). */
