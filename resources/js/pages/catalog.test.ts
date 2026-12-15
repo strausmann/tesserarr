@@ -114,6 +114,21 @@ describe('Catalog page', () => {
         expect(document.body.textContent).toContain('catalog.empty.body');
     });
 
+    it('says nothing is in the catalogue, with a heading, when the share holds no folder', async () => {
+        serve(() => ({ body: level([]) }));
+        await render({
+            shares: [{ id: 1, name: 'Series' }],
+            keeps_rules: true,
+        });
+
+        expect(document.querySelector('h2.tr-empty-title')?.textContent).toBe(
+            'catalog.empty.title',
+        );
+        expect(
+            document.querySelector('a[href$="/media-shares"]'),
+        ).not.toBeNull();
+    });
+
     it('loads the first level of the first share and lists its titles', async () => {
         serve(() => ({
             body: level([

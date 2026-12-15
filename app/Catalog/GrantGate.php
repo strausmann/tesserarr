@@ -50,6 +50,8 @@ class GrantGate
     /** The restriction of an account that sees nothing of a share. */
     private const NOTHING = 'false';
 
+    private const EPOCH = "'1970-01-01 00:00:00+00'::timestamptz";
+
     private const LOCKED = 'locked';
 
     private const NONE = 'none';
@@ -160,12 +162,12 @@ class GrantGate
 
         [$kind] = $this->access($user);
         if ($kind === self::ALL) {
-            return $query->selectRaw("'full' as visibility");
+            return $query->selectRaw("'full' as visibility, folder_index.size_bytes as sort_size, folder_index.mtime as sort_mtime");
         }
 
         $roots = $kind === self::RULES ? self::effectiveRoots($this->rulesFor($user, $share)) : [];
         if ($roots === []) {
-            return $query->whereRaw(self::NOTHING)->selectRaw("'path' as visibility");
+            return $query->whereRaw(self::NOTHING)->selectRaw("'path' as visibility, 0::bigint as sort_size, ".self::EPOCH.' as sort_mtime');
         }
 
         $full = [];
@@ -191,7 +193,14 @@ class GrantGate
         $isPath = $ancestor === [] ? 'false' : "(folder_index.path = '' or ".implode(' or ', $ancestor).')';
 
         return $query
-            ->selectRaw("case when {$isFull} then 'full' else 'path' end as visibility", $fullBindings)
+            // The size and the time a level is ordered by (and its cursors carry) are the real ones only for a
+            // folder shown in full: a folder shown by name only weighs nothing and has no age to anybody.
+            ->selectRaw(
+                "case when {$isFull} then 'full' else 'path' end as visibility, "
+                ."case when {$isFull} then folder_index.size_bytes else 0 end as sort_size, "
+                ."case when {$isFull} then folder_index.mtime else ".self::EPOCH.' end as sort_mtime',
+                [...$fullBindings, ...$fullBindings, ...$fullBindings],
+            )
             ->whereRaw("({$isFull} or {$isPath})", [...$fullBindings, ...$ancestorBindings]);
     }
 

@@ -42,8 +42,8 @@ final class LevelBrowser
     /** The columns of each sort order: expression, direction, kind of value. */
     private const ORDER = [
         'name' => [['folder_index.sort_key collate "C"', 'asc', 'text'], ['folder_index.name collate "C"', 'asc', 'text']],
-        'size' => [['folder_index.size_bytes', 'desc', 'int'], ['folder_index.sort_key collate "C"', 'asc', 'text'], ['folder_index.name collate "C"', 'asc', 'text']],
-        'mtime' => [['folder_index.mtime', 'desc', 'time'], ['folder_index.sort_key collate "C"', 'asc', 'text'], ['folder_index.name collate "C"', 'asc', 'text']],
+        'size' => [['folder_index.sort_size', 'desc', 'int'], ['folder_index.sort_key collate "C"', 'asc', 'text'], ['folder_index.name collate "C"', 'asc', 'text']],
+        'mtime' => [['folder_index.sort_mtime', 'desc', 'time'], ['folder_index.sort_key collate "C"', 'asc', 'text'], ['folder_index.name collate "C"', 'asc', 'text']],
     ];
 
     public function __construct(private readonly GrantGate $gate, private readonly GrantRules $rules) {}
@@ -70,11 +70,13 @@ final class LevelBrowser
         $position = $cursor === null ? null : $this->decode($cursor, $sort, $order);
 
         // The one entry into the gate of this call.
-        $visible = $this->gate->scopeVisible(FolderIndex::query(), $user, $share);
+        $scoped = $this->gate->scopeVisible(FolderIndex::query(), $user, $share);
+        // Wrapped, so that the columns the gate computed (visibility, sort_size, sort_mtime) can be ordered and compared by.
+        $visible = FolderIndex::query()->fromSub($scoped, 'folder_index');
 
         // The root of a share the account sees nothing of is as closed as a folder that is not there: the
         // answer would otherwise name the share (and say it exists) to anybody with catalog.browse.
-        if ($path === '' ? GrantGate::seesNothing($visible) : (clone $visible)->where('folder_index.path', $path)->doesntExist()) {
+        if ($path === '' ? GrantGate::seesNothing($scoped) : (clone $visible)->where('folder_index.path', $path)->doesntExist()) {
             throw new FolderNotVisible;
         }
 
@@ -248,8 +250,8 @@ final class LevelBrowser
         $values = [];
         foreach ($order as [$expression, , $kind]) {
             $values[] = match (true) {
-                str_contains($expression, 'size_bytes') => (int) $row->size_bytes,
-                str_contains($expression, 'mtime') => $row->mtime->format('Y-m-d H:i:sP'),
+                str_contains($expression, 'sort_size') => (int) $row->getAttribute('sort_size'),
+                str_contains($expression, 'sort_mtime') => Carbon::parse((string) $row->getAttribute('sort_mtime'))->format('Y-m-d H:i:sP'),
                 str_contains($expression, 'sort_key') => $row->sort_key,
                 default => $row->name,
             };

@@ -341,6 +341,14 @@ it('says a scan runs already when a second one is asked for during the first', f
     rescanRequest($this->operator, $share, 'Serien')->assertStatus(409)->assertJsonPath('error', 'scan_running');
     Queue::assertPushed(RescanFolder::class, 1);
 
+    // A scan that died long ago does not hold the share: the runner takes it over, so the button must not refuse.
+    Cache::forget(RescanFolder::lockKey($share->id));
+    DB::table('media_shares')->where('id', $share->id)->update(['index_status' => 'scanning', 'index_started_at' => now()->subSeconds(IndexRunner::STALE_AFTER_SECONDS + 60)]);
+    Queue::fake();
+    rescanRequest($this->operator, $share, 'Serien')->assertStatus(202);
+    Queue::assertPushed(RescanFolder::class, 1);
+    Cache::forget(RescanFolder::lockKey($share->id));
+
     // A scan of the share by anything else counts as well.
     Cache::forget(RescanFolder::lockKey($share->id));
     DB::table('media_shares')->where('id', $share->id)->update(['index_status' => 'scanning', 'index_started_at' => now()]);
@@ -407,3 +415,27 @@ it('still shows the root of a share that is not read yet to an account that sees
 
     getLevel($this->operator, $share)->assertOk()->assertJsonPath('total', 0);
 });
+
+it('keeps the size and the time of a folder that is shown by name only out of the order and the cursors', function (string $sort) {
+    $friend = catalogFriend();
+    $share = indexedShare(['A/x', 'B/y', 'C/z']);
+    setFolderValues($share, [
+        'A' => [5_000_111, 1_700_000_111], 'B' => [9_000_222, 1_700_000_222], 'C' => [1_000_333, 1_700_000_333],
+        'A/x' => [10, 1_700_000_001], 'B/y' => [20, 1_700_000_002], 'C/z' => [30, 1_700_000_003],
+    ]);
+    foreach (['A/x', 'B/y', 'C/z'] as $path) {
+        grantOn($share, $friend, $path);
+    }
+
+    $first = getLevel($friend, $share, ['sort' => $sort, 'per_page' => 1])->assertOk();
+    $cursor = (string) $first->json('next_cursor');
+    $decoded = base64_decode(strtr($cursor, '-_', '+/'));
+
+    // The three top folders are by name only: their order is the order of names, whatever they weigh.
+    expect($first->json('entries.0.name'))->toBe('A')
+        ->and($decoded)->not->toContain('5000111')->not->toContain('9000222')->not->toContain('1000333')
+        ->not->toContain('1700000111')->not->toContain('1700000222')->not->toContain('1700000333');
+
+    $second = getLevel($friend, $share, ['sort' => $sort, 'per_page' => 1, 'cursor' => $cursor])->assertOk();
+    expect($second->json('entries.0.name'))->toBe('B');
+})->with(['size', 'mtime']);

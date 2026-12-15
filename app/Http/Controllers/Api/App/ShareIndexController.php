@@ -14,6 +14,7 @@ use App\Catalog\Attributes\CatalogAccess;
 use App\Http\Controllers\Controller;
 use App\Indexing\FolderIndex;
 use App\Indexing\FolderIndexEntry;
+use App\Indexing\IndexRunner;
 use App\Indexing\InvalidIndexEntry;
 use App\Indexing\RescanFolder;
 use App\Indexing\ScanMode;
@@ -53,7 +54,7 @@ final class ShareIndexController extends Controller
             return response()->json(['error' => 'unknown_path'], 422);
         }
 
-        if ($model->index_status === 'scanning' || ! Cache::add(RescanFolder::lockKey($model->id), true, RescanFolder::LOCK_SECONDS)) {
+        if (IndexRunner::isScanning($model) || ! Cache::add(RescanFolder::lockKey($model->id), true, RescanFolder::LOCK_SECONDS)) {
             return response()->json(['error' => 'scan_running'], 409);
         }
 

@@ -177,6 +177,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 </script>
 
+{#snippet nothing(body: string)}
+    <div class="tr-empty">
+        <h2 class="tr-empty-title">{t('catalog.empty.title')}</h2>
+        <p class="tr-empty-body">{body}</p>
+        {#if keeps_rules}
+            <div class="tr-empty-action">
+                <Link class="tr-button tr-button--primary" href="/connections">{t('catalog.empty.connect')}</Link>
+                <Link class="tr-button" href="/media-shares">{t('catalog.empty.share')}</Link>
+            </div>
+        {/if}
+    </div>
+{/snippet}
+
 <AppHead title={t('nav.catalog')} />
 
 <div class="tr-page">
@@ -221,16 +234,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     </div>
 
     {#if shares.length === 0}
-        <div class="tr-empty">
-            <h2 class="tr-empty-title">{t('catalog.empty.title')}</h2>
-            <p class="tr-empty-body">{keeps_rules ? t('catalog.empty.body_keeper') : t('catalog.empty.body')}</p>
-            {#if keeps_rules}
-                <div class="tr-empty-action">
-                    <Link class="tr-button tr-button--primary" href="/connections">{t('catalog.empty.connect')}</Link>
-                    <Link class="tr-button" href="/media-shares">{t('catalog.empty.share')}</Link>
-                </div>
-            {/if}
-        </div>
+        {@render nothing(keeps_rules ? t('catalog.empty.body_keeper') : t('catalog.empty.body'))}
     {:else}
         <nav class="tr-catalog-crumbs" aria-label={t('catalog.path')}>
             <button type="button" class="tr-link-button" onclick={() => climb(0)} aria-current={path === '' ? 'location' : undefined}>
@@ -264,7 +268,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         </p>
 
         {#if !loading && !failure && entries.length === 0}
-            <EmptyState title={t('catalog.empty.title')} body={filter || letter ? t('catalog.empty.nothing_found') : t('catalog.empty.folder')} />
+            {#if filter || letter}
+                <EmptyState title={t('catalog.empty.nothing_found')} />
+            {:else if path === ''}
+                {@render nothing(keeps_rules ? t('catalog.empty.body_keeper') : t('catalog.empty.body'))}
+            {:else}
+                <EmptyState title={t('catalog.empty.folder')} />
+            {/if}
         {:else}
             {#if previous}
                 <button type="button" class="tr-button" disabled={loading} onclick={before}>{t('catalog.previous')}</button>

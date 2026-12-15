@@ -57,6 +57,7 @@ function signedInSessionRoutes(User $user): array
         'provider' => '1',
         'identity' => (string) $identity->getKey(),
         'share' => '1',
+        'grant' => '1',
         'satellite' => '1',
         'connection' => 'sonarr-hd',
         'kind' => 'sonarr',
