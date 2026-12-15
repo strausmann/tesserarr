@@ -260,6 +260,16 @@ it('keeps the way back through a step inside a form', function () {
     expect(session('setup.return'))->not->toBeNull();
 });
 
+it('keeps the way back through the page the provider returns to', function () {
+    $operator = User::factory()->operator()->create();
+
+    $this->actingAs($operator)->get('/settings/mail?return=/first-run')->assertOk();
+    $this->get('/admin/mail/oauth/callback')->assertRedirect();
+    expect(session('setup.return'))->not->toBeNull();
+    $this->get('/dashboard');
+    expect(session('setup.return'))->toBeNull();
+});
+
 it('keeps the way back through a redirect to a page beneath the noted one', function () {
     $operator = User::factory()->operator()->create();
 

@@ -250,9 +250,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('settings/mail/smtp', [MailSettingsController::class, 'saveSmtp'])->middleware('confirmed:mail_settings')->defaults('audited', true)->name('settings.mail.smtp');
         Route::post('settings/mail/discover', [MailSettingsController::class, 'discover'])->middleware('throttle:10,1')->defaults('audited', true)->defaults('setup_inside', true)->name('settings.mail.discover');
         Route::post('settings/mail/device', [MailSettingsController::class, 'startDevice'])->middleware(['throttle:10,1', 'confirmed:mail_settings'])->defaults('audited', true)->defaults('setup_inside', true)->name('settings.mail.device');
-        Route::post('settings/mail/device/poll', [MailSettingsController::class, 'pollDevice'])->middleware('throttle:30,1')->name('settings.mail.device.poll');
+        Route::post('settings/mail/device/poll', [MailSettingsController::class, 'pollDevice'])->middleware('throttle:30,1')->defaults('setup_inside', true)->name('settings.mail.device.poll');
         Route::post('settings/mail/code', [MailSettingsController::class, 'startCode'])->middleware(['throttle:10,1', 'confirmed:mail_settings'])->defaults('audited', true)->defaults('setup_inside', true)->name('settings.mail.code');
-        Route::get(MailSettingsController::CALLBACK, [MailSettingsController::class, 'callback'])->name('settings.mail.callback');
+        Route::get(MailSettingsController::CALLBACK, [MailSettingsController::class, 'callback'])->defaults('setup_inside', true)->name('settings.mail.callback');
         Route::post('settings/mail/secret', [MailSettingsController::class, 'connectSecret'])->middleware(['throttle:10,1', 'confirmed:mail_settings'])->defaults('audited', true)->name('settings.mail.secret');
         Route::put('settings/mail/policy', [MailSettingsController::class, 'savePolicy'])->middleware('confirmed:mail_settings')->defaults('audited', true)->name('settings.mail.policy');
         Route::post('settings/mail/test', [MailSettingsController::class, 'test'])->middleware('throttle:6,1')->defaults('audited', true)->defaults('setup_inside', true)->name('settings.mail.test');

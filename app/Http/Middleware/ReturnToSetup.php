@@ -88,6 +88,11 @@ final class ReturnToSetup
             return;
         }
 
+        // The page the provider sends the browser back to is part of the form's task, not another page.
+        if (($request->route()?->defaults['setup_inside'] ?? false) === true) {
+            return;
+        }
+
         $kept = $session->get(self::KEY);
         // The same page again (a reload after a refused save), or a page beneath it (new recovery codes), keeps it; any other page ends it.
         $from = is_array($kept) ? ($kept['from'] ?? null) : null;
