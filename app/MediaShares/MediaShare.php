@@ -88,10 +88,8 @@ final class MediaShare extends Model
     }
 
     /**
-     * What the friend's list opens (task 22c): the library link, and for a share made from a library whose server
-     * identifier no test has read yet, the opening page of Plex Web (the button then says "Open Plex", not "Open in
-     * Plex"). Null for a share made by hand. An identifier that is stored but unusable is no case for the opening
-     * page: that is a defect to see, not one to cover.
+     * What the friend's list opens (task 22c, ADR-0018): always the opening page of Plex Web for a share made from a
+     * library, never the library itself, so that a friend learns no library key. Null for a share made by hand.
      */
     public function plexOpenUrl(): ?string
     {
@@ -101,7 +99,7 @@ final class MediaShare extends Model
             return null;
         }
 
-        return $connection->machine_identifier === null ? PlexWebLink::home() : $this->plexWebUrl();
+        return PlexWebLink::home();
     }
 
     /** @throws InvalidMediaShare */

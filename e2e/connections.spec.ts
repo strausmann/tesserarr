@@ -98,7 +98,7 @@ test('a Plex connection on http cannot start the sign-in, and says why', async (
     await page.goto('/admin/connections/new/plex');
     await page.getByRole('textbox', { name: 'Anzeigename' }).fill('Plex E2E');
     await page
-        .getByRole('textbox', { name: 'Adresse' })
+        .getByRole('textbox', { name: 'Adresse', exact: true })
         .fill('http://plex.example.invalid:32400');
     await page.getByRole('button', { name: 'Verbindung anlegen' }).click();
     await expect(

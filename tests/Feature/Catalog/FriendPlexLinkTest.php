@@ -38,14 +38,13 @@ function homePlexUrl(User $user, int $shareId): mixed
     return $row === null ? 'no such row' : $row['plex_url'];
 }
 
-it('builds the plex library link from the machine identifier and section key and never from the server address', function () {
+it('gives a friend the opening page of Plex Web, never a library key and never the server address', function () {
     $share = shareFromLibrary($this->plex, '3');
     grantOn($share, null, 'Movies');
 
     $url = homePlexUrl($this->friend, $share->id);
 
-    expect($url)->toBe(PlexWebLink::library(plexMachineId(1), '3'))
-        ->toBe('https://app.plex.tv/desktop/#!/media/'.plexMachineId(1).'/com.plexapp.plugins.library?source=3');
+    expect($url)->toBe(PlexWebLink::home())->not->toContain('source=')->not->toContain(plexMachineId(1));
     // Neither address of the connection is in anything the friend gets.
     $page = json_encode(test()->actingAs($this->friend)->get('/shared')->inertiaProps());
     expect($page)->not->toContain('plex-internal-marker')->not->toContain('plex-external-marker');
@@ -55,7 +54,7 @@ it('shows the open in plex link for a share created from a library and to a frie
     $share = shareFromLibrary($this->plex, '3');
     grantOn($share, $this->friend, 'Movies');
 
-    expect(homePlexUrl($this->friend, $share->id))->toBe(PlexWebLink::library(plexMachineId(1), '3'));
+    expect(homePlexUrl($this->friend, $share->id))->toBe(PlexWebLink::home());
 });
 
 it('shows no link when the machine identifier is unknown and labels the open button "open plex"', function () {
@@ -93,8 +92,8 @@ it('adds plex_url only to shares the owner sees and that were imported', functio
     $urls = collect($answer['shares'])->pluck('plex_url', 'name')->all();
 
     // The share of somebody else's rule is not in the answer at all, and so is its link.
-    expect($urls)->toBe(['Imported' => PlexWebLink::library(plexMachineId(1), '3'), 'Manual' => null])
-        ->and(json_encode($answer))->not->toContain(plexMachineId(1).'/com.plexapp.plugins.library?source=4');
+    expect($urls)->toBe(['Imported' => PlexWebLink::home(), 'Manual' => null])
+        ->and(json_encode($answer))->not->toContain('source=');
 });
 
 it('shows no link to a friend without the grant, on the share list, the catalogue and every prop', function () {

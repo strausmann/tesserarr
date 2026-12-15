@@ -42,7 +42,7 @@ export async function createSonarrHd(page: Page): Promise<void> {
     await page.goto('/admin/connections/new/sonarr');
     await page.getByRole('textbox', { name: 'Anzeigename' }).fill('Sonarr HD');
     await page
-        .getByRole('textbox', { name: 'Adresse' })
+        .getByRole('textbox', { name: 'Adresse', exact: true })
         .fill('http://sonarr.example.invalid:8989');
     await page.getByLabel('API-Schlüssel').fill('e2e-fixture-not-a-secret');
     await page.getByRole('button', { name: 'Verbindung anlegen' }).click();
