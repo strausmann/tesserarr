@@ -297,3 +297,21 @@ export function formatBytes(bytes: number | null, locale: string): string {
 
     return `${new Intl.NumberFormat(locale, { maximumFractionDigits: unit === 0 ? 0 : 1 }).format(value)} ${units[unit]}`;
 }
+
+/** The letter of `?ab=W` in a query string: one letter or `#`, lower case; anything else is no letter. */
+export function readLetter(search: string): string | null {
+    const value = new URLSearchParams(search).get('ab');
+
+    return value !== null && /^[A-Za-z#]$/.test(value)
+        ? value.toLowerCase()
+        : null;
+}
+
+/** The address with `ab` set to the letter, or without it; the rest of the query stays. */
+export function withLetter(href: string, letter: string | null): string {
+    const url = new URL(href, 'http://localhost');
+    if (letter === null) url.searchParams.delete('ab');
+    else url.searchParams.set('ab', letter.toUpperCase());
+
+    return `${url.pathname}${url.search}${url.hash}`;
+}

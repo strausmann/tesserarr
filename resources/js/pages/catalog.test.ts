@@ -76,6 +76,7 @@ function click(selector: string, index = 0) {
 }
 
 beforeEach(() => {
+    history.replaceState(null, '', '/catalog');
     document.body.innerHTML = '';
     fetched.length = 0;
     localStorage.clear();
@@ -224,5 +225,60 @@ describe('Catalog page', () => {
         flushSync();
         await tick();
         expect(localStorage.getItem('tesserarr.catalog.view')).toBe('list');
+    });
+
+    it('starts at the letter of the address and writes the chosen one back', async () => {
+        history.replaceState(null, '', '/catalog?ab=B');
+        serve(() => ({ body: level([entry('Beta')]) }));
+        await render({ shares: [{ id: 1, name: 'Series' }] });
+
+        expect(fetched[0]).toContain('starts_with=b');
+
+        click('.tr-catalog-letter', 1);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        flushSync();
+        expect(location.search).toBe('?ab=A');
+
+        click('.tr-catalog-letter', 0);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        flushSync();
+        expect(location.search).toBe('');
+    });
+
+    it('loads the page before the first one in front of the list', async () => {
+        serve((url) =>
+            url.includes('cursor=p1')
+                ? { body: level([entry('Alpha')]) }
+                : { body: level([entry('Beta')], { previous_cursor: 'p1' }) },
+        );
+        await render({ shares: [{ id: 1, name: 'Series' }] });
+
+        const previous = [
+            ...document.querySelectorAll('button.tr-button'),
+        ].find((b) =>
+            b.textContent?.includes('catalog.previous'),
+        ) as HTMLElement;
+        previous.click();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        flushSync();
+
+        expect(
+            [...document.querySelectorAll('.tr-catalog-name')].map(
+                (n) => n.textContent,
+            ),
+        ).toEqual(['Alpha', 'Beta']);
+    });
+
+    it('warms a letter that is hovered, once the browser is idle', async () => {
+        serve(() => ({ body: level([entry('Alpha')]) }));
+        await render({ shares: [{ id: 1, name: 'Series' }] });
+        fetched.length = 0;
+
+        document
+            .querySelectorAll('.tr-catalog-letter')[2]
+            .dispatchEvent(new Event('pointerenter'));
+        await new Promise((resolve) => setTimeout(resolve, 400));
+
+        expect(fetched.some((u) => u.includes('starts_with=b'))).toBe(true);
     });
 });

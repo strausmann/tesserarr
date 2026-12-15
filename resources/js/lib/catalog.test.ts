@@ -14,7 +14,9 @@ import {
     levelUrl,
     mayPrefetch,
     neighbours,
+    readLetter,
     readView,
+    withLetter,
     writeView,
     type LevelPage,
 } from './catalog';
@@ -296,5 +298,21 @@ describe('formatBytes', () => {
         expect(formatBytes(512, 'en')).toBe('512 B');
         expect(formatBytes(1_500_000, 'de')).toBe('1,5 MB');
         expect(formatBytes(2_000_000_000_000_000, 'en')).toContain('TB');
+    });
+});
+
+describe('the letter in the address', () => {
+    it('reads one letter or # and nothing else', () => {
+        expect(readLetter('?ab=W')).toBe('w');
+        expect(readLetter('?x=1&ab=%23')).toBe('#');
+        expect(readLetter('?ab=WW')).toBeNull();
+        expect(readLetter('?ab=1')).toBeNull();
+        expect(readLetter('')).toBeNull();
+    });
+
+    it('sets and removes the letter and keeps the rest', () => {
+        expect(withLetter('/catalog?x=1', 'w')).toBe('/catalog?x=1&ab=W');
+        expect(withLetter('/catalog?ab=A#top', 'b')).toBe('/catalog?ab=B#top');
+        expect(withLetter('/catalog?ab=A', null)).toBe('/catalog');
     });
 });

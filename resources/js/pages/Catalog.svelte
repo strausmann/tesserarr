@@ -18,6 +18,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         Prefetcher,
         formatBytes,
         neighbours,
+        readLetter,
+        withLetter,
         readView,
         writeView,
         type LevelEntry,
@@ -56,6 +58,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let letters = $state<string[]>([]);
     let total = $state(0);
     let next = $state<string | null>(null);
+    let previous = $state<string | null>(null);
     let loading = $state(false);
     let failure = $state<string | null>(null);
 
@@ -66,14 +69,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         return { path, sort, filter: filter.trim(), startsWith: letter, ...extra };
     }
 
-    function apply(page: LevelPage, append: boolean): void {
-        entries = append ? [...entries, ...page.entries] : page.entries;
+    function apply(page: LevelPage, mode: 'replace' | 'append' | 'prepend'): void {
+        entries = mode === 'append' ? [...entries, ...page.entries] : mode === 'prepend' ? [...page.entries, ...entries] : page.entries;
         total = page.total;
-        next = page.next_cursor;
+        // Loading forward keeps the way back of the first page, and the other way round.
+        if (mode !== 'prepend') next = page.next_cursor;
+        if (mode !== 'append') previous = page.previous_cursor;
         letters = page.letters;
     }
 
-    async function show(extra: LevelQuery = {}, append = false): Promise<void> {
+    async function show(extra: LevelQuery = {}, mode: 'replace' | 'append' | 'prepend' = 'replace'): Promise<void> {
         if (shareId === null) return;
         // A new jump cancels the one before it, and an answer of the earlier one is dropped.
         jump?.abort();
@@ -85,7 +90,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         try {
             const page = await loader.load(shareId, query(extra), jump.signal);
             if (mine !== sequence) return;
-            apply(page, append);
+            apply(page, mode);
             const around = neighbours(page.letters, letter).map((l) => query({ startsWith: l, cursor: null }));
             prefetcher.schedule(shareId, around);
         } catch (error) {
@@ -120,6 +125,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     function jumpTo(chosen: string | null): void {
         letter = chosen;
+        history.replaceState(history.state, '', withLetter(location.href, chosen));
         void show({ cursor: null });
     }
 
@@ -132,7 +138,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 
     function more(): void {
-        if (next) void show({ cursor: next }, true);
+        if (next) void show({ cursor: next }, 'append');
+    }
+
+    function before(): void {
+        if (previous) void show({ cursor: previous }, 'prepend');
+    }
+
+    // A letter that is hovered or touched is loaded in the background before it is chosen.
+    function warm(chosen: string): void {
+        if (shareId !== null) prefetcher.schedule(shareId, [query({ startsWith: chosen, cursor: null })]);
     }
 
     let viewRead = false;
@@ -146,6 +161,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     onMount(() => {
         view = readView(window.localStorage);
         viewRead = true;
+        letter = readLetter(location.search);
         void show();
     });
 
@@ -240,7 +256,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <nav class="tr-catalog-letters" aria-label={t('catalog.letters')}>
                 <button type="button" class="tr-catalog-letter" aria-pressed={letter === null} onclick={() => jumpTo(null)}>{t('catalog.all')}</button>
                 {#each letters as l (l)}
-                    <button type="button" class="tr-catalog-letter" aria-pressed={letter === l} onclick={() => jumpTo(l)}>{l.toUpperCase()}</button>
+                    <button type="button" class="tr-catalog-letter" aria-pressed={letter === l} onclick={() => jumpTo(l)} onpointerenter={() => warm(l)} ontouchstart={() => warm(l)}>{l.toUpperCase()}</button>
                 {/each}
             </nav>
         {/if}
@@ -258,6 +274,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {#if !loading && !failure && entries.length === 0}
             <EmptyState title={t('catalog.empty.title')} body={filter || letter ? t('catalog.empty.nothing_found') : t('catalog.empty.folder')} />
         {:else}
+            {#if previous}
+                <button type="button" class="tr-button" disabled={loading} onclick={before}>{t('catalog.previous')}</button>
+            {/if}
             <ul class="tr-catalog-list" data-view={view} aria-label={t('catalog.titles')} aria-busy={loading}>
                 {#each entries as entry (entry.path)}
                     <li class="tr-catalog-item">
