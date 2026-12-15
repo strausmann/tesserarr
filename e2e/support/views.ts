@@ -100,12 +100,17 @@ export const gatedViews: GatedView[] = [
         as: 'operator',
         artboard: 'Dashboard.dc.html',
         locale: 'de-DE',
-        // The artboard without "Einrichtung" and its controls (setup
-        // checklist, task 22a) and without "Status öffnen" / "Zur Statusseite"
-        // (status page, task 23) and "Ganzes Protokoll" (audit log, task 8).
+        // The artboard without "Status öffnen" / "Zur Statusseite" (status
+        // page, task 23) and "Ganzes Protokoll" (audit log, task 8). The
+        // setup card (task 22a) is there while a required step is open,
+        // which a fresh instance always has.
         expect: {
-            headings: without(dashboard.expect.headings, ['Einrichtung']),
-            controls: [],
+            headings: dashboard.expect.headings,
+            controls: [
+                'button:Einrichtung ausblenden',
+                'progressbar:Einrichtung',
+                'link:Weiter einrichten',
+            ],
             states: ['empty'],
         },
         inState: {

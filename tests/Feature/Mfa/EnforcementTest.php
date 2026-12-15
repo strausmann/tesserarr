@@ -62,6 +62,7 @@ function signedInSessionRoutes(User $user): array
         'connection' => 'sonarr-hd',
         'kind' => 'sonarr',
         'pin' => '1',
+        'step' => 'mail',
     ];
     $routes = [];
     foreach (RouteFacade::getRoutes()->getRoutes() as $route) {

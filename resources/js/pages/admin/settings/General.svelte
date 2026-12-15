@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Check from '@lucide/svelte/icons/check';
     import Copy from '@lucide/svelte/icons/copy';
     import Lock from '@lucide/svelte/icons/lock';
-    import { page, router } from '@inertiajs/svelte';
+    import { Link, page, router } from '@inertiajs/svelte';
     import AppHead from '@/components/AppHead.svelte';
     import Field from '@/components/ui/Field.svelte';
     import Segmented from '@/components/ui/Segmented.svelte';
@@ -38,6 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         environment,
         secrets,
         request,
+        setup_link = false,
     }: {
         settings: Settings;
         options: {
@@ -49,6 +50,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         environment: { env: string; value: string }[];
         secrets: { env: string; set: boolean }[];
         request: { client: string; proxy: string | null };
+        /** The setup card is hidden or the first run is done: the wizard is reachable from here (task 22a). */
+        setup_link?: boolean;
     } = $props();
 
     const errors = $derived(
@@ -160,6 +163,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <div>
             <h1 class="tr-page-title">{t('general.title')}</h1>
             <p class="tr-lead">{t('general.lead')}</p>
+            {#if setup_link}
+                <p><Link href="/first-run" class="tr-row-link font-bold">{t('setup.settings_link')}</Link></p>
+            {/if}
         </div>
     </header>
 

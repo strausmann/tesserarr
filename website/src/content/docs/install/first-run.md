@@ -25,3 +25,31 @@ Once the first operator exists, made by the setup or with `artisan`, the first r
 revoked and neither the start nor `tesserarr:setup-code` writes a code any more, even if every operator is locked later.
 The way back in goes through `artisan`: `tesserarr:user:unlock`, `tesserarr:invite:recovery` or a new invitation and
 `tesserarr:role:assign`.
+
+## The setup checklist
+
+After the first sign-in, the start page of an operator (an account that may change the settings) shows a card
+**Setup** while something required is still open: how many steps are done, which one is next, and **Continue setup**.
+It leads to the guided setup at `/first-run`, which shows one step at a time: on a desktop the list of steps beside it,
+on a phone "Step 3 of 7" with a bar. Each step opens the page that does it and brings you back to the wizard when
+you have saved. You can leave at any time with **Continue later**. **Hide setup** on the card keeps it away; the
+wizard stays reachable under **Settings, General**.
+
+| Step | Done when | Required |
+|---|---|---|
+| Second factor | the account has a passkey or an authenticator app, and recovery codes left (the console asks all operators) | yes |
+| Send mail | the mail account is set up and ready | no |
+| Connect Plex | a Plex connection whose last test succeeded | no, in this version |
+| Connect the satellite | every satellite that carries a share has reported in lately and is not revoked; shown only when a share is placed at a satellite | yes, when shown |
+| Create a media share | at least one media share exists | yes |
+| Connect Syncthing | a Syncthing connection whose last test succeeded | yes |
+| Set the rules | at least one rule (grant) says who sees which folders | yes |
+| First invitation | an access invitation exists that was not revoked | yes |
+
+Nothing is ticked by hand: every step reads the real state of the instance each time the page opens, so a step
+that was done and is undone shows as open again. **Skip** exists only for the two optional steps (mail, Plex); a
+skipped step counts as handled and shows as "Skipped". A step needs the same permission as the page it opens; an
+account without it sees the step but cannot open it. Skipping and hiding are written to the audit log.
+
+From the command line, `artisan tesserarr:setup:status` prints the same list (`--json` for scripts, `--user=` to see it
+as one account).

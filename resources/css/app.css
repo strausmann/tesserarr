@@ -2285,4 +2285,189 @@
             text-decoration: underline;
         }
     }
+
+    /* The setup checklist (task 22a): the card on the start page and the guided wizard (Setup.dc.html). */
+    .tr-progress {
+        height: 8px;
+        overflow: hidden;
+        border-radius: 4px;
+        background: var(--tr-line-strong);
+    }
+
+    .tr-progress-bar {
+        display: block;
+        height: 100%;
+        border-radius: 4px;
+        background: var(--tr-accent);
+        transition: width 220ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    .tr-setup-count {
+        margin: 0;
+        font-weight: var(--tr-weight-bold);
+    }
+
+    /* The wizard fills the screen without the app frame; the visible area, not the layout viewport, so the
+       on-screen keyboard never hides the buttons (--vvh, lib/viewport.ts). */
+    .tr-focus {
+        min-height: var(--vvh, 100svh);
+        background: var(--tr-bg);
+    }
+
+    .tr-wizard {
+        display: flex;
+        flex-direction: column;
+        min-height: var(--vvh, 100svh);
+    }
+
+    .tr-wizard-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--tr-space-3);
+        padding: var(--tr-space-3) var(--tr-space-4);
+        border-bottom: 1px solid var(--tr-line);
+    }
+
+    .tr-wizard-title {
+        margin: 0;
+        font-size: var(--tr-text-section);
+        font-weight: var(--tr-weight-bold);
+        line-height: var(--tr-leading-title);
+    }
+
+    .tr-wizard-body {
+        display: grid;
+        flex: 1 1 auto;
+        grid-template-columns: minmax(0, 1fr);
+        align-content: start;
+        gap: var(--tr-space-4);
+        width: 100%;
+        max-width: 76rem;
+        margin-inline: auto;
+        padding: var(--tr-space-4);
+    }
+
+    .tr-wizard-main {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-4);
+        min-width: 0;
+    }
+
+    /* The step list is for the desktop; a phone has the count and the bar. */
+    .tr-wizard-list {
+        display: none;
+    }
+
+    .tr-wizard-list ol {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-1);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .tr-wizard-step {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-height: 44px;
+        padding: 8px 12px;
+        border-radius: var(--tr-r-2);
+        color: var(--tr-ink);
+        text-decoration: none;
+    }
+
+    .tr-wizard-step[aria-current='step'] {
+        background: var(--tr-surface);
+        box-shadow: inset 3px 0 0 var(--tr-accent);
+    }
+
+    .tr-wizard-step-title {
+        font-weight: var(--tr-weight-bold);
+        overflow-wrap: anywhere;
+    }
+
+    .tr-wizard-phone {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-2);
+    }
+
+    .tr-wizard-phone-count {
+        margin: 0;
+        font-weight: var(--tr-weight-bold);
+    }
+
+    .tr-wizard-subtitle {
+        margin: 0;
+        font-size: var(--tr-text-body, 1rem);
+        font-weight: var(--tr-weight-bold);
+    }
+
+    .tr-wizard-test {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-3);
+        padding-top: var(--tr-space-3);
+        border-top: 1px solid var(--tr-line);
+    }
+
+    /* A step comes in from a little below, quickly: it says "the next one" without making anybody wait for it. */
+    .tr-wizard-panel {
+        animation: tr-wizard-in 180ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    @keyframes tr-wizard-in {
+        from {
+            opacity: 0;
+            transform: translateY(6px);
+        }
+    }
+
+    /* The buttons stay at the foot of the screen, above the on-screen keyboard. */
+    .tr-wizard-foot {
+        justify-content: flex-end;
+        padding-inline: var(--tr-space-4);
+    }
+
+    .tr-wizard-later {
+        margin-inline-end: auto;
+    }
+
+    @media (min-width: 1024px) {
+        .tr-wizard-bar {
+            padding-inline: var(--tr-space-6, 32px);
+        }
+
+        .tr-wizard-body {
+            grid-template-columns: 18rem minmax(0, 1fr);
+            gap: var(--tr-space-6, 32px);
+            padding: var(--tr-space-6, 32px);
+        }
+
+        .tr-wizard-list {
+            display: block;
+        }
+
+        .tr-wizard-phone {
+            display: none;
+        }
+
+        .tr-wizard-foot {
+            padding-inline: var(--tr-space-6, 32px);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .tr-wizard-panel {
+            animation: none;
+        }
+
+        .tr-progress-bar {
+            transition: none;
+        }
+    }
 }

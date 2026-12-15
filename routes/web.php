@@ -32,6 +32,7 @@ use App\Http\Controllers\Invitations\RedeemController;
 use App\Http\Controllers\Invite\FirstFactorController;
 use App\Http\Controllers\Invite\SetupController;
 use App\Http\Controllers\Mfa\MfaController;
+use App\Http\Controllers\SetupController as SetupWizardController;
 use App\Http\Controllers\StatusController;
 use App\Http\Controllers\Tokens\TokenPageController;
 use App\Http\Middleware\LimitRequestBody;
@@ -133,7 +134,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // routes, which read the codes again at any time (routes/fortify.php).
     Route::get('account/recovery-codes', [RecoveryCodeController::class, 'show'])->name('account.recovery-codes');
     Route::get('account/recovery-codes/fresh', [RecoveryCodeController::class, 'fresh'])->name('account.recovery-codes.fresh');
-    Route::post('account/recovery-codes', [RecoveryCodeController::class, 'regenerate'])->middleware('confirmed:regenerate_recovery_codes')->defaults('audited', true)->name('account.recovery-codes.regenerate');
+    Route::post('account/recovery-codes', [RecoveryCodeController::class, 'regenerate'])->middleware('confirmed:regenerate_recovery_codes')->defaults('audited', true)->defaults('setup_inside', true)->name('account.recovery-codes.regenerate');
 
     // The doors of EnsureMfaSatisfied (task 12): set up a first second factor,
     // or prove the one the account has in this session.
@@ -207,6 +208,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // The self-test (task 23): the checks of `artisan tesserarr:selftest`, read-only, behind the same permission.
     Route::get('admin/selftest', SelfTestController::class)->middleware('can:status.view')->name('selftest');
 
+    // The guided setup (task 22a, Setup.dc.html): what the first run still lacks, one step at a time. Each step opens a
+    // page that exists anyway and asks for its permissions; the routes here need the operator's `settings.manage`.
+    Route::middleware('can:settings.manage')->group(function () {
+        Route::get('first-run', [SetupWizardController::class, 'show'])->name('setup.wizard');
+        Route::post('first-run/steps/{step}/skip', [SetupWizardController::class, 'skip'])->defaults('audited', true)->name('setup.skip');
+        Route::put('first-run/card', [SetupWizardController::class, 'dismiss'])->defaults('audited', true)->name('setup.dismiss');
+        Route::delete('first-run/card', [SetupWizardController::class, 'restore'])->defaults('audited', true)->name('setup.restore');
+    });
+
     Route::get('audit', AuditLogController::class)->middleware('can:audit.view')->name('audit.index');
 
     // Sign-in settings (Settings-Auth.dc.html; task 12 builds the part
@@ -238,14 +248,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::middleware(['can:settings.manage'])->group(function () {
         Route::get('settings/mail', [MailSettingsController::class, 'edit'])->name('settings.mail.edit');
         Route::put('settings/mail/smtp', [MailSettingsController::class, 'saveSmtp'])->middleware('confirmed:mail_settings')->defaults('audited', true)->name('settings.mail.smtp');
-        Route::post('settings/mail/discover', [MailSettingsController::class, 'discover'])->middleware('throttle:10,1')->defaults('audited', true)->name('settings.mail.discover');
-        Route::post('settings/mail/device', [MailSettingsController::class, 'startDevice'])->middleware(['throttle:10,1', 'confirmed:mail_settings'])->defaults('audited', true)->name('settings.mail.device');
-        Route::post('settings/mail/device/poll', [MailSettingsController::class, 'pollDevice'])->middleware('throttle:30,1')->name('settings.mail.device.poll');
-        Route::post('settings/mail/code', [MailSettingsController::class, 'startCode'])->middleware(['throttle:10,1', 'confirmed:mail_settings'])->defaults('audited', true)->name('settings.mail.code');
-        Route::get(MailSettingsController::CALLBACK, [MailSettingsController::class, 'callback'])->name('settings.mail.callback');
+        Route::post('settings/mail/discover', [MailSettingsController::class, 'discover'])->middleware('throttle:10,1')->defaults('audited', true)->defaults('setup_inside', true)->name('settings.mail.discover');
+        Route::post('settings/mail/device', [MailSettingsController::class, 'startDevice'])->middleware(['throttle:10,1', 'confirmed:mail_settings'])->defaults('audited', true)->defaults('setup_inside', true)->name('settings.mail.device');
+        Route::post('settings/mail/device/poll', [MailSettingsController::class, 'pollDevice'])->middleware('throttle:30,1')->defaults('setup_inside', true)->name('settings.mail.device.poll');
+        Route::post('settings/mail/code', [MailSettingsController::class, 'startCode'])->middleware(['throttle:10,1', 'confirmed:mail_settings'])->defaults('audited', true)->defaults('setup_inside', true)->name('settings.mail.code');
+        Route::get(MailSettingsController::CALLBACK, [MailSettingsController::class, 'callback'])->defaults('setup_inside', true)->name('settings.mail.callback');
         Route::post('settings/mail/secret', [MailSettingsController::class, 'connectSecret'])->middleware(['throttle:10,1', 'confirmed:mail_settings'])->defaults('audited', true)->name('settings.mail.secret');
         Route::put('settings/mail/policy', [MailSettingsController::class, 'savePolicy'])->middleware('confirmed:mail_settings')->defaults('audited', true)->name('settings.mail.policy');
-        Route::post('settings/mail/test', [MailSettingsController::class, 'test'])->middleware('throttle:6,1')->defaults('audited', true)->name('settings.mail.test');
+        Route::post('settings/mail/test', [MailSettingsController::class, 'test'])->middleware('throttle:6,1')->defaults('audited', true)->defaults('setup_inside', true)->name('settings.mail.test');
         Route::delete('settings/mail', [MailSettingsController::class, 'destroy'])->middleware('confirmed:mail_settings')->defaults('audited', true)->name('settings.mail.destroy');
     });
 });

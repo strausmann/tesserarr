@@ -138,4 +138,9 @@ enum AuditAction: string
     // counts and the name of the backup file, never a value of a row.
     case DatabaseMigrated = 'database.migrate';
     case PiiRotated = 'pii.rotate';
+    // The setup checklist (task 22a): an optional step skipped, the card on the start page hidden and shown
+    // again. The context names the step, nothing else.
+    case SetupStepSkipped = 'setup.skip';
+    case SetupDismissed = 'setup.dismiss';
+    case SetupRestored = 'setup.restore';
 }

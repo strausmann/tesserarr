@@ -57,6 +57,8 @@ const READ_ONLY_COMMANDS = [
     'tesserarr:settings:get',
     'tesserarr:selftest',
     'tesserarr:health',
+    // What the first run lacks, read from the state (task 22a).
+    'tesserarr:setup:status',
     // Asks GitHub for the newest release and keeps the answer in the cache.
     'tesserarr:release-check',
     // The satellite process: it has no database to write an entry to; its

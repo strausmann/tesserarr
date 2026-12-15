@@ -61,6 +61,10 @@ const components = [
     // Task 13.
     'resources/js/components/OidcButtons.svelte',
     'resources/js/components/settings/OidcProviders.svelte',
+    // Task 22a.
+    'resources/js/components/setup/SetupCard.svelte',
+    'resources/js/components/setup/StepConnection.svelte',
+    'resources/js/pages/setup/Wizard.svelte',
 ];
 
 export default defineConfig({
