@@ -118,6 +118,18 @@ it('locks the folder row while it reactivates, so that a scan cannot remove the 
     expect($locking)->not->toBeEmpty();
 });
 
+it('locks the folder rows while a bulk grant writes rules, so that a scan cannot remove a folder in between', function () {
+    $queries = [];
+    DB::listen(function ($query) use (&$queries) {
+        $queries[] = $query->sql;
+    });
+
+    test()->actingAs($this->operator)->withHeader('X-Requested-With', 'tesserarr')
+        ->postJson('/api/v1/app/shares/'.$this->share->id.'/grants/bulk', ['paths' => ['Neu', 'Filme'], 'action' => 'grant', 'audience' => 'all'])->assertOk();
+
+    expect(array_filter($queries, fn (string $sql) => str_contains($sql, 'from "folder_index"') && str_contains($sql, 'for update')))->not->toBeEmpty();
+});
+
 it('lets only grants.manage reactivate a rule', function () {
     $rule = grantOn($this->share, $this->friend, 'Neu');
     scanReporting($this->share, ['Neu', 'Filme']);

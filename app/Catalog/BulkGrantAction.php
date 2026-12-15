@@ -70,7 +70,7 @@ final class BulkGrantAction
 
         return $this->db->transaction(function () use ($actor, $by, $share, $paths, $change, $account): BulkResult {
             if ($change->grant) {
-                $known = FolderIndex::query()->where('media_share_id', $share->getKey())->whereIn('path', array_values(array_filter($paths, fn (string $p) => $p !== '')))->pluck('path')->all();
+                $known = FolderIndex::query()->where('media_share_id', $share->getKey())->whereIn('path', array_values(array_filter($paths, fn (string $p) => $p !== '')))->lockForUpdate()->pluck('path')->all();
                 foreach ($paths as $path) {
                     if ($path !== '' && ! in_array($path, $known, true)) {
                         throw new InvalidBulkAction(InvalidBulkAction::UNKNOWN_PATH);
