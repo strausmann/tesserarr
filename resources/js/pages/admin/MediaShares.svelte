@@ -11,6 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import AppHead from '@/components/AppHead.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
+    import Segmented from '@/components/ui/Segmented.svelte';
     import Field from '@/components/ui/Field.svelte';
     import { t } from '@/lib/i18n';
 
@@ -24,12 +25,21 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         id: number;
         name: string;
         site_type: 'central' | 'satellite';
+        content_kind: 'movies' | 'series' | 'music' | 'other';
         root_path: string | null;
         root_name: string | null;
         readable: boolean;
     };
 
     let { shares }: { shares: Share[] } = $props();
+
+    // What a share holds labels its row in the friend's list (task 21a); until it is set, it is "mixed".
+    const kinds = $derived(
+        (['movies', 'series', 'music', 'other'] as const).map((kind) => ({
+            value: kind,
+            label: t(`shares.kind.${kind}`),
+        })),
+    );
 
     const errors = $derived(
         ((page.props as { errors?: Record<string, string> }).errors ?? {}) as Record<string, string>,
@@ -38,17 +48,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let creating = $state(false);
     let newName = $state('');
     let newRoot = $state('');
+    let newKind = $state<string>('other');
 
     function create(): void {
         router.post(
             '/media-shares',
-            { name: newName, site_type: 'central', root_path: newRoot },
+            { name: newName, site_type: 'central', root_path: newRoot, content_kind: newKind },
             {
                 preserveScroll: true,
                 onSuccess: () => {
                     creating = false;
                     newName = '';
                     newRoot = '';
+                    newKind = 'other';
                 },
             },
         );
@@ -56,9 +68,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     let renaming = $state<Share | null>(null);
     let renamed = $state('');
+    let renamedKind = $state<string>('other');
 
     function openRename(share: Share): void {
         renamed = share.name;
+        renamedKind = share.content_kind;
         renaming = share;
     }
 
@@ -66,7 +80,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         if (renaming) {
             router.put(
                 `/media-shares/${renaming.id}`,
-                { name: renamed },
+                { name: renamed, content_kind: renamedKind },
                 { preserveScroll: true, onSuccess: () => (renaming = null) },
             );
         }
@@ -110,6 +124,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     <tr>
                         <th scope="col">{t('media_shares.col.name')}</th>
                         <th scope="col">{t('media_shares.col.site')}</th>
+                        <th scope="col">{t('media_shares.col.kind')}</th>
                         <th scope="col">{t('media_shares.col.root')}</th>
                         <th scope="col">{t('media_shares.col.actions')}</th>
                     </tr>
@@ -119,6 +134,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         <tr>
                             <th scope="row" class="font-bold">{share.name}</th>
                             <td>{t(`media_shares.site.${share.site_type}`)}</td>
+                            <td>{t(`shares.kind.${share.content_kind}`)}</td>
                             <td>
                                 <code class="tr-code">{share.root_path ?? share.root_name}</code>
                                 {#if !share.readable && share.site_type === 'central'}
@@ -175,6 +191,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             error={errors.root_path ?? errors.site_type ?? null}
             required
         />
+        <Segmented id="tr-media-share-kind" label={t('media_shares.content_kind')} options={kinds} bind:value={newKind} />
     </form>
     {#snippet footer()}
         <button type="button" class="tr-button" onclick={() => (creating = false)}>{t('common.cancel')}</button>
@@ -199,6 +216,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }}
     >
         <Field purpose="name" label={t('media_shares.name_label')} bind:value={renamed} error={errors.name ?? null} required />
+        <Segmented id="tr-media-share-kind-edit" label={t('media_shares.content_kind')} options={kinds} bind:value={renamedKind} />
         <p class="tr-sub">{t('media_shares.root_fixed')}</p>
     </form>
     {#snippet footer()}

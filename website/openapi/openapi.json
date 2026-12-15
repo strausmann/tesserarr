@@ -1016,6 +1016,116 @@
                 "x-self-service": true
             }
         },
+        "/catalog/share-summary": {
+            "get": {
+                "operationId": "catalog.share_summary",
+                "description": "One row per media share the owner of the token sees: how many folders\nare shared at its top level (`folder_count`, folders, not titles), their\ntotal size, who may see them (`everyone` or `only_you`), how many folders\nare new since the owner's last visit to the page, when something changed\nlast, and the quality (`null` until the Plex assignment, 0.2.0). Every\nfigure counts only folders the owner may see. Needs `catalog.browse`.",
+                "summary": "List the media shares you see, with key figures",
+                "tags": [
+                    "ShareSummary"
+                ],
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Only shares whose name, or the name of a shared top level folder, contains this text",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "example": "dark"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The shares the owner sees, with the sum of the rows",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "examples": [
+                                        {
+                                            "shares": [
+                                                {
+                                                    "id": 1,
+                                                    "name": "Series",
+                                                    "content_kind": "series",
+                                                    "folder_count": 12,
+                                                    "total_size_bytes": 1500000000,
+                                                    "scope": "everyone",
+                                                    "new_since_last_visit": 2,
+                                                    "last_changed_at": "2026-12-01T10:00:00+00:00",
+                                                    "quality": null
+                                                }
+                                            ],
+                                            "totals": {
+                                                "folder_count": 12,
+                                                "total_size_bytes": 1500000000,
+                                                "new_since_last_visit": 2
+                                            }
+                                        }
+                                    ],
+                                    "properties": {
+                                        "shares": {
+                                            "type": "array",
+                                            "items": {}
+                                        },
+                                        "totals": {
+                                            "type": "object",
+                                            "properties": {
+                                                "folder_count": {
+                                                    "type": "number"
+                                                },
+                                                "total_size_bytes": {
+                                                    "type": "number"
+                                                },
+                                                "new_since_last_visit": {
+                                                    "type": "number"
+                                                }
+                                            },
+                                            "required": [
+                                                "folder_count",
+                                                "total_size_bytes",
+                                                "new_since_last_visit"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "shares",
+                                        "totals"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The token or its owner lacks catalog.browse",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview."
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "apiToken": [
+                            "catalog.browse"
+                        ]
+                    }
+                ]
+            }
+        },
         "/satellite/jobs/{job}/result": {
             "post": {
                 "operationId": "satellite.jobs.result",

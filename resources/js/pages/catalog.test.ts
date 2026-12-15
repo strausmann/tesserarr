@@ -114,6 +114,26 @@ describe('Catalog page', () => {
         expect(document.body.textContent).toContain('catalog.empty.body');
     });
 
+    it('opens the share the friend list links to, and ignores one the account does not see', async () => {
+        serve(() => ({ body: level([entry('A')]) }));
+        history.replaceState(null, '', '/catalog?share=2');
+        await render({
+            shares: [
+                { id: 1, name: 'Series' },
+                { id: 2, name: 'Music' },
+            ],
+        });
+        expect(fetched[0]).toContain('/shares/2/level');
+        void unmount(app!);
+        app = undefined;
+        document.body.innerHTML = '';
+        fetched.length = 0;
+
+        history.replaceState(null, '', '/catalog?share=99');
+        await render({ shares: [{ id: 1, name: 'Series' }] });
+        expect(fetched[0]).toContain('/shares/1/level');
+    });
+
     it('says nothing is in the catalogue, with a heading, when the share holds no folder', async () => {
         serve(() => ({ body: level([]) }));
         await render({

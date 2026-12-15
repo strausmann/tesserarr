@@ -14,6 +14,8 @@ Die Seite heißt in der Navigation **Medienfreigaben** (`/media-shares`) und bra
    „serien“ sind ein Name) und höchstens 80 Zeichen lang.
 3. Gib den **Ordner auf diesem Server** als vollständigen Pfad an, beginnend mit einem Schrägstrich, zum Beispiel
    `/srv/media/series`.
+4. Wähle **Enthält**: Filme, Serien, Musik oder gemischt. Es beschriftet die Zeile der Freigabe in der Liste, die deine
+   Freunde sehen ([Deine Freigaben](/tesserarr/de/using/shares/)). Es bleibt **gemischt**, bis du es setzt.
 
 Tesserarr prüft den Ordner beim Speichern. Er muss existieren, und Tesserarr muss ihn lesen können. Geht das nicht,
 sagt die Seite es in einem Satz und wiederholt nicht, was das Betriebssystem geantwortet hat: Prüfe den Pfad und die
@@ -27,7 +29,7 @@ Bis dahin bietet die Seite nur Ordner dieses Servers an.
 
 ## Was du später ändern kannst
 
-- Eine Freigabe **umbenennen** geht jederzeit. Ihr Ordner bleibt.
+- Eine Freigabe **umbenennen** und ändern, was sie **enthält**, geht jederzeit. Ihr Ordner bleibt.
 - Eine Freigabe **entfernen** geht nach einer Rückfrage. Die Dateien im Ordner bleiben unberührt.
 - Den **Ordner** einer Freigabe kannst du nicht ändern. Freigaberegeln nennen Pfade unterhalb der Wurzel, und eine
   verschobene Wurzel gäbe ihnen unbemerkt eine andere Bedeutung. Für einen anderen Ordner legst du eine neue Freigabe an.

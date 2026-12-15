@@ -40,14 +40,21 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         keeps_rules = false,
     }: { shares: Share[]; sees_all?: boolean; keeps_rules?: boolean } = $props();
 
+    function wantedShare(visible: Share[]): number | null {
+        const wanted = Number(new URLSearchParams(location.search).get('share'));
+
+        return visible.find((share) => share.id === wanted)?.id ?? null;
+    }
+
     const loader = new LevelLoader();
     const prefetcher = new Prefetcher(loader);
     let jump: AbortController | null = null;
     let sequence = 0;
     let filterTimer: ReturnType<typeof setTimeout> | null = null;
 
+    // The friend's list of shares links here with `?share=<id>` (task 21a); an id the account does not see is no choice.
     // svelte-ignore state_referenced_locally
-    let shareId = $state<number | null>(shares[0]?.id ?? null);
+    let shareId = $state<number | null>(wantedShare(shares) ?? shares[0]?.id ?? null);
     let path = $state('');
     let view = $state<string>('list');
     let sort = $state<'name' | 'size' | 'mtime'>('name');

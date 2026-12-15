@@ -69,6 +69,7 @@ const shares = [
         id: 1,
         name: 'Series',
         site_type: 'central',
+        content_kind: 'series',
         root_path: '/srv/media/series',
         root_name: null,
         readable: true,
@@ -77,6 +78,7 @@ const shares = [
         id: 2,
         name: 'Gone',
         site_type: 'central',
+        content_kind: 'other',
         root_path: '/srv/media/gone',
         root_name: null,
         readable: false,
@@ -123,6 +125,7 @@ describe('MediaShares', () => {
                     id: 3,
                     name: 'Cellar',
                     site_type: 'satellite',
+                    content_kind: 'other',
                     root_path: null,
                     root_name: 'tv',
                     readable: false,
@@ -161,10 +164,53 @@ describe('MediaShares', () => {
                 name: 'Films',
                 site_type: 'central',
                 root_path: '/srv/media/films',
+                content_kind: 'other',
             },
             expect.anything(),
         );
         expect(document.querySelector('[role="dialog"]')).toBeNull();
+    });
+
+    it('sends what a new share holds when it is chosen', async () => {
+        await render({ shares: [] });
+
+        button('media_shares.create').click();
+        flushSync();
+        const fields = document.querySelectorAll<HTMLInputElement>(
+            '[role="dialog"] input',
+        );
+        fields[0].value = 'Music';
+        fields[0].dispatchEvent(new Event('input', { bubbles: true }));
+        fields[1].value = '/srv/media/music';
+        fields[1].dispatchEvent(new Event('input', { bubbles: true }));
+        [
+            ...document.querySelectorAll<HTMLElement>(
+                '[role="dialog"] [role=radio]',
+            ),
+        ]
+            .find((b) => b.textContent?.trim() === 'shares.kind.music')!
+            .click();
+        flushSync();
+        inDialog('media_shares.create').dispatchEvent(
+            new MouseEvent('click', { bubbles: true }),
+        );
+        flushSync();
+
+        expect(inertia.router.post).toHaveBeenCalledWith(
+            '/media-shares',
+            expect.objectContaining({ content_kind: 'music' }),
+            expect.anything(),
+        );
+    });
+
+    it('shows what each share holds in its row', async () => {
+        await render({ shares });
+
+        const cells = [...document.querySelectorAll('tbody tr')].map(
+            (row) => row.textContent,
+        );
+        expect(cells[0]).toContain('shares.kind.series');
+        expect(cells[1]).toContain('shares.kind.other');
     });
 
     it('shows the refusal of the server under the field it is about', async () => {
@@ -209,7 +255,7 @@ describe('MediaShares', () => {
 
         expect(inertia.router.put).toHaveBeenCalledWith(
             '/media-shares/1',
-            { name: 'TV' },
+            { name: 'TV', content_kind: 'series' },
             expect.anything(),
         );
     });

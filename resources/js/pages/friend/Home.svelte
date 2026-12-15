@@ -11,13 +11,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import AppHead from '@/components/AppHead.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
     import { t } from '@/lib/i18n';
+    import type { ShareRow } from '@/lib/shares';
+    import Shares from '../Shares.svelte';
 
-    // A friend's home (Friend-Home.dc.html): the shares show their empty
-    // state until task 21a; the own tokens by name, with the way to the
-    // token page.
+    // A friend's home (Friend-Home.dc.html): the shares with their key figures
+    // (task 21a, pages/Shares.svelte; the empty state when nothing is shared),
+    // the own tokens by name, with the way to the token page.
     type Token = { id: number; name: string; expires_at: string | null };
 
-    let { tokens = [], tokens_total = 0 }: { tokens?: Token[]; tokens_total?: number } = $props();
+    let {
+        tokens = [],
+        tokens_total = 0,
+        shares = [],
+    }: { tokens?: Token[]; tokens_total?: number; shares?: ShareRow[] } = $props();
 </script>
 
 <AppHead title={t('nav.catalog')} />
@@ -29,10 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     <section class="tr-panel" aria-labelledby="h-shares">
         <h2 id="h-shares" class="tr-panel-title">{t('friend.shares.title')}</h2>
-        <EmptyState
-            title={t('friend.shares.empty.title')}
-            body={t('friend.shares.empty.body')}
-        />
+        <Shares {shares} />
     </section>
 
     <section class="tr-panel" aria-labelledby="h-tokens">

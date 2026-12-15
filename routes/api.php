@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\Satellite\ClaimJobController;
 use App\Http\Controllers\Api\Satellite\HeartbeatController;
 use App\Http\Controllers\Api\Satellite\IndexBatchController;
 use App\Http\Controllers\Api\Satellite\SubmitResultController;
+use App\Http\Controllers\Api\ShareSummaryController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('me', [MeController::class, 'token'])->name('me');
@@ -52,3 +53,5 @@ Route::post('satellite/jobs/{job}/index-batch', IndexBatchController::class)->wh
 // what the grant gate shows that account.
 Route::get('catalog/shares', [CatalogController::class, 'shares'])->middleware('can:catalog.browse')->name('catalog.shares');
 Route::get('catalog/shares/{share}/level', [CatalogController::class, 'level'])->whereNumber('share')->middleware('can:catalog.browse')->name('catalog.level');
+// The shares with key figures (task 21a): the friend's list, for tools; no visit is noted.
+Route::get('catalog/share-summary', ShareSummaryController::class)->middleware('can:catalog.browse')->name('catalog.share_summary');

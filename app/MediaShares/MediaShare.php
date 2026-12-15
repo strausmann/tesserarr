@@ -36,13 +36,14 @@ use Illuminate\Support\Carbon;
  * @property string|null $root_name
  * @property string|null $root_path
  * @property list<array{from: string, to: string}>|null $path_mappings
+ * @property ContentKind $content_kind movies, series, music or other (task 21a): what the share holds, for the friend's list
  * @property string $index_status never, scanning, ready or failed (task 18a)
  * @property Carbon|null $indexed_at the end of the last scan of the whole share
  * @property Carbon|null $index_started_at when the scan that holds the status began
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'site_type', 'satellite_id', 'root_name', 'root_path', 'path_mappings'])]
+#[Fillable(['name', 'site_type', 'satellite_id', 'root_name', 'root_path', 'path_mappings', 'content_kind'])]
 #[Hidden(['path_mappings'])]
 final class MediaShare extends Model
 {
@@ -81,6 +82,7 @@ final class MediaShare extends Model
     {
         return [
             'site_type' => SiteType::class,
+            'content_kind' => ContentKind::class,
             'satellite_id' => 'integer',
             'indexed_at' => 'datetime',
             'index_started_at' => 'datetime',
