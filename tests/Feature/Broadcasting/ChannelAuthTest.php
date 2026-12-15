@@ -6,9 +6,9 @@
 declare(strict_types=1);
 
 use App\Authorization\Roles;
+use App\Broadcasting\AllowedOrigins;
 use App\Models\User;
 use App\Satellites\Satellite;
-use Illuminate\Support\Env;
 use Spatie\Permission\Models\Role;
 
 /*
@@ -95,31 +95,11 @@ it('refuses an account token on /broadcasting/auth as well', function () {
     $this->withToken($plain)->postJson('/broadcasting/auth', channelAsk('status'))->assertForbidden();
 });
 
-it('lets only the host of the application URL open a socket, unless the operator names others', function (array $env, array $expected) {
-    $repository = Env::getRepository();
-    $before = ['APP_URL' => $repository->get('APP_URL'), 'REVERB_ALLOWED_ORIGINS' => $repository->get('REVERB_ALLOWED_ORIGINS')];
-    foreach (['APP_URL', 'REVERB_ALLOWED_ORIGINS'] as $name) {
-        $repository->clear($name);
-    }
-    foreach ($env as $name => $value) {
-        $repository->set($name, $value);
-    }
-
-    try {
-        $apps = (require config_path('reverb.php'))['apps']['apps'];
-    } finally {
-        foreach ($before as $name => $value) {
-            $repository->clear($name);
-            if ($value !== null) {
-                $repository->set($name, $value);
-            }
-        }
-    }
-
-    expect($apps[0]['allowed_origins'])->toBe($expected);
+it('lets only the host of the application URL open a socket, unless the operator names others', function (?string $named, ?string $appUrl, array $expected) {
+    expect(AllowedOrigins::from($named, $appUrl))->toBe($expected);
 })->with([
-    'the application URL' => [['APP_URL' => 'https://tesserarr.example.org'], ['tesserarr.example.org']],
-    'with a port' => [['APP_URL' => 'http://localhost:8080'], ['localhost']],
-    'named by the operator' => [['APP_URL' => 'https://a.example.org', 'REVERB_ALLOWED_ORIGINS' => 'a.example.org, b.example.org'], ['a.example.org', 'b.example.org']],
-    'no application URL' => [[], ['*']],
+    'the application URL' => [null, 'https://tesserarr.example.org', ['tesserarr.example.org']],
+    'with a port' => [null, 'http://localhost:8080', ['localhost']],
+    'named by the operator' => ['a.example.org, b.example.org', 'https://a.example.org', ['a.example.org', 'b.example.org']],
+    'no application URL' => [null, null, ['*']],
 ]);

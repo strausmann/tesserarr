@@ -17,7 +17,7 @@ Next to the title the page says how it stays current:
 
 | Indicator | Meaning |
 | --- | --- |
-| **Live** | The page holds a connection to the WebSocket server (Reverb). A change shows within a second or two. |
+| **Live** | The page holds a connection to the WebSocket server (Reverb). A change shows within a second or two. A heartbeat that changes no state moves "last seen" and the version; the page asks for those once a minute. |
 | **Connecting …** | The first connection is being made. |
 | **Refreshing every 15 seconds** | There is no connection, or the instance has no Reverb set up. The page asks the server every 15 seconds. When the connection is back, the page fetches once what it missed. |
 

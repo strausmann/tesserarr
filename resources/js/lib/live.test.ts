@@ -45,6 +45,7 @@ const {
     echoOptions,
     LIVE_POLL_ONLY,
     needsPolling,
+    LIVE_REFRESH_MS,
     POLL_INTERVAL_MS,
     reloadSoon,
     useLive,
@@ -208,6 +209,28 @@ describe('useLive', () => {
 
         expect(inertia.poll.stop).toHaveBeenCalled();
         expect(inertia.poll.start).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks once a minute while connected, and stops when the connection goes', () => {
+        vi.useFakeTimers();
+        try {
+            mountLive();
+            setStatus('connected');
+            inertia.router.reload.mockClear();
+
+            vi.advanceTimersByTime(LIVE_REFRESH_MS * 2);
+            expect(inertia.router.reload).toHaveBeenCalledTimes(2);
+            expect(inertia.router.reload).toHaveBeenCalledWith({
+                only: LIVE_POLL_ONLY,
+            });
+
+            setStatus('failed');
+            inertia.router.reload.mockClear();
+            vi.advanceTimersByTime(LIVE_REFRESH_MS * 2);
+            expect(inertia.router.reload).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('reloads once when the connection is back, for what was missed meanwhile', () => {

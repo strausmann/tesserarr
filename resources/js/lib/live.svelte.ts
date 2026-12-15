@@ -32,6 +32,12 @@ import { APP_HEADER, xsrfToken } from './app-api';
 export const LIVE_POLL_ONLY = ['satellites', 'connections'];
 export const POLL_INTERVAL_MS = 15000;
 
+/**
+ * While connected the page still asks once a minute: a heartbeat that changes no state is announced to nobody, but
+ * moves "last seen", the version and the capabilities of a satellite.
+ */
+export const LIVE_REFRESH_MS = 60000;
+
 export type LiveStatus =
     | 'connected'
     | 'connecting'
@@ -142,6 +148,13 @@ export function useLive<T>(
             }
             everConnected = true;
             waiting = false;
+
+            const timer = setInterval(
+                () => router.reload({ only }),
+                LIVE_REFRESH_MS,
+            );
+
+            return () => clearInterval(timer);
         }
     });
 

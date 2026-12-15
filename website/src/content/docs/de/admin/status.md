@@ -17,7 +17,7 @@ Neben dem Titel steht, wie die Seite aktuell bleibt:
 
 | Anzeige | Bedeutung |
 | --- | --- |
-| **Live** | Die Seite hält eine Verbindung zum WebSocket-Server (Reverb). Eine Änderung erscheint nach ein bis zwei Sekunden. |
+| **Live** | Die Seite hält eine Verbindung zum WebSocket-Server (Reverb). Eine Änderung erscheint nach ein bis zwei Sekunden. Ein Herzschlag, der keinen Zustand ändert, bewegt „zuletzt gesehen“ und die Version; die Seite fragt danach einmal pro Minute. |
 | **Verbinde …** | Die erste Verbindung wird aufgebaut. |
 | **Aktualisiert alle 15 Sekunden** | Es gibt keine Verbindung, oder die Instanz hat kein Reverb eingerichtet. Die Seite fragt den Server alle 15 Sekunden. Ist die Verbindung zurück, holt sie einmal nach, was sie verpasst hat. |
 

@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use App\Broadcasting\AllowedOrigins;
 
 return [
 
@@ -85,12 +86,11 @@ return [
                     'useTLS' => env('REVERB_SCHEME', 'https') === 'https',
                 ],
                 // Which pages may open a socket: the host of APP_URL unless REVERB_ALLOWED_ORIGINS (comma separated host
-                // names) says otherwise. A private channel still needs the signed-in session, this keeps a foreign
-                // page from even trying (task 22). "*" only when there is no application URL at all.
-                'allowed_origins' => array_values(array_filter(array_map('trim', explode(',', (string) env(
-                    'REVERB_ALLOWED_ORIGINS',
-                    parse_url((string) env('APP_URL', ''), PHP_URL_HOST) ?: '*',
-                ))))),
+                // names) says otherwise (task 22, App\Broadcasting\AllowedOrigins).
+                'allowed_origins' => AllowedOrigins::from(
+                    is_string($named = env('REVERB_ALLOWED_ORIGINS')) ? $named : null,
+                    is_string($url = env('APP_URL')) ? $url : null,
+                ),
                 'ping_interval' => env('REVERB_APP_PING_INTERVAL', 60),
                 'activity_timeout' => env('REVERB_APP_ACTIVITY_TIMEOUT', 30),
                 'max_connections' => env('REVERB_APP_MAX_CONNECTIONS'),
