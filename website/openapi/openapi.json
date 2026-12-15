@@ -12,6 +12,302 @@
         }
     ],
     "paths": {
+        "/catalog/shares": {
+            "get": {
+                "operationId": "catalog.shares",
+                "description": "The media shares in which at least one folder is open to the owner of\nthe token: by a grant rule, or all of them for an owner who sees\neverything. Needs `catalog.browse`. A token never sees more than its owner.",
+                "summary": "List the media shares you see",
+                "tags": [
+                    "Catalog"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The media shares the owner sees",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "examples": [
+                                        {
+                                            "shares": [
+                                                {
+                                                    "id": 1,
+                                                    "name": "Series"
+                                                }
+                                            ]
+                                        }
+                                    ],
+                                    "properties": {
+                                        "shares": {
+                                            "type": "array",
+                                            "items": {}
+                                        }
+                                    },
+                                    "required": [
+                                        "shares"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The token or its owner lacks catalog.browse",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview."
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "apiToken": [
+                            "catalog.browse"
+                        ]
+                    }
+                ]
+            }
+        },
+        "/catalog/shares/{share}/level": {
+            "get": {
+                "operationId": "catalog.level",
+                "description": "The folders directly below `path` (the whole share when it is left\nout), 50 to a page, cut to what the owner of the token may see. A folder\nthe owner sees by name only (it leads to a granted one) has no size and\nno counts. Page with `next_cursor`; jump to an initial letter with\n`starts_with`. Needs `catalog.browse`.",
+                "summary": "Read one folder level of a media share",
+                "tags": [
+                    "Catalog"
+                ],
+                "parameters": [
+                    {
+                        "name": "share",
+                        "in": "path",
+                        "required": true,
+                        "description": "The id of the media share, as `catalog.shares` names it",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "example": 1
+                    },
+                    {
+                        "name": "path",
+                        "in": "query",
+                        "description": "The folder, relative to the share; leave it out for the share itself",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "example": "Serien/Alpha"
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "description": "The `next_cursor` or `previous_cursor` of the page before",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "description": "The order: name (default), size or mtime",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "example": "name"
+                    },
+                    {
+                        "name": "filter",
+                        "in": "query",
+                        "description": "Only folders whose name contains this text",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "example": "alp"
+                    },
+                    {
+                        "name": "starts_with",
+                        "in": "query",
+                        "description": "Jump to the folders that start with this letter, or # for the rest",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "example": "a"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "One page of the level",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "examples": [
+                                        {
+                                            "entries": [
+                                                {
+                                                    "name": "Alpha",
+                                                    "path": "Serien/Alpha",
+                                                    "visibility": "full",
+                                                    "size_bytes": 1500000,
+                                                    "entry_count": 3,
+                                                    "child_folder_count": 1,
+                                                    "mtime": "2026-12-01T10:00:00+00:00",
+                                                    "rule": null
+                                                }
+                                            ],
+                                            "total": 1,
+                                            "next_cursor": null,
+                                            "previous_cursor": null,
+                                            "letters": [
+                                                "a"
+                                            ],
+                                            "share": {
+                                                "id": 1,
+                                                "name": "Series"
+                                            },
+                                            "path": "Serien"
+                                        }
+                                    ],
+                                    "properties": {
+                                        "entries": {
+                                            "type": "array",
+                                            "items": {}
+                                        },
+                                        "total": {
+                                            "type": "integer",
+                                            "minimum": 0
+                                        },
+                                        "next_cursor": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "previous_cursor": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "letters": {
+                                            "type": "array",
+                                            "items": {}
+                                        },
+                                        "share": {
+                                            "type": "object",
+                                            "properties": {
+                                                "id": {
+                                                    "type": "integer"
+                                                },
+                                                "name": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "id",
+                                                "name"
+                                            ]
+                                        },
+                                        "path": {
+                                            "anyOf": [
+                                                {
+                                                    "type": "string"
+                                                },
+                                                {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        ""
+                                                    ]
+                                                }
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "entries",
+                                        "total",
+                                        "next_cursor",
+                                        "previous_cursor",
+                                        "letters",
+                                        "share",
+                                        "path"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The cursor is not one this level issued, or a parameter is out of range",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "error": {
+                                                    "type": "string",
+                                                    "const": "invalid_path"
+                                                }
+                                            },
+                                            "required": [
+                                                "error"
+                                            ]
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "error": {
+                                                    "type": "string",
+                                                    "const": "invalid_cursor"
+                                                }
+                                            },
+                                            "required": [
+                                                "error"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The token or its owner lacks catalog.browse, or the share or folder is not open to the owner (the answer is the same for a folder that does not exist)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "const": "forbidden"
+                                        }
+                                    },
+                                    "required": [
+                                        "error"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "apiToken": [
+                            "catalog.browse"
+                        ]
+                    }
+                ]
+            }
+        },
         "/satellite/jobs/claim": {
             "post": {
                 "operationId": "satellite.jobs.claim",

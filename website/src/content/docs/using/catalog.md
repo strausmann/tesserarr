@@ -1,9 +1,25 @@
 ---
 title: The catalogue
-description: Browse and search the folders that are shared with you.
+description: Browse the folders that are shared with you, page by page, and jump to a letter.
 ---
 
-The catalogue shows the folders of the operator's media shares that are granted to you: browse level by level, or
-search by folder name. Shares granted to everyone and shares granted only to you look the same.
+The catalogue shows the folders of the operator's media shares that are open to you, level by level. Folders open to
+everybody and folders open only to you look the same.
 
-**Status:** the read-only catalogue arrives with 0.1.0. Requests from the catalogue follow with 0.3.0.
+- **Pick a share** (when there is more than one) and open a folder to go into it. The path above the list takes you back
+  up.
+- **Search titles** narrows the level you are on by name. On a phone the magnifier opens the field, and the keyboard
+  never covers the list.
+- **View** switches between a list and tiles; the page remembers your choice in this browser.
+- The **initial letters** above the list jump to the first title with that letter, however long the level is. The page
+  loads the letters next to the one you are on in the background while the browser is idle, unless you save data or
+  the tab is hidden.
+- The list loads **50 titles** at a time: **Load 50 more** adds the next page.
+- A folder shown with **Name only** leads to something open to you, but is not open itself.
+
+If the catalogue says **Nothing in the catalogue yet**, nothing is shared with you. Ask the person who runs this server.
+
+For tools there is the same view through the API: [`catalog.shares` and `catalog.level`](/tesserarr/reference/api/) with
+a token that has `catalog.browse`. A token never sees more than its owner.
+
+**Status:** requests from the catalogue follow with 0.3.0.
