@@ -154,6 +154,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     plex_path: row.plexPath,
                     local_path: row.touched ? row.local : null,
                     name: row.name,
+                    selected: row.selected,
                 })),
                 draft,
             );

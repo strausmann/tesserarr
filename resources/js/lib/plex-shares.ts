@@ -75,9 +75,12 @@ export function blocks(state: FolderState): boolean {
     return state !== 'readable' && state !== 'overlaps_share';
 }
 
-/** A row that cannot be ticked at all: nothing to create (already a share) or no path to work with. */
+/**
+ * A row that cannot be ticked at all: nothing to create (already a share). An invalid row stays editable: its local
+ * path may be the reason, and the field that fixes it must not be switched off.
+ */
 export function locked(state: FolderState): boolean {
-    return state === 'already_share' || state === 'invalid';
+    return state === 'already_share';
 }
 
 /** The tone and the sign of a state (never colour alone). */
@@ -117,6 +120,8 @@ export type CheckRequestRow = {
     plex_path: string;
     local_path: string | null;
     name: string | null;
+    /** Only the ticked rows count for "twice in the list": an unticked row never makes a ticked one a duplicate. */
+    selected: boolean;
 };
 
 export async function checkRows(

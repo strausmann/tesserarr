@@ -78,7 +78,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 label={t('media_shares.plex.path_here')}
                 bind:value={row.local}
                 placeholder="/srv/…"
-                disabled={row.state === 'invalid' || row.state === 'already_share'}
+                disabled={off}
                 error={wrong && !row.checking ? hint : null}
                 oninput={() => onedit(row)}
             />
