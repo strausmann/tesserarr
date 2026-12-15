@@ -13,6 +13,8 @@ navigation (`/media-shares`) and needs the permission `shares.manage`.
 2. Give the share a **name**. It is unique without regard to case ("Series" and "series" are one name) and at most 80
    characters long.
 3. Enter the **folder on this server** as a full path, starting with a slash, for example `/srv/media/series`.
+4. Choose **Contains**: movies, series, music or mixed. It labels the row of the share in the list your friends see
+   ([Your shares](/tesserarr/using/shares/)). It stays **mixed** until you set it.
 
 Tesserarr checks the folder when you save. It must exist and Tesserarr must be able to read it. If it cannot, the page
 says so in one sentence and does not repeat what the operating system answered. Check the path and the permissions of
@@ -26,7 +28,7 @@ folders of this server.
 
 ## What you can change later
 
-- **Rename** a share at any time. Its folder stays.
+- **Rename** a share at any time, and change what it **contains**. Its folder stays.
 - **Remove** a share after a confirmation. The files in the folder are not touched.
 - You cannot change the **folder** of a share. Grants name paths below the root, and a moved root would silently give
   them another meaning. To point at another folder, create a new share.

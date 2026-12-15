@@ -17,6 +17,7 @@ use App\Execution\PathResolver;
 use App\Http\Controllers\Controller;
 use App\Identity\Rules\DisplayName;
 use App\MediaShares\AbsolutePath;
+use App\MediaShares\ContentKind;
 use App\MediaShares\InvalidMediaShare;
 use App\MediaShares\MediaShare;
 use App\MediaShares\SiteType;
@@ -28,6 +29,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -65,6 +67,7 @@ final class MediaShareController extends Controller
                 'id' => $share->id,
                 'name' => $share->name,
                 'site_type' => $share->site_type->value,
+                'content_kind' => $share->content_kind->value,
                 'root_path' => $share->root_path,
                 'root_name' => $share->root_name,
                 'readable' => $share->site_type === SiteType::Central && $this->readable((string) $share->root_path),
@@ -78,6 +81,7 @@ final class MediaShareController extends Controller
             'name' => $this->nameRules(null),
             'site_type' => ['required', 'string', 'in:'.SiteType::Central->value],
             'root_path' => ['required', 'string', $this->readableRoot()],
+            'content_kind' => $this->contentKindRules(),
         ]);
 
         // The folder itself, not a path that leads to it: a root given through a symlink must
@@ -90,6 +94,7 @@ final class MediaShareController extends Controller
                     'name' => (string) $valid['name'],
                     'site_type' => SiteType::Central,
                     'root_path' => $root,
+                    'content_kind' => (string) ($valid['content_kind'] ?? ContentKind::Other->value),
                 ]);
                 $this->audit->record(AuditAction::MediaShareCreated, Actor::user($actor), $share, ['share' => $share->name, 'site' => $share->site_type->value]);
 
@@ -108,12 +113,12 @@ final class MediaShareController extends Controller
     public function update(Request $request, int $share, #[CurrentUser] User $actor): RedirectResponse
     {
         $model = MediaShare::query()->findOrFail($share);
-        $valid = $request->validate(['name' => $this->nameRules($model)]);
+        $valid = $request->validate(['name' => $this->nameRules($model), 'content_kind' => $this->contentKindRules()]);
         $previous = $model->name;
 
         try {
             DB::transaction(function () use ($model, $valid, $previous, $actor): void {
-                $model->update(['name' => (string) $valid['name']]);
+                $model->update(['name' => (string) $valid['name'], 'content_kind' => (string) ($valid['content_kind'] ?? $model->content_kind->value)]);
                 $this->audit->record(AuditAction::MediaShareChanged, Actor::user($actor), $model, ['share' => $model->name, 'previous' => $previous]);
             }, 3);
         } catch (UniqueConstraintViolationException) {
@@ -152,6 +157,12 @@ final class MediaShareController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => __('media_shares.deleted', ['name' => $model->name])]);
 
         return to_route('media-shares.index');
+    }
+
+    /** @return list<mixed> what the share holds, for the row of the friend's list (task 21a); left out, it stays */
+    private function contentKindRules(): array
+    {
+        return ['sometimes', 'string', Rule::in(ContentKind::values())];
     }
 
     /** @return list<mixed> */

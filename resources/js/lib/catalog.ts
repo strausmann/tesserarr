@@ -287,7 +287,7 @@ export function writeView(
 /** 1.2 GB, 340 MB: the size as a person reads it. */
 export function formatBytes(bytes: number | null, locale: string): string {
     if (bytes === null) return '–';
-    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB'];
     let value = bytes;
     let unit = 0;
     while (value >= 1000 && unit < units.length - 1) {

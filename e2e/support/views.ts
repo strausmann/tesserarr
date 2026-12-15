@@ -124,10 +124,12 @@ export const gatedViews: GatedView[] = [
         as: 'friend',
         artboard: 'Friend-Home.dc.html',
         locale: 'de-DE',
-        // The artboard names the operator ("Was Alex mit dir teilt"); who
-        // shares what is known once there are grants (task 21a), until then
-        // the title is general. The search and the list/tile switch need
-        // shares (21a); "Meine Token" shows its empty state (task 9).
+        // The artboard names the operator ("Was Alex mit dir teilt"); the
+        // title stays general. Task 21a fills "Deine Freigaben" (the list
+        // with its sum line, search, sort and list/tile switch). A fresh
+        // instance has no share, so the gate sees the empty state; the filled
+        // list is checked by pages/Shares.test.ts and tests/Feature/Catalog/
+        // FriendShareSummaryTest.php. "Meine Token" shows its empty state (task 9).
         expect: {
             headings: [
                 'Was mit dir geteilt wird',

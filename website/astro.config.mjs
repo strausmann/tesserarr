@@ -70,6 +70,7 @@ export default defineConfig({
           { slug: "using/interface" },
           { slug: "using/updates" },
           { slug: "using/catalog" },
+          { slug: "using/shares" },
         ]),
         group("Admin", [
           { slug: "admin" },

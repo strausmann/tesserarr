@@ -297,7 +297,10 @@ describe('formatBytes', () => {
         expect(formatBytes(null, 'en')).toBe('–');
         expect(formatBytes(512, 'en')).toBe('512 B');
         expect(formatBytes(1_500_000, 'de')).toBe('1,5 MB');
-        expect(formatBytes(2_000_000_000_000_000, 'en')).toContain('TB');
+        expect(formatBytes(2_000_000_000_000_000, 'en')).toBe('2 PB');
+        expect(formatBytes(3_500_000_000_000_000_000, 'en')).toBe('3.5 EB');
+        // Past the last unit the number grows, the unit stays.
+        expect(formatBytes(2e21, 'en')).toBe('2,000 EB');
     });
 });
 

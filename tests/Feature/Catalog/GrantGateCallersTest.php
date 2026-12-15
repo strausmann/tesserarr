@@ -24,6 +24,7 @@ use function Tests\Support\routesTouching;
 /** The routes that carry #[CatalogAccess], by name, with whether they read folders. */
 const EXPECTED_CATALOG_ROUTES = [
     'api.catalog.level' => true,
+    'api.catalog.share_summary' => true,
     'api.catalog.shares' => true,
     'app-api.catalog.level' => true,
     'app-api.catalog.plex' => true,
@@ -34,6 +35,7 @@ const EXPECTED_CATALOG_ROUTES = [
     'app-api.shares.rescan' => false,
     'app-api.shares.search' => true,
     'catalog.index' => true,
+    'friend.home' => true,
     'media-shares.grants' => false,
 ];
 
@@ -63,6 +65,9 @@ it('fails for a route that reaches the catalogue classes without #[CatalogAccess
     expect(array_map(fn (Route $r) => $r->uri(), $without))->toBe([]);
 });
 
+/** The routes that make figures per share (task 21a): the list of shares once, then the folders of each share once. */
+const ENTRIES_PER_SHARE = ['api.catalog.share_summary', 'friend.home'];
+
 it('enters the gate exactly once per request on every route that reads folders', function () {
     $friend = catalogFriend();
     $manager = userWithPermissions(['catalog.browse', 'grants.manage']);
@@ -77,6 +82,8 @@ it('enters the gate exactly once per request on every route that reads folders',
         'app-api.catalog.level' => fn () => getLevel($friend, $share, ['path' => 'Serien']),
         'app-api.catalog.plex' => fn () => test()->actingAs($friend)->withHeader('X-Requested-With', 'tesserarr')->getJson('/api/v1/app/catalog/plex-libraries'),
         'app-api.shares.search' => fn () => test()->actingAs($manager)->withHeader('X-Requested-With', 'tesserarr')->getJson('/api/v1/app/shares/'.$share->id.'/folders/search?q=alp'),
+        'friend.home' => fn () => test()->actingAs($friend)->get('/shared'),
+        'api.catalog.share_summary' => fn () => test()->withToken($friend->createToken('t3', ['catalog.browse'])->plainTextToken)->getJson('/api/v1/catalog/share-summary'),
         'api.catalog.shares' => fn () => test()->withToken($friend->createToken('t', ['catalog.browse'])->plainTextToken)->getJson('/api/v1/catalog/shares'),
         'api.catalog.level' => fn () => test()->withToken($friend->createToken('t2', ['catalog.browse'])->plainTextToken)->getJson('/api/v1/catalog/shares/'.$share->id.'/level?path=Serien'),
     ];
@@ -85,7 +92,9 @@ it('enters the gate exactly once per request on every route that reads folders',
     foreach ($calls as $name => $call) {
         auth()->forgetGuards();
         $call();
-        expect($spy->entriesFor(routeNamed($name)))->toBe(1, $name.' entered the gate '.$spy->entriesFor(routeNamed($name)).' times');
+        // The friend sees one share: the list of shares is one entry, the folders of that share the second.
+        $expected = in_array($name, ENTRIES_PER_SHARE, true) ? 2 : 1;
+        expect($spy->entriesFor(routeNamed($name)))->toBe($expected, $name.' entered the gate '.$spy->entriesFor(routeNamed($name)).' times');
     }
 });
 
