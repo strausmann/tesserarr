@@ -150,12 +150,13 @@ test('the status page follows a connection test on another page', async ({
     await expect(row).toContainText('Noch nicht getestet');
 
     await page.getByRole('button', { name: 'Verbindung testen' }).click();
-    await expect(page.getByRole('status')).toContainText(
-        'Schlüssel abgelehnt',
-        {
-            timeout: 20_000,
-        },
-    );
+    await expect(
+        page
+            .getByRole('region', { name: 'Verbindungstest' })
+            .getByRole('status'),
+    ).toContainText('Schlüssel abgelehnt', {
+        timeout: 20_000,
+    });
 
     // Without a token Plex refuses: the state changed, and the other page knows without a reload.
     await expect(row).toContainText('Schlüssel abgelehnt', { timeout: 5_000 });

@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Satellites\Satellite;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 /*
@@ -195,4 +196,28 @@ it('needs the right to manage connections, to test unsaved values and to save', 
 
     Http::assertNothingSent();
     expect(Connection::query()->count())->toBe(0);
+});
+
+it('does not store a result for a key that was replaced while the test ran', function () {
+    $c = connectionOf(ConnectionKind::Sonarr, ['slug' => 'held', 'name' => 'Held', 'last_status' => ['state' => 'unreachable', 'error_class' => 'timeout', 'version' => null, 'latency_ms' => null, 'reauth_required' => false]]);
+    // Another request writes a new key while this save waits for its probe.
+    Http::fake(function () use ($c) {
+        DB::table('connections')->where('id', $c->id)->update(['api_key_set_at' => now()->addMinute()]);
+
+        return Http::response(['version' => '4.0.11.2680'], 200);
+    });
+
+    $this->actingAs($this->operator)->put('/admin/connections/held', ['name' => 'Renamed', 'slug' => 'held', 'base_url' => $c->base_url])->assertSessionDoesntHaveErrors();
+
+    $stored = $c->fresh();
+    expect($stored->name)->toBe('Renamed')->and($stored->last_status['state'])->toBe('unreachable');
+});
+
+it('keeps the typed key on the page when the test stopped the save, so that "save anyway" sends it', function () {
+    serviceIsDown();
+
+    $this->actingAs($this->operator)->post('/admin/connections', typedConnection())->assertSessionHasErrors('connection_test');
+    $this->actingAs($this->operator)->post('/admin/connections', typedConnection(['save_anyway' => true]))->assertSessionDoesntHaveErrors();
+
+    expect(Connection::query()->sole()->api_key)->toBe('typed-fixture-key');
 });

@@ -153,9 +153,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         busy = true;
         const options = {
             preserveScroll: true,
+            // The typed key stays while the save came back with an error (a failed test offers "save anyway" with it).
+            onSuccess: () => {
+                key = '';
+            },
             onFinish: () => {
                 busy = false;
-                key = '';
             },
         };
         if (connection === null) {

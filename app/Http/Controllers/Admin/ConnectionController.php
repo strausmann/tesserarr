@@ -226,7 +226,9 @@ final class ConnectionController extends Controller
         }
 
         if ($tested !== null) {
-            $this->tester->record($model->refresh(), $tested);
+            // Not refreshed: the result belongs to the key and address that were tested, and record() only
+            // writes it while the stored row still carries the same ones.
+            $this->tester->record($model, $tested);
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('connections.saved')]);

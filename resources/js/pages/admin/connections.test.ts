@@ -247,6 +247,49 @@ describe('the detail page', () => {
         });
     });
 
+    it('keeps the typed key after a save that came back with an error, so that "save anyway" sends it', async () => {
+        inertia.page.props = {
+            translations: {},
+            errors: { connection_test: 'refused' },
+        };
+        app = mount(ConnectionEdit as Component<any>, {
+            target: document.body,
+            props: {
+                connection: null,
+                kind: 'radarr',
+                satellites: [],
+                can_manage: true,
+            },
+        });
+        await tick();
+        const set = (selector: string, value: string) => {
+            const input = document.querySelector<HTMLInputElement>(selector)!;
+            input.value = value;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        set('input[type="text"]', 'Radarr HD');
+        set('input[type="url"]', 'http://radarr.example.invalid:7878');
+        set('input[type="password"]', 'fixture-not-a-secret');
+        flushSync();
+        document
+            .querySelector<HTMLFormElement>('#tr-connection-form')!
+            .requestSubmit();
+        await tick();
+
+        // The server stopped the save: the request finishes without success.
+        inertia.router.post.mock.calls[0][2].onFinish();
+        flushSync();
+        [...document.querySelectorAll('button')]
+            .find((b) => b.textContent?.includes('connections.save_anyway'))!
+            .click();
+        await tick();
+
+        expect(inertia.router.post.mock.calls[1][1]).toMatchObject({
+            api_key: 'fixture-not-a-secret',
+            save_anyway: true,
+        });
+    });
+
     it('does not offer "save anyway" before a test failed, and never sends the flag with a normal save', async () => {
         await render(ConnectionEdit, {
             connection: detail(),
