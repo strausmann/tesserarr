@@ -11,15 +11,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import AppHead from '@/components/AppHead.svelte';
     import ConnectionState from '@/components/ConnectionState.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
+    import LiveIndicator from '@/components/LiveIndicator.svelte';
     import type { ConnectionRow } from '@/lib/connections';
     import { errorKey } from '@/lib/connections';
     import { bytesText, type BackupInventory } from '@/lib/backups';
     import { locale, t } from '@/lib/i18n';
+    import { reloadSoon, useLive } from '@/lib/live.svelte';
 
     // The status page (Status.dc.html), as far as task 19 goes: the last test
     // of every connection and the backups taken before migrations. The files are
     // listed, never offered: a dump holds every table.
     let { connections, backups }: { connections: ConnectionRow[]; backups: BackupInventory } = $props();
+
+    // A connection changed its state (task 22): the rows are asked again, nothing travelled but the id and the state.
+    const live = useLive('status', '.connection.status.changed', () => reloadSoon(['connections']));
 
     const dateFormat = $derived(new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }));
 </script>
@@ -32,6 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <h1 class="tr-page-title">{t('status.title')}</h1>
             <p class="tr-lead">{t('status.lead')}</p>
         </div>
+        <LiveIndicator status={live.status()} />
     </header>
 
     <section aria-labelledby="h-status-conn" class="flex flex-col gap-3">

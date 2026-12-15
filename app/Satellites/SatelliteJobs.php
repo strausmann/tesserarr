@@ -10,6 +10,7 @@ namespace App\Satellites;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
+use App\Broadcasting\SatelliteJobFinished;
 use App\Concurrency\ConcurrencyBarrier;
 use Carbon\CarbonInterface;
 use Illuminate\Database\ConnectionInterface;
@@ -210,5 +211,8 @@ final class SatelliteJobs
             $job,
             ['type' => $job->type->value, 'status' => $job->status->value],
         );
+
+        // After the commit, to the satellites page (task 22): ids, type and status only.
+        event(new SatelliteJobFinished((int) $job->satellite_id, (int) $job->getKey(), $job->type->value, $job->status->value));
     }
 }

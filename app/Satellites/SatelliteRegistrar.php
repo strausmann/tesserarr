@@ -12,6 +12,7 @@ use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Audit\AuditOutcome;
 use App\Authorization\Permission;
+use App\Broadcasting\SatelliteStatusAnnouncer;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 
@@ -40,6 +41,7 @@ final class SatelliteRegistrar
         private readonly AuditLogger $audit,
         private readonly ConnectionInterface $db,
         private readonly SatelliteJobs $jobs,
+        private readonly SatelliteStatusAnnouncer $announcer,
     ) {}
 
     /**
@@ -55,6 +57,8 @@ final class SatelliteRegistrar
                 $satellite = Satellite::query()->create(['name' => $name]);
                 $token = $satellite->createToken('satellite', [Permission::SatelliteExecute->value]);
                 $this->audit->record(AuditAction::SatelliteRegistered, $by, $satellite, ['satellite' => $name]);
+                // Another operator's open page shows the new row (task 22).
+                $this->announcer->announce($satellite);
 
                 return new IssuedSatelliteToken($satellite, $token->plainTextToken);
             }, 3);
@@ -84,6 +88,7 @@ final class SatelliteRegistrar
             $locked->tokens()->delete();
             $expired = $this->jobs->expireOpenJobs($locked);
             $this->audit->record(AuditAction::SatelliteRevoked, $by, $locked, ['satellite' => $locked->name, 'jobs_expired' => $expired]);
+            $this->announcer->announce($locked);
         }, 3);
     }
 

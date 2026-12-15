@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use App\Broadcasting\AllowedOrigins;
 
 return [
 
@@ -84,7 +85,12 @@ return [
                     'scheme' => env('REVERB_SCHEME', 'https'),
                     'useTLS' => env('REVERB_SCHEME', 'https') === 'https',
                 ],
-                'allowed_origins' => ['*'],
+                // Which pages may open a socket: the host of APP_URL unless REVERB_ALLOWED_ORIGINS (comma separated host
+                // names) says otherwise (task 22, App\Broadcasting\AllowedOrigins).
+                'allowed_origins' => AllowedOrigins::from(
+                    is_string($named = env('REVERB_ALLOWED_ORIGINS')) ? $named : null,
+                    is_string($url = env('APP_URL')) ? $url : null,
+                ),
                 'ping_interval' => env('REVERB_APP_PING_INTERVAL', 60),
                 'activity_timeout' => env('REVERB_APP_ACTIVITY_TIMEOUT', 30),
                 'max_connections' => env('REVERB_APP_MAX_CONNECTIONS'),

@@ -49,11 +49,13 @@ net="$run_id"
 db="$run_id-db"
 app="$run_id-app"
 next_app="$run_id-next"
+reverb="$run_id-reverb"
+worker="$run_id-worker"
 portal="$run_id-portal"
 next_image="${E2E_NEXT_IMAGE:-}"
 
 cleanup() {
-    docker rm -f "$app" "$next_app" "$portal" "$db" >/dev/null 2>&1 || true
+    docker rm -f "$app" "$next_app" "$reverb" "$worker" "$portal" "$db" >/dev/null 2>&1 || true
     docker network rm "$net" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -79,6 +81,11 @@ app_env=(
     -e TESSERARR_PASSKEY_RP_ID=localhost -e TESSERARR_PASSKEY_ORIGINS=http://localhost:8080
     # The second instance answers to its own host name as well (TrustHosts).
     -e TESSERARR_TRUSTED_HOSTS="$next_app"
+    # The live interface (task 22): Reverb as its own container; the web server forwards /app to it, the application
+    # and the worker announce to it over the network. The key is public, the secret is made for this run.
+    -e BROADCAST_CONNECTION=reverb -e REVERB_APP_ID=tesserarr-e2e -e REVERB_APP_KEY=tesserarr-e2e-key
+    -e REVERB_APP_SECRET="$(head -c 24 /dev/urandom | base64 | tr -d '=+/')"
+    -e REVERB_HOST="$reverb" -e REVERB_PORT=8081 -e REVERB_SCHEME=http -e REVERB_UPSTREAM="$reverb:8081"
     -e DB_CONNECTION=pgsql -e DB_HOST="$db" -e DB_PORT=5432
     -e DB_DATABASE=tesserarr -e DB_USERNAME=tesserarr -e DB_PASSWORD=tesserarr
 )
@@ -96,7 +103,19 @@ done
 db_ready || { docker logs "$db" >&2; echo "e2e: PostgreSQL did not start" >&2; exit 1; }
 
 docker run --rm --network "$net" "${app_env[@]}" "$image" artisan migrate --force --no-interaction
+docker run -d --name "$reverb" --network "$net" "${app_env[@]}" "$image" reverb >/dev/null
+# The queue worker sends what the application announced on to Reverb (the events are queued).
+docker run -d --name "$worker" --network "$net" "${app_env[@]}" "$image" worker >/dev/null
 docker run -d --name "$app" --network "$net" "${app_env[@]}" "$image" >/dev/null
+for _ in $(seq 1 60); do
+    docker exec "$reverb" curl -sf -o /dev/null http://127.0.0.1:8081/up && break
+    sleep 1
+done
+if ! docker exec "$reverb" curl -sf -o /dev/null http://127.0.0.1:8081/up; then
+    docker logs "$reverb" >&2
+    echo "e2e: Reverb did not answer /up" >&2
+    exit 1
+fi
 for _ in $(seq 1 60); do
     docker exec "$app" curl -sf -o /dev/null http://127.0.0.1:8080/up && break
     sleep 1
@@ -133,6 +152,9 @@ docker run --rm --network "$net" --ipc=host \
 if [ "$status" -ne 0 ]; then
     echo "e2e: application log" >&2
     docker logs --tail 200 "$app" >&2
+    echo "e2e: log of Reverb and of the worker" >&2
+    docker logs --tail 50 "$reverb" >&2
+    docker logs --tail 50 "$worker" >&2
     if [ -n "$next_image" ]; then
         echo "e2e: log of the second image" >&2
         docker logs --tail 100 "$next_app" >&2

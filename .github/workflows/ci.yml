@@ -144,9 +144,10 @@ jobs:
       #   app/Execution:85 app/Catalog:85 app/Satellites:85 app/Connections:85
       #   app/Mail:85 packages/laravel-jmap-client/src:85 (sending mail is a mutation; task 10a)
       #   app/Indexing:85 (it writes the index of every share, and the scanner runs on the satellite too; task 18a)
+      #   app/Broadcasting:85 (what the live pages are told, and when; ids and states only; task 22)
       - name: Coverage gate per directory
         if: steps.app.outputs.exists == 'true'
-        run: php scripts/coverage_gate.php clover.xml app/Authorization:90 app/Identity:90 app/Invitations:90 app/Mfa:90 app/Privacy:90 app/Tokens:90 app/Mail:85 app/Satellites:85 app/Indexing:85 app/Catalog:85 app/Connections:85 packages/laravel-jmap-client/src:85
+        run: php scripts/coverage_gate.php clover.xml app/Authorization:90 app/Identity:90 app/Invitations:90 app/Mfa:90 app/Privacy:90 app/Tokens:90 app/Mail:85 app/Satellites:85 app/Indexing:85 app/Catalog:85 app/Connections:85 app/Broadcasting:85 packages/laravel-jmap-client/src:85
 
       # The OpenAPI document of the token API is committed
       # (website/openapi/openapi.json; the website and the API reference in the
@@ -345,9 +346,24 @@ jobs:
         if: steps.app.outputs.exists == 'true'
         run: npx vitest run --coverage
 
+      # The build runs with a made-up key and secret of Reverb in its environment, and the next step searches the
+      # bundle for them (task 22). Vite only lets variables with the VITE_ prefix into a bundle; the check holds that
+      # line if someone renames one, and it keeps the secret out of every page: the page gets the public key as a
+      # prop from the server at run time (shared prop `live`).
       - name: Build the assets
         if: steps.app.outputs.exists == 'true'
+        env:
+          REVERB_APP_KEY: ci-bundle-key-marker-4c1e
+          REVERB_APP_SECRET: ci-bundle-secret-marker-9a7d
         run: npm run build
+
+      - name: No Reverb key or secret in the bundle
+        if: steps.app.outputs.exists == 'true'
+        run: |
+          if grep -rEl 'ci-bundle-(key|secret)-marker|REVERB_APP_(KEY|SECRET)|VITE_REVERB' public/build; then
+            echo "::error::A Reverb key or secret, or the name of one, is in the built bundle. Only the server hands the public key to a page."
+            exit 1
+          fi
 
       # The browser tests run against the image as it ships, plus the sign-in
       # route of stage `e2e` (docker/Dockerfile), with PostgreSQL 18 next to it.

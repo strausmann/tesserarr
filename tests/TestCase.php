@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use App\Broadcasting\ConnectionStatusChanged;
+use App\Broadcasting\SatelliteJobFinished;
+use App\Broadcasting\SatelliteStatusChanged;
 use App\Identity\LoginMethod;
 use App\Mfa\SessionAuthContext;
 use App\Models\User;
@@ -12,6 +15,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
+use Illuminate\Support\Facades\Event;
 use Laravel\Fortify\Features;
 
 abstract class TestCase extends BaseTestCase
@@ -27,6 +31,11 @@ abstract class TestCase extends BaseTestCase
         parent::setUp();
 
         config(['tesserarr.setting_env' => array_fill_keys(array_keys((array) config('tesserarr.setting_env')), null)]);
+
+        // The test environment uses the Reverb driver (the channel tests need its authorisation), and the queue is
+        // synchronous: an announcement would be sent to a server that is not there. The three announcements are only recorded; the tests of
+        // what they carry (LiveEventsTest) look at the recorded events.
+        Event::fake([SatelliteStatusChanged::class, SatelliteJobFinished::class, ConnectionStatusChanged::class]);
     }
 
     /**

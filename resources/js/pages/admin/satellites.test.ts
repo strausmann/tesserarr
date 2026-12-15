@@ -10,6 +10,17 @@ const inertia = vi.hoisted(() => ({
     router: { reload: vi.fn(), get: vi.fn() },
 }));
 
+const live = vi.hoisted(() => ({
+    useLive: vi.fn((..._args: unknown[]) => ({
+        status: (): string => 'connected',
+    })),
+    reloadSoon: vi.fn(),
+}));
+vi.mock('@/lib/live.svelte', async (original) => ({
+    ...(await original<Record<string, unknown>>()),
+    useLive: live.useLive,
+    reloadSoon: live.reloadSoon,
+}));
 vi.mock('@/lib/confirmation.svelte', () => ({
     ensureConfirmed: vi.fn(async () => true),
 }));
@@ -139,9 +150,9 @@ describe('the list', () => {
             ],
         });
 
-        const shapes = [...document.querySelectorAll('.tr-state svg')].map(
-            (svg) => svg.firstElementChild?.tagName,
-        );
+        const shapes = [
+            ...document.querySelectorAll('tbody .tr-state svg'),
+        ].map((svg) => svg.firstElementChild?.tagName);
         expect(shapes).toEqual(['circle', 'path', 'rect', 'circle']);
     });
 
@@ -164,20 +175,65 @@ describe('the list', () => {
         ).toContain('satellites.no_shares');
     });
 
-    it('refreshes the list on its own while the page is open', async () => {
+    it('follows the announcements of the satellites channel and reloads only the list', async () => {
+        await render({ satellites: [row()] });
+
+        const [channel, events, onEvent] = live.useLive.mock.calls[0] as [
+            string,
+            string[],
+            () => void,
+        ];
+        expect(channel).toBe('satellites');
+        expect(events).toEqual([
+            '.satellite.status.changed',
+            '.satellite.job.finished',
+        ]);
+        onEvent();
+        expect(live.reloadSoon).toHaveBeenCalledWith(['satellites']);
+    });
+
+    it('does not ask the server on a timer of its own: the live connection or its poll does', async () => {
         vi.useFakeTimers();
         await render({ satellites: [row()], refresh_seconds: 10 });
 
-        vi.advanceTimersByTime(10_000);
-        expect(inertia.router.reload).toHaveBeenCalledWith({
-            only: ['satellites'],
-        });
+        vi.advanceTimersByTime(60_000);
 
-        const calls = inertia.router.reload.mock.calls.length;
+        expect(inertia.router.reload).not.toHaveBeenCalled();
+    });
+
+    it('shows how it stays current: live, or refreshing while there is no socket', async () => {
+        await render({ satellites: [row()] });
+        expect(
+            document.querySelector('[data-live]')?.getAttribute('data-live'),
+        ).toBe('live');
         void unmount(app!);
         app = undefined;
-        vi.advanceTimersByTime(30_000);
-        expect(inertia.router.reload.mock.calls.length).toBe(calls);
+
+        live.useLive.mockReturnValueOnce({ status: () => 'failed' });
+        await render({ satellites: [row()] });
+        expect(
+            document.querySelector('[data-live]')?.getAttribute('data-live'),
+        ).toBe('polling');
+    });
+
+    it('moves the relative times on a timer, and stops it with the page', async () => {
+        vi.useFakeTimers();
+        const seen = new Date(Date.now() - 5_000).toISOString();
+        await render({
+            satellites: [row({ last_seen_at: seen })],
+            refresh_seconds: 10,
+        });
+        const before = document.querySelector('#satellite-detail')?.textContent;
+
+        vi.advanceTimersByTime(60_000);
+        flushSync();
+        expect(
+            document.querySelector('#satellite-detail')?.textContent,
+        ).not.toBe(before);
+
+        void unmount(app!);
+        app = undefined;
+        expect(vi.getTimerCount()).toBe(0);
     });
 });
 
