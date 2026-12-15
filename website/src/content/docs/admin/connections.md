@@ -37,7 +37,7 @@ like saving. Without a typed key it uses the stored key, but only for the addres
 | State | Meaning |
 | --- | --- |
 | OK | The service answered with a version. |
-| Key refused | `401` (the key is wrong, or a sign-in in front of the service blocks the request); for Syncthing also `403`. A `403` from anything else is shown as **blocked**. For Plex it says **Sign in again**. |
+| Key refused | `401` (the key is wrong, or a sign-in in front of the service blocks the request); for Syncthing also `403`. A `403` from anything else is shown as **blocked** under *Unexpected answer*. For Plex it says **Sign in again**. |
 | Not reachable | A real failure of the connection, with its cause: the name does not resolve, nothing listens on the port, the network cannot be reached, the certificate or handshake failed, the connection was cut, or no answer in time. |
 | Unexpected answer | `404` (is this really the service of this kind?), `502`/`503`/`504` (the server in front of the service answers, the service does not), another status, a redirect or an answer that is not what this kind sends. |
 

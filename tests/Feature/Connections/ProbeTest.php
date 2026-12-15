@@ -198,7 +198,7 @@ it('says a 401 is a 401 and an answer from the wrong place is not a key problem'
     expect($result->state)->toBe($state)->and($result->errorClass)->toBe($class);
 })->with([
     '401 key' => [401, ProbeState::Unauthorized, 'unauthorized'],
-    '403 blocked' => [403, ProbeState::Unauthorized, 'forbidden'],
+    '403 blocked' => [403, ProbeState::Unexpected, 'forbidden'],
     '404 not this service' => [404, ProbeState::Unexpected, 'not_found'],
     '502 behind a proxy' => [502, ProbeState::Unexpected, 'bad_gateway'],
 ]);
@@ -358,4 +358,19 @@ it('does not store a satellite result for a connection that moved to another sat
     probed($c);
 
     expect($c->fresh()->last_status)->toBeNull()->and($c->fresh()->last_checked_at)->toBeNull();
+});
+
+it('keeps a Plex that asked for a new sign-in asking when a later test is only blocked with 403', function () {
+    $plex = connectionOf(ConnectionKind::Plex);
+    $status = 401;
+    Http::fake(function () use (&$status) {
+        return Http::response('', $status);
+    });
+    probed($plex);
+    expect($plex->fresh()->reauthRequired())->toBeTrue();
+
+    $status = 403;
+    $result = probed($plex->fresh());
+
+    expect($result->errorClass)->toBe('forbidden')->and($plex->fresh()->reauthRequired())->toBeTrue();
 });

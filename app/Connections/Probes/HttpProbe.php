@@ -87,8 +87,9 @@ abstract class HttpProbe implements ConnectionProbe
             return ProbeResult::unauthorized($kind === ConnectionKind::Plex ? 'reauth_required' : 'unauthorized', $latency);
         }
         if ($status === 403) {
-            // Not the key of this kind (that is 401): a rule in front of the service, or a user without the right.
-            return ProbeResult::unauthorized('forbidden', $latency);
+            // Not a verdict on the key (that is 401): a rule in front of the service, or a user without the right.
+            // Unexpected, so that a Plex that asked for a new sign-in keeps asking (ConnectionTester::keep()).
+            return ProbeResult::unexpected('forbidden', $latency);
         }
         if ($status === 404) {
             return ProbeResult::unexpected('not_found', $latency);
