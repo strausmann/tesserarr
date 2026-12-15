@@ -30,7 +30,10 @@ export async function openPasswordForm(page: Page): Promise<void> {
     }
 }
 
-/** Makes the connection "Sonarr HD" of the artboards through its form (an address that never answers). */
+/**
+ * Makes the connection "Sonarr HD" of the artboards through its form (an address that never answers). Saving tests the
+ * typed values first, so the save stops with the reason; "Trotzdem speichern" stores it with that failure as its status.
+ */
 export async function createSonarrHd(page: Page): Promise<void> {
     const existing = await page.goto('/admin/connections/sonarr-hd');
     if (existing?.ok()) {
@@ -43,6 +46,9 @@ export async function createSonarrHd(page: Page): Promise<void> {
         .fill('http://sonarr.example.invalid:8989');
     await page.getByLabel('API-Schlüssel').fill('e2e-fixture-not-a-secret');
     await page.getByRole('button', { name: 'Verbindung anlegen' }).click();
+    await page
+        .getByRole('button', { name: 'Trotzdem speichern' })
+        .click({ timeout: 20_000 });
     await expect(
         page.getByRole('heading', { name: 'Sonarr HD', level: 1 }),
     ).toBeVisible();

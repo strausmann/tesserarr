@@ -315,3 +315,62 @@ export function withLetter(href: string, letter: string | null): string {
 
     return `${url.pathname}${url.search}${url.hash}`;
 }
+
+// --- Plex libraries (task 21: the catalogue groups them by server) ---------------------------------------------
+
+export type PlexServerRef = { slug: string; name: string };
+
+/** What the page knows of Plex before it reads any library (props of the catalogue page). */
+export type PlexProp = { can_open: boolean; servers: PlexServerRef[] };
+
+export type PlexLibrary = { id: string; title: string; type: string };
+
+export type PlexServerAnswer = {
+    connection: { id: number; name: string; slug: string };
+    libraries: PlexLibrary[];
+    error: string | null;
+};
+
+/** The state of the read of the libraries: not asked yet, asked, answered, or no answer at all. */
+export type PlexRead =
+    | { state: 'idle' | 'loading' | 'failed' }
+    | { state: 'answered'; servers: PlexServerAnswer[] };
+
+/** Reads the libraries of every Plex server, grouped by server. Null when the answer was none. */
+export async function loadPlexLibraries(
+    send: (url: string) => Promise<Response> = (url) => appRequest(url, 'GET'),
+): Promise<PlexServerAnswer[] | null> {
+    try {
+        const response = await send('/api/v1/app/catalog/plex-libraries');
+        if (!response.ok) return null;
+        const body = (await response.json()) as {
+            servers?: PlexServerAnswer[];
+        };
+
+        return Array.isArray(body.servers) ? body.servers : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * What the empty state of the catalogue may say about Plex, derived from what is known, never assumed:
+ * `none` no Plex is connected, `unread` Plex is connected but this account cannot read it (say nothing about it),
+ * `loading` the read is on its way, `failed` a server could not be read (or nothing answered), `connected` every
+ * server answered and holds no library.
+ */
+export function plexEmpty(
+    plex: PlexProp,
+    seesAll: boolean,
+    read: PlexRead,
+): 'none' | 'unread' | 'loading' | 'failed' | 'connected' {
+    if (plex.servers.length === 0) return 'none';
+    if (!seesAll) return 'unread';
+    if (read.state !== 'answered') {
+        return read.state === 'failed' ? 'failed' : 'loading';
+    }
+
+    return read.servers.some((server) => server.error !== null)
+        ? 'failed'
+        : 'connected';
+}

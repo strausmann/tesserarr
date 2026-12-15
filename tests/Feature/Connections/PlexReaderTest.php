@@ -9,6 +9,7 @@ use App\Connections\ConnectionKind;
 use App\Connections\Plex\PlexLibrary;
 use App\Connections\Plex\PlexReader;
 use App\Connections\Plex\PlexUnavailable;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
@@ -119,3 +120,20 @@ it('never writes to the server', function () {
     Http::assertSent(fn (Request $r) => $r->method() === 'GET');
     Http::assertNotSent(fn (Request $r) => $r->method() !== 'GET');
 });
+
+it('names why a server cannot be reached, never quoting the transport message', function (string $message, string $class) {
+    Http::fake(fn () => throw new ConnectionException($message.' https://secret-host.example.invalid '.CONNECTION_KEY_MARKER));
+    $plex = connectionOf(ConnectionKind::Plex);
+
+    try {
+        app(PlexReader::class)->libraries($plex);
+        $this->fail('no exception');
+    } catch (PlexUnavailable $e) {
+        expect($e->errorClass)->toBe($class)->and($e->getMessage())->not->toContain('secret-host')->not->toContain(CONNECTION_KEY_MARKER);
+    }
+})->with([
+    ['cURL error 6: Could not resolve host', 'dns_failed'],
+    ['cURL error 7: Failed to connect: Connection refused', 'refused'],
+    ['cURL error 60: SSL certificate problem', 'tls_failed'],
+    ['cURL error 28: Operation timed out', 'timeout'],
+]);

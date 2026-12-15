@@ -142,7 +142,7 @@ final class ArrReader
             $response = GuardedGet::send($base.$path, [$connection->kind->keyHeader() => $key]);
         } catch (ConnectionException $e) {
             // cURL error 28 is a timeout of either kind; the message is only read for that, never passed on.
-            throw new ArrRequestFailed(str_contains($e->getMessage(), 'cURL error 28') ? 'timeout' : 'connect_failed');
+            throw new ArrRequestFailed(TransportFailure::classOf($e));
         } catch (Throwable) {
             throw new ArrRequestFailed('bad_response');
         }

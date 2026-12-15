@@ -14,8 +14,12 @@ use App\Authorization\Permission;
 use App\Connections\Connection;
 use App\Connections\ConnectionAddress;
 use App\Connections\ConnectionKind;
+use App\Connections\ConnectionTester;
 use App\Connections\ConnectionView;
+use App\Connections\DraftConnectionTest;
 use App\Connections\InvalidConnectionAddress;
+use App\Connections\ProbeResult;
+use App\Connections\ProbeState;
 use App\Http\Controllers\Controller;
 use App\Identity\Rules\DisplayName;
 use App\Mfa\ConfirmationProofs;
@@ -49,6 +53,9 @@ use Inertia\Response;
  *   the satellite and none is stored here.
  * - A change of key, address or satellite clears the last test result: it
  *   belonged to what was there before.
+ * - Saving tests first (the typed values, through DraftConnectionTest). A good answer is stored with the
+ *   connection as its status. A bad one stops the save and says why; `save_anyway` stores the connection
+ *   with that bad status. A Plex without a token yet has nothing to ask and is stored untested.
  * - The audit entry names the connection, the kind and which fields changed;
  *   no address and no key.
  */
@@ -62,7 +69,12 @@ final class ConnectionController extends Controller
 
     private const KEY_MAX = 512;
 
-    public function __construct(private readonly AuditLogger $audit, private readonly ConfirmationProofs $proofs) {}
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly ConfirmationProofs $proofs,
+        private readonly DraftConnectionTest $draft,
+        private readonly ConnectionTester $tester,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -103,6 +115,9 @@ final class ConnectionController extends Controller
             throw ValidationException::withMessages(['api_key' => __('connections.key.required')]);
         }
 
+        $address = ConnectionAddress::parse($valid['base_url']);
+        $tested = $this->testedFirst($request, null, $kind, $address, $key, $viaSatellite);
+
         try {
             $connection = DB::transaction(function () use ($valid, $kind, $viaSatellite, $key, $actor): Connection {
                 $connection = Connection::query()->create([
@@ -123,6 +138,10 @@ final class ConnectionController extends Controller
         } catch (UniqueConstraintViolationException) {
             // Two of the same name or slug at once: the indexes keep one.
             throw ValidationException::withMessages(['slug' => __('connections.slug.taken')]);
+        }
+
+        if ($tested !== null) {
+            $this->tester->record($connection, $tested);
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('connections.created', ['name' => $connection->name])]);
@@ -166,6 +185,8 @@ final class ConnectionController extends Controller
             throw ValidationException::withMessages(['confirmation' => __('confirmation.required')]);
         }
 
+        $tested = $this->testedFirst($request, $model, $model->kind, $address, $given, $viaSatellite);
+
         $changed = [];
         if ($model->name !== $valid['name']) {
             $changed[] = 'name';
@@ -204,9 +225,32 @@ final class ConnectionController extends Controller
             throw ValidationException::withMessages(['slug' => __('connections.slug.taken')]);
         }
 
+        if ($tested !== null) {
+            // Not refreshed: the result belongs to the key and address that were tested, and record() only
+            // writes it while the stored row still carries the same ones.
+            $this->tester->record($model, $tested);
+        }
+
         Inertia::flash('toast', ['type' => 'success', 'message' => __('connections.saved')]);
 
         return to_route('connections.show', ['connection' => $model->slug]);
+    }
+
+    /**
+     * Asks the service with the typed values before anything is stored. A bad answer stops the save with the reason
+     * (`connection_test`: the class of the failure) unless the person asked to save anyway; then the connection is
+     * stored and the bad answer becomes its status, never "not tested yet".
+     *
+     * @return ProbeResult|null null: nothing to ask (a Plex that has no token yet)
+     */
+    private function testedFirst(Request $request, ?Connection $existing, ConnectionKind $kind, string $address, ?string $typedKey, ?int $viaSatellite): ?ProbeResult
+    {
+        $result = $this->draft->run($existing, $kind, $address, $typedKey, $viaSatellite);
+        if ($result !== null && $result->state !== ProbeState::Ok && ! $request->boolean('save_anyway')) {
+            throw ValidationException::withMessages(['connection_test' => $result->errorClass ?? $result->state->value]);
+        }
+
+        return $result;
     }
 
     public function destroy(string $connection, #[CurrentUser] User $actor): RedirectResponse
@@ -284,6 +328,7 @@ final class ConnectionController extends Controller
                 },
             ],
             'api_key' => ['nullable', 'string', 'max:'.self::KEY_MAX],
+            'save_anyway' => ['nullable', 'boolean'],
             'via_satellite_id' => ['nullable', 'integer'],
         ];
     }

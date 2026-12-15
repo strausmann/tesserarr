@@ -17,6 +17,7 @@ für alle offen sind, und Ordner, die nur für dich offen sind, sehen gleich aus
 - Ein Ordner mit **Nur der Name** führt zu etwas, das für dich offen ist, ist aber selbst nicht offen.
 
 Steht dort **Noch nichts im Katalog**, ist nichts mit dir geteilt. Frag die Person, die diesen Server betreibt.
+Wer den Server betreibt, sieht dort mehr: die **Plex-Bibliotheken**, nach Server gruppiert, und einen Leerzustand, der sagt, was stimmt. *Plex ist verbunden (Name). Lege eine Medienfreigabe an, damit Ordner erscheinen.* heißt: Plex hat geantwortet, es fehlt eine Freigabe; *Plex wird nicht gelesen* nennt die Ursache und verlinkt die Verbindung.
 
 Für Werkzeuge gibt es dieselbe Sicht über die API: [`catalog.shares` und `catalog.level`](/tesserarr/de/reference/api/) mit
 einem Token, der `catalog.browse` hat. Ein Token sieht nie mehr als sein Besitzer.

@@ -3,7 +3,6 @@
 
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
-import { createSonarrHd } from './support/artboard';
 import { signInAs } from './support/gate';
 
 // Live updates (task 22; Status.dc.html, Status-Mobile.dc.html, Satellites.dc.html): a change that reaches the
@@ -132,21 +131,35 @@ test('the status page follows a connection test on another page', async ({
 }) => {
     test.setTimeout(90_000);
     await signInAs(page, 'operator');
-    await createSonarrHd(page);
+    // A Plex without a token is saved untested (it gets its token by signing in, which needs the saved connection),
+    // so there is a state to change: saving anything else tests it first.
+    await page.goto('/admin/connections/new/plex');
+    await page.getByRole('textbox', { name: 'Anzeigename' }).fill('Plex Live');
+    await page
+        .getByRole('textbox', { name: 'Adresse' })
+        .fill('https://plex.example.invalid:32400');
+    await page.getByRole('button', { name: 'Verbindung anlegen' }).click();
+    await expect(
+        page.getByRole('heading', { name: 'Plex Live', level: 1 }),
+    ).toBeVisible();
 
     const status = await context.newPage();
     await status.goto('/status');
     await expect(live(status, 'live')).toBeVisible();
-    const row = status.getByRole('row', { name: /Sonarr HD/ });
+    const row = status.getByRole('row', { name: /Plex Live/ });
     await expect(row).toContainText('Noch nicht getestet');
 
     await page.getByRole('button', { name: 'Verbindung testen' }).click();
-    await expect(page.getByRole('status')).toContainText('Nicht erreichbar', {
+    await expect(
+        page
+            .getByRole('region', { name: 'Verbindungstest' })
+            .getByRole('status'),
+    ).toContainText('Schlüssel abgelehnt', {
         timeout: 20_000,
     });
 
-    // The address never answers: the state changed, and the other page knows without a reload.
-    await expect(row).toContainText('Nicht erreichbar', { timeout: 5_000 });
+    // Without a token Plex refuses: the state changed, and the other page knows without a reload.
+    await expect(row).toContainText('Schlüssel abgelehnt', { timeout: 5_000 });
     // The row names the state, not the address (the hint text of the form is no row).
     await expect(row).not.toContainText('example.invalid');
     await status.close();
@@ -156,7 +169,7 @@ test('the status page follows a connection test on another page', async ({
         .first()
         .click();
     await page
-        .getByRole('dialog', { name: 'Sonarr HD entfernen?' })
+        .getByRole('dialog', { name: 'Plex Live entfernen?' })
         .getByRole('button', { name: 'Jetzt entfernen' })
         .click();
     await expect(page).toHaveURL(/\/connections$/);

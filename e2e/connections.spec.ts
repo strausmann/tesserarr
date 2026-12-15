@@ -45,6 +45,9 @@ test('an operator creates, tests and removes a connection', async ({
     await expect(page.getByText('Hinterlegt am')).toBeVisible();
     expect(await page.content()).not.toContain('e2e-fixture-not-a-secret');
 
+    // Saving anyway stored the real failure: the status is not "Noch nicht getestet".
+    await expect(page.getByRole('status')).toContainText('Nicht erreichbar');
+
     await page.getByRole('button', { name: 'Verbindung testen' }).click();
     await expect(page.getByRole('status')).toContainText('Nicht erreichbar', {
         timeout: 20_000,
@@ -107,7 +110,7 @@ test('a Plex connection on http cannot start the sign-in, and says why', async (
     ).toBeDisabled();
     await expect(page.getByText('braucht eine https-Adresse')).toBeVisible();
     // Pasting a token stays possible.
-    await expect(page.getByLabel('Plex-Token (optional)')).toBeVisible();
+    await expect(page.getByLabel('Plex-Token')).toBeVisible();
 
     await page
         .getByRole('button', { name: 'Verbindung entfernen' })

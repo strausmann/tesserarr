@@ -214,12 +214,21 @@ function auditedRouteCalls(): array
             'expect' => $onRole(AuditAction::RoleDeleted),
         ],
         'connections.store' => [
-            'setup' => fn () => ['operator' => $operator()],
+            // Saving tests the typed values first: a service that answers (scoped to the hosts of this case).
+            'setup' => function () use ($operator) {
+                Http::fake(['http://sonarr*.example.invalid:8989/*' => Http::response(versionBody(ConnectionKind::Sonarr, '4.0.1'), 200)]);
+
+                return ['operator' => $operator()];
+            },
             'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->post('/admin/connections', ['kind' => 'sonarr', 'slug' => 'sonarr-a', 'name' => 'Sonarr A', 'base_url' => 'http://sonarr.example.invalid:8989', 'api_key' => 'KEY-A']),
             'expect' => fn () => [AuditAction::ConnectionCreated, 'connection', null],
         ],
         'connections.update' => [
-            'setup' => fn () => ['operator' => $operator(), 'connection' => connectionOf(ConnectionKind::Sonarr, ['slug' => 'sonarr-b', 'name' => 'Sonarr B'])],
+            'setup' => function () use ($operator) {
+                Http::fake(['http://sonarr*.example.invalid:8989/*' => Http::response(versionBody(ConnectionKind::Sonarr, '4.0.1'), 200)]);
+
+                return ['operator' => $operator(), 'connection' => connectionOf(ConnectionKind::Sonarr, ['slug' => 'sonarr-b', 'name' => 'Sonarr B'])];
+            },
             'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->put('/admin/connections/sonarr-b', ['slug' => 'sonarr-b', 'name' => 'Sonarr B2', 'base_url' => $c['connection']->base_url]),
             'expect' => fn (array $c) => [AuditAction::ConnectionChanged, 'connection', (int) $c['connection']->id],
         ],
@@ -230,12 +239,21 @@ function auditedRouteCalls(): array
         ],
         'app-api.connections.test' => [
             'setup' => function () use ($operator) {
-                Http::fake(['*' => Http::response(versionBody(ConnectionKind::Sonarr, '4.0.1'), 200)]);
+                Http::fake(['http://sonarr-draft.example.invalid:8989/*' => Http::response(versionBody(ConnectionKind::Sonarr, '4.0.1'), 200)]);
 
                 return ['operator' => $operator(), 'connection' => connectionOf(ConnectionKind::Sonarr, ['slug' => 'sonarr-d', 'name' => 'Sonarr D'])];
             },
             'call' => fn (array $c) => $app($c['operator'])->postJson('/api/v1/app/connections/sonarr-d/test'),
             'expect' => fn (array $c) => [AuditAction::ConnectionTested, 'connection', (int) $c['connection']->id],
+        ],
+        'app-api.connections.test_draft' => [
+            'setup' => function () use ($operator) {
+                Http::fake(['*' => Http::response(versionBody(ConnectionKind::Sonarr, '4.0.1'), 200)]);
+
+                return ['operator' => $operator()];
+            },
+            'call' => fn (array $c) => $app($c['operator'])->postJson('/api/v1/app/connections/test', ['kind' => 'sonarr', 'base_url' => 'http://sonarr-draft.example.invalid:8989', 'api_key' => 'typed-fixture-key']),
+            'expect' => fn (array $c) => [AuditAction::ConnectionTested, null, null],
         ],
         'app-api.connections.plex.poll' => [
             'setup' => function () use ($operator) {

@@ -34,11 +34,15 @@ afterEach(function () {
 });
 
 it('never returns or logs the api key', function () {
+    Http::fake(['*' => Http::response(['version' => '4.0.9.2244'], 200)]);
     $this->actingAs($this->operator)->post('/admin/connections', ['kind' => 'sonarr', 'slug' => 'leak', 'name' => 'Leak', 'base_url' => 'http://leak.example.invalid:8989', 'api_key' => CONNECTION_KEY_MARKER]);
     // The client's own exception carries the address and the headers: it must stay inside.
     Http::fake(fn (Request $request) => throw new ConnectionException('cURL error 7: Failed to connect to '.$request->url().' headers '.json_encode($request->headers())));
 
     $answers = [
+        // The typed values, tested before they are stored (and a save that the test stops), answer with the result only.
+        $this->actingAs($this->operator)->postJson('/api/v1/app/connections/test', ['kind' => 'sonarr', 'slug' => 'leak', 'base_url' => 'http://leak.example.invalid:8989', 'api_key' => CONNECTION_KEY_MARKER], ['X-Requested-With' => 'tesserarr'])->getContent(),
+        $this->actingAs($this->operator)->post('/admin/connections', ['kind' => 'sonarr', 'slug' => 'leak-2', 'name' => 'Leak 2', 'base_url' => 'http://leak.example.invalid:8989', 'api_key' => CONNECTION_KEY_MARKER])->getContent(),
         $this->actingAs($this->operator)->post('/api/v1/app/connections/leak/test', [], ['X-Requested-With' => 'tesserarr'])->getContent(),
         $this->actingAs($this->operator)->get('/connections')->getContent(),
         $this->actingAs($this->operator)->get('/admin/connections/leak')->getContent(),

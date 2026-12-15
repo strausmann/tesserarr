@@ -17,6 +17,7 @@ everybody and folders open only to you look the same.
 - A folder shown with **Name only** leads to something open to you, but is not open itself.
 
 If the catalogue says **Nothing in the catalogue yet**, nothing is shared with you. Ask the person who runs this server.
+The person who runs the server sees more there: the **Plex libraries**, grouped by server, and an empty state that says what is true. *Plex is connected (name). Add a media share so that folders appear.* means Plex answered and a share is missing; *Plex cannot be read* names the cause and links the connection.
 
 For tools there is the same view through the API: [`catalog.shares` and `catalog.level`](/tesserarr/reference/api/) with
 a token that has `catalog.browse`. A token never sees more than its owner.

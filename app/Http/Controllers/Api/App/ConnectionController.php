@@ -11,18 +11,26 @@ use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Connections\Connection;
+use App\Connections\ConnectionAddress;
 use App\Connections\ConnectionKind;
 use App\Connections\ConnectionTester;
 use App\Connections\ConnectionView;
+use App\Connections\DraftConnectionTest;
+use App\Connections\InvalidConnectionAddress;
 use App\Connections\Plex\PlexConnectPin;
 use App\Connections\Plex\PlexPinRefused;
 use App\Connections\Plex\PlexServerNotInAccount;
 use App\Connections\Plex\PlexServerNotOwned;
 use App\Connections\Plex\PlexUnavailable;
 use App\Http\Controllers\Controller;
+use App\Mfa\ConfirmationProofs;
+use App\Mfa\SecurityAction;
 use App\Models\User;
+use App\Satellites\Satellite;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The session API of the connection pages (task 19): test a connection and
@@ -30,8 +38,8 @@ use Illuminate\Http\JsonResponse;
  * (route `can:`) and answer with the fields of ConnectionView only: the key
  * and the Plex token are in no answer.
  *
- * The test is of what is stored; the page says so when its form has unsaved
- * changes. A Syncthing behind a satellite waits for the satellite (up to
+ * The test of a stored connection is of what is stored; testDraft() is the
+ * one of unsaved values. A Syncthing behind a satellite waits for the satellite (up to
  * ConnectionTester::SATELLITE_WAIT seconds).
  */
 final class ConnectionController extends Controller
@@ -39,6 +47,8 @@ final class ConnectionController extends Controller
     public function __construct(
         private readonly ConnectionTester $tester,
         private readonly AuditLogger $audit,
+        private readonly DraftConnectionTest $draft,
+        private readonly ConfirmationProofs $proofs,
     ) {}
 
     public function test(string $connection, #[CurrentUser] User $user): JsonResponse
@@ -48,6 +58,56 @@ final class ConnectionController extends Controller
         $this->tester->test($found, Actor::user($user));
 
         return response()->json($this->state($found));
+    }
+
+    /**
+     * Tests values that are not stored yet (the button "Test connection" of the form), with the same probe and the
+     * same limits as a stored test; nothing is written. Without a typed key the stored key of the connection named by
+     * `slug` is used, but only for the origin it belongs to (DraftConnectionTest). A satellite that is sent somewhere
+     * new needs the same fresh confirmation as saving it. The answer carries the result fields only, never a key.
+     */
+    public function testDraft(Request $request, #[CurrentUser] User $user): JsonResponse
+    {
+        $valid = $request->validate([
+            'kind' => ['required', 'string', 'in:'.implode(',', ConnectionKind::values())],
+            'slug' => ['nullable', 'string', 'max:60'],
+            'base_url' => ['required', 'string', 'max:2048'],
+            'api_key' => ['nullable', 'string', 'max:512'],
+            'via_satellite_id' => ['nullable', 'integer'],
+        ]);
+        $kind = ConnectionKind::from($valid['kind']);
+        try {
+            $address = ConnectionAddress::parse($valid['base_url']);
+        } catch (InvalidConnectionAddress) {
+            throw ValidationException::withMessages(['base_url' => __('connections.address.invalid')]);
+        }
+        $existing = isset($valid['slug']) && $valid['slug'] !== '' ? Connection::query()->where('slug', $valid['slug'])->where('kind', $kind->value)->first() : null;
+
+        $satellite = $valid['via_satellite_id'] ?? null;
+        if ($satellite !== null) {
+            if (! $kind->viaSatellite() || ! Satellite::query()->whereKey($satellite)->whereNull('revoked_at')->exists()) {
+                throw ValidationException::withMessages(['via_satellite_id' => __('connections.satellite.invalid')]);
+            }
+            $moved = $existing === null || (int) $satellite !== $existing->via_satellite_id || ! ConnectionAddress::sameOrigin($existing->base_url, $address);
+            // The satellite sends its own key to this address: where it goes is a security change, as when saving.
+            if ($moved && $this->proofs->consume($request->session(), $user, SecurityAction::SatelliteConnection) === null) {
+                throw ValidationException::withMessages(['confirmation' => __('confirmation.required')]);
+            }
+        }
+
+        $key = is_string($valid['api_key'] ?? null) && trim($valid['api_key']) !== '' ? trim($valid['api_key']) : null;
+        $result = $this->draft->run($existing, $kind, $address, $key, $satellite === null ? null : (int) $satellite);
+        // The server asked a host on behalf of this person: that is logged, with the kind and the answer, never the address or the key.
+        $this->audit->record(AuditAction::ConnectionTested, Actor::user($user), $existing, [
+            'connection' => $existing?->name, 'kind' => $kind->value, 'state' => $result?->state->value ?? 'unchecked', 'unsaved' => true,
+        ]);
+        if ($result === null) {
+            return response()->json(['state' => 'unchecked', 'version' => null, 'latency_ms' => null, 'error_class' => null, 'reauth_required' => false, 'checked_at' => null])
+                ->header('Cache-Control', 'no-store, private');
+        }
+
+        return response()->json($result->toArray() + ['reauth_required' => false, 'checked_at' => now()->toIso8601String()])
+            ->header('Cache-Control', 'no-store, private');
     }
 
     public function startPin(string $connection, PlexConnectPin $pin): JsonResponse

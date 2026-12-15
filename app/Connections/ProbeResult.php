@@ -19,7 +19,8 @@ final readonly class ProbeResult
     /** Every class a result may carry. A text outside this list never becomes one. */
     public const ERROR_CLASSES = [
         'unauthorized', 'reauth_required', 'no_key',
-        'timeout', 'connect_failed',
+        'timeout', 'connect_failed', 'dns_failed', 'refused', 'network_unreachable', 'tls_failed', 'connection_reset',
+        'forbidden', 'not_found', 'bad_gateway',
         'bad_response', 'bad_status', 'redirected', 'invalid_address',
         'satellite_failed', 'satellite_timeout', 'satellite_bad_result',
     ];

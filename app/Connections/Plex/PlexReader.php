@@ -14,6 +14,7 @@ use App\Connections\ConnectionTester;
 use App\Connections\InvalidConnectionAddress;
 use App\Connections\ProbeResult;
 use App\Connections\Probes\GuardedGet;
+use App\Connections\TransportFailure;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Client\ConnectionException;
 use Throwable;
@@ -59,7 +60,7 @@ final class PlexReader
         try {
             $response = GuardedGet::send($base.'/library/sections', [ConnectionKind::Plex->keyHeader() => $key]);
         } catch (ConnectionException $e) {
-            throw new PlexUnavailable(str_contains($e->getMessage(), 'cURL error 28') ? 'timeout' : 'connect_failed');
+            throw new PlexUnavailable(TransportFailure::classOf($e));
         } catch (Throwable) {
             throw new PlexUnavailable('bad_response');
         }
