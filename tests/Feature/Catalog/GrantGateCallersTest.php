@@ -33,6 +33,7 @@ const EXPECTED_CATALOG_ROUTES = [
     'app-api.shares.rescan' => false,
     'app-api.shares.search' => true,
     'catalog.index' => true,
+    'media-shares.grants' => false,
 ];
 
 function routeNamed(string $name): Route
@@ -99,6 +100,7 @@ it('does not enter the gate on a route that changes the rules or the index', fun
     $as()->postJson('/api/v1/app/shares/'.$share->id.'/grants/bulk', ['paths' => ['Serien/Alpha'], 'action' => 'grant', 'audience' => 'all'])->assertOk();
     $as()->postJson('/api/v1/app/shares/'.$share->id.'/rescan', ['path' => ''])->assertStatus(202);
     $as()->deleteJson('/api/v1/app/grants/'.$rule->id)->assertOk();
+    test()->actingAs($operator)->get('/media-shares/'.$share->id.'/grants')->assertOk();
 
     expect($spy->entries())->toBe(0);
 });

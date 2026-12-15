@@ -39,6 +39,8 @@ it('shows each user only their own data', function (string $path) {
     assertNoStateLeakBetweenUsers(pageAs('Alice', $path), pageAs('Bob', $path), aliceAndBob());
 })->with([
     'dashboard' => '/dashboard',
+    // The catalogue (task 21): which shares the account sees comes from the grant gate, per request.
+    'catalogue' => '/catalog',
     // The user list and the audit log name every account by design, so they
     // cannot be checked with "Bob sees nothing of Alice"; the roles page can.
     'roles' => '/roles',

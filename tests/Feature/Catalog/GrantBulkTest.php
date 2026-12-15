@@ -109,3 +109,18 @@ it('lists the rules by path with a keyset cursor and removes one rule', function
     test()->actingAs($this->operator)->withHeader('X-Requested-With', 'tesserarr')->deleteJson('/api/v1/app/grants/'.$id)->assertOk();
     expect(Grant::query()->count())->toBe(3)->and(AuditEntry::query()->where('action', 'grant.delete')->count())->toBe(1);
 });
+
+it('shows the rules page to grants.manage only, with the share and the accounts by username', function () {
+    $url = '/media-shares/'.$this->share->id.'/grants';
+
+    test()->actingAs($this->friend)->get($url)->assertForbidden();
+    test()->actingAs($this->operator)->get('/media-shares/999999/grants')->assertNotFound();
+
+    $locked = User::factory()->create(['username' => 'locked-one', 'locked_at' => now()]);
+    test()->actingAs($this->operator)->get($url)->assertOk()->assertInertia(fn ($page) => $page
+        ->component('admin/Grants')
+        ->where('share.name', 'Series')
+        ->where('users_truncated', false)
+        ->has('users', fn ($users) => $users->each(fn ($user) => $user->hasAll(['id', 'username'])->etc()))
+        ->whereNot('users.0.username', $locked->username));
+});

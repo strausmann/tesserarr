@@ -89,6 +89,14 @@ export const stateFixtures: Record<
             ).toBeVisible();
         },
     },
+    // Task 21: a fresh instance has no media share, so the catalogue says so and offers the way forward.
+    Catalog: {
+        empty: async (page) => {
+            await expect(
+                page.getByText('Noch nichts im Katalog', { exact: true }),
+            ).toBeVisible();
+        },
+    },
     // At least the operator of the sign-in is listed. Filled: one open
     // invitation, made through its dialog; empty: every open one revoked
     // through the detail dialog (task 10).

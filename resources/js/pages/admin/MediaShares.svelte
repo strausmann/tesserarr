@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 <script lang="ts">
-    import { page, router } from '@inertiajs/svelte';
+    import { Link, page, router } from '@inertiajs/svelte';
     import AppHead from '@/components/AppHead.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
@@ -97,6 +97,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         </button>
     </header>
 
+    {#if errors.share}
+        <p class="tr-sub" role="alert">{errors.share}</p>
+    {/if}
+
     {#if shares.length === 0}
         <EmptyState title={t('media_shares.empty.title')} body={t('media_shares.empty.body')} />
     {:else}
@@ -123,6 +127,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             </td>
                             <td>
                                 <div class="tr-actions">
+                                    <Link class="tr-button" href={`/media-shares/${share.id}/grants`} aria-label={t('media_shares.rules', { name: share.name })}>
+                                        {t('media_shares.rules_short')}
+                                    </Link>
                                     <button
                                         type="button"
                                         class="tr-button"

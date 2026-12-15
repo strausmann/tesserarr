@@ -1,0 +1,248 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { flushSync, mount, tick, unmount } from 'svelte';
+import type { Component } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const inertia = vi.hoisted(() => ({
+    page: { props: {} as Record<string, unknown>, url: '/' },
+}));
+
+vi.mock('@inertiajs/svelte', async (original) => ({
+    ...(await original<Record<string, unknown>>()),
+    page: inertia.page,
+}));
+
+const { default: Grants } = await import('./Grants.svelte');
+
+let app: ReturnType<typeof mount> | undefined;
+const calls: { url: string; method: string; body: unknown }[] = [];
+
+function entry(name: string) {
+    return {
+        name,
+        path: name,
+        visibility: 'full',
+        size_bytes: 10,
+        entry_count: 1,
+        child_folder_count: 0,
+        mtime: null,
+        rule: { state: 'none', users: [] },
+    };
+}
+
+function server(
+    overrides: Record<string, { status?: number; body: unknown }> = {},
+) {
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string, init?: RequestInit) => {
+            calls.push({
+                url: String(url),
+                method: init?.method ?? 'GET',
+                body: init?.body ? JSON.parse(init.body as string) : undefined,
+            });
+            const key = `${init?.method ?? 'GET'} ${String(url).split('?')[0]}`;
+            const hit = overrides[key];
+            if (hit)
+                return new Response(JSON.stringify(hit.body), {
+                    status: hit.status ?? 200,
+                });
+            if (String(url).includes('/grants'))
+                return new Response(
+                    JSON.stringify({
+                        rules: [
+                            {
+                                id: 9,
+                                path: 'Serien',
+                                audience: 'all',
+                                username: null,
+                                created_by: 'op',
+                                created_at: null,
+                            },
+                        ],
+                        total: 1,
+                        next: null,
+                    }),
+                );
+
+            return new Response(
+                JSON.stringify({
+                    entries: [entry('Alpha'), entry('Beta')],
+                    total: 2,
+                    next_cursor: null,
+                    previous_cursor: null,
+                    letters: [],
+                    share: { id: 1, name: 'Series' },
+                    path: '',
+                }),
+            );
+        }),
+    );
+}
+
+const wait = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    flushSync();
+    await tick();
+};
+
+async function render() {
+    inertia.page.props = { translations: {}, errors: {} };
+    app = mount(Grants as Component<Record<string, unknown>>, {
+        target: document.body,
+        props: {
+            share: { id: 1, name: 'Series' },
+            users: [{ id: 5, username: 'bob' }],
+        },
+    });
+    flushSync();
+    await wait();
+    await wait();
+}
+
+const q = (selector: string) => document.querySelector(selector) as HTMLElement;
+
+beforeEach(() => {
+    document.body.innerHTML = '';
+    calls.length = 0;
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+
+afterEach(() => {
+    if (app) {
+        void unmount(app);
+        app = undefined;
+    }
+    vi.unstubAllGlobals();
+});
+
+describe('Grants page', () => {
+    it('lists the rules and the folders of the first level', async () => {
+        server();
+        await render();
+
+        expect(document.querySelectorAll('tbody tr').length).toBe(1);
+        expect(document.querySelectorAll('.tr-grant-row').length).toBe(2);
+    });
+
+    it('ticks all visible folders and sends one bulk request for the chosen account', async () => {
+        server({
+            'POST /api/v1/app/shares/1/grants/bulk': {
+                body: { changed: 2, unchanged: 0 },
+            },
+        });
+        await render();
+
+        q('input[aria-label="grants.select_all"]').click();
+        flushSync();
+        (document.querySelector('select') as HTMLSelectElement).value = '5';
+        (document.querySelector('select') as HTMLSelectElement).dispatchEvent(
+            new Event('change', { bubbles: true }),
+        );
+        flushSync();
+        const give = [...document.querySelectorAll('button')].find((b) =>
+            b.textContent?.includes('grants.give'),
+        ) as HTMLButtonElement;
+        give.click();
+        await wait();
+
+        const post = calls.find((c) => c.method === 'POST');
+        expect(post?.body).toEqual({
+            paths: ['Alpha', 'Beta'],
+            action: 'grant',
+            audience: 'user',
+            user_id: 5,
+        });
+        expect(q('[role="status"]').textContent).toContain('grants.done');
+    });
+
+    it('says what the server refused with and keeps the selection', async () => {
+        server({
+            'POST /api/v1/app/shares/1/grants/bulk': {
+                status: 422,
+                body: { error: 'unknown_path' },
+            },
+        });
+        await render();
+
+        q('input[aria-label="grants.select_all"]').click();
+        flushSync();
+        (
+            [...document.querySelectorAll('button')].find((b) =>
+                b.textContent?.includes('grants.give'),
+            ) as HTMLButtonElement
+        ).click();
+        await wait();
+
+        expect(q('[role="status"]').textContent).toContain(
+            'grants.error.unknown_path',
+        );
+        expect(document.body.textContent).toContain('grants.selected');
+    });
+
+    it('leaves the buttons off until something is ticked', async () => {
+        server();
+        await render();
+
+        const give = [...document.querySelectorAll('button')].find((b) =>
+            b.textContent?.includes('grants.give'),
+        ) as HTMLButtonElement;
+        expect(give.disabled).toBe(true);
+    });
+
+    it('removes a rule and loads the list again', async () => {
+        server({ 'DELETE /api/v1/app/grants/9': { body: { removed: true } } });
+        await render();
+
+        q('button[aria-label="grants.remove"]').click();
+        await wait();
+
+        expect(
+            calls.some(
+                (c) => c.method === 'DELETE' && c.url.endsWith('/grants/9'),
+            ),
+        ).toBe(true);
+        expect(q('[role="status"]').textContent).toContain('grants.removed');
+    });
+
+    it('queues a reread of the current folder and says when one runs already', async () => {
+        server({
+            'POST /api/v1/app/shares/1/rescan': {
+                status: 202,
+                body: { queued: true },
+            },
+        });
+        await render();
+
+        (
+            [...document.querySelectorAll('button')].find((b) =>
+                b.textContent?.includes('grants.rescan'),
+            ) as HTMLButtonElement
+        ).click();
+        await wait();
+        expect(q('[role="status"]').textContent).toContain(
+            'grants.rescan.queued',
+        );
+
+        void unmount(app!);
+        document.body.innerHTML = '';
+        server({
+            'POST /api/v1/app/shares/1/rescan': {
+                status: 409,
+                body: { error: 'scan_running' },
+            },
+        });
+        await render();
+        (
+            [...document.querySelectorAll('button')].find((b) =>
+                b.textContent?.includes('grants.rescan'),
+            ) as HTMLButtonElement
+        ).click();
+        await wait();
+        expect(q('[role="status"]').textContent).toContain(
+            'grants.rescan.running',
+        );
+    });
+});

@@ -1,0 +1,408 @@
+<!--
+SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<script module lang="ts">
+    export const layout = { title: 'grants.title_short' };
+</script>
+
+<script lang="ts">
+    import { Link } from '@inertiajs/svelte';
+    import { onDestroy, onMount } from 'svelte';
+    import AppHead from '@/components/AppHead.svelte';
+    import EmptyState from '@/components/EmptyState.svelte';
+    import { LevelError, LevelLoader, formatBytes, type LevelEntry, type LevelPage } from '@/lib/catalog';
+    import {
+        GrantError,
+        Selection,
+        bulkGrant,
+        errorKey,
+        listRules,
+        removeRule,
+        rescan,
+        ruleState,
+        searchFolders,
+        type Audience,
+        type RuleRow,
+        type SearchHit,
+    } from '@/lib/grants';
+    import { t } from '@/lib/i18n';
+
+    // The rules of one media share (Shares.dc.html, task 21): the rule list,
+    // the level browser with the state of the rules on each folder and its bulk
+    // actions (up to 500 folders, all or nothing), the search over the whole
+    // share and the button that has a folder read again. Needs grants.manage;
+    // every call checks it again on the server.
+    type User = { id: number; username: string };
+
+    let {
+        share,
+        users,
+        users_truncated = false,
+    }: { share: { id: number; name: string }; users: User[]; users_truncated?: boolean } = $props();
+
+    const loader = new LevelLoader();
+    const selection = new Selection();
+    let picked = $state(0);
+    let ticks = $state(0);
+    let controller: AbortController | null = null;
+    let sequence = 0;
+    let filterTimer: ReturnType<typeof setTimeout> | null = null;
+    let searchTimer: ReturnType<typeof setTimeout> | null = null;
+    let searching: AbortController | null = null;
+
+    let rules = $state<RuleRow[]>([]);
+    let rulesTotal = $state(0);
+    let rulesNext = $state<[string, number] | null>(null);
+
+    let path = $state('');
+    let sort = $state<'name' | 'size' | 'mtime'>('name');
+    let filter = $state('');
+    let entries = $state<LevelEntry[]>([]);
+    let next = $state<string | null>(null);
+    let total = $state(0);
+    let loading = $state(false);
+    let failure = $state<string | null>(null);
+    let notice = $state<string | null>(null);
+    let busy = $state(false);
+
+    let query = $state('');
+    let hits = $state<SearchHit[] | null>(null);
+    let searchFailure = $state<string | null>(null);
+
+    const locale = $derived(document.documentElement.lang || 'en');
+    const audience = $derived<Audience>(picked === 0 ? { kind: 'all' } : { kind: 'user', id: picked });
+    const crumbs = $derived(path === '' ? [] : path.split('/'));
+    const visiblePaths = $derived(entries.map((e) => e.path));
+    // The selection is a plain object; `ticks` tells the page that it changed.
+    const allTicked = $derived.by(() => {
+        void ticks;
+
+        return selection.allOf(visiblePaths);
+    });
+    const ticked = $derived.by(() => {
+        void ticks;
+
+        return selection.size;
+    });
+
+    function isTicked(path: string): boolean {
+        void ticks;
+
+        return selection.has(path);
+    }
+
+    function say(code: string): string {
+        return t(errorKey(code));
+    }
+
+    async function loadRules(more = false): Promise<void> {
+        try {
+            const result = await listRules(share.id, more ? rulesNext : null);
+            rules = more ? [...rules, ...result.rules] : result.rules;
+            rulesTotal = result.total;
+            rulesNext = result.next;
+        } catch (error) {
+            failure = say(error instanceof GrantError ? error.code : 'failed');
+        }
+    }
+
+    async function show(cursor: string | null = null, append = false): Promise<void> {
+        controller?.abort();
+        controller = new AbortController();
+        const mine = ++sequence;
+        loading = true;
+        failure = null;
+        try {
+            const page: LevelPage = await loader.load(share.id, { path, sort, filter: filter.trim(), cursor }, controller.signal);
+            if (mine !== sequence) return;
+            entries = append ? [...entries, ...page.entries] : page.entries;
+            next = page.next_cursor;
+            total = page.total;
+        } catch (error) {
+            if (mine !== sequence || (error instanceof DOMException && error.name === 'AbortError')) return;
+            failure = error instanceof LevelError && error.status === 403 ? t('catalog.error.forbidden') : t('catalog.error.failed');
+        } finally {
+            if (mine === sequence) loading = false;
+        }
+    }
+
+    function go(to: string): void {
+        path = to;
+        filter = '';
+        hits = null;
+        void show();
+    }
+
+    function typed(): void {
+        if (filterTimer) clearTimeout(filterTimer);
+        filterTimer = setTimeout(() => void show(), 250);
+    }
+
+    function find(): void {
+        if (searchTimer) clearTimeout(searchTimer);
+        searching?.abort();
+        const text = query.trim();
+        if (text.length < 2) {
+            hits = null;
+            searchFailure = null;
+
+            return;
+        }
+        searchTimer = setTimeout(async () => {
+            searching = new AbortController();
+            try {
+                hits = await searchFolders(share.id, text, searching.signal);
+                searchFailure = null;
+            } catch (error) {
+                if (error instanceof DOMException && error.name === 'AbortError') return;
+                searchFailure = say(error instanceof GrantError ? error.code : 'failed');
+            }
+        }, 250);
+    }
+
+    function tick(entry: LevelEntry): void {
+        if (!selection.toggle(entry.path)) notice = t('grants.error.too_many_paths');
+        ticks++;
+    }
+
+    function tickAll(): void {
+        selection.toggleAll(visiblePaths);
+        ticks++;
+    }
+
+    async function apply(action: 'grant' | 'revoke'): Promise<void> {
+        if (selection.size === 0 || busy) return;
+        busy = true;
+        notice = null;
+        try {
+            const result = await bulkGrant(share.id, selection.paths, action, audience);
+            notice = t('grants.done', { changed: result.changed, unchanged: result.unchanged });
+            selection.clear();
+            ticks++;
+            loader.cache.clear();
+            await Promise.all([show(), loadRules()]);
+        } catch (error) {
+            notice = say(error instanceof GrantError ? error.code : 'failed');
+        } finally {
+            busy = false;
+        }
+    }
+
+    async function remove(rule: RuleRow): Promise<void> {
+        try {
+            await removeRule(rule.id);
+            loader.cache.clear();
+            notice = t('grants.removed');
+            await Promise.all([show(), loadRules()]);
+        } catch (error) {
+            notice = say(error instanceof GrantError ? error.code : 'failed');
+        }
+    }
+
+    async function reread(): Promise<void> {
+        try {
+            notice = (await rescan(share.id, path)) === 'running' ? t('grants.rescan.running') : t('grants.rescan.queued');
+        } catch (error) {
+            notice = say(error instanceof GrantError ? error.code : 'failed');
+        }
+    }
+
+    function stateText(entry: LevelEntry): string {
+        const state = ruleState(entry.rule);
+
+        return t(state.key, { users: state.users });
+    }
+
+    onMount(() => {
+        void show();
+        void loadRules();
+    });
+
+    onDestroy(() => {
+        controller?.abort();
+        searching?.abort();
+        if (filterTimer) clearTimeout(filterTimer);
+        if (searchTimer) clearTimeout(searchTimer);
+    });
+</script>
+
+<AppHead title={t('grants.title', { name: share.name })} />
+
+<div class="tr-page">
+    <header class="tr-page-header">
+        <div>
+            <h1 class="tr-page-title">{t('grants.title', { name: share.name })}</h1>
+            <p class="tr-lead">{t('grants.lead')}</p>
+        </div>
+        <Link class="tr-button" href="/media-shares">{t('grants.back')}</Link>
+    </header>
+
+    <p class="tr-sub" role="status" aria-live="polite">{notice ?? ''}</p>
+
+    <section class="tr-panel" aria-labelledby="h-rules">
+        <h2 id="h-rules" class="tr-panel-title">{t('grants.rules')}</h2>
+        {#if rules.length === 0}
+            <p class="tr-sub">{t('grants.rules.empty')}</p>
+        {:else}
+            <div class="tr-table-wrap">
+                <table class="tr-table" aria-label={t('grants.rules_table')}>
+                    <thead>
+                        <tr>
+                            <th scope="col">{t('grants.col.folder')}</th>
+                            <th scope="col">{t('grants.col.for')}</th>
+                            <th scope="col">{t('grants.col.by')}</th>
+                            <th scope="col">{t('grants.col.actions')}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {#each rules as rule (rule.id)}
+                            <tr>
+                                <th scope="row" class="tr-catalog-name">{rule.path === '' ? t('grants.whole_share') : rule.path}</th>
+                                <td>{rule.audience === 'all' ? t('grants.everybody') : rule.username}</td>
+                                <td>{rule.created_by ?? '–'}</td>
+                                <td>
+                                    <button type="button" class="tr-button tr-button--danger" aria-label={t('grants.remove')} onclick={() => remove(rule)}>
+                                        {t('grants.remove_short')}
+                                    </button>
+                                </td>
+                            </tr>
+                        {/each}
+                    </tbody>
+                </table>
+            </div>
+            {#if rulesNext}
+                <button type="button" class="tr-button" onclick={() => loadRules(true)}>{t('catalog.more')}</button>
+            {/if}
+            <p class="tr-sub">{t('grants.rules.total', { n: rulesTotal })}</p>
+        {/if}
+    </section>
+
+    <section class="tr-panel" aria-labelledby="h-browse">
+        <h2 id="h-browse" class="tr-panel-title">{t('grants.browse')}</h2>
+
+        <div class="tr-catalog-bar">
+            <label class="tr-catalog-share">
+                <span class="tr-field-label">{t('grants.for_user')}</span>
+                <select class="tr-field-input" role="combobox" aria-label={t('grants.for_user')} bind:value={picked}>
+                    <option value={0}>{t('grants.everybody')}</option>
+                    {#each users as user (user.id)}
+                        <option value={user.id}>{user.username}</option>
+                    {/each}
+                </select>
+            </label>
+            <div class="tr-catalog-search" data-open="true">
+                <input
+                    type="search"
+                    class="tr-field-input"
+                    aria-label={t('grants.search_all', { name: share.name })}
+                    placeholder={t('grants.search_all', { name: share.name })}
+                    enterkeyhint="search"
+                    autocomplete="off"
+                    autocapitalize="none"
+                    bind:value={query}
+                    oninput={find}
+                />
+            </div>
+        </div>
+        {#if users_truncated}
+            <p class="tr-sub">{t('grants.users_truncated')}</p>
+        {/if}
+
+        {#if searchFailure}
+            <p class="tr-sub">{searchFailure}</p>
+        {:else if hits !== null}
+            {#if hits.length === 0}
+                <p class="tr-sub">{t('catalog.empty.nothing_found')}</p>
+            {:else}
+                <ul class="tr-catalog-list" aria-label={t('grants.hits')}>
+                    {#each hits as hit (hit.path)}
+                        <li>
+                            <button type="button" class="tr-catalog-entry" onclick={() => go(hit.path)}>
+                                <span class="tr-catalog-name">{hit.path}</span>
+                                <span class="tr-sub">{formatBytes(hit.size_bytes, locale)}</span>
+                            </button>
+                        </li>
+                    {/each}
+                </ul>
+            {/if}
+        {/if}
+
+        <nav class="tr-catalog-crumbs" aria-label={t('catalog.path')}>
+            <button type="button" class="tr-link-button" onclick={() => go('')} aria-current={path === '' ? 'location' : undefined}>{share.name}</button>
+            {#each crumbs as crumb, index (index)}
+                <span aria-hidden="true">/</span>
+                <button type="button" class="tr-link-button" onclick={() => go(crumbs.slice(0, index + 1).join('/'))} aria-current={index === crumbs.length - 1 ? 'location' : undefined}>
+                    {crumb}
+                </button>
+            {/each}
+        </nav>
+
+        <div class="tr-catalog-bar">
+            <div class="tr-catalog-search" data-open="true">
+                <input
+                    type="search"
+                    class="tr-field-input"
+                    aria-label={t('grants.filter_level')}
+                    placeholder={t('grants.filter_level')}
+                    autocomplete="off"
+                    autocapitalize="none"
+                    enterkeyhint="search"
+                    bind:value={filter}
+                    oninput={typed}
+                />
+            </div>
+            <label class="tr-catalog-share">
+                <span class="tr-field-label">{t('grants.sort')}</span>
+                <select class="tr-field-input" role="combobox" aria-label={t('grants.sort')} bind:value={sort} onchange={() => show()}>
+                    <option value="name">{t('grants.sort.name')}</option>
+                    <option value="size">{t('grants.sort.size')}</option>
+                    <option value="mtime">{t('grants.sort.mtime')}</option>
+                </select>
+            </label>
+            <button type="button" class="tr-button" onclick={reread}>{t('grants.rescan')}</button>
+        </div>
+
+        {#if failure}
+            <p class="tr-sub" role="alert">{failure}</p>
+        {:else if !loading && entries.length === 0}
+            <EmptyState title={t('grants.level.empty')} body={filter ? t('catalog.empty.nothing_found') : t('grants.level.empty_body')} />
+        {:else}
+            <label class="tr-check">
+                <input type="checkbox" checked={allTicked} onchange={tickAll} aria-label={t('grants.select_all')} />
+                <span>{t('grants.select_all')}</span>
+            </label>
+            <ul class="tr-catalog-list" aria-label={t('catalog.titles')} aria-busy={loading}>
+                {#each entries as entry (entry.path)}
+                    <li class="tr-catalog-item tr-grant-row">
+                        <input
+                            type="checkbox"
+                            aria-label={t('grants.select', { name: entry.name })}
+                            checked={isTicked(entry.path)}
+                            onchange={() => tick(entry)}
+                        />
+                        <button type="button" class="tr-catalog-entry" onclick={() => go(entry.path)}>
+                            <span class="tr-catalog-name">{entry.name}</span>
+                            <span class="tr-sub">{stateText(entry)}{#if entry.visibility === 'full'} · {formatBytes(entry.size_bytes, locale)}{/if}</span>
+                        </button>
+                    </li>
+                {/each}
+            </ul>
+            {#if next}
+                <button type="button" class="tr-button" disabled={loading} onclick={() => show(next, true)}>{t('catalog.more')}</button>
+            {/if}
+            <p class="tr-sub">{t('catalog.total', { n: total })}</p>
+        {/if}
+
+        <div class="tr-grant-bar" role="group" aria-label={t('grants.bulk')}>
+            <span class="tr-sub" aria-live="polite">{t('grants.selected', { n: ticked })}</span>
+            <button type="button" class="tr-button tr-button--primary" disabled={ticked === 0 || busy} onclick={() => apply('grant')}>{t('grants.give')}</button>
+            <button type="button" class="tr-button" disabled={ticked === 0 || busy} onclick={() => apply('revoke')}>{t('grants.take')}</button>
+        </div>
+    </section>
+
+    <section class="tr-panel" aria-labelledby="h-danger">
+        <h2 id="h-danger" class="tr-panel-title">{t('grants.danger')}</h2>
+        <p class="tr-sub">{t('grants.danger.body')}</p>
+    </section>
+</div>

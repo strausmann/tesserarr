@@ -1,0 +1,278 @@
+<!--
+SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<script module lang="ts">
+    export const layout = { title: 'nav.catalog' };
+</script>
+
+<script lang="ts">
+    import { Link } from '@inertiajs/svelte';
+    import { onDestroy, onMount } from 'svelte';
+    import AppHead from '@/components/AppHead.svelte';
+    import EmptyState from '@/components/EmptyState.svelte';
+    import Segmented from '@/components/ui/Segmented.svelte';
+    import {
+        LevelError,
+        LevelLoader,
+        Prefetcher,
+        formatBytes,
+        neighbours,
+        readView,
+        writeView,
+        type LevelEntry,
+        type LevelPage,
+        type LevelQuery,
+    } from '@/lib/catalog';
+    import { t } from '@/lib/i18n';
+
+    // The catalogue (Catalog.dc.html, task 21): the media shares the account
+    // sees, one level of a share at a time, 50 titles per page, with a jump
+    // bar of initial letters. The server cuts every level to what the
+    // account may see; the page only shows it. `keeps_rules` and `sees_all`
+    // decide what the empty state offers, never what the API answers.
+    type Share = { id: number; name: string };
+
+    let {
+        shares,
+        keeps_rules = false,
+    }: { shares: Share[]; sees_all?: boolean; keeps_rules?: boolean } = $props();
+
+    const loader = new LevelLoader();
+    const prefetcher = new Prefetcher(loader);
+    let jump: AbortController | null = null;
+    let sequence = 0;
+    let filterTimer: ReturnType<typeof setTimeout> | null = null;
+
+    // svelte-ignore state_referenced_locally
+    let shareId = $state<number | null>(shares[0]?.id ?? null);
+    let path = $state('');
+    let view = $state<string>('list');
+    let sort = $state<'name' | 'size' | 'mtime'>('name');
+    let filter = $state('');
+    let letter = $state<string | null>(null);
+    let searching = $state(false);
+    let entries = $state<LevelEntry[]>([]);
+    let letters = $state<string[]>([]);
+    let total = $state(0);
+    let next = $state<string | null>(null);
+    let loading = $state(false);
+    let failure = $state<string | null>(null);
+
+    const locale = $derived(document.documentElement.lang || 'en');
+    const crumbs = $derived(path === '' ? [] : path.split('/'));
+
+    function query(extra: LevelQuery = {}): LevelQuery {
+        return { path, sort, filter: filter.trim(), startsWith: letter, ...extra };
+    }
+
+    function apply(page: LevelPage, append: boolean): void {
+        entries = append ? [...entries, ...page.entries] : page.entries;
+        total = page.total;
+        next = page.next_cursor;
+        letters = page.letters;
+    }
+
+    async function show(extra: LevelQuery = {}, append = false): Promise<void> {
+        if (shareId === null) return;
+        // A new jump cancels the one before it, and an answer of the earlier one is dropped.
+        jump?.abort();
+        prefetcher.cancel();
+        jump = new AbortController();
+        const mine = ++sequence;
+        loading = true;
+        failure = null;
+        try {
+            const page = await loader.load(shareId, query(extra), jump.signal);
+            if (mine !== sequence) return;
+            apply(page, append);
+            const around = neighbours(page.letters, letter).map((l) => query({ startsWith: l, cursor: null }));
+            prefetcher.schedule(shareId, around);
+        } catch (error) {
+            if (mine !== sequence || (error instanceof DOMException && error.name === 'AbortError')) return;
+            failure = error instanceof LevelError && error.status === 403 ? t('catalog.error.forbidden') : t('catalog.error.failed');
+        } finally {
+            if (mine === sequence) loading = false;
+        }
+    }
+
+    function open(entry: LevelEntry): void {
+        path = entry.path;
+        letter = null;
+        filter = '';
+        void show();
+    }
+
+    function climb(depth: number): void {
+        path = crumbs.slice(0, depth).join('/');
+        letter = null;
+        filter = '';
+        void show();
+    }
+
+    function chooseShare(event: Event): void {
+        shareId = Number((event.currentTarget as HTMLSelectElement).value);
+        path = '';
+        letter = null;
+        filter = '';
+        void show();
+    }
+
+    function jumpTo(chosen: string | null): void {
+        letter = chosen;
+        void show({ cursor: null });
+    }
+
+    function typed(): void {
+        if (filterTimer) clearTimeout(filterTimer);
+        filterTimer = setTimeout(() => {
+            letter = null;
+            void show({ cursor: null });
+        }, 250);
+    }
+
+    function more(): void {
+        if (next) void show({ cursor: next }, true);
+    }
+
+    let viewRead = false;
+
+    $effect(() => {
+        // Written only after the stored choice was read, so a first visit never overwrites it.
+        const chosen = view === 'grid' ? 'grid' : 'list';
+        if (viewRead) writeView(window.localStorage, chosen);
+    });
+
+    onMount(() => {
+        view = readView(window.localStorage);
+        viewRead = true;
+        void show();
+    });
+
+    onDestroy(() => {
+        jump?.abort();
+        prefetcher.cancel();
+        if (filterTimer) clearTimeout(filterTimer);
+    });
+
+    function counts(entry: LevelEntry): string {
+        if (entry.visibility === 'path') return t('catalog.name_only');
+
+        return t('catalog.items', { n: entry.entry_count ?? 0 });
+    }
+</script>
+
+<AppHead title={t('nav.catalog')} />
+
+<div class="tr-page">
+    <header class="tr-page-header">
+        <h1 class="tr-page-title">{t('nav.catalog')}</h1>
+    </header>
+
+    <div class="tr-catalog-bar">
+        {#if shares.length > 1}
+            <label class="tr-catalog-share">
+                <span class="tr-field-label">{t('catalog.share')}</span>
+                <select class="tr-field-input" onchange={chooseShare} value={shareId}>
+                    {#each shares as share (share.id)}
+                        <option value={share.id}>{share.name}</option>
+                    {/each}
+                </select>
+            </label>
+        {/if}
+        <button
+            type="button"
+            class="tr-icon-button tr-catalog-search-toggle"
+            aria-expanded={searching}
+            aria-controls="tr-catalog-search"
+            onclick={() => (searching = !searching)}
+        >
+            {t('catalog.search_open')}
+        </button>
+        <div id="tr-catalog-search" class="tr-catalog-search" data-open={searching}>
+            <input
+                type="search"
+                class="tr-field-input"
+                aria-label={t('catalog.search')}
+                placeholder={t('catalog.search')}
+                enterkeyhint="search"
+                autocomplete="off"
+                autocapitalize="none"
+                bind:value={filter}
+                disabled={shares.length === 0}
+                oninput={typed}
+            />
+        </div>
+        <Segmented
+            id="tr-catalog-view"
+            label={t('catalog.view')}
+            bind:value={view}
+            options={[
+                { value: 'list', label: t('catalog.view.list') },
+                { value: 'grid', label: t('catalog.view.grid') },
+            ]}
+        />
+    </div>
+
+    {#if shares.length === 0}
+        <EmptyState title={t('catalog.empty.title')} body={keeps_rules ? t('catalog.empty.body_keeper') : t('catalog.empty.body')}>
+            {#snippet action()}
+                {#if keeps_rules}
+                    <Link class="tr-button tr-button--primary" href="/connections">{t('catalog.empty.connect')}</Link>
+                    <Link class="tr-button" href="/media-shares">{t('catalog.empty.share')}</Link>
+                {/if}
+            {/snippet}
+        </EmptyState>
+    {:else}
+        <nav class="tr-catalog-crumbs" aria-label={t('catalog.path')}>
+            <button type="button" class="tr-link-button" onclick={() => climb(0)} aria-current={path === '' ? 'location' : undefined}>
+                {shares.find((s) => s.id === shareId)?.name}
+            </button>
+            {#each crumbs as crumb, index (index)}
+                <span aria-hidden="true">/</span>
+                <button type="button" class="tr-link-button" onclick={() => climb(index + 1)} aria-current={index === crumbs.length - 1 ? 'location' : undefined}>
+                    {crumb}
+                </button>
+            {/each}
+        </nav>
+
+        {#if letters.length > 0}
+            <nav class="tr-catalog-letters" aria-label={t('catalog.letters')}>
+                <button type="button" class="tr-catalog-letter" aria-pressed={letter === null} onclick={() => jumpTo(null)}>{t('catalog.all')}</button>
+                {#each letters as l (l)}
+                    <button type="button" class="tr-catalog-letter" aria-pressed={letter === l} onclick={() => jumpTo(l)}>{l.toUpperCase()}</button>
+                {/each}
+            </nav>
+        {/if}
+
+        <p class="tr-sub" role="status" aria-live="polite">
+            {#if failure}
+                {failure}
+            {:else if loading && entries.length === 0}
+                {t('catalog.loading')}
+            {:else}
+                {t('catalog.total', { n: total })}
+            {/if}
+        </p>
+
+        {#if !loading && !failure && entries.length === 0}
+            <EmptyState title={t('catalog.empty.title')} body={filter || letter ? t('catalog.empty.nothing_found') : t('catalog.empty.folder')} />
+        {:else}
+            <ul class="tr-catalog-list" data-view={view} aria-label={t('catalog.titles')} aria-busy={loading}>
+                {#each entries as entry (entry.path)}
+                    <li class="tr-catalog-item">
+                        <button type="button" class="tr-catalog-entry" onclick={() => open(entry)}>
+                            <span class="tr-catalog-name">{entry.name}</span>
+                            <span class="tr-sub">
+                                {counts(entry)}{#if entry.visibility === 'full'} · {formatBytes(entry.size_bytes, locale)}{/if}
+                            </span>
+                        </button>
+                    </li>
+                {/each}
+            </ul>
+            {#if next}
+                <button type="button" class="tr-button" disabled={loading} onclick={more}>{t('catalog.more')}</button>
+            {/if}
+        {/if}
+    {/if}
+</div>

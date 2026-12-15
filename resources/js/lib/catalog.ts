@@ -1,0 +1,299 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { appRequest } from './app-api';
+
+/**
+ * The catalogue in the interface (Catalog.dc.html, task 21): one level of a
+ * media share from the session API, a short cache so that a jump back to a
+ * letter costs nothing, and a quiet prefetch of the letters next to the one
+ * the person is on. The server decides what the account sees; nothing here
+ * widens that. Every object is made by the page that uses it: there is no
+ * module state, so one page never sees what another cached.
+ */
+
+export type Rule = {
+    state: 'none' | 'all' | 'users' | 'partial';
+    users: string[];
+} | null;
+
+export type LevelEntry = {
+    name: string;
+    path: string;
+    visibility: 'full' | 'path';
+    size_bytes: number | null;
+    entry_count: number | null;
+    child_folder_count: number | null;
+    mtime: string | null;
+    rule: Rule;
+};
+
+export type LevelPage = {
+    entries: LevelEntry[];
+    total: number;
+    next_cursor: string | null;
+    previous_cursor: string | null;
+    letters: string[];
+    share: { id: number; name: string };
+    path: string;
+};
+
+export type LevelQuery = {
+    path?: string;
+    cursor?: string | null;
+    sort?: 'name' | 'size' | 'mtime';
+    filter?: string;
+    startsWith?: string | null;
+};
+
+export const CACHE_SECONDS = 60;
+export const CACHE_PER_LEVEL = 6;
+export const VIEW_KEY = 'tesserarr.catalog.view';
+
+export type View = 'list' | 'grid';
+
+export function levelUrl(shareId: number, query: LevelQuery = {}): string {
+    const params = new URLSearchParams();
+    if (query.path) params.set('path', query.path);
+    if (query.cursor) params.set('cursor', query.cursor);
+    if (query.sort && query.sort !== 'name') params.set('sort', query.sort);
+    if (query.filter) params.set('filter', query.filter);
+    if (query.startsWith) params.set('starts_with', query.startsWith);
+    const text = params.toString();
+
+    return `/api/v1/app/catalog/shares/${shareId}/level${text ? `?${text}` : ''}`;
+}
+
+/** Why a level could not be loaded: the status of the answer and its code, never more. */
+export class LevelError extends Error {
+    constructor(
+        public readonly status: number,
+        public readonly code: string,
+    ) {
+        super(code);
+    }
+}
+
+/**
+ * A level answer kept for CACHE_SECONDS, at most CACHE_PER_LEVEL answers for
+ * one folder of one share (letters, cursors and filters of the same level
+ * compete for those places; the oldest goes first).
+ */
+export class LevelCache {
+    private readonly items = new Map<
+        string,
+        { level: string; at: number; page: LevelPage }
+    >();
+
+    constructor(private readonly now: () => number = () => Date.now()) {}
+
+    get(key: string): LevelPage | null {
+        const found = this.items.get(key);
+        if (!found) return null;
+        if (this.now() - found.at > CACHE_SECONDS * 1000) {
+            this.items.delete(key);
+
+            return null;
+        }
+
+        return found.page;
+    }
+
+    put(level: string, key: string, page: LevelPage): void {
+        this.items.delete(key);
+        this.items.set(key, { level, at: this.now(), page });
+        const mine = [...this.items.entries()].filter(
+            ([, item]) => item.level === level,
+        );
+        for (const [oldKey] of mine.slice(
+            0,
+            Math.max(0, mine.length - CACHE_PER_LEVEL),
+        )) {
+            this.items.delete(oldKey);
+        }
+    }
+
+    clear(): void {
+        this.items.clear();
+    }
+
+    get size(): number {
+        return this.items.size;
+    }
+}
+
+export type Send = (
+    url: string,
+    method: 'GET',
+    body: undefined,
+    send?: typeof fetch,
+) => Promise<Response>;
+
+/** Loads levels through the cache; a signal cancels the request on a new jump. */
+export class LevelLoader {
+    readonly cache: LevelCache;
+
+    constructor(
+        private readonly send: (
+            url: string,
+            init: { signal?: AbortSignal },
+        ) => Promise<Response> = (url, init) =>
+            appRequest(url, 'GET', undefined, (input, options) =>
+                fetch(input, { ...options, ...init }),
+            ),
+        cache: LevelCache = new LevelCache(),
+    ) {
+        this.cache = cache;
+    }
+
+    static key(shareId: number, query: LevelQuery): string {
+        return levelUrl(shareId, query);
+    }
+
+    cached(shareId: number, query: LevelQuery): LevelPage | null {
+        return this.cache.get(LevelLoader.key(shareId, query));
+    }
+
+    async load(
+        shareId: number,
+        query: LevelQuery,
+        signal?: AbortSignal,
+    ): Promise<LevelPage> {
+        const key = LevelLoader.key(shareId, query);
+        const hit = this.cache.get(key);
+        if (hit) return hit;
+
+        const response = await this.send(key, { signal });
+        if (!response.ok) {
+            const body = (await response.json().catch(() => ({}))) as {
+                error?: string;
+            };
+            throw new LevelError(response.status, body.error ?? 'failed');
+        }
+        const page = (await response.json()) as LevelPage;
+        this.cache.put(`${shareId}|${query.path ?? ''}`, key, page);
+
+        return page;
+    }
+}
+
+/** The letters next to $current in the order the server gave them (before and after it). */
+export function neighbours(
+    letters: string[],
+    current: string | null,
+): string[] {
+    if (letters.length === 0) return [];
+    const index = current === null ? -1 : letters.indexOf(current);
+    if (index === -1) return letters.slice(0, 1);
+
+    return [letters[index - 1], letters[index + 1]].filter(
+        (letter): letter is string => letter !== undefined,
+    );
+}
+
+export type Conditions = { saveData?: boolean; hidden: boolean };
+
+/** No quiet prefetch for a person who saves data or while the tab is hidden. */
+export function mayPrefetch(conditions: Conditions): boolean {
+    return !conditions.saveData && !conditions.hidden;
+}
+
+export function currentConditions(): Conditions {
+    const connection = (
+        navigator as Navigator & { connection?: { saveData?: boolean } }
+    ).connection;
+
+    return {
+        saveData: connection?.saveData === true,
+        hidden: document.visibilityState === 'hidden',
+    };
+}
+
+/**
+ * Prefetches one level answer at a time, when the browser is idle. A new jump
+ * cancels what runs and what waits; the answer of a cancelled request is
+ * dropped. Not a queue: the next call replaces everything before it.
+ */
+export class Prefetcher {
+    private controller: AbortController | null = null;
+    private timer: ReturnType<typeof setTimeout> | null = null;
+    private generation = 0;
+
+    constructor(
+        private readonly loader: LevelLoader,
+        private readonly conditions: () => Conditions = currentConditions,
+        private readonly idle: (
+            run: () => void,
+        ) => ReturnType<typeof setTimeout> = (run) => setTimeout(run, 200),
+    ) {}
+
+    schedule(shareId: number, queries: LevelQuery[]): void {
+        this.cancel();
+        const generation = ++this.generation;
+        this.timer = this.idle(
+            () => void this.run(generation, shareId, queries.slice()),
+        );
+    }
+
+    cancel(): void {
+        this.generation++;
+        if (this.timer !== null) clearTimeout(this.timer);
+        this.timer = null;
+        this.controller?.abort();
+        this.controller = null;
+    }
+
+    private async run(
+        generation: number,
+        shareId: number,
+        queries: LevelQuery[],
+    ): Promise<void> {
+        for (const query of queries) {
+            if (
+                generation !== this.generation ||
+                !mayPrefetch(this.conditions())
+            )
+                return;
+            if (this.loader.cached(shareId, query)) continue;
+            this.controller = new AbortController();
+            try {
+                await this.loader.load(shareId, query, this.controller.signal);
+            } catch {
+                return;
+            }
+        }
+    }
+}
+
+export function readView(storage: Pick<Storage, 'getItem'> | null): View {
+    try {
+        return storage?.getItem(VIEW_KEY) === 'grid' ? 'grid' : 'list';
+    } catch {
+        return 'list';
+    }
+}
+
+export function writeView(
+    storage: Pick<Storage, 'setItem'> | null,
+    view: View,
+): void {
+    try {
+        storage?.setItem(VIEW_KEY, view);
+    } catch {
+        // A browser that refuses storage keeps the view for this visit only.
+    }
+}
+
+/** 1.2 GB, 340 MB: the size as a person reads it. */
+export function formatBytes(bytes: number | null, locale: string): string {
+    if (bytes === null) return '–';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let value = bytes;
+    let unit = 0;
+    while (value >= 1000 && unit < units.length - 1) {
+        value /= 1000;
+        unit++;
+    }
+
+    return `${new Intl.NumberFormat(locale, { maximumFractionDigits: unit === 0 ? 0 : 1 }).format(value)} ${units[unit]}`;
+}
