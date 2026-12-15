@@ -11,6 +11,7 @@ use App\Audit\AuditEntry;
 use App\Authorization\Permission;
 use App\Connections\Connection;
 use App\Connections\ConnectionKind;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Setup\ReturnPath;
 use App\Setup\SetupState;
@@ -208,6 +209,17 @@ it('returns to the wizard after saving on the linked page', function () {
 
     // Once: the next save goes where it normally goes.
     $this->put('/admin/connections/plex-main', [...$form, 'name' => 'Plex renamed'])->assertRedirect('/admin/connections/plex-main');
+});
+
+it('keeps the way back through a redirect to the same page (a step inside the form)', function () {
+    $operator = User::factory()->operator()->create();
+    $form = ['kind' => 'plex', 'name' => 'Plex main', 'slug' => 'plex-main', 'base_url' => 'http://plex.example.invalid:32400', 'api_key' => null];
+    connectionOf(ConnectionKind::Plex, ['slug' => 'plex-main', 'name' => 'Plex main']);
+
+    $this->actingAs($operator)->withSession(confirmedFor($operator, ...SecurityAction::cases()))->get('/admin/connections/plex-main?return=/first-run')->assertOk();
+    // Saved, and sent back to the page it was saved on: the task is not over, the way back stays.
+    $this->put('/admin/connections/plex-main', [...$form, 'name' => 'Plex one'])->assertRedirect('/admin/connections/plex-main');
+    $this->put('/admin/connections/plex-main', [...$form, 'name' => 'Plex two'])->assertRedirect('/admin/connections/plex-main');
 });
 
 it('does not return after a save that failed', function () {

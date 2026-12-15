@@ -152,7 +152,7 @@ it('marks satellite not applicable without a satellite share', function () {
     MediaShare::query()->create(['name' => 'Series', 'site_type' => 'central', 'root_path' => mediaShareRoot()]);
     expect(setupStates($operator)['satellite'])->toBe('not_applicable');
 
-    satelliteShare($satellite);
+    setupSatelliteShare($satellite);
     expect(setupStates($operator)['satellite'])->toBe('done');
 
     // Once applicable it is required, and it follows the satellite: silent for ten minutes is not connected.

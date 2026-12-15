@@ -75,7 +75,7 @@ function connectedSatellite(string $name = 'NAS'): Satellite
 }
 
 /** A share that lives at $satellite. */
-function satelliteShare(Satellite $satellite, string $name = 'Archive'): MediaShare
+function setupSatelliteShare(Satellite $satellite, string $name = 'Archive'): MediaShare
 {
     return MediaShare::query()->create(['name' => $name, 'site_type' => 'satellite', 'satellite_id' => $satellite->id, 'root_name' => 'tv']);
 }

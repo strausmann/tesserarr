@@ -54,7 +54,8 @@ test('the wizard tests the connection of its step and leaves on request', async 
         page.getByRole('heading', { name: 'Plex verbinden', level: 2 }),
     ).toBeVisible();
     await page.getByRole('button', { name: 'Verbindung testen' }).click();
-    await expect(page.getByRole('status')).toContainText('Nicht erreichbar', {
+    // A Plex connection without its token is refused by the server: the state says so in words.
+    await expect(page.getByRole('status')).toContainText('abgelehnt', {
         timeout: 20_000,
     });
     // A fixed class of error, not what the resolver said.

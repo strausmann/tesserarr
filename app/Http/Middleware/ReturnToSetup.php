@@ -58,6 +58,13 @@ final class ReturnToSetup
             return $response;
         }
 
+        // A redirect back to the page the way back was noted on is a step inside that page (mail discovery,
+        // device sign-in, a test mail), not the end of the task: the way back stays for the next request.
+        $target = parse_url($response->getTargetUrl(), PHP_URL_PATH);
+        if (is_string($target) && trim($target, '/') === ($kept['from'] ?? null)) {
+            return $response;
+        }
+
         $session->forget(self::KEY);
         $to = ReturnPath::parse($kept['to'] ?? null);
         if ($to === null || (int) ($kept['at'] ?? 0) < time() - self::LIFETIME) {
