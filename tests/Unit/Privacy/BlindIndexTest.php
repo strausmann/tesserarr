@@ -25,12 +25,13 @@ it('normalises an address: trimmed, NFC, lower case, domain as ASCII', function 
     'IDN domain in upper case' => ["bob@B\u{00DC}CHER.test", 'bob@xn--bcher-kva.test'],
 ]);
 
+// The key is written raw or as "base64:…" (compose.dev.yaml documents the latter), so the expectation decodes it like PiiKeys does.
 it('finds the same index regardless of case, spaces and unicode form', function () {
     $nfc = "J\u{00C9}r\u{00F4}me@B\u{00DC}cher.test";
     $nfd = " j\u{0065}\u{0301}r\u{006F}\u{0302}me@b\u{0075}\u{0308}cher.TEST ";
 
     expect(BlindIndex::of($nfc))->toBe(BlindIndex::of($nfd))
-        ->toBe(hash_hmac('sha256', "j\u{00E9}r\u{00F4}me@xn--bcher-kva.test", (string) config('tesserarr.pii.blind_index_key')))
+        ->toBe(hash_hmac('sha256', "j\u{00E9}r\u{00F4}me@xn--bcher-kva.test", PiiKeys::decode((string) config('tesserarr.pii.blind_index_key'))))
         ->toHaveLength(64);
 });
 

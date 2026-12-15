@@ -123,6 +123,10 @@ Tests use [Pest](https://pestphp.com) against PostgreSQL, never SQLite:
 docker build $(python3 scripts/base_images.py cli) -f docker/Dockerfile --target test .   # the test stage of the image
 ```
 
+The `<env>` values of `phpunit.xml` do not override variables that are already set in the shell. A key exported as
+`base64:…` (the form `compose.dev.yaml` documents for `TESSERARR_PII_KEY` and `TESSERARR_BLIND_INDEX_KEY`) therefore reaches the
+tests as it is; tests that need the key bytes decode it with `PiiKeys::decode()` instead of reading the raw config string.
+
 ### 5. Commit messages: Conventional Commits
 
 This is **mandatory**. [semantic-release](https://github.com/semantic-release/semantic-release) derives version numbers
