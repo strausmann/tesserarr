@@ -7,10 +7,13 @@ declare(strict_types=1);
 
 namespace App\MediaShares;
 
+use App\Connections\Connection;
+use App\Connections\Plex\PlexWebLink;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
@@ -54,6 +57,49 @@ final class MediaShare extends Model
         self::saving(function (self $share): void {
             $share->assertShape();
         });
+    }
+
+    /**
+     * The Plex connection this share was made from (task 22b: `plex_connection_id`, set by the import and by nothing
+     * else). Empty for a share made by hand, and for every share while 22b's columns are not there.
+     *
+     * @return BelongsTo<Connection, $this>
+     */
+    public function plexConnection(): BelongsTo
+    {
+        return $this->belongsTo(Connection::class, 'plex_connection_id');
+    }
+
+    /**
+     * The link "Open in Plex" of a share that was made from a Plex library: the whole library at app.plex.tv, built
+     * from the identifier of the server and the key of the library (task 22c). Null for a share made by hand, for a
+     * share whose connection is gone, and while the server's identifier has not been read by a test. The caller
+     * loads `plexConnection` for a list of shares, so no share asks the database on its own.
+     */
+    public function plexWebUrl(): ?string
+    {
+        $key = $this->getAttribute('plex_section_key');
+        if (! is_string($key) || $key === '') {
+            return null;
+        }
+        $connection = $this->plexConnection;
+
+        return $connection?->plexLibraryLink($key);
+    }
+
+    /**
+     * What the friend's list opens (task 22c, ADR-0018): always the opening page of Plex Web for a share made from a
+     * library, never the library itself, so that a friend learns no library key. Null for a share made by hand.
+     */
+    public function plexOpenUrl(): ?string
+    {
+        $key = $this->getAttribute('plex_section_key');
+        $connection = $this->plexConnection;
+        if (! is_string($key) || $key === '' || $connection === null) {
+            return null;
+        }
+
+        return PlexWebLink::home();
     }
 
     /** @throws InvalidMediaShare */

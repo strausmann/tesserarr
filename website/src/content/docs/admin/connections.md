@@ -21,6 +21,28 @@ Pick a kind and choose **Add**. Each connection has:
 **The key goes only where it was saved for.** When you change the scheme, host or port of a connection, you type the key
 again; a stored key is never sent to a new address. Changing the address, the key or the place resets the last test result. Pointing a connection that holds a key or token at another scheme, host or port also needs a fresh second factor.
 
+## External address and the link "Open"
+
+A connection can hold a second, optional address: the one where **you** open the service in the browser (for example
+`https://sonarr.example.org/`). Tesserarr shows it as an **Open** link in the list of connections, on the page of the
+connection and on the status page. It opens in a new tab.
+
+- Tesserarr **never asks this address**. Tests, status and indexing use the address of the connection only.
+- Only `http` and `https`, no user name or password, no fragment (`#`). A path and a query are allowed (a Plex Web link
+  keeps its `#` in the part Tesserarr builds itself).
+- Only accounts with `connections.view` get the link, and only on those three pages. A friend never sees it, in no page,
+  prop or API answer.
+- Empty means no link; the page then says "No external address stored".
+
+## Plex: open a library
+
+For a Plex connection the first successful test reads the **server identifier** (`machineIdentifier`) with the stored
+token. With it, the catalogue (for accounts that see every share) shows **Open in Plex** beside each library, and a friend
+whose share was made from a Plex library gets **Open Plex** on the share. Both go through `app.plex.tv`, never through
+the address of your server; what a friend sees there is Plex's decision. Changing the address of a Plex connection
+clears the identifier; the next test reads it again. Until then the catalogue says "Server identifier not read yet" and
+points to the test.
+
 ## Saving tests first
 
 **Save** tests the values you typed before anything is stored, with the same limits as the test below. A good answer is

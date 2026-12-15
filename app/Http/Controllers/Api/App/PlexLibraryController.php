@@ -22,6 +22,9 @@ use Illuminate\Http\JsonResponse;
  * assigned to shares (0.2.0): only an account that sees everything
  * (`catalog.view_all`, decided by the grant gate) gets them. The folders a
  * library points at stay on the server; they are not part of the answer.
+ *
+ * Each library carries `web_url`, its page in Plex Web (task 22c). The right is the one of the libraries: the link
+ * is built from the identifier of the server and the key of the library and holds no address of the server.
  */
 final class PlexLibraryController extends Controller
 {
@@ -38,7 +41,13 @@ final class PlexLibraryController extends Controller
         foreach ($this->plex->byServer() as $group) {
             $servers[] = [
                 'connection' => ['id' => $group['connection']->id, 'name' => $group['connection']->name, 'slug' => $group['connection']->slug],
-                'libraries' => array_map(fn (PlexLibrary $library) => ['id' => $library->id(), 'title' => $library->title, 'type' => $library->type], $group['libraries']),
+                'libraries' => array_map(fn (PlexLibrary $library) => [
+                    'id' => $library->id(),
+                    'title' => $library->title,
+                    'type' => $library->type,
+                    // "Open in Plex" (task 22c): at app.plex.tv, from the identifier the last test read; null while there is none.
+                    'web_url' => $group['connection']->plexLibraryLink($library->key),
+                ], $group['libraries']),
                 'error' => $group['error'],
             ];
         }

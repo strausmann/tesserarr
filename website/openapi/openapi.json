@@ -1019,7 +1019,7 @@
         "/catalog/share-summary": {
             "get": {
                 "operationId": "catalog.share_summary",
-                "description": "One row per media share the owner of the token sees: how many folders\nare shared at its top level (`folder_count`, folders, not titles), their\ntotal size, who may see them (`everyone` or `only_you`), how many folders\nare new since the owner's last visit to the page, when something changed\nlast, and the quality (`null` until the Plex assignment, 0.2.0). Every\nfigure counts only folders the owner may see. Needs `catalog.browse`.",
+                "description": "One row per media share the owner of the token sees: how many folders\nare shared at its top level (`folder_count`, folders, not titles), their\ntotal size, who may see them (`everyone` or `only_you`), how many folders\nare new since the owner's last visit to the page, when something changed\nlast, and the quality (`null` until the Plex assignment, 0.2.0). Every\nfigure counts only folders the owner may see. `plex_url` is the link into\nthe Plex library the share was made from, at app.plex.tv, and `null` for a\nshare made by hand or while the identifier of the server is not known; it\nholds no address of the server. Needs `catalog.browse`.",
                 "summary": "List the media shares you see, with key figures",
                 "tags": [
                     "ShareSummary"
@@ -1054,7 +1054,8 @@
                                                     "scope": "everyone",
                                                     "new_since_last_visit": 2,
                                                     "last_changed_at": "2026-12-01T10:00:00+00:00",
-                                                    "quality": null
+                                                    "quality": null,
+                                                    "plex_url": "https://app.plex.tv/desktop/#!/media/0123456789abcdef0123456789abcdef01234567/com.plexapp.plugins.library?source=2"
                                                 }
                                             ],
                                             "totals": {

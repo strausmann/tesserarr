@@ -23,3 +23,7 @@ For tools there is the same view through the API: [`catalog.shares` and `catalog
 a token that has `catalog.browse`. A token never sees more than its owner.
 
 **Status:** requests from the catalogue follow with 0.3.0.
+
+**Open in Plex:** beside each Plex library there is a link to it on `app.plex.tv` once the server identifier is read (the
+first successful test of the connection reads it). Before that the page says so and, with `connections.view`, links the
+test. The token API gives the same link as `web_url` on each library.

@@ -37,12 +37,15 @@ final class ShareSummaryController extends Controller
      * total size, who may see them (`everyone` or `only_you`), how many folders
      * are new since the owner's last visit to the page, when something changed
      * last, and the quality (`null` until the Plex assignment, 0.2.0). Every
-     * figure counts only folders the owner may see. Needs `catalog.browse`.
+     * figure counts only folders the owner may see. `plex_url` is the link into
+     * the Plex library the share was made from, at app.plex.tv, and `null` for a
+     * share made by hand or while the identifier of the server is not known; it
+     * holds no address of the server. Needs `catalog.browse`.
      */
     #[Endpoint(operationId: 'catalog.share_summary')]
     #[QueryParameter('q', 'Only shares whose name, or the name of a shared top level folder, contains this text', required: false, type: 'string', example: 'dark')]
     #[Response(200, 'The shares the owner sees, with the sum of the rows', examples: [[
-        'shares' => [['id' => 1, 'name' => 'Series', 'content_kind' => 'series', 'folder_count' => 12, 'total_size_bytes' => 1500000000, 'scope' => 'everyone', 'new_since_last_visit' => 2, 'last_changed_at' => '2026-12-01T10:00:00+00:00', 'quality' => null]],
+        'shares' => [['id' => 1, 'name' => 'Series', 'content_kind' => 'series', 'folder_count' => 12, 'total_size_bytes' => 1500000000, 'scope' => 'everyone', 'new_since_last_visit' => 2, 'last_changed_at' => '2026-12-01T10:00:00+00:00', 'quality' => null, 'plex_url' => 'https://app.plex.tv/desktop/#!/media/0123456789abcdef0123456789abcdef01234567/com.plexapp.plugins.library?source=2']],
         'totals' => ['folder_count' => 12, 'total_size_bytes' => 1500000000, 'new_since_last_visit' => 2],
     ]])]
     #[Response(403, 'The token or its owner lacks catalog.browse')]

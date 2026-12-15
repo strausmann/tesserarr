@@ -47,3 +47,15 @@ container.
   digest). A new or changed upstream rule can turn the required check red without a change in this repository. Each such
   run is counted as a false alarm in the table above. If they become frequent, the rules are vendored into the repository
   at a fixed revision and loaded from there.
+
+## Task 22c: external address and Plex Web links
+
+Measured on the 4-core development VM (PHP in the `t22c-dev` container, PostgreSQL 18), tests one after the other.
+
+| What | Number |
+|---|---|
+| Added PHP tests (unit, feature) | 7 new files |
+| Leak test over every protected GET route, three accounts, each in html, Inertia and API shape | about 10 s per account |
+| Friend share list, N+1 | 1 extra query for the connections of all shares (eager load), asserted |
+| Added Vitest cases | 11 (OpenLink 8, connection pages 3) |
+| Counter-tests | 14, each turned the named test red: userinfo check, probe address, rights check, row field, input whitelist, identifier overwrite, write outside the conditional update, clearing, adoption, serialisation, discard rule, gate, eager load, link source |

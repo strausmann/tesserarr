@@ -153,6 +153,39 @@ describe('the status page, live', () => {
         expect(rows[1].textContent).not.toContain('connections.error.');
     });
 
+    it('adds the open column only for an account that may see connections, with a link or the hint', async () => {
+        await render('connected', {
+            can_open: true,
+            connections: [
+                { ...row, open_url: 'https://sonarr.example.org/' },
+                {
+                    ...row,
+                    slug: 'radarr-1',
+                    name: 'Radarr',
+                    kind: 'radarr',
+                    open_url: null,
+                },
+            ],
+        });
+
+        expect(document.querySelectorAll('thead th')).toHaveLength(4);
+        const rows = document.querySelectorAll('tbody tr');
+        expect(rows[0].querySelector('a.tr-open')?.getAttribute('href')).toBe(
+            'https://sonarr.example.org/',
+        );
+        expect(rows[1].querySelector('a')?.getAttribute('target')).toBeNull();
+        expect(rows[1].textContent).toContain('status.open.none');
+    });
+
+    it('draws no open column without the right', async () => {
+        await render('connected', {
+            connections: [{ ...row, open_url: 'https://leak.example.org/' }],
+        });
+
+        expect(document.querySelectorAll('thead th')).toHaveLength(3);
+        expect(document.querySelector('a.tr-open')).toBeNull();
+    });
+
     it('lists the backups with their total, and shows a warning', async () => {
         await render('connected', {
             backups: {

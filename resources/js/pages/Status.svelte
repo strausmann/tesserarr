@@ -13,6 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import EmptyState from '@/components/EmptyState.svelte';
     import LiveIndicator from '@/components/LiveIndicator.svelte';
     import type { ConnectionRow } from '@/lib/connections';
+    import OpenLink from '@/components/OpenLink.svelte';
     import { errorKey } from '@/lib/connections';
     import { bytesText, type BackupInventory } from '@/lib/backups';
     import { locale, t } from '@/lib/i18n';
@@ -21,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // The status page (Status.dc.html), as far as task 19 goes: the last test
     // of every connection and the backups taken before migrations; the self-test (task 23) has its own page. The files are
     // listed, never offered: a dump holds every table.
-    let { connections, backups }: { connections: ConnectionRow[]; backups: BackupInventory } = $props();
+    let { connections, backups, can_open = false }: { connections: ConnectionRow[]; backups: BackupInventory; can_open?: boolean } = $props();
 
     // A connection changed its state (task 22): the rows are asked again, nothing travelled but the id and the state.
     const live = useLive('status', '.connection.status.changed', () => reloadSoon(['connections']));
@@ -58,6 +59,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             <th scope="col">{t('status.col.connection')}</th>
                             <th scope="col">{t('status.col.state')}</th>
                             <th scope="col">{t('status.col.version')}</th>
+                            {#if can_open}<th scope="col">{t('status.col.open')}</th>{/if}
                         </tr>
                     </thead>
                     <tbody>
@@ -76,6 +78,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                     </span>
                                 </td>
                                 <td>{c.version ?? '–'}</td>
+                                {#if can_open}
+                                    <td><OpenLink href={c.open_url ?? null} label={t('connections.open.named', { name: c.name })} hint={t('status.open.none')} /></td>
+                                {/if}
                             </tr>
                         {/each}
                     </tbody>

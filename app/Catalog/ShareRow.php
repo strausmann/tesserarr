@@ -23,6 +23,9 @@ use Illuminate\Support\Carbon;
  * - `newSinceLastVisit`: folders first seen after the account's last visit; 0 on the first visit.
  * - `lastChangedAt`: the newest time of a shared folder, null when none is indexed.
  * - `quality`: always null in 0.1.0, there is no reliable source before the Plex assignment (0.2.0).
+ * - `plexUrl`: the link "Open in Plex" (task 22c): the whole Plex library the share was made from, at app.plex.tv,
+ *   null for a share that was made by hand or whose server's identifier is not known. Built from the identifier of
+ *   the server and the key of the library, never from an address of the server.
  */
 final readonly class ShareRow
 {
@@ -36,9 +39,10 @@ final readonly class ShareRow
         public int $newSinceLastVisit,
         public ?Carbon $lastChangedAt,
         public bool $nameMatches = false,
+        public ?string $plexUrl = null,
     ) {}
 
-    /** @return array{id: int, name: string, content_kind: string, folder_count: int, total_size_bytes: int, scope: string, new_since_last_visit: int, last_changed_at: string|null, quality: null} */
+    /** @return array{id: int, name: string, content_kind: string, folder_count: int, total_size_bytes: int, scope: string, new_since_last_visit: int, last_changed_at: string|null, quality: null, plex_url: string|null} */
     public function toArray(): array
     {
         return [
@@ -51,6 +55,7 @@ final readonly class ShareRow
             'new_since_last_visit' => $this->newSinceLastVisit,
             'last_changed_at' => $this->lastChangedAt?->utc()->toIso8601String(),
             'quality' => null,
+            'plex_url' => $this->plexUrl,
         ];
     }
 }

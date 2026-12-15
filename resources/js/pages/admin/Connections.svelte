@@ -9,6 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <script lang="ts">
     import { Link } from '@inertiajs/svelte';
     import AppHead from '@/components/AppHead.svelte';
+    import OpenLink from '@/components/OpenLink.svelte';
     import ConnectionState from '@/components/ConnectionState.svelte';
     import type { ConnectionRow, Kind } from '@/lib/connections';
     import { errorKey } from '@/lib/connections';
@@ -49,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     {:else}
                         <ul class="tr-kind-list">
                             {#each group.items as c (c.slug)}
-                                <li>
+                                <li class="tr-kind-item">
                                     <Link href="/admin/connections/{c.slug}" class="tr-kind-row">
                                         <span class="tr-sub-block">
                                             <span class="font-bold">{c.name}</span>
@@ -66,6 +67,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                             {/if}
                                         </span>
                                     </Link>
+                                    <OpenLink href={c.open_url ?? null} label={t('connections.open.named', { name: c.name })} hint={null} />
                                 </li>
                             {/each}
                         </ul>

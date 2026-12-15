@@ -12,6 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { onDestroy, untrack } from 'svelte';
     import AppHead from '@/components/AppHead.svelte';
     import ConnectionState from '@/components/ConnectionState.svelte';
+    import OpenLink from '@/components/OpenLink.svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
     import Field from '@/components/ui/Field.svelte';
     import Segmented from '@/components/ui/Segmented.svelte';
@@ -59,6 +60,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let slugTouched = $state(connection !== null);
     // svelte-ignore state_referenced_locally
     let address = $state(connection?.base_url ?? '');
+    // svelte-ignore state_referenced_locally
+    let external = $state(connection?.external_url ?? '');
     let key = $state('');
     // svelte-ignore state_referenced_locally
     let replacing = $state(connection === null || !connection.has_key);
@@ -75,7 +78,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let followed: string | null = null;
     $effect(() => {
         const c = connection;
-        const signature = c ? JSON.stringify([c.slug, c.name, c.base_url, c.via_satellite_id, c.has_key, c.key_set_at]) : 'new';
+        const signature = c ? JSON.stringify([c.slug, c.name, c.base_url, c.external_url ?? null, c.via_satellite_id, c.has_key, c.key_set_at]) : 'new';
         if (signature === followed) {
             return;
         }
@@ -85,6 +88,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             slug = c?.slug ?? '';
             slugTouched = c !== null;
             address = c?.base_url ?? '';
+            external = c?.external_url ?? '';
             key = '';
             replacing = c === null || !c.has_key;
             where = c?.via_satellite_id ? String(c.via_satellite_id) : '';
@@ -105,6 +109,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             (name !== connection.name ||
                 slug !== connection.slug ||
                 address !== connection.base_url ||
+                external !== (connection.external_url ?? '') ||
                 key !== '' ||
                 where !== (connection.via_satellite_id ? String(connection.via_satellite_id) : '')),
     );
@@ -130,6 +135,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             name,
             slug,
             base_url: address,
+            external_url: external.trim() === '' ? null : external.trim(),
             api_key: keyField && key !== '' ? key : null,
             via_satellite_id: viaSatellite ? Number(where) : null,
         };
@@ -335,6 +341,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             disabled={!can_manage}
             required
         />
+        <div class="flex flex-col gap-1.5">
+            <Field
+                purpose="url"
+                label={t('connections.external')}
+                bind:value={external}
+                hint={kind === 'plex' ? t('connections.external_hint.plex') : t('connections.external_hint')}
+                placeholder={placeholders[kind].replace('.example.invalid', '.example.org')}
+                error={errors.external_url ?? null}
+                disabled={!can_manage}
+            />
+            {#if !isNew && connection}
+                <OpenLink href={external === (connection.external_url ?? '') ? (connection.open_url ?? null) : null} label={t('connections.open.named', { name: connection.name })} text={t('connections.open')} hint={t('connections.open.none')} />
+            {/if}
+        </div>
 
         {#if kind === 'syncthing' && (satellites.length > 0 || where !== '')}
             <Segmented id="tr-run-at" label={t('connections.run_at')} options={runOptions} bind:value={where} disabled={!can_manage} />

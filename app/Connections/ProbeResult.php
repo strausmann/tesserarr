@@ -27,16 +27,31 @@ final readonly class ProbeResult
 
     private const VERSION_PATTERN = '/\A[0-9A-Za-z][0-9A-Za-z.+_~-]{0,39}\z/';
 
+    /** The identifier of a Plex server as Plex writes it: 40 hexadecimal characters. */
+    private const MACHINE_IDENTIFIER_PATTERN = '/\A[0-9a-fA-F]{40}\z/';
+
     public function __construct(
         public ProbeState $state,
         public ?string $version = null,
         public ?int $latencyMs = null,
         public ?string $errorClass = null,
+        /**
+         * The identifier of the server, when the probe could read one (Plex, authenticated). Not part of the status:
+         * toArray() leaves it out, so it is in no `last_status`, no row and no answer of the test endpoint.
+         * ConnectionTester::keep() stores it in its own column.
+         */
+        public ?string $serverIdentity = null,
     ) {}
 
-    public static function ok(string $version, int $latencyMs): self
+    public static function ok(string $version, int $latencyMs, mixed $serverIdentity = null): self
     {
-        return new self(ProbeState::Ok, $version, $latencyMs);
+        return new self(ProbeState::Ok, $version, $latencyMs, null, is_string($serverIdentity) && self::isMachineIdentifier($serverIdentity) ? $serverIdentity : null);
+    }
+
+    /** Whether a text is the identifier of a Plex server. Anything else is dropped, without an error class. */
+    public static function isMachineIdentifier(mixed $text): bool
+    {
+        return is_string($text) && preg_match(self::MACHINE_IDENTIFIER_PATTERN, $text) === 1;
     }
 
     public static function unauthorized(string $class, ?int $latencyMs = null): self

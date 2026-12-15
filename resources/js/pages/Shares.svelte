@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <script lang="ts">
     import { Link, router } from '@inertiajs/svelte';
     import { onDestroy, onMount } from 'svelte';
+    import OpenLink from '@/components/OpenLink.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
     import Segmented from '@/components/ui/Segmented.svelte';
     import { formatBytes, readView, writeView } from '@/lib/catalog';
@@ -198,6 +199,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         <div class="tr-share-head">
                             <Link href={`/catalog?share=${row.id}`} class="tr-share-name" aria-label={t('shares.open', { name: row.name })}>{row.name}</Link>
                             <span class="tr-sub">{t(`shares.kind.${row.content_kind}`)} · {changed(row)}</span>
+                            {#if row.plex_url}
+                                <OpenLink href={row.plex_url} label={t('shares.plex.home.named', { name: row.name })} text={t('shares.plex.home')} />
+                            {/if}
                         </div>
                         <dl class="tr-share-facts">
                             <div>

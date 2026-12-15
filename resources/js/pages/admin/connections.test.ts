@@ -748,3 +748,62 @@ describe('the detail page', () => {
         expect(inertia.router.put).not.toHaveBeenCalled();
     });
 });
+
+describe('the external address (task 22c)', () => {
+    it('shows an open icon beside a row that has an address and none beside one that has not', async () => {
+        await render(Connections, {
+            groups: groups([
+                row({ open_url: 'https://sonarr.example.org/' }),
+                row({ slug: 'sonarr-4k', name: 'Sonarr 4K', open_url: null }),
+            ]),
+            can_manage: true,
+        });
+
+        const links = document.querySelectorAll('a.tr-open');
+        expect(links).toHaveLength(1);
+        expect(links[0].getAttribute('href')).toBe(
+            'https://sonarr.example.org/',
+        );
+        expect(links[0].getAttribute('target')).toBe('_blank');
+    });
+
+    it('sends the typed address, and null when the field is emptied', async () => {
+        await render(ConnectionEdit, {
+            connection: detail({
+                external_url: 'https://sonarr.example.org/',
+                open_url: 'https://sonarr.example.org/',
+            }),
+            kind: 'sonarr',
+            satellites: [],
+            can_manage: true,
+        });
+        const field = [
+            ...document.querySelectorAll<HTMLInputElement>('input'),
+        ].find((input) => input.value === 'https://sonarr.example.org/')!;
+        field.value = '';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        await tick();
+        document
+            .querySelector<HTMLFormElement>('#tr-connection-form')!
+            .requestSubmit();
+        await tick();
+        await tick();
+
+        expect(inertia.router.put).toHaveBeenCalledTimes(1);
+        expect(inertia.router.put.mock.calls[0][1]).toMatchObject({
+            external_url: null,
+        });
+    });
+
+    it('draws the open link of a stored connection, and the hint without an address', async () => {
+        await render(ConnectionEdit, {
+            connection: detail({ external_url: null, open_url: null }),
+            kind: 'sonarr',
+            satellites: [],
+            can_manage: true,
+        });
+
+        expect(document.querySelector('a.tr-open-text')).toBeNull();
+        expect(document.body.textContent).toContain('connections.open.none');
+    });
+});

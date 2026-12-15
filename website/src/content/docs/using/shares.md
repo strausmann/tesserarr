@@ -35,3 +35,10 @@ server.
 
 For tools the same list is `catalog.share_summary` in the [API](/tesserarr/reference/api/), with a token that has
 `catalog.browse`. It takes the optional search `q`.
+
+## Open in Plex
+
+If a share was made from a Plex library, its row has **Open Plex**. The link goes to Plex on `app.plex.tv`, never to the
+address of the server, and it opens in a new tab. Whether you see the library there is Plex's decision, not
+Tesserarr's. Tools get the same link as `plex_url` in `catalog.share_summary`; it is `null` for a share without a Plex
+library.

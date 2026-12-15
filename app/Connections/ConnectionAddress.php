@@ -28,43 +28,13 @@ final class ConnectionAddress
         if (strlen($url) > self::MAX_LENGTH) {
             throw new InvalidConnectionAddress('length');
         }
-        if (preg_match('/\A(https?):\/\//i', $url, $scheme) !== 1) {
-            throw new InvalidConnectionAddress('scheme');
-        }
-        // A blank, a control character or a backslash: browsers and clients read such an address differently.
-        if (preg_match('/[\x00-\x20\x7F\\\\]/', $url) === 1) {
-            throw new InvalidConnectionAddress('format');
-        }
-        $parts = parse_url($url);
-        if ($parts === false) {
-            if (preg_match('/\A[a-z]+:\/\/\//i', $url) === 1) {
-                throw new InvalidConnectionAddress('host');
-            }
-            // parse_url refuses a port outside what it can read; tell the port apart from the rest.
-            throw new InvalidConnectionAddress(preg_match('/\A[a-z]+:\/\/[^\/?#]*:\d+(\/|\z)/i', $url) === 1 ? 'port' : 'format');
-        }
-        if (isset($parts['user']) || isset($parts['pass']) || str_contains(explode('/', substr($url, strlen($scheme[0])), 2)[0], '@')) {
-            throw new InvalidConnectionAddress('userinfo');
-        }
-        $host = $parts['host'] ?? '';
-        if ($host === '') {
-            throw new InvalidConnectionAddress('host');
-        }
-        if (isset($parts['query']) || isset($parts['fragment']) || str_contains($url, '?') || str_contains($url, '#')) {
-            throw new InvalidConnectionAddress('query');
-        }
-        $port = $parts['port'] ?? null;
-        if ($port !== null && $port < 1) {
-            throw new InvalidConnectionAddress('port');
-        }
-        $path = rtrim($parts['path'] ?? '', '/');
-        foreach (explode('/', $path) as $segment) {
-            if ($segment === '..' || $segment === '.') {
-                throw new InvalidConnectionAddress('path');
-            }
+        try {
+            $parts = AddressParts::read($url, allowQuery: false);
+        } catch (InvalidAddressParts $e) {
+            throw new InvalidConnectionAddress($e->reason);
         }
 
-        return strtolower($parts['scheme'] ?? '').'://'.strtolower($host).($port !== null ? ':'.$port : '').$path;
+        return $parts->origin().rtrim($parts->path, '/');
     }
 
     /** Whether two addresses lead to the same scheme, host and port (the default port of the scheme counts as no port). */

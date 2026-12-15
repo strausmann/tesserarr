@@ -7,6 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 <script lang="ts">
+    import OpenLink from '@/components/OpenLink.svelte';
     import { Link } from '@inertiajs/svelte';
     import { onDestroy, onMount } from 'svelte';
     import AppHead from '@/components/AppHead.svelte';
@@ -275,6 +276,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             <li class="tr-plex-library">
                                 <span class="tr-plex-title">{library.title}</span>
                                 <span class="tr-sub">{typeLabel(library.type)}</span>
+                                {#if library.web_url}
+                                    <OpenLink href={library.web_url} label={t('catalog.plex.open.named', { title: library.title })} text={t('catalog.plex.open')} />
+                                {:else}
+                                    <span class="tr-sub tr-open-none">
+                                        {t('catalog.plex.no_identifier')}
+                                        {#if plex.can_open}<Link class="tr-row-link" href={`/admin/connections/${server.connection.slug}`}>{t('catalog.plex.read_identifier')}</Link>{/if}
+                                    </span>
+                                {/if}
                             </li>
                         {/each}
                     </ul>

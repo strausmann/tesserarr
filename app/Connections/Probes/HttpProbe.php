@@ -106,7 +106,16 @@ abstract class HttpProbe implements ConnectionProbe
 
         $version = $this->versionOf($response);
 
-        return ProbeResult::isVersion($version) ? ProbeResult::ok((string) $version, $latency) : ProbeResult::unexpected('bad_response', $latency);
+        return ProbeResult::isVersion($version) ? ProbeResult::ok((string) $version, $latency, $this->serverIdentityOf($response)) : ProbeResult::unexpected('bad_response', $latency);
+    }
+
+    /**
+     * The identifier of the server as the service sends it, for a service that has one (Plex). The caller holds it to
+     * what an identifier looks like and drops anything else; no probe writes it anywhere (it reads no database).
+     */
+    protected function serverIdentityOf(Response $response): mixed
+    {
+        return null;
     }
 
     /** The version as the service sends it; the caller holds it to what a version looks like. */

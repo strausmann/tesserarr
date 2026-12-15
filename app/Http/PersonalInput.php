@@ -42,5 +42,7 @@ final class PersonalInput
         // which somebody may have typed with the key in it (http://user:key@host).
         'api_key',
         'base_url',
+        // Its external address (task 22c): the same kind of text, typed by the same people.
+        'external_url',
     ];
 }

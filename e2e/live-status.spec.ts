@@ -136,7 +136,7 @@ test('the status page follows a connection test on another page', async ({
     await page.goto('/admin/connections/new/plex');
     await page.getByRole('textbox', { name: 'Anzeigename' }).fill('Plex Live');
     await page
-        .getByRole('textbox', { name: 'Adresse' })
+        .getByRole('textbox', { name: 'Adresse', exact: true })
         .fill('https://plex.example.invalid:32400');
     await page.getByRole('button', { name: 'Verbindung anlegen' }).click();
     await expect(
