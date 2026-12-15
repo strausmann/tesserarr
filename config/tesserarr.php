@@ -34,6 +34,20 @@ return [
     ))),
 
     /*
+    | The self-test (task 23, `artisan tesserarr:selftest`).
+    */
+
+    'selftest' => [
+        // Directories `tesserarr:selftest` expects to be writable (logs, cache, sessions, compiled views).
+        'writable_paths' => [
+            storage_path('app'),
+            storage_path('framework'),
+            storage_path('logs'),
+            base_path('bootstrap/cache'),
+        ],
+    ],
+
+    /*
     | Backups written by `artisan tesserarr:migrate` before it migrates
     | (pg_dump, custom format, mode 0600; see backups.keep below). In the
     | container this is a bind mount; see CONTRIBUTING.md.

@@ -20,6 +20,16 @@ instance records them (decision record 0009).
 An entry never holds a secret: the log refuses any detail whose name looks like one (a token, a password, a key), and
 the entry is not written at all. Settings are logged by their name, never by their value.
 
+## What the console writes
+
+Every `artisan` command that changes something writes an entry with the origin *CLI* and the operating-system user: the
+invitation commands, `user:lock` and `user:unlock`, `role:assign`, `grant:set`, `token:issue` and `token:revoke`,
+`satellite:register` and `satellite:revoke`, `connection:test`, `settings:set`, `index:rebuild` for a named share,
+`setup-code`, `email:release-expired` (one entry per released reservation), `pii:rotate` (without `--dry-run`; counts
+only) and `migrate` (`database.migrate`, written once the migrations ran, with the number and the name of the backup
+file). Commands that only read (`grant:list`, `settings:get`, `selftest`, `health`) write nothing. A test in the
+repository (`CliAuditTest`) fails when a new command is in none of these groups.
+
 ## Append-only
 
 The database itself refuses to change or delete an entry: a trigger on the table rejects every `UPDATE` and `DELETE`.

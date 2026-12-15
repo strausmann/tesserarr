@@ -1,0 +1,285 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+use App\Runtime\InstanceRole;
+use App\Support\SelfTest\Check;
+use App\Support\SelfTest\CheckResult;
+use App\Support\SelfTest\Checks\ReverbCheck;
+use App\Support\SelfTest\Heartbeat;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+
+/*
+| tesserarr:selftest and tesserarr:health (task 23). The checks run for real
+| against the test database; what a test changes is the one input of the check
+| under test (a heartbeat, a configured value), and the answer is read from
+| the JSON report: the id of the check and its code, not prose.
+*/
+
+beforeEach(function () {
+    $this->pgsql = config('database.connections.pgsql');
+});
+
+afterEach(function () {
+    config(['database.connections.pgsql' => $this->pgsql]);
+    DB::purge('pgsql');
+});
+
+function selftestReport(array $options = []): array
+{
+    $exit = Artisan::call('tesserarr:selftest', ['--json' => true] + $options);
+    $report = json_decode(Artisan::output(), true, 512, JSON_THROW_ON_ERROR);
+
+    return ['exit' => $exit] + $report;
+}
+
+/** @return array{status: string, code: string} */
+function checkOf(array $report, string $id): array
+{
+    foreach ($report['checks'] as $check) {
+        if ($check['id'] === $id) {
+            return $check;
+        }
+    }
+    throw new RuntimeException("no check {$id}");
+}
+
+function healthyHeartbeats(): void
+{
+    config(['queue.default' => 'database']);
+    $beat = app(Heartbeat::class);
+    $beat->beat('scheduler');
+    $beat->beatWorker('database');
+}
+
+it('fails selftest when the scheduler has not run for 2 minutes', function () {
+    healthyHeartbeats();
+    $this->travel(121)->seconds();
+    app(Heartbeat::class)->beatWorker('database');
+
+    $report = selftestReport();
+
+    expect(checkOf($report, 'scheduler'))->toMatchArray(['status' => 'fail', 'code' => 'stale'])
+        ->and($report['status'])->toBe('fail')
+        ->and($report['exit'])->toBe(1);
+});
+
+it('accepts a scheduler heartbeat just under 2 minutes old', function () {
+    healthyHeartbeats();
+    $this->travel(119)->seconds();
+    app(Heartbeat::class)->beatWorker('database');
+
+    expect(checkOf(selftestReport(), 'scheduler'))->toMatchArray(['status' => 'ok']);
+});
+
+it('fails when the scheduler never reported', function () {
+    config(['queue.default' => 'database']);
+    Cache::flush();
+
+    expect(checkOf(selftestReport(), 'scheduler'))->toMatchArray(['status' => 'fail', 'code' => 'never']);
+});
+
+it('fails when the queue worker has not looped for 2 minutes', function () {
+    healthyHeartbeats();
+    $this->travel(125)->seconds();
+    app(Heartbeat::class)->beat('scheduler');
+
+    expect(checkOf(selftestReport(), 'worker'))->toMatchArray(['status' => 'fail', 'code' => 'stale']);
+});
+
+it('warns that a synchronous queue has no worker to check', function () {
+    config(['queue.default' => 'sync']);
+
+    expect(checkOf(selftestReport(), 'worker'))->toMatchArray(['status' => 'warn', 'code' => 'sync']);
+});
+
+it('flags a relying-party id that does not match APP_URL', function () {
+    healthyHeartbeats();
+    config(['app.url' => 'https://tesserarr.example.org', 'passkeys.relying_party_id' => 'other.example.net']);
+
+    $report = selftestReport();
+
+    expect(checkOf($report, 'relying_party'))->toMatchArray(['status' => 'fail', 'code' => 'mismatch'])
+        ->and($report['exit'])->toBe(1);
+});
+
+it('accepts a relying-party id that is the host or a parent domain of APP_URL', function (string $url, string $rpId) {
+    config(['app.url' => $url, 'passkeys.relying_party_id' => $rpId, 'passkeys.allowed_origins' => [$url]]);
+
+    expect(checkOf(selftestReport(), 'relying_party'))->toMatchArray(['status' => 'ok']);
+})->with([
+    'same host' => ['https://tesserarr.example.org', 'tesserarr.example.org'],
+    'parent domain' => ['https://tesserarr.example.org', 'example.org'],
+    'localhost' => ['http://localhost:8000', 'localhost'],
+]);
+
+it('does not take a lookalike suffix for a parent domain', function () {
+    config(['app.url' => 'https://tesserarr.badexample.org', 'passkeys.relying_party_id' => 'example.org']);
+
+    expect(checkOf(selftestReport(), 'relying_party')['status'])->toBe('fail');
+});
+
+it('flags an allowed origin outside the relying-party id', function () {
+    config([
+        'app.url' => 'https://tesserarr.example.org',
+        'passkeys.relying_party_id' => 'tesserarr.example.org',
+        'passkeys.allowed_origins' => ['https://tesserarr.example.org', 'https://elsewhere.example.net'],
+    ]);
+
+    expect(checkOf(selftestReport(), 'relying_party'))->toMatchArray(['status' => 'fail', 'code' => 'origin_mismatch']);
+});
+
+it('warns when the sign-in timebox is not longer than one bcrypt hash plus 50 ms', function () {
+    config(['auth.timebox_duration' => 1 * 1000]);
+
+    expect(checkOf(selftestReport(), 'timebox'))->toMatchArray(['status' => 'warn', 'code' => 'too_short']);
+});
+
+it('accepts a timebox well above the measured bcrypt time', function () {
+    config(['auth.timebox_duration' => 60_000 * 1000]);
+
+    expect(checkOf(selftestReport(), 'timebox'))->toMatchArray(['status' => 'ok']);
+});
+
+it('exits 0 when only warnings remain', function () {
+    healthyHeartbeats();
+    config(['auth.timebox_duration' => 1000, 'broadcasting.connections.reverb.key' => null]);
+
+    $report = selftestReport();
+
+    expect($report['status'])->toBe('warn')->and($report['exit'])->toBe(0);
+});
+
+it('reports a missing or unusable app key', function (?string $key, string $code) {
+    config(['app.key' => $key]);
+
+    expect(checkOf(selftestReport(), 'app_key'))->toMatchArray(['status' => 'fail', 'code' => $code]);
+})->with([
+    'missing' => [null, 'missing'],
+    'wrong length' => ['base64:'.'AAAA', 'invalid'],
+]);
+
+it('flags a storage directory that cannot be written', function () {
+    config(['tesserarr.selftest.writable_paths' => [storage_path('does-not-exist-'.bin2hex(random_bytes(3)))]]);
+
+    expect(checkOf(selftestReport(), 'storage'))->toMatchArray(['status' => 'fail', 'code' => 'not_writable']);
+});
+
+it('reports pending migrations as a failure', function () {
+    $dir = sys_get_temp_dir().'/tesserarr-selftest-migrations-'.bin2hex(random_bytes(4));
+    mkdir($dir);
+    file_put_contents($dir.'/2099_01_01_000000_selftest_probe.php', "<?php\nuse Illuminate\\Database\\Migrations\\Migration;\nreturn new class extends Migration { public function up(): void {} };\n");
+    app('migrator')->path($dir);
+
+    $check = checkOf(selftestReport(), 'migrations');
+    unlink($dir.'/2099_01_01_000000_selftest_probe.php');
+    rmdir($dir);
+
+    expect($check)->toMatchArray(['status' => 'fail', 'code' => 'pending']);
+});
+
+it('reports Reverb as unreachable when nothing listens and as reachable when something does', function () {
+    config([
+        'broadcasting.connections.reverb.key' => 'k',
+        'broadcasting.connections.reverb.options.host' => '127.0.0.1',
+    ]);
+    $server = stream_socket_server('tcp://127.0.0.1:0');
+    $port = (int) substr((string) strrchr((string) stream_socket_get_name($server, false), ':'), 1);
+
+    config(['broadcasting.connections.reverb.options.port' => $port]);
+    $up = checkOf(selftestReport(), 'reverb');
+
+    fclose($server);
+    $down = checkOf(selftestReport(), 'reverb');
+
+    expect($up)->toMatchArray(['status' => 'ok'])
+        ->and($down)->toMatchArray(['status' => 'fail', 'code' => 'unreachable']);
+});
+
+it('prints no address, path, key or driver message in any check', function () {
+    config([
+        'database.connections.pgsql.host' => '127.0.0.1',
+        'database.connections.pgsql.port' => closedLocalPort(),
+        'broadcasting.connections.reverb.key' => 'k',
+        'broadcasting.connections.reverb.options.host' => 'reverb.internal.example',
+    ]);
+    DB::purge('pgsql');
+
+    Artisan::call('tesserarr:selftest', ['--json' => true]);
+    $output = Artisan::output();
+
+    expect($output)->not->toContain('127.0.0.1')->not->toContain('reverb.internal.example')
+        ->not->toContain(base_path())->not->toContain((string) config('app.key'));
+});
+
+it('prints a readable table without --json', function () {
+    healthyHeartbeats();
+
+    $this->artisan('tesserarr:selftest')->expectsOutputToContain('scheduler')->run();
+});
+
+it('refuses to run on a satellite', function () {
+    $this->app->instance(InstanceRole::class, InstanceRole::Satellite);
+
+    $this->artisan('tesserarr:selftest')->expectsOutputToContain('central')->assertExitCode(2);
+});
+
+it('answers health with ok and exit 0 when the checks of the role pass', function () {
+    healthyHeartbeats();
+
+    $this->artisan('tesserarr:health', ['--role' => 'scheduler'])->expectsOutput('ok')->assertSuccessful();
+});
+
+it('answers health with the failed check and exit 1 for the scheduler role when it is silent', function () {
+    config(['queue.default' => 'database']);
+    Cache::flush();
+
+    $this->artisan('tesserarr:health', ['--role' => 'scheduler'])->expectsOutput('fail: scheduler')->assertFailed();
+});
+
+it('refuses an unknown role for health', function () {
+    $this->artisan('tesserarr:health', ['--role' => 'nonsense'])->assertExitCode(2);
+});
+
+it('turns a check that throws into a failure of that check without showing what it threw', function () {
+    $this->app->bind(ReverbCheck::class, fn () => new class implements Check
+    {
+        public function id(): string
+        {
+            return 'reverb';
+        }
+
+        public function run(): CheckResult
+        {
+            throw new RuntimeException('connect to secret-host.example failed');
+        }
+    });
+
+    Artisan::call('tesserarr:selftest', ['--json' => true]);
+    $output = Artisan::output();
+    $report = json_decode($output, true, 512, JSON_THROW_ON_ERROR);
+
+    expect(checkOf($report, 'reverb'))->toMatchArray(['status' => 'fail', 'code' => 'error'])
+        ->and($output)->not->toContain('secret-host');
+});
+
+it('refuses health on a satellite', function () {
+    $this->app->instance(InstanceRole::class, InstanceRole::Satellite);
+
+    $this->artisan('tesserarr:health')->assertExitCode(2);
+});
+
+it('checks only what the role stands or falls with', function () {
+    config(['queue.default' => 'database']);
+    Cache::flush();
+
+    // The worker is silent, but a scheduler container does not depend on it.
+    app(Heartbeat::class)->beat('scheduler');
+    $this->artisan('tesserarr:health', ['--role' => 'scheduler'])->expectsOutput('ok')->assertSuccessful();
+    $this->artisan('tesserarr:health', ['--role' => 'worker'])->expectsOutput('fail: worker')->assertFailed();
+});

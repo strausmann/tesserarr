@@ -19,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { reloadSoon, useLive } from '@/lib/live.svelte';
 
     // The status page (Status.dc.html), as far as task 19 goes: the last test
-    // of every connection and the backups taken before migrations. The files are
+    // of every connection and the backups taken before migrations; the self-test (task 23) has its own page. The files are
     // listed, never offered: a dump holds every table.
     let { connections, backups }: { connections: ConnectionRow[]; backups: BackupInventory } = $props();
 
@@ -39,6 +39,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         </div>
         <LiveIndicator status={live.status()} />
     </header>
+
+    <section aria-labelledby="h-status-selftest" class="flex flex-col gap-1">
+        <h2 id="h-status-selftest" class="tr-panel-title">{t('status.selftest')}</h2>
+        <p class="tr-sub">{t('status.selftest_lead')}</p>
+        <p><Link href="/admin/selftest" class="tr-row-link font-bold">{t('selftest.title')}</Link></p>
+    </section>
 
     <section aria-labelledby="h-status-conn" class="flex flex-col gap-3">
         <h2 id="h-status-conn" class="tr-panel-title">{t('status.connections')}</h2>

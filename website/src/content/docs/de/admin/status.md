@@ -39,3 +39,46 @@ die API, und die Zentrale kündigt das Ergebnis an.
 | `APP_URL` (oder `REVERB_ALLOWED_ORIGINS`) nennt die Adresse, unter der die Seite geöffnet ist | Reverb nimmt einen Socket nur von diesen Hosts an. |
 
 Die Seite arbeitet auch ohne Socket weiter; nur die Verzögerung wächst.
+
+## Selbsttest
+
+Die Seite **Selbsttest** (von der Statusseite verlinkt, dasselbe Recht `status.view`) führt die Prüfungen von
+`artisan tesserarr:selftest` aus und zeigt jede mit einem Zustand, einem Wort (**In Ordnung**, **Warnung**,
+**Fehlgeschlagen**) und dem Befund. **Erneut prüfen** fragt den Server noch einmal. Das Ansehen ändert nichts.
+
+| Prüfung | In Ordnung, wenn | Schlägt fehl oder warnt, wenn |
+| --- | --- | --- |
+| Datenbank | eine einfache Abfrage beantwortet wird | nicht: prüfen, ob die Datenbank läuft und `DB_*` sie benennt |
+| Migrationen | alle Migrationen dieser Version gelaufen sind | welche ausstehen: `artisan tesserarr:migrate` ausführen |
+| Queue-Worker | ein Worker in den letzten zwei Minuten geschleift hat | keiner (schlägt fehl); die Queue ist `sync`, es gibt keinen Worker zu fragen (warnt) |
+| Scheduler | er in den letzten zwei Minuten lief | er nicht lief oder sich nie meldete (schlägt fehl) |
+| Live-Updates (Reverb) | der WebSocket-Server unter `REVERB_HOST` und `REVERB_PORT` antwortet | er nicht antwortet (schlägt fehl); kein `REVERB_APP_KEY` oder `REVERB_HOST` gesetzt, die Seiten fragen nach (warnt) |
+| Speicherverzeichnisse | `storage/app`, `storage/framework`, `storage/logs` und `bootstrap/cache` beschreibbar sind | eines nicht ist (schlägt fehl) |
+| App-Schlüssel | `APP_KEY` gesetzt ist und zur Verschlüsselung passt | er fehlt oder die falsche Länge hat (schlägt fehl) |
+| Passkey-Host | die Relying-Party-ID der Host von `APP_URL` oder eine übergeordnete Domain ist, ebenso der Host jedes erlaubten Ursprungs | nicht: Passkeys funktionieren dann nicht (schlägt fehl); `APP_URL` ist nicht https (warnt) |
+| Zeitfenster der Anmeldung | `TESSERARR_SIGN_IN_TIMEBOX_MS` länger ist als ein Passwort-Hash auf dieser Maschine plus 50 ms | nicht: eine fehlgeschlagene Anmeldung lässt sich dann an der Zeit von einem falschen Passwort unterscheiden (warnt) |
+
+Das Ergebnis eines Laufs ist **Fehlgeschlagen**, wenn eine Prüfung fehlschlug, **Warnung**, wenn nur Warnungen bleiben,
+sonst **In Ordnung**. Worker und Scheduler hinterlassen eine Marke im Cache (der Scheduler jede Minute, ein Worker bei
+jedem Durchlauf, höchstens alle 30 Sekunden); eine Marke, die älter als 120 Sekunden ist, gilt als verschwunden. Seite
+und Antworten enthalten keine Adresse, keinen Pfad und keinen Schlüssel.
+
+### Auf der Konsole
+
+```bash
+docker compose run --rm --no-deps web artisan tesserarr:selftest          # eine Tabelle; Exit 0, solange keine Prüfung fehlschlug
+docker compose run --rm --no-deps web artisan tesserarr:selftest --json    # ein JSON-Objekt für Skripte
+```
+
+Eine Warnung ändert den Exit-Code nicht, ein Fehlschlag macht ihn zu 1. `tesserarr:health --role=<web|worker|scheduler|reverb>`
+gibt `ok` oder `fail: <Prüfungen>` für die Prüfungen aus, an denen diese Rolle hängt, und ist als Health-Check eines
+Containers gedacht:
+
+```yaml
+healthcheck:
+    test: ['CMD', 'php', '/app/artisan', 'tesserarr:health', '--role=worker']
+    interval: 30s
+```
+
+Das Protokoll der Konsole steht auf der [Protokollseite](/tesserarr/de/admin/audit-log/): Jeder Befehl, der etwas
+ändert, schreibt einen Eintrag mit der Herkunft *CLI*.

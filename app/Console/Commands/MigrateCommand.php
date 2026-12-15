@@ -7,6 +7,9 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Audit\Actor;
+use App\Audit\AuditAction;
+use App\Audit\AuditLogger;
 use App\Database\Backup\BackupFailed;
 use App\Database\Backup\DatabaseDumper;
 use App\Database\Backup\PreMigrateBackups;
@@ -118,6 +121,7 @@ final class MigrateCommand extends Command
 
         $removed = $backups->prune($keep);
         $this->log('migrate.done', ['migrated' => $pending, 'backup' => $backup->name(), 'pruned' => $removed]);
+        $this->audit($pending, $backup->name());
 
         return SymfonyCommand::SUCCESS;
     }
@@ -129,6 +133,19 @@ final class MigrateCommand extends Command
         $ran = $migrator->repositoryExists() ? $migrator->getRepository()->getRan() : [];
 
         return count(array_diff(array_keys($files), $ran));
+    }
+
+    /**
+     * The audit entry of the console, written once the migrations have run (the audit table may be one of
+     * them, so nothing is written before). A failure to write it does not undo the migration: it is logged.
+     */
+    private function audit(int $migrated, string $backup): void
+    {
+        try {
+            app(AuditLogger::class)->record(AuditAction::DatabaseMigrated, Actor::console(), null, ['migrated' => $migrated, 'backup' => $backup]);
+        } catch (Throwable $failure) {
+            $this->log('migrate.audit_failed', ['error' => $failure::class], 'warning');
+        }
     }
 
     /**

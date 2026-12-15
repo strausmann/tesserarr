@@ -328,8 +328,11 @@ final class EmailConfirmation
         }, self::ATTEMPTS);
     }
 
-    /** The scheduler, hourly: frees every reservation that ran out. Returns their number. */
-    public function releaseExpired(): int
+    /**
+     * The scheduler, hourly: frees every reservation that ran out, each one logged as done by $by (the
+     * console of the scheduler). Returns their number.
+     */
+    public function releaseExpired(Actor $by): int
     {
         $now = Date::now();
 
@@ -342,7 +345,7 @@ final class EmailConfirmation
             // The account row first, then its claim, as request() does; the
             // claim is checked again under the lock (a new request may have
             // replaced it meanwhile).
-            $released += $this->db->transaction(function () use ($userId, $now): int {
+            $released += $this->db->transaction(function () use ($userId, $now, $by): int {
                 $this->db->table('users')->where('id', $userId)->lockForUpdate()->first(['id']);
                 $expired = $this->db->table('account_email_claims')
                     ->where('user_id', $userId)->where('kind', 'pending')->where('reserved_until', '<=', $now)
@@ -351,7 +354,13 @@ final class EmailConfirmation
                     return 0;
                 }
 
-                return $this->dropReservationOf((int) $userId);
+                $freed = $this->dropReservationOf((int) $userId);
+                $owner = User::query()->find((int) $userId);
+                if ($freed > 0 && $owner !== null) {
+                    $this->audit->record(AuditAction::EmailReservationReleased, $by, $owner, ['expired' => true]);
+                }
+
+                return $freed;
             }, self::ATTEMPTS);
         }
 

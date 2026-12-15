@@ -6,6 +6,7 @@
 declare(strict_types=1);
 
 use App\Audit\Actor;
+use App\Audit\AuditEntry;
 use App\Database\Backup\BackupFailed;
 use App\Database\Backup\DatabaseDumper;
 use App\Database\Backup\PreMigrateBackups;
@@ -529,4 +530,26 @@ it('leaves foreign files alone on rotation and clean-up', function () {
         expect($backups->deleteOwnFile($name))->toBeFalse();
     }
     expect(dumpNames($this->backupDir))->toHaveCount(2); // the old-format name matches the glob, it is foreign
+});
+
+it('writes an audit entry of the console after a migration', function () {
+    pendingProbeMigration($this->migrationDir);
+    useDumper(fn (string $path) => file_put_contents($path, 'PGDMP custom format'));
+
+    $this->artisan('tesserarr:migrate')->assertExitCode(0);
+
+    $entry = AuditEntry::query()->where('action', 'database.migrate')->sole();
+    expect($entry->actor_type)->toBe('cli')
+        ->and($entry->context['migrated'])->toBe(1)
+        ->and($entry->context['backup'])->toStartWith('pre-migrate-');
+});
+
+it('writes no audit entry when nothing was migrated or the backup failed', function () {
+    $this->artisan('tesserarr:migrate')->assertExitCode(0);
+
+    pendingProbeMigration($this->migrationDir);
+    useDumper(fn (string $path) => throw new BackupFailed('pg_dump exited with code 1'));
+    $this->artisan('tesserarr:migrate')->assertExitCode(1);
+
+    expect(AuditEntry::query()->where('action', 'database.migrate')->count())->toBe(0);
 });

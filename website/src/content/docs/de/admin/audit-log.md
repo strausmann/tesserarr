@@ -21,6 +21,17 @@ Ein Eintrag enthält nie ein Geheimnis: Das Protokoll lehnt jede Angabe ab, dere
 Passwort, Schlüssel), und schreibt den Eintrag dann gar nicht. Einstellungen werden mit ihrem Namen protokolliert, nie
 mit ihrem Wert.
 
+## Was die Konsole schreibt
+
+Jeder `artisan`-Befehl, der etwas ändert, schreibt einen Eintrag mit der Herkunft *CLI* und dem Betriebssystem-Benutzer:
+die Einladungsbefehle, `user:lock` und `user:unlock`, `role:assign`, `grant:set`, `token:issue` und `token:revoke`,
+`satellite:register` und `satellite:revoke`, `connection:test`, `settings:set`, `index:rebuild` für eine genannte
+Freigabe, `setup-code`, `email:release-expired` (ein Eintrag je freigegebener Reservierung), `pii:rotate` (ohne
+`--dry-run`; nur Zahlen) und `migrate` (`database.migrate`, geschrieben, sobald die Migrationen gelaufen sind, mit der
+Anzahl und dem Namen der Sicherungsdatei). Befehle, die nur lesen (`grant:list`, `settings:get`, `selftest`, `health`),
+schreiben nichts. Ein Test im Repository (`CliAuditTest`) schlägt fehl, wenn ein neuer Befehl in keiner dieser Gruppen
+steht.
+
 ## Nur ergänzen
 
 Die Datenbank selbst verweigert, einen Eintrag zu ändern oder zu löschen: Ein Trigger auf der Tabelle lehnt jedes

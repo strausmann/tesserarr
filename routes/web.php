@@ -21,6 +21,7 @@ use App\Http\Controllers\Admin\OidcProviderController;
 use App\Http\Controllers\Admin\PlexSettingsController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SatelliteController;
+use App\Http\Controllers\Admin\SelfTestController;
 use App\Http\Controllers\Admin\SignInSettingsController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\CatalogController;
@@ -200,8 +201,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('admin/connections/{connection}', [ConnectionController::class, 'update'])->where('connection', ConnectionController::SLUG_PATTERN)->middleware('can:connections.manage')->defaults('audited', true)->name('connections.update');
     Route::delete('admin/connections/{connection}', [ConnectionController::class, 'destroy'])->where('connection', ConnectionController::SLUG_PATTERN)->middleware('can:connections.manage')->defaults('audited', true)->name('connections.destroy');
 
-    // The status page (Status.dc.html, task 19: connections and migration backups; the self-test follows with task 23).
+    // The status page (Status.dc.html, task 19: connections and migration backups; the self-test has its own page, task 23).
     Route::get('status', StatusController::class)->middleware('can:status.view')->name('status');
+
+    // The self-test (task 23): the checks of `artisan tesserarr:selftest`, read-only, behind the same permission.
+    Route::get('admin/selftest', SelfTestController::class)->middleware('can:status.view')->name('selftest');
 
     Route::get('audit', AuditLogController::class)->middleware('can:audit.view')->name('audit.index');
 
