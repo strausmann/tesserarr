@@ -42,3 +42,27 @@ it('rejects an unknown command with exit code 64', function () {
     expect($result->getExitCode())->toBe(64)
         ->and($result->getErrorOutput())->toContain("unknown command 'hub'");
 });
+
+it('starts the Reverb server on all interfaces at the port the web server forwards to', function (?string $port, string $expected) {
+    // A stand-in for php that writes what it was asked to run. The role "reverb" replaces the shell with it (exec),
+    // so the container stops with the server and passes SIGTERM on to it.
+    $bin = sys_get_temp_dir().'/tesserarr-entrypoint-'.bin2hex(random_bytes(4));
+    mkdir($bin);
+    $log = $bin.'/log';
+    file_put_contents($bin.'/php', "#!/bin/sh\necho \"\$*\" >> \"\$T_LOG\"\n");
+    chmod($bin.'/php', 0755);
+
+    $env = ['TESSERARR_ROLE' => 'central', 'PATH' => $bin.':'.getenv('PATH'), 'T_LOG' => $log, 'REVERB_SERVER_PORT' => $port ?? false];
+    $process = new Process(['sh', dirname(__DIR__, 3).'/docker/entrypoint.sh', 'reverb'], env: $env);
+    $process->run();
+    $logged = is_file($log) ? trim((string) file_get_contents($log)) : '';
+    @unlink($bin.'/php');
+    @unlink($log);
+    @rmdir($bin);
+
+    expect($process->getExitCode())->toBe(0)
+        ->and($logged)->toBe($expected);
+})->with([
+    'the default' => [null, '/app/artisan reverb:start --host=0.0.0.0 --port=8081'],
+    'from the environment' => ['9000', '/app/artisan reverb:start --host=0.0.0.0 --port=9000'],
+]);

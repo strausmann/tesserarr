@@ -16,7 +16,10 @@ runs every part; a command and the variable `TESSERARR_ROLE` decide which.
 | Satellite (optional) | the file work next to the media storage | a token of the central instance; no database |
 
 Each process of the central instance is its own container from the same image: `web`, `worker`, `scheduler` and
-`reverb`. A one-off `migrate` container runs `artisan tesserarr:migrate` before them and writes a database backup first
+`reverb`. `reverb` is the WebSocket server of the [live updates](/tesserarr/admin/status/#live-updates): the web server
+forwards the path `/app` to it, so one public address and one tunnel target serve the pages and their live updates. The
+application announces events to Reverb over the network of the stack, with the app secret; Reverb's own API is not
+reachable from outside. A one-off `migrate` container runs `artisan tesserarr:migrate` before them and writes a database backup first
 when migrations are pending.
 
 ## Next steps

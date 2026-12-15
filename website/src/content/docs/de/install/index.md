@@ -15,7 +15,11 @@ führt jeden Teil aus; ein Befehl und die Variable `TESSERARR_ROLE` entscheiden,
 | Zentrale | Weboberfläche, API, Worker, Scheduler, WebSocket-Server | PostgreSQL 18, eine erreichbare Adresse |
 | Satellit (freiwillig) | die Dateiarbeit neben dem Medienspeicher | ein Token der Zentrale; keine Datenbank |
 
-Jeder Prozess der Zentrale ist ein eigener Container aus demselben Image: `web`, `worker`, `scheduler` und `reverb`. Ein
+Jeder Prozess der Zentrale ist ein eigener Container aus demselben Image: `web`, `worker`, `scheduler` und `reverb`. `reverb` ist der
+WebSocket-Server der [Live-Aktualisierung](/tesserarr/de/admin/status/#live-aktualisierung): Der Webserver leitet den
+Pfad `/app` an ihn weiter, eine öffentliche Adresse und ein Tunnelziel bedienen also die Seiten und ihre Live-Updates. Die
+Anwendung kündigt Reverb Ereignisse im Netz des Stacks an, mit dem App-Geheimnis; die eigene API von Reverb ist von außen
+nicht erreichbar. Ein
 einmaliger Container `migrate` führt vorher `artisan tesserarr:migrate` aus und schreibt zuerst eine Sicherung der
 Datenbank, wenn Migrationen anstehen.
 

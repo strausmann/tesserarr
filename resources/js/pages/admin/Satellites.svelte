@@ -14,10 +14,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { onMount } from 'svelte';
     import AppHead from '@/components/AppHead.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
+    import LiveIndicator from '@/components/LiveIndicator.svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
     import Field from '@/components/ui/Field.svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { locale, t } from '@/lib/i18n';
+    import { reloadSoon, useLive } from '@/lib/live.svelte';
     import type { SatelliteRow } from '@/lib/satellites';
     import {
         ago,
@@ -30,9 +32,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     // The satellites (Satellites.dc.html): where they run, whether they are
     // alive, what they did last. The token of a new satellite is held here, in
-    // memory, and shown once; it is never a prop. The list refreshes itself
-    // while the page is open, so "waiting for the first report" turns into
-    // "online" without a reload.
+    // memory, and shown once; it is never a prop. The list follows the
+    // announcements of the server (task 22), so "waiting for the first report"
+    // turns into "online" without a reload; without a socket it asks every 15
+    // seconds (lib/live.svelte.ts).
     let {
         satellites,
         central_url,
@@ -52,13 +55,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let selectedId = $state<number | null>(null);
     const selected = $derived(satellites.find((s) => s.id === selectedId) ?? satellites[0] ?? null);
 
+    const live = useLive(
+        'satellites',
+        ['.satellite.status.changed', '.satellite.job.finished'],
+        () => reloadSoon(['satellites']),
+    );
+
+    // The "last seen 12 s ago" of every row moves on its own.
     let now = $state(new Date());
     onMount(() => {
         const timer = setInterval(() => {
             now = new Date();
-            if (document.visibilityState === 'visible') {
-                router.reload({ only: ['satellites'] });
-            }
         }, refresh_seconds * 1000);
 
         return () => clearInterval(timer);
@@ -199,9 +206,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <h1 class="tr-page-title">{t('satellites.title')}</h1>
             <p class="tr-lead">{t('satellites.lead')}</p>
         </div>
-        <button type="button" class="tr-button tr-button--primary" onclick={() => (registering = true)}>
-            {t('satellites.register')}
-        </button>
+        <div class="flex flex-wrap items-center gap-3">
+            <LiveIndicator status={live.status()} />
+            <button type="button" class="tr-button tr-button--primary" onclick={() => (registering = true)}>
+                {t('satellites.register')}
+            </button>
+        </div>
     </header>
 
     {#if issued}

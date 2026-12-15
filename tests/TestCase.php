@@ -8,10 +8,12 @@ use App\Identity\LoginMethod;
 use App\Mfa\SessionAuthContext;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Broadcasting\BroadcastEvent;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
+use Illuminate\Support\Facades\Queue;
 use Laravel\Fortify\Features;
 
 abstract class TestCase extends BaseTestCase
@@ -27,6 +29,10 @@ abstract class TestCase extends BaseTestCase
         parent::setUp();
 
         config(['tesserarr.setting_env' => array_fill_keys(array_keys((array) config('tesserarr.setting_env')), null)]);
+
+        // The test environment uses the Reverb driver (the channel tests need its authorisation), and the queue is
+        // synchronous: an announcement would be sent to a server that is not there. No test wants the network call.
+        Queue::fake([BroadcastEvent::class]);
     }
 
     /**

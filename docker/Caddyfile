@@ -56,6 +56,18 @@
 
 	encode zstd br gzip
 
+	# The live interface (task 22): the WebSocket of Reverb under /app, forwarded
+	# to the Reverb process (docker/entrypoint.sh, role "reverb"), so that one
+	# public address, and in the tunnel one target, serves the page and its live
+	# updates. Only /app: Reverb's own HTTP API (/apps/...), where the
+	# application announces events with the app secret, is not reachable from
+	# outside. Without a Reverb process the upgrade fails with 502 and the page
+	# falls back to polling. Flushed at once, because a socket is not a download.
+	# https://caddyserver.com/docs/caddyfile/directives/reverse_proxy
+	reverse_proxy /app/* {$REVERB_UPSTREAM:reverb:8081} {
+		flush_interval -1
+	}
+
 	{$CADDY_SERVER_EXTRA_DIRECTIVES}
 
 	php_server

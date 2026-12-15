@@ -24,6 +24,17 @@ setzt du dort, nicht hier. Jede Version ergänzt die Variablen ihrer Funktionen 
 | `TESSERARR_PII_PREVIOUS_KEYS` | leer | Alte Werte von `TESSERARR_PII_KEY`, durch Komma getrennt; damit wird weiter gelesen, bis `tesserarr:pii:rotate` alles neu geschrieben hat. Geheim. |
 | `TESSERARR_BLIND_INDEX_PREVIOUS_KEY` | leer | Der alte `TESSERARR_BLIND_INDEX_KEY`; solange er gesetzt ist, berechnet `tesserarr:pii:rotate` den Blindindex neu. Geheim. |
 
+## Live-Aktualisierung (Reverb)
+
+| Variable | Standard | Bedeutung |
+| --- | --- | --- |
+| `BROADCAST_CONNECTION` | `reverb` im Stack, sonst `null` | `reverb` schaltet die Live-Aktualisierung ein; `null` lässt sie aus, und die Seiten fragen alle 15 Sekunden. |
+| `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET` | leer | Die App des WebSocket-Servers. Schlüssel und Geheimnis einmal erzeugen, zum Beispiel je `openssl rand -hex 16`. Der Schlüssel ist öffentlich: Die Seite bekommt ihn, um den Socket zu öffnen. Das Geheimnis signiert die Aufrufe der Anwendung an Reverb und erreicht nie einen Browser. Geheim: `REVERB_APP_SECRET`. |
+| `REVERB_HOST`, `REVERB_PORT`, `REVERB_SCHEME` | `localhost`, `8081`, `http` in `.env.example` | Wo die Anwendung und der Worker Reverb erreichen, normalerweise der Container `reverb`: `reverb`, `8081`, `http`. |
+| `REVERB_SERVER_PORT` | `8081` | Der Port, auf dem der Container `reverb` lauscht. |
+| `REVERB_UPSTREAM` | `reverb:8081` | Am Container `web` gesetzt: wohin der Webserver `/app` weiterleitet. |
+| `REVERB_ALLOWED_ORIGINS` | der Host von `APP_URL` | Hostnamen, durch Kommas getrennt, deren Seiten einen Socket öffnen dürfen. |
+
 ## Mail
 
 | Variable | Standard | Bedeutung |

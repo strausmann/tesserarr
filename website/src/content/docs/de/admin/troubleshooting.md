@@ -9,6 +9,7 @@ description: Erste Prüfungen, wenn etwas nicht funktioniert.
 | `/up` antwortet mit `500` | Die Datenbank: Host, Port, Benutzer und Passwort unter [Konfiguration](/tesserarr/de/install/configuration/). |
 | Ein Container endet sofort mit „needs TESSERARR_ROLE“ | Ein Prozess, der zur anderen Rolle gehört, zum Beispiel `worker` auf einem Satelliten. |
 | Jede Anfrage scheint vom Proxy zu kommen | `TESSERARR_TRUSTED_PROXIES` nennt den Proxy, und der Proxy setzt `X-Forwarded-For`. |
+| Eine Seite zeigt „Aktualisiert alle 15 Sekunden“ | Die Live-Verbindung fehlt: [Prüfungen auf der Statusseite](/tesserarr/de/admin/status/#wenn-die-seite-aktualisiert-alle-15-sekunden-zeigt). |
 | `413` bei einer API-Anfrage | Der Körper ist größer als 64 KiB, die Grenze von `/api/`. |
 
 Diese Seite wächst mit jeder Version.

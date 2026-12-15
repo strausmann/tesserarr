@@ -22,6 +22,9 @@ import { defineConfig } from 'vitest/config';
 // Expires: 2027-02-22
 const components = [
     'resources/js/components/AboutDialog.svelte',
+    // Task 22.
+    'resources/js/components/LiveIndicator.svelte',
+    'resources/js/pages/Status.svelte',
     'resources/js/components/EmptyState.svelte',
     'resources/js/components/UpdateNotice.svelte',
     'resources/js/components/ui/Collapsible.svelte',

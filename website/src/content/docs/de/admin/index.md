@@ -7,6 +7,7 @@ description: "Tesserarr für deine Freunde betreiben: Konten, Anmeldung, Rechte,
 | --- | --- |
 | Freunde einladen und Zugang wiederherstellen | [Einladungen](/tesserarr/de/admin/invitations/) |
 | Sonarr, Radarr, Prowlarr, Syncthing und Plex anbinden | [Verbindungen](/tesserarr/de/admin/connections/) |
+| Sehen, wie alles antwortet | [Statusseite](/tesserarr/de/admin/status/) |
 | Festlegen, wie man sich anmeldet | [Anmeldewege](/tesserarr/de/admin/login-methods/) |
 | Einen zweiten Faktor verlangen | [MFA und Wiederherstellung](/tesserarr/de/admin/mfa-and-recovery/) |
 | Konten, Rollen und Sperren verwalten | [Nutzer](/tesserarr/de/admin/users/) |

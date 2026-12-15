@@ -2,12 +2,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Local development stack: PostgreSQL plus the central instance as web,
-# worker and scheduler, all from the same image.
+# worker, scheduler and reverb, all from the same image.
 #
 #   cp .env.example .env
 #   docker compose --env-file docker/base-images.env -f compose.dev.yaml run --rm --no-deps web artisan key:generate --show
 #   (put the key into .env as APP_KEY)
 #   echo "base64:$(openssl rand -base64 32)"   (twice: TESSERARR_PII_KEY and TESSERARR_BLIND_INDEX_KEY in .env)
+#   openssl rand -hex 16   (twice: REVERB_APP_KEY and REVERB_APP_SECRET in .env; the live pages poll without them)
 #   docker compose --env-file docker/base-images.env -f compose.dev.yaml up --build
 #
 # --env-file docker/base-images.env supplies the base image pins the build
@@ -33,6 +34,11 @@ x-app: &app
         DB_DATABASE: tesserarr
         DB_USERNAME: tesserarr
         DB_PASSWORD: tesserarr
+        # The application announces events to Reverb over the network of the stack; the browser reaches Reverb through
+        # the web server (/app, docker/Caddyfile), not through these.
+        REVERB_HOST: reverb
+        REVERB_PORT: '8081'
+        REVERB_SCHEME: http
     volumes:
         - /etc/localtime:/etc/localtime:ro
     depends_on:
@@ -101,5 +107,14 @@ services:
     scheduler:
         <<: *app
         command: ['scheduler']
+        healthcheck:
+            disable: true
+
+    # The WebSocket server of the live interface (task 22). The web server
+    # forwards /app to it; REVERB_APP_ID, REVERB_APP_KEY and REVERB_APP_SECRET
+    # come from .env (cp .env.example .env, then put values in).
+    reverb:
+        <<: *app
+        command: ['reverb']
         healthcheck:
             disable: true

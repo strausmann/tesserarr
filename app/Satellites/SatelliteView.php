@@ -56,13 +56,12 @@ final class SatelliteView
 
         return array_values($satellites->map(function (Satellite $satellite) use ($now, $lastJobs, $tokenUse, $shares): array {
             $job = $lastJobs->get($satellite->id);
-            $state = SatelliteStatus::for($satellite, $now);
             $used = $tokenUse->get($satellite->id);
 
             return [
                 'id' => $satellite->id,
                 'name' => $satellite->name,
-                'state' => $state === SatelliteStatus::OFFLINE && $satellite->last_seen_at === null ? self::WAITING : $state,
+                'state' => self::stateOf($satellite, $now),
                 'version' => $satellite->version,
                 'protocol' => $satellite->protocol,
                 'capabilities' => $satellite->capabilities,
@@ -81,6 +80,14 @@ final class SatelliteView
                 'shares' => $shares->get($satellite->id, []),
             ];
         })->all());
+    }
+
+    /** The state of one satellite as the page names it (`waiting` before the first heartbeat). */
+    public static function stateOf(Satellite $satellite, CarbonInterface $now): string
+    {
+        $state = SatelliteStatus::for($satellite, $now);
+
+        return $state === SatelliteStatus::OFFLINE && $satellite->last_seen_at === null ? self::WAITING : $state;
     }
 
     /**

@@ -7,11 +7,13 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Satellite;
 
+use App\Broadcasting\SatelliteStatusAnnouncer;
 use App\Http\Controllers\Controller;
 use App\Satellites\JobType;
 use App\Satellites\Protocol;
 use App\Satellites\Satellite;
 use App\Satellites\SatelliteJobs;
+use App\Satellites\SatelliteView;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\Endpoint;
 use Dedoc\Scramble\Attributes\Response as ResponseDoc;
@@ -26,7 +28,10 @@ use Illuminate\Http\Response;
  */
 final class HeartbeatController extends Controller
 {
-    public function __construct(private readonly SatelliteJobs $jobs) {}
+    public function __construct(
+        private readonly SatelliteJobs $jobs,
+        private readonly SatelliteStatusAnnouncer $announcer,
+    ) {}
 
     /**
      * Report that a satellite is alive.
@@ -50,6 +55,9 @@ final class HeartbeatController extends Controller
     {
         $protocol = $request->validate(['protocol' => ['required', 'integer', 'min:0', 'max:32767']])['protocol'];
 
+        // The state before this heartbeat, to announce a change (task 22).
+        $before = SatelliteView::stateOf($satellite, now());
+
         $satellite->forceFill([
             'last_seen_at' => now(),
             'version' => is_string($request->input('version')) ? (mb_substr($request->input('version'), 0, 40) ?: null) : null,
@@ -59,6 +67,7 @@ final class HeartbeatController extends Controller
         // Another version may send another shape: it is answered before the rest is read.
         if (! in_array($protocol, Protocol::SUPPORTED, true)) {
             $satellite->save();
+            $this->announcer->afterHeartbeat($satellite, $before);
 
             return response()->json(['supported' => Protocol::SUPPORTED], 426);
         }
@@ -84,6 +93,7 @@ final class HeartbeatController extends Controller
             'finished_job_ids' => array_values($valid['finished_job_ids']),
         ])->save();
 
+        $this->announcer->afterHeartbeat($satellite, $before);
         $this->jobs->expireStale($satellite);
 
         return response()->noContent();

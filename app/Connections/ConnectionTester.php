@@ -10,6 +10,7 @@ namespace App\Connections;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
+use App\Broadcasting\ConnectionStatusChanged;
 use App\Connections\Probes\PlexProbe;
 use App\Connections\Probes\ProwlarrProbe;
 use App\Connections\Probes\RadarrProbe;
@@ -27,8 +28,8 @@ use Illuminate\Support\Facades\DB;
  * `syncthing_check` (the satellite holds the key; the job names the address
  * only). The result is stored as `last_status` with the time of the check; a
  * Plex that answers 401 is also marked `reauth_required`, and stays so until a
- * good answer. Changing the state is announced from task 22 on
- * (ConnectionStatusChanged), not here.
+ * good answer. A change of the state is announced (ConnectionStatusChanged,
+ * task 22): the open status page follows without a reload.
  */
 final class ConnectionTester
 {
@@ -117,6 +118,8 @@ final class ConnectionTester
         }
         $status = $result->toArray() + ['reauth_required' => $reauth];
         $now = now();
+        // The state this connection had before, for the announcement (the stored one: a test may run in another process).
+        $before = $this->storedState($connection);
 
         // Only while it is still the connection that was tested: a key or an address written
         // meanwhile belongs to a result that is not here yet, and the old answer must not hide that.
@@ -132,6 +135,19 @@ final class ConnectionTester
             $connection->setAttribute('last_status', $status);
             $connection->setAttribute('last_checked_at', $now);
             $connection->syncOriginal();
+
+            // Only a change is news (task 22); the first test of a connection counts as one.
+            if ($before !== $result->state->value) {
+                event(new ConnectionStatusChanged((int) $connection->getKey(), $result->state->value));
+            }
         }
+    }
+
+    private function storedState(Connection $connection): ?string
+    {
+        $stored = DB::table('connections')->where('id', $connection->getKey())->value('last_status');
+        $state = is_string($stored) ? (json_decode($stored, true)['state'] ?? null) : null;
+
+        return is_string($state) ? $state : null;
     }
 }

@@ -5,12 +5,24 @@
 
 declare(strict_types=1);
 
+use App\Authorization\Permission;
+use App\Models\User;
 use Illuminate\Support\Facades\Broadcast;
+use Illuminate\Support\Facades\Gate;
 
-// Loaded by App\Runtime\RoleBoot after Broadcast::routes(). The one
-// channel is the account's own: self-service, no permission
+// Loaded by App\Runtime\RoleBoot after Broadcast::routes(). The account's own
+// channel is self-service, no permission
 // (tests/Feature/Security/AuthorizerCallersTest.php). A channel that needs a
-// permission asks the Authorizer, like every route.
+// permission asks the Authorizer through the gate of that permission, like
+// every route (ADR-0016); the callback is only reached for a signed-in account
+// of the session, so a token on /broadcasting/auth never gets this far
+// (tests/Feature/Broadcasting/ChannelAuthTest.php). All channels are private.
 Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
     return (string) $user->id === (string) $id;
 });
+
+// The status page: the state of the connections (task 22).
+Broadcast::channel('status', static fn (User $user): bool => Gate::forUser($user)->allows(Permission::StatusView->value));
+
+// The satellites page: their state and their jobs (task 22).
+Broadcast::channel('satellites', static fn (User $user): bool => Gate::forUser($user)->allows(Permission::SatellitesManage->value));

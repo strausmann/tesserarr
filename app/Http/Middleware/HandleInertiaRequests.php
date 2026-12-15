@@ -78,6 +78,10 @@ class HandleInertiaRequests extends Middleware
             // The host passkeys are bound to (task 11): the page explains a
             // mismatch when it is opened under another address (lib/passkeys.ts).
             'passkeys' => ['rp_id' => (string) config('passkeys.relying_party_id')],
+            // The live interface (task 22): the app key of Reverb, which is public by design (it names the app to the
+            // WebSocket; the secret signs the server's own calls and never leaves it). The socket opens on the host the
+            // page was opened under, path /app (docker/Caddyfile forwards it). Null without Reverb: the pages poll.
+            'live' => $user === null ? null : $this->live(),
             // The newest published release, for the operator's "About"
             // dialog only. Optional: loaded by the dialog with a partial
             // reload, never with a page (App\Updates\ReleaseCheck).
@@ -90,6 +94,20 @@ class HandleInertiaRequests extends Middleware
                 'collapsed' => $user !== null ? CollapsibleSection::known($user->ui_collapsed ?? []) : [],
             ],
         ];
+    }
+
+    /**
+     * @return array{key: string}|null
+     */
+    private function live(): ?array
+    {
+        $key = config('broadcasting.connections.reverb.key');
+
+        if (config('broadcasting.default') !== 'reverb' || ! is_string($key) || $key === '') {
+            return null;
+        }
+
+        return ['key' => $key];
     }
 
     /**
