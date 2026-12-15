@@ -13,6 +13,7 @@ use App\Catalog\GrantChange;
 use App\Catalog\InvalidBulkAction;
 use App\Console\Commands\Concerns\FindsAccounts;
 use App\Console\Commands\Concerns\FindsMediaShares;
+use App\Console\Support\TerminalText;
 use Illuminate\Console\Command;
 
 final class GrantSet extends Command
@@ -21,8 +22,10 @@ final class GrantSet extends Command
     use FindsMediaShares;
 
     protected $signature = 'tesserarr:grant:set
-        {share : the name or the id of a media share}
-        {path : the folder, relative to the share ("" for the whole share)}
+        {path? : the folder, relative to the share}
+        {--share= : the name of the media share}
+        {--share-id= : the id of the media share (instead of --share)}
+        {--whole-share : the rule is for the whole share, not for a folder (an empty path is refused)}
         {--user= : the account, by username; leave it out for the default grant (everybody)}
         {--remove : take the rule away instead of giving it}';
 
@@ -30,8 +33,23 @@ final class GrantSet extends Command
 
     public function handle(BulkGrantAction $bulk): int
     {
-        $share = $this->findShare((string) $this->argument('share'));
+        $share = $this->findShare();
         if ($share === null) {
+            return self::FAILURE;
+        }
+
+        // The whole share is a decision, not an empty string: "" typed by mistake would open everything.
+        $path = $this->argument('path');
+        if ($this->option('whole-share')) {
+            if (is_string($path) && $path !== '') {
+                $this->error('Name a folder or use --whole-share, not both.');
+
+                return self::FAILURE;
+            }
+            $path = '';
+        } elseif (! is_string($path) || $path === '') {
+            $this->error(is_string($path) ? 'An empty path would be the whole share: say so with --whole-share.' : 'Name a folder, or use --whole-share for the whole share.');
+
             return self::FAILURE;
         }
 
@@ -49,7 +67,7 @@ final class GrantSet extends Command
             : ($userId === null ? GrantChange::grantDefault() : GrantChange::grantUser($userId));
 
         try {
-            $result = $bulk->apply(Actor::console(), null, $share, [(string) $this->argument('path')], $change);
+            $result = $bulk->apply(Actor::console(), null, $share, [$path], $change);
         } catch (InvalidBulkAction $refused) {
             $this->error(match ($refused->reason) {
                 InvalidBulkAction::UNKNOWN_PATH => 'The index does not know that folder. Read the share again first (tesserarr:index:rebuild).',
@@ -60,7 +78,31 @@ final class GrantSet extends Command
             return self::FAILURE;
         }
 
-        $this->info($result->changed > 0 ? ($this->option('remove') ? 'Rule removed.' : 'Rule written.') : 'Nothing to change: it was already so.');
+        $audience = $userId === null ? 'everybody' : TerminalText::safe((string) $this->option('user'));
+        if ($this->option('remove') && $result->changed === 0) {
+            $this->error(sprintf(
+                'There is no such rule on %s for %s in %s. Nothing was removed; the folder must be spelled exactly as in the index (tesserarr:grant:list shows the rules).',
+                $path === '' ? 'the whole share' : '"'.TerminalText::safe($path).'"',
+                $audience,
+                $this->describeShare($share),
+            ));
+
+            return self::FAILURE;
+        }
+
+        $this->info($result->changed > 0
+            ? ($this->option('remove') ? 'Rule removed' : 'Rule written').' on '.$this->describeShare($share).'.'
+            : 'Nothing to change: it was already so.');
+
+        foreach ($result->stillVisible as $left) {
+            $this->warn(sprintf(
+                '%s still sees %s through the rule on %s (%s).',
+                $audience,
+                $left['path'] === '' ? 'the whole share' : '"'.TerminalText::safe($left['path']).'"',
+                $left['via_path'] === '' ? 'the whole share' : '"'.TerminalText::safe($left['via_path']).'"',
+                $left['via_audience'] === 'all' ? 'for everybody' : 'for this account',
+            ));
+        }
 
         return self::SUCCESS;
     }

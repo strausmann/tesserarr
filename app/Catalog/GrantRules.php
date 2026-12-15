@@ -43,6 +43,7 @@ final class GrantRules
 
         $rules = Grant::query()
             ->where('media_share_id', $share->getKey())
+            ->whereNull('orphaned_at')
             ->where(function (Builder $query) use ($above, $paths, $parent): void {
                 $query->whereIn('relative_path', array_values(array_unique($above)));
                 if ($parent !== null) {
@@ -85,6 +86,50 @@ final class GrantRules
     }
 
     /**
+     * The rules that still cover each of $paths for the audience of a revoke:
+     * the account's own rules and the default grants when $userId is set, the
+     * default grants alone when it is not. For each path the most specific one
+     * (the deepest), or nothing.
+     *
+     * @param  list<string>  $paths
+     * @return list<array{path: string, via_path: string, via_audience: 'all'|'user'}>
+     */
+    public function coveredAfterRevoke(MediaShare $share, array $paths, ?int $userId): array
+    {
+        $above = [''];
+        foreach ($paths as $path) {
+            $walked = '';
+            foreach ($path === '' ? [] : explode('/', $path) as $segment) {
+                $walked = $walked === '' ? $segment : $walked.'/'.$segment;
+                $above[] = $walked;
+            }
+        }
+
+        $rules = Grant::query()
+            ->where('media_share_id', $share->getKey())
+            ->whereNull('orphaned_at')
+            ->where(fn (Builder $who) => $userId === null ? $who->whereNull('user_id') : $who->whereNull('user_id')->orWhere('user_id', $userId))
+            ->whereIn('relative_path', array_values(array_unique($above)))
+            ->get(['user_id', 'relative_path']);
+
+        $covered = [];
+        foreach ($paths as $path) {
+            $best = null;
+            foreach ($rules as $rule) {
+                $rulePath = $rule->relative_path;
+                if (($rulePath === '' || $path === $rulePath || str_starts_with($path, $rulePath.'/')) && ($best === null || strlen($rulePath) > strlen($best->relative_path))) {
+                    $best = $rule;
+                }
+            }
+            if ($best !== null) {
+                $covered[] = ['path' => $path, 'via_path' => $best->relative_path, 'via_audience' => $best->user_id === null ? 'all' : 'user'];
+            }
+        }
+
+        return $covered;
+    }
+
+    /**
      * One page of the rules of a share, by path. A keyset page: $after is the
      * last [path, id] of the page before.
      *
@@ -115,6 +160,7 @@ final class GrantRules
                 'username' => $rule->user?->username,
                 'created_by' => $rule->creator?->username,
                 'created_at' => $rule->created_at?->toIso8601String(),
+                'orphaned' => $rule->orphaned_at !== null,
             ];
         }
 

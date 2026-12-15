@@ -18,12 +18,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         bulkGrant,
         errorKey,
         listRules,
+        reactivateRule,
         removeRule,
         rescan,
         ruleState,
         searchFolders,
         type Audience,
         type RuleRow,
+        type StillVisible,
         type SearchHit,
     } from '@/lib/grants';
     import { t } from '@/lib/i18n';
@@ -178,13 +180,31 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         ticks++;
     }
 
+    /** What an operator must not miss after a revoke: paths without a rule, and folders that stay visible. */
+    function leftOver(noRule: string[], stillVisible: StillVisible[]): string {
+        const parts: string[] = [];
+        if (noRule.length > 0) parts.push(t('grants.no_rule', { n: noRule.length, paths: noRule.slice(0, 3).join(', ') }));
+        for (const left of stillVisible.slice(0, 3)) {
+            parts.push(
+                t('grants.still_visible', {
+                    path: left.path === '' ? t('grants.whole_share') : left.path,
+                    via: left.via_path === '' ? t('grants.whole_share') : left.via_path,
+                    who: left.via_audience === 'all' ? t('grants.everybody') : t('grants.this_account'),
+                }),
+            );
+        }
+        if (stillVisible.length > 3) parts.push(t('grants.still_visible_more', { n: stillVisible.length - 3 }));
+
+        return parts.length === 0 ? '' : ' '+parts.join(' ');
+    }
+
     async function apply(action: 'grant' | 'revoke'): Promise<void> {
         if (selection.size === 0 || busy) return;
         busy = true;
         notice = null;
         try {
             const result = await bulkGrant(share.id, selection.paths, action, audience);
-            notice = t('grants.done', { changed: result.changed, unchanged: result.unchanged });
+            notice = t('grants.done', { changed: result.changed, unchanged: result.unchanged }) + leftOver(result.no_rule, result.still_visible);
             selection.clear();
             ticks++;
             loader.cache.clear();
@@ -198,9 +218,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     async function remove(rule: RuleRow): Promise<void> {
         try {
-            await removeRule(rule.id);
+            const result = await removeRule(rule.id);
             loader.cache.clear();
-            notice = t('grants.removed');
+            notice = t('grants.removed') + leftOver([], result.still_visible);
+            await Promise.all([show(), loadRules()]);
+        } catch (error) {
+            notice = say(error instanceof GrantError ? error.code : 'failed');
+        }
+    }
+
+    async function reactivate(rule: RuleRow): Promise<void> {
+        try {
+            await reactivateRule(rule.id);
+            loader.cache.clear();
+            notice = t('grants.reactivated');
             await Promise.all([show(), loadRules()]);
         } catch (error) {
             notice = say(error instanceof GrantError ? error.code : 'failed');
@@ -265,10 +296,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     <tbody>
                         {#each rules as rule (rule.id)}
                             <tr>
-                                <th scope="row" class="tr-catalog-name">{rule.path === '' ? t('grants.whole_share') : rule.path}</th>
+                                <th scope="row" class="tr-catalog-name">
+                                    {rule.path === '' ? t('grants.whole_share') : rule.path}
+                                    {#if rule.orphaned}
+                                        <span class="tr-tag tr-tag--bad" title={t('grants.orphaned_hint')}>{t('grants.orphaned')}</span>
+                                    {/if}
+                                </th>
                                 <td>{rule.audience === 'all' ? t('grants.everybody') : rule.username}</td>
                                 <td>{rule.created_by ?? '–'}</td>
                                 <td>
+                                    {#if rule.orphaned}
+                                        <button type="button" class="tr-button" aria-label={t('grants.reactivate')} onclick={() => reactivate(rule)}>
+                                            {t('grants.reactivate_short')}
+                                        </button>
+                                    {/if}
                                     <button type="button" class="tr-button tr-button--danger" aria-label={t('grants.remove')} onclick={() => remove(rule)}>
                                         {t('grants.remove_short')}
                                     </button>

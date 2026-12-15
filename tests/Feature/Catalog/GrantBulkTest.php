@@ -9,6 +9,8 @@ use App\Audit\AuditEntry;
 use App\Catalog\BulkGrantAction;
 use App\Catalog\Grant;
 use App\Models\User;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 
 /*
 | The rules of a share for the people who keep them (task 21): the bulk
@@ -74,14 +76,102 @@ it('takes the maximum of 500 folders with long paths through the raised body lim
     bulk($this->operator, $this->share, ['paths' => $paths, 'action' => 'revoke', 'audience' => 'all'])->assertOk()->assertJson(['changed' => 0, 'unchanged' => 500]);
 });
 
-it('writes one audit entry per action with the count and no path list', function () {
+it('writes one audit entry per folder that was changed, with its path', function () {
     bulk($this->operator, $this->share, ['paths' => ['Serien/Alpha', 'Serien/Beta'], 'action' => 'grant', 'audience' => 'all'])->assertOk();
     bulk($this->operator, $this->share, ['paths' => ['Filme'], 'action' => 'grant', 'audience' => 'user', 'user_id' => $this->friend->id])->assertOk();
 
     $entries = AuditEntry::query()->where('action', 'grant.create')->orderBy('id')->get();
-    expect($entries)->toHaveCount(2)
-        ->and($entries[0]->context['count'])->toBe(2)->and($entries[0]->context)->not->toHaveKey('path')
-        ->and($entries[1]->context['path'])->toBe('Filme')->and($entries[1]->context['user'])->toBe($this->friend->username);
+    expect($entries)->toHaveCount(3)
+        ->and($entries->map(fn ($e) => $e->context['path'])->all())->toBe(['Serien/Alpha', 'Serien/Beta', 'Filme'])
+        ->and($entries[0]->context['audience'])->toBe('all')
+        ->and($entries[2]->context['user'])->toBe($this->friend->username);
+});
+
+it('writes an audit entry for every one of 120 folders granted and revoked, and only for the ones that really changed', function () {
+    $folders = array_map(fn ($i) => 'Serien/F'.$i, range(1, 120));
+    indexFolders($this->share, $folders);
+
+    bulk($this->operator, $this->share, ['paths' => $folders, 'action' => 'grant', 'audience' => 'all'])->assertOk()->assertJson(['changed' => 120]);
+    expect(AuditEntry::query()->where('action', 'grant.create')->count())->toBe(120);
+
+    // Asked again: nothing changed, nothing is written.
+    bulk($this->operator, $this->share, ['paths' => $folders, 'action' => 'grant', 'audience' => 'all'])->assertOk()->assertJson(['changed' => 0]);
+    expect(AuditEntry::query()->where('action', 'grant.create')->count())->toBe(120);
+
+    // Revoke 120 plus one that never had a rule: the entries name the 120 that were removed, not the ones asked for.
+    bulk($this->operator, $this->share, ['paths' => [...$folders, 'Filme'], 'action' => 'revoke', 'audience' => 'all'])->assertOk()->assertJson(['changed' => 120, 'unchanged' => 1]);
+    $deleted = AuditEntry::query()->where('action', 'grant.delete')->get()->map(fn ($e) => $e->context['path'])->all();
+    expect($deleted)->toHaveCount(120)->and($deleted)->not->toContain('Filme');
+});
+
+it('rolls the rules back when an audit entry cannot be written (the change and its entries are one transaction)', function () {
+    DB::unprepared("create function t_refuse_audit() returns trigger language plpgsql as \$\$ begin if new.context->>'path' = 'Serien/Beta' then raise exception 'audit refused'; end if; return new; end \$\$");
+    DB::unprepared('create trigger t_refuse_audit before insert on audit_entries for each row execute function t_refuse_audit()');
+
+    $this->withoutExceptionHandling();
+    expect(fn () => bulk($this->operator, $this->share, ['paths' => ['Serien/Alpha', 'Serien/Beta'], 'action' => 'grant', 'audience' => 'all']))->toThrow(QueryException::class);
+
+    expect(Grant::query()->count())->toBe(0)->and(AuditEntry::query()->where('action', 'grant.create')->count())->toBe(0);
+});
+
+it('rolls the removal of a rule back when its audit entry cannot be written', function () {
+    $rule = grantOn($this->share, null, 'Serien/Beta');
+    DB::unprepared("create function t_refuse_audit() returns trigger language plpgsql as \$\$ begin if new.action = 'grant.delete' then raise exception 'audit refused'; end if; return new; end \$\$");
+    DB::unprepared('create trigger t_refuse_audit before insert on audit_entries for each row execute function t_refuse_audit()');
+
+    $this->withoutExceptionHandling();
+    expect(fn () => test()->actingAs($this->operator)->withHeader('X-Requested-With', 'tesserarr')->deleteJson('/api/v1/app/grants/'.$rule->id))->toThrow(QueryException::class);
+
+    expect(Grant::query()->whereKey($rule->id)->exists())->toBeTrue();
+});
+
+it('tells a revoke that the folder stays visible, and through which rule', function () {
+    grantOn($this->share, null, 'Serien');
+    grantOn($this->share, $this->friend, 'Serien/Alpha');
+
+    $answer = bulk($this->operator, $this->share, ['paths' => ['Serien/Alpha'], 'action' => 'revoke', 'audience' => 'user', 'user_id' => $this->friend->id])->assertOk();
+
+    expect($answer->json('changed'))->toBe(1)
+        ->and($answer->json('still_visible'))->toBe([['path' => 'Serien/Alpha', 'via_path' => 'Serien', 'via_audience' => 'all']]);
+    // The friend still opens it: that is what the warning is about.
+    expect(levelNames(getLevel($this->friend, $this->share, ['path' => 'Serien'])))->toContain('Alpha');
+});
+
+it('names a rule on a parent folder of the same account as the reason', function () {
+    grantOn($this->share, $this->friend, 'Serien');
+    grantOn($this->share, $this->friend, 'Serien/Alpha');
+
+    $answer = bulk($this->operator, $this->share, ['paths' => ['Serien/Alpha'], 'action' => 'revoke', 'audience' => 'user', 'user_id' => $this->friend->id])->assertOk();
+
+    expect($answer->json('still_visible.0.via_path'))->toBe('Serien')->and($answer->json('still_visible.0.via_audience'))->toBe('user');
+});
+
+it('does not warn when nothing covers the folder any more, and lists paths without a rule', function () {
+    grantOn($this->share, $this->friend, 'Serien/Alpha');
+
+    $answer = bulk($this->operator, $this->share, ['paths' => ['Serien/Alpha', 'serien/alpha'], 'action' => 'revoke', 'audience' => 'user', 'user_id' => $this->friend->id])->assertOk();
+
+    expect($answer->json('still_visible'))->toBe([])->and($answer->json('no_rule'))->toBe(['serien/alpha']);
+});
+
+it('does not count the rule of another account as a reason for "everybody"', function () {
+    $other = catalogFriend();
+    grantOn($this->share, null, 'Serien/Alpha');
+    grantOn($this->share, $other, 'Serien');
+
+    $answer = bulk($this->operator, $this->share, ['paths' => ['Serien/Alpha'], 'action' => 'revoke', 'audience' => 'all'])->assertOk();
+
+    expect($answer->json('still_visible'))->toBe([]);
+});
+
+it('warns about the remaining rule when a single rule is removed', function () {
+    grantOn($this->share, null, 'Serien');
+    $own = grantOn($this->share, $this->friend, 'Serien/Alpha');
+
+    $answer = test()->actingAs($this->operator)->withHeader('X-Requested-With', 'tesserarr')->deleteJson('/api/v1/app/grants/'.$own->id)->assertOk();
+
+    expect($answer->json('removed'))->toBeTrue()
+        ->and($answer->json('still_visible'))->toBe([['path' => 'Serien/Alpha', 'via_path' => 'Serien', 'via_audience' => 'all']]);
 });
 
 it('lets only grants.manage use the rule routes', function () {

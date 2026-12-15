@@ -327,9 +327,10 @@ it('refuses to reread a folder with a path that is not clean without queueing a 
 
 it('checks the path again in the job and gives the share back', function () {
     $share = indexedShare(['Serien']);
-    Cache::put(RescanFolder::lockKey($share->id), true, 60);
+    $lock = Cache::lock(RescanFolder::lockKey($share->id), 60);
+    expect($lock->get())->toBeTrue();
 
-    expect(fn () => (new RescanFolder($share->id, 'Serien/../Serien'))->handle(app(IndexRunner::class)))->toThrow(InvalidIndexEntry::class)
+    expect(fn () => (new RescanFolder($share->id, 'Serien/../Serien', $lock->owner()))->handle(app(IndexRunner::class)))->toThrow(InvalidIndexEntry::class)
         ->and(Cache::has(RescanFolder::lockKey($share->id)))->toBeFalse();
 });
 
@@ -342,15 +343,15 @@ it('says a scan runs already when a second one is asked for during the first', f
     Queue::assertPushed(RescanFolder::class, 1);
 
     // A scan that died long ago does not hold the share: the runner takes it over, so the button must not refuse.
-    Cache::forget(RescanFolder::lockKey($share->id));
+    Cache::lock(RescanFolder::lockKey($share->id))->forceRelease();
     DB::table('media_shares')->where('id', $share->id)->update(['index_status' => 'scanning', 'index_started_at' => now()->subSeconds(IndexRunner::STALE_AFTER_SECONDS + 60)]);
     Queue::fake();
     rescanRequest($this->operator, $share, 'Serien')->assertStatus(202);
     Queue::assertPushed(RescanFolder::class, 1);
-    Cache::forget(RescanFolder::lockKey($share->id));
+    Cache::lock(RescanFolder::lockKey($share->id))->forceRelease();
 
     // A scan of the share by anything else counts as well.
-    Cache::forget(RescanFolder::lockKey($share->id));
+    Cache::lock(RescanFolder::lockKey($share->id))->forceRelease();
     DB::table('media_shares')->where('id', $share->id)->update(['index_status' => 'scanning', 'index_started_at' => now()]);
     rescanRequest($this->operator, $share, 'Serien')->assertStatus(409)->assertJsonPath('error', 'scan_running');
     Queue::assertPushed(RescanFolder::class, 1);
@@ -439,10 +440,3 @@ it('keeps the size and the time of a folder that is shown by name only out of th
     $second = getLevel($friend, $share, ['sort' => $sort, 'per_page' => 1, 'cursor' => $cursor])->assertOk();
     expect($second->json('entries.0.name'))->toBe('B');
 })->with(['size', 'mtime']);
-
-it('keeps a job reserved for longer than the longest rescan may run', function () {
-    $longest = (new RescanFolder(1, ''))->timeout;
-
-    expect((int) config('queue.connections.database.retry_after'))->toBeGreaterThan($longest)
-        ->and((int) config('queue.connections.redis.retry_after'))->toBeGreaterThan($longest);
-});

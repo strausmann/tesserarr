@@ -17,6 +17,7 @@ use App\Catalog\GrantChange;
 use App\Catalog\GrantRules;
 use App\Catalog\InvalidBulkAction;
 use App\Http\Controllers\Controller;
+use App\Indexing\FolderIndex;
 use App\MediaShares\MediaShare;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -76,19 +77,47 @@ final class GrantController extends Controller
         return response()->json($result->toArray());
     }
 
+    /**
+     * Takes up a rule whose folder the index lost (Grant::$orphaned_at) again. Only when the index knows the folder
+     * now, and the operator, not a scan, says it is the same folder.
+     */
+    #[CatalogAccess(reads: false)]
+    public function reactivate(int $grant, #[CurrentUser] User $user): JsonResponse
+    {
+        $rule = Grant::query()->with('share', 'user:id,username')->findOrFail($grant);
+        if ($rule->orphaned_at === null) {
+            return response()->json(['error' => 'not_orphaned'], 422);
+        }
+        if ($rule->relative_path !== '' && ! FolderIndex::query()->where('media_share_id', $rule->media_share_id)->where('path', $rule->relative_path)->exists()) {
+            return response()->json(['error' => 'unknown_path'], 422);
+        }
+
+        $this->db->transaction(function () use ($rule, $user): void {
+            $rule->forceFill(['orphaned_at' => null])->save();
+            $this->audit->record(AuditAction::GrantReactivated, Actor::user($user), $rule->share, [
+                'share' => $rule->share?->name, 'count' => 1, 'changed' => 1, 'audience' => $rule->user_id === null ? 'all' : 'user',
+                'user' => $rule->user?->username, 'path' => $rule->relative_path,
+            ]);
+        }, 3);
+
+        return response()->json(['reactivated' => true]);
+    }
+
     #[CatalogAccess(reads: false)]
     public function destroy(int $grant, #[CurrentUser] User $user): JsonResponse
     {
         $rule = Grant::query()->with('share', 'user:id,username')->findOrFail($grant);
 
-        $this->db->transaction(function () use ($rule, $user): void {
+        $stillVisible = [];
+        $this->db->transaction(function () use ($rule, $user, &$stillVisible): void {
             $rule->delete();
+            $stillVisible = $rule->share === null ? [] : $this->rules->coveredAfterRevoke($rule->share, [$rule->relative_path], $rule->user_id);
             $this->audit->record(AuditAction::GrantDeleted, Actor::user($user), $rule->share, [
                 'share' => $rule->share?->name, 'count' => 1, 'changed' => 1, 'audience' => $rule->user_id === null ? 'all' : 'user',
                 'user' => $rule->user?->username, 'path' => $rule->relative_path,
             ]);
         }, 3);
 
-        return response()->json(['removed' => true]);
+        return response()->json(['removed' => true, 'still_visible' => $stillVisible]);
     }
 }

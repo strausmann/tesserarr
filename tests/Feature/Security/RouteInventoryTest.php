@@ -539,6 +539,17 @@ function auditedRouteCalls(): array
             'call' => fn (array $c) => $app($c['operator'])->deleteJson("/api/v1/app/grants/{$c['grant']->id}")->assertOk(),
             'expect' => fn (array $c) => [AuditAction::GrantDeleted, 'media_share', (int) $c['grant']->media_share_id],
         ],
+        'app-api.grants.reactivate' => [
+            'setup' => function () use ($operator) {
+                $share = indexedShare(['Serien'], 'Reactivated');
+                $grant = grantOn($share, null, 'Serien');
+                $grant->forceFill(['orphaned_at' => now()])->save();
+
+                return ['operator' => $operator(), 'grant' => $grant];
+            },
+            'call' => fn (array $c) => $app($c['operator'])->postJson("/api/v1/app/grants/{$c['grant']->id}/reactivate")->assertOk(),
+            'expect' => fn (array $c) => [AuditAction::GrantReactivated, 'media_share', (int) $c['grant']->media_share_id],
+        ],
         'app-api.shares.rescan' => [
             'setup' => fn () => ['operator' => $operator(), 'share' => indexShare(indexTree(['Serien' => ['a.mkv' => 'x']]), 'Rescanned')],
             'call' => fn (array $c) => $app($c['operator'])->postJson("/api/v1/app/shares/{$c['share']->id}/rescan", ['path' => ''])->assertAccepted(),

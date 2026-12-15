@@ -23,6 +23,23 @@ export type RuleRow = {
     username: string | null;
     created_by: string | null;
     created_at: string | null;
+    /** The folder is gone from the index: the rule does nothing until it is reactivated or deleted. */
+    orphaned: boolean;
+};
+
+/** A folder that an audience still sees after a revoke, and the rule that says so ('' is the whole share). */
+export type StillVisible = {
+    path: string;
+    via_path: string;
+    via_audience: 'all' | 'user';
+};
+
+export type BulkOutcome = {
+    changed: number;
+    unchanged: number;
+    /** The paths that had no rule of that audience to take away. */
+    no_rule: string[];
+    still_visible: StillVisible[];
 };
 
 export type RulePage = {
@@ -80,7 +97,7 @@ export async function bulkGrant(
     action: BulkAction,
     audience: Audience,
     send?: typeof fetch,
-): Promise<{ changed: number; unchanged: number }> {
+): Promise<BulkOutcome> {
     if (paths.length === 0 || paths.length > MAX_PATHS) {
         throw new GrantError(
             422,
@@ -95,7 +112,15 @@ export async function bulkGrant(
     );
     if (!response.ok) throw await codeOf(response);
 
-    return (await response.json()) as { changed: number; unchanged: number };
+    const body = (await response.json()) as Partial<BulkOutcome> &
+        Pick<BulkOutcome, 'changed' | 'unchanged'>;
+
+    return {
+        changed: body.changed,
+        unchanged: body.unchanged,
+        no_rule: body.no_rule ?? [],
+        still_visible: body.still_visible ?? [],
+    };
 }
 
 export async function listRules(
@@ -120,10 +145,29 @@ export async function listRules(
 export async function removeRule(
     id: number,
     send?: typeof fetch,
-): Promise<void> {
+): Promise<{ still_visible: StillVisible[] }> {
     const response = await appRequest(
         `/api/v1/app/grants/${id}`,
         'DELETE',
+        undefined,
+        send,
+    );
+    if (!response.ok) throw await codeOf(response);
+    const body = (await response.json().catch(() => ({}))) as {
+        still_visible?: StillVisible[];
+    };
+
+    return { still_visible: body.still_visible ?? [] };
+}
+
+/** Takes up a rule whose folder the index lost again; the server wants the folder to be in the index. */
+export async function reactivateRule(
+    id: number,
+    send?: typeof fetch,
+): Promise<void> {
+    const response = await appRequest(
+        `/api/v1/app/grants/${id}/reactivate`,
+        'POST',
         undefined,
         send,
     );
@@ -227,6 +271,7 @@ const KNOWN_CODES = [
     'fragment_too_short',
     'forbidden',
     'scan_running',
+    'not_orphaned',
 ];
 
 /** The key of the language file for the code of a refusal; a code the page does not know says "failed". */

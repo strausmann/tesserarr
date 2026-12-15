@@ -170,6 +170,7 @@
     "audit.action.mail.withheld_no_key": "Mail zurückgehalten: kein Schlüssel",
     "audit.action.grant.create": "Freigabe-Regeln angelegt",
     "audit.action.grant.delete": "Freigabe-Regeln entfernt",
+    "audit.action.grant.reactivate": "Freigabe-Regel wieder aktiviert",
     "audit.action.media_share.create": "Medienfreigabe angelegt",
     "audit.action.media_share.delete": "Medienfreigabe entfernt",
     "audit.action.media_share.reindex": "Ordnerindex einer Medienfreigabe neu eingelesen",
@@ -1318,5 +1319,15 @@
     "validation.role.taken": "Eine Rolle mit diesem Namen gibt es schon.",
     "validation.username.at_sign": "Ein Benutzername enthält nie „@“, damit er nicht mit einer E-Mail-Adresse verwechselt wird.",
     "validation.username.format": "Ein Benutzername besteht nur aus Kleinbuchstaben, Ziffern, Punkt, Unterstrich und Bindestrich.",
-    "validation.username.length": "Ein Benutzername hat :min bis :max Zeichen."
+    "validation.username.length": "Ein Benutzername hat :min bis :max Zeichen.",
+    "grants.error.not_orphaned": "Diese Regel ist nicht verwaist.",
+    "grants.no_rule": ":n Ordner hatten keine Regel, die man wegnehmen könnte (:paths). Schreibweise prüfen.",
+    "grants.orphaned": "Ordner fehlt",
+    "grants.orphaned_hint": "Der Ordner steht nicht mehr im Index. Die Regel wirkt nicht, bis du sie wieder aktivierst oder löschst.",
+    "grants.reactivate": "Regel wieder aktivieren",
+    "grants.reactivate_short": "Aktivieren",
+    "grants.reactivated": "Regel wieder aktiviert.",
+    "grants.still_visible": "Weiterhin sichtbar: :path, über die Regel auf :via (:who).",
+    "grants.still_visible_more": "Und :n weitere Ordner bleiben sichtbar.",
+    "grants.this_account": "dieses Konto"
 }

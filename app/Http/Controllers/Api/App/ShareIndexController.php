@@ -21,9 +21,11 @@ use App\Indexing\ScanMode;
 use App\MediaShares\MediaShare;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Throwable;
 
 /**
  * "Ordner neu einlesen" of the level browser (task 21, grants.manage): queues
@@ -36,7 +38,7 @@ use Illuminate\Support\Facades\Cache;
  */
 final class ShareIndexController extends Controller
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(private readonly AuditLogger $audit, private readonly Dispatcher $bus) {}
 
     #[CatalogAccess(reads: false)]
     public function rescan(Request $request, int $share, #[CurrentUser] User $user): JsonResponse
@@ -54,11 +56,22 @@ final class ShareIndexController extends Controller
             return response()->json(['error' => 'unknown_path'], 422);
         }
 
-        if (IndexRunner::isScanning($model) || ! Cache::add(RescanFolder::lockKey($model->id), true, RescanFolder::LOCK_SECONDS)) {
+        if (IndexRunner::isScanning($model)) {
+            return response()->json(['error' => 'scan_running'], 409);
+        }
+        $lock = Cache::lock(RescanFolder::lockKey($model->id), RescanFolder::LOCK_SECONDS);
+        if (! $lock->get()) {
             return response()->json(['error' => 'scan_running'], 409);
         }
 
-        dispatch(new RescanFolder($model->id, $path));
+        try {
+            $this->bus->dispatch(new RescanFolder($model->id, $path, $lock->owner()));
+        } catch (Throwable $notQueued) {
+            // Nothing will ever give this lock back: do not keep the share shut for two hours.
+            $lock->release();
+
+            throw $notQueued;
+        }
         $this->audit->record(AuditAction::MediaShareReindexed, Actor::user($user), $model, ['share' => $model->name, 'mode' => ScanMode::Full->value, 'subtree' => $path !== '']);
 
         return response()->json(['queued' => true, 'path' => $path], 202);

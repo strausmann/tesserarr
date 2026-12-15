@@ -107,11 +107,13 @@ enum AuditAction: string
     // The operator had the folder index of a share read again (task 18a,
     // tesserarr:index:rebuild NAME). Names the share and the mode, never a path.
     case MediaShareReindexed = 'media_share.reindex';
-    // Grant rules (task 21): rules written or removed in one step (bulk action,
-    // single removal, tesserarr:grant:set). The entry names the share, the number
-    // of folders asked for and changed, the audience; the path only when it is one.
+    // Grant rules (task 21): one entry for every rule written, removed or taken
+    // up again (bulk action, single removal, tesserarr:grant:set, reactivation of
+    // a rule whose folder was lost). Each names the share, the folder path and the
+    // audience, so that afterwards it is known who was given or refused which folder.
     case GrantCreated = 'grant.create';
     case GrantDeleted = 'grant.delete';
+    case GrantReactivated = 'grant.reactivate';
     // Satellites (task 18): registered, revoked, a probe job sent, every job that
     // ended (done, failed, expired) and a source address locked out after
     // repeated failed token checks. The entries name the satellite by id and
