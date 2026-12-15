@@ -63,6 +63,7 @@ final class PlexShareProposalController extends Controller
             'rows.*.plex_path' => ['required', 'string', 'max:4096'],
             'rows.*.local_path' => ['nullable', 'string', 'max:4096'],
             'rows.*.name' => ['nullable', 'string', 'max:255'],
+            'rows.*.selected' => ['sometimes', 'boolean'],
             'draft' => ['sometimes', 'array', 'max:'.PlexPathTranslator::MAX_PAIRS],
             'draft.*.from' => ['required', 'string', 'max:'.PlexPathTranslator::MAX_PREFIX],
             'draft.*.to' => ['required', 'string', 'max:'.PlexPathTranslator::MAX_PREFIX],
@@ -72,6 +73,7 @@ final class PlexShareProposalController extends Controller
             'plex_path' => (string) $row['plex_path'],
             'local_path' => isset($row['local_path']) ? (string) $row['local_path'] : null,
             'name' => isset($row['name']) ? (string) $row['name'] : null,
+            'selected' => (bool) ($row['selected'] ?? true),
         ], array_values($valid['rows']));
         $draft = array_map(fn (array $pair) => ['from' => (string) $pair['from'], 'to' => (string) $pair['to']], array_values($valid['draft'] ?? []));
 
@@ -83,7 +85,7 @@ final class PlexShareProposalController extends Controller
                 'state' => $row['state']->value,
                 'name_state' => $row['name_state']->value,
                 'existing_share' => $row['existing_share'],
-                'pair' => $this->offer($connection, $rows[$position], $row['local_path'], $draft),
+                'pair' => $this->offer($connection, $rows[$position], $row['local_path']),
             ];
         }
 
@@ -161,10 +163,11 @@ final class PlexShareProposalController extends Controller
      * pairs say, and only when it is a clean path.
      *
      * @param  array{plex_path: string, local_path: string|null, name: string|null}  $row
-     * @param  list<array{from: string, to: string}>  $draft
+     *                                                                                     The pair a typed path would teach. It is worked out against the stored pairs only, never against the draft: the
+     *                                                                                     draft holds the pairs the page already took, and an answer that dropped them would be asked for again.
      * @return array{from: string, to: string}|null
      */
-    private function offer(Connection $connection, array $row, ?string $local, array $draft): ?array
+    private function offer(Connection $connection, array $row, ?string $local): ?array
     {
         if ($row['local_path'] === null || trim($row['local_path']) === '' || $local === null) {
             return null;
@@ -174,7 +177,7 @@ final class PlexShareProposalController extends Controller
         } catch (InvalidMediaShare) {
             return null;
         }
-        if ($pair['from'] === $pair['to'] || $this->translator->apply((int) $connection->getKey(), $row['plex_path'], $draft) === $local) {
+        if ($pair['from'] === $pair['to'] || $this->translator->apply((int) $connection->getKey(), $row['plex_path'], []) === $local) {
             return null;
         }
 

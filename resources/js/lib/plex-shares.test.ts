@@ -26,6 +26,8 @@ describe('plex-shares', () => {
         expect(lib.blocks('forbidden_root')).toBe(true);
         expect(lib.blocks('unmapped')).toBe(true);
         expect(lib.locked('already_share')).toBe(true);
+        // An invalid row stays editable: its local path may be what is wrong.
+        expect(lib.locked('invalid')).toBe(false);
         expect(lib.locked('readable')).toBe(false);
     });
 

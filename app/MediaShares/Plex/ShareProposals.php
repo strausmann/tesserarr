@@ -64,7 +64,7 @@ final class ShareProposals
      * them, when the row has none), its state and the state of its name. Two rows of the selection with one
      * real path, or one name, block each other.
      *
-     * @param  list<array{plex_path: string, local_path: string|null, name: string|null}>  $rows
+     * @param  list<array{plex_path: string, local_path: string|null, name: string|null, selected?: bool}>  $rows
      * @param  list<array{from: string, to: string}>  $draft
      * @return list<array{local_path: string|null, source: 'stored'|'identity'|'manual'|'none', state: FolderState, name_state: NameState, existing_share: string|null, plex_path: string}>
      */
@@ -80,7 +80,7 @@ final class ShareProposals
             $folder = $this->evaluate($row['plex_path'], $row['local_path'], (int) $connection->getKey(), $draft, $index);
             $evaluated[$position] = $folder;
             $states[$position] = $folder['state'];
-            if ($folder['state']->creatable() && $folder['real'] !== null) {
+            if (($row['selected'] ?? true) && $folder['state']->creatable() && $folder['real'] !== null) {
                 $reals[$folder['real']][] = $position;
             }
         }
@@ -94,6 +94,9 @@ final class ShareProposals
 
         $counts = [];
         foreach ($rows as $row) {
+            if (! ($row['selected'] ?? true)) {
+                continue;
+            }
             $key = mb_strtolower(trim((string) ($row['name'] ?? '')));
             $counts[$key] = ($counts[$key] ?? 0) + 1;
         }

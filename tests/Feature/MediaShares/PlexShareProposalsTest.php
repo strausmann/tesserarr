@@ -291,3 +291,27 @@ it('answers 404 for a connection that is not a plex server', function () {
 
     sessionApi(plexOperator())->get('media-shares/plex/'.$sonarr->slug)->assertNotFound();
 });
+
+it('does not count an unselected row as a duplicate of a selected one', function () {
+    $folder = mediaShareRoot('Movies');
+    $plex = plexServerWith([]);
+
+    $rows = sessionApi(plexOperator())->post('media-shares/plex/'.$plex->slug.'/check', ['rows' => [
+        ['plex_path' => '/a', 'local_path' => $folder, 'name' => 'Same', 'selected' => true],
+        ['plex_path' => '/b', 'local_path' => $folder, 'name' => 'Same', 'selected' => false],
+    ]])->assertOk()->json('rows');
+
+    expect(array_column($rows, 'state'))->toBe(['readable', 'readable'])
+        ->and(array_column($rows, 'name_state'))->toBe(['ok', 'ok']);
+});
+
+it('offers the same pair again while the draft already holds it, so the page settles', function () {
+    $folder = mediaShareRoot('Movies');
+    $plex = plexServerWith([]);
+    $row = ['plex_path' => '/data/media/Movies', 'local_path' => $folder, 'name' => 'Movies'];
+
+    $first = sessionApi(plexOperator())->post('media-shares/plex/'.$plex->slug.'/check', ['rows' => [$row]])->assertOk()->json('rows.0.pair');
+    $again = sessionApi(plexOperator())->post('media-shares/plex/'.$plex->slug.'/check', ['rows' => [$row], 'draft' => [$first]])->assertOk()->json('rows.0.pair');
+
+    expect($first)->not->toBeNull()->and($again)->toBe($first);
+});
