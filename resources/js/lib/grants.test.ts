@@ -10,6 +10,7 @@ import {
     bulkBody,
     bulkGrant,
     listRules,
+    reactivateRule,
     removeRule,
     rescan,
     ruleState,
@@ -42,7 +43,12 @@ describe('bulkGrant', () => {
         const send = reply({ changed: 2, unchanged: 1 });
         expect(
             await bulkGrant(1, ['A', 'B', 'C'], 'grant', { kind: 'all' }, send),
-        ).toEqual({ changed: 2, unchanged: 1 });
+        ).toEqual({
+            changed: 2,
+            unchanged: 1,
+            no_rule: [],
+            still_visible: [],
+        });
         const [url, init] = (
             send as unknown as { mock: { calls: [string, RequestInit][] } }
         ).mock.calls[0];
@@ -113,13 +119,40 @@ describe('listRules, removeRule', () => {
         ).rejects.toMatchObject({ status: 403 });
     });
 
-    it('removes a rule and fails with the code', async () => {
+    it('removes a rule, says which rule keeps the folder visible, and fails with the code', async () => {
+        await expect(removeRule(3, reply({ removed: true }))).resolves.toEqual({
+            still_visible: [],
+        });
+        const left = {
+            path: 'Serien/Alpha',
+            via_path: 'Serien',
+            via_audience: 'all',
+        };
         await expect(
-            removeRule(3, reply({ removed: true })),
-        ).resolves.toBeUndefined();
+            removeRule(3, reply({ removed: true, still_visible: [left] })),
+        ).resolves.toEqual({ still_visible: [left] });
         await expect(removeRule(3, reply({}, 404))).rejects.toMatchObject({
             status: 404,
         });
+    });
+});
+
+describe('reactivateRule', () => {
+    it('posts to the rule and fails with the code', async () => {
+        const send = reply({ reactivated: true });
+        await expect(reactivateRule(4, send)).resolves.toBeUndefined();
+        const [url, init] = (
+            send as unknown as { mock: { calls: [string, RequestInit][] } }
+        ).mock.calls[0];
+        expect(url).toBe('/api/v1/app/grants/4/reactivate');
+        expect(init.method).toBe('POST');
+        await expect(
+            reactivateRule(4, reply({ error: 'unknown_path' }, 422)),
+        ).rejects.toMatchObject({ code: 'unknown_path' });
+    });
+
+    it('knows the codes of a refusal', () => {
+        expect(errorKey('not_orphaned')).toBe('grants.error.not_orphaned');
     });
 });
 

@@ -100,6 +100,9 @@ final class IndexWriter
             $removed = 0;
             if ($final) {
                 $removed = $this->removeUnreported($shareId, $scopePath, $stamp);
+                if ($removed > 0) {
+                    $this->orphanRules($shareId);
+                }
                 if ($scopeEntry !== null && $before !== null) {
                     $this->addToAncestors($shareId, $scopePath, $scopeEntry->sizeBytes - (int) $before);
                 }
@@ -107,6 +110,23 @@ final class IndexWriter
 
             return new IndexDelta(count($rows), $removed);
         });
+    }
+
+    /**
+     * The rules of folders that are no longer in the index stop deciding (security review L4): they are marked, not
+     * deleted. A new folder of the same name must not inherit them, and a folder that is only gone for one scan must
+     * not cost the rules. The whole-share rule ('') belongs to no folder.
+     */
+    private function orphanRules(int $shareId): void
+    {
+        $this->db->table('grants')
+            ->where('media_share_id', $shareId)
+            ->where('relative_path', '<>', '')
+            ->whereNull('orphaned_at')
+            ->whereNotExists(fn ($index) => $index->selectRaw('1')->from('folder_index')
+                ->whereColumn('folder_index.media_share_id', 'grants.media_share_id')
+                ->whereColumn('folder_index.path', 'grants.relative_path'))
+            ->update(['orphaned_at' => now()]);
     }
 
     /** Whether $path is the scope or below it. */

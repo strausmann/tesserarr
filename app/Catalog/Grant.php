@@ -25,11 +25,17 @@ use Illuminate\Support\Carbon;
  * The path must be clean (no '.', '..', empty part or slash at either end):
  * the same rule the index keeps, checked before every write.
  *
+ * `orphaned_at` is set by a scan that finds the folder gone (IndexWriter): the
+ * rule is kept but decides nothing, so that a new folder of the same name does
+ * not inherit it and a short disappearance deletes nothing. An operator
+ * reactivates it (the folder is known again) or deletes it.
+ *
  * @property int $id
  * @property int $media_share_id
  * @property int|null $user_id
  * @property string $relative_path
  * @property int|null $created_by
+ * @property Carbon|null $orphaned_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -37,6 +43,11 @@ use Illuminate\Support\Carbon;
 final class Grant extends Model
 {
     protected $table = 'grants';
+
+    protected function casts(): array
+    {
+        return ['orphaned_at' => 'datetime'];
+    }
 
     protected static function booted(): void
     {

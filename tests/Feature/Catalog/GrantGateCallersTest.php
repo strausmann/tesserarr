@@ -28,6 +28,7 @@ const EXPECTED_CATALOG_ROUTES = [
     'app-api.catalog.level' => true,
     'app-api.catalog.plex' => true,
     'app-api.grants.destroy' => false,
+    'app-api.grants.reactivate' => false,
     'app-api.shares.grants.bulk' => false,
     'app-api.shares.grants.index' => false,
     'app-api.shares.rescan' => false,

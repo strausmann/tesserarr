@@ -26,14 +26,17 @@ use Illuminate\Database\ConnectionInterface;
  * page, never typed, so an unknown one means a stale page or a forged request.
  *
  * Granting twice is no error (the rule is there once); the answer counts what
- * changed and what was already as asked. One audit entry per action, with the
- * count, and the path when it is exactly one.
+ * changed and what was already as asked. One audit entry per folder whose rule
+ * really changed (the path in it, the rules the change wrote or removed, not the
+ * ones asked for), written in the same transaction as the change: if an entry
+ * cannot be written, no rule changes. A revoke also says which paths had no rule
+ * to take away and which stay visible through another rule.
  */
 final class BulkGrantAction
 {
     public const MAX_PATHS = 500;
 
-    public function __construct(private readonly ConnectionInterface $db, private readonly AuditLogger $audit) {}
+    public function __construct(private readonly ConnectionInterface $db, private readonly AuditLogger $audit, private readonly GrantRules $rules) {}
 
     /**
      * @param  list<string>  $paths
@@ -67,7 +70,7 @@ final class BulkGrantAction
 
         return $this->db->transaction(function () use ($actor, $by, $share, $paths, $change, $account): BulkResult {
             if ($change->grant) {
-                $known = FolderIndex::query()->where('media_share_id', $share->getKey())->whereIn('path', array_values(array_filter($paths, fn (string $p) => $p !== '')))->pluck('path')->all();
+                $known = FolderIndex::query()->where('media_share_id', $share->getKey())->whereIn('path', array_values(array_filter($paths, fn (string $p) => $p !== '')))->lockForUpdate()->pluck('path')->all();
                 foreach ($paths as $path) {
                     if ($path !== '' && ! in_array($path, $known, true)) {
                         throw new InvalidBulkAction(InvalidBulkAction::UNKNOWN_PATH);
@@ -76,29 +79,44 @@ final class BulkGrantAction
             }
 
             $changed = 0;
+            $noRule = [];
+            $audience = $account === null ? 'all' : 'user';
             foreach ($paths as $path) {
-                $rule = Grant::query()->where('media_share_id', $share->getKey())->where('relative_path', $path)
-                    ->when($change->userId === null, fn ($q) => $q->whereNull('user_id'), fn ($q) => $q->where('user_id', $change->userId));
                 if ($change->grant) {
                     $created = Grant::query()->firstOrCreate(
                         ['media_share_id' => $share->getKey(), 'relative_path' => $path, 'user_id' => $change->userId],
                         ['created_by' => $by?->getKey()],
                     );
-                    $changed += $created->wasRecentlyCreated ? 1 : 0;
+                    if (! $created->wasRecentlyCreated) {
+                        // A rule whose folder was lost is written again, active: the operator says it is this folder.
+                        if ($created->orphaned_at === null) {
+                            continue;
+                        }
+                        $created->forceFill(['orphaned_at' => null, 'created_by' => $by?->getKey() ?? $created->created_by])->save();
+                    }
                 } else {
-                    $changed += $rule->delete();
+                    $removed = Grant::query()->where('media_share_id', $share->getKey())->where('relative_path', $path)
+                        ->when($change->userId === null, fn ($q) => $q->whereNull('user_id'), fn ($q) => $q->where('user_id', $change->userId))
+                        ->delete();
+                    if ($removed === 0) {
+                        $noRule[] = $path;
+
+                        continue;
+                    }
                 }
+
+                $changed++;
+                $this->audit->record(
+                    $change->grant ? AuditAction::GrantCreated : AuditAction::GrantDeleted,
+                    $actor,
+                    $share,
+                    ['share' => $share->name, 'path' => $path, 'count' => 1, 'changed' => 1, 'audience' => $audience, 'user' => $account?->username],
+                );
             }
 
-            $this->audit->record(
-                $change->grant ? AuditAction::GrantCreated : AuditAction::GrantDeleted,
-                $actor,
-                $share,
-                ['share' => $share->name, 'count' => count($paths), 'changed' => $changed, 'audience' => $account === null ? 'all' : 'user', 'user' => $account?->username]
-                    + (count($paths) === 1 ? ['path' => $paths[0]] : []),
-            );
+            $stillVisible = $change->grant ? [] : $this->rules->coveredAfterRevoke($share, $paths, $change->userId);
 
-            return new BulkResult($changed, count($paths) - $changed);
+            return new BulkResult($changed, count($paths) - $changed, $noRule, $stillVisible);
         }, 3);
     }
 }

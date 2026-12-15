@@ -34,7 +34,7 @@ trait RespondsWithLevels
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:'.LevelBrowser::MAX_PER_PAGE],
             'sort' => ['sometimes', 'in:'.implode(',', LevelBrowser::SORTS)],
             'filter' => ['sometimes', 'nullable', 'string', 'max:100'],
-            'starts_with' => ['sometimes', 'nullable', 'regex:/^[A-Za-z#]$/'],
+            'starts_with' => ['sometimes', 'nullable', 'regex:/^[A-Za-z#]\z/'],
         ]);
 
         $share = MediaShare::query()->find($shareId);

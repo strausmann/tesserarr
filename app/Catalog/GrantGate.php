@@ -41,6 +41,13 @@ use Illuminate\Database\Eloquent\Model;
  * counts say something about the folders the account may not see, so
  * LevelBrowser shows none.
  *
+ * Which of them does the work: every request decides through scopeVisible()
+ * (and visibleShares(), checkLibraries()), the SQL. check() and
+ * visibleChildren() are the reference of the same rules in PHP: no route calls
+ * them. tests/Unit/Catalog/GrantGateTest.php holds the two to each other, and
+ * tests/Feature/Catalog/GrantGateHttpTest.php asks the routes, so that a change
+ * of the SQL alone fails a request test.
+ *
  * Built on the Authorizer (ADR-0016): the view-all and manage cases ask it, with
  * the credential of the request, so a token without the ability does not widen
  * to everything. The class keeps no state between calls.
@@ -222,6 +229,7 @@ class GrantGate
         $shares = MediaShare::query()->orderByRaw('lower(name)');
         if ($kind === self::RULES) {
             $shares->whereIn('id', Grant::query()
+                ->whereNull('orphaned_at')
                 ->where(fn (Builder $who) => $who->whereNull('user_id')->orWhere('user_id', $user->getKey()))
                 ->select('media_share_id'));
         }
@@ -281,8 +289,10 @@ class GrantGate
     private function rulesFor(User $user, MediaShare $share): array
     {
         $rules = [];
+        // An orphaned rule (its folder is lost to the index, see Grant) decides nothing until an operator reactivates it.
         $rows = Grant::query()
             ->where('media_share_id', $share->getKey())
+            ->whereNull('orphaned_at')
             ->where(fn (Builder $who) => $who->whereNull('user_id')->orWhere('user_id', $user->getKey()))
             ->get(['id', 'user_id', 'relative_path']);
         foreach ($rows as $row) {

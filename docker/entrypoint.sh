@@ -48,7 +48,28 @@ case "$command" in
         ;;
     worker)
         need worker central
-        exec php /app/artisan queue:work --sleep=3 --tries=3 --max-time=3600
+        # Two queue workers, because a rescan of a folder (task 21) may run over an hour and must not hold back the
+        # mail: one for the queue the application is configured with, one for the `rescans` connection (its own long
+        # retry_after, see config/queue.php). Each is kept alive on its own: a worker that ends (--max-time, a crash)
+        # starts again after a second, without waiting for the other one to finish a job.
+        keep_alive() {
+            while :; do
+                "$@" &
+                child=$!
+                # On a stop: pass it on, and wait for the worker to finish its job (it ends after the current one).
+                trap 'kill "$child" 2>/dev/null; wait "$child" 2>/dev/null; exit 0' TERM INT
+                wait "$child" || true
+                sleep 1
+            done
+        }
+        keep_alive php /app/artisan queue:work --sleep=3 --tries=3 --max-time=3600 &
+        mail_pid=$!
+        keep_alive php /app/artisan queue:work rescans --sleep=3 --tries=1 --max-time=3600 --queue=rescans &
+        rescan_pid=$!
+        # The container ends only after both workers have: a stop does not cut a mail or a rescan in half.
+        trap 'kill "$mail_pid" "$rescan_pid" 2>/dev/null; wait "$mail_pid" "$rescan_pid" 2>/dev/null; exit 0' TERM INT
+        wait
+        exit 0
         ;;
     scheduler)
         need scheduler central

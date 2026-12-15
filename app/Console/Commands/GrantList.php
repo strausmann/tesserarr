@@ -37,7 +37,7 @@ final class GrantList extends Command
             $rows[] = [
                 TerminalText::safe((string) $rule->share?->name),
                 TerminalText::safe($rule->relative_path === '' ? '(whole share)' : $rule->relative_path),
-                $rule->user === null ? 'everybody' : TerminalText::safe($rule->user->username),
+                ($rule->user === null ? 'everybody' : TerminalText::safe($rule->user->username)).($rule->orphaned_at !== null ? ' (orphaned: its folder is gone, the rule does nothing)' : ''),
             ];
         }
 

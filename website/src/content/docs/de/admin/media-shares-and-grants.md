@@ -40,7 +40,12 @@ ganzen Pfadteilen: Eine Regel für `Serien` gilt nicht für `Serien2`.
 `grants.manage`).
 
 - **Regeln** listet jede Regel der Freigabe nach Ordner, mit dem, für den sie gilt, und dem, der sie angelegt hat.
-  **Entfernen** nimmt sie sofort weg; das wird protokolliert.
+  **Entfernen** nimmt sie sofort weg; das wird protokolliert. Bleibt der Ordner danach sichtbar (eine Regel auf einem
+  übergeordneten Ordner oder die Standardfreigabe deckt ihn noch), nennt die Seite diese Regel.
+- Eine Regel mit dem Hinweis **Ordner fehlt** gehört zu einem Ordner, den der Index verloren hat (entfernt, oder die
+  Platte war während eines Einlesens nicht da). Sie wirkt nicht: Ein neuer Ordner gleichen Namens erbt sie nicht, und ein
+  Ordner, der nur ein Einlesen lang fehlte, kostet die Regel nicht. **Aktivieren** nimmt sie wieder auf, sobald der
+  Ordner im Index steht; **Entfernen** löscht sie.
 - **Ordner durchsuchen** zeigt eine Ebene der Freigabe, 50 Ordner pro Seite, mit dem Stand der Regeln an jedem Ordner:
   für alle offen, für genannte Konten offen, teilweise offen, nicht freigegeben. **Auf dieser Ebene filtern** grenzt nach
   Namen ein, **Sortierung** ordnet nach Name, Größe oder Datum. **In ganz „Serien“ suchen** findet einen Ordner
@@ -48,22 +53,29 @@ ganzen Pfadteilen: Eine Regel für `Serien` gilt nicht für `Serien2`.
 - **Sammelaktion:** Hake Ordner an (**Alle sichtbaren auswählen** hakt die Seite an), wähle **Für Nutzer** (alle oder ein
   Konto) und drücke **Freigeben** oder **Entziehen**. Bis zu **500 Ordner** auf einmal; die Aktion gilt für alle oder für
   keinen. Steht ein Ordner nicht mehr im Index (die Seite ist veraltet), ändert sich nichts, und die Seite sagt es.
+  Nach **Entziehen** sagt die Seite, welche Ordner keine Regel zum Wegnehmen hatten (ein Tippfehler sieht aus wie „schon
+  so“) und welche Ordner über eine andere Regel sichtbar bleiben.
 - **Jetzt lesen lassen** liest den Ordner, den du ansiehst, samt allem darunter im Hintergrund neu ein. Der Knopf antwortet
   sofort; ein Einlesen der Freigabe, das schon läuft, wird genannt, und eine zweite Anforderung wartet darauf. Derselbe
-  Ordner wird nicht zweimal gleichzeitig gelesen.
+  Ordner wird nicht zweimal gleichzeitig gelesen. Die Aufgabe läuft in einer eigenen Warteschlange (`rescans`) mit einem
+  eigenen Arbeitsprozess, damit ein langes Einlesen keine Mails aufhält; der Container `worker` startet beide.
 
 ## Auf der Kommandozeile
 
 ```bash
-php artisan tesserarr:grant:set Series "Serien/Alpha" --user=bob     # Bob einen Ordner geben
-php artisan tesserarr:grant:set Series "Serien/Alpha"                # ihn für alle öffnen
-php artisan tesserarr:grant:set Series "Serien/Alpha" --user=bob --remove
+php artisan tesserarr:grant:set "Serien/Alpha" --share=Series --user=bob     # Bob einen Ordner geben
+php artisan tesserarr:grant:set "Serien/Alpha" --share=Series                # ihn für alle öffnen
+php artisan tesserarr:grant:set "Serien/Alpha" --share=Series --user=bob --remove
+php artisan tesserarr:grant:set --whole-share --share-id=2 --user=bob        # die ganze Freigabe
 php artisan tesserarr:grant:list --user=bob
 ```
 
-Die Freigabe wird mit Namen oder Id genannt, das Konto mit dem Benutzernamen. Der Ordner muss einer sein, den der Index
-kennt (lies die Freigabe vorher mit `tesserarr:index:rebuild` ein). Das Protokoll zeigt diese Einträge als von der
-Kommandozeile geschrieben.
+Die Freigabe wird mit `--share` (ihr Name) oder `--share-id` (ihre Nummer) genannt, nie mit einem Argument, das beides sein
+könnte: Eine Freigabe namens „2024“ ist nicht die Freigabe mit der Id 2024. Der Befehl gibt Namen und Id der benutzten
+Freigabe aus. Das Konto wird mit dem Benutzernamen genannt. Der Ordner muss einer sein, den der Index kennt (lies die
+Freigabe vorher mit `tesserarr:index:rebuild` ein). Ein leerer Pfad wird abgewiesen: Die ganze Freigabe ist
+`--whole-share`. `--remove` scheitert (Exit-Code 1), wenn es keine solche Regel gibt, und warnt, wenn der Ordner über
+eine andere Regel sichtbar bleibt. Das Protokoll zeigt diese Einträge als von der Kommandozeile geschrieben.
 
 ## Eine Freigabe entfernen
 
@@ -72,6 +84,8 @@ verschwinden. Entferne zuerst die Regeln (die Seite der Regeln oder `tesserarr:g
 
 ## Das Protokoll
 
-Regeln geben und wegnehmen schreibt **einen Eintrag je Aktion** (`grant.create`, `grant.delete`), der die Freigabe nennt,
-die Zahl der gewünschten und der geänderten Ordner und für wen es galt. Der Ordner steht nur dann im Eintrag, wenn die
-Aktion genau einen betraf. Das erneute Lesen eines Ordners schreibt den Eintrag der Freigabe.
+Jede Regel, die geschrieben, entfernt oder wieder aufgenommen wird, schreibt **einen eigenen Eintrag** (`grant.create`,
+`grant.delete`, `grant.reactivate`), der die Freigabe, den Ordner und den Kreis nennt, für den sie galt. Eine Sammelaktion
+über 120 Ordner schreibt 120 Einträge, in derselben Transaktion wie die Änderung: Lässt sich ein Eintrag nicht
+schreiben, ändert sich keine Regel. Protokolliert werden nur Regeln, die sich wirklich geändert haben (ein Ordner ohne
+Regel zum Wegnehmen schreibt nichts). Das erneute Lesen eines Ordners schreibt den Eintrag der Freigabe.

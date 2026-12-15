@@ -63,20 +63,22 @@ Give or take away the grant on one folder of a media share, for one account or f
 ### Usage
 
 ```text
-tesserarr:grant:set [--user [USER]] [--remove] [--] <share> <path>
+tesserarr:grant:set [--share [SHARE]] [--share-id [SHARE-ID]] [--whole-share] [--user [USER]] [--remove] [--] [<path>]
 ```
 
 ### Arguments
 
 | Argument | Required | Description |
 | --- | --- | --- |
-| `share` | yes | the name or the id of a media share |
-| `path` | yes | the folder, relative to the share ("" for the whole share) |
+| `path` | no | the folder, relative to the share |
 
 ### Options
 
 | Option | Description | Default |
 | --- | --- | --- |
+| `--share` | the name of the media share |  |
+| `--share-id` | the id of the media share (instead of --share) |  |
+| `--whole-share` | the rule is for the whole share, not for a folder (an empty path is refused) |  |
 | `--user` | the account, by username; leave it out for the default grant (everybody) |  |
 | `--remove` | take the rule away instead of giving it |  |
 

@@ -42,9 +42,21 @@ return [
             'connection' => env('DB_QUEUE_CONNECTION'),
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => env('DB_QUEUE', 'default'),
-            // Longer than the longest job: RescanFolder may run 4,200 s (App\Indexing\RescanFolder::$timeout). A shorter
-            // time hands a running job to a second worker, which marks it failed and clears its lock (task 21).
-            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 4800),
+            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 90),
+            'after_commit' => false,
+        ],
+
+        // The rescan of a folder (App\Indexing\RescanFolder, task 21) has its own connection and queue, and the worker
+        // of docker/entrypoint.sh a process for it. A job may run 4,200 s; `retry_after` must be longer, or a running
+        // job is handed to a second worker. That long a time on the default connection would hold back a mail whose
+        // worker died (the security mails among them), so only this connection has it. Always the database: the rescan
+        // is rare and its lock is in the cache anyway.
+        'rescans' => [
+            'driver' => 'database',
+            'connection' => env('DB_QUEUE_CONNECTION'),
+            'table' => env('DB_QUEUE_TABLE', 'jobs'),
+            'queue' => 'rescans',
+            'retry_after' => (int) env('RESCAN_QUEUE_RETRY_AFTER', 4800),
             'after_commit' => false,
         ],
 
@@ -72,7 +84,7 @@ return [
             'driver' => 'redis',
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
             'queue' => env('REDIS_QUEUE', 'default'),
-            'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 4800),
+            'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 90),
             'block_for' => null,
             'after_commit' => false,
         ],

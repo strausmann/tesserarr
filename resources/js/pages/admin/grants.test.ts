@@ -60,6 +60,7 @@ function server(
                                 username: null,
                                 created_by: 'op',
                                 created_at: null,
+                                orphaned: false,
                             },
                         ],
                         total: 1,
@@ -205,6 +206,115 @@ describe('Grants page', () => {
             ),
         ).toBe(true);
         expect(q('[role="status"]').textContent).toContain('grants.removed');
+    });
+
+    it('says which rule keeps a folder visible after a removal', async () => {
+        server({
+            'DELETE /api/v1/app/grants/9': {
+                body: {
+                    removed: true,
+                    still_visible: [
+                        {
+                            path: 'Serien/Alpha',
+                            via_path: 'Serien',
+                            via_audience: 'all',
+                        },
+                    ],
+                },
+            },
+        });
+        await render();
+
+        q('button[aria-label="grants.remove"]').click();
+        await wait();
+
+        const status = q('[role="status"]').textContent;
+        expect(status).toContain('grants.removed');
+        expect(status).toContain('grants.still_visible');
+    });
+
+    it('says which folders had no rule and which stay visible after a bulk revoke', async () => {
+        server({
+            'POST /api/v1/app/shares/1/grants/bulk': {
+                body: {
+                    changed: 0,
+                    unchanged: 2,
+                    no_rule: ['Alpha', 'Beta'],
+                    still_visible: [
+                        {
+                            path: 'Alpha',
+                            via_path: '',
+                            via_audience: 'user',
+                        },
+                    ],
+                },
+            },
+        });
+        await render();
+
+        q('input[aria-label="grants.select_all"]').click();
+        flushSync();
+        (
+            [...document.querySelectorAll('button')].find((b) =>
+                b.textContent?.includes('grants.take'),
+            ) as HTMLButtonElement
+        ).click();
+        await wait();
+
+        const status = q('[role="status"]').textContent;
+        expect(status).toContain('grants.no_rule');
+        expect(status).toContain('grants.still_visible');
+    });
+
+    it('marks an orphaned rule and lets the operator reactivate or delete it', async () => {
+        server({
+            'GET /api/v1/app/shares/1/grants': {
+                body: {
+                    rules: [
+                        {
+                            id: 9,
+                            path: 'Neu',
+                            audience: 'all',
+                            username: null,
+                            created_by: 'op',
+                            created_at: null,
+                            orphaned: true,
+                        },
+                    ],
+                    total: 1,
+                    next: null,
+                },
+            },
+            'POST /api/v1/app/grants/9/reactivate': {
+                body: { reactivated: true },
+            },
+        });
+        await render();
+
+        expect(document.body.textContent).toContain('grants.orphaned');
+        q('button[aria-label="grants.reactivate"]').click();
+        await wait();
+
+        expect(
+            calls.some(
+                (c) =>
+                    c.method === 'POST' &&
+                    c.url.endsWith('/grants/9/reactivate'),
+            ),
+        ).toBe(true);
+        expect(q('[role="status"]').textContent).toContain(
+            'grants.reactivated',
+        );
+        // Delete stays there, too.
+        expect(q('button[aria-label="grants.remove"]')).not.toBeNull();
+    });
+
+    it('offers no reactivation for a rule that is not orphaned', async () => {
+        server();
+        await render();
+
+        expect(q('button[aria-label="grants.reactivate"]')).toBeNull();
+        expect(document.body.textContent).not.toContain('grants.orphaned');
     });
 
     it('queues a reread of the current folder and says when one runs already', async () => {

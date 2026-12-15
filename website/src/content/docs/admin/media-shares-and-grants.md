@@ -34,28 +34,40 @@ is the whole share. A rule covers the folder and everything below it, compared b
 **Media shares**, then **Rules** at a share opens the page **Grant rules in "Series"** (needs `grants.manage`).
 
 - **Rules** lists every rule of the share by folder, with who it is for and who created it. **Remove** takes it away at
-  once; that is logged.
+  once; that is logged. If the folder stays visible after that (a rule on a parent folder or the default grant still
+  covers it), the page names that rule.
+- A rule marked **Folder is gone** belongs to a folder that the index lost (removed, or the disk was not there during a
+  scan). It does nothing: a new folder of the same name does not inherit it, and a folder that was only away for one scan
+  does not cost you the rule. **Reactivate** takes it up again once the folder is in the index; **Remove** deletes it.
 - **Browse folders** shows one level of the share, 50 folders to a page, with the state of the rules on each folder:
   open to everybody, open to named accounts, partly open, not shared. **Filter this level** narrows it by name, **Sort**
   orders it by name, size or date. **Search all of "Series"** finds a folder anywhere in the share (two letters at least).
 - **Bulk action:** tick folders (**Select all visible** ticks the page), choose **For account** (everybody, or one
   account) and press **Give** or **Take away**. Up to **500 folders** at once; the action is done for all of them or
   for none. If one folder is not in the index any more (the page is stale), nothing is changed and the page says so.
+  After **Take away** the page says which folders had no rule to take away (a typo looks like "already so") and which
+  folders stay visible through another rule.
 - **Read now** has the folder you are looking at, and everything below it, read again in the background. The button
   answers at once; a scan of the share that runs already is said so, and a second request waits for it. The same
-  folder is not read twice at the same time.
+  folder is not read twice at the same time. The job runs in its own queue (`rescans`) with its own worker process, so
+  that a long scan does not hold back mail; the `worker` container starts both.
 
 ## On the command line
 
 ```bash
-php artisan tesserarr:grant:set Series "Serien/Alpha" --user=bob     # give Bob one folder
-php artisan tesserarr:grant:set Series "Serien/Alpha"                # open it to everybody
-php artisan tesserarr:grant:set Series "Serien/Alpha" --user=bob --remove
+php artisan tesserarr:grant:set "Serien/Alpha" --share=Series --user=bob     # give Bob one folder
+php artisan tesserarr:grant:set "Serien/Alpha" --share=Series                # open it to everybody
+php artisan tesserarr:grant:set "Serien/Alpha" --share=Series --user=bob --remove
+php artisan tesserarr:grant:set --whole-share --share-id=2 --user=bob        # the whole share
 php artisan tesserarr:grant:list --user=bob
 ```
 
-The share is named by name or id, the account by username. The folder must be one the index knows (read the share
-first with `tesserarr:index:rebuild`). The audit log shows these entries as written by the command line.
+The share is named with `--share` (its name) or `--share-id` (its number), never with one argument that could be either:
+a share named "2024" is not the share with the id 2024. The command prints the name and the id of the share it used.
+The account is named by username. The folder must be one the index knows (read the share first with
+`tesserarr:index:rebuild`). An empty path is refused: the whole share is `--whole-share`. `--remove` fails (exit code 1)
+when there is no such rule, and warns when the folder stays visible through another rule. The audit log shows these
+entries as written by the command line.
 
 ## Removing a share
 
@@ -64,6 +76,8 @@ A media share that still has grant rules **cannot be removed**: its rules would 
 
 ## The audit log
 
-Giving and taking rules away write **one entry per action** (`grant.create`, `grant.delete`) that names the share, the
-number of folders asked for and changed, and who it was for. The folder is part of the entry only when the action
-concerned exactly one. A reread of a folder writes the entry of the share.
+Every rule that is written, removed or taken up again writes **its own entry** (`grant.create`, `grant.delete`,
+`grant.reactivate`) that names the share, the folder and who it was for. A bulk action over 120 folders writes 120
+entries, in the same transaction as the change: if an entry cannot be written, no rule changes. Only rules that really
+changed are logged (a folder that had no rule to remove writes nothing). A reread of a folder writes the entry of the
+share.

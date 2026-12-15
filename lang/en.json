@@ -170,6 +170,7 @@
     "audit.action.mail.withheld_no_key": "Mail withheld: no key",
     "audit.action.grant.create": "Grant rules created",
     "audit.action.grant.delete": "Grant rules removed",
+    "audit.action.grant.reactivate": "Grant rule reactivated",
     "audit.action.media_share.create": "Media share created",
     "audit.action.media_share.delete": "Media share removed",
     "audit.action.media_share.reindex": "Folder index of a media share read again",
@@ -1318,5 +1319,15 @@
     "validation.role.taken": "A role with this name exists already.",
     "validation.username.at_sign": "A username never contains \"@\", so it cannot be mistaken for an e-mail address.",
     "validation.username.format": "A username uses lower-case letters, digits, dot, underscore and dash only.",
-    "validation.username.length": "A username has :min to :max characters."
+    "validation.username.length": "A username has :min to :max characters.",
+    "grants.error.not_orphaned": "That rule is not orphaned.",
+    "grants.no_rule": ":n folders had no rule to take away (:paths). Check the spelling.",
+    "grants.orphaned": "Folder is gone",
+    "grants.orphaned_hint": "The folder is no longer in the index. The rule does nothing until you reactivate it or delete it.",
+    "grants.reactivate": "Reactivate rule",
+    "grants.reactivate_short": "Reactivate",
+    "grants.reactivated": "Rule reactivated.",
+    "grants.still_visible": "Still visible: :path, through the rule on :via (:who).",
+    "grants.still_visible_more": "And :n more folders stay visible.",
+    "grants.this_account": "this account"
 }

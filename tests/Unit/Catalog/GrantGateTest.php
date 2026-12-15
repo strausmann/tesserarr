@@ -171,6 +171,22 @@ it('refuses a path that is not clean instead of matching it as text', function (
     'trailing slash' => 'Serien/',
 ]);
 
+it('keeps scopeVisible and visibleChildren consistent on a fixed tree of look-alike names', function () {
+    // The random rounds below may or may not draw this case; this one is always there (security review L5).
+    $friend = asSession(catalogFriend());
+    $share = indexedShare(['Serien/Alpha', 'Serien2/Geheim', 'Serien-X/Geheim', 'Serien/Alpha2'], 'Look-alike');
+    grantOn($share, $friend, 'Serien/Alpha');
+
+    $scoped = $this->gate->scopeVisible(FolderIndex::query(), $friend, $share)->get()->pluck('visibility', 'path')->all();
+    unset($scoped['']);
+    ksort($scoped);
+
+    expect($scoped)->toBe(['Serien' => 'path', 'Serien/Alpha' => 'full']);
+    $roots = $this->gate->visibleChildren($friend, $share, '', ['Serien', 'Serien2', 'Serien-X'])->toArray();
+    $inside = $this->gate->visibleChildren($friend, $share, 'Serien', ['Alpha', 'Alpha2'])->toArray();
+    expect($roots)->toBe(['Serien' => 'path'])->and($inside)->toBe(['Alpha' => 'full']);
+});
+
 it('keeps scopeVisible and visibleChildren consistent on random trees', function () {
     mt_srand(2112);
     foreach (range(1, 6) as $round) {

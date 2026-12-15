@@ -82,4 +82,5 @@ Route::post('shares/{share}/rescan', [ShareIndexController::class, 'rescan'])->w
 // The rules of a share: the list, the bulk action (up to 500 paths of 2 KiB: the body limit is raised for it) and the removal of one.
 Route::get('shares/{share}/grants', [GrantController::class, 'index'])->whereNumber('share')->middleware(['can:grants.manage', 'throttle:60,1'])->name('shares.grants.index');
 Route::post('shares/{share}/grants/bulk', [GrantController::class, 'bulk'])->whereNumber('share')->middleware(['can:grants.manage', 'throttle:30,1', 'limit.body:1150000'])->defaults('audited', true)->name('shares.grants.bulk');
+Route::post('grants/{grant}/reactivate', [GrantController::class, 'reactivate'])->whereNumber('grant')->middleware(['can:grants.manage', 'throttle:60,1'])->defaults('audited', true)->name('grants.reactivate');
 Route::delete('grants/{grant}', [GrantController::class, 'destroy'])->whereNumber('grant')->middleware(['can:grants.manage', 'throttle:60,1'])->defaults('audited', true)->name('grants.destroy');
