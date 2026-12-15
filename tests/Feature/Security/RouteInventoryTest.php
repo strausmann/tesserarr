@@ -531,7 +531,7 @@ function auditedRouteCalls(): array
         ],
         'app-api.shares.rescan' => [
             'setup' => fn () => ['operator' => $operator(), 'share' => indexShare(indexTree(['Serien' => ['a.mkv' => 'x']]), 'Rescanned')],
-            'call' => fn (array $c) => $app($c['operator'])->postJson("/api/v1/app/shares/{$c['share']->id}/rescan", ['path' => '']),
+            'call' => fn (array $c) => $app($c['operator'])->postJson("/api/v1/app/shares/{$c['share']->id}/rescan", ['path' => ''])->assertAccepted(),
             'expect' => fn (array $c) => [AuditAction::MediaShareReindexed, 'media_share', (int) $c['share']->id],
         ],
         'app-api.satellites.store' => [

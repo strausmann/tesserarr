@@ -10,8 +10,13 @@ use App\Catalog\FolderSearch;
 use App\Catalog\SearchNotAllowed;
 use App\Indexing\FolderIndex;
 use App\Indexing\IndexRunner;
+use App\Indexing\InvalidIndexEntry;
+use App\Indexing\RescanFolder;
 use App\Indexing\ScanMode;
+use App\MediaShares\MediaShare;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Queue;
 
 /*
 | The level browser and the search (task 21): one level of a share from the
@@ -275,40 +280,72 @@ it('lists the media shares an account sees on the catalogue page', function () {
         ->and(collect($this->actingAs($this->operator)->get('/catalog')->inertiaProps('shares'))->pluck('name')->all())->toBe(['Hidden', 'Visible']);
 });
 
-it('rereads one folder through the button: the subtree is updated and the ancestors follow', function () {
+function rescanRequest(User $by, MediaShare $share, string $path)
+{
+    return test()->actingAs($by)->withHeader('X-Requested-With', 'tesserarr')->postJson('/api/v1/app/shares/'.$share->id.'/rescan', ['path' => $path]);
+}
+
+it('queues a reread of one folder and answers at once', function () {
+    Queue::fake();
+    $share = indexedShare(['Serien/Alpha']);
+
+    rescanRequest($this->operator, $share, 'Serien/Alpha')->assertStatus(202)->assertJsonPath('queued', true);
+
+    Queue::assertPushed(RescanFolder::class, fn (RescanFolder $job) => $job->shareId === $share->id && $job->path === 'Serien/Alpha');
+    expect(AuditEntry::query()->where('action', 'media_share.reindex')->count())->toBe(1);
+});
+
+it('lets the job update the subtree and the sizes of its ancestors', function () {
     $root = indexTree(['Serien' => ['Alpha' => ['a.mkv' => str_repeat('x', 100)], 'Beta' => ['b.mkv' => str_repeat('x', 50)]]]);
     ageFolders($root);
     $share = indexShare($root);
     app(IndexRunner::class)->run($share, ScanMode::Full);
     expect((int) FolderIndex::query()->where('media_share_id', $share->id)->where('path', '')->value('size_bytes'))->toBe(150);
-
     file_put_contents($root.'/Serien/Alpha/new.mkv', str_repeat('y', 400));
+    mkdir($root.'/Serien/Alpha/Extras');
 
-    $this->actingAs($this->operator)->withHeader('X-Requested-With', 'tesserarr')
-        ->postJson('/api/v1/app/shares/'.$share->id.'/rescan', ['path' => 'Serien/Alpha'])->assertOk()->assertJsonPath('rescanned', 'Serien/Alpha');
+    (new RescanFolder($share->id, 'Serien/Alpha'))->handle(app(IndexRunner::class));
 
     $sizes = FolderIndex::query()->where('media_share_id', $share->id)->pluck('size_bytes', 'path')->map(fn ($s) => (int) $s)->all();
-    expect($sizes['Serien/Alpha'])->toBe(500)->and($sizes['Serien'])->toBe(550)->and($sizes[''])->toBe(550)->and($sizes['Serien/Beta'])->toBe(50);
-    expect(AuditEntry::query()->where('action', 'media_share.reindex')->count())->toBe(1);
+    expect($sizes['Serien/Alpha'])->toBe(500)->and($sizes['Serien'])->toBe(550)->and($sizes[''])->toBe(550)->and($sizes['Serien/Beta'])->toBe(50)
+        ->and($sizes)->toHaveKey('Serien/Alpha/Extras')
+        ->and(Cache::has(RescanFolder::lockKey($share->id)))->toBeFalse();
 });
 
-it('refuses to reread a folder with a path that is not clean, and one the index does not know', function () {
+it('refuses to reread a folder with a path that is not clean without queueing a job', function () {
+    Queue::fake();
     $share = indexedShare(['Serien/Alpha']);
 
     foreach (['Serien/../Alpha', '/Serien', 'Serien/', 'Serien//Alpha', 'Serien/.'] as $path) {
-        $this->actingAs($this->operator)->withHeader('X-Requested-With', 'tesserarr')
-            ->postJson('/api/v1/app/shares/'.$share->id.'/rescan', ['path' => $path])->assertStatus(422)->assertJsonPath('error', 'invalid_path');
+        rescanRequest($this->operator, $share, $path)->assertStatus(422)->assertJsonPath('error', 'invalid_path');
     }
-    $this->actingAs($this->operator)->withHeader('X-Requested-With', 'tesserarr')
-        ->postJson('/api/v1/app/shares/'.$share->id.'/rescan', ['path' => 'Serien/Gibtsnicht'])->assertStatus(422)->assertJsonPath('error', 'unknown_path');
+    rescanRequest($this->operator, $share, 'Serien/Gibtsnicht')->assertStatus(422)->assertJsonPath('error', 'unknown_path');
+
+    Queue::assertNothingPushed();
+    expect(Cache::has(RescanFolder::lockKey($share->id)))->toBeFalse();
 });
 
-it('says a scan runs already instead of starting another', function () {
+it('checks the path again in the job and gives the share back', function () {
     $share = indexedShare(['Serien']);
-    DB::table('media_shares')->where('id', $share->id)->update(['index_status' => 'scanning', 'index_started_at' => now()]);
+    Cache::put(RescanFolder::lockKey($share->id), true, 60);
 
-    $this->actingAs($this->operator)->withHeader('X-Requested-With', 'tesserarr')
-        ->postJson('/api/v1/app/shares/'.$share->id.'/rescan', ['path' => 'Serien'])->assertStatus(409)->assertJsonPath('error', 'scan_running');
+    expect(fn () => (new RescanFolder($share->id, 'Serien/../Serien'))->handle(app(IndexRunner::class)))->toThrow(InvalidIndexEntry::class)
+        ->and(Cache::has(RescanFolder::lockKey($share->id)))->toBeFalse();
+});
+
+it('says a scan runs already when a second one is asked for during the first', function () {
+    Queue::fake();
+    $share = indexedShare(['Serien']);
+
+    rescanRequest($this->operator, $share, 'Serien')->assertStatus(202);
+    rescanRequest($this->operator, $share, 'Serien')->assertStatus(409)->assertJsonPath('error', 'scan_running');
+    Queue::assertPushed(RescanFolder::class, 1);
+
+    // A scan of the share by anything else counts as well.
+    Cache::forget(RescanFolder::lockKey($share->id));
+    DB::table('media_shares')->where('id', $share->id)->update(['index_status' => 'scanning', 'index_started_at' => now()]);
+    rescanRequest($this->operator, $share, 'Serien')->assertStatus(409)->assertJsonPath('error', 'scan_running');
+    Queue::assertPushed(RescanFolder::class, 1);
 });
 
 it('lets only grants.manage reread a folder or search a share', function () {
