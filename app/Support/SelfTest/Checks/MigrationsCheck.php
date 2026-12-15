@@ -28,7 +28,7 @@ final class MigrationsCheck implements Check
             if (! $this->migrator->repositoryExists()) {
                 return CheckResult::fail($this->id(), 'not_installed');
             }
-            $files = $this->migrator->getMigrationFiles($this->migrator->paths() + [database_path('migrations')]);
+            $files = $this->migrator->getMigrationFiles(array_values(array_unique([...$this->migrator->paths(), database_path('migrations')])));
             $pending = count(array_diff(array_keys($files), $this->migrator->getRepository()->getRan()));
         } catch (Throwable) {
             return CheckResult::fail($this->id(), 'unreadable');

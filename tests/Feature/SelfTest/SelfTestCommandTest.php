@@ -183,6 +183,19 @@ it('reports pending migrations as a failure', function () {
     expect($check)->toMatchArray(['status' => 'fail', 'code' => 'pending']);
 });
 
+it('still sees a pending application migration when another migration directory is registered', function () {
+    $dir = sys_get_temp_dir().'/tesserarr-selftest-migrations-'.bin2hex(random_bytes(4));
+    mkdir($dir);
+    app('migrator')->path($dir);
+    $name = DB::table('migrations')->orderByDesc('id')->value('migration');
+    DB::table('migrations')->where('migration', $name)->delete();
+
+    $check = checkOf(selftestReport(), 'migrations');
+    rmdir($dir);
+
+    expect($check)->toMatchArray(['status' => 'fail', 'code' => 'pending', 'params' => ['count' => 1]]);
+});
+
 it('reports Reverb as unreachable when nothing listens and as reachable when something does', function () {
     config([
         'broadcasting.connections.reverb.key' => 'k',
