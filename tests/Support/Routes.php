@@ -15,6 +15,13 @@ namespace Tests\Support;
 
 use App\Authorization\Permission;
 use App\Authorization\Roles;
+use App\Catalog\Attributes\CatalogAccess;
+use App\Catalog\BulkGrantAction;
+use App\Catalog\FolderSearch;
+use App\Catalog\GrantGate;
+use App\Catalog\GrantRules;
+use App\Catalog\LevelBrowser;
+use App\Http\Controllers\Concerns\RespondsWithLevels;
 use App\Http\SelfService;
 use App\Models\User;
 use Illuminate\Routing\Route;
@@ -23,6 +30,7 @@ use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\PersonalAccessToken;
 use ReflectionClass;
 use ReflectionMethod;
+use ReflectionNamedType;
 use Spatie\Permission\Models\Role;
 
 /**
@@ -162,6 +170,8 @@ const BODY_LIMIT_EXCEPTIONS = [
     'api.satellite.jobs.result' => 270_000,
     // 500 folder entries (task 18a); at most about 800 KB, the satellite closes a batch before that.
     'api.satellite.jobs.index_batch' => 1_048_576,
+    // Up to 500 paths of 2 KiB each in one bulk grant action (task 21).
+    'app-api.shares.grants.bulk' => 1_150_000,
     // The logo of an OIDC provider is uploaded as multipart (operator ruling 08.12.2026).
     'settings.oidc.logo.store' => 278_528,
 ];
@@ -282,4 +292,73 @@ function callWithLeastPrivilege(Route $route): TestResponse
     }
 
     return $request->json($method, $uri);
+}
+
+/**
+ * The classes that decide or show what a media share holds (task 21). A
+ * controller that takes one of them reaches folders; its action must say so
+ * with #[CatalogAccess], and the gate is entered exactly once per request.
+ */
+const CATALOG_CLASSES = [
+    BulkGrantAction::class,
+    FolderSearch::class,
+    GrantGate::class,
+    GrantRules::class,
+    LevelBrowser::class,
+];
+
+/** @return array{string, string}|null controller class and method of $route */
+function controllerOf(Route $route): ?array
+{
+    $controller = $route->getAction('controller');
+    if (! is_string($controller)) {
+        return null;
+    }
+    [$class, $method] = str_contains($controller, '@') ? explode('@', $controller, 2) : [$controller, '__invoke'];
+
+    return class_exists($class) && method_exists($class, $method) ? [$class, $method] : null;
+}
+
+/** @return list<Route> the routes whose action carries #[CatalogAccess] */
+function catalogRoutes(): array
+{
+    return array_values(array_filter(
+        RouteFacade::getRoutes()->getRoutes(),
+        function (Route $route): bool {
+            $target = controllerOf($route);
+
+            return $target !== null && (new ReflectionMethod($target[0], $target[1]))->getAttributes(CatalogAccess::class) !== [];
+        },
+    ));
+}
+
+/**
+ * The routes whose controller reaches one of $classes: through its
+ * constructor, through the parameters of the action, or through the trait
+ * that builds a level response.
+ *
+ * @param  list<class-string>  $classes
+ * @return list<Route>
+ */
+function routesTouching(array $classes): array
+{
+    return array_values(array_filter(
+        RouteFacade::getRoutes()->getRoutes(),
+        function (Route $route) use ($classes): bool {
+            $target = controllerOf($route);
+            if ($target === null) {
+                return false;
+            }
+            $reflection = new ReflectionClass($target[0]);
+            $parameters = array_merge($reflection->getConstructor()?->getParameters() ?? [], $reflection->getMethod($target[1])->getParameters());
+            foreach ($parameters as $parameter) {
+                $type = $parameter->getType();
+                if ($type instanceof ReflectionNamedType && in_array($type->getName(), $classes, true)) {
+                    return true;
+                }
+            }
+
+            return in_array(RespondsWithLevels::class, class_uses($target[0]) ?: [], true);
+        },
+    ));
 }

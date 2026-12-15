@@ -61,7 +61,7 @@ final class AuditLogger
      * Top-level context keys that carry a name somebody chose: a role name
      * (or a list of them), the name of an API token, the name of a media share, the name of a satellite, the name of a connection.
      */
-    private const OPERATOR_LABELS = ['role', 'previous', 'label', 'share', 'satellite', 'connection'];
+    private const OPERATOR_LABELS = ['role', 'previous', 'label', 'share', 'satellite', 'connection', 'path', 'user'];
 
     /**
      * @param  array<string, mixed>  $context

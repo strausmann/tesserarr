@@ -10,6 +10,8 @@ namespace App\Http\Controllers\Admin;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
+use App\Catalog\Grant;
+use App\Catalog\ShareHasGrants;
 use App\Execution\PathOutsideShare;
 use App\Execution\PathResolver;
 use App\Http\Controllers\Controller;
@@ -21,6 +23,7 @@ use App\MediaShares\SiteType;
 use App\Models\User;
 use Closure;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -126,10 +129,25 @@ final class MediaShareController extends Controller
     {
         $model = MediaShare::query()->findOrFail($share);
 
-        DB::transaction(function () use ($model, $actor): void {
-            $model->delete();
-            $this->audit->record(AuditAction::MediaShareDeleted, Actor::user($actor), $model, ['share' => $model->name]);
-        }, 3);
+        // A share with grant rules is not removed (#224): its rules would go with it unseen. The foreign key
+        // (restrict) is the second line for a rule that is written between this check and the delete.
+        try {
+            DB::transaction(function () use ($model, $actor): void {
+                if (Grant::query()->where('media_share_id', $model->id)->exists()) {
+                    throw new ShareHasGrants;
+                }
+                $model->delete();
+                $this->audit->record(AuditAction::MediaShareDeleted, Actor::user($actor), $model, ['share' => $model->name]);
+            }, 3);
+        } catch (ShareHasGrants) {
+            throw ValidationException::withMessages(['share' => __('media_shares.has_grants')]);
+        } catch (QueryException $failure) {
+            // 23503: foreign_key_violation, a rule written after the check above.
+            if ($failure->getCode() !== '23503') {
+                throw $failure;
+            }
+            throw ValidationException::withMessages(['share' => __('media_shares.has_grants')]);
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('media_shares.deleted', ['name' => $model->name])]);
 

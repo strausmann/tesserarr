@@ -1,0 +1,93 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\App;
+
+use App\Audit\Actor;
+use App\Audit\AuditAction;
+use App\Audit\AuditLogger;
+use App\Catalog\Attributes\CatalogAccess;
+use App\Catalog\BulkGrantAction;
+use App\Catalog\Grant;
+use App\Catalog\GrantChange;
+use App\Catalog\GrantRules;
+use App\Catalog\InvalidBulkAction;
+use App\Http\Controllers\Controller;
+use App\MediaShares\MediaShare;
+use App\Models\User;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Database\DatabaseManager;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/**
+ * The rules of a media share for the people who keep them (task 21,
+ * grants.manage): the list, the bulk action of the level browser (grant or
+ * revoke on up to BulkGrantAction::MAX_PATHS folders, all or nothing) and
+ * the removal of one rule. None of these shows a folder; the permission on
+ * the route is the guard (#[CatalogAccess(reads: false)]).
+ */
+final class GrantController extends Controller
+{
+    public function __construct(
+        private readonly GrantRules $rules,
+        private readonly BulkGrantAction $bulk,
+        private readonly AuditLogger $audit,
+        private readonly DatabaseManager $db,
+    ) {}
+
+    #[CatalogAccess(reads: false)]
+    public function index(Request $request, int $share): JsonResponse
+    {
+        $valid = $request->validate(['after_path' => ['nullable', 'string', 'max:2048'], 'after_id' => ['nullable', 'integer', 'min:0', 'required_with:after_path']]);
+        $model = MediaShare::query()->findOrFail($share);
+        $after = isset($valid['after_path'], $valid['after_id']) ? [(string) $valid['after_path'], (int) $valid['after_id']] : null;
+
+        return response()->json($this->rules->page($model, $after));
+    }
+
+    #[CatalogAccess(reads: false)]
+    public function bulk(Request $request, int $share, #[CurrentUser] User $user): JsonResponse
+    {
+        $valid = $request->validate([
+            'paths' => ['required', 'array'],
+            'paths.*' => ['present', 'nullable', 'string', 'max:2048'],
+            'action' => ['required', 'in:grant,revoke'],
+            'audience' => ['required', 'in:all,user'],
+            'user_id' => ['required_if:audience,user', 'nullable', 'integer', 'min:1'],
+        ]);
+        $model = MediaShare::query()->findOrFail($share);
+        $userId = $valid['audience'] === 'user' ? (int) $valid['user_id'] : null;
+        $change = $valid['action'] === 'grant'
+            ? ($userId === null ? GrantChange::grantDefault() : GrantChange::grantUser($userId))
+            : GrantChange::revoke($userId);
+
+        try {
+            $result = $this->bulk->apply(Actor::user($user), $user, $model, array_map(fn ($p) => (string) $p, array_values($valid['paths'])), $change);
+        } catch (InvalidBulkAction $refused) {
+            return response()->json(['error' => $refused->reason], 422);
+        }
+
+        return response()->json($result->toArray());
+    }
+
+    #[CatalogAccess(reads: false)]
+    public function destroy(int $grant, #[CurrentUser] User $user): JsonResponse
+    {
+        $rule = Grant::query()->with('share', 'user:id,username')->findOrFail($grant);
+
+        $this->db->transaction(function () use ($rule, $user): void {
+            $rule->delete();
+            $this->audit->record(AuditAction::GrantDeleted, Actor::user($user), $rule->share, [
+                'share' => $rule->share?->name, 'count' => 1, 'changed' => 1, 'audience' => $rule->user_id === null ? 'all' : 'user',
+                'user' => $rule->user?->username, 'path' => $rule->relative_path,
+            ]);
+        }, 3);
+
+        return response()->json(['removed' => true]);
+    }
+}

@@ -204,6 +204,18 @@ it('removes a share and logs it with its name', function () {
         ->and(AuditEntry::query()->where('action', AuditAction::MediaShareDeleted->value)->sole()->subject_id)->toBe($share->id);
 });
 
+it('refuses to delete a share that still has grants', function () {
+    $share = MediaShare::query()->create(['name' => 'Series', 'site_type' => 'central', 'root_path' => mediaShareRoot()]);
+    $rule = grantOn($share, null, '');
+
+    $this->delete("/media-shares/{$share->id}")->assertSessionHasErrors('share');
+    expect(MediaShare::query()->count())->toBe(1)->and(AuditEntry::query()->where('action', AuditAction::MediaShareDeleted->value)->count())->toBe(0);
+
+    $rule->delete();
+    $this->delete("/media-shares/{$share->id}")->assertRedirect(route('media-shares.index'));
+    expect(MediaShare::query()->count())->toBe(0);
+});
+
 it('answers 404 for a share that does not exist', function () {
     $this->put('/media-shares/999', ['name' => 'X'])->assertNotFound();
     $this->delete('/media-shares/999')->assertNotFound();

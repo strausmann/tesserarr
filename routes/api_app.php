@@ -15,6 +15,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\App\CatalogController;
 use App\Http\Controllers\Api\App\ConnectionController;
 use App\Http\Controllers\Api\App\FactorResetController;
+use App\Http\Controllers\Api\App\GrantController;
 use App\Http\Controllers\Api\App\InvitationController;
 use App\Http\Controllers\Api\App\PlexLibraryController;
 use App\Http\Controllers\Api\App\SatelliteController;
@@ -78,3 +79,7 @@ Route::get('catalog/plex-libraries', PlexLibraryController::class)->middleware('
 Route::get('shares/{share}/folders/search', [CatalogController::class, 'search'])->whereNumber('share')->middleware(['can:grants.manage', 'throttle:60,1'])->name('shares.search');
 // Reads one folder of the share again in full (a long run: the page waits for it).
 Route::post('shares/{share}/rescan', [ShareIndexController::class, 'rescan'])->whereNumber('share')->middleware(['can:grants.manage', 'throttle:10,1'])->defaults('audited', true)->name('shares.rescan');
+// The rules of a share: the list, the bulk action (up to 500 paths of 2 KiB: the body limit is raised for it) and the removal of one.
+Route::get('shares/{share}/grants', [GrantController::class, 'index'])->whereNumber('share')->middleware(['can:grants.manage', 'throttle:60,1'])->name('shares.grants.index');
+Route::post('shares/{share}/grants/bulk', [GrantController::class, 'bulk'])->whereNumber('share')->middleware(['can:grants.manage', 'throttle:30,1', 'limit.body:1150000'])->defaults('audited', true)->name('shares.grants.bulk');
+Route::delete('grants/{grant}', [GrantController::class, 'destroy'])->whereNumber('grant')->middleware(['can:grants.manage', 'throttle:60,1'])->defaults('audited', true)->name('grants.destroy');
