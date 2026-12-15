@@ -430,3 +430,29 @@ describe('breaking it', () => {
         expect(window.localStorage.length).toBe(1);
     });
 });
+
+describe('the Plex link of a share (task 22c)', () => {
+    it('words a link into the library "Open in Plex" and the opening page "Open Plex"', async () => {
+        await render([
+            row(1, {
+                name: 'Movies',
+                plex_url:
+                    'https://app.plex.tv/desktop/#!/media/abc/com.plexapp.plugins.library?source=3',
+            }),
+            row(2, {
+                name: 'Series',
+                plex_url: 'https://app.plex.tv/desktop/',
+            }),
+            row(3, { name: 'Manual', plex_url: null }),
+        ]);
+
+        const links = [...document.querySelectorAll('a.tr-open-text')];
+        expect(links.map((a) => a.textContent?.trim())).toEqual([
+            'Open in Plex',
+            'Open Plex',
+        ]);
+        expect(links.every((a) => a.getAttribute('target') === '_blank')).toBe(
+            true,
+        );
+    });
+});

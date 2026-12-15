@@ -38,7 +38,8 @@ For tools the same list is `catalog.share_summary` in the [API](/tesserarr/refer
 
 ## Open in Plex
 
-If a share was made from a Plex library, its row has **Open Plex**. The link goes to Plex on `app.plex.tv`, never to the
-address of the server, and it opens in a new tab. Whether you see the library there is Plex's decision, not
+If a share was made from a Plex library, its row has **Open in Plex**, a link to the whole Plex library on `app.plex.tv`, never to the
+address of the server; it opens in a new tab. Until the server identifier is read, the row says **Open Plex** and leads to
+the opening page of Plex Web. Whether you see the library there is Plex's decision, not
 Tesserarr's. Tools get the same link as `plex_url` in `catalog.share_summary`; it is `null` for a share without a Plex
 library.
