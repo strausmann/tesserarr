@@ -11,6 +11,7 @@ use App\Indexing\FolderIndexEntry;
 use App\Indexing\IndexWriter;
 use App\MediaShares\MediaShare;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 /*
 | Rules of folders that the index lost (task 21, security review L4): a new
@@ -100,6 +101,21 @@ it('lets an operator reactivate the rule once the folder is known again', functi
     expect($rule->fresh()->orphaned_at)->toBeNull()
         ->and(levelNames(getLevel($this->friend, $this->share)))->toBe(['Neu'])
         ->and(AuditEntry::query()->where('action', 'grant.reactivate')->sole()->context['path'])->toBe('Neu');
+});
+
+it('locks the folder row while it reactivates, so that a scan cannot remove the folder in between', function () {
+    $rule = grantOn($this->share, $this->friend, 'Neu');
+    scanReporting($this->share, ['Serien/Alpha', 'Filme']);
+    scanReporting($this->share, ['Neu', 'Serien/Alpha', 'Filme']);
+
+    $queries = [];
+    DB::listen(function ($query) use (&$queries) {
+        $queries[] = $query->sql;
+    });
+    reactivate($this->operator, $rule)->assertOk();
+
+    $locking = array_filter($queries, fn (string $sql) => str_contains($sql, 'from "folder_index"') && str_contains($sql, 'for update'));
+    expect($locking)->not->toBeEmpty();
 });
 
 it('lets only grants.manage reactivate a rule', function () {

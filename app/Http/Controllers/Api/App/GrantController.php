@@ -88,17 +88,28 @@ final class GrantController extends Controller
         if ($rule->orphaned_at === null) {
             return response()->json(['error' => 'not_orphaned'], 422);
         }
-        if ($rule->relative_path !== '' && ! FolderIndex::query()->where('media_share_id', $rule->media_share_id)->where('path', $rule->relative_path)->exists()) {
-            return response()->json(['error' => 'unknown_path'], 422);
-        }
 
-        $this->db->transaction(function () use ($rule, $user): void {
+        $refused = null;
+        $this->db->transaction(function () use ($rule, $user, &$refused): void {
+            // The folder row is locked until the commit: a scan that would remove the folder waits, so that the
+            // rule cannot come back to life on a folder that is gone a moment later (and be inherited by a new one).
+            $known = $rule->relative_path === '' || FolderIndex::query()->where('media_share_id', $rule->media_share_id)
+                ->where('path', $rule->relative_path)->lockForUpdate()->exists();
+            if (! $known) {
+                $refused = 'unknown_path';
+
+                return;
+            }
             $rule->forceFill(['orphaned_at' => null])->save();
             $this->audit->record(AuditAction::GrantReactivated, Actor::user($user), $rule->share, [
                 'share' => $rule->share?->name, 'count' => 1, 'changed' => 1, 'audience' => $rule->user_id === null ? 'all' : 'user',
                 'user' => $rule->user?->username, 'path' => $rule->relative_path,
             ]);
         }, 3);
+
+        if ($refused !== null) {
+            return response()->json(['error' => $refused], 422);
+        }
 
         return response()->json(['reactivated' => true]);
     }

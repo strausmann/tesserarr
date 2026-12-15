@@ -56,7 +56,8 @@ case "$command" in
             while :; do
                 "$@" &
                 child=$!
-                trap 'kill "$child" 2>/dev/null; exit 0' TERM INT
+                # On a stop: pass it on, and wait for the worker to finish its job (it ends after the current one).
+                trap 'kill "$child" 2>/dev/null; wait "$child" 2>/dev/null; exit 0' TERM INT
                 wait "$child" || true
                 sleep 1
             done
@@ -65,7 +66,8 @@ case "$command" in
         mail_pid=$!
         keep_alive php /app/artisan queue:work rescans --sleep=3 --tries=1 --max-time=3600 --queue=rescans &
         rescan_pid=$!
-        trap 'kill "$mail_pid" "$rescan_pid" 2>/dev/null; exit 0' TERM INT
+        # The container ends only after both workers have: a stop does not cut a mail or a rescan in half.
+        trap 'kill "$mail_pid" "$rescan_pid" 2>/dev/null; wait "$mail_pid" "$rescan_pid" 2>/dev/null; exit 0' TERM INT
         wait
         exit 0
         ;;

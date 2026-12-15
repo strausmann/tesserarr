@@ -84,6 +84,28 @@ it('starts a worker for each queue and restarts one that ends without touching t
     @rmdir($bin);
 });
 
+it('waits for a worker to finish its job when the container is stopped', function () {
+    // A stand-in worker that needs two seconds to end after SIGTERM, as a worker does with a job in hand.
+    $bin = sys_get_temp_dir().'/t-stop-'.bin2hex(random_bytes(4));
+    mkdir($bin);
+    file_put_contents($bin.'/php', "#!/bin/sh\ntrap 'sleep 2; echo finished >> \"\$T_LOG\"; exit 0' TERM\necho started >> \"\$T_LOG\"\nsleep 60 &\nwait\n");
+    chmod($bin.'/php', 0755);
+    $log = $bin.'/log';
+    touch($log);
+
+    $process = new Process(['sh', dirname(__DIR__, 3).'/docker/entrypoint.sh', 'worker'], env: ['PATH' => $bin.':'.getenv('PATH'), 'T_LOG' => $log, 'TESSERARR_ROLE' => 'central']);
+    $process->setTimeout(30);
+    $process->start();
+    sleep(2);
+    $process->stop(15, SIGTERM);
+
+    // Both workers got the stop and both were waited for: the entrypoint did not end before they had.
+    expect(substr_count((string) file_get_contents($log), 'finished'))->toBe(2);
+    @unlink($bin.'/php');
+    @unlink($log);
+    @rmdir($bin);
+});
+
 it('holds the lock of a rescan with an owner that the job carries', function () {
     Queue::fake();
     $share = indexedShare(['Serien']);
