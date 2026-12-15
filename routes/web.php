@@ -32,6 +32,7 @@ use App\Http\Controllers\Invitations\RedeemController;
 use App\Http\Controllers\Invite\FirstFactorController;
 use App\Http\Controllers\Invite\SetupController;
 use App\Http\Controllers\Mfa\MfaController;
+use App\Http\Controllers\SetupController as SetupWizardController;
 use App\Http\Controllers\StatusController;
 use App\Http\Controllers\Tokens\TokenPageController;
 use App\Http\Middleware\LimitRequestBody;
@@ -206,6 +207,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // The self-test (task 23): the checks of `artisan tesserarr:selftest`, read-only, behind the same permission.
     Route::get('admin/selftest', SelfTestController::class)->middleware('can:status.view')->name('selftest');
+
+    // The guided setup (task 22a, Setup.dc.html): what the first run still lacks, one step at a time. Each step opens a
+    // page that exists anyway and asks for its permissions; the routes here need the operator's `settings.manage`.
+    Route::middleware('can:settings.manage')->group(function () {
+        Route::get('first-run', [SetupWizardController::class, 'show'])->name('setup.wizard');
+        Route::post('first-run/steps/{step}/skip', [SetupWizardController::class, 'skip'])->defaults('audited', true)->name('setup.skip');
+        Route::put('first-run/card', [SetupWizardController::class, 'dismiss'])->defaults('audited', true)->name('setup.dismiss');
+        Route::delete('first-run/card', [SetupWizardController::class, 'restore'])->defaults('audited', true)->name('setup.restore');
+    });
 
     Route::get('audit', AuditLogController::class)->middleware('can:audit.view')->name('audit.index');
 

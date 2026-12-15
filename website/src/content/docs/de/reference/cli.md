@@ -345,6 +345,23 @@ First run: print a new one-time setup code (only while no operator exists)
 tesserarr:setup-code
 ```
 
+## `tesserarr:setup:status`
+
+Show what the first run still lacks: each step with its state, and the progress
+
+### Aufruf
+
+```text
+tesserarr:setup:status [--user [USER]] [--json]
+```
+
+### Optionen
+
+| Option | Beschreibung | Standard |
+| --- | --- | --- |
+| `--user` | judge the second factor of this account, by username |  |
+| `--json` | print the result as JSON |  |
+
 ## `tesserarr:start`
 
 Start of the web process: warm the sign-in, write the setup code of the first run to the log

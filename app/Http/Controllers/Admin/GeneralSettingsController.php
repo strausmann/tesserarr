@@ -14,6 +14,9 @@ use App\Runtime\InstanceRole;
 use App\Settings\ResolvedSetting;
 use App\Settings\SettingKey;
 use App\Settings\SettingsRegistry;
+use App\Setup\SetupChecklist;
+use App\Setup\SetupProgress;
+use App\Setup\SetupState;
 use DateTimeZone;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -41,9 +44,13 @@ final class GeneralSettingsController extends Controller
         'PASSKEYS_USER_HANDLE_SECRET',
     ];
 
-    public function __construct(private readonly SettingsRegistry $settings) {}
+    public function __construct(
+        private readonly SettingsRegistry $settings,
+        private readonly SetupChecklist $checklist,
+        private readonly SetupState $setup,
+    ) {}
 
-    public function edit(Request $request): Response
+    public function edit(Request $request, #[CurrentUser] User $user): Response
     {
         $resolved = $this->settings->resolveAll();
         $client = (string) $request->ip();
@@ -78,6 +85,9 @@ final class GeneralSettingsController extends Controller
                 'client' => $client,
                 'proxy' => $peer !== '' && $peer !== $client ? $peer : null,
             ],
+            // The setup wizard (task 22a) is reachable from here once its card is gone from the start page:
+            // hidden by the operator, or nothing required is open any more.
+            'setup_link' => $this->setup->dismissed() || SetupProgress::of($this->checklist->forActor(Actor::user($user)))->complete,
         ]);
     }
 

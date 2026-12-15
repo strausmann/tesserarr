@@ -32,6 +32,7 @@ use App\Satellites\JobType;
 use App\Satellites\Satellite;
 use App\Satellites\SatelliteJobs;
 use App\Settings\Settings;
+use App\Setup\SetupState;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Http;
@@ -212,6 +213,25 @@ function auditedRouteCalls(): array
             'setup' => fn () => ['role' => Role::create(['name' => 'leavers', 'guard_name' => Roles::GUARD]), 'operator' => $operator()],
             'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->delete("/roles/{$c['role']->id}"),
             'expect' => $onRole(AuditAction::RoleDeleted),
+        ],
+        'setup.skip' => [
+            'setup' => fn () => ['operator' => $operator()],
+            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->post('/first-run/steps/mail/skip'),
+            'expect' => fn () => [AuditAction::SetupStepSkipped, null, null],
+        ],
+        'setup.dismiss' => [
+            'setup' => fn () => ['operator' => $operator()],
+            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->put('/first-run/card'),
+            'expect' => fn () => [AuditAction::SetupDismissed, null, null],
+        ],
+        'setup.restore' => [
+            'setup' => function () use ($operator) {
+                app(SetupState::class)->dismiss(Actor::cli('test'));
+
+                return ['operator' => $operator()];
+            },
+            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->delete('/first-run/card'),
+            'expect' => fn () => [AuditAction::SetupRestored, null, null],
         ],
         'connections.store' => [
             'setup' => fn () => ['operator' => $operator()],

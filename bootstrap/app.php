@@ -12,6 +12,7 @@ use App\Http\Middleware\LimitSatelliteAuthFailures;
 use App\Http\Middleware\LimitTokenPathByAddress;
 use App\Http\Middleware\RequireAppHeader;
 use App\Http\Middleware\RequireConfirmation;
+use App\Http\Middleware\ReturnToSetup;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\SignOutLockedAccount;
 use App\Http\PersonalInput;
@@ -136,6 +137,8 @@ return Application::configure(basePath: dirname(__DIR__))
             // factor (task 11); our routes name it with `confirmed:<action>`.
             RequireConfirmation::class,
             HandleAppearance::class,
+            // A page of the setup steps sends the save that works back to the wizard (task 22a).
+            ReturnToSetup::class,
             // After the session (the user's profile), before the page props.
             SetLocale::class,
             HandleInertiaRequests::class,

@@ -1,6 +1,7 @@
 import { createInertiaApp, http, router } from '@inertiajs/svelte';
 import AppLayout from '@/layouts/AppLayout.svelte';
 import AuthLayout from '@/layouts/AuthLayout.svelte';
+import FocusLayout from '@/layouts/FocusLayout.svelte';
 import SettingsLayout from '@/layouts/settings/Layout.svelte';
 import { initializeFlashToast } from '@/lib/flash-toast';
 import { applyDocumentLanguage } from '@/lib/i18n';
@@ -14,6 +15,9 @@ void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
     layout: (name) => {
         switch (true) {
+            // The guided setup fills the screen without the app frame (task 22a).
+            case name === 'setup/Wizard':
+                return FocusLayout;
             // The first run (setup/) is a page without an account, like the sign-in.
             case name.startsWith('auth/') || name.startsWith('setup/'):
                 return AuthLayout;

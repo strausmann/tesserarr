@@ -26,3 +26,33 @@ geschlossen: Die Einrichtungsseite
 antwortet mit 404, offene Codes werden widerrufen, und weder der Start noch `tesserarr:setup-code` schreiben noch einen
 Code, auch wenn später alle Betreiber gesperrt sind. Der Weg zurück führt über `artisan`: `tesserarr:user:unlock`, `tesserarr:invite:recovery` oder eine neue Einladung und
 `tesserarr:role:assign`.
+
+## Die Einrichtungs-Checkliste
+
+Nach der ersten Anmeldung zeigt die Startseite einer Betreiberin oder eines Betreibers (ein Konto, das die Einstellungen
+ändern darf) die Karte **Einrichtung**, solange etwas Nötiges offen ist: wie viele Schritte erledigt sind, welcher als
+Nächstes kommt, und **Weiter einrichten**. Das führt in die geführte Einrichtung unter `/first-run`, die einen Schritt
+nach dem anderen zeigt: am Desktop mit der Schrittliste daneben, am Handy mit „Schritt 3 von 7“ und einem Balken. Jeder
+Schritt öffnet die Seite, die ihn erledigt, und bringt dich nach dem Speichern zurück in den Assistenten. Mit **Später
+fortsetzen** gehst du jederzeit. **Einrichtung ausblenden** auf der Karte hält sie fern; der Assistent bleibt unter
+**Einstellungen, Allgemein** erreichbar.
+
+| Schritt | Erledigt, wenn | Pflicht |
+|---|---|---|
+| Zweiter Faktor | das Konto einen Passkey oder eine Authenticator-App hat und Wiederherstellungscodes übrig sind (die Konsole fragt alle Betreiber) | ja |
+| Mail versenden | das Mail-Konto eingerichtet und bereit ist | nein |
+| Plex verbinden | eine Plex-Verbindung existiert, deren letzter Test gelang | nein, in dieser Version |
+| Satellit verbinden | jeder Satellit, der eine Freigabe trägt, sich kürzlich gemeldet hat und nicht widerrufen ist; nur sichtbar, wenn eine Freigabe an einem Satelliten liegt | ja, wenn sichtbar |
+| Medienfreigabe anlegen | mindestens eine Medienfreigabe existiert | ja |
+| Syncthing verbinden | eine Syncthing-Verbindung existiert, deren letzter Test gelang | ja |
+| Regeln festlegen | mindestens eine Regel (Berechtigung) festlegt, wer welche Ordner sieht | ja |
+| Erste Einladung | eine Zugangs-Einladung existiert, die nicht widerrufen wurde | ja |
+
+Nichts wird von Hand abgehakt: Jeder Schritt liest bei jedem Öffnen den echten Zustand der Instanz, ein Schritt, der
+erledigt war und rückgängig gemacht wurde, steht also wieder offen. **Überspringen** gibt es nur für die beiden optionalen
+Schritte (Mail, Plex); ein übersprungener Schritt gilt als behandelt und steht als „Übersprungen“ da. Ein Schritt braucht
+dasselbe Recht wie die Seite, die er öffnet; ein Konto ohne dieses Recht sieht den Schritt, kann ihn aber nicht öffnen.
+Überspringen und Ausblenden stehen im Protokoll.
+
+Auf der Kommandozeile gibt `artisan tesserarr:setup:status` dieselbe Liste aus (`--json` für Skripte, `--user=` für die
+Sicht eines Kontos).

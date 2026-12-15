@@ -58,6 +58,7 @@ require_once __DIR__.'/Support/Oidc.php';
 require_once __DIR__.'/Support/Plex.php';
 require_once __DIR__.'/Support/Header.php';
 require_once __DIR__.'/Support/MediaShares.php';
+require_once __DIR__.'/Support/Setup.php';
 require_once __DIR__.'/Support/Indexing.php';
 require_once __DIR__.'/Support/CentralStub.php';
 require_once __DIR__.'/Support/Connections.php';
