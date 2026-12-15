@@ -46,9 +46,7 @@ final class ConnectionTester
      */
     public function test(Connection $connection, ?Actor $actor = null, int $satelliteWaitSeconds = self::SATELLITE_WAIT): ProbeResult
     {
-        $result = $connection->via_satellite_id !== null
-            ? $this->throughSatellite($connection, $satelliteWaitSeconds)
-            : $this->probeFor($connection->kind)->probe($connection);
+        $result = $this->probe($connection, $satelliteWaitSeconds);
 
         $this->keep($connection, $result);
         if ($actor !== null) {
@@ -60,6 +58,18 @@ final class ConnectionTester
         }
 
         return $result;
+    }
+
+    /**
+     * Asks the service and keeps nothing: the same probe, the same limits (5 s to connect, 10 s in all, no redirect,
+     * no proxy, a satellite for Syncthing) for a stored connection and for one that exists only as typed values
+     * (DraftConnectionTest). No row is read or written.
+     */
+    public function probe(Connection $connection, int $satelliteWaitSeconds = self::SATELLITE_WAIT): ProbeResult
+    {
+        return $connection->via_satellite_id !== null
+            ? $this->throughSatellite($connection, $satelliteWaitSeconds)
+            : $this->probeFor($connection->kind)->probe($connection);
     }
 
     /** Stores a result that came from somewhere else than test(): a Plex reader that met a 401. */

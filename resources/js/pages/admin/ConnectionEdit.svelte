@@ -17,14 +17,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Segmented from '@/components/ui/Segmented.svelte';
     import type { ConnectionDetail, Kind, TestAnswer } from '@/lib/connections';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
-    import { errorKey, pollPlexLink, slugFrom, startPlexLink, testConnection } from '@/lib/connections';
+    import { errorKey, pollPlexLink, slugFrom, startPlexLink, testConnection, testDraft } from '@/lib/connections';
     import { locale, t } from '@/lib/i18n';
 
     // The detail page of one connection (Connection-Edit.dc.html), also the
     // form for a new one. The key is written and never read back: the page
     // only knows that one is stored. A changed address needs the key typed
     // again (the server enforces it; the form says so up front). Plex has no
-    // key field: the person signs in at plex.tv with a PIN.
+    // key to look up: the person signs in at plex.tv with a PIN, which creates
+    // the token (shown as "signed in since"); pasting one is the second way.
+    // Saving tests the typed values first; a failed test stops the save and
+    // offers "Save anyway" (the server stores the real failure as the status).
     let {
         connection,
         kind,
@@ -37,6 +40,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         can_manage: boolean;
     } = $props();
 
+    const placeholders: Record<Kind, string> = {
+        plex: 'https://plex.example.invalid:32400',
+        sonarr: 'http://sonarr.example.invalid:8989',
+        radarr: 'http://radarr.example.invalid:7878',
+        prowlarr: 'http://prowlarr.example.invalid:9696',
+        syncthing: 'http://syncthing.example.invalid:8384',
+    };
     const errors = $derived(((page.props as { errors?: Record<string, string> }).errors ?? {}) as Record<string, string>);
     const isNew = $derived(connection === null);
     const kindName = $derived(t(`connections.kind.${kind}`));
@@ -55,6 +65,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // svelte-ignore state_referenced_locally
     let where = $state(connection?.via_satellite_id ? String(connection.via_satellite_id) : '');
     let busy = $state(false);
+    // Plex: the field of the token is closed while a token from the sign-in is stored; "replace by hand" opens it.
+    let pasting = $state(false);
 
     // The same component shows the form of a new connection and, after saving, its detail page, and a
     // reload hands it new props: what the form holds follows the connection it is given.
@@ -111,8 +123,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
     }
 
-    function payload(): Record<string, string | number | null> {
+    function payload(saveAnyway = false): Record<string, string | number | boolean | null> {
         return {
+            ...(saveAnyway ? { save_anyway: true } : {}),
             ...(isNew ? { kind } : {}),
             name,
             slug,
@@ -122,7 +135,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         };
     }
 
-    async function save(): Promise<void> {
+    async function save(saveAnyway = false): Promise<void> {
         if (busy || !can_manage) {
             return;
         }
@@ -146,9 +159,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             },
         };
         if (connection === null) {
-            router.post('/admin/connections', payload(), options);
+            router.post('/admin/connections', payload(saveAnyway), options);
         } else {
-            router.put(`/admin/connections/${connection.slug}`, payload(), options);
+            router.put(`/admin/connections/${connection.slug}`, payload(saveAnyway), options);
         }
     }
 
@@ -159,13 +172,31 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let answer = $state<TestAnswer | null>(connection && connection.state !== 'unchecked' ? connection : null);
     let testFailed = $state(false);
 
+    // What the form holds is what is tested: an untouched form of a stored connection asks the stored test (which is
+    // kept as its status); typed values, and every new connection, ask the draft test, which writes nothing.
     async function test(): Promise<void> {
-        if (!connection || testing) {
+        if (testing || !can_manage) {
+            return;
+        }
+        // A satellite that is sent somewhere new needs the same fresh confirmation as saving it.
+        const satelliteMoved =
+            viaSatellite &&
+            (connection === null || originChanged || where !== String(connection.via_satellite_id ?? ''));
+        if (satelliteMoved && !(await ensureConfirmed('satellite_connection', t('confirmation.action.satellite_connection')))) {
             return;
         }
         testing = true;
         testFailed = false;
-        const result = await testConnection(connection.slug);
+        const result =
+            connection !== null && !dirty
+                ? await testConnection(connection.slug)
+                : await testDraft({
+                      kind,
+                      slug: connection?.slug ?? null,
+                      base_url: address,
+                      api_key: keyField && key !== '' ? key : null,
+                      via_satellite_id: viaSatellite ? Number(where) : null,
+                  });
         testing = false;
         if (result === null) {
             testFailed = true;
@@ -285,7 +316,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             purpose="identifier"
             label={t('connections.slug')}
             bind:value={slug}
-            hint={t('connections.slug_hint')}
+            hint={t(`connections.slug_hint.${kind}`)}
             error={errors.slug ?? null}
             disabled={!can_manage}
             oninput={() => (slugTouched = true)}
@@ -295,8 +326,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             purpose="url"
             label={t('connections.address')}
             bind:value={address}
-            hint={t('connections.address_hint')}
-            placeholder="http://{kind}.example.invalid"
+            hint={t(`connections.address_hint.${kind}`)}
+            placeholder={placeholders[kind]}
             error={errors.base_url ?? null}
             disabled={!can_manage}
             required
@@ -309,6 +340,51 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
         {#if viaSatellite}
             <p class="tr-sub">{t('connections.satellite_key')}</p>
+        {:else if kind === 'plex'}
+            <div class="flex flex-col gap-1.5">
+                <span class="tr-field-label">{t('connections.key_plex')}</span>
+                {#if connection?.has_key}
+                    <span class="tr-sub">
+                        {t('connections.plex.signed_in', { date: connection.key_set_at ? dateFormat.format(new Date(connection.key_set_at)) : '–' })}
+                    </span>
+                    {#if dropsPlexToken}<p class="tr-sub" role="status">{t('connections.plex.address_drops_token')}</p>{/if}
+                {:else if connection}
+                    <span class="tr-sub">{t('connections.plex.not_signed_in')}</span>
+                {:else}
+                    <span class="tr-sub">{t('connections.plex.sign_in_after_save')}</span>
+                {/if}
+                {#if connection && can_manage}
+                    <div class="tr-actions">
+                        <button type="button" class="tr-button" onclick={plexSignIn} disabled={plexNote === 'waiting' || plexNeedsHttps} aria-describedby={plexNeedsHttps ? 'plex-https-note' : undefined}>
+                            {connection.has_key ? t('connections.plex.sign_in_again') : t('connections.plex.sign_in')}
+                        </button>
+                        {#if connection.has_key && !pasting}
+                            <button type="button" class="tr-button" onclick={() => (pasting = true)}>{t('connections.plex.manual')}</button>
+                        {/if}
+                    </div>
+                    {#if plexNeedsHttps}
+                        <p id="plex-https-note" class="tr-sub">{t('connections.plex.https_required')}</p>
+                    {/if}
+                {/if}
+                <div role="status" class="flex flex-col gap-1.5">
+                    {#if plexNote === 'waiting'}
+                        <span class="tr-sub">{t('connections.plex.waiting')}</span>
+                        {#if plexUrl}<a class="tr-row-link" href={plexUrl} target="_blank" rel="noopener noreferrer">{t('connections.plex.open')}</a>{/if}
+                    {:else if plexNote}
+                        <span class={plexNote === 'linked' ? 'tr-sub' : 'tr-error'}>{t(`connections.plex.${plexNote}`)}</span>
+                    {/if}
+                </div>
+                {#if !connection?.has_key || pasting}
+                    <Field
+                        purpose="api-key"
+                        label={t('connections.key_plex')}
+                        bind:value={key}
+                        hint={t('connections.plex.paste_hint')}
+                        error={errors.api_key ?? null}
+                        disabled={!can_manage}
+                    />
+                {/if}
+            </div>
         {:else if connection?.has_key && !replacing}
             <div class="flex flex-col gap-1.5">
                 <span class="tr-field-label">{t('connections.key')}</span>
@@ -320,19 +396,28 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         <button type="button" class="tr-button" onclick={() => (replacing = true)}>{t('connections.key_replace')}</button>
                     {/if}
                 </div>
-                {#if originChanged && kind !== 'plex'}<p class="tr-error" role="alert">{t('connections.key_new_address')}</p>{/if}
-                {#if dropsPlexToken}<p class="tr-sub" role="status">{t('connections.plex.address_drops_token')}</p>{/if}
+                {#if originChanged}<p class="tr-error" role="alert">{t('connections.key_new_address')}</p>{/if}
             </div>
         {:else}
             <Field
                 purpose="api-key"
-                label={kind === 'plex' ? t('connections.key_plex') : t('connections.key')}
+                label={t('connections.key')}
                 bind:value={key}
-                hint={needsKeyAgain ? t('connections.key_new_address') : kind === 'plex' ? t('connections.plex.hint') : t('connections.key_hint')}
+                hint={needsKeyAgain ? t('connections.key_new_address') : t(`connections.key_hint.${kind}`)}
                 error={errors.api_key ?? null}
                 disabled={!can_manage}
-                required={(isNew && kind !== 'plex') || needsKeyAgain}
+                required={isNew || needsKeyAgain}
             />
+        {/if}
+
+        {#if errors.connection_test}
+            <div class="tr-panel-note" role="alert">
+                <p class="tr-error">{t('connections.save_blocked')} {t(`connections.error.${errors.connection_test}`)}</p>
+                <p class="tr-sub">{t('connections.save_blocked_hint')}</p>
+                {#if can_manage}
+                    <button type="button" class="tr-button" disabled={busy} onclick={() => save(true)}>{t('connections.save_anyway')}</button>
+                {/if}
+            </div>
         {/if}
 
         {#if can_manage}
@@ -345,8 +430,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {/if}
     </form>
 
-    {#if connection}
-        <section class="tr-panel" aria-labelledby="h-conn-test">
+    <section class="tr-panel" aria-labelledby="h-conn-test">
             <div class="tr-panel-head">
                 <h2 id="h-conn-test" class="tr-panel-title">{t('connections.test_title')}</h2>
                 <span class="tr-sub">{t('connections.test_note')}</span>
@@ -356,16 +440,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     <button type="button" class="tr-button" onclick={test} disabled={testing}>
                         {testing ? t('connections.testing') : t('connections.test')}
                     </button>
-                    {#if kind === 'plex'}
-                        <button type="button" class="tr-button" onclick={plexSignIn} disabled={plexNote === 'waiting' || plexNeedsHttps} aria-describedby={plexNeedsHttps ? 'plex-https-note' : undefined}>
-                            {t('connections.plex.sign_in')}
-                        </button>
-                    {/if}
                 {/if}
             </div>
-            {#if plexNeedsHttps && can_manage}
-                <p id="plex-https-note" class="tr-sub">{t('connections.plex.https_required')}</p>
-            {/if}
             <div role="status" class="flex flex-col gap-1.5">
                 {#if testing}
                     <span class="tr-sub">{t('connections.testing')}</span>
@@ -383,17 +459,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {:else}
                     <ConnectionState state="unchecked" />
                 {/if}
-                {#if dirty}<span class="tr-sub">{t('connections.unsaved')}</span>{/if}
-                {#if plexNote === 'waiting'}
-                    <span class="tr-sub">{t('connections.plex.waiting')}</span>
-                    {#if plexUrl}<a class="tr-row-link" href={plexUrl} target="_blank" rel="noopener noreferrer">{t('connections.plex.open')}</a>{/if}
-                {:else if plexNote}
-                    <span class={plexNote === 'linked' ? 'tr-sub' : 'tr-error'}>{t(`connections.plex.${plexNote}`)}</span>
-                {/if}
+                {#if dirty || isNew}<span class="tr-sub">{t('connections.unsaved')}</span>{/if}
             </div>
         </section>
 
-        {#if can_manage}
+        {#if connection && can_manage}
             <section class="tr-danger-zone" aria-labelledby="h-conn-danger">
                 <div>
                     <h2 id="h-conn-danger" class="tr-panel-title">{t('connections.danger')}</h2>
@@ -404,7 +474,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 </button>
             </section>
         {/if}
-    {/if}
 </div>
 
 <Dialog open={removing && connection !== null} title={t('connections.remove_title', { name: connection?.name ?? '' })} onclose={() => (removing = false)}>

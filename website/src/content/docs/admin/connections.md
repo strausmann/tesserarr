@@ -21,6 +21,15 @@ Pick a kind and choose **Add**. Each connection has:
 **The key goes only where it was saved for.** When you change the scheme, host or port of a connection, you type the key
 again; a stored key is never sent to a new address. Changing the address, the key or the place resets the last test result. Pointing a connection that holds a key or token at another scheme, host or port also needs a fresh second factor.
 
+## Saving tests first
+
+**Save** tests the values you typed before anything is stored, with the same limits as the test below. A good answer is
+stored with the connection, so the page shows **OK, version …** at once. A failed test stops the save and shows the
+reason; **Save anyway** stores the connection with that failure as its status (for a service that is only switched off
+right now). A Plex without a token yet is saved untested: it gets its token by signing in, which needs the saved
+connection. **Test connection** does the same for the values in the form without saving; it needs `connections.manage`
+like saving. Without a typed key it uses the stored key, but only for the address that key was stored for.
+
 ## Test and status
 
 **Test connection** asks the service for its version (5 s to connect, 10 s in total) and shows one of four states:
@@ -28,9 +37,9 @@ again; a stored key is never sent to a new address. Changing the address, the ke
 | State | Meaning |
 | --- | --- |
 | OK | The service answered with a version. |
-| Key refused | `401`; for Syncthing also `403`. For Plex it says **Sign in again**. |
-| Not reachable | Timeout or connection failed. |
-| Unexpected answer | Another status, a redirect or an answer that is not what this kind sends. |
+| Key refused | `401` (the key is wrong, or a sign-in in front of the service blocks the request); for Syncthing also `403`. A `403` from anything else is shown as **blocked**. For Plex it says **Sign in again**. |
+| Not reachable | A real failure of the connection, with its cause: the name does not resolve, nothing listens on the port, the network cannot be reached, the certificate or handshake failed, the connection was cut, or no answer in time. |
+| Unexpected answer | `404` (is this really the service of this kind?), `502`/`503`/`504` (the server in front of the service answers, the service does not), another status, a redirect or an answer that is not what this kind sends. |
 
 Only a fixed class of error is shown, never what the service said. The same states are on the
 [status page](/tesserarr/admin/backups-and-upgrades/#backups-on-the-status-page) and from the command line:
@@ -38,7 +47,8 @@ Only a fixed class of error is shown, never what the service said. The same stat
 
 ## Plex
 
-Choose **Sign in with Plex**: plex.tv asks you to approve a PIN in another window and Tesserarr stores the access token of
+The key of a Plex connection is a **Plex token**, and the sign-in creates it: the page shows *Signed in since …* and
+never the token. **Sign in again** replaces it, **Replace the token by hand** is the second way. Choose **Sign in with Plex**: plex.tv asks you to approve a PIN in another window and Tesserarr stores the access token of
 that server, encrypted, and nothing of your account. You can also paste a token instead. The sign-in only runs against an **https** address, because the token
 is the key to your Plex account; with an http address the button is disabled and pasting stays possible. Changing the address
 of a Plex connection drops the stored token: sign in again or paste a new one.

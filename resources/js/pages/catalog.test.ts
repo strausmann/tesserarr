@@ -92,6 +92,235 @@ afterEach(() => {
 });
 
 describe('Catalog page', () => {
+    // The empty state says what is true of Plex (derived from the props and the answer of the libraries, never assumed).
+    const plexAnswer = (servers: unknown[]) => ({ body: { servers } });
+    const server = (
+        extra: Record<string, unknown> = {},
+        libraries: unknown[] = [],
+    ) => ({
+        connection: { id: 1, name: 'Plex Home', slug: 'plex-home' },
+        libraries,
+        error: null,
+        ...extra,
+        ...(libraries.length ? {} : {}),
+    });
+    const plexProps = {
+        can_open: true,
+        servers: [{ slug: 'plex-home', name: 'Plex Home' }],
+    };
+
+    it('says Plex is connected and offers only the media share when Plex answers with no library and nothing is shared', async () => {
+        serve(() => plexAnswer([server()]));
+        await render({
+            shares: [],
+            sees_all: true,
+            keeps_rules: true,
+            plex: plexProps,
+        });
+
+        expect(fetched).toEqual(['/api/v1/app/catalog/plex-libraries']);
+        expect(document.body.textContent).toContain(
+            'catalog.empty.plex_connected',
+        );
+        expect(document.body.textContent).not.toContain(
+            'catalog.empty.body_keeper',
+        );
+        expect(document.querySelector('a[href$="/connections"]')).toBeNull();
+        expect(
+            document.querySelector('a[href$="/media-shares"]'),
+        ).not.toBeNull();
+    });
+
+    it('shows the Plex libraries grouped by server, with the type, when Plex holds some', async () => {
+        serve(() =>
+            plexAnswer([
+                server({}, [
+                    { id: '1:1', title: 'Films', type: 'movie' },
+                    { id: '1:2', title: 'Odd one', type: 'clips' },
+                ]),
+                server(
+                    {
+                        connection: {
+                            id: 2,
+                            name: 'Plex Guest',
+                            slug: 'plex-guest',
+                        },
+                    },
+                    [{ id: '2:1', title: 'Shows', type: 'show' }],
+                ),
+            ]),
+        );
+        await render({
+            shares: [],
+            sees_all: true,
+            keeps_rules: true,
+            plex: {
+                can_open: true,
+                servers: [
+                    { slug: 'plex-home', name: 'Plex Home' },
+                    { slug: 'plex-guest', name: 'Plex Guest' },
+                ],
+            },
+        });
+
+        const names = [...document.querySelectorAll('.tr-plex-name')].map(
+            (n) => n.textContent,
+        );
+        const titles = [...document.querySelectorAll('.tr-plex-title')].map(
+            (n) => n.textContent,
+        );
+        expect(names).toEqual(['Plex Home', 'Plex Guest']);
+        expect(titles).toEqual(['Films', 'Odd one', 'Shows']);
+        expect(document.body.textContent).toContain('catalog.plex.type.movie');
+        expect(document.body.textContent).toContain('clips');
+        // Libraries are there: the page is not "empty", and it points at the missing share instead.
+        expect(document.querySelector('h2.tr-empty-title')).toBeNull();
+        expect(document.body.textContent).toContain('catalog.plex.share_hint');
+    });
+
+    it('says Plex cannot be read, and why, when it does not answer, and links the connection', async () => {
+        serve(() => plexAnswer([server({ error: 'dns_failed' })]));
+        await render({
+            shares: [],
+            sees_all: true,
+            keeps_rules: true,
+            plex: plexProps,
+        });
+
+        expect(document.body.textContent).toContain(
+            'catalog.empty.plex_failed_title',
+        );
+        expect(document.body.textContent).toContain(
+            'connections.error.dns_failed',
+        );
+        expect(document.body.textContent).not.toContain(
+            'catalog.empty.plex_connected',
+        );
+        expect(
+            document.querySelector('a[href$="/admin/connections/plex-home"]'),
+        ).not.toBeNull();
+        expect(document.querySelector('a[href$="/connections"]')).toBeNull();
+    });
+
+    it('says Plex cannot be read when the libraries request gets no answer', async () => {
+        serve(() => ({ status: 500, body: {} }));
+        await render({
+            shares: [],
+            sees_all: true,
+            keeps_rules: true,
+            plex: plexProps,
+        });
+
+        expect(document.body.textContent).toContain(
+            'catalog.empty.plex_failed_title',
+        );
+        expect(document.body.textContent).toContain(
+            'connections.error.unreachable',
+        );
+    });
+
+    it('still offers to connect Plex when none is connected, and asks nothing', async () => {
+        serve(() => plexAnswer([]));
+        await render({
+            shares: [],
+            sees_all: true,
+            keeps_rules: true,
+            plex: { can_open: true, servers: [] },
+        });
+
+        expect(fetched).toEqual([]);
+        expect(document.body.textContent).toContain(
+            'catalog.empty.body_keeper',
+        );
+        expect(
+            document.querySelector('a[href$="/connections"]'),
+        ).not.toBeNull();
+    });
+
+    it('does not claim anything about Plex for an account that cannot read it', async () => {
+        serve(() => plexAnswer([server()]));
+        await render({
+            shares: [],
+            sees_all: false,
+            keeps_rules: true,
+            plex: plexProps,
+        });
+
+        expect(fetched).toEqual([]);
+        expect(document.body.textContent).toContain(
+            'catalog.empty.body_share_only',
+        );
+        expect(document.body.textContent).not.toContain(
+            'catalog.empty.plex_connected',
+        );
+        expect(document.querySelector('a[href$="/connections"]')).toBeNull();
+    });
+
+    it('lists the libraries next to the shares, and names a server that cannot be read there', async () => {
+        serve((url) =>
+            url.includes('plex-libraries')
+                ? plexAnswer([
+                      server({}, [
+                          { id: '1:1', title: 'Films', type: 'movie' },
+                      ]),
+                      server({
+                          connection: { id: 2, name: 'Plex B', slug: 'plex-b' },
+                          error: 'tls_failed',
+                      }),
+                  ])
+                : { body: level([entry('A')]) },
+        );
+        await render({
+            shares: [{ id: 1, name: 'Series' }],
+            sees_all: true,
+            plex: {
+                can_open: false,
+                servers: [
+                    { slug: 'plex-home', name: 'Plex Home' },
+                    { slug: 'plex-b', name: 'Plex B' },
+                ],
+            },
+        });
+
+        expect(document.querySelector('.tr-catalog-name')?.textContent).toBe(
+            'A',
+        );
+        expect(document.querySelector('.tr-plex-title')?.textContent).toBe(
+            'Films',
+        );
+        expect(document.body.textContent).toContain(
+            'connections.error.tls_failed',
+        );
+        expect(
+            document.querySelector('a[href*="/admin/connections"]'),
+        ).toBeNull();
+    });
+
+    it('breaks a very long server name instead of widening the page', async () => {
+        const long = 'p'.repeat(300);
+        serve(() =>
+            plexAnswer([
+                server(
+                    { connection: { id: 1, name: long, slug: 'plex-home' } },
+                    [{ id: '1:1', title: 'x'.repeat(300), type: 'movie' }],
+                ),
+            ]),
+        );
+        await render({
+            shares: [],
+            sees_all: true,
+            plex: {
+                can_open: false,
+                servers: [{ slug: 'plex-home', name: long }],
+            },
+        });
+
+        expect(document.querySelector('.tr-plex-name')?.textContent).toBe(long);
+        expect(
+            document.querySelector('.tr-plex-title')?.textContent?.length,
+        ).toBe(300);
+    });
+
     it('shows the empty state with the two ways forward for the person who keeps the rules', async () => {
         serve(() => ({ body: level([]) }));
         await render({ shares: [], keeps_rules: true });

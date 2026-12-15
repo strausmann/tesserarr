@@ -137,7 +137,7 @@ it('maps a transport exception to unreachable without its message', function () 
     $result = probed($c);
 
     expect($result->state)->toBe(ProbeState::Unreachable)
-        ->and($result->errorClass)->toBe('connect_failed')
+        ->and($result->errorClass)->toBe('dns_failed')
         ->and(json_encode($c->fresh()->last_status))->not->toContain('secret-host')->not->toContain(CONNECTION_KEY_MARKER);
 });
 
@@ -163,7 +163,45 @@ it('names the unexpected answers by class', function (int $status, string $class
     Http::fake(['*' => Http::response('{}', $status)]);
 
     expect(probed(connectionOf(ConnectionKind::Radarr))->errorClass)->toBe($class);
-})->with([[200, 'bad_response'], [404, 'bad_status'], [503, 'bad_status'], [302, 'redirected']]);
+})->with([[200, 'bad_response'], [404, 'not_found'], [403, 'forbidden'], [500, 'bad_status'], [502, 'bad_gateway'], [503, 'bad_gateway'], [504, 'bad_gateway'], [302, 'redirected'], [401, 'unauthorized']]);
+
+// "Not reachable" is a real failure of the connection and says which one: a name that does not resolve, a port
+// nobody listens on, a network that cannot be reached, a refused certificate, a cut connection, no answer in time.
+// Only the number of the cURL error is read; the message (with the address and headers in it) is never passed on.
+it('names a transport failure by its class and never quotes it', function (string $message, string $class) {
+    Http::fake(fn () => throw new ConnectionException($message.' https://secret-host.example.invalid/api key '.CONNECTION_KEY_MARKER));
+    $c = connectionOf(ConnectionKind::Prowlarr);
+
+    $result = probed($c);
+
+    expect($result->state)->toBe(ProbeState::Unreachable)
+        ->and($result->errorClass)->toBe($class)
+        ->and(json_encode($c->fresh()->last_status))->not->toContain('secret-host')->not->toContain(CONNECTION_KEY_MARKER);
+})->with([
+    'timeout' => ['cURL error 28: Operation timed out', 'timeout'],
+    'dns' => ['cURL error 6: Could not resolve host', 'dns_failed'],
+    'refused' => ['cURL error 7: Failed to connect: Connection refused', 'refused'],
+    'no route' => ['cURL error 7: Failed to connect: Network is unreachable', 'network_unreachable'],
+    'other connect error' => ['cURL error 7: Failed to connect', 'connect_failed'],
+    'certificate' => ['cURL error 60: SSL certificate problem', 'tls_failed'],
+    'handshake' => ['cURL error 35: SSL connect error', 'tls_failed'],
+    'empty reply' => ['cURL error 52: Empty reply from server', 'connection_reset'],
+    'reset' => ['cURL error 56: Recv failure: Connection reset by peer', 'connection_reset'],
+    'no number at all' => ['something broke', 'connect_failed'],
+]);
+
+it('says a 401 is a 401 and an answer from the wrong place is not a key problem', function (int $status, ProbeState $state, string $class) {
+    Http::fake(['*' => Http::response('', $status)]);
+
+    $result = probed(connectionOf(ConnectionKind::Prowlarr));
+
+    expect($result->state)->toBe($state)->and($result->errorClass)->toBe($class);
+})->with([
+    '401 key' => [401, ProbeState::Unauthorized, 'unauthorized'],
+    '403 blocked' => [403, ProbeState::Unauthorized, 'forbidden'],
+    '404 not this service' => [404, ProbeState::Unexpected, 'not_found'],
+    '502 behind a proxy' => [502, ProbeState::Unexpected, 'bad_gateway'],
+]);
 
 it('does not follow a redirect to another host, with the key or without', function () {
     $stub = startProbeStub();

@@ -116,6 +116,36 @@ export async function testConnection(
     }
 }
 
+export type DraftValues = {
+    kind: Kind;
+    slug: string | null;
+    base_url: string;
+    api_key: string | null;
+    via_satellite_id: number | null;
+};
+
+/**
+ * Tests values that are not stored yet (the form, as typed); nothing is written. Without a typed key the server
+ * uses the stored key of `slug`, for the address it was stored for only. Null when the answer was none.
+ */
+export async function testDraft(
+    values: DraftValues,
+    send?: typeof fetch,
+): Promise<TestAnswer | null> {
+    try {
+        const response = await appRequest(
+            '/api/v1/app/connections/test',
+            'POST',
+            values,
+            send,
+        );
+
+        return response.ok ? ((await response.json()) as TestAnswer) : null;
+    } catch {
+        return null;
+    }
+}
+
 export type PlexPin = { pin_id: number; auth_url: string; expires_in: number };
 
 /** Asks plex.tv for a PIN. Null when plex.tv could not be reached. */

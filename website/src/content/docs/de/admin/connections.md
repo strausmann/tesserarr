@@ -22,6 +22,16 @@ Wähle eine Art und **Hinzufügen**. Jede Verbindung hat:
 den Schlüssel neu ein; ein gespeicherter Schlüssel wird nie an eine neue Adresse geschickt. Eine Änderung von Adresse,
 Schlüssel oder Ort setzt das letzte Testergebnis zurück. Eine Verbindung mit Schlüssel oder Token auf ein anderes Schema, einen anderen Host oder Port zu richten braucht außerdem einen frischen zweiten Faktor.
 
+## Speichern testet zuerst
+
+**Speichern** testet die eingegebenen Werte, bevor etwas gespeichert wird, mit denselben Grenzen wie der Test unten. Eine
+gute Antwort wird mit der Verbindung gespeichert, die Seite zeigt also sofort **OK, Version …**. Ein fehlgeschlagener
+Test stoppt das Speichern und nennt den Grund; **Trotzdem speichern** legt die Verbindung mit diesem Fehler als Status
+an (für einen Dienst, der nur gerade aus ist). Ein Plex ohne Token wird ungetestet gespeichert: Er bekommt sein Token
+durch die Anmeldung, und die braucht die gespeicherte Verbindung. **Verbindung testen** macht dasselbe für die Werte im
+Formular, ohne zu speichern, und braucht wie das Speichern `connections.manage`. Ohne eingegebenen Schlüssel nimmt es den
+gespeicherten, aber nur für die Adresse, für die er gespeichert wurde.
+
 ## Test und Status
 
 **Verbindung testen** fragt den Dienst nach seiner Version (5 s Verbindungsaufbau, 10 s insgesamt) und zeigt einen von vier Zuständen:
@@ -29,9 +39,9 @@ Schlüssel oder Ort setzt das letzte Testergebnis zurück. Eine Verbindung mit S
 | Zustand | Bedeutung |
 | --- | --- |
 | OK | Der Dienst hat mit einer Version geantwortet. |
-| Schlüssel abgelehnt | `401`; bei Syncthing auch `403`. Bei Plex steht **Neu anmelden** da. |
-| Nicht erreichbar | Zeitüberschreitung oder Verbindung gescheitert. |
-| Unerwartete Antwort | Anderer Status, eine Weiterleitung oder eine Antwort, die diese Art nicht sendet. |
+| Schlüssel abgelehnt | `401` (der Schlüssel ist falsch, oder eine Anmeldung vor dem Dienst blockiert die Anfrage); bei Syncthing auch `403`. Ein `403` von anderen Diensten steht als **blockiert** da. Bei Plex steht **Neu anmelden** da. |
+| Nicht erreichbar | Ein echter Fehler der Verbindung, mit Ursache: Der Name löst sich nicht auf, auf dem Port lauscht nichts, das Netz ist nicht erreichbar, Zertifikat oder Handshake sind gescheitert, die Verbindung wurde getrennt oder es kam keine Antwort rechtzeitig. |
+| Unerwartete Antwort | `404` (ist das wirklich der Dienst dieser Art?), `502`/`503`/`504` (der Server vor dem Dienst antwortet, der Dienst nicht), ein anderer Status, eine Weiterleitung oder eine Antwort, die diese Art nicht sendet. |
 
 Gezeigt wird nur eine feste Fehlerklasse, nie, was der Dienst gesagt hat. Dieselben Zustände stehen auf der
 [Statusseite](/tesserarr/de/admin/backups-and-upgrades/#sicherungen-auf-der-statusseite) und auf der Kommandozeile:
@@ -39,7 +49,7 @@ Gezeigt wird nur eine feste Fehlerklasse, nie, was der Dienst gesagt hat. Diesel
 
 ## Plex
 
-Wähle **Bei Plex anmelden**: plex.tv bittet dich, in einem anderen Fenster einen PIN zu bestätigen, und Tesserarr speichert
+Der Schlüssel einer Plex-Verbindung ist ein **Plex-Token**, und die Anmeldung erzeugt es: Die Seite zeigt *Angemeldet seit …* und nie das Token. **Neu anmelden** ersetzt es, **Token von Hand ersetzen** ist der zweite Weg. Wähle **Bei Plex anmelden**: plex.tv bittet dich, in einem anderen Fenster einen PIN zu bestätigen, und Tesserarr speichert
 das Zugriffstoken dieses Servers verschlüsselt, aber nichts von deinem Konto. Statt dessen kannst du auch ein Token einfügen. Die Anmeldung läuft nur gegen eine
 **https**-Adresse, denn das Token ist der Schlüssel zu deinem Plex-Konto; bei einer http-Adresse ist der Knopf gesperrt, das
 Einfügen bleibt möglich. Wer die Adresse einer Plex-Verbindung ändert, verwirft das gespeicherte Token: Melde dich neu an oder füge ein neues ein.

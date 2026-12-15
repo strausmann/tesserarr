@@ -926,6 +926,7 @@
 
     .tr-empty-body {
         margin: 0;
+        overflow-wrap: anywhere;
         color: var(--tr-ink-2);
     }
 
@@ -1988,6 +1989,52 @@
         .tr-catalog-entry:hover {
             background: var(--tr-sunken);
         }
+    }
+
+    /* The Plex libraries of the catalogue: one group per server, names and titles may be long and break. */
+    .tr-plex {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-3);
+        margin-top: var(--tr-space-4);
+    }
+
+    .tr-plex-server {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-1);
+        min-width: 0;
+    }
+
+    .tr-plex-name {
+        margin: 0;
+        min-width: 0;
+        overflow-wrap: anywhere;
+        font-size: var(--tr-text-body);
+        font-weight: var(--tr-weight-bold);
+    }
+
+    .tr-plex-list {
+        display: flex;
+        flex-direction: column;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .tr-plex-library {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: var(--tr-space-1) var(--tr-space-3);
+        min-height: 44px;
+        align-items: center;
+        padding: var(--tr-space-1) 0;
+    }
+
+    .tr-plex-title {
+        min-width: 0;
+        overflow-wrap: anywhere;
     }
 
     .tr-grant-row {

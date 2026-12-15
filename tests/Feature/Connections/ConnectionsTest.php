@@ -11,6 +11,8 @@ use App\Authorization\Permission;
 use App\Authorization\Roles;
 use App\Connections\Connection;
 use App\Connections\ConnectionKind;
+use App\Connections\DraftConnectionTest;
+use App\Connections\ProbeResult;
 use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Satellites\Satellite;
@@ -29,7 +31,15 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
     $this->operator = User::factory()->operator()->create();
+    // Saving tests the typed values first; a service that answers keeps these tests about what they are about.
+    Http::fake(['*' => Http::response(['version' => '4.0.9.2244', 'MediaContainer' => ['version' => '1.41.2.9200']], 200)]);
 });
+
+/** A satellite that answers at once: the real wait is up to 25 s and not what these tests are about. */
+function satelliteAnswers(): void
+{
+    test()->mock(DraftConnectionTest::class, fn ($mock) => $mock->shouldReceive('run')->andReturn(ProbeResult::ok('v2.1.7', 5)));
+}
 
 function newConnection(array $overrides = []): array
 {
@@ -112,6 +122,7 @@ it('keeps the key encrypted and never in plain text in the table', function () {
 });
 
 it('lets syncthing, and only syncthing, be reached through a satellite', function () {
+    satelliteAnswers();
     $satellite = Satellite::query()->create(['name' => 'Cellar', 'capabilities' => ['syncthing_check']]);
 
     $this->actingAs($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::SatelliteConnection))->post('/admin/connections', newConnection(['kind' => 'syncthing', 'slug' => 'st', 'name' => 'ST', 'api_key' => null, 'via_satellite_id' => $satellite->id]))->assertSessionDoesntHaveErrors();
@@ -143,8 +154,8 @@ it('replaces the key and renames the slug', function () {
 
     expect($c->fresh()->slug)->toBe('new')->and($c->fresh()->api_key)->toBe('second-key-value')
         ->and($c->fresh()->api_key_set_at->gt($before))->toBeTrue()
-        // The old result belongs to the old key: it is gone until the next test.
-        ->and($c->fresh()->last_status)->toBeNull();
+        // The old result belonged to the old key: saving tested the new one and stored that answer.
+        ->and($c->fresh()->last_status['state'])->toBe('ok');
 });
 
 it('asks for the key again when the address leads to another place', function () {
@@ -167,6 +178,7 @@ it('asks for the key again when the address leads to another place', function ()
 });
 
 it('asks for the key again when a connection moves to a satellite or away from it', function () {
+    satelliteAnswers();
     $satellite = Satellite::query()->create(['name' => 'Cellar', 'capabilities' => ['syncthing_check']]);
     $c = connectionOf(ConnectionKind::Syncthing, ['slug' => 'st', 'name' => 'ST']);
 
@@ -293,6 +305,7 @@ it('lists a connection in the audit log by its name', function () {
 // The satellite sends its own key to the address of the connection. Whoever may point a satellite connection
 // at a new address (or send a connection through a satellite) proves it is them with a fresh second factor.
 it('needs a fresh confirmation to create, move or re-address a connection through a satellite', function () {
+    satelliteAnswers();
     $satellite = Satellite::query()->create(['name' => 'Cellar', 'capabilities' => ['syncthing_check']]);
     $viaSatellite = ['kind' => 'syncthing', 'slug' => 'st', 'name' => 'ST', 'api_key' => null, 'via_satellite_id' => $satellite->id];
 

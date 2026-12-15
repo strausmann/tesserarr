@@ -24,12 +24,16 @@ vi.mock('@/lib/confirmation.svelte', () => ({
 const plexLink = vi.hoisted(() => ({
     start: vi.fn(),
     poll: vi.fn(),
+    draft: vi.fn(),
+    stored: vi.fn(),
 }));
 
 vi.mock('@/lib/connections', async (original) => ({
     ...(await original<Record<string, unknown>>()),
     startPlexLink: plexLink.start,
     pollPlexLink: plexLink.poll,
+    testDraft: plexLink.draft,
+    testConnection: plexLink.stored,
 }));
 
 const { default: Connections } = await import('./Connections.svelte');
@@ -135,6 +139,221 @@ describe('the overview', () => {
 });
 
 describe('the detail page', () => {
+    // Hints and field names belong to the kind of the connection (a Plex page once spoke of Sonarr).
+    it.each(['plex', 'sonarr', 'radarr', 'prowlarr', 'syncthing'])(
+        'shows the hints of the kind %s and no other',
+        async (kind) => {
+            await render(ConnectionEdit, {
+                connection: null,
+                kind,
+                satellites: [],
+                can_manage: true,
+            });
+
+            const text = document.body.textContent ?? '';
+            expect(text).toContain(`connections.address_hint.${kind}`);
+            expect(text).toContain(`connections.slug_hint.${kind}`);
+            for (const other of [
+                'plex',
+                'sonarr',
+                'radarr',
+                'prowlarr',
+                'syncthing',
+            ].filter((k) => k !== kind)) {
+                expect(text).not.toContain(`connections.address_hint.${other}`);
+                expect(text).not.toContain(`connections.slug_hint.${other}`);
+            }
+            const url =
+                document.querySelector<HTMLInputElement>('input[type="url"]')!;
+            expect(url.placeholder).toContain(kind);
+        },
+    );
+
+    it('calls the Plex key a token, says the sign-in made it, and offers sign-in again and a manual replace', async () => {
+        await render(ConnectionEdit, {
+            connection: detail({
+                kind: 'plex',
+                slug: 'plex-a',
+                base_url: 'https://plex.example.invalid:32400',
+                has_key: true,
+            }),
+            kind: 'plex',
+            satellites: [],
+            can_manage: true,
+        });
+
+        const text = document.body.textContent ?? '';
+        expect(text).toContain('connections.key_plex');
+        expect(text).toContain('connections.plex.signed_in');
+        expect(text).toContain('connections.plex.sign_in_again');
+        expect(text).toContain('connections.plex.manual');
+        // No API key wording, no second sign-in button in the test area, no field before "by hand".
+        expect(text).not.toContain('connections.key_replace');
+        expect(text).not.toContain('connections.key_set');
+        expect(
+            [...document.querySelectorAll('button')].filter((b) =>
+                b.textContent?.includes('connections.plex.sign_in'),
+            ).length,
+        ).toBe(1);
+        expect(document.querySelector('input[type="password"]')).toBeNull();
+
+        [...document.querySelectorAll('button')]
+            .find((b) => b.textContent?.includes('connections.plex.manual'))!
+            .click();
+        flushSync();
+        expect(document.querySelector('input[type="password"]')).not.toBeNull();
+    });
+
+    it('keeps API key for Sonarr, Radarr, Prowlarr and Syncthing', async () => {
+        await render(ConnectionEdit, {
+            connection: detail(),
+            kind: 'sonarr',
+            satellites: [],
+            can_manage: true,
+        });
+
+        expect(document.body.textContent).toContain('connections.key_replace');
+        expect(document.body.textContent).not.toContain('connections.plex.');
+    });
+
+    it('stops with the reason when the test of the values failed, and saves anyway on request', async () => {
+        inertia.page.props = {
+            translations: {},
+            errors: { connection_test: 'refused' },
+        };
+        app = mount(ConnectionEdit as Component<any>, {
+            target: document.body,
+            props: {
+                connection: detail(),
+                kind: 'sonarr',
+                satellites: [],
+                can_manage: true,
+            },
+        });
+        await tick();
+
+        expect(document.body.textContent).toContain('connections.save_blocked');
+        expect(document.body.textContent).toContain(
+            'connections.error.refused',
+        );
+        [...document.querySelectorAll('button')]
+            .find((b) => b.textContent?.includes('connections.save_anyway'))!
+            .click();
+        await tick();
+
+        expect(inertia.router.put).toHaveBeenCalledTimes(1);
+        expect(inertia.router.put.mock.calls[0][1]).toMatchObject({
+            save_anyway: true,
+        });
+    });
+
+    it('does not offer "save anyway" before a test failed, and never sends the flag with a normal save', async () => {
+        await render(ConnectionEdit, {
+            connection: detail(),
+            kind: 'sonarr',
+            satellites: [],
+            can_manage: true,
+        });
+
+        expect(document.body.textContent).not.toContain(
+            'connections.save_anyway',
+        );
+        document
+            .querySelector<HTMLFormElement>('#tr-connection-form')!
+            .requestSubmit();
+        await tick();
+
+        expect(inertia.router.put.mock.calls[0][1]).not.toHaveProperty(
+            'save_anyway',
+        );
+    });
+
+    it('tests the typed values of an unsaved form with the draft test, key included only when typed', async () => {
+        plexLink.draft.mockResolvedValue({
+            state: 'ok',
+            version: '4.0.1',
+            latency_ms: 12,
+            error_class: null,
+            reauth_required: false,
+            checked_at: null,
+        });
+        await render(ConnectionEdit, {
+            connection: null,
+            kind: 'radarr',
+            satellites: [],
+            can_manage: true,
+        });
+        const set = (selector: string, value: string) => {
+            const input = document.querySelector<HTMLInputElement>(selector)!;
+            input.value = value;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        set('input[type="url"]', 'http://radarr.example.invalid:7878');
+        set('input[type="password"]', 'fixture-not-a-secret');
+        flushSync();
+
+        [...document.querySelectorAll('button')]
+            .find((b) => b.textContent?.includes('connections.test'))!
+            .click();
+        await tick();
+        await tick();
+
+        expect(plexLink.draft).toHaveBeenCalledWith({
+            kind: 'radarr',
+            slug: null,
+            base_url: 'http://radarr.example.invalid:7878',
+            api_key: 'fixture-not-a-secret',
+            via_satellite_id: null,
+        });
+        expect(plexLink.stored).not.toHaveBeenCalled();
+        expect(document.body.textContent).toContain('connections.version');
+    });
+
+    it('tests the stored connection when the form is untouched, and the typed values once it is not', async () => {
+        const answer = {
+            state: 'ok',
+            version: '4.0.1',
+            latency_ms: 12,
+            error_class: null,
+            reauth_required: false,
+            checked_at: null,
+        };
+        plexLink.stored.mockResolvedValue(answer);
+        plexLink.draft.mockResolvedValue(answer);
+        await render(ConnectionEdit, {
+            connection: detail(),
+            kind: 'sonarr',
+            satellites: [],
+            can_manage: true,
+        });
+        const press = async () => {
+            [...document.querySelectorAll('button')]
+                .find((b) => b.textContent?.trim() === 'connections.test')!
+                .click();
+            await tick();
+            await tick();
+        };
+
+        await press();
+        expect(plexLink.stored).toHaveBeenCalledWith('sonarr-hd');
+        expect(plexLink.draft).not.toHaveBeenCalled();
+
+        const address =
+            document.querySelector<HTMLInputElement>('input[type="url"]')!;
+        address.value = 'http://sonarr.example.invalid:9999';
+        address.dispatchEvent(new Event('input', { bubbles: true }));
+        flushSync();
+        await press();
+
+        expect(plexLink.draft).toHaveBeenCalledWith(
+            expect.objectContaining({
+                slug: 'sonarr-hd',
+                base_url: 'http://sonarr.example.invalid:9999',
+                api_key: null,
+            }),
+        );
+    });
+
     it('never shows a stored key, only that there is one', async () => {
         await render(ConnectionEdit, {
             connection: detail(),

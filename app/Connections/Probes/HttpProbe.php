@@ -13,6 +13,7 @@ use App\Connections\ConnectionKind;
 use App\Connections\ConnectionProbe;
 use App\Connections\InvalidConnectionAddress;
 use App\Connections\ProbeResult;
+use App\Connections\TransportFailure;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
@@ -62,8 +63,8 @@ abstract class HttpProbe implements ConnectionProbe
         try {
             $response = GuardedGet::send($base.$kind->versionPath(), [$kind->keyHeader() => $key]);
         } catch (ConnectionException $e) {
-            // cURL error 28 is a timeout of either kind; the message is only read for that, never passed on.
-            return ProbeResult::unreachable(str_contains($e->getMessage(), 'cURL error 28') ? 'timeout' : 'connect_failed');
+            // The number of the cURL error is read, never the message (TransportFailure).
+            return ProbeResult::unreachable(TransportFailure::classOf($e));
         } catch (Throwable) {
             return ProbeResult::unexpected('bad_response');
         }
@@ -84,6 +85,16 @@ abstract class HttpProbe implements ConnectionProbe
 
         if ($status === 401 || ($status === 403 && $kind->refusesWith403())) {
             return ProbeResult::unauthorized($kind === ConnectionKind::Plex ? 'reauth_required' : 'unauthorized', $latency);
+        }
+        if ($status === 403) {
+            // Not the key of this kind (that is 401): a rule in front of the service, or a user without the right.
+            return ProbeResult::unauthorized('forbidden', $latency);
+        }
+        if ($status === 404) {
+            return ProbeResult::unexpected('not_found', $latency);
+        }
+        if ($status === 502 || $status === 503 || $status === 504) {
+            return ProbeResult::unexpected('bad_gateway', $latency);
         }
         if ($status >= 300 && $status < 400) {
             return ProbeResult::unexpected('redirected', $latency);

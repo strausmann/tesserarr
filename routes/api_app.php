@@ -65,6 +65,8 @@ Route::delete('satellites/{satellite}', [SatelliteController::class, 'destroy'])
     ->middleware('can:satellites.manage')->defaults('audited', true)->name('satellites.destroy');
 
 // Connections (task 19): test one, and sign a Plex connection in with plex.tv (a PIN; the token is stored, never returned).
+Route::post('connections/test', [ConnectionController::class, 'testDraft'])
+    ->middleware(['can:connections.manage', 'throttle:30,1'])->defaults('audited', true)->name('connections.test_draft');
 Route::post('connections/{connection}/test', [ConnectionController::class, 'test'])->where('connection', '[a-z0-9-]+')
     ->middleware(['can:connections.manage', 'throttle:30,1'])->defaults('audited', true)->name('connections.test');
 Route::post('connections/{connection}/plex/pin', [ConnectionController::class, 'startPin'])->where('connection', '[a-z0-9-]+')

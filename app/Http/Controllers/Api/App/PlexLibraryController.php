@@ -37,7 +37,7 @@ final class PlexLibraryController extends Controller
         $servers = [];
         foreach ($this->plex->byServer() as $group) {
             $servers[] = [
-                'connection' => ['id' => $group['connection']->id, 'name' => $group['connection']->name],
+                'connection' => ['id' => $group['connection']->id, 'name' => $group['connection']->name, 'slug' => $group['connection']->slug],
                 'libraries' => array_map(fn (PlexLibrary $library) => ['id' => $library->id(), 'title' => $library->title, 'type' => $library->type], $group['libraries']),
                 'error' => $group['error'],
             ];

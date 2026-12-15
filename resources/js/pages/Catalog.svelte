@@ -17,6 +17,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         LevelLoader,
         Prefetcher,
         formatBytes,
+        loadPlexLibraries,
+        plexEmpty,
         neighbours,
         readLetter,
         withLetter,
@@ -25,6 +27,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         type LevelEntry,
         type LevelPage,
         type LevelQuery,
+        type PlexProp,
+        type PlexRead,
     } from '@/lib/catalog';
     import { t } from '@/lib/i18n';
 
@@ -33,12 +37,42 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // bar of initial letters. The server cuts every level to what the
     // account may see; the page only shows it. `keeps_rules` and `sees_all`
     // decide what the empty state offers, never what the API answers.
+    // Plex (task 21): the page knows which servers are connected and, for an
+    // account that sees everything, asks for their libraries; the empty state
+    // says what is true (connected, not readable, no connection) and the
+    // libraries are shown grouped by server.
     type Share = { id: number; name: string };
 
     let {
         shares,
+        sees_all = false,
         keeps_rules = false,
-    }: { shares: Share[]; sees_all?: boolean; keeps_rules?: boolean } = $props();
+        plex = { can_open: false, servers: [] },
+    }: { shares: Share[]; sees_all?: boolean; keeps_rules?: boolean; plex?: PlexProp } = $props();
+
+    let plexRead = $state<PlexRead>({ state: 'idle' });
+    const plexKind = $derived(plexEmpty(plex, sees_all, plexRead));
+    const plexServers = $derived(plexRead.state === 'answered' ? plexRead.servers : []);
+    const plexLibraryCount = $derived(plexServers.reduce((sum, server) => sum + server.libraries.length, 0));
+    const plexFailing = $derived(plexServers.filter((server) => server.error !== null));
+    const plexNames = $derived(plex.servers.map((server) => server.name).join(', '));
+
+    async function readPlex(): Promise<void> {
+        if (!sees_all || plex.servers.length === 0) return;
+        plexRead = { state: 'loading' };
+        const servers = await loadPlexLibraries();
+        plexRead = servers === null ? { state: 'failed' } : { state: 'answered', servers };
+    }
+
+    const KNOWN_TYPES = ['movie', 'show', 'artist', 'photo'];
+
+    function typeLabel(type: string): string {
+        return KNOWN_TYPES.includes(type) ? t(`catalog.plex.type.${type}`) : type;
+    }
+
+    function reason(error: string | null): string {
+        return t(`connections.error.${error ?? 'unreachable'}`);
+    }
 
     function wantedShare(visible: Share[]): number | null {
         const wanted = Number(new URLSearchParams(location.search).get('share'));
@@ -169,6 +203,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         viewRead = true;
         letter = readLetter(location.search);
         void show();
+        void readPlex();
     });
 
     onDestroy(() => {
@@ -184,17 +219,75 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 </script>
 
-{#snippet nothing(body: string)}
-    <div class="tr-empty">
-        <h2 class="tr-empty-title">{t('catalog.empty.title')}</h2>
-        <p class="tr-empty-body">{body}</p>
-        {#if keeps_rules}
-            <div class="tr-empty-action">
-                <Link class="tr-button tr-button--primary" href="/connections">{t('catalog.empty.connect')}</Link>
-                <Link class="tr-button" href="/media-shares">{t('catalog.empty.share')}</Link>
+{#snippet nothing(aboutPlex: boolean)}
+    {#if aboutPlex && plexKind === 'loading'}
+        <p class="tr-sub" role="status">{t('catalog.plex.loading')}</p>
+    {:else}
+        <div class="tr-empty">
+            {#if aboutPlex && plexKind === 'failed'}
+                <h2 class="tr-empty-title">{t('catalog.empty.plex_failed_title')}</h2>
+                {#each plexFailing.length > 0 ? plexFailing.map((server) => ({ name: server.connection.name, slug: server.connection.slug, error: server.error })) : plex.servers.map((server) => ({ name: server.name, slug: server.slug, error: null })) as server (server.slug)}
+                    <p class="tr-empty-body">{t('catalog.empty.plex_failed_body', { name: server.name })} <span class="tr-empty-reason">{reason(server.error)}</span></p>
+                {/each}
+            {:else}
+                <h2 class="tr-empty-title">{t('catalog.empty.title')}</h2>
+                <p class="tr-empty-body">
+                    {#if aboutPlex && plexKind === 'connected'}
+                        {t('catalog.empty.plex_connected', { names: plexNames })}
+                    {:else if aboutPlex && plexKind === 'unread' && keeps_rules}
+                        {t('catalog.empty.body_share_only')}
+                    {:else}
+                        {keeps_rules ? t('catalog.empty.body_keeper') : t('catalog.empty.body')}
+                    {/if}
+                </p>
+            {/if}
+            {#if keeps_rules || (aboutPlex && plexKind === 'failed' && plex.can_open)}
+                <div class="tr-empty-action">
+                    {#if aboutPlex && plexKind === 'failed' && plex.can_open}
+                        {@const first = plexFailing[0]?.connection.slug ?? plex.servers[0]?.slug}
+                        <Link class="tr-button tr-button--primary" href={`/admin/connections/${first}`}>{t('catalog.empty.check_connection')}</Link>
+                    {:else if !aboutPlex || plexKind === 'none'}
+                        {#if keeps_rules}<Link class="tr-button tr-button--primary" href="/connections">{t('catalog.empty.connect')}</Link>{/if}
+                    {/if}
+                    {#if keeps_rules}<Link class="tr-button" href="/media-shares">{t('catalog.empty.share')}</Link>{/if}
+                </div>
+            {/if}
+        </div>
+    {/if}
+{/snippet}
+
+{#snippet plexLibraries()}
+    <section class="tr-plex" aria-labelledby="tr-plex-title">
+        <h2 id="tr-plex-title" class="tr-panel-title">{t('catalog.plex.title')}</h2>
+        {#each plexServers as server (server.connection.id)}
+            <div class="tr-plex-server">
+                <h3 class="tr-plex-name">{server.connection.name}</h3>
+                {#if server.error}
+                    <p class="tr-error">
+                        {reason(server.error)}
+                        {#if plex.can_open}<Link class="tr-row-link" href={`/admin/connections/${server.connection.slug}`}>{t('catalog.empty.check_connection')}</Link>{/if}
+                    </p>
+                {:else if server.libraries.length === 0}
+                    <p class="tr-sub">{t('catalog.plex.none')}</p>
+                {:else}
+                    <ul class="tr-plex-list" aria-label={t('catalog.plex.libraries', { n: server.libraries.length })}>
+                        {#each server.libraries as library (library.id)}
+                            <li class="tr-plex-library">
+                                <span class="tr-plex-title">{library.title}</span>
+                                <span class="tr-sub">{typeLabel(library.type)}</span>
+                            </li>
+                        {/each}
+                    </ul>
+                {/if}
             </div>
+        {/each}
+        {#if shares.length === 0 && keeps_rules}
+            <p class="tr-sub">
+                {t('catalog.plex.share_hint')}
+                <Link class="tr-row-link" href="/media-shares">{t('catalog.empty.share')}</Link>
+            </p>
         {/if}
-    </div>
+    </section>
 {/snippet}
 
 <AppHead title={t('nav.catalog')} />
@@ -241,7 +334,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     </div>
 
     {#if shares.length === 0}
-        {@render nothing(keeps_rules ? t('catalog.empty.body_keeper') : t('catalog.empty.body'))}
+        {#if plexLibraryCount === 0}{@render nothing(true)}{/if}
     {:else}
         <nav class="tr-catalog-crumbs" aria-label={t('catalog.path')}>
             <button type="button" class="tr-link-button" onclick={() => climb(0)} aria-current={path === '' ? 'location' : undefined}>
@@ -278,7 +371,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {#if filter || letter}
                 <EmptyState title={t('catalog.empty.nothing_found')} />
             {:else if path === ''}
-                {@render nothing(keeps_rules ? t('catalog.empty.body_keeper') : t('catalog.empty.body'))}
+                {@render nothing(false)}
             {:else}
                 <EmptyState title={t('catalog.empty.folder')} />
             {/if}
@@ -302,5 +395,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <button type="button" class="tr-button" disabled={loading} onclick={more}>{t('catalog.more')}</button>
             {/if}
         {/if}
+    {/if}
+
+    {#if plexRead.state === 'answered' && (plexLibraryCount > 0 || (shares.length > 0 && plexFailing.length > 0))}
+        {@render plexLibraries()}
     {/if}
 </div>

@@ -244,6 +244,8 @@ it('throws on network error without leaking the url query', function (string $me
 })->with([
     'refused' => ['cURL error 7: Failed to connect to secret-host.example.invalid port 8989 for http://secret-host.example.invalid:8989/api/v3/tag?apikey='.CONNECTION_KEY_MARKER, 'connect_failed'],
     'timeout' => ['cURL error 28: Operation timed out for http://secret-host.example.invalid:8989/api/v3/tag?apikey='.CONNECTION_KEY_MARKER, 'timeout'],
+    'dns' => ['cURL error 6: Could not resolve host: secret-host.example.invalid apikey='.CONNECTION_KEY_MARKER, 'dns_failed'],
+    'certificate' => ['cURL error 60: SSL certificate problem for https://secret-host.example.invalid apikey='.CONNECTION_KEY_MARKER, 'tls_failed'],
 ]);
 
 it('does not send a request without a key', function () {
