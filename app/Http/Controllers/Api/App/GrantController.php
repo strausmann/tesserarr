@@ -43,9 +43,10 @@ final class GrantController extends Controller
     #[CatalogAccess(reads: false)]
     public function index(Request $request, int $share): JsonResponse
     {
-        $valid = $request->validate(['after_path' => ['nullable', 'string', 'max:2048'], 'after_id' => ['nullable', 'integer', 'min:0', 'required_with:after_path']]);
+        // "" is a path (the whole share), so the cursor is there when its id is.
+        $valid = $request->validate(['after_path' => ['nullable', 'string', 'max:2048'], 'after_id' => ['nullable', 'integer', 'min:0']]);
         $model = MediaShare::query()->findOrFail($share);
-        $after = isset($valid['after_path'], $valid['after_id']) ? [(string) $valid['after_path'], (int) $valid['after_id']] : null;
+        $after = isset($valid['after_id']) ? [(string) ($valid['after_path'] ?? ''), (int) $valid['after_id']] : null;
 
         return response()->json($this->rules->page($model, $after));
     }

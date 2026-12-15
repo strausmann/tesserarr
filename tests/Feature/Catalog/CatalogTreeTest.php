@@ -381,3 +381,29 @@ it('lists shares and levels to a token with catalog.browse and nothing to one wi
     $bare = $friend->createToken('none', ['tokens.manage_own'])->plainTextToken;
     $this->withToken($bare)->getJson('/api/v1/catalog/shares')->assertForbidden();
 });
+
+it('answers the root of a share the account sees nothing of like a share that does not exist', function () {
+    $friend = catalogFriend();
+    $share = indexedShare(['Serien/Alpha']);
+
+    getLevel($friend, $share)->assertForbidden()->assertJsonPath('error', 'forbidden');
+    $missing = getLevel($friend, (new MediaShare)->forceFill(['id' => 999999]))->json();
+    expect(getLevel($friend, $share)->json())->toBe($missing);
+
+    grantOn($share, $friend, 'Serien/Alpha');
+    getLevel($friend, $share)->assertOk();
+});
+
+it('answers the root of a share the owner of a token sees nothing of with a 403, too', function () {
+    $friend = catalogFriend();
+    $share = indexedShare(['Serien/Alpha']);
+    $token = $friend->createToken('t', ['catalog.browse'])->plainTextToken;
+
+    test()->withToken($token)->getJson('/api/v1/catalog/shares/'.$share->id.'/level')->assertForbidden();
+});
+
+it('still shows the root of a share that is not read yet to an account that sees everything', function () {
+    $share = indexShare(mediaShareRoot(), 'Unread');
+
+    getLevel($this->operator, $share)->assertOk()->assertJsonPath('total', 0);
+});

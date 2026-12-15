@@ -46,8 +46,17 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // A satellite's result carries file names as they are on disk: no trimming, and an empty
         // string (the root folder's path) stays an empty string.
-        $middleware->trimStrings(except: [fn (Request $request): bool => $request->is('api/v1/satellite/*')]);
-        $middleware->convertEmptyStringsToNull(except: [fn (Request $request): bool => $request->is('api/v1/satellite/*')]);
+        // The same for the requests that carry a folder path of the index (task 21): a folder may be named
+        // " Padded " or "   ", and "" is the whole share, not a missing value.
+        $keepsPaths = fn (Request $request): bool => $request->is(
+            'api/v1/catalog/*',
+            'api/v1/app/catalog/*',
+            'api/v1/app/shares/*/grants',
+            'api/v1/app/shares/*/grants/bulk',
+            'api/v1/app/shares/*/rescan',
+        );
+        $middleware->trimStrings(except: [fn (Request $request): bool => $request->is('api/v1/satellite/*'), $keepsPaths]);
+        $middleware->convertEmptyStringsToNull(except: [fn (Request $request): bool => $request->is('api/v1/satellite/*'), $keepsPaths]);
 
         // Only the host of APP_URL (plus loopback and TESSERARR_TRUSTED_HOSTS);
         // a forged Host header is refused (task 8a). Laravel skips the check

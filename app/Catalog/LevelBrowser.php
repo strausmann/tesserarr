@@ -72,7 +72,9 @@ final class LevelBrowser
         // The one entry into the gate of this call.
         $visible = $this->gate->scopeVisible(FolderIndex::query(), $user, $share);
 
-        if ($path !== '' && (clone $visible)->where('folder_index.path', $path)->doesntExist()) {
+        // The root of a share the account sees nothing of is as closed as a folder that is not there: the
+        // answer would otherwise name the share (and say it exists) to anybody with catalog.browse.
+        if ($path === '' ? GrantGate::seesNothing($visible) : (clone $visible)->where('folder_index.path', $path)->doesntExist()) {
             throw new FolderNotVisible;
         }
 

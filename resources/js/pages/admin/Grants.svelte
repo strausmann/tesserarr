@@ -291,7 +291,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     {/each}
                 </select>
             </label>
-            <div class="tr-catalog-search" data-open="true">
+            <div class="tr-catalog-search">
                 <input
                     type="search"
                     class="tr-field-input"
@@ -339,7 +339,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         </nav>
 
         <div class="tr-catalog-bar">
-            <div class="tr-catalog-search" data-open="true">
+            <div class="tr-catalog-search">
                 <input
                     type="search"
                     class="tr-field-input"

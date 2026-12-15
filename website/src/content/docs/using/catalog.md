@@ -8,8 +8,7 @@ everybody and folders open only to you look the same.
 
 - **Pick a share** (when there is more than one) and open a folder to go into it. The path above the list takes you back
   up.
-- **Search titles** narrows the level you are on by name. On a phone the magnifier opens the field, and the keyboard
-  never covers the list.
+- **Search titles** narrows the level you are on by name.
 - **View** switches between a list and tiles; the page remembers your choice in this browser.
 - The **initial letters** above the list jump to the first title with that letter, however long the level is. The page
   loads the letters next to the one you are on in the background while the browser is idle, unless you save data or

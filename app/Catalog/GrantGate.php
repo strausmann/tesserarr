@@ -47,6 +47,9 @@ use Illuminate\Database\Eloquent\Model;
  */
 class GrantGate
 {
+    /** The restriction of an account that sees nothing of a share. */
+    private const NOTHING = 'false';
+
     private const LOCKED = 'locked';
 
     private const NONE = 'none';
@@ -129,6 +132,19 @@ class GrantGate
         return new VisibleChildren($visible);
     }
 
+    /** Whether a query that scopeVisible() restricted holds nothing back for the account: no rule, no right to see all. */
+    /** @param Builder<*> $scoped */
+    public static function seesNothing(Builder $scoped): bool
+    {
+        foreach ($scoped->getQuery()->wheres as $where) {
+            if (($where['type'] ?? null) === 'raw' && ($where['sql'] ?? null) === self::NOTHING) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * Restricts a query on `folder_index` to the folders of $share that $user
      * sees, and adds the column `visibility` (`full` or `path`) to each.
@@ -149,7 +165,7 @@ class GrantGate
 
         $roots = $kind === self::RULES ? self::effectiveRoots($this->rulesFor($user, $share)) : [];
         if ($roots === []) {
-            return $query->whereRaw('false')->selectRaw("'path' as visibility");
+            return $query->whereRaw(self::NOTHING)->selectRaw("'path' as visibility");
         }
 
         $full = [];

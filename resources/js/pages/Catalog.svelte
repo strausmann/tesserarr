@@ -53,7 +53,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let sort = $state<'name' | 'size' | 'mtime'>('name');
     let filter = $state('');
     let letter = $state<string | null>(null);
-    let searching = $state(false);
     let entries = $state<LevelEntry[]>([]);
     let letters = $state<string[]>([]);
     let total = $state(0);
@@ -196,16 +195,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 </select>
             </label>
         {/if}
-        <button
-            type="button"
-            class="tr-icon-button tr-catalog-search-toggle"
-            aria-expanded={searching}
-            aria-controls="tr-catalog-search"
-            onclick={() => (searching = !searching)}
-        >
-            {t('catalog.search_open')}
-        </button>
-        <div id="tr-catalog-search" class="tr-catalog-search" data-open={searching}>
+        <div class="tr-catalog-search">
             <input
                 type="search"
                 class="tr-field-input"
@@ -231,14 +221,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     </div>
 
     {#if shares.length === 0}
-        <EmptyState title={t('catalog.empty.title')} body={keeps_rules ? t('catalog.empty.body_keeper') : t('catalog.empty.body')}>
-            {#snippet action()}
-                {#if keeps_rules}
+        <div class="tr-empty">
+            <h2 class="tr-empty-title">{t('catalog.empty.title')}</h2>
+            <p class="tr-empty-body">{keeps_rules ? t('catalog.empty.body_keeper') : t('catalog.empty.body')}</p>
+            {#if keeps_rules}
+                <div class="tr-empty-action">
                     <Link class="tr-button tr-button--primary" href="/connections">{t('catalog.empty.connect')}</Link>
                     <Link class="tr-button" href="/media-shares">{t('catalog.empty.share')}</Link>
-                {/if}
-            {/snippet}
-        </EmptyState>
+                </div>
+            {/if}
+        </div>
     {:else}
         <nav class="tr-catalog-crumbs" aria-label={t('catalog.path')}>
             <button type="button" class="tr-link-button" onclick={() => climb(0)} aria-current={path === '' ? 'location' : undefined}>

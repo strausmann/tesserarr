@@ -124,3 +124,31 @@ it('shows the rules page to grants.manage only, with the share and the accounts 
         ->has('users', fn ($users) => $users->each(fn ($user) => $user->hasAll(['id', 'username'])->etc()))
         ->whereNot('users.0.username', $locked->username));
 });
+
+it('keeps folder names with leading or trailing blanks as they are on disk', function () {
+    $share = indexedShare([' Padded ', ' Padded /Inner', '   '], 'Blanks');
+
+    bulk($this->operator, $share, ['paths' => [' Padded ', '   '], 'action' => 'grant', 'audience' => 'user', 'user_id' => $this->friend->id])
+        ->assertOk()->assertJson(['changed' => 2]);
+
+    expect(Grant::query()->where('media_share_id', $share->id)->orderBy('relative_path')->pluck('relative_path')->all())->toBe(['   ', ' Padded ']);
+    // The level of such a folder is asked for by its real name, too.
+    $level = test()->actingAs($this->friend)->withHeader('X-Requested-With', 'tesserarr')->getJson('/api/v1/app/catalog/shares/'.$share->id.'/level?path='.rawurlencode(' Padded '))->assertOk();
+    expect(levelNames($level))->toBe(['Inner']);
+});
+
+it('pages through more than 50 whole-share rules, the empty path included', function () {
+    foreach (User::factory()->count(52)->create() as $user) {
+        grantOn($this->share, $user, '');
+    }
+    $as = fn () => test()->actingAs($this->operator)->withHeader('X-Requested-With', 'tesserarr');
+
+    $first = $as()->getJson('/api/v1/app/shares/'.$this->share->id.'/grants')->assertOk();
+    expect($first->json('rules'))->toHaveCount(50)->and($first->json('next'))->not->toBeNull();
+
+    [$path, $id] = $first->json('next');
+    $second = $as()->getJson('/api/v1/app/shares/'.$this->share->id.'/grants?after_path='.rawurlencode($path).'&after_id='.$id)->assertOk();
+    $ids = array_merge(array_column($first->json('rules'), 'id'), array_column($second->json('rules'), 'id'));
+
+    expect($second->json('rules'))->toHaveCount(2)->and(array_unique($ids))->toHaveCount(52);
+});

@@ -1899,20 +1899,6 @@
         min-width: 0;
     }
 
-    .tr-catalog-search-toggle {
-        display: none;
-    }
-
-    @media (max-width: 40rem) {
-        .tr-catalog-search-toggle {
-            display: inline-flex;
-        }
-
-        .tr-catalog-search[data-open='false'] {
-            display: none;
-        }
-    }
-
     .tr-catalog-crumbs {
         display: flex;
         flex-wrap: wrap;

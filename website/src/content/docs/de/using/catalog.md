@@ -8,8 +8,7 @@ für alle offen sind, und Ordner, die nur für dich offen sind, sehen gleich aus
 
 - **Wähle eine Freigabe** (wenn es mehrere gibt) und öffne einen Ordner, um hineinzugehen. Der Pfad über der Liste führt
   zurück nach oben.
-- **Titel suchen** grenzt die Ebene, auf der du bist, nach dem Namen ein. Auf dem Handy öffnet die Lupe das Feld, und die
-  Tastatur verdeckt die Liste nie.
+- **Titel suchen** grenzt die Ebene, auf der du bist, nach dem Namen ein.
 - **Ansicht** wechselt zwischen Liste und Kacheln; die Seite merkt sich deine Wahl in diesem Browser.
 - Die **Anfangsbuchstaben** über der Liste springen zum ersten Titel mit diesem Buchstaben, egal wie lang die Ebene ist.
   Die Seite lädt die Buchstaben neben dem aktuellen im Hintergrund vor, wenn der Browser untätig ist, außer du sparst
