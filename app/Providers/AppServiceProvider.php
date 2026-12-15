@@ -28,6 +28,7 @@ use App\Runtime\InstanceRole;
 use App\Runtime\RoleBoot;
 use App\Settings\Settings;
 use App\Settings\SettingsRegistry;
+use App\Support\SelfTest\Heartbeat;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -38,6 +39,7 @@ use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Mail\MailManager;
 use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\Looping;
 use Illuminate\Support\Env;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -128,6 +130,12 @@ class AppServiceProvider extends ServiceProvider
         $this->callAfterResolving('mail.manager', function (MailManager $mail): void {
             $mail->extend('tesserarr', fn () => $this->app->make(AccountTransport::class));
         });
+
+        // A queue worker that loops leaves its mark (task 23, WorkerCheck); the central instance only: a satellite has
+        // no queue, and an array cache to keep a mark in is no use.
+        if (app(InstanceRole::class) === InstanceRole::Central) {
+            Event::listen(Looping::class, static fn (Looping $loop) => app(Heartbeat::class)->beatWorker($loop->connectionName));
+        }
 
         // The queue worker and the scheduler run for the whole process with one
         // "request" object; the settings read for one job or task are dropped

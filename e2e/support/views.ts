@@ -332,7 +332,7 @@ export const gatedViews: GatedView[] = [
         },
     },
     // Task 19: the status page as far as it goes (connections and the backups before migrations); the
-    // satellites, the services as live rows and the self-test come with tasks 22 and 23.
+    // satellites, the services as live rows and the self-test has its own view below (task 23).
     {
         name: 'Status',
         path: '/status',
@@ -340,8 +340,27 @@ export const gatedViews: GatedView[] = [
         artboard: 'Status.dc.html',
         locale: 'de-DE',
         expect: {
-            headings: ['Status', 'Verbindungen', 'Sicherungen vor Migrationen'],
-            controls: [],
+            headings: [
+                'Status',
+                'Selbsttest',
+                'Verbindungen',
+                'Sicherungen vor Migrationen',
+            ],
+            controls: ['link:Selbsttest'],
+            states: [],
+        },
+    },
+    // Task 23: the self-test (the self-test part of Status.dc.html). The state of the checks depends on what runs
+    // next to the instance, so the artboard lists the structure, not a state.
+    {
+        name: 'Self-test',
+        path: '/admin/selftest',
+        as: 'operator',
+        artboard: 'Status.dc.html',
+        locale: 'de-DE',
+        expect: {
+            headings: ['Selbsttest', 'Ergebnis', 'Prüfungen'],
+            controls: ['button:Erneut prüfen', 'link:Zurück zur Statusseite'],
             states: [],
         },
     },

@@ -82,6 +82,22 @@ tesserarr:grant:set [--share [SHARE]] [--share-id [SHARE-ID]] [--whole-share] [-
 | `--user` | the account, by username; leave it out for the default grant (everybody) |  |
 | `--remove` | take the rule away instead of giving it |  |
 
+## `tesserarr:health`
+
+Health check for a container of the given role; prints ok or the failed checks, exit 0 only when healthy
+
+### Usage
+
+```text
+tesserarr:health [--role [ROLE]]
+```
+
+### Options
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--role` | the process of this container: web, worker, scheduler or reverb | `web` |
+
 ## `tesserarr:index:rebuild`
 
 Read the folder index of one media share, or of all, again; the scheduler runs this every 6 hours (incremental) and weekly (--full)
@@ -269,6 +285,22 @@ tesserarr:satellite:run [--once]
 | Option | Description | Default |
 | --- | --- | --- |
 | `--once` | send one heartbeat, fetch one job, then exit (0 when the central instance answered both) |  |
+
+## `tesserarr:selftest`
+
+Check the instance (database, migrations, worker, scheduler, Reverb, storage, app key, passkey host, sign-in timebox); exit 0 unless one failed
+
+### Usage
+
+```text
+tesserarr:selftest [--json]
+```
+
+### Options
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--json` | print the result as JSON |  |
 
 ## `tesserarr:settings:get`
 

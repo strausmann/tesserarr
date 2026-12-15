@@ -6,6 +6,7 @@ use App\Broadcasting\SatelliteStatusAnnouncer;
 use App\Indexing\IndexSchedule;
 use App\Runtime\InstanceRole;
 use App\Satellites\SatelliteJobs;
+use App\Support\SelfTest\Heartbeat;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -30,6 +31,9 @@ if (app(InstanceRole::class) === InstanceRole::Central) {
 
     // A satellite that went silent writes nothing: the sweep announces its new state to the open pages (task 22).
     Schedule::call(fn () => app(SatelliteStatusAnnouncer::class)->sweep())->name('satellite-status-sweep')->everyMinute()->withoutOverlapping(10);
+
+    // The scheduler leaves a mark every minute; the self-test fails when it is more than two minutes old (task 23).
+    Schedule::call(fn () => app(Heartbeat::class)->beat('scheduler'))->name('heartbeat-scheduler')->everyMinute();
 
     // The folder index of every media share: incremental every 6 hours, full weekly (task 18a).
     IndexSchedule::register(Schedule::getFacadeRoot());

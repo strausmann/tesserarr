@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Audit\Actor;
 use App\Privacy\EmailConfirmation;
 use Illuminate\Console\Command;
 
@@ -22,7 +23,7 @@ final class EmailReleaseExpired extends Command
 
     public function handle(EmailConfirmation $confirmation): int
     {
-        $this->line(sprintf('%d reservation(s) released', $confirmation->releaseExpired()));
+        $this->line(sprintf('%d reservation(s) released', $confirmation->releaseExpired(Actor::console())));
 
         return self::SUCCESS;
     }
