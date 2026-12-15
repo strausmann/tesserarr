@@ -151,7 +151,7 @@ it('shows the wizard as complete when every required step is done', function () 
 
 it('embeds the connection of a step only for an account that may manage connections', function () {
     $plex = connectionOf(ConnectionKind::Plex, ['slug' => 'plex-main', 'name' => 'Plex main']);
-    $mayManage = setupAccountWith(Permission::ConnectionsManage);
+    $mayManage = setupAccountWith(Permission::ConnectionsView, Permission::ConnectionsManage);
     $mayNot = setupAccountWith();
 
     $this->actingAs($mayManage)->get('/first-run?step=plex')->assertInertia(fn (Assert $page) => $page
@@ -165,6 +165,23 @@ it('embeds the connection of a step only for an account that may manage connecti
         ->where('steps.2.allowed', false)
         ->where('steps.2.connection', null));
     $this->actingAs($mayNot)->withHeader('X-Requested-With', 'tesserarr')->postJson('/api/v1/app/connections/'.$plex->slug.'/test')->assertForbidden();
+});
+
+it('does not offer the connection page to an account that may manage but not view connections', function () {
+    connectionOf(ConnectionKind::Plex, ['slug' => 'plex-main', 'name' => 'Plex main']);
+    $manageOnly = setupAccountWith(Permission::ConnectionsManage);
+
+    // The page behind the link asks for connections.view: a link to it would end in a 403.
+    $this->actingAs($manageOnly)->get('/first-run?step=plex')->assertInertia(fn (Assert $page) => $page->where('steps.2.allowed', false));
+    $this->actingAs($manageOnly)->get('/admin/connections/plex-main')->assertForbidden();
+});
+
+it('keeps the way back through the background fetch of a confirmation', function () {
+    $operator = User::factory()->operator()->create();
+
+    $this->actingAs($operator)->get('/admin/connections/new/plex?return=/first-run')->assertOk();
+    $this->get('/confirmation/satellite_connection')->assertOk();
+    $this->post('/admin/connections', ['kind' => 'plex', 'name' => 'Plex main', 'slug' => 'plex-main', 'base_url' => 'http://plex.example.invalid:32400'])->assertRedirect('/first-run');
 });
 
 it('refuses to skip a required step over the wire', function () {

@@ -53,7 +53,7 @@ enum SetupStep: string
         return match ($this) {
             self::SecondFactor => [],
             self::Mail => [Permission::SettingsManage],
-            self::Plex, self::Syncthing => [Permission::ConnectionsManage],
+            self::Plex, self::Syncthing => [Permission::ConnectionsView, Permission::ConnectionsManage],
             self::Satellite => [Permission::SatellitesManage],
             self::MediaShare => [Permission::SharesManage],
             self::Grants => [Permission::GrantsManage],

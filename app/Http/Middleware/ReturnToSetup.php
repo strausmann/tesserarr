@@ -77,6 +77,10 @@ final class ReturnToSetup
     private function noteOrDrop(Request $request): void
     {
         $session = $request->session();
+        // The proof of a security change is fetched in the background while the form stays open.
+        if (str_starts_with($request->path(), 'confirmation/')) {
+            return;
+        }
         $to = ReturnPath::parse($request->query('return'));
 
         if ($to !== null) {

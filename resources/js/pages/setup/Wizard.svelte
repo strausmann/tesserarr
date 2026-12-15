@@ -155,7 +155,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             <p class="tr-note" role="note">{t('setup.needs')}</p>
                         {:else}
                             {#if row.connection}
-                                <StepConnection connection={row.connection} primary={stepIsNext} onTested={tested} />
+                                <!-- Keyed by the connection: a result shown for one is never shown beside another. -->
+                                {#key row.connection.slug}
+                                    <StepConnection connection={row.connection} primary={stepIsNext} onTested={tested} />
+                                {/key}
                             {/if}
                             <div class="tr-actions">
                                 <Link href={withReturn(row.href)} class="tr-button {stepIsNext && !hasConnection ? 'tr-button--primary' : ''}">
