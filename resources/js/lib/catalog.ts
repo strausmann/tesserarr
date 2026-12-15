@@ -323,7 +323,12 @@ export type PlexServerRef = { slug: string; name: string };
 /** What the page knows of Plex before it reads any library (props of the catalogue page). */
 export type PlexProp = { can_open: boolean; servers: PlexServerRef[] };
 
-export type PlexLibrary = { id: string; title: string; type: string };
+export type PlexLibrary = {
+    id: string;
+    title: string;
+    type: string;
+    web_url?: string | null;
+};
 
 export type PlexServerAnswer = {
     connection: { id: number; name: string; slug: string };

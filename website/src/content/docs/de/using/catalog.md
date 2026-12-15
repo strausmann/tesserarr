@@ -23,3 +23,7 @@ Für Werkzeuge gibt es dieselbe Sicht über die API: [`catalog.shares` und `cata
 einem Token, der `catalog.browse` hat. Ein Token sieht nie mehr als sein Besitzer.
 
 **Stand:** Anfragen aus dem Katalog folgen mit 0.3.0.
+
+**In Plex öffnen:** Neben jeder Plex-Bibliothek steht ein Link dorthin auf `app.plex.tv`, sobald die Server-Kennung
+gelesen ist (der erste erfolgreiche Test der Verbindung liest sie). Vorher sagt die Seite das und verweist mit
+`connections.view` auf den Test. Die Token-API liefert denselben Link als `web_url` an jeder Bibliothek.

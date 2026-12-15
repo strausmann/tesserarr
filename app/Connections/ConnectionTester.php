@@ -28,7 +28,8 @@ use Illuminate\Support\Facades\DB;
  * `syncthing_check` (the satellite holds the key; the job names the address
  * only). The result is stored as `last_status` with the time of the check; a
  * Plex that answers 401 is also marked `reauth_required`, and stays so until a
- * good answer. A change of the state is announced (ConnectionStatusChanged,
+ * good answer. A Plex that answers also gives the identifier of its server, which is stored with the result (task 22c).
+ * A change of the state is announced (ConnectionStatusChanged,
  * task 22): the open status page follows without a reload.
  */
 final class ConnectionTester
@@ -131,6 +132,15 @@ final class ConnectionTester
         // The state this connection had before, for the announcement (the stored one: a test may run in another process).
         $before = $this->storedState($connection);
 
+        $update = ['last_status' => json_encode($status, JSON_THROW_ON_ERROR), 'last_checked_at' => $now];
+        // The identifier of a Plex server (task 22c) goes into the same conditional update, so it can only land on the
+        // connection that was asked: an address changed during the test leaves it out with the status. Only a valid
+        // one is written; no identifier (a failed test, a 401, a service without one) never clears the stored one.
+        $identity = $result->serverIdentity;
+        if ($connection->kind === ConnectionKind::Plex && $identity !== null) {
+            $update['machine_identifier'] = $identity;
+        }
+
         // Only while it is still the connection that was tested: a key or an address written
         // meanwhile belongs to a result that is not here yet, and the old answer must not hide that.
         $written = DB::table('connections')
@@ -139,11 +149,14 @@ final class ConnectionTester
             ->whereRaw('api_key_set_at is not distinct from ?', [$connection->api_key_set_at?->format('Y-m-d H:i:s')])
             // A move to another satellite at the same address leaves both of the above untouched.
             ->whereRaw('via_satellite_id is not distinct from ?', [$connection->via_satellite_id])
-            ->update(['last_status' => json_encode($status, JSON_THROW_ON_ERROR), 'last_checked_at' => $now]);
+            ->update($update);
 
         if ($written === 1) {
             $connection->setAttribute('last_status', $status);
             $connection->setAttribute('last_checked_at', $now);
+            if (isset($update['machine_identifier'])) {
+                $connection->setAttribute('machine_identifier', $update['machine_identifier']);
+            }
             $connection->syncOriginal();
 
             // Only a change is news (task 22); the first test of a connection counts as one.

@@ -17,7 +17,9 @@ use App\Connections\ConnectionKind;
 use App\Connections\ConnectionTester;
 use App\Connections\ConnectionView;
 use App\Connections\DraftConnectionTest;
+use App\Connections\ExternalAddress;
 use App\Connections\InvalidConnectionAddress;
+use App\Connections\InvalidExternalAddress;
 use App\Connections\ProbeResult;
 use App\Connections\ProbeState;
 use App\Http\Controllers\Controller;
@@ -56,6 +58,10 @@ use Inertia\Response;
  * - Saving tests first (the typed values, through DraftConnectionTest). A good answer is stored with the
  *   connection as its status. A bad one stops the save and says why; `save_anyway` stores the connection
  *   with that bad status. A Plex without a token yet has nothing to ask and is stored untested.
+ * - The external address (task 22c) is where a person opens the service; it is
+ *   stored in cleaned form, never asked, and a change of it is logged by name.
+ *   A change of the address Tesserarr asks clears the identifier of a Plex
+ *   server in the update that changes it.
  * - The audit entry names the connection, the kind and which fields changed;
  *   no address and no key.
  */
@@ -76,10 +82,10 @@ final class ConnectionController extends Controller
         private readonly ConnectionTester $tester,
     ) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request, #[CurrentUser] User $viewer): Response
     {
         return Inertia::render('admin/Connections', [
-            'groups' => ConnectionView::groups(),
+            'groups' => ConnectionView::groups($viewer),
             'can_manage' => $this->canManage($request),
         ]);
     }
@@ -88,14 +94,14 @@ final class ConnectionController extends Controller
     {
         $parsed = ConnectionKind::tryFrom($kind) ?? abort(404);
 
-        return $this->form(null, $parsed, true);
+        return $this->form(null, $parsed, true, null);
     }
 
-    public function show(Request $request, string $connection): Response
+    public function show(Request $request, string $connection, #[CurrentUser] User $viewer): Response
     {
         $found = $this->find($connection);
 
-        return $this->form($found, $found->kind, $this->canManage($request));
+        return $this->form($found, $found->kind, $this->canManage($request), $viewer);
     }
 
     public function store(Request $request, #[CurrentUser] User $actor): RedirectResponse
@@ -116,10 +122,11 @@ final class ConnectionController extends Controller
         }
 
         $address = ConnectionAddress::parse($valid['base_url']);
+        $external = $this->externalOf($valid);
         $tested = $this->testedFirst($request, null, $kind, $address, $key, $viaSatellite);
 
         try {
-            $connection = DB::transaction(function () use ($valid, $kind, $viaSatellite, $key, $actor): Connection {
+            $connection = DB::transaction(function () use ($valid, $kind, $viaSatellite, $key, $actor, $external): Connection {
                 $connection = Connection::query()->create([
                     'kind' => $kind,
                     'slug' => (string) $valid['slug'],
@@ -128,6 +135,7 @@ final class ConnectionController extends Controller
                     'api_key' => $key,
                     'api_key_set_at' => $key === null ? null : now(),
                     'via_satellite_id' => $viaSatellite,
+                    'external_url' => $external,
                 ]);
                 $this->audit->record(AuditAction::ConnectionCreated, Actor::user($actor), $connection, [
                     'connection' => $connection->name, 'kind' => $kind->value, 'slug' => $connection->slug,
@@ -200,14 +208,25 @@ final class ConnectionController extends Controller
         if ($viaSatellite !== $model->via_satellite_id) {
             $changed[] = 'satellite';
         }
+        // Only a request that carries the field changes it: a client that never knew the field leaves it alone.
+        $externalGiven = $request->has('external_url');
+        $external = $externalGiven ? $this->externalOf($valid) : $model->external_url;
+        if ($external !== $model->external_url) {
+            $changed[] = 'external_url';
+        }
         $keyChanged = $given !== null || (($viaSatellite !== null || ($model->kind === ConnectionKind::Plex && $moved)) && $hadKey);
         if ($keyChanged) {
             $changed[] = 'key';
         }
 
         try {
-            DB::transaction(function () use ($model, $valid, $address, $viaSatellite, $key, $keyChanged, $changed, $actor): void {
-                $attributes = ['slug' => (string) $valid['slug'], 'name' => (string) $valid['name'], 'base_url' => $address, 'via_satellite_id' => $viaSatellite];
+            DB::transaction(function () use ($model, $valid, $address, $viaSatellite, $key, $keyChanged, $changed, $actor, $external): void {
+                $attributes = ['slug' => (string) $valid['slug'], 'name' => (string) $valid['name'], 'base_url' => $address, 'via_satellite_id' => $viaSatellite, 'external_url' => $external];
+                if (in_array('address', $changed, true)) {
+                    // The identifier read from the server at the old address is not this server's (task 22c). It goes in the
+                    // update that moves the address, before record() stores the result of the test of the new one.
+                    $model->forceFill(['machine_identifier' => null]);
+                }
                 if ($keyChanged) {
                     $attributes += ['api_key' => $key, 'api_key_set_at' => $key === null ? null : now()];
                 }
@@ -279,10 +298,10 @@ final class ConnectionController extends Controller
         return $request->user()?->can(Permission::ConnectionsManage->value) === true;
     }
 
-    private function form(?Connection $connection, ConnectionKind $kind, bool $canManage): Response
+    private function form(?Connection $connection, ConnectionKind $kind, bool $canManage, ?User $viewer): Response
     {
         return Inertia::render('admin/ConnectionEdit', [
-            'connection' => $connection === null ? null : ConnectionView::detail($connection),
+            'connection' => $connection === null || $viewer === null ? null : ConnectionView::detail($connection, $viewer),
             'kind' => $kind->value,
             'satellites' => $kind->viaSatellite()
                 ? Satellite::query()->whereNull('revoked_at')->orderByRaw('lower(name)')->get(['id', 'name'])->map(fn (Satellite $s) => ['id' => $s->id, 'name' => $s->name])->all()
@@ -327,6 +346,17 @@ final class ConnectionController extends Controller
                     }
                 },
             ],
+            // Where a person opens the service (task 22c): a link target, never asked.
+            'external_url' => [
+                'nullable', 'string', 'max:'.ExternalAddress::MAX_LENGTH,
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    try {
+                        ExternalAddress::parse($value);
+                    } catch (InvalidExternalAddress) {
+                        $fail('connections.external.invalid')->translate();
+                    }
+                },
+            ],
             'api_key' => ['nullable', 'string', 'max:'.self::KEY_MAX],
             'save_anyway' => ['nullable', 'boolean'],
             'via_satellite_id' => ['nullable', 'integer'],
@@ -349,6 +379,14 @@ final class ConnectionController extends Controller
         }
 
         return (int) $id;
+    }
+
+    /** @param  array<string, mixed>  $valid */
+    private function externalOf(array $valid): ?string
+    {
+        $given = $valid['external_url'] ?? null;
+
+        return is_string($given) && trim($given) !== '' ? ExternalAddress::parse($given) : null;
     }
 
     /** @param  array<string, mixed>  $valid */

@@ -10,6 +10,7 @@ namespace App\Catalog;
 use App\Indexing\FolderIndex;
 use App\MediaShares\MediaShare;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -54,6 +55,10 @@ final class FriendShareSummary
             return [];
         }
 
+        // The connection of every share in one query (task 22c), for the link "Open in Plex"; the identifier of the
+        // server is read from here and never leaves as anything but part of that link.
+        (new EloquentCollection($shares))->load(['plexConnection' => fn ($query) => $query->select(['id', 'kind', 'machine_identifier'])]);
+
         $audiences = $this->audiences($user, array_map(fn (MediaShare $share) => $share->id, $shares));
         $visits = ShareVisit::query()->where('user_id', $user->getKey())->pluck('last_visited_at', 'media_share_id');
 
@@ -71,6 +76,7 @@ final class FriendShareSummary
                 $figures['new'],
                 $figures['changed'],
                 $needle !== null && mb_stripos($share->name, $needle) !== false || $figures['hit'],
+                $share->plexOpenUrl(),
             );
             if ($needle === null || $row->nameMatches) {
                 $rows[] = $row;

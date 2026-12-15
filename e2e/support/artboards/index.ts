@@ -34,6 +34,12 @@ import { settingsAuth } from './settings-auth';
 import { settingsGeneral } from './settings-general';
 import { settingsGeneralPhone } from './settings-general-phone';
 import { audit } from './audit';
+import { connectionsOpen } from './connections-open';
+import { statusOpen } from './status-open';
+import { connectionEditExternal } from './connection-edit-external';
+import { catalogPlexOpen } from './catalog-plex-open';
+import { friendShareOpen } from './friend-share-open';
+import { openLinksPhone } from './open-links-phone';
 import type { ArtboardSpec } from './spec';
 
 export type { ArtboardSpec } from './spec';
@@ -71,4 +77,10 @@ export const artboards: ArtboardSpec[] = [
     settingsGeneral,
     settingsGeneralPhone,
     audit,
+    connectionsOpen,
+    statusOpen,
+    connectionEditExternal,
+    catalogPlexOpen,
+    friendShareOpen,
+    openLinksPhone,
 ];

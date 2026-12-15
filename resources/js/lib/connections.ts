@@ -31,6 +31,8 @@ export type ConnectionRow = {
     reauth_required: boolean;
     checked_at: string | null;
     via_satellite: string | null;
+    /** Where to open the service (task 22c); null without an address or without the right to see it. */
+    open_url?: string | null;
 };
 
 export type ConnectionDetail = ConnectionRow & {
@@ -38,6 +40,7 @@ export type ConnectionDetail = ConnectionRow & {
     has_key: boolean;
     key_set_at: string | null;
     via_satellite_id: number | null;
+    external_url?: string | null;
 };
 
 export type TestAnswer = {

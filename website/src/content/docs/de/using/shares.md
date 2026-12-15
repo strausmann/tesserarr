@@ -37,3 +37,10 @@ betreibt.
 
 Für Werkzeuge ist dieselbe Liste `catalog.share_summary` in der [API](/tesserarr/de/reference/api/), mit einem Token,
 der `catalog.browse` hat. Sie nimmt die optionale Suche `q`.
+
+## In Plex öffnen
+
+Ist eine Freigabe aus einer Plex-Bibliothek entstanden, hat ihre Zeile **Plex öffnen**. Der Link führt zu Plex auf
+`app.plex.tv`, nie zur Adresse des Servers, und öffnet in einem neuen Tab. Ob du die Bibliothek dort siehst, entscheidet
+Plex, nicht Tesserarr. Werkzeuge bekommen denselben Link als `plex_url` in `catalog.share_summary`; er ist `null` bei
+einer Freigabe ohne Plex-Bibliothek.

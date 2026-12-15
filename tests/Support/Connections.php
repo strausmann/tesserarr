@@ -13,6 +13,9 @@ declare(strict_types=1);
 
 use App\Connections\Connection;
 use App\Connections\ConnectionKind;
+use App\MediaShares\MediaShare;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 use Symfony\Component\Process\Process;
 
 /** A key the leak tests search for in every answer, log line and table. */
@@ -28,7 +31,11 @@ function connectionOf(ConnectionKind $kind = ConnectionKind::Sonarr, array $over
     static $n = 0;
     $n++;
 
-    return Connection::query()->create([...[
+    // The identifier of a Plex server is written by a test of the connection only, never mass-assigned.
+    $machineIdentifier = $overrides['machine_identifier'] ?? null;
+    unset($overrides['machine_identifier']);
+
+    $connection = Connection::query()->create([...[
         'kind' => $kind,
         'slug' => $kind->value.'-'.$n,
         'name' => ucfirst($kind->value).' '.$n,
@@ -36,6 +43,12 @@ function connectionOf(ConnectionKind $kind = ConnectionKind::Sonarr, array $over
         'api_key' => CONNECTION_KEY_MARKER,
         'api_key_set_at' => now()->subMinutes(10),
     ], ...$overrides]);
+
+    if ($machineIdentifier !== null) {
+        $connection->forceFill(['machine_identifier' => $machineIdentifier])->save();
+    }
+
+    return $connection;
 }
 
 /**
@@ -102,4 +115,49 @@ function probeStubRequests(string $log): array
     $lines = array_filter(explode("\n", (string) file_get_contents($log)));
 
     return array_values(array_map(fn (string $line) => json_decode($line, true, 512, JSON_THROW_ON_ERROR), $lines));
+}
+
+/** A Plex server identifier as Plex writes one: 40 hexadecimal characters, made up and told apart by $n. */
+function plexMachineId(int $n = 1): string
+{
+    return substr(sha1('machine-fixture-'.$n), 0, 40);
+}
+
+/**
+ * What a Plex server answers at `GET /` with a token, with an identifier.
+ *
+ * @return array<string, mixed>
+ */
+function plexRootBody(string $version = '1.41.2.9200', mixed $machineIdentifier = null): array
+{
+    return ['MediaContainer' => ['size' => 25, 'machineIdentifier' => $machineIdentifier ?? plexMachineId(), 'version' => $version]];
+}
+
+/**
+ * Adds the two columns that tie a share to the Plex library it was made from (task 22b), when this checkout does not
+ * have them yet. Task 22b owns them (the migration, the foreign key, the CHECK); this only lets the tests of the
+ * link of task 22c run next to it, and does nothing once the columns are there. The change is undone with the
+ * test's transaction.
+ */
+function ensurePlexBindingColumns(): void
+{
+    if (Schema::hasColumn('media_shares', 'plex_connection_id')) {
+        return;
+    }
+    Schema::table('media_shares', function (Blueprint $table) {
+        $table->foreignId('plex_connection_id')->nullable()->constrained('connections')->nullOnDelete();
+        $table->string('plex_section_key', 20)->nullable();
+    });
+}
+
+/**
+ * A share the way the import of task 22b makes it: tied to the Plex connection and the key of the library.
+ */
+function shareFromLibrary(?Connection $plex, string $sectionKey, string $name = 'Movies'): MediaShare
+{
+    ensurePlexBindingColumns();
+    $share = indexedShare(['Movies/Alpha'], $name);
+    $share->forceFill(['plex_connection_id' => $plex?->id, 'plex_section_key' => $sectionKey])->save();
+
+    return $share->refresh();
 }

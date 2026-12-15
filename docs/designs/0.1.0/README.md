@@ -112,6 +112,12 @@ details are in [`spec.ts`](../../../e2e/support/artboards/spec.ts).
 | `Settings-General.dc.html` | `Einstellungen: Allgemein` | 1440 px | [`settings-general.ts`](../../../e2e/support/artboards/settings-general.ts) |
 | `Settings-General-Phone.dc.html` | `Einstellungen: Allgemein (Handy)` | 390 × 844 | [`settings-general-phone.ts`](../../../e2e/support/artboards/settings-general-phone.ts) |
 | `Audit.dc.html` | `Protokoll` | 1440 px | [`audit.ts`](../../../e2e/support/artboards/audit.ts) |
+| `Connections-Open.dc.html` | `Verbindungen mit Öffnen` | 1440 px | [`connections-open.ts`](../../../e2e/support/artboards/connections-open.ts) |
+| `Status-Open.dc.html` | `Status mit Öffnen` | 1440 px | [`status-open.ts`](../../../e2e/support/artboards/status-open.ts) |
+| `Connection-Edit-External.dc.html` | `Verbindung bearbeiten: Externe Adresse` | 1440 px | [`connection-edit-external.ts`](../../../e2e/support/artboards/connection-edit-external.ts) |
+| `Catalog-PlexLibrary-Open.dc.html` | `Katalog: Plex-Bibliothek öffnen` | 1440 px | [`catalog-plex-open.ts`](../../../e2e/support/artboards/catalog-plex-open.ts) |
+| `Friend-Share-OpenInPlex.dc.html` | `Freundesicht: In Plex öffnen` | 1440 px | [`friend-share-open.ts`](../../../e2e/support/artboards/friend-share-open.ts) |
+| `Open-Links-Phone.dc.html` | `Öffnen-Links, Handy` | 390 × 844 | [`open-links-phone.ts`](../../../e2e/support/artboards/open-links-phone.ts) |
 
 `Connection-Edit-Syncthing.dc.html` has no preview mark in its title, so it belongs to 0.1.0, but several of its
 sections carry the badge `Vorschau 0.2.0`: provisioning, coupled devices, the tabs `Geräte`, `Einstellungen` and

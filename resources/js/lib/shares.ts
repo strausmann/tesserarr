@@ -22,6 +22,8 @@ export type ShareRow = {
     last_changed_at: string | null;
     /** Always null in 0.1.0: no reliable source before the Plex assignment (0.2.0). */
     quality: null;
+    /** Plex Web (app.plex.tv), for a share made from a Plex library; null otherwise. Never an address of the server. */
+    plex_url?: string | null;
 };
 
 export type SortKey = 'name' | 'size' | 'count' | 'new' | 'changed';

@@ -26,6 +26,8 @@ const components = [
     'resources/js/components/LiveIndicator.svelte',
     'resources/js/pages/Status.svelte',
     'resources/js/components/EmptyState.svelte',
+    // Task 22c.
+    'resources/js/components/OpenLink.svelte',
     'resources/js/components/UpdateNotice.svelte',
     'resources/js/components/ui/Collapsible.svelte',
     'resources/js/components/ui/Dialog.svelte',
