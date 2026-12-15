@@ -247,6 +247,11 @@ it('keeps the way back through a redirect to a page beneath the noted one', func
     // A redirect from /account to /account/recovery-codes shows one-time codes: it must not be replaced.
     Route::middleware('web')->post('/account/t22a-probe', fn () => redirect('/account/recovery-codes'));
     $this->post('/account/t22a-probe')->assertRedirect('/account/recovery-codes');
+    // The browser follows it: the page beneath keeps the way back, any other page ends it.
+    $this->get('/account/recovery-codes');
+    expect(session('setup.return'))->not->toBeNull();
+    $this->get('/dashboard');
+    expect(session('setup.return'))->toBeNull();
 });
 
 it('does not return after a save that failed', function () {

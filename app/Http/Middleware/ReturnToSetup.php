@@ -91,8 +91,10 @@ final class ReturnToSetup
         }
 
         $kept = $session->get(self::KEY);
-        // The same page again (a reload after a refused save) keeps it; any other page ends it.
-        if (is_array($kept) && ($kept['from'] ?? null) !== $request->path()) {
+        // The same page again (a reload after a refused save), or a page beneath it (new recovery codes), keeps it; any other page ends it.
+        $from = is_array($kept) ? ($kept['from'] ?? null) : null;
+        $path = $request->path();
+        if (is_array($kept) && $from !== $path && ! (is_string($from) && str_starts_with($path, $from.'/'))) {
             $session->forget(self::KEY);
         }
     }
