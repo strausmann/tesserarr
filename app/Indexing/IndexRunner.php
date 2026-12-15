@@ -53,6 +53,16 @@ final class IndexRunner
         private readonly SatelliteDispatcher $dispatcher,
     ) {}
 
+    /** Whether a scan of $share holds the status and is not taken to have died (the same rule as the takeover in acquire()). */
+    public static function isScanning(MediaShare $share): bool
+    {
+        $started = $share->index_started_at;
+
+        return $share->index_status === 'scanning'
+            && $started !== null
+            && $started->greaterThanOrEqualTo(now()->subSeconds(self::STALE_AFTER_SECONDS));
+    }
+
     /**
      * @throws InvalidIndexEntry when the scope is not a clean relative path (no '.', '..', empty segment, leading or trailing slash)
      * @throws ScanAlreadyRunning

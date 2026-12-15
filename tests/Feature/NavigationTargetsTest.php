@@ -17,9 +17,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 // (and every run on `main`) fails while anything is left in it.
 
 /** Target => the task of 0.1.0 that builds its page. */
-const NAVIGATION_PENDING = [
-    '/catalog' => 'task 21 (catalogue)',
-];
+const NAVIGATION_PENDING = [];
 
 /**
  * The hrefs written in navigation.ts.

@@ -35,3 +35,17 @@ services:
                 - App\Privacy\PiiRotation
         tags:
             - phpstan.rules.rule
+    -
+        # Task 21: the classes that reach the folders of a share are injected, never pulled by hand.
+        class: Tests\PHPStan\Rules\Catalog\NoCatalogServiceLocatorRule
+        arguments:
+            guardedClasses:
+                - App\Catalog\BulkGrantAction
+                - App\Catalog\FolderSearch
+                - App\Catalog\GrantGate
+                - App\Catalog\GrantRules
+                - App\Catalog\LevelBrowser
+            namespaces:
+                - App\
+        tags:
+            - phpstan.rules.rule

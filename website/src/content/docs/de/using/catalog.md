@@ -1,9 +1,24 @@
 ---
 title: Der Katalog
-description: Die Ordner durchsehen und durchsuchen, die mit dir geteilt sind.
+description: Die Ordner durchsehen, die mit dir geteilt sind, Seite für Seite, und zu einem Buchstaben springen.
 ---
 
-Der Katalog zeigt die Ordner der Medienfreigaben des Betreibers, die für dich freigegeben sind: Ebene für Ebene oder per
-Suche nach dem Ordnernamen. Freigaben für alle und Freigaben nur für dich sehen gleich aus.
+Der Katalog zeigt die Ordner der Medienfreigaben des Betreibers, die für dich offen sind, Ebene für Ebene. Ordner, die
+für alle offen sind, und Ordner, die nur für dich offen sind, sehen gleich aus.
 
-**Stand:** Der lesende Katalog kommt mit 0.1.0. Anfragen aus dem Katalog folgen mit 0.3.0.
+- **Wähle eine Freigabe** (wenn es mehrere gibt) und öffne einen Ordner, um hineinzugehen. Der Pfad über der Liste führt
+  zurück nach oben.
+- **Titel suchen** grenzt die Ebene, auf der du bist, nach dem Namen ein.
+- **Ansicht** wechselt zwischen Liste und Kacheln; die Seite merkt sich deine Wahl in diesem Browser.
+- Die **Anfangsbuchstaben** über der Liste springen zum ersten Titel mit diesem Buchstaben, egal wie lang die Ebene ist.
+  Die Seite lädt die Buchstaben neben dem aktuellen im Hintergrund vor, wenn der Browser untätig ist, außer du sparst
+  Daten oder der Tab ist verborgen.
+- Die Liste lädt **50 Titel** auf einmal: **Weitere 50 laden** fügt die nächste Seite an.
+- Ein Ordner mit **Nur der Name** führt zu etwas, das für dich offen ist, ist aber selbst nicht offen.
+
+Steht dort **Noch nichts im Katalog**, ist nichts mit dir geteilt. Frag die Person, die diesen Server betreibt.
+
+Für Werkzeuge gibt es dieselbe Sicht über die API: [`catalog.shares` und `catalog.level`](/tesserarr/de/reference/api/) mit
+einem Token, der `catalog.browse` hat. Ein Token sieht nie mehr als sein Besitzer.
+
+**Stand:** Anfragen aus dem Katalog folgen mit 0.3.0.

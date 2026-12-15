@@ -40,6 +40,46 @@ Free account addresses whose 24-hour reservation ran out without confirmation
 tesserarr:email:release-expired
 ```
 
+## `tesserarr:grant:list`
+
+List the grant rules: share, folder and who they are for
+
+### Usage
+
+```text
+tesserarr:grant:list [--user [USER]]
+```
+
+### Options
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--user` | only the rules of this account, by username |  |
+
+## `tesserarr:grant:set`
+
+Give or take away the grant on one folder of a media share, for one account or for everybody
+
+### Usage
+
+```text
+tesserarr:grant:set [--user [USER]] [--remove] [--] <share> <path>
+```
+
+### Arguments
+
+| Argument | Required | Description |
+| --- | --- | --- |
+| `share` | yes | the name or the id of a media share |
+| `path` | yes | the folder, relative to the share ("" for the whole share) |
+
+### Options
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--user` | the account, by username; leave it out for the default grant (everybody) |  |
+| `--remove` | take the rule away instead of giving it |  |
+
 ## `tesserarr:index:rebuild`
 
 Read the folder index of one media share, or of all, again; the scheduler runs this every 6 hours (incremental) and weekly (--full)

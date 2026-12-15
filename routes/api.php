@@ -13,6 +13,7 @@ declare(strict_types=1);
 | ->defaults('audited', true) (tests/Feature/Security/RouteInventoryTest.php).
 */
 
+use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\InvitationController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\Satellite\ClaimJobController;
@@ -46,3 +47,8 @@ Route::post('satellite/jobs/{job}/result', SubmitResultController::class)->where
 // when it ends (tests/Support/Routes.php).
 Route::post('satellite/jobs/{job}/index-batch', IndexBatchController::class)->whereNumber('job')
     ->middleware(['limit.body:1048576', 'can:satellite.execute'])->name('satellite.jobs.index_batch');
+
+// The catalogue for tools (task 21): the media shares the owner of the token sees and one level of a share, cut to
+// what the grant gate shows that account.
+Route::get('catalog/shares', [CatalogController::class, 'shares'])->middleware('can:catalog.browse')->name('catalog.shares');
+Route::get('catalog/shares/{share}/level', [CatalogController::class, 'level'])->whereNumber('share')->middleware('can:catalog.browse')->name('catalog.level');

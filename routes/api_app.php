@@ -12,10 +12,14 @@ declare(strict_types=1);
 | that changes something carries ->defaults('audited', true).
 */
 
+use App\Http\Controllers\Api\App\CatalogController;
 use App\Http\Controllers\Api\App\ConnectionController;
 use App\Http\Controllers\Api\App\FactorResetController;
+use App\Http\Controllers\Api\App\GrantController;
 use App\Http\Controllers\Api\App\InvitationController;
+use App\Http\Controllers\Api\App\PlexLibraryController;
 use App\Http\Controllers\Api\App\SatelliteController;
+use App\Http\Controllers\Api\App\ShareIndexController;
 use App\Http\Controllers\Api\App\TokenController;
 use App\Http\Controllers\Api\App\UserController;
 use App\Http\Controllers\Api\MeController;
@@ -67,3 +71,15 @@ Route::post('connections/{connection}/plex/pin', [ConnectionController::class, '
     ->middleware(['can:connections.manage', 'throttle:10,1'])->name('connections.plex.pin');
 Route::post('connections/{connection}/plex/pin/{pin}/poll', [ConnectionController::class, 'pollPin'])->where('connection', '[a-z0-9-]+')->whereNumber('pin')
     ->middleware(['can:connections.manage', 'throttle:60,1'])->defaults('audited', true)->name('connections.plex.poll');
+
+// The catalogue (task 21): one level of a media share and the Plex libraries, for anybody who may browse, cut to what
+// the grant gate shows the account; the search of a whole share and the folder rescan are for those who keep the rules.
+Route::get('catalog/shares/{share}/level', [CatalogController::class, 'level'])->whereNumber('share')->middleware('can:catalog.browse')->name('catalog.level');
+Route::get('catalog/plex-libraries', PlexLibraryController::class)->middleware('can:catalog.browse')->name('catalog.plex');
+Route::get('shares/{share}/folders/search', [CatalogController::class, 'search'])->whereNumber('share')->middleware(['can:grants.manage', 'throttle:60,1'])->name('shares.search');
+// Reads one folder of the share again in full (a long run: the page waits for it).
+Route::post('shares/{share}/rescan', [ShareIndexController::class, 'rescan'])->whereNumber('share')->middleware(['can:grants.manage', 'throttle:10,1'])->defaults('audited', true)->name('shares.rescan');
+// The rules of a share: the list, the bulk action (up to 500 paths of 2 KiB: the body limit is raised for it) and the removal of one.
+Route::get('shares/{share}/grants', [GrantController::class, 'index'])->whereNumber('share')->middleware(['can:grants.manage', 'throttle:60,1'])->name('shares.grants.index');
+Route::post('shares/{share}/grants/bulk', [GrantController::class, 'bulk'])->whereNumber('share')->middleware(['can:grants.manage', 'throttle:30,1', 'limit.body:1150000'])->defaults('audited', true)->name('shares.grants.bulk');
+Route::delete('grants/{grant}', [GrantController::class, 'destroy'])->whereNumber('grant')->middleware(['can:grants.manage', 'throttle:60,1'])->defaults('audited', true)->name('grants.destroy');

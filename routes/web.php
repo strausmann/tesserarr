@@ -13,6 +13,7 @@ use App\Http\Controllers\Account\UnlinkIdentityController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\ConnectionController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
+use App\Http\Controllers\Admin\GrantController;
 use App\Http\Controllers\Admin\HeaderSettingsController;
 use App\Http\Controllers\Admin\MailSettingsController;
 use App\Http\Controllers\Admin\MediaShareController;
@@ -22,6 +23,7 @@ use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SatelliteController;
 use App\Http\Controllers\Admin\SignInSettingsController;
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FriendHomeController;
 use App\Http\Controllers\HomeController;
@@ -179,6 +181,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('media-shares', [MediaShareController::class, 'store'])->middleware('can:shares.manage')->defaults('audited', true)->name('media-shares.store');
     Route::put('media-shares/{share}', [MediaShareController::class, 'update'])->whereNumber('share')->middleware('can:shares.manage')->defaults('audited', true)->name('media-shares.update');
     Route::delete('media-shares/{share}', [MediaShareController::class, 'destroy'])->whereNumber('share')->middleware('can:shares.manage')->defaults('audited', true)->name('media-shares.destroy');
+    // The rules of one share (task 21): the level browser with bulk actions, the rule list, the folder search.
+    Route::get('media-shares/{share}/grants', [GrantController::class, 'index'])->whereNumber('share')->middleware('can:grants.manage')->name('media-shares.grants');
+
+    // The catalogue (Catalog.dc.html, task 21): the media shares the account sees; the folders of a share come from
+    // /api/v1/app/catalog, one level at a time, through the grant gate.
+    Route::get('catalog', [CatalogController::class, 'index'])->middleware('can:catalog.browse')->name('catalog.index');
 
     // Satellites (Satellites.dc.html, task 18): the page; registering, probing and revoking go through /api/v1/app.
     Route::get('satellites', [SatelliteController::class, 'index'])->middleware('can:satellites.manage')->name('satellites.index');

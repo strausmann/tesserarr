@@ -9,6 +9,7 @@
 
 import { account } from './artboards/account';
 import { audit } from './artboards/audit';
+import { catalog } from './artboards/catalog';
 import { dashboard } from './artboards/dashboard';
 import { friendHome } from './artboards/friend-home';
 import type { Page } from '@playwright/test';
@@ -257,6 +258,22 @@ export const gatedViews: GatedView[] = [
             controls: shares.expect.controls.slice(0, 1),
             states: ['filled'],
         },
+    },
+    // Task 21: the catalogue. A fresh instance has no share, so the view is checked in its empty state; the
+    // filled state (the jump bar, the list of titles, "Weitere 50 laden") needs a read index and comes with
+    // the fixture that reads one (the list is covered by tests/Feature/Catalog and resources/js/pages/catalog.test.ts).
+    {
+        name: 'Catalog',
+        path: '/catalog',
+        as: 'operator',
+        artboard: catalog.artboard,
+        locale: 'de-DE',
+        expect: {
+            headings: catalog.expect.headings,
+            controls: catalog.expect.controls,
+            states: ['empty'],
+        },
+        inState: { empty: catalog.inState!.empty },
     },
     // Task 18: the satellites. The artboard's detail is the one of "Altes NAS"
     // (the fixture registers it and opens it); the one-time token panel is the

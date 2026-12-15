@@ -529,6 +529,21 @@ function auditedRouteCalls(): array
             'call' => fn (array $c) => $app($c['operator'])->postJson("/api/v1/app/users/{$c['user']->id}/factors/reset", ['factor' => 'totp']),
             'expect' => $onUser(AuditAction::FactorReset),
         ],
+        'app-api.shares.grants.bulk' => [
+            'setup' => fn () => ['operator' => $operator(), 'share' => indexedShare(['Serien'], 'Bulk')],
+            'call' => fn (array $c) => $app($c['operator'])->postJson("/api/v1/app/shares/{$c['share']->id}/grants/bulk", ['paths' => ['Serien'], 'action' => 'grant', 'audience' => 'all'])->assertOk(),
+            'expect' => fn (array $c) => [AuditAction::GrantCreated, 'media_share', (int) $c['share']->id],
+        ],
+        'app-api.grants.destroy' => [
+            'setup' => fn () => ['operator' => $operator(), 'grant' => grantOn(indexedShare(['Serien'], 'Unbulk'), null, 'Serien')],
+            'call' => fn (array $c) => $app($c['operator'])->deleteJson("/api/v1/app/grants/{$c['grant']->id}")->assertOk(),
+            'expect' => fn (array $c) => [AuditAction::GrantDeleted, 'media_share', (int) $c['grant']->media_share_id],
+        ],
+        'app-api.shares.rescan' => [
+            'setup' => fn () => ['operator' => $operator(), 'share' => indexShare(indexTree(['Serien' => ['a.mkv' => 'x']]), 'Rescanned')],
+            'call' => fn (array $c) => $app($c['operator'])->postJson("/api/v1/app/shares/{$c['share']->id}/rescan", ['path' => ''])->assertAccepted(),
+            'expect' => fn (array $c) => [AuditAction::MediaShareReindexed, 'media_share', (int) $c['share']->id],
+        ],
         'app-api.satellites.store' => [
             'setup' => fn () => ['operator' => $operator()],
             'call' => fn (array $c) => $app($c['operator'])->postJson('/api/v1/app/satellites', ['name' => 'Old NAS']),
