@@ -1329,5 +1329,7 @@
     "grants.reactivated": "Regel wieder aktiviert.",
     "grants.still_visible": "Weiterhin sichtbar: :path, über die Regel auf :via (:who).",
     "grants.still_visible_more": "Und :n weitere Ordner bleiben sichtbar.",
-    "grants.this_account": "dieses Konto"
+    "grants.this_account": "dieses Konto",
+    "grants.locked": "Konto gesperrt",
+    "grants.locked_hint": "Das Konto ist gesperrt und sieht nichts. Die Regel wirkt erst, wenn das Konto entsperrt wird."
 }

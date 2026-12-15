@@ -1329,5 +1329,7 @@
     "grants.reactivated": "Rule reactivated.",
     "grants.still_visible": "Still visible: :path, through the rule on :via (:who).",
     "grants.still_visible_more": "And :n more folders stay visible.",
-    "grants.this_account": "this account"
+    "grants.this_account": "this account",
+    "grants.locked": "Account locked",
+    "grants.locked_hint": "The account is locked and sees nothing. The rule does nothing until the account is unlocked."
 }

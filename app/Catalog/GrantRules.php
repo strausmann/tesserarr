@@ -147,7 +147,7 @@ final class GrantRules
             $query->whereRaw('(relative_path collate "C" > ?::text or (relative_path collate "C" = ?::text and id > ?))', [$path, $path, $id]);
         }
 
-        $rows = $query->orderByRaw('relative_path collate "C"')->orderBy('id')->with(['user:id,username', 'creator:id,username'])->limit($limit + 1)->get();
+        $rows = $query->orderByRaw('relative_path collate "C"')->orderBy('id')->with(['user:id,username,locked_at', 'creator:id,username'])->limit($limit + 1)->get();
         $more = $rows->count() > $limit;
         $rows = $rows->take($limit);
 
@@ -161,6 +161,8 @@ final class GrantRules
                 'created_by' => $rule->creator?->username,
                 'created_at' => $rule->created_at?->toIso8601String(),
                 'orphaned' => $rule->orphaned_at !== null,
+                // A locked account sees nothing, whatever its rules say: the rule is listed, but marked.
+                'user_locked' => $rule->user?->locked_at !== null,
             ];
         }
 
