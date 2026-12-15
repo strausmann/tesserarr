@@ -52,10 +52,11 @@ next_app="$run_id-next"
 reverb="$run_id-reverb"
 worker="$run_id-worker"
 portal="$run_id-portal"
+plex="$run_id-plex"
 next_image="${E2E_NEXT_IMAGE:-}"
 
 cleanup() {
-    docker rm -f "$app" "$next_app" "$reverb" "$worker" "$portal" "$db" >/dev/null 2>&1 || true
+    docker rm -f "$app" "$next_app" "$reverb" "$worker" "$portal" "$plex" "$db" >/dev/null 2>&1 || true
     docker network rm "$net" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -67,6 +68,10 @@ docker network create "$net" >/dev/null
 docker run -d --name "$portal" --network "$net" \
     -e APP_UPSTREAM="$app:8080" -e HEADER_AUTH_SECRET="$header_secret" \
     -v "$PWD/e2e/header-auth/nginx.conf":/etc/nginx/templates/default.conf.template:ro \
+    "$NGINX_IMAGE" >/dev/null
+# The Plex server of the media share import (task 22b, e2e/plex-stub/nginx.conf).
+docker run -d --name "$plex" --network "$net" \
+    -v "$PWD/e2e/plex-stub/nginx.conf":/etc/nginx/conf.d/default.conf:ro \
     "$NGINX_IMAGE" >/dev/null
 portal_ip="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$net\").IPAddress}}" "$portal")"
 
@@ -145,7 +150,7 @@ fi
 status=0
 docker run --rm --network "$net" --ipc=host \
     --user "$(id -u):$(id -g)" -e HOME=/tmp \
-    -e CI="${CI:-}" -e E2E_BASE_URL="http://$app:8080" -e E2E_NEXT_URL="$next_url" -e E2E_HEADER_URL="http://$portal:8081" -e E2E_HEADER_RAW_URL="http://$portal:8082" \
+    -e CI="${CI:-}" -e E2E_BASE_URL="http://$app:8080" -e E2E_NEXT_URL="$next_url" -e E2E_HEADER_URL="http://$portal:8081" -e E2E_HEADER_RAW_URL="http://$portal:8082" -e E2E_PLEX_URL="http://$plex:32400" \
     -v "$PWD":/work -w /work \
     "$PLAYWRIGHT_IMAGE" npx playwright test "$@" || status=$?
 

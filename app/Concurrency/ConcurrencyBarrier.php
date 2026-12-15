@@ -33,6 +33,8 @@ interface ConcurrencyBarrier
         'sign-in.count',
         // Task 18: two requests of one satellite claim a job at the same moment (start of the claim transaction).
         'satellite.claim',
+        // Task 22b: two requests create a share on the same real path (the manual form and the import from Plex): after the changes, before the check under the lock `media_shares.root`.
+        'media-share.root-check',
     ];
 
     public function reached(string $point): void;

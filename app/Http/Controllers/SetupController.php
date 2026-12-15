@@ -9,6 +9,7 @@ namespace App\Http\Controllers;
 
 use App\Audit\Actor;
 use App\Authorization\Permission;
+use App\Connections\Connection;
 use App\Connections\ConnectionKind;
 use App\Connections\ConnectionView;
 use App\Http\Ui\Audience;
@@ -59,6 +60,8 @@ final class SetupController extends Controller
             'progress' => $progress->toArray(),
             'complete' => $progress->complete,
             'dismissed' => $this->state->dismissed(),
+            // The Plex servers whose libraries the media share step can offer (task 22b): only those that answered.
+            'plex_connections' => $this->plexConnections($user),
         ]);
     }
 
@@ -130,5 +133,23 @@ final class SetupController extends Controller
             'needs' => Permission::values($this->checklist->permissionsFor($status->step)),
             'connection' => $connection === null ? null : ConnectionView::row($connection),
         ];
+    }
+
+    /** @return list<array{id: int, slug: string, name: string}> */
+    private function plexConnections(User $user): array
+    {
+        $granted = Permission::values(Audience::granted($user));
+        if (! in_array(Permission::SharesManage->value, $granted, true)) {
+            return [];
+        }
+
+        $answering = [];
+        foreach (Connection::query()->where('kind', ConnectionKind::Plex->value)->orderBy('name')->get() as $connection) {
+            if ($connection->lastState() === 'ok') {
+                $answering[] = ['id' => (int) $connection->id, 'slug' => (string) $connection->slug, 'name' => (string) $connection->name];
+            }
+        }
+
+        return $answering;
     }
 }

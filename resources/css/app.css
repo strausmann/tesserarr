@@ -2093,6 +2093,172 @@
         overflow-wrap: anywhere;
     }
 
+    /* Media shares from the libraries of a Plex server (task 22b, MediaShare-FromPlex.dc.html). A long name or path wraps,
+       nothing is cut; on a phone the two paths stack and the bar stays at the bottom of the visible area. */
+    .tr-plexprop {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-4);
+        min-width: 0;
+    }
+
+    .tr-plexsrv {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-3);
+        min-width: 0;
+    }
+
+    .tr-plexsrv-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--tr-space-2) var(--tr-space-3);
+    }
+
+    .tr-plexsrv-name {
+        min-width: 0;
+        margin: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .tr-plexsrv-error {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-2);
+    }
+
+    .tr-plexsrv-mem ul {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-2);
+        margin: var(--tr-space-2) 0 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .tr-plexsrv-mem li {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--tr-space-2);
+        overflow-wrap: anywhere;
+    }
+
+    .tr-plexlib {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-2);
+        min-width: 0;
+        padding-top: var(--tr-space-2);
+        border-top: 1px solid var(--tr-line);
+    }
+
+    .tr-plexlib-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--tr-space-2);
+    }
+
+    .tr-plexlib-title {
+        min-width: 0;
+        margin: 0;
+        overflow-wrap: anywhere;
+        font-size: var(--tr-text-body);
+        font-weight: var(--tr-weight-bold);
+    }
+
+    .tr-plexrow {
+        display: grid;
+        grid-template-columns: 44px minmax(0, 1fr);
+        gap: var(--tr-space-2);
+        padding: var(--tr-space-2);
+        border: 1px solid var(--tr-line);
+        border-radius: var(--tr-r-2, 10px);
+        background: var(--tr-surface);
+    }
+
+    .tr-plexrow--on {
+        border-color: var(--tr-accent);
+        background: var(--tr-accent-soft);
+    }
+
+    .tr-plexrow--off {
+        opacity: 0.75;
+    }
+
+    .tr-plexrow-box {
+        align-self: start;
+    }
+
+    .tr-plexrow-body {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-2);
+        min-width: 0;
+    }
+
+    .tr-plexrow-paths {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+        align-items: start;
+        gap: var(--tr-space-2) var(--tr-space-3);
+    }
+
+    .tr-plexrow-from {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    .tr-plexrow-code {
+        overflow-wrap: anywhere;
+    }
+
+    .tr-plexrow-arrow {
+        align-self: center;
+    }
+
+    .tr-plexrow-derive {
+        font-size: var(--tr-text-small);
+        overflow-wrap: anywhere;
+    }
+
+    .tr-plexrow-create {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+        gap: var(--tr-space-3);
+    }
+
+    .tr-plexprop-remember {
+        align-self: flex-start;
+    }
+
+    .tr-plexprop-count {
+        flex: 1 1 12rem;
+        min-width: 0;
+        font-weight: var(--tr-weight-bold);
+    }
+
+    .tr-plexhand {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-3);
+        max-width: 40rem;
+    }
+
+    @media (max-width: 720px) {
+        .tr-plexrow-paths,
+        .tr-plexrow-create {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .tr-plexrow-arrow {
+            display: none;
+        }
+    }
+
     .tr-grant-row {
         display: grid;
         grid-template-columns: 44px minmax(0, 1fr);

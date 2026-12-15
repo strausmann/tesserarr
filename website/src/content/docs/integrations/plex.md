@@ -24,3 +24,7 @@ you can paste a token instead.
 **Which addresses work:** only servers your signed-in Plex account owns. The address must be one that plex.tv lists for that server (its local or remote address, a custom server access URL, or its `plex.direct` name); an address of an IPv6 host is compared with or without brackets. An address that plex.tv does not list for the server is refused, even if a host there passes the server's public identity through, so a mirror at an address of someone else's choosing receives no token. For your own server the list is kept by the owner of the Plex account, not by whoever edits the connection in Tesserarr. A server that another account shares with you is refused: the owner of that other account keeps its list of addresses. A relay address of plex.tv is not accepted.
 
 **Certificate:** the connection to the server is checked against its TLS certificate. A raw IP address therefore does not work: a Plex server presents a certificate for its `*.plex.direct` name. Use the `plex.direct` name (local or remote) or your own hostname with a valid certificate (a custom server access URL).
+
+## Media shares from your libraries
+
+The libraries of a Plex connection that answers can be taken over as media shares, with the folders as Plex sees them translated to the folders Tesserarr sees ([Media shares](/tesserarr/admin/media-shares/#create-media-shares-from-plex)). Tesserarr only reads the libraries; it writes nothing to Plex. A share made this way remembers the connection and the library it came from.

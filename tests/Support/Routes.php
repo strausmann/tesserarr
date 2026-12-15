@@ -126,6 +126,8 @@ const UNAUDITED_MUTATIONS = [
     'user/confirm-password' => 'confirmation of the own identity',
     // Answers whether a channel may be joined; no change.
     'broadcasting/auth' => 'channel authorisation',
+    // Checks the rows of a selection while a path is typed (task 22b): it reads the file system and the shares, and writes nothing.
+    'api/v1/app/media-shares/plex/*/check' => 'reads only, writes nothing',
     // Asks the mail server once whether a device sign-in was confirmed; the
     // sign-in it completes (or fails) is logged as mail.connect (task 10a).
     'settings/mail/device/poll' => 'poll of a sign-in in progress',
@@ -172,6 +174,10 @@ const BODY_LIMIT_EXCEPTIONS = [
     'api.satellite.jobs.index_batch' => 1_048_576,
     // Up to 500 paths of 2 KiB each in one bulk grant action (task 21).
     'app-api.shares.grants.bulk' => 1_150_000,
+    // The check of up to 100 rows of the import from Plex while a path is typed (task 22b): two paths of 4096 bytes each at most.
+    'app-api.media-shares.plex.check' => 1_048_576,
+    // The creation of up to 50 rows with two paths of 4096 bytes each (task 22b): 512 KiB.
+    'app-api.media-shares.plex.store' => 524_288,
     // The logo of an OIDC provider is uploaded as multipart (operator ruling 08.12.2026).
     'settings.oidc.logo.store' => 278_528,
 ];
