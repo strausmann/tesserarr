@@ -54,9 +54,9 @@ it('leaves the default connections short, so that a crashed mail job is tried ag
     expect((int) config('queue.connections.rescans.retry_after'))->toBeGreaterThan(90);
 });
 
-it('starts a worker for each queue and ends the container when one of them ends', function () {
-    // A stand-in for php: the default worker would run for a minute, the rescan worker ends at once. The entrypoint
-    // must notice, stop the other one and fail, so that the orchestrator starts it again.
+it('starts a worker for each queue and restarts one that ends without touching the other', function () {
+    // A stand-in for php: the mail worker runs for a minute, the rescan worker ends at once. The entrypoint must start
+    // the rescan worker again and leave the mail worker alone (it may be in the middle of a job), and must not end.
     $bin = sys_get_temp_dir().'/t-entry-'.bin2hex(random_bytes(4));
     mkdir($bin);
     file_put_contents($bin.'/php', "#!/bin/sh\necho \"started: \$*\" >> \"\$T_LOG\"\ncase \"\$*\" in *rescans*) exit 3;; *) exec sleep 60;; esac\n");
@@ -65,16 +65,20 @@ it('starts a worker for each queue and ends the container when one of them ends'
     touch($log);
 
     $process = new Process(['sh', dirname(__DIR__, 3).'/docker/entrypoint.sh', 'worker'], env: ['PATH' => $bin.':'.getenv('PATH'), 'T_LOG' => $log, 'TESSERARR_ROLE' => 'central']);
-    $process->setTimeout(20);
-    $started = microtime(true);
-    $process->run();
-    $took = microtime(true) - $started;
+    $process->setTimeout(30);
+    $process->start();
+    sleep(4);
+    $running = $process->isRunning();
+    $process->stop(3, SIGTERM);
 
-    $lines = (string) file_get_contents($log);
-    expect($process->getExitCode())->toBe(1)->and($took)->toBeLessThan(15.0)
-        ->and($lines)->toContain('queue:work --sleep=3 --tries=3 --max-time=3600 --queue=default')
-        ->and($lines)->toContain('queue:work rescans --sleep=3 --tries=1 --max-time=3600 --queue=rescans')
-        ->and($process->getErrorOutput())->toContain('a queue worker ended');
+    $lines = explode("\n", trim((string) file_get_contents($log)));
+    $mail = array_values(array_filter($lines, fn ($l) => ! str_contains($l, 'rescans')));
+    $rescans = array_values(array_filter($lines, fn ($l) => str_contains($l, 'rescans')));
+    expect($running)->toBeTrue()
+        ->and($mail)->toHaveCount(1)
+        ->and($mail[0])->toBe('started: /app/artisan queue:work --sleep=3 --tries=3 --max-time=3600')
+        ->and(count($rescans))->toBeGreaterThanOrEqual(2)
+        ->and($rescans[0])->toBe('started: /app/artisan queue:work rescans --sleep=3 --tries=1 --max-time=3600 --queue=rescans');
     @unlink($bin.'/php');
     @unlink($log);
     @rmdir($bin);

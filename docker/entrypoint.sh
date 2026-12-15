@@ -49,22 +49,25 @@ case "$command" in
     worker)
         need worker central
         # Two queue workers, because a rescan of a folder (task 21) may run over an hour and must not hold back the
-        # mail: one for the default queue, one for `rescans` (its own connection with a long retry_after, see
-        # config/queue.php). If either ends, the container ends, and the orchestrator starts it again, instead of
-        # leaving half of the work undone.
-        php /app/artisan queue:work --sleep=3 --tries=3 --max-time=3600 --queue=default &
+        # mail: one for the queue the application is configured with, one for the `rescans` connection (its own long
+        # retry_after, see config/queue.php). Each is kept alive on its own: a worker that ends (--max-time, a crash)
+        # starts again after a second, without waiting for the other one to finish a job.
+        keep_alive() {
+            while :; do
+                "$@" &
+                child=$!
+                trap 'kill "$child" 2>/dev/null; exit 0' TERM INT
+                wait "$child" || true
+                sleep 1
+            done
+        }
+        keep_alive php /app/artisan queue:work --sleep=3 --tries=3 --max-time=3600 &
         mail_pid=$!
-        php /app/artisan queue:work rescans --sleep=3 --tries=1 --max-time=3600 --queue=rescans &
+        keep_alive php /app/artisan queue:work rescans --sleep=3 --tries=1 --max-time=3600 --queue=rescans &
         rescan_pid=$!
-        trap 'kill "$mail_pid" "$rescan_pid" 2>/dev/null; exit 143' TERM INT
-        # POSIX sh has no `wait -n`: look at both every second.
-        while kill -0 "$mail_pid" 2>/dev/null && kill -0 "$rescan_pid" 2>/dev/null; do
-            sleep 1
-        done
-        kill "$mail_pid" "$rescan_pid" 2>/dev/null || true
-        wait "$mail_pid" "$rescan_pid" 2>/dev/null || true
-        echo "entrypoint: a queue worker ended; stopping the container so that it is started again" >&2
-        exit 1
+        trap 'kill "$mail_pid" "$rescan_pid" 2>/dev/null; exit 0' TERM INT
+        wait
+        exit 0
         ;;
     scheduler)
         need scheduler central
