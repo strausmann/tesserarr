@@ -127,7 +127,7 @@ final class SetupController extends Controller
         return [
             ...$status->toArray(),
             'allowed' => $status->allowed,
-            'needs' => Permission::values($status->step->permissions()),
+            'needs' => Permission::values($this->checklist->permissionsFor($status->step)),
             'connection' => $connection === null ? null : ConnectionView::row($connection),
         ];
     }

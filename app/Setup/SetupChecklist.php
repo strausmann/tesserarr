@@ -67,7 +67,7 @@ final class SetupChecklist
                 $state,
                 ! $step->optional(),
                 $this->href($step),
-                $granted === null || array_diff(Permission::values($step->permissions()), Permission::values($granted)) === [],
+                $granted === null || array_diff(Permission::values($this->permissionsFor($step)), Permission::values($granted)) === [],
             );
         }
 
@@ -140,6 +140,22 @@ final class SetupChecklist
         return $satellites->count() === $ids->count() && $satellites->every(
             fn (Satellite $s) => in_array(SatelliteStatus::for($s, $now), [SatelliteStatus::ONLINE, SatelliteStatus::STALE], true),
         );
+    }
+
+    /**
+     * What the page behind the step's link needs: the step's own permissions,
+     * and for the rules step without any share the list of shares it sends to.
+     *
+     * @return list<Permission>
+     */
+    public function permissionsFor(SetupStep $step): array
+    {
+        $needs = $step->permissions();
+        if ($step === SetupStep::Grants && ! MediaShare::query()->exists()) {
+            $needs[] = Permission::SharesManage;
+        }
+
+        return $needs;
     }
 
     /** The page that does the step: the connection to look at when there is one, the form for a new one when not. */

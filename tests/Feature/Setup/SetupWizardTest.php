@@ -12,6 +12,7 @@ use App\Authorization\Permission;
 use App\Connections\Connection;
 use App\Connections\ConnectionKind;
 use App\Mfa\SecurityAction;
+use App\MediaShares\MediaShare;
 use App\Models\User;
 use App\Setup\ReturnPath;
 use App\Setup\SetupState;
@@ -175,6 +176,17 @@ it('does not offer the connection page to an account that may manage but not vie
     // The page behind the link asks for connections.view: a link to it would end in a 403.
     $this->actingAs($manageOnly)->get('/first-run?step=plex')->assertInertia(fn (Assert $page) => $page->where('steps.2.allowed', false));
     $this->actingAs($manageOnly)->get('/admin/connections/plex-main')->assertForbidden();
+});
+
+it('asks for the permission of the fallback page of the rules step', function () {
+    $grantsOnly = setupAccountWith(Permission::GrantsManage);
+
+    // No share yet: the link goes to the list of shares, which needs shares.manage.
+    $this->actingAs($grantsOnly)->get('/first-run?step=grants')->assertInertia(fn (Assert $page) => $page->where('steps.6.allowed', false));
+    $this->actingAs($grantsOnly)->get('/media-shares')->assertForbidden();
+
+    MediaShare::query()->create(['name' => 'Series', 'site_type' => 'central', 'root_path' => mediaShareRoot()]);
+    $this->actingAs($grantsOnly)->get('/first-run?step=grants')->assertInertia(fn (Assert $page) => $page->where('steps.6.allowed', true));
 });
 
 it('keeps the way back through the background fetch of a confirmation', function () {
