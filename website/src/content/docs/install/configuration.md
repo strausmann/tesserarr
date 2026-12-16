@@ -62,6 +62,7 @@ there, not here. Each release adds the variables of its features to this page.
 | `TESSERARR_HEADER_AUTH_SECRET` | empty | The secret the guard adds to every request it forwards, 32 bytes or more. Tesserarr does not start with a shorter one; without one the header sign-in cannot be switched on. |
 | `TESSERARR_HEADER_AUTH_SECRET_HEADER` | `X-Tesserarr-Header-Auth` | The header that carries the secret. |
 | `TESSERARR_HEADER_AUTH_HEADER_SUBJECT`, `_NAME`, `_EMAIL` | the preset's | Override one header name of the preset. |
+| `TESSERARR_SHARE_ROOTS` | empty | Folders a media share may lie in, comma-separated full paths. Empty allows every folder that is not closed for shares anyway (system folders and the folders of Tesserarr itself). With a list, a share outside it is refused, in the form by hand and in the import from Plex. A list without one valid path allows nothing. |
 | `TESSERARR_TRUSTED_HOSTS` | empty | Host names the instance answers to besides the host of `APP_URL`, comma-separated. Requests with any other `Host` header are refused; `localhost` and `127.0.0.1` stay allowed for the health check inside the container. A health check that calls the container by its name, for example the target health check of Pangolin (`healthcheck.hostname`), sends that name as `Host`: put it here (for a container `tesserarr`: `TESSERARR_TRUSTED_HOSTS=tesserarr`), or the check gets 400. Links in mails are always built from `APP_URL`. |
 
 ## Backups and logs

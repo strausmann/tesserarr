@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\App\FactorResetController;
 use App\Http\Controllers\Api\App\GrantController;
 use App\Http\Controllers\Api\App\InvitationController;
 use App\Http\Controllers\Api\App\PlexLibraryController;
+use App\Http\Controllers\Api\App\PlexShareProposalController;
 use App\Http\Controllers\Api\App\SatelliteController;
 use App\Http\Controllers\Api\App\ShareIndexController;
 use App\Http\Controllers\Api\App\TokenController;
@@ -73,6 +74,18 @@ Route::post('connections/{connection}/plex/pin', [ConnectionController::class, '
     ->middleware(['can:connections.manage', 'throttle:10,1'])->name('connections.plex.pin');
 Route::post('connections/{connection}/plex/pin/{pin}/poll', [ConnectionController::class, 'pollPin'])->where('connection', '[a-z0-9-]+')->whereNumber('pin')
     ->middleware(['can:connections.manage', 'throttle:60,1'])->defaults('audited', true)->name('connections.plex.poll');
+
+// Media shares from the libraries of a Plex server (task 22b). The proposal asks Plex, so each server and each call is limited; the check
+// runs while a path is typed (debounced to 400 ms: up to about 150 calls a minute) and only reads; the creation takes up to 50 rows
+// with two paths of 4096 bytes each (512 KiB) and the check up to 100 rows (1 MiB).
+Route::get('media-shares/plex/{slug}', [PlexShareProposalController::class, 'show'])->where('slug', '[a-z0-9-]+')
+    ->middleware(['can:shares.manage', 'throttle:30,1'])->name('media-shares.plex.show');
+Route::post('media-shares/plex/{slug}/check', [PlexShareProposalController::class, 'check'])->where('slug', '[a-z0-9-]+')
+    ->middleware(['can:shares.manage', 'throttle:180,1', 'limit.body:1048576'])->name('media-shares.plex.check');
+Route::post('media-shares/plex/{slug}/import', [PlexShareProposalController::class, 'store'])->where('slug', '[a-z0-9-]+')
+    ->middleware(['can:shares.manage', 'throttle:30,1', 'limit.body:524288'])->defaults('audited', true)->name('media-shares.plex.store');
+Route::delete('media-shares/plex/{slug}/prefixes/{prefix}', [PlexShareProposalController::class, 'forget'])->where('slug', '[a-z0-9-]+')->whereNumber('prefix')
+    ->middleware(['can:shares.manage', 'throttle:30,1'])->defaults('audited', true)->name('media-shares.plex.prefixes.destroy');
 
 // The catalogue (task 21): one level of a media share and the Plex libraries, for anybody who may browse, cut to what
 // the grant gate shows the account; the search of a whole share and the folder rescan are for those who keep the rules.

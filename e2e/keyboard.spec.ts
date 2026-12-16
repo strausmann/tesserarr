@@ -167,6 +167,30 @@ export const keyboardCases: KeyboardCase[] = [
             };
         },
     },
+    {
+        // Task 22b: the form by hand of a new media share (a page, not a dialog): the folder field and the button
+        // stay in sight with the keyboard open. Without a Plex connection the page opens on this form.
+        name: 'new media share by hand',
+        path: '/media-shares/new',
+        as: 'operator',
+        focus: async (page) => {
+            const form = page.locator('#tr-media-share-create');
+            const field = form.getByRole('textbox', {
+                name: /^(Folder on this server|Ordner auf diesem Server)/,
+            });
+            await field.focus();
+            await page.keyboard.type('/srv/media-test/a');
+
+            return {
+                field,
+                buttons: [
+                    form.getByRole('button', {
+                        name: /^(Create media share|Medienfreigabe anlegen)$/,
+                    }),
+                ],
+            };
+        },
+    },
 ];
 
 test.describe('on-screen keyboard', () => {

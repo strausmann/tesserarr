@@ -104,6 +104,10 @@ enum AuditAction: string
     case MediaShareCreated = 'media_share.create';
     case MediaShareChanged = 'media_share.update';
     case MediaShareDeleted = 'media_share.delete';
+    // The path pairs of the import from Plex (task 22b): remembered, removed. The entry names the
+    // connection (slug) and how many pairs it has afterwards, never a path.
+    case PlexImportPrefixSet = 'plex_import_prefix.set';
+    case PlexImportPrefixRemoved = 'plex_import_prefix.remove';
     // The operator had the folder index of a share read again (task 18a,
     // tesserarr:index:rebuild NAME). Names the share and the mode, never a path.
     case MediaShareReindexed = 'media_share.reindex';

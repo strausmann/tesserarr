@@ -206,6 +206,15 @@ return [
         'health_file' => '/tmp/tesserarr-satellite-ok',
     ],
 
+    /*
+    | The folders a media share may be created in (task 22b). TESSERARR_SHARE_ROOTS,
+    | `/path,/path`: when set, the real path of every share made from a Plex library
+    | and of every share made by hand has to be equal to or below one of them.
+    | Empty (the default) puts no limit; the forbidden system folders always apply.
+    */
+
+    'share_roots' => Env::getRepository()->get('TESSERARR_SHARE_ROOTS'),
+
     'release_check' => [
         'enabled' => (bool) env('TESSERARR_RELEASE_CHECK', false),
         'url' => env('TESSERARR_RELEASE_CHECK_URL', 'https://api.github.com/repos/strausmann/tesserarr/releases/latest'),

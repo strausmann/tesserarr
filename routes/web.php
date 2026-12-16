@@ -180,6 +180,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Media shares (Shares.dc.html, task 17): a root folder at a place of execution. Not the grants
     // on them (task 20) nor the folder browser (task 21).
     Route::get('media-shares', [MediaShareController::class, 'index'])->middleware('can:shares.manage')->name('media-shares.index');
+    // The page for a new share (task 22b): from Plex or by hand; the old dialog is its second tab.
+    Route::get('media-shares/new', [MediaShareController::class, 'create'])->middleware('can:shares.manage')->name('media-shares.create');
     Route::post('media-shares', [MediaShareController::class, 'store'])->middleware('can:shares.manage')->defaults('audited', true)->name('media-shares.store');
     Route::put('media-shares/{share}', [MediaShareController::class, 'update'])->whereNumber('share')->middleware('can:shares.manage')->defaults('audited', true)->name('media-shares.update');
     Route::delete('media-shares/{share}', [MediaShareController::class, 'destroy'])->whereNumber('share')->middleware('can:shares.manage')->defaults('audited', true)->name('media-shares.destroy');

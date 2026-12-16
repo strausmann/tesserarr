@@ -227,6 +227,12 @@ it('takes the permissions of the page a step opens', function () {
     expect(collect(app(SetupChecklist::class)->forActor(Actor::user($inviter)))->firstWhere('step', SetupStep::FirstInvite)->allowed)->toBeTrue();
 });
 
+it('links the media_share step to /media-shares/new with a return path to the wizard', function () {
+    $step = collect(app(SetupChecklist::class)->forActor(Actor::cli('test')))->firstWhere('step', SetupStep::MediaShare);
+
+    expect($step->href)->toBe('/media-shares/new?return=/first-run');
+});
+
 it('points each step at the page that does it', function () {
     $hrefs = fn () => collect(app(SetupChecklist::class)->forActor(Actor::cli('test')))->mapWithKeys(fn ($s) => [$s->step->value => $s->href])->all();
 
@@ -235,7 +241,7 @@ it('points each step at the page that does it', function () {
         'mail' => '/settings/mail',
         'plex' => '/admin/connections/new/plex',
         'satellite' => '/satellites',
-        'media_share' => '/media-shares',
+        'media_share' => '/media-shares/new?return=/first-run',
         'syncthing' => '/admin/connections/new/syncthing',
         'grants' => '/media-shares',
         'first_invite' => '/users',

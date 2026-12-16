@@ -167,7 +167,7 @@ final class SetupChecklist
             SetupStep::Plex => $this->connectionPage(ConnectionKind::Plex),
             SetupStep::Syncthing => $this->connectionPage(ConnectionKind::Syncthing),
             SetupStep::Satellite => '/satellites',
-            SetupStep::MediaShare => '/media-shares',
+            SetupStep::MediaShare => '/media-shares/new?return=/first-run',
             SetupStep::Grants => $this->grantsPage(),
             SetupStep::FirstInvite => '/users',
         };

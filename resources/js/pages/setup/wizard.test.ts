@@ -24,6 +24,12 @@ vi.mock('@/lib/connections', async (original) => ({
     testConnection: connections.test,
 }));
 
+const plexApi = vi.hoisted(() => ({ request: vi.fn() }));
+vi.mock('@/lib/app-api', async (original) => ({
+    ...(await original<Record<string, unknown>>()),
+    appRequest: plexApi.request,
+}));
+
 const { default: Wizard } = await import('./Wizard.svelte');
 
 const ORDER: StepName[] = [
@@ -508,5 +514,42 @@ describe('the wizard: the hidden card', () => {
         await render();
 
         expect(text()).not.toContain('The card is hidden.');
+    });
+});
+
+describe('the wizard: the media share step', () => {
+    it('embeds the proposals when a plex connection is ok and the manual link otherwise', async () => {
+        plexApi.request.mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                connection: { slug: 'plex-main', name: 'Plex main' },
+                error: null,
+                libraries: [],
+                prefixes: [],
+            }),
+        });
+
+        await render({
+            current: 'media_share',
+            plex_connections: [{ id: 1, slug: 'plex-main', name: 'Plex main' }],
+        });
+        await vi.waitFor(() =>
+            expect(document.querySelector('.tr-plexprop')).not.toBeNull(),
+        );
+        expect(plexApi.request).toHaveBeenCalledWith(
+            '/api/v1/app/media-shares/plex/plex-main',
+            'GET',
+        );
+        expect(link('Do media_share')).toBeDefined();
+
+        void unmount(app!);
+        app = undefined;
+        document.body.innerHTML = '';
+        plexApi.request.mockClear();
+        await render({ current: 'media_share', plex_connections: [] });
+        expect(document.querySelector('.tr-plexprop')).toBeNull();
+        expect(plexApi.request).not.toHaveBeenCalled();
+        expect(link('Do media_share')).toBeDefined();
     });
 });

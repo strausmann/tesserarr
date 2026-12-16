@@ -12,7 +12,10 @@ declare(strict_types=1);
 | Loaded by tests/Pest.php.
 */
 
-/** The path of a new, empty, readable folder (and, with $sub, a child of it). */
+/**
+ * The path of a new, empty, readable folder (and, with $sub, a child of it). Every call makes a new one: since task 22b one
+ * folder is the root of one share only, so a test that creates a second share through the page asks for a second folder.
+ */
 function mediaShareRoot(string $sub = ''): string
 {
     static $base = null;
