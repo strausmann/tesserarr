@@ -2248,6 +2248,15 @@
         max-width: 40rem;
     }
 
+    /* The main button stays in the visible part with the on-screen keyboard open: pinned to the bottom of the visible
+       area (--vvh, --vv-top, lib/viewport.ts), which is above the keyboard where only the visual viewport shrinks (iOS). */
+    .tr-plexhand .tr-actions {
+        position: sticky;
+        bottom: max(env(safe-area-inset-bottom, 0px), calc(100dvh - var(--vv-top, 0px) - var(--vvh, 100dvh)));
+        padding-block: var(--tr-space-2);
+        background: var(--tr-surface);
+    }
+
     @media (max-width: 720px) {
         .tr-plexrow-paths,
         .tr-plexrow-create {

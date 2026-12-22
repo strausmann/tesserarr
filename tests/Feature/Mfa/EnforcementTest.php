@@ -63,6 +63,8 @@ function signedInSessionRoutes(User $user): array
         'kind' => 'sonarr',
         'pin' => '1',
         'step' => 'mail',
+        'slug' => 'plex-main',
+        'prefix' => '1',
     ];
     $routes = [];
     foreach (RouteFacade::getRoutes()->getRoutes() as $route) {

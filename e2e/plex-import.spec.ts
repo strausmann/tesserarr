@@ -14,7 +14,12 @@ test.use({ locale: 'de-DE', viewport: { width: 1440, height: 1000 } });
 
 const stub = process.env.E2E_PLEX_URL ?? 'http://plex-stub.invalid:32400';
 
-async function connectPlex(page: Page, name: string, address: string) {
+async function connectPlex(
+    page: Page,
+    name: string,
+    address: string,
+    saveAnyway = false,
+) {
     await page.goto('/admin/connections/new/plex');
     await page.getByRole('textbox', { name: 'Anzeigename' }).fill(name);
     await page
@@ -26,6 +31,10 @@ async function connectPlex(page: Page, name: string, address: string) {
     ).toBeVisible();
     await page.getByLabel('Plex-Token').fill('e2e-token');
     await page.getByRole('button', { name: 'Speichern' }).first().click();
+    if (saveAnyway) {
+        // A server that does not answer fails the test of the values; the token is kept on request only.
+        await page.getByRole('button', { name: 'Trotzdem speichern' }).click();
+    }
 }
 
 async function removeConnection(page: Page, name: string) {
@@ -126,21 +135,26 @@ test('a Plex server that does not answer shows its own error and the way to the 
         page,
         'Plex Down E2E',
         'http://plex-down.example.invalid:32400',
+        true,
     );
 
-    await page.goto('/media-shares/new');
-    const alert = page.getByRole('alert');
-    await expect(alert).toBeVisible();
-    await expect(alert).toContainText('Nicht erreichbar');
-    // The page does not name the address that failed.
-    await expect(page.locator('body')).not.toContainText(
-        'plex-down.example.invalid',
-    );
-    await expect(
-        alert.getByRole('button', { name: 'Erneut versuchen' }),
-    ).toBeVisible();
+    try {
+        await page.goto('/media-shares/new');
+        const alert = page.getByRole('alert');
+        await expect(alert).toBeVisible();
+        await expect(alert).toContainText('Nicht erreichbar');
+        // The page does not name the address that failed.
+        await expect(page.locator('body')).not.toContainText(
+            'plex-down.example.invalid',
+        );
+        await expect(
+            alert.getByRole('button', { name: 'Erneut versuchen' }),
+        ).toBeVisible();
 
-    await alert.getByRole('button', { name: 'Von Hand anlegen' }).click();
-    await expect(page.locator('#tr-media-share-create')).toBeVisible();
-    await removeConnection(page, 'Plex Down E2E');
+        await alert.getByRole('button', { name: 'Von Hand anlegen' }).click();
+        await expect(page.locator('#tr-media-share-create')).toBeVisible();
+    } finally {
+        // The connection never outlives the test: a left-over one changes the pages every later test opens.
+        await removeConnection(page, 'Plex Down E2E');
+    }
 });
