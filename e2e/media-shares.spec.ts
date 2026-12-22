@@ -15,10 +15,10 @@ test('an operator creates, renames and removes a media share', async ({
     page,
 }) => {
     await signInAs(page, 'operator');
-    await page.goto('/media-shares');
+    await page.goto('/media-shares/new');
 
-    await page.getByRole('button', { name: 'Medienfreigabe anlegen' }).click();
-    const create = page.getByRole('dialog', { name: 'Medienfreigabe anlegen' });
+    // Without a Plex connection the page opens on the form by hand.
+    const create = page.locator('#tr-media-share-create');
     await create.getByLabel('Name der Freigabe').fill('E2E Filme');
     await create
         .getByLabel('Ordner auf diesem Server')
@@ -34,14 +34,29 @@ test('an operator creates, renames and removes a media share', async ({
     await expect(refusal).toBeVisible();
     await expect(refusal).not.toContainText('nothing-here');
 
+    // A folder of the application is closed for shares, in words and without the path.
+    await create.getByLabel('Ordner auf diesem Server').fill('/app/public');
+    await create
+        .getByRole('button', { name: 'Medienfreigabe anlegen' })
+        .click();
+    await expect(
+        create.getByText('Dieser Ordner kann nicht freigegeben werden', {
+            exact: false,
+        }),
+    ).toBeVisible();
+
     // Enter in the last field sends the form, like the button does.
-    await create.getByLabel('Ordner auf diesem Server').fill('/app/public/');
+    await create
+        .getByLabel('Ordner auf diesem Server')
+        .fill('/srv/media-test/a/');
     await create.getByLabel('Ordner auf diesem Server').press('Enter');
 
     const row = page.getByRole('row', { name: /E2E Filme/ });
     await expect(row).toBeVisible();
     // Stored clean: no trailing slash.
-    await expect(row.getByText('/app/public', { exact: true })).toBeVisible();
+    await expect(
+        row.getByText('/srv/media-test/a', { exact: true }),
+    ).toBeVisible();
 
     await page.getByRole('button', { name: 'E2E Filme umbenennen' }).click();
     const rename = page.getByRole('dialog', { name: 'E2E Filme umbenennen' });
@@ -58,42 +73,64 @@ test('an operator creates, renames and removes a media share', async ({
 
 test('a name that exists is refused in words', async ({ page }) => {
     await signInAs(page, 'operator');
-    await page.goto('/media-shares');
-    for (const attempt of [1, 2]) {
-        await page
-            .getByRole('button', { name: 'Medienfreigabe anlegen' })
-            .click();
-        const dialog = page.getByRole('dialog', {
-            name: 'Medienfreigabe anlegen',
-        });
-        await dialog.getByLabel('Name der Freigabe').fill('E2E Doppelt');
-        await dialog.getByLabel('Ordner auf diesem Server').fill('/app/public');
-        await dialog
+    for (const [attempt, root] of [
+        [1, '/srv/media-test/b'],
+        [2, '/srv/media-test/c'],
+    ] as const) {
+        await page.goto('/media-shares/new');
+        const form = page.locator('#tr-media-share-create');
+        await form.getByLabel('Name der Freigabe').fill('E2E Doppelt');
+        await form.getByLabel('Ordner auf diesem Server').fill(root);
+        await form
             .getByRole('button', { name: 'Medienfreigabe anlegen' })
             .click();
         if (attempt === 1) {
-            // The dialog is gone with the new row: the next click finds one button.
             await expect(
                 page.getByRole('row', { name: /E2E Doppelt/ }),
             ).toBeVisible();
-            await expect(dialog).toHaveCount(0);
         }
         if (attempt === 2) {
             await expect(
-                dialog.getByText(
+                form.getByText(
                     'Eine Medienfreigabe mit diesem Namen gibt es schon.',
                 ),
             ).toBeVisible();
-            await dialog.getByRole('button', { name: 'Abbrechen' }).click();
         }
     }
 
+    await page.goto('/media-shares');
     await page.getByRole('button', { name: 'E2E Doppelt entfernen' }).click();
     await page
         .getByRole('dialog', { name: 'E2E Doppelt entfernen?' })
         .getByRole('button', { name: 'E2E Doppelt entfernen' })
         .click();
     await expect(page.getByRole('row', { name: /E2E Doppelt/ })).toHaveCount(0);
+});
+
+test('the same folder is refused for a second share', async ({ page }) => {
+    await signInAs(page, 'operator');
+    await page.goto('/media-shares/new');
+    const form = page.locator('#tr-media-share-create');
+    await form.getByLabel('Name der Freigabe').fill('E2E Eins');
+    await form.getByLabel('Ordner auf diesem Server').fill('/srv/media-test/b');
+    await form.getByRole('button', { name: 'Medienfreigabe anlegen' }).click();
+    await expect(page.getByRole('row', { name: /E2E Eins/ })).toBeVisible();
+
+    await page.goto('/media-shares/new');
+    await form.getByLabel('Name der Freigabe').fill('E2E Zwei');
+    await form.getByLabel('Ordner auf diesem Server').fill('/srv/media-test/b');
+    await form.getByRole('button', { name: 'Medienfreigabe anlegen' }).click();
+    await expect(
+        form.getByText('Eine Medienfreigabe zeigt schon auf diesen Ordner.'),
+    ).toBeVisible();
+
+    await page.goto('/media-shares');
+    await page.getByRole('button', { name: 'E2E Eins entfernen' }).click();
+    await page
+        .getByRole('dialog', { name: 'E2E Eins entfernen?' })
+        .getByRole('button', { name: 'E2E Eins entfernen' })
+        .click();
+    await expect(page.getByRole('row', { name: /E2E Eins/ })).toHaveCount(0);
 });
 
 test('a friend does not get the page', async ({ page }) => {

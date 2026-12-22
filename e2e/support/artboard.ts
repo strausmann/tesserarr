@@ -243,23 +243,22 @@ export const stateFixtures: Record<
             ).toBeDisabled();
         },
     },
-    // At least one share, made through its dialog as on the artboard; the
-    // folder is one the image holds and the app may read.
+    // At least one share, made through its page as on the artboard; the
+    // folder is one the e2e image holds and the app may read.
     'Media shares': {
         filled: async (page) => {
             const table = page.getByRole('table', { name: 'Medienfreigaben' });
             if ((await table.count()) === 0) {
-                await page
-                    .getByRole('button', { name: 'Medienfreigabe anlegen' })
-                    .click();
-                const dialog = page.getByRole('dialog', {
-                    name: 'Medienfreigabe anlegen',
-                });
-                await dialog.getByLabel('Name der Freigabe').fill('Serien');
-                await dialog
+                // Made on the page of its own (task 22b); the folder is one the e2e image holds (Dockerfile).
+                await page.goto('/media-shares/new');
+                // With a Plex connection (the setup tests leave one) the page opens on "Aus Plex übernehmen".
+                await page.getByRole('radio', { name: 'Von Hand' }).click();
+                const form = page.locator('#tr-media-share-create');
+                await form.getByLabel('Name der Freigabe').fill('Serien');
+                await form
                     .getByLabel('Ordner auf diesem Server')
-                    .fill('/app/public');
-                await dialog
+                    .fill('/srv/media-test/artboard');
+                await form
                     .getByRole('button', { name: 'Medienfreigabe anlegen' })
                     .click();
             }

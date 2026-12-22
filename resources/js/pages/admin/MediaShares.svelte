@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { t } from '@/lib/i18n';
 
     // The media shares (Shares.dc.html, "Medienfreigaben"): a name and the
-    // root folder on this server. The rules on a share (task 20) and the
+    // root folder on this server. A new share is made on its own page (/media-shares/new, task 22b). The rules on a share (task 20) and the
     // folder browser (task 21) come with their tasks. A satellite share has
     // no choice here yet (task 18), and the root of a share is not changed
     // afterwards, so the edit dialog only renames. The path mappings of a
@@ -29,6 +29,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         root_path: string | null;
         root_name: string | null;
         readable: boolean;
+        /** The folder lies on a path that is forbidden today (task 22b); the share stays and says so. */
+        forbidden: boolean;
     };
 
     let { shares }: { shares: Share[] } = $props();
@@ -44,27 +46,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const errors = $derived(
         ((page.props as { errors?: Record<string, string> }).errors ?? {}) as Record<string, string>,
     );
-
-    let creating = $state(false);
-    let newName = $state('');
-    let newRoot = $state('');
-    let newKind = $state<string>('other');
-
-    function create(): void {
-        router.post(
-            '/media-shares',
-            { name: newName, site_type: 'central', root_path: newRoot, content_kind: newKind },
-            {
-                preserveScroll: true,
-                onSuccess: () => {
-                    creating = false;
-                    newName = '';
-                    newRoot = '';
-                    newKind = 'other';
-                },
-            },
-        );
-    }
 
     let renaming = $state<Share | null>(null);
     let renamed = $state('');
@@ -106,9 +87,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <h1 class="tr-page-title">{t('media_shares.title')}</h1>
             <p class="tr-lead">{t('media_shares.lead')}</p>
         </div>
-        <button type="button" class="tr-button tr-button--primary" onclick={() => (creating = true)}>
-            {t('media_shares.create')}
-        </button>
+        <Link class="tr-button tr-button--primary" href="/media-shares/new">{t('media_shares.create')}</Link>
     </header>
 
     {#if errors.share}
@@ -139,6 +118,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                 <code class="tr-code">{share.root_path ?? share.root_name}</code>
                                 {#if !share.readable && share.site_type === 'central'}
                                     <span class="tr-tag tr-tag--bad">{t('media_shares.unreadable')}</span>
+                                {/if}
+                                {#if share.forbidden}
+                                    <span class="tr-tag tr-tag--bad">{t('media_shares.forbidden')}</span>
                                 {/if}
                             </td>
                             <td>
@@ -171,36 +153,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         </div>
     {/if}
 </div>
-
-<Dialog bind:open={creating} title={t('media_shares.create')}>
-    <form
-        id="tr-media-share-create"
-        class="flex flex-col gap-3"
-        onsubmit={(e) => {
-            e.preventDefault();
-            create();
-        }}
-    >
-        <Field purpose="name" label={t('media_shares.name_label')} bind:value={newName} error={errors.name ?? null} required />
-        <Field
-            purpose="identifier"
-            label={t('media_shares.root_label')}
-            bind:value={newRoot}
-            hint={t('media_shares.root_hint')}
-            placeholder="/srv/media/series"
-            error={errors.root_path ?? errors.site_type ?? null}
-            required
-        />
-        <Segmented id="tr-media-share-kind" label={t('media_shares.content_kind')} options={kinds} bind:value={newKind} />
-    </form>
-    {#snippet footer()}
-        <button type="button" class="tr-button" onclick={() => (creating = false)}>{t('common.cancel')}</button>
-        <!-- Outside the form, tied to it: Enter in the last field and the button send the same form. -->
-        <button type="submit" form="tr-media-share-create" class="tr-button tr-button--primary">
-            {t('media_shares.create')}
-        </button>
-    {/snippet}
-</Dialog>
 
 <Dialog
     open={renaming !== null}

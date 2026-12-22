@@ -73,6 +73,7 @@ const shares = [
         root_path: '/srv/media/series',
         root_name: null,
         readable: true,
+        forbidden: false,
     },
     {
         id: 2,
@@ -82,6 +83,7 @@ const shares = [
         root_path: '/srv/media/gone',
         root_name: null,
         readable: false,
+        forbidden: true,
     },
 ];
 
@@ -108,6 +110,9 @@ describe('MediaShares', () => {
         expect(rows[0].textContent).toContain('media_shares.site.central');
         expect(rows[0].textContent).not.toContain('media_shares.unreadable');
         expect(rows[1].textContent).toContain('media_shares.unreadable');
+        // A share on a path that is forbidden today stays in the list and says so; the other does not.
+        expect(rows[1].textContent).toContain('media_shares.forbidden');
+        expect(rows[0].textContent).not.toContain('media_shares.forbidden');
     });
 
     it('shows the empty state and still offers to create a share', async () => {
@@ -115,7 +120,11 @@ describe('MediaShares', () => {
 
         expect(document.querySelector('table')).toBeNull();
         expect(document.body.textContent).toContain('media_shares.empty.title');
-        expect(button('media_shares.create')).toBeDefined();
+        // A new share is made on its own page: the button is a link to it.
+        const link = [...document.querySelectorAll('a')].find(
+            (a) => a.textContent?.trim() === 'media_shares.create',
+        )!;
+        expect(new URL(link.href).pathname).toBe('/media-shares/new');
     });
 
     it('shows a satellite share by the name of its root, without a readability mark', async () => {
@@ -129,6 +138,7 @@ describe('MediaShares', () => {
                     root_path: null,
                     root_name: 'tv',
                     readable: false,
+                    forbidden: false,
                 },
             ],
         });
@@ -139,70 +149,6 @@ describe('MediaShares', () => {
         expect(row.textContent).not.toContain('media_shares.unreadable');
     });
 
-    it('creates a central share from the dialog and closes it', async () => {
-        await render({ shares: [] });
-
-        button('media_shares.create').click();
-        flushSync();
-        const fields = document.querySelectorAll<HTMLInputElement>(
-            '[role="dialog"] input',
-        );
-        expect(fields).toHaveLength(2);
-        fields[0].value = 'Films';
-        fields[0].dispatchEvent(new Event('input', { bubbles: true }));
-        fields[1].value = '/srv/media/films';
-        fields[1].dispatchEvent(new Event('input', { bubbles: true }));
-        flushSync();
-        inDialog('media_shares.create').dispatchEvent(
-            new MouseEvent('click', { bubbles: true }),
-        );
-        flushSync();
-
-        expect(inertia.router.post).toHaveBeenCalledWith(
-            '/media-shares',
-            {
-                name: 'Films',
-                site_type: 'central',
-                root_path: '/srv/media/films',
-                content_kind: 'other',
-            },
-            expect.anything(),
-        );
-        expect(document.querySelector('[role="dialog"]')).toBeNull();
-    });
-
-    it('sends what a new share holds when it is chosen', async () => {
-        await render({ shares: [] });
-
-        button('media_shares.create').click();
-        flushSync();
-        const fields = document.querySelectorAll<HTMLInputElement>(
-            '[role="dialog"] input',
-        );
-        fields[0].value = 'Music';
-        fields[0].dispatchEvent(new Event('input', { bubbles: true }));
-        fields[1].value = '/srv/media/music';
-        fields[1].dispatchEvent(new Event('input', { bubbles: true }));
-        [
-            ...document.querySelectorAll<HTMLElement>(
-                '[role="dialog"] [role=radio]',
-            ),
-        ]
-            .find((b) => b.textContent?.trim() === 'shares.kind.music')!
-            .click();
-        flushSync();
-        inDialog('media_shares.create').dispatchEvent(
-            new MouseEvent('click', { bubbles: true }),
-        );
-        flushSync();
-
-        expect(inertia.router.post).toHaveBeenCalledWith(
-            '/media-shares',
-            expect.objectContaining({ content_kind: 'music' }),
-            expect.anything(),
-        );
-    });
-
     it('shows what each share holds in its row', async () => {
         await render({ shares });
 
@@ -211,25 +157,6 @@ describe('MediaShares', () => {
         );
         expect(cells[0]).toContain('shares.kind.series');
         expect(cells[1]).toContain('shares.kind.other');
-    });
-
-    it('shows the refusal of the server under the field it is about', async () => {
-        await render(
-            { shares: [] },
-            {
-                errors: {
-                    name: 'name taken',
-                    root_path: 'cannot read',
-                },
-            },
-        );
-
-        button('media_shares.create').click();
-        flushSync();
-
-        const dialog = document.querySelector('[role="dialog"]')!;
-        expect(dialog.textContent).toContain('name taken');
-        expect(dialog.textContent).toContain('cannot read');
     });
 
     it('renames a share and sends only the name', async () => {

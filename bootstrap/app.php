@@ -55,6 +55,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'api/v1/app/shares/*/grants',
             'api/v1/app/shares/*/grants/bulk',
             'api/v1/app/shares/*/rescan',
+            // The folders of a Plex server (task 22b) keep the spaces of their names; the share name is trimmed in the controller.
+            'api/v1/app/media-shares/plex/*',
         );
         $middleware->trimStrings(except: [fn (Request $request): bool => $request->is('api/v1/satellite/*'), $keepsPaths]);
         $middleware->convertEmptyStringsToNull(except: [fn (Request $request): bool => $request->is('api/v1/satellite/*'), $keepsPaths]);

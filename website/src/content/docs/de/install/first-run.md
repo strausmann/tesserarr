@@ -54,5 +54,7 @@ Schritte (Mail, Plex); ein übersprungener Schritt gilt als behandelt und steht 
 dasselbe Recht wie die Seite, die er öffnet; ein Konto ohne dieses Recht sieht den Schritt, kann ihn aber nicht öffnen.
 Überspringen und Ausblenden stehen im Protokoll.
 
+Der Schritt **Medienfreigabe anlegen** zeigt die Bibliotheken jedes Plex-Servers, der antwortet, gleich im Schritt zum Übernehmen als Freigaben ([Medienfreigaben](/tesserarr/de/admin/media-shares/#medienfreigaben-aus-plex-anlegen)); ohne einen solchen Server führt er zum Formular von Hand. Nach dem Import wird der Schritt neu gelesen, der Weg zurück zu dieser Seite bleibt erhalten.
+
 Auf der Kommandozeile gibt `artisan tesserarr:setup:status` dieselbe Liste aus (`--json` für Skripte, `--user=` für die
 Sicht eines Kontos).

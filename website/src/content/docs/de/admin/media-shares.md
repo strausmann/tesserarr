@@ -7,7 +7,38 @@ Eine **Medienfreigabe** benennt einen Wurzelordner. Diese Seite legt die Freigab
 darf, regeln die Freigaberegeln ([Medienfreigaben und Freigaberegeln](/tesserarr/de/admin/media-shares-and-grants/)).
 Die Seite heißt in der Navigation **Medienfreigaben** (`/media-shares`) und braucht das Recht `shares.manage`.
 
-## Medienfreigabe anlegen
+## Medienfreigaben aus Plex anlegen
+
+**Medienfreigabe anlegen** öffnet eine eigene Seite (`/media-shares/new`). Mit einer Plex-Verbindung steht sie auf
+**Aus Plex übernehmen**: Für jeden Plex-Server, der antwortet, werden seine Bibliotheken und deren Ordner vorgeschlagen.
+**Von Hand** ist die andere Wahl, und die erste, wenn es keine Plex-Verbindung gibt.
+
+Plex nennt den Pfad so, wie Plex ihn sieht. Tesserarr braucht den Pfad, wie **Tesserarr** ihn sieht, und rechnet ihn aus:
+Ein Ordner, der unter demselben Pfad lesbar ist, wird so übernommen, sonst greift eine gemerkte **Pfad-Zuordnung** (ein
+Anfang in Plex und der Anfang hier), die längste passende zuerst. Sonst bleibt das Feld leer und du trägst den Pfad ein.
+Der Pfad wird beim Tippen geprüft, und die Zeile nennt in einem Wort, was sie gefunden hat: lesbar, nicht lesbar, schon
+Freigabe, überschneidet eine Freigabe, gesperrt, nicht erlaubt oder doppelt in der Liste.
+
+- **Nichts ist von selbst angehakt.** Hake die Ordner an, die Freigaben werden, korrigiere Namen oder Art (Filme, Serien,
+  Musik, gemischt) und wähle **Freigaben anlegen**. Höchstens 50 Ordner auf einmal; alle entstehen zusammen oder keine.
+- **Pfad-Zuordnungen für den nächsten Import merken** (standardmäßig an) speichert die Zuordnung einer korrigierten Zeile,
+  damit der nächste Import ohne Tippen auskommt. Bis zu 32 Zuordnungen je Verbindung; jede lässt sich unter **Gemerkte
+  Pfad-Zuordnungen** entfernen. Eine Zuordnung wird nur auf dem Server angewandt; ein Plex-Pfad wird niemandem gezeigt,
+  der keine Freigaben verwalten darf.
+- Ein Server, der nicht antwortet, zeigt seinen eigenen Fehler und eine Wiederholung; die anderen bleiben benutzbar, und
+  **Von Hand anlegen** ist immer einen Klick entfernt.
+- Ein Ordner ist die Wurzel **einer** Freigabe. Eine zweite Freigabe auf demselben echten Ordner wird abgelehnt; eine
+  Freigabe in oder über einer anderen ist erlaubt und wird markiert.
+- Systemordner (`/etc`, `/usr`, `/proc` und andere) und die Ordner von Tesserarr selbst (Anwendung, Speicher, Datenbank,
+  Sicherungen) sind für Freigaben gesperrt, samt allem darüber und darunter, im Import und im Formular von Hand.
+  `TESSERARR_SHARE_ROOTS` beschränkt Freigaben auf die Ordner, die du nennst ([Konfiguration](/tesserarr/de/install/configuration/)).
+  Eine Freigabe, die schon auf einem heute gesperrten Pfad liegt, bleibt bestehen und wird als **Gesperrter Pfad** markiert.
+- **Ein Mount direkt auf `/data` oder `/config` lässt sich nicht freigeben.** Der Webserver legt seine Daten in
+  `/data/caddy` und `/config/caddy` ab, deshalb gelten beide Ordner als über einem gesperrten. Häng deine Medien in
+  einen Unterordner ein, zum Beispiel `/data/media`, und gib den frei. Eine Freigabe, die schon auf `/data` oder
+  `/config` liegt, bleibt bestehen und wird als **Gesperrter Pfad** markiert, bis du sie verschiebst.
+
+## Medienfreigabe von Hand anlegen
 
 1. Wähle **Medienfreigabe anlegen**.
 2. Gib der Freigabe einen **Namen**. Er ist ohne Rücksicht auf Groß- und Kleinschreibung eindeutig („Serien“ und

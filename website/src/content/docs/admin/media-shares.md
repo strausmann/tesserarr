@@ -7,9 +7,39 @@ A **media share** names a root folder. This page creates the shares; who may see
 grants ([Media shares and grants](/tesserarr/admin/media-shares-and-grants/)). The page is **Media shares** in the
 navigation (`/media-shares`) and needs the permission `shares.manage`.
 
-## Create a media share
+## Create media shares from Plex
 
-1. Choose **Create media share**.
+**Create media share** opens a page of its own (`/media-shares/new`). With a Plex connection the page opens on **From
+Plex**: for every Plex server that answers, its libraries and their folders are proposed. **By hand** is the other
+choice, and the first one when there is no Plex connection.
+
+For each folder, Plex gives the path as Plex sees it. Tesserarr needs the path as **Tesserarr** sees it, and works it out:
+a folder that is readable under the same path is taken as it is, otherwise a remembered **path pair** (a prefix in Plex
+and the prefix here) is applied, the longest matching one first. Otherwise the field stays empty and you type the path.
+The path is checked while you type, and the row says in a word what it found: readable, not readable, already a share,
+overlapping a share, forbidden, outside the allowed folders, or twice in the list.
+
+- **Nothing is ticked on its own.** Tick the folders that become shares, correct a name or the kind (movies, series,
+  music, mixed) and choose **Create shares**. At most 50 folders at a time; all are created together or none.
+- **Remember path pairs for the next import** (on by default) stores the pair of a row you corrected, so the next import
+  needs no typing. Up to 32 pairs per connection; each can be removed under **Remembered path pairs**. A pair is applied
+  on the server only; a path of Plex is never shown to anyone who cannot manage shares.
+- A server that does not answer shows its own error and a retry; the other servers stay usable, and **Create by hand**
+  is always one click away.
+- One folder is the root of **one** share. A second share on the same real folder is refused; a share inside or above
+  another one is allowed and marked.
+- System folders (`/etc`, `/usr`, `/proc` and others) and the folders of Tesserarr itself (application, storage,
+  database, backups) are closed for shares, including everything above or below them, in the import and in the form by
+  hand. `TESSERARR_SHARE_ROOTS` limits shares to the folders you list ([Configuration](/tesserarr/install/configuration/)).
+  A share that already lies on a path closed today stays and is marked **Forbidden path**.
+- **A mount straight on `/data` or `/config` cannot be shared.** The web server keeps its data in `/data/caddy` and
+  `/config/caddy`, so both folders count as above a closed one. Mount your media on a folder below, for example
+  `/data/media`, and share that. A share that already lies on `/data` or `/config` stays and is marked
+  **Forbidden path** until you move it.
+
+## Create a media share by hand
+
+1. Choose **Create media share**, then **By hand**.
 2. Give the share a **name**. It is unique without regard to case ("Series" and "series" are one name) and at most 80
    characters long.
 3. Enter the **folder on this server** as a full path, starting with a slash, for example `/srv/media/series`.

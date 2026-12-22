@@ -40,6 +40,8 @@ import { connectionEditExternal } from './connection-edit-external';
 import { catalogPlexOpen } from './catalog-plex-open';
 import { friendShareOpen } from './friend-share-open';
 import { openLinksPhone } from './open-links-phone';
+import { mediaShareFromPlex } from './media-share-from-plex';
+import { mediaShareFromPlexPhone } from './media-share-from-plex-phone';
 import type { ArtboardSpec } from './spec';
 
 export type { ArtboardSpec } from './spec';
@@ -83,4 +85,6 @@ export const artboards: ArtboardSpec[] = [
     catalogPlexOpen,
     friendShareOpen,
     openLinksPhone,
+    mediaShareFromPlex,
+    mediaShareFromPlexPhone,
 ];

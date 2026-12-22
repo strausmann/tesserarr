@@ -262,7 +262,8 @@ export const gatedViews: GatedView[] = [
         locale: 'de-DE',
         expect: {
             headings: shares.expect.headings.slice(0, 1),
-            controls: shares.expect.controls.slice(0, 1),
+            // "Medienfreigabe anlegen" is a link to /media-shares/new since task 22b (the artboard draws a button).
+            controls: [],
             states: ['filled'],
         },
     },

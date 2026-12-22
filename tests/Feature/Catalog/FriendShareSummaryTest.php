@@ -308,7 +308,8 @@ it('saves and validates the content kind of a share', function () {
     expect($share->fresh()->content_kind)->toBe(ContentKind::Series);
 
     auth()->forgetGuards();
-    $this->actingAs($operator)->post('/media-shares', ['name' => 'Plain', 'site_type' => 'central', 'root_path' => $root])->assertRedirect();
+    // One folder, one share (task 22b): the second share gets a folder of its own.
+    $this->actingAs($operator)->post('/media-shares', ['name' => 'Plain', 'site_type' => 'central', 'root_path' => mediaShareRoot()])->assertRedirect();
     expect(MediaShare::query()->where('name', 'Plain')->firstOrFail()->content_kind)->toBe(ContentKind::Other);
 });
 

@@ -373,3 +373,16 @@ it('prints the checklist for people, and exits 0 either way', function () {
 it('says so when the account for the status is unknown', function () {
     $this->artisan('tesserarr:setup:status', ['--user' => 'nobody'])->assertExitCode(1);
 });
+
+it('offers the plex servers that answer to the media share step, and only to an account that manages shares', function () {
+    testedConnection(ConnectionKind::Plex);
+    connectionOf(ConnectionKind::Plex, ['slug' => 'plex-down', 'name' => 'Plex down', 'last_status' => probeAnswer('unreachable'), 'last_checked_at' => now()]);
+    $mayShare = setupAccountWith(Permission::SharesManage);
+    $mayNot = setupAccountWith(Permission::ConnectionsView);
+
+    $this->actingAs($mayShare)->get('/first-run?step=media_share')->assertInertia(fn (Assert $page) => $page
+        ->has('plex_connections', 1)
+        ->where('plex_connections.0.name', fn ($name) => is_string($name))
+        ->missing('plex_connections.0.api_key')->missing('plex_connections.0.base_url'));
+    $this->actingAs($mayNot)->get('/first-run?step=media_share')->assertInertia(fn (Assert $page) => $page->where('plex_connections', []));
+});

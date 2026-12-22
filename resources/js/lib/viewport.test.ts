@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     listRoom,
+    scrollToReveal,
     readViewport,
     subscribeViewport,
     trackVisibleViewport,
@@ -122,5 +123,36 @@ describe('listRoom', () => {
                 opts,
             ).maxHeight,
         ).toBe(88);
+    });
+});
+
+describe('scrollToReveal', () => {
+    const view = { offsetTop: 0, height: 420 };
+
+    it('does nothing for a field that is in sight', () => {
+        expect(scrollToReveal({ top: 100, bottom: 150 }, view, 56)).toBe(0);
+    });
+
+    it('scrolls down by what is missing above the covered bar and the margin', () => {
+        // limit = 420 - 56 - 8 = 356; the field ends at 470.
+        expect(scrollToReveal({ top: 420, bottom: 470 }, view, 56)).toBe(114);
+    });
+
+    it('scrolls up for a field above the visible area', () => {
+        expect(scrollToReveal({ top: -30, bottom: 20 }, view)).toBe(-38);
+    });
+
+    it('lets the top of the field win when the area is too short for it', () => {
+        expect(scrollToReveal({ top: 300, bottom: 700 }, view, 56)).toBe(292);
+    });
+
+    it('counts from where the visible area starts', () => {
+        expect(
+            scrollToReveal(
+                { top: 500, bottom: 550 },
+                { offsetTop: 100, height: 420 },
+                0,
+            ),
+        ).toBe(38);
     });
 });

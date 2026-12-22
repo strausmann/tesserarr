@@ -21,6 +21,7 @@ use App\Invitations\InvitationService;
 use App\Invitations\Reservation;
 use App\Mail\ConfirmEmailMail;
 use App\MediaShares\MediaShare;
+use App\MediaShares\Plex\PlexImportPrefix;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\ProofKind;
 use App\Mfa\RecoveryCodes;
@@ -566,6 +567,24 @@ function auditedRouteCalls(): array
             'setup' => fn () => ['user' => User::factory()->withRole(Roles::USER)->withTwoFactor()->create(), 'operator' => $operator()],
             'call' => fn (array $c) => $app($c['operator'])->postJson("/api/v1/app/users/{$c['user']->id}/factors/reset", ['factor' => 'totp']),
             'expect' => $onUser(AuditAction::FactorReset),
+        ],
+        'app-api.media-shares.plex.store' => [
+            'setup' => function () use ($operator) {
+                Http::fake(['*' => Http::response(plexSections([plexLibrary('1', 'TV', 'show', ['/data/media/tv'])]), 200)]);
+
+                return ['operator' => $operator(), 'connection' => connectionOf(ConnectionKind::Plex, ['slug' => 'plex-share', 'name' => 'Plex Share', 'base_url' => 'http://plex-share.example.invalid:32400']), 'root' => mediaShareRoot()];
+            },
+            'call' => fn (array $c) => $app($c['operator'])->postJson('/api/v1/app/media-shares/plex/plex-share/import', ['rows' => [['section_key' => '1', 'plex_path' => '/data/media/tv', 'local_path' => $c['root'], 'name' => 'From Plex', 'kind' => 'series']]]),
+            'expect' => fn () => [AuditAction::MediaShareCreated, 'media_share', null],
+        ],
+        'app-api.media-shares.plex.prefixes.destroy' => [
+            'setup' => function () use ($operator) {
+                $connection = connectionOf(ConnectionKind::Plex, ['slug' => 'plex-pair', 'name' => 'Plex Pair']);
+
+                return ['operator' => $operator(), 'connection' => $connection, 'pair' => PlexImportPrefix::query()->create(['connection_id' => $connection->id, 'plex_prefix' => '/data', 'local_prefix' => '/srv'])];
+            },
+            'call' => fn (array $c) => $app($c['operator'])->deleteJson("/api/v1/app/media-shares/plex/plex-pair/prefixes/{$c['pair']->id}"),
+            'expect' => fn (array $c) => [AuditAction::PlexImportPrefixRemoved, 'connection', (int) $c['connection']->id],
         ],
         'app-api.shares.grants.bulk' => [
             'setup' => fn () => ['operator' => $operator(), 'share' => indexedShare(['Serien'], 'Bulk')],
