@@ -14,6 +14,7 @@ use App\Settings\Settings;
 use Database\Seeders\RolesSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\Support\Mail\SmtpSink;
 use Tests\Support\Sweep\Ledger;
 use Tests\Support\Sweep\LogSweeper;
@@ -63,8 +64,25 @@ function sweepRequireProductionDrivers(): void
         ['queue.default' => 'database', 'session.driver' => 'database', 'cache.default' => 'database', 'mail.default' => 'tesserarr'],
         'The sweep needs QUEUE_CONNECTION=database SESSION_DRIVER=database CACHE_STORE=database MAIL_MAILER=tesserarr in the environment of the run (CONTRIBUTING.md, "Privacy sweep").',
     );
+    expect(config('session.encrypt'))->toBeTrue('The sweep needs SESSION_ENCRYPT=true: the stored sessions are encrypted in production.')
+        ->and(config('session.serialization'))->toBe('json', 'The session decoder follows session.serialization=json.');
     expect(config('logging.channels.single.level'))->toBe('debug')
         ->and(explode(',', (string) env('LOG_STACK')))->toContain('single', 'stderr');
+}
+
+/** A session in the table holds a validation error for $field (the failure of this request reached the store). */
+function sweepRequireStoredError(string $field): void
+{
+    expect(array_filter(SessionDecoder::sessions(), fn (array $session) => isset($session['errors']['default']['messages'][$field])))
+        ->not->toBe([], "No stored session holds the {$field} error.");
+}
+
+/** A failed job names a transport failure with this code, in the translated form (class and code, no message). Answers yes or no, never prints the row. */
+function sweepFailedWithTransportError(int $code): bool
+{
+    $needle = sprintf('Mail delivery failed (%s, code %d)', TransportException::class, $code);
+
+    return DB::table('failed_jobs')->get(['exception'])->contains(fn (object $row) => str_contains((string) $row->exception, $needle));
 }
 
 /** The logs of this run only, and the two channels that write to the process written to files the sweep can read. */
@@ -217,8 +235,11 @@ it('leaves the test address nowhere in plain text, base64 or decoded session dat
     sweepNewBrowser();
     sweepSameBrowser();
     test()->post(route('login.store'), ['login' => $own, 'password' => 'not-the-password'])->assertSessionHasErrors();
+    // The failure was stored: a sweep over sessions that never saw it proves nothing (the session cookie must have gone with the request).
+    sweepRequireStoredError('login');
     sweepSameBrowser();
     test()->post(route('login.store'), ['login' => $unknown, 'password' => 'not-the-password'])->assertSessionHasErrors();
+    sweepRequireStoredError('login');
     $ledger->check('failed sign-ins by email');
 
     // 6. oidc first sign-in with provider email ------------------------------------------------------------
@@ -256,6 +277,8 @@ it('leaves the test address nowhere in plain text, base64 or decoded session dat
     test()->withToken($bearer)->postJson('/api/v1/invitations', ['email' => $refused])->assertCreated();
     $ledger->check('failing mail queued');
     expect(Worker::once('mail to a closed port')['exit'])->toBe(0)->and(DB::table('failed_jobs')->count())->toBe(1);
+    // The job failed because the transport did, not for an unrelated reason (decryption, configuration) that would count the same.
+    expect(sweepFailedWithTransportError(0))->toBeTrue('The closed port must fail the job as a transport error (code 0).');
     $ledger->check('mail to a closed port failed');
 
     // A real server names the recipient in its refusal ("550 <address>: Recipient address rejected").
