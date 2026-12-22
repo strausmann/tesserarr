@@ -14,6 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Field from '@/components/ui/Field.svelte';
     import Segmented from '@/components/ui/Segmented.svelte';
     import { t } from '@/lib/i18n';
+    import { readViewport, scrollToReveal, subscribeViewport } from '@/lib/viewport';
 
     /**
      * A new media share (MediaShare-FromPlex.dc.html, task 22b): take over the folders Plex already knows, or make one
@@ -53,6 +54,34 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         { value: 'hand', label: t('media_shares.new.by_hand') },
     ]);
 
+    // With the keyboard open the focused field may lie below the visible area (iOS only shrinks the visual viewport,
+    // and the page is as short as before): the page scrolls it above the pinned button bar. The page leaves the
+    // room for that scroll itself (.tr-plexhand).
+    let formEl = $state<HTMLFormElement | null>(null);
+    function revealFocused(): void {
+        const field = document.activeElement;
+        if (formEl === null || !(field instanceof HTMLElement) || !formEl.contains(field)) {
+            return;
+        }
+        const bar = formEl.querySelector<HTMLElement>('.tr-actions');
+        const by = scrollToReveal(field.getBoundingClientRect(), readViewport(), bar?.offsetHeight ?? 0);
+        if (by !== 0) {
+            window.scrollBy({ top: by });
+        }
+    }
+    $effect(() => {
+        if (tab !== 'hand') {
+            return;
+        }
+        document.addEventListener('focusin', revealFocused);
+        const stop = subscribeViewport(revealFocused);
+
+        return () => {
+            document.removeEventListener('focusin', revealFocused);
+            stop();
+        };
+    });
+
     function create(): void {
         busy = true;
         router.post(
@@ -91,6 +120,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {/if}
     {:else}
         <form
+            bind:this={formEl}
             id="tr-media-share-create"
             class="tr-panel tr-plexhand"
             onsubmit={(event) => {

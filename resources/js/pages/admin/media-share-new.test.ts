@@ -334,6 +334,80 @@ describe('MediaShareNew', () => {
         expect(JSON.stringify(sent[2])).toContain('/srv/media-test/a');
     });
 
+    it('keeps Create blocked until the check after an accepted pair is answered', async () => {
+        let release: (value: unknown) => void = () => {};
+        const pair = { from: '/data', to: '/srv/media-test' };
+        const rows = () => ({
+            rows: [
+                {
+                    state: 'readable',
+                    name_state: 'ok',
+                    existing_share: null,
+                    local_path: '/srv/media-test/a',
+                    source: 'manual',
+                    pair,
+                },
+                {
+                    state: 'unmapped',
+                    name_state: 'ok',
+                    existing_share: null,
+                    local_path: null,
+                    source: 'none',
+                    pair: null,
+                },
+            ],
+        });
+        let checks = 0;
+        api.request.mockImplementation(async (url: string, method?: string) => {
+            if (method === 'POST' && url.endsWith('/check')) {
+                checks += 1;
+                if (checks === 1) {
+                    return ok(rows());
+                }
+
+                // The follow-up check with the accepted pair stays open until the test lets it go; the server
+                // offers the pair again while the draft holds it, so the page settles.
+                return new Promise((resolve) => {
+                    release = () => resolve(ok(rows()));
+                });
+            }
+
+            return ok(proposal());
+        });
+        await render({
+            connections: [{ id: 1, slug: 'plex-main', name: 'Plex main' }],
+            return: null,
+            roots_limited: false,
+        });
+        const create = () =>
+            button('media_shares.plex.create') as HTMLButtonElement;
+
+        boxes()[0].click();
+        flushSync();
+        const field = document.querySelector<HTMLInputElement>(
+            '.tr-plexrow input[placeholder="/srv/…"]',
+        )!;
+        field.value = '/srv/media-test/a';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        await vi.waitFor(
+            () =>
+                expect(
+                    document.querySelector('.tr-plexrow-derive'),
+                ).not.toBeNull(),
+            { timeout: 3000 },
+        );
+
+        // The first answer is in, the row says readable, and the follow-up check is still to come.
+        expect(create().disabled).toBe(true);
+        await vi.waitFor(() => expect(checks).toBe(2), { timeout: 3000 });
+        expect(create().disabled).toBe(true);
+
+        release(null);
+        await vi.waitFor(() => expect(create().disabled).toBe(false), {
+            timeout: 3000,
+        });
+    });
+
     it('shows the rows the server refused and nothing was left half done', async () => {
         api.request.mockImplementation(async (url: string, method?: string) => {
             if (method === 'POST' && url.endsWith('/import')) {

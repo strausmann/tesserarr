@@ -44,7 +44,7 @@ final class ForbiddenRoots
             storage_path(),
             database_path(),
             config('tesserarr.backup.dir'),
-            ...array_values((array) config('tesserarr.writable_paths', [])),
+            ...array_values((array) config('tesserarr.selftest.writable_paths', [])),
         ];
         $entries = [];
         foreach ([...self::SYSTEM, ...$configured] as $entry) {

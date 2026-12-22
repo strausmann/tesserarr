@@ -52,7 +52,7 @@ it('refuses the application, storage, database and backup paths of Tesserarr, be
 });
 
 it('refuses the writable paths of the configuration too', function () {
-    config(['tesserarr.writable_paths' => ['/srv/tesserarr-writable']]);
+    config(['tesserarr.selftest.writable_paths' => ['/srv/tesserarr-writable']]);
 
     expect(app(ForbiddenRoots::class)->forbids('/srv/tesserarr-writable/cache'))->toBeTrue();
 });

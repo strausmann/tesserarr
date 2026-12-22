@@ -108,3 +108,25 @@ export function listRoom(
         ),
     };
 }
+
+/**
+ * How far the page has to scroll (positive: down) so that a field lies inside
+ * the visible area, above `reserve` px at the bottom that something else
+ * (a pinned button bar) covers. Zero when it is already in sight, or when
+ * the area is too short for both: then the top of the field wins.
+ */
+export function scrollToReveal(
+    field: { top: number; bottom: number },
+    view: VisibleViewport,
+    reserve = 0,
+    margin = 8,
+): number {
+    const limit = view.offsetTop + view.height - reserve - margin;
+    const downBy = field.bottom - limit;
+    const upBy = field.top - (view.offsetTop + margin);
+    if (upBy < 0) {
+        return Math.floor(upBy);
+    }
+
+    return downBy > 0 ? Math.ceil(Math.min(downBy, upBy)) : 0;
+}

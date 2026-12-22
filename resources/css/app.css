@@ -2246,6 +2246,10 @@
         flex-direction: column;
         gap: var(--tr-space-3);
         max-width: 40rem;
+        /* Room to scroll the focused field above the keyboard where the page is shorter than the screen (iOS). */
+        margin-block-end: calc(
+            100dvh - var(--vv-top, 0px) - var(--vvh, 100dvh)
+        );
     }
 
     /* The main button stays in the visible part with the on-screen keyboard open: pinned to the bottom of the visible

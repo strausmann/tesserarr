@@ -56,6 +56,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         libraries: Library[];
         prefixes: ServerProposal['prefixes'];
         draft: Pair[];
+        /** A check is scheduled or running: the rows may still change (a follow-up check after an accepted pair). */
+        pending: boolean;
     };
 
     let servers = $state<Server[]>(
@@ -68,6 +70,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 libraries: [],
                 prefixes: [],
                 draft: [],
+                pending: false,
             })),
         ),
     );
@@ -88,7 +91,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 server.libraries.flatMap((library) => library.rows).filter((row) => row.selected).length > MAX_IMPORT_ROWS,
         ),
     );
-    const waiting = $derived(selected.some((row) => row.checking));
+    const waiting = $derived(selected.some((row) => row.checking) || servers.some((server) => server.pending && server.libraries.some((library) => library.rows.some((row) => row.selected))));
 
     async function load(server: Server): Promise<void> {
         server.status = 'loading';
@@ -120,6 +123,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const rowsOfServer = (server: Server): RowModel[] => server.libraries.flatMap((library) => library.rows);
 
     function schedule(server: Server, row: RowModel | null): void {
+        server.pending = true;
         if (row) {
             row.checking = true;
         }
@@ -174,13 +178,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 row.checking = false;
             });
             server.draft = draft;
-            // A pair that was just offered changes what the untouched rows say: ask once more.
+            server.pending = false;
+            // A pair that was just offered changes what the untouched rows say: ask once more. Until that answer is
+            // in, the selected rows still show the old mapping, so creating stays blocked (pending).
             if (JSON.stringify(draftOf(server)) !== JSON.stringify(draft)) {
                 schedule(server, null);
             }
         } catch {
             for (const row of sent) {
                 row.checking = false;
+            }
+            if (generation.get(server.slug) === mine) {
+                server.pending = false;
             }
         }
     }
