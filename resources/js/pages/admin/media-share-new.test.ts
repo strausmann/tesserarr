@@ -165,9 +165,89 @@ describe('MediaShareNew', () => {
                 site_type: 'central',
                 root_path: '/srv/media/films',
                 content_kind: 'other',
+                // The way back of the guided setup travels with the form; the server checks it.
+                return: '/first-run',
             },
             expect.anything(),
         );
+    });
+
+    it('sends no return field when the page was not opened from the setup', async () => {
+        await render({ connections: [], return: null, roots_limited: false });
+
+        document
+            .querySelector<HTMLFormElement>('#tr-media-share-create')!
+            .dispatchEvent(
+                new Event('submit', { bubbles: true, cancelable: true }),
+            );
+
+        expect(inertia.router.post.mock.calls[0][1]).not.toHaveProperty(
+            'return',
+        );
+    });
+
+    describe('with the keyboard open', () => {
+        const rectOf = (el: HTMLElement, top: number, bottom: number) =>
+            vi
+                .spyOn(el, 'getBoundingClientRect')
+                .mockReturnValue({ top, bottom } as DOMRect);
+
+        async function focusField(top: number, bottom: number) {
+            await render({
+                connections: [],
+                return: null,
+                roots_limited: false,
+            });
+            const field = document.querySelector<HTMLInputElement>(
+                '#tr-media-share-create input',
+            )!;
+            rectOf(field, top, bottom);
+            vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(400);
+            field.focus();
+            field.dispatchEvent(new Event('focusin', { bubbles: true }));
+        }
+
+        it('scrolls a field below the visible area into sight', async () => {
+            const scroll = vi
+                .spyOn(window, 'scrollBy')
+                .mockImplementation(() => {});
+            await focusField(500, 550);
+
+            expect(scroll).toHaveBeenCalled();
+            expect(scroll.mock.calls[0][0]).toMatchObject({
+                top: expect.any(Number),
+            });
+            expect(
+                (scroll.mock.calls[0][0] as ScrollToOptions).top,
+            ).toBeGreaterThan(0);
+        });
+
+        it('leaves the page alone for a field that is in sight', async () => {
+            const scroll = vi
+                .spyOn(window, 'scrollBy')
+                .mockImplementation(() => {});
+            await focusField(40, 90);
+
+            expect(scroll).not.toHaveBeenCalled();
+        });
+
+        it('ignores focus outside of the form', async () => {
+            const scroll = vi
+                .spyOn(window, 'scrollBy')
+                .mockImplementation(() => {});
+            await render({
+                connections: [],
+                return: null,
+                roots_limited: false,
+            });
+            const outside = document.createElement('button');
+            document.body.append(outside);
+            rectOf(outside, 900, 950);
+            outside.focus();
+            outside.dispatchEvent(new Event('focusin', { bubbles: true }));
+
+            expect(scroll).not.toHaveBeenCalled();
+        });
     });
 
     it('shows the error of one server beside a working one, with a retry and the way to the manual form', async () => {
@@ -403,6 +483,77 @@ describe('MediaShareNew', () => {
         expect(create().disabled).toBe(true);
 
         release(null);
+        await vi.waitFor(() => expect(create().disabled).toBe(false), {
+            timeout: 3000,
+        });
+    });
+
+    it('ignores the answer of a check that an edit has made stale', async () => {
+        const answer = {
+            rows: [
+                {
+                    state: 'readable',
+                    name_state: 'ok',
+                    existing_share: null,
+                    local_path: '/srv/media-test/a',
+                    source: 'manual',
+                    pair: null,
+                },
+                {
+                    state: 'unmapped',
+                    name_state: 'ok',
+                    existing_share: null,
+                    local_path: null,
+                    source: 'none',
+                    pair: null,
+                },
+            ],
+        };
+        let checks = 0;
+        let release: () => void = () => {};
+        api.request.mockImplementation(async (url: string, method?: string) => {
+            if (method === 'POST' && url.endsWith('/check')) {
+                checks += 1;
+                if (checks === 1) {
+                    // The first check stays open while the person edits again.
+                    return new Promise((resolve) => {
+                        release = () => resolve(ok(answer));
+                    });
+                }
+
+                return ok(answer);
+            }
+
+            return ok(proposal());
+        });
+        await render({
+            connections: [{ id: 1, slug: 'plex-main', name: 'Plex main' }],
+            return: null,
+            roots_limited: false,
+        });
+        const create = () =>
+            button('media_shares.plex.create') as HTMLButtonElement;
+        const type = (value: string) => {
+            const field = document.querySelector<HTMLInputElement>(
+                '.tr-plexrow input[placeholder="/srv/…"]',
+            )!;
+            field.value = value;
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+
+        boxes()[0].click();
+        flushSync();
+        type('/srv/media-test/a');
+        await vi.waitFor(() => expect(checks).toBe(1), { timeout: 3000 });
+        type('/srv/media-test/ab');
+
+        // The old answer arrives while the new check is still in its pause: it must not lift the block.
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        expect(checks).toBe(1);
+        expect(create().disabled).toBe(true);
+
+        await vi.waitFor(() => expect(checks).toBe(2), { timeout: 3000 });
         await vi.waitFor(() => expect(create().disabled).toBe(false), {
             timeout: 3000,
         });

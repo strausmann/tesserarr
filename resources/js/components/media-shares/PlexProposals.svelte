@@ -124,6 +124,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     function schedule(server: Server, row: RowModel | null): void {
         server.pending = true;
+        // An answer still on its way was asked before this change: it must neither overwrite the rows nor lift the block.
+        generation.set(server.slug, (generation.get(server.slug) ?? 0) + 1);
         if (row) {
             row.checking = true;
         }
@@ -148,8 +150,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     async function check(server: Server): Promise<void> {
         const rows = rowsOfServer(server);
         const sent = rows.length <= MAX_CHECK_ROWS ? rows : rows.filter((row) => row.selected || row.checking);
-        const mine = (generation.get(server.slug) ?? 0) + 1;
-        generation.set(server.slug, mine);
+        const mine = generation.get(server.slug) ?? 0;
         const draft = draftOf(server);
         try {
             const answers = await checkRows(

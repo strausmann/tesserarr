@@ -86,7 +86,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         busy = true;
         router.post(
             '/media-shares',
-            { name, site_type: 'central', root_path: root, content_kind: kind },
+            { name, site_type: 'central', root_path: root, content_kind: kind, ...(returnTo ? { return: returnTo } : {}) },
             { preserveScroll: true, onFinish: () => (busy = false) },
         );
     }

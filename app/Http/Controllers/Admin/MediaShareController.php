@@ -110,6 +110,7 @@ final class MediaShareController extends Controller
             'site_type' => ['required', 'string', 'in:'.SiteType::Central->value],
             'root_path' => ['required', 'string', $this->readableRoot()],
             'content_kind' => $this->contentKindRules(),
+            'return' => ['sometimes', 'nullable', 'string'],
         ]);
 
         // The folder itself, not a path that leads to it: a root given through a symlink must
@@ -124,7 +125,10 @@ final class MediaShareController extends Controller
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('media_shares.created', ['name' => $share->name])]);
 
-        return to_route('media-shares.index');
+        // Back to the guided setup when it opened this page (a path of this application only), as the import does.
+        $back = ReturnPath::parse($valid['return'] ?? null);
+
+        return $back !== null ? redirect($back) : to_route('media-shares.index');
     }
 
     public function update(Request $request, int $share, #[CurrentUser] User $actor): RedirectResponse

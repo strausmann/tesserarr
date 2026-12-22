@@ -110,3 +110,21 @@ it('marks an existing share on a now forbidden path without removing it', functi
     expect(collect($shares)->pluck('forbidden', 'name')->all())->toBe(['Fine' => false, 'Old' => true])
         ->and(MediaShare::query()->count())->toBe(2);
 });
+
+it('goes back to the guided setup after a share made by hand when the page was opened from it', function () {
+    $operator = User::factory()->operator()->create();
+
+    test()->actingAs($operator)
+        ->post('/media-shares', ['name' => 'Setup share', 'site_type' => 'central', 'root_path' => mediaShareRoot('Setup'), 'return' => '/first-run'])
+        ->assertRedirect('/first-run');
+
+    expect(MediaShare::query()->where('name', 'Setup share')->exists())->toBeTrue();
+});
+
+it('ignores a return address that is not a path of this application', function (string $return) {
+    $operator = User::factory()->operator()->create();
+
+    test()->actingAs($operator)
+        ->post('/media-shares', ['name' => 'Evil return', 'site_type' => 'central', 'root_path' => mediaShareRoot('Evil'), 'return' => $return])
+        ->assertRedirect('/media-shares');
+})->with(['//evil.example', 'https://evil.example/', '/\\evil.example']);
