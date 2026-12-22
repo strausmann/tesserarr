@@ -8,7 +8,8 @@ declare(strict_types=1);
 namespace Tests;
 
 /**
- * Base of tests/Concurrency (DatabaseTruncation). The audit log refuses
+ * Base of tests/Concurrency and tests/Privacy (DatabaseTruncation: child
+ * processes, a queue worker, see the plain-text sweep). The audit log refuses
  * TRUNCATE (trigger audit_entries_no_truncate), so it is left out of the
  * truncation; its rows do not take part in the races.
  */

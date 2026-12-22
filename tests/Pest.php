@@ -47,7 +47,7 @@ pest()->extend(TestCase::class)
 // Races between child processes: they only see committed rows.
 pest()->extend(ConcurrencyTestCase::class)
     ->use(DatabaseTruncation::class)
-    ->in('Concurrency');
+    ->in('Concurrency', 'Privacy');
 
 require_once __DIR__.'/Support/Routes.php';
 require_once __DIR__.'/Support/GeneralSettings.php';

@@ -267,6 +267,19 @@ linked to the repository, see "Contributor License Agreement").
 creates one of these directories adds its `<path>:<min>` to the coverage gate step in `.github/workflows/ci.yml`. A
 directory that exists but has no lines in the report fails.
 
+**Privacy sweep.** `tests/Privacy/PlaintextSweepTest.php` (group `privacy`, the CI job "PHP — plain-text sweep for personal
+data") runs nine flows with made-up addresses. It then searches for them in every text column of every table and in the
+stored sessions (as Base64 and decoded). It searches every log and the output of a real queue worker as well. `phpunit.xml` keeps it out
+of the normal run. It needs the drivers of production, and `<env>` never replaces a variable of the shell, so the run
+sets them:
+
+```bash
+QUEUE_CONNECTION=database SESSION_DRIVER=database SESSION_ENCRYPT=true CACHE_STORE=database MAIL_MAILER=tesserarr \
+LOG_CHANNEL=stack LOG_STACK=single,stderr LOG_LEVEL=debug ./vendor/bin/pest --group=privacy
+```
+
+A change that handles an address or other personal data adds its flow to this test.
+
 **Mutation tests** run nightly (`pest --mutate --min=70`) on the directories that carry authorisation, invitations,
 second factors, execution and the catalogue.
 

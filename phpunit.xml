@@ -29,6 +29,10 @@
         <testsuite name="Performance">
             <directory>tests/Performance</directory>
         </testsuite>
+        <!-- Needs the drivers of production and a real queue worker (group "privacy"; an own CI job, see CONTRIBUTING.md). -->
+        <testsuite name="Privacy">
+            <directory>tests/Privacy</directory>
+        </testsuite>
         <!-- Last: booting a second application (Octane's FakeWorker) changes process-wide state. -->
         <testsuite name="Worker">
             <directory>tests/Worker</directory>
@@ -40,6 +44,7 @@
         <exclude>
             <group>timing</group>
             <group>performance</group>
+            <group>privacy</group>
         </exclude>
     </groups>
     <source>
