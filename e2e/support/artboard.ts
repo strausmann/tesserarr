@@ -251,6 +251,8 @@ export const stateFixtures: Record<
             if ((await table.count()) === 0) {
                 // Made on the page of its own (task 22b); the folder is one the e2e image holds (Dockerfile).
                 await page.goto('/media-shares/new');
+                // With a Plex connection (the setup tests leave one) the page opens on "Aus Plex übernehmen".
+                await page.getByRole('radio', { name: 'Von Hand' }).click();
                 const form = page.locator('#tr-media-share-create');
                 await form.getByLabel('Name der Freigabe').fill('Serien');
                 await form
