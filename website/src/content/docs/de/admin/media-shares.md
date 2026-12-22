@@ -33,6 +33,10 @@ Freigabe, überschneidet eine Freigabe, gesperrt, nicht erlaubt oder doppelt in 
   Sicherungen) sind für Freigaben gesperrt, samt allem darüber und darunter, im Import und im Formular von Hand.
   `TESSERARR_SHARE_ROOTS` beschränkt Freigaben auf die Ordner, die du nennst ([Konfiguration](/tesserarr/de/install/configuration/)).
   Eine Freigabe, die schon auf einem heute gesperrten Pfad liegt, bleibt bestehen und wird als **Gesperrter Pfad** markiert.
+- **Ein Mount direkt auf `/data` oder `/config` lässt sich nicht freigeben.** Der Webserver legt seine Daten in
+  `/data/caddy` und `/config/caddy` ab, deshalb gelten beide Ordner als über einem gesperrten. Häng deine Medien in
+  einen Unterordner ein, zum Beispiel `/data/media`, und gib den frei. Eine Freigabe, die schon auf `/data` oder
+  `/config` liegt, bleibt bestehen und wird als **Gesperrter Pfad** markiert, bis du sie verschiebst.
 
 ## Medienfreigabe von Hand anlegen
 

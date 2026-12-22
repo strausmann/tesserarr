@@ -32,6 +32,10 @@ overlapping a share, forbidden, outside the allowed folders, or twice in the lis
   database, backups) are closed for shares, including everything above or below them, in the import and in the form by
   hand. `TESSERARR_SHARE_ROOTS` limits shares to the folders you list ([Configuration](/tesserarr/install/configuration/)).
   A share that already lies on a path closed today stays and is marked **Forbidden path**.
+- **A mount straight on `/data` or `/config` cannot be shared.** The web server keeps its data in `/data/caddy` and
+  `/config/caddy`, so both folders count as above a closed one. Mount your media on a folder below, for example
+  `/data/media`, and share that. A share that already lies on `/data` or `/config` stays and is marked
+  **Forbidden path** until you move it.
 
 ## Create a media share by hand
 

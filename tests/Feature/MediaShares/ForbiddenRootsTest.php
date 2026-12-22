@@ -106,3 +106,16 @@ it('closes the spool, backup and cache folders of the system and the data folder
     expect($forbidden->forbids($path))->toBeTrue()
         ->and($forbidden->forbids($path.'/sub'))->toBeTrue();
 })->with(['/var/spool', '/var/backups', '/var/cache', '/data/caddy', '/config/caddy']);
+
+it('closes /data and /config only through the web server folders below them', function () {
+    $forbidden = app(ForbiddenRoots::class);
+
+    // A mount straight on /data or /config holds the Caddy folders: it cannot be a share.
+    expect($forbidden->forbids('/data'))->toBeTrue()
+        ->and($forbidden->forbids('/config'))->toBeTrue()
+        // A folder next to them stays free, and so does a sibling that only starts with the same letters.
+        ->and($forbidden->forbids('/data/media'))->toBeFalse()
+        ->and($forbidden->forbids('/config/media'))->toBeFalse()
+        ->and($forbidden->forbids('/data/caddyx'))->toBeFalse()
+        ->and($forbidden->forbids('/config/caddyx'))->toBeFalse();
+});
