@@ -715,6 +715,56 @@ describe('MediaShareNew', () => {
         expect(field.value).toBe('/srv/pasted/anime');
     });
 
+    it('refills an emptied field from the answer of the server instead of leaving it empty', async () => {
+        api.request.mockImplementation(async (url: string, method?: string) =>
+            method === 'POST' && url.endsWith('/check')
+                ? ok({
+                      rows: [
+                          {
+                              state: 'readable',
+                              name_state: 'ok',
+                              existing_share: null,
+                              local_path: '/srv/media-test/a',
+                              source: 'stored',
+                              pair: null,
+                          },
+                          {
+                              state: 'unmapped',
+                              name_state: 'ok',
+                              existing_share: null,
+                              local_path: null,
+                              source: 'none',
+                              pair: null,
+                          },
+                      ],
+                  })
+                : ok(proposal()),
+        );
+        await render({
+            connections: [{ id: 1, slug: 'plex-main', name: 'Plex main' }],
+            return: null,
+            roots_limited: false,
+        });
+        const field = document.querySelector<HTMLInputElement>(
+            '.tr-plexrow input[placeholder="/srv/…"]',
+        )!;
+
+        boxes()[0].click();
+        flushSync();
+        field.value = '/srv/typed';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        field.value = '';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        await vi.waitFor(() => expect(field.value).toBe('/srv/media-test/a'), {
+            timeout: 3000,
+        });
+
+        const sent = api.request.mock.calls
+            .filter((c) => String(c[0]).endsWith('/check'))
+            .at(-1)!;
+        expect(JSON.stringify(sent[2])).toContain('"local_path":null');
+    });
+
     it('shows the rows the server refused and nothing was left half done', async () => {
         api.request.mockImplementation(async (url: string, method?: string) => {
             if (method === 'POST' && url.endsWith('/import')) {

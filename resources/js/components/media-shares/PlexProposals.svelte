@@ -199,7 +199,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 
     function edited(row: RowModel): void {
-        row.touched = row.touched || row.local !== '';
+        // An emptied field is no entry: the server's own answer (stored pair, same path) refills it.
+        row.touched = row.local !== '';
         const server = servers.find((candidate) => candidate.slug === row.slug);
         if (server) {
             schedule(server, row);
