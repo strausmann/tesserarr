@@ -72,7 +72,7 @@ final class PlexShareProposalController extends Controller
         $rows = array_map(fn (array $row) => [
             'plex_path' => (string) $row['plex_path'],
             'local_path' => isset($row['local_path']) ? (string) $row['local_path'] : null,
-            'name' => isset($row['name']) ? (string) $row['name'] : null,
+            'name' => isset($row['name']) ? trim((string) $row['name']) : null,
             'selected' => (bool) ($row['selected'] ?? true),
         ], array_values($valid['rows']));
         $draft = array_map(fn (array $pair) => ['from' => (string) $pair['from'], 'to' => (string) $pair['to']], array_values($valid['draft'] ?? []));
@@ -111,7 +111,7 @@ final class PlexShareProposalController extends Controller
             (string) $row['section_key'],
             (string) $row['plex_path'],
             (string) $row['local_path'],
-            (string) $row['name'],
+            trim((string) $row['name']),
             ContentKind::from((string) $row['kind']),
         ), array_values($valid['rows']));
 

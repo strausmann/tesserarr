@@ -378,3 +378,19 @@ it('holds the value that is stored against the closed folders, also when the fol
     ))->toThrow(ImportRejected::class)
         ->and(MediaShare::query()->count())->toBe(0);
 });
+
+it('keeps the spaces of a folder name when it checks and imports, and trims the share name', function () {
+    $plex = plexServerWith([]);
+    $padded = mediaShareRoot('Movies ');
+    $plain = mediaShareRoot('Movies');
+    $api = sessionApi(plexOperator());
+
+    // Both folders exist; the one with the space is the one the row names.
+    $checked = $api->post('media-shares/plex/'.$plex->slug.'/check', ['rows' => [['plex_path' => '/data/media/Movies ', 'local_path' => $padded, 'name' => 'Padded', 'selected' => true]]]);
+    expect($checked->json('rows.0.local_path'))->toBe($padded);
+
+    $api->post(importUrl($plex->slug), ['rows' => [importRowOf('  Padded  ', $padded, '/data/media/Movies ')]])->assertCreated();
+
+    $share = MediaShare::query()->where('name', 'Padded')->firstOrFail();
+    expect($share->root_path)->toBe($padded)->not->toBe($plain);
+});
