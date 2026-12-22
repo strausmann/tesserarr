@@ -60,6 +60,18 @@ final class ShareProposals
     }
 
     /**
+     * The keys of the libraries the server lists now: an import row may name only one of them as its origin.
+     *
+     * @return list<string>
+     *
+     * @throws PlexUnavailable
+     */
+    public function libraryKeys(Connection $connection): array
+    {
+        return array_map(fn ($library) => $library->key, $this->plex->libraries($connection));
+    }
+
+    /**
      * The state of the rows of a selection: the folder here (worked out from the pairs, with $draft laid over
      * them, when the row has none), its state and the state of its name. Two rows of the selection with one
      * real path, or one name, block each other.

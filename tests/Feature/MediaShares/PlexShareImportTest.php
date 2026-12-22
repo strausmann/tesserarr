@@ -39,7 +39,7 @@ function importUrl(string $slug = 'plex-main'): string
 }
 
 it('creates all selected shares in one transaction with an audit entry each', function () {
-    $plex = plexServerWith([]);
+    $plex = plexServerWith(plexLibraryKeys());
     $one = mediaShareRoot('Movies');
     $two = mediaShareRoot('Shows');
 
@@ -59,7 +59,7 @@ it('creates all selected shares in one transaction with an audit entry each', fu
 });
 
 it('creates nothing when one row is invalid and reports the row', function () {
-    plexServerWith([]);
+    plexServerWith(plexLibraryKeys());
 
     $answer = sessionApi(plexOperator())->post(importUrl(), ['rows' => [
         importRowOf('Fine', mediaShareRoot('Fine')),
@@ -74,7 +74,7 @@ it('creates nothing when one row is invalid and reports the row', function () {
 });
 
 it('re-validates every row on create and ignores a stale readable result', function () {
-    $plex = plexServerWith([]);
+    $plex = plexServerWith(plexLibraryKeys());
     $operator = plexOperator();
     $folder = mediaShareRoot('Movies');
     $checked = sessionApi($operator)->post('media-shares/plex/'.$plex->slug.'/check', ['rows' => [['plex_path' => '/a', 'local_path' => $folder, 'name' => 'Movies']]]);
@@ -88,7 +88,7 @@ it('re-validates every row on create and ignores a stale readable result', funct
 });
 
 it('applies the forbidden roots again on create even when the check said readable', function (string $path) {
-    plexServerWith([]);
+    plexServerWith(plexLibraryKeys());
 
     $answer = sessionApi(plexOperator())->post(importUrl(), ['rows' => [importRowOf('System', $path)]])->assertStatus(422);
 
@@ -97,7 +97,7 @@ it('applies the forbidden roots again on create even when the check said readabl
 })->with(['/', '/etc', '/usr/share', '/var', '/proc']);
 
 it('refuses the application, storage and backup folders on create', function () {
-    plexServerWith([]);
+    plexServerWith(plexLibraryKeys());
 
     foreach ([base_path(), storage_path('app'), database_path()] as $path) {
         $answer = sessionApi(plexOperator())->post(importUrl(), ['rows' => [importRowOf('Tesserarr', $path)]])->assertStatus(422);
@@ -107,7 +107,7 @@ it('refuses the application, storage and backup folders on create', function () 
 });
 
 it('refuses a row outside the configured allowed roots on create', function () {
-    plexServerWith([]);
+    plexServerWith(plexLibraryKeys());
     config(['tesserarr.share_roots' => '/srv/allowed-only']);
 
     $answer = sessionApi(plexOperator())->post(importUrl(), ['rows' => [importRowOf('Elsewhere')]])->assertStatus(422);
@@ -116,7 +116,7 @@ it('refuses a row outside the configured allowed roots on create', function () {
 });
 
 it('creates a row inside the configured allowed roots', function () {
-    plexServerWith([]);
+    plexServerWith(plexLibraryKeys());
     $folder = mediaShareRoot('Movies');
     config(['tesserarr.share_roots' => dirname($folder)]);
 
@@ -126,7 +126,7 @@ it('creates a row inside the configured allowed roots', function () {
 });
 
 it('refuses a taken name, a duplicate name, a duplicate folder and an address-like name, each with its own state', function () {
-    plexServerWith([]);
+    plexServerWith(plexLibraryKeys());
     MediaShare::query()->create(['name' => 'Taken', 'site_type' => 'central', 'root_path' => mediaShareRoot()]);
     $same = mediaShareRoot('Same');
     $link = dirname($same).'/same-link';
@@ -148,7 +148,7 @@ it('refuses a taken name, a duplicate name, a duplicate folder and an address-li
 });
 
 it('refuses more than 50 rows', function () {
-    plexServerWith([]);
+    plexServerWith(plexLibraryKeys());
     $rows = array_map(fn (int $n) => importRowOf('Library '.$n, mediaShareRoot('r'.$n)), range(1, 51));
 
     sessionApi(plexOperator())->post(importUrl(), ['rows' => $rows])->assertStatus(422)->assertJsonValidationErrors('rows');
@@ -157,7 +157,7 @@ it('refuses more than 50 rows', function () {
 });
 
 it('accepts 50 worst-case rows within the body limit', function () {
-    plexServerWith([]);
+    plexServerWith(array_map(fn (int $n) => plexLibrary((string) $n, 'Library '.$n, 'movie', ['/data/media/'.$n]), range(1, 50)));
     // Two paths of about 4000 bytes in each of 50 rows: the biggest honest request the page can send.
     $deep = mediaShareRoot();
     for ($i = 0; $i < 15; $i++) {
@@ -180,22 +180,22 @@ it('accepts 50 worst-case rows within the body limit', function () {
 });
 
 it('stores the plex connection and section key on the created share and on no manual share', function () {
-    $plex = plexServerWith([]);
+    $plex = plexServerWith(plexLibraryKeys());
     $operator = plexOperator();
-    sessionApi($operator)->post(importUrl(), ['rows' => [importRowOf('Movies', mediaShareRoot('Movies'), '/data/media/Movies', '7')]])->assertCreated();
+    sessionApi($operator)->post(importUrl(), ['rows' => [importRowOf('Movies', mediaShareRoot('Movies'), '/data/media/Movies', '3')]])->assertCreated();
     test()->actingAs($operator)->post('/media-shares', ['name' => 'By hand', 'site_type' => 'central', 'root_path' => mediaShareRoot('Hand')]);
 
     $imported = MediaShare::query()->where('name', 'Movies')->sole();
     $manual = MediaShare::query()->where('name', 'By hand')->sole();
 
     expect($imported->plex_connection_id)->toBe($plex->id)
-        ->and($imported->plex_section_key)->toBe('7')
+        ->and($imported->plex_section_key)->toBe('3')
         ->and($manual->plex_connection_id)->toBeNull()
         ->and($manual->plex_section_key)->toBeNull();
 });
 
 it('does not let the manual form set the origin of a share', function () {
-    $plex = plexServerWith([]);
+    $plex = plexServerWith(plexLibraryKeys());
 
     test()->actingAs(plexOperator())->post('/media-shares', [
         'name' => 'Forged', 'site_type' => 'central', 'root_path' => mediaShareRoot('Forged'),
@@ -206,14 +206,14 @@ it('does not let the manual form set the origin of a share', function () {
 });
 
 it('writes no path mapping on the share', function () {
-    plexServerWith([]);
+    plexServerWith(plexLibraryKeys());
     sessionApi(plexOperator())->post(importUrl(), ['rows' => [importRowOf('Movies', mediaShareRoot('Movies'))], 'remember' => true])->assertCreated();
 
     expect(DB::table('media_shares')->whereNotNull('path_mappings')->count())->toBe(0);
 });
 
 it('keeps the imported shares and clears the origin when the connection is deleted', function () {
-    $plex = plexServerWith([]);
+    $plex = plexServerWith(plexLibraryKeys());
     $operator = plexOperator();
     sessionApi($operator)->post(importUrl(), ['rows' => [importRowOf('Movies', mediaShareRoot('Movies'), '/data/media/Movies', '3')], 'remember' => true])->assertCreated();
 
@@ -227,7 +227,7 @@ it('keeps the imported shares and clears the origin when the connection is delet
 });
 
 it('remembers a pair only when asked', function () {
-    $plex = plexServerWith([]);
+    $plex = plexServerWith(plexLibraryKeys());
     $operator = plexOperator();
     $folder = mediaShareRoot('Movies');
 
@@ -243,7 +243,7 @@ it('remembers a pair only when asked', function () {
 });
 
 it('does not remember a pair that the stored pairs already give or that equals the path of plex', function () {
-    $plex = plexServerWith([]);
+    $plex = plexServerWith(plexLibraryKeys());
     $local = mappedFolder($plex->id, 'Movies');
     $same = mediaShareRoot('Same');
 
@@ -253,7 +253,7 @@ it('does not remember a pair that the stored pairs already give or that equals t
 });
 
 it('refuses a 33rd stored pair', function () {
-    $plex = plexServerWith([]);
+    $plex = plexServerWith(plexLibraryKeys());
     foreach (range(1, PlexPathTranslator::MAX_PAIRS) as $n) {
         PlexImportPrefix::query()->create(['connection_id' => $plex->id, 'plex_prefix' => '/p'.$n, 'local_prefix' => '/l'.$n]);
     }
@@ -266,7 +266,7 @@ it('refuses a 33rd stored pair', function () {
 });
 
 it('removes a stored pair', function () {
-    $plex = plexServerWith([]);
+    $plex = plexServerWith(plexLibraryKeys());
     $keep = PlexImportPrefix::query()->create(['connection_id' => $plex->id, 'plex_prefix' => '/keep', 'local_prefix' => '/k']);
     $drop = PlexImportPrefix::query()->create(['connection_id' => $plex->id, 'plex_prefix' => '/drop', 'local_prefix' => '/d']);
     $other = connectionOf(ConnectionKind::Plex);
@@ -282,7 +282,7 @@ it('removes a stored pair', function () {
 });
 
 it('audits set and remove with the connection slug and the count and no path', function () {
-    $plex = plexServerWith([]);
+    $plex = plexServerWith(plexLibraryKeys());
     $operator = plexOperator();
     $folder = mediaShareRoot('me@example.org');
     sessionApi($operator)->post(importUrl(), ['rows' => [importRowOf('Movies', $folder, '/data/media/Movies')], 'remember' => true])->assertCreated();
@@ -299,7 +299,7 @@ it('audits set and remove with the connection slug and the count and no path', f
 });
 
 it('creates a share for a folder whose name contains an at sign', function () {
-    plexServerWith([]);
+    plexServerWith(plexLibraryKeys());
     $folder = mediaShareRoot('me@example.org');
 
     sessionApi(plexOperator())->post(importUrl(), ['rows' => [importRowOf('Movies', $folder)]])->assertCreated();
@@ -308,7 +308,7 @@ it('creates a share for a folder whose name contains an at sign', function () {
 });
 
 it('returns the validated return path in the import answer', function () {
-    plexServerWith([]);
+    plexServerWith(plexLibraryKeys());
 
     $answer = sessionApi(plexOperator())->post(importUrl(), ['rows' => [importRowOf('Movies')], 'return' => '/first-run'])->assertCreated();
 
@@ -316,7 +316,7 @@ it('returns the validated return path in the import answer', function () {
 });
 
 it('returns no redirect for return=//evil.example, an absolute url or a backslash path', function (string $return) {
-    plexServerWith([]);
+    plexServerWith(plexLibraryKeys());
 
     $answer = sessionApi(plexOperator())->post(importUrl(), ['rows' => [importRowOf('Movies', mediaShareRoot('M'.md5($return)))], 'return' => $return])->assertCreated();
 
@@ -335,7 +335,7 @@ it('leaves the manual form working when plex is down', function () {
 });
 
 it('shows the new page with the plex servers and a way back', function () {
-    plexServerWith([]);
+    plexServerWith(plexLibraryKeys());
 
     $page = test()->actingAs(plexOperator())->get('/media-shares/new?return=/first-run');
 
@@ -380,7 +380,7 @@ it('holds the value that is stored against the closed folders, also when the fol
 });
 
 it('keeps the spaces of a folder name when it checks and imports, and trims the share name', function () {
-    $plex = plexServerWith([]);
+    $plex = plexServerWith(plexLibraryKeys());
     $padded = mediaShareRoot('Movies ');
     $plain = mediaShareRoot('Movies');
     $api = sessionApi(plexOperator());
@@ -393,4 +393,24 @@ it('keeps the spaces of a folder name when it checks and imports, and trims the 
 
     $share = MediaShare::query()->where('name', 'Padded')->firstOrFail();
     expect($share->root_path)->toBe($padded)->not->toBe($plain);
+});
+
+it('refuses a row whose library the server does not list and creates nothing', function () {
+    $plex = plexServerWith(plexLibraryKeys());
+
+    $answer = sessionApi(plexOperator())->post(importUrl($plex->slug), ['rows' => [importRowOf('One'), importRowOf('Ghost', null, '/data/media/Ghost', '99')]]);
+
+    $answer->assertStatus(422)->assertJsonPath('reason', 'unknown_library');
+    expect(MediaShare::query()->count())->toBe(0);
+});
+
+it('refuses the import when the server cannot confirm its libraries', function () {
+    $plex = plexServerWith(plexLibraryKeys());
+    Http::fake(['*' => plexTimeout()]);
+
+    $answer = sessionApi(plexOperator())->post(importUrl($plex->slug), ['rows' => [importRowOf('One')]]);
+
+    $answer->assertStatus(422)->assertJsonPath('reason', 'plex_unavailable');
+    expect(MediaShare::query()->count())->toBe(0)
+        ->and($answer->getContent())->not->toContain('secret-host');
 });

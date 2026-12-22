@@ -37,6 +37,16 @@ function plexServerWith(array $libraries, array $overrides = []): Connection
     return connectionOf(ConnectionKind::Plex, [...['slug' => 'plex-main', 'name' => 'Plex Main', 'base_url' => 'http://plex-main.example.invalid:32400'], ...$overrides]);
 }
 
+/** The libraries `1`, `2` and `3` of a server: the origins an import row may name. @return list<array<string, mixed>> */
+function plexLibraryKeys(): array
+{
+    return [
+        plexLibrary('1', 'Movies', 'movie', ['/data/media/Movies']),
+        plexLibrary('2', 'Shows', 'show', ['/data/media/Shows']),
+        plexLibrary('3', 'Music', 'artist', ['/data/media/Music']),
+    ];
+}
+
 function plexTimeout(): Closure
 {
     return fn () => throw new ConnectionException('cURL error 28: Operation timed out https://secret-host.example.invalid '.CONNECTION_KEY_MARKER);

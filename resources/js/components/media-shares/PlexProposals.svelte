@@ -200,7 +200,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     function edited(row: RowModel): void {
         // An emptied field is no entry: the server's own answer (stored pair, same path) refills it.
-        row.touched = row.local !== '';
+        row.touched = row.local.trim() !== '';
         const server = servers.find((candidate) => candidate.slug === row.slug);
         if (server) {
             schedule(server, row);
@@ -210,8 +210,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     function toggled(row: RowModel): void {
         row.selected = !row.selected;
         const server = servers.find((candidate) => candidate.slug === row.slug);
-        if (row.selected && server) {
-            schedule(server, row);
+        // Unticking asks again too: the server counts only ticked rows, so the row that was blocked by the one
+        // just unticked (same folder, same name) is free only after a new answer.
+        if (server) {
+            schedule(server, row.selected ? row : null);
         }
     }
 
@@ -235,6 +237,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         creating = true;
         failed = null;
         let redirect: string | null = null;
+        // The servers whose shares exist already: one transaction each, so a later failure leaves them standing.
+        const made: string[] = [];
+        const report = (reason: string): string =>
+            made.length > 0 ? t('media_shares.plex.partial', { names: made.join(', ') }) : reason;
         try {
             for (const server of servers) {
                 const rows = rowsOfServer(server).filter((row) => row.selected);
@@ -261,14 +267,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             row.nameState = wrong.name_state;
                         }
                     });
-                    failed = t(`media_shares.plex.refused.${result.reason}`);
+                    failed = report(t(`media_shares.plex.refused.${result.reason}`));
                     return;
                 }
                 redirect = result.redirect ?? redirect;
+                made.push(server.name);
                 await load(server);
             }
         } catch {
-            failed = t('media_shares.plex.failed');
+            failed = report(t('media_shares.plex.failed'));
             return;
         } finally {
             creating = false;

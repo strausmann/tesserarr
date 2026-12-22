@@ -99,3 +99,10 @@ it('permits nothing when the allowed roots hold no usable entry', function () {
 
     expect(app(AllowedRoots::class)->permits('/srv/media'))->toBeFalse();
 });
+
+it('closes the spool, backup and cache folders of the system and the data folders of the web server', function (string $path) {
+    $forbidden = app(ForbiddenRoots::class);
+
+    expect($forbidden->forbids($path))->toBeTrue()
+        ->and($forbidden->forbids($path.'/sub'))->toBeTrue();
+})->with(['/var/spool', '/var/backups', '/var/cache', '/data/caddy', '/config/caddy']);

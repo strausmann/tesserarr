@@ -29,7 +29,7 @@ final class ImportRejected extends RuntimeException
         return $this->rows;
     }
 
-    /** `rows` (some rows are wrong), `empty`, `too_many`, `unreadable` or `prefix_limit`. */
+    /** `rows` (some rows are wrong), `empty`, `too_many`, `unreadable`, `prefix_limit`, `unknown_library` or `plex_unavailable`. */
     public function reason(): string
     {
         return $this->reason;

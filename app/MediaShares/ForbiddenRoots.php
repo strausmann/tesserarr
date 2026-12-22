@@ -21,7 +21,7 @@ namespace App\MediaShares;
  */
 final class ForbiddenRoots
 {
-    public const SYSTEM = ['/bin', '/boot', '/dev', '/etc', '/lib', '/lib64', '/proc', '/root', '/run', '/sbin', '/sys', '/usr', '/var/lib', '/var/log'];
+    public const SYSTEM = ['/bin', '/boot', '/dev', '/etc', '/lib', '/lib64', '/proc', '/root', '/run', '/sbin', '/sys', '/usr', '/var/backups', '/var/cache', '/var/lib', '/var/log', '/var/spool', '/data/caddy', '/config/caddy'];
 
     /** Is $realPath (a path already resolved with realpath) forbidden? */
     public function forbids(string $realPath): bool

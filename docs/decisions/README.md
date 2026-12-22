@@ -52,4 +52,4 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0017](0017-satellite-connection-details-and-address-lock.md) | Satellite connection details and the per-address lock | accepted | 2026-12-12 |
 | [0018](0018-external-address-and-plex-web-links.md) | External address of a connection and Plex Web links | superseded by 0019 | 2026-12-15 |
 | [0019](0019-friend-plex-link-opens-the-library.md) | A friend's Plex link opens the library | accepted | 2026-12-15 |
-| [0020](0020-media-shares-from-plex-closed-roots-and-path-pairs.md) | Media shares from Plex libraries, closed roots and path pairs | accepted | 2026-12-16 |
+| [0020](0020-media-shares-from-plex-closed-roots-and-path-pairs.md) | Media shares from Plex libraries, closed roots and path pairs | accepted | 2026-12-15 |

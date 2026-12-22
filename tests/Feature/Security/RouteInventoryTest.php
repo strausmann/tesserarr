@@ -570,7 +570,7 @@ function auditedRouteCalls(): array
         ],
         'app-api.media-shares.plex.store' => [
             'setup' => function () use ($operator) {
-                Http::fake(['*' => Http::response(plexSections([]), 200)]);
+                Http::fake(['*' => Http::response(plexSections([plexLibrary('1', 'TV', 'show', ['/data/media/tv'])]), 200)]);
 
                 return ['operator' => $operator(), 'connection' => connectionOf(ConnectionKind::Plex, ['slug' => 'plex-share', 'name' => 'Plex Share', 'base_url' => 'http://plex-share.example.invalid:32400']), 'root' => mediaShareRoot()];
             },

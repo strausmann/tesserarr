@@ -44,6 +44,15 @@ the same translation for every library.
 
 ## Consequences
 
+The states of a row are a directory oracle, accepted: a person with `shares.manage` learns from `forbidden_root` or
+`outside_allowed_roots` (versus `unreadable`) whether a folder exists outside the allowed roots or on a closed path.
+The same person can already create a share on any folder that is not closed, and a share lists what is below it, so
+the states add nothing they could not reach. A refusal never repeats the path or the answer of the file system.
+
+The closed list covers `/var/backups`, `/var/cache`, `/var/spool` and the data folders of the web server
+(`/data/caddy`, `/config/caddy`); since a folder above a closed one is closed as well, `/data` and `/config` cannot be
+shares either. An import row names a library the server lists at that moment as its origin, else it is refused.
+
 Old shares on closed paths are marked, not removed. The check on create can still refuse a row the preview called
 readable; the page then shows the server's state for that row.
 

@@ -765,6 +765,179 @@ describe('MediaShareNew', () => {
         expect(JSON.stringify(sent[2])).toContain('"local_path":null');
     });
 
+    it('frees the other row of a duplicate pair when one of them is unticked', async () => {
+        const row = (state: string) => ({
+            state,
+            name_state: 'ok',
+            existing_share: null,
+            local_path: '/srv/media-test/a',
+            source: 'stored',
+            pair: null,
+        });
+        let checks = 0;
+        api.request.mockImplementation(async (url: string, method?: string) => {
+            if (method === 'POST' && url.endsWith('/check')) {
+                checks += 1;
+
+                // Both ticked: the server sees one folder twice. After one is unticked, only one is left.
+                return ok({
+                    rows:
+                        checks === 1
+                            ? [
+                                  row('duplicate_in_request'),
+                                  row('duplicate_in_request'),
+                              ]
+                            : [row('readable'), row('readable')],
+                });
+            }
+
+            return ok(proposal());
+        });
+        await render({
+            connections: [{ id: 1, slug: 'plex-main', name: 'Plex main' }],
+            return: null,
+            roots_limited: false,
+        });
+        const create = () =>
+            button('media_shares.plex.create') as HTMLButtonElement;
+
+        boxes()[0].click();
+        boxes()[1].click();
+        flushSync();
+        await vi.waitFor(() => expect(checks).toBe(1), { timeout: 3000 });
+        await vi.waitFor(
+            () =>
+                expect(
+                    document.querySelectorAll(
+                        '.tr-plexrow[data-state="duplicate_in_request"]',
+                    ).length,
+                ).toBe(2),
+            { timeout: 3000 },
+        );
+        expect(create().disabled).toBe(true);
+
+        boxes()[1].click();
+        flushSync();
+        await vi.waitFor(() => expect(checks).toBe(2), { timeout: 3000 });
+        await vi.waitFor(() => expect(create().disabled).toBe(false), {
+            timeout: 3000,
+        });
+    });
+
+    it('treats a field of spaces as empty and refills it from the answer', async () => {
+        api.request.mockImplementation(async (url: string, method?: string) =>
+            method === 'POST' && url.endsWith('/check')
+                ? ok({
+                      rows: [
+                          {
+                              state: 'readable',
+                              name_state: 'ok',
+                              existing_share: null,
+                              local_path: '/srv/media-test/a',
+                              source: 'stored',
+                              pair: null,
+                          },
+                          {
+                              state: 'unmapped',
+                              name_state: 'ok',
+                              existing_share: null,
+                              local_path: null,
+                              source: 'none',
+                              pair: null,
+                          },
+                      ],
+                  })
+                : ok(proposal()),
+        );
+        await render({
+            connections: [{ id: 1, slug: 'plex-main', name: 'Plex main' }],
+            return: null,
+            roots_limited: false,
+        });
+        const field = document.querySelector<HTMLInputElement>(
+            '.tr-plexrow input[placeholder="/srv/…"]',
+        )!;
+
+        boxes()[0].click();
+        flushSync();
+        field.value = '   ';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        await vi.waitFor(() => expect(field.value).toBe('/srv/media-test/a'), {
+            timeout: 3000,
+        });
+        const sent = api.request.mock.calls
+            .filter((c) => String(c[0]).endsWith('/check'))
+            .at(-1)!;
+        expect(JSON.stringify(sent[2])).toContain('"local_path":null');
+    });
+
+    it('names the servers that were created when a later one fails', async () => {
+        const row = {
+            state: 'readable',
+            name_state: 'ok',
+            existing_share: null,
+            local_path: '/srv/media-test/a',
+            source: 'stored',
+            pair: null,
+        };
+        api.request.mockImplementation(async (url: string, method?: string) => {
+            if (method === 'POST' && url.endsWith('/check')) {
+                return ok({ rows: [row, { ...row, state: 'unmapped' }] });
+            }
+            if (method === 'POST' && url.includes('/plex-two/import')) {
+                return {
+                    ok: false,
+                    status: 422,
+                    json: async () => ({ reason: 'unreadable', rows: {} }),
+                };
+            }
+            if (method === 'POST' && url.endsWith('/import')) {
+                return ok({ created: 1, shares: [], redirect: null });
+            }
+
+            return ok(
+                proposal({
+                    connection: {
+                        slug: url.includes('plex-two')
+                            ? 'plex-two'
+                            : 'plex-main',
+                        name: 'x',
+                    },
+                }),
+            );
+        });
+        await render({
+            connections: [
+                { id: 1, slug: 'plex-main', name: 'Plex main' },
+                { id: 2, slug: 'plex-two', name: 'Plex two' },
+            ],
+            return: null,
+            roots_limited: false,
+        });
+        const create = () =>
+            button('media_shares.plex.create') as HTMLButtonElement;
+
+        boxes()[0].click();
+        boxes()[2].click();
+        flushSync();
+        await vi.waitFor(() => expect(create().disabled).toBe(false), {
+            timeout: 3000,
+        });
+        create().click();
+
+        await vi.waitFor(
+            () =>
+                expect(document.body.textContent).toContain(
+                    'media_shares.plex.partial',
+                ),
+            { timeout: 3000 },
+        );
+        expect(document.body.textContent).not.toContain(
+            'media_shares.plex.refused.unreadable',
+        );
+        expect(inertia.router.visit).not.toHaveBeenCalled();
+    });
+
     it('shows the rows the server refused and nothing was left half done', async () => {
         api.request.mockImplementation(async (url: string, method?: string) => {
             if (method === 'POST' && url.endsWith('/import')) {

@@ -13,6 +13,7 @@ use App\Audit\AuditLogger;
 use App\Concurrency\ConcurrencyBarrier;
 use App\Concurrency\InvariantGuard;
 use App\Connections\Connection;
+use App\Connections\Plex\PlexUnavailable;
 use App\MediaShares\AbsolutePath;
 use App\MediaShares\InvalidMediaShare;
 use App\MediaShares\MediaShare;
@@ -87,6 +88,18 @@ final class PlexShareImporter
      */
     private function plan(Connection $connection, array $rows): array
     {
+        // The origin a row records (`plex_section_key`) is a library the server lists now, not a free text.
+        try {
+            $known = $this->proposals->libraryKeys($connection);
+        } catch (PlexUnavailable) {
+            throw new ImportRejected([], 'plex_unavailable');
+        }
+        foreach ($rows as $row) {
+            if (! in_array($row->sectionKey, $known, true)) {
+                throw new ImportRejected([], 'unknown_library');
+            }
+        }
+
         $payload = array_map(fn (ImportRow $row) => ['plex_path' => $row->plexPath, 'local_path' => $row->localPath === '' ? "\0" : $row->localPath, 'name' => $row->name], $rows);
         $checked = $this->proposals->check($connection, $payload);
 
