@@ -38,7 +38,7 @@ describe('plex-shares', () => {
 
     it('builds rows from a proposal with nothing ticked, and counts a ticked bad row as needing a fix', () => {
         const libraries = lib.rowsOf({
-            connection: { slug: 'p', name: 'P' },
+            connection: { id: 1, slug: 'p', name: 'P' },
             error: null,
             prefixes: [],
             libraries: [
@@ -94,12 +94,26 @@ describe('plex-shares', () => {
         await expect(
             lib.checkRows(
                 'p',
-                [{ plex_path: '/a', local_path: null, name: 'A' }],
+                [
+                    {
+                        plex_path: '/a',
+                        local_path: null,
+                        name: 'A',
+                        selected: true,
+                    },
+                ],
                 [{ from: '/a', to: '/b' }],
             ),
         ).resolves.toEqual([{ state: 'readable' }]);
         expect(api.request.mock.calls[0][2]).toEqual({
-            rows: [{ plex_path: '/a', local_path: null, name: 'A' }],
+            rows: [
+                {
+                    plex_path: '/a',
+                    local_path: null,
+                    name: 'A',
+                    selected: true,
+                },
+            ],
             draft: [{ from: '/a', to: '/b' }],
         });
     });
