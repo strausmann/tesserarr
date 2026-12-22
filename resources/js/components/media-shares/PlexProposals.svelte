@@ -180,6 +180,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             });
             server.draft = draft;
             server.pending = false;
+            failed = null;
             // A pair that was just offered changes what the untouched rows say: ask once more. Until that answer is
             // in, the selected rows still show the old mapping, so creating stays blocked (pending).
             if (JSON.stringify(draftOf(server)) !== JSON.stringify(draft)) {
@@ -189,8 +190,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             for (const row of sent) {
                 row.checking = false;
             }
+            // The rows still show the answer before the change: creating stays blocked (pending) until a check
+            // succeeds, which any edit or tick of a row asks for again.
             if (generation.get(server.slug) === mine) {
-                server.pending = false;
+                failed = t('media_shares.plex.failed');
             }
         }
     }

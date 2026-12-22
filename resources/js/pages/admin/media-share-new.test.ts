@@ -290,7 +290,28 @@ describe('MediaShareNew', () => {
                           redirect: '/first-run',
                       }),
                   }
-                : ok(proposal()),
+                : method === 'POST' && url.endsWith('/check')
+                  ? ok({
+                        rows: [
+                            {
+                                state: 'readable',
+                                name_state: 'ok',
+                                existing_share: null,
+                                local_path: '/srv/media-test/a',
+                                source: 'identity',
+                                pair: null,
+                            },
+                            {
+                                state: 'unmapped',
+                                name_state: 'ok',
+                                existing_share: null,
+                                local_path: null,
+                                source: 'none',
+                                pair: null,
+                            },
+                        ],
+                    })
+                  : ok(proposal()),
         );
         await render({
             connections: [{ id: 1, slug: 'plex-main', name: 'Plex main' }],
@@ -557,6 +578,85 @@ describe('MediaShareNew', () => {
         await vi.waitFor(() => expect(create().disabled).toBe(false), {
             timeout: 3000,
         });
+    });
+
+    it('keeps Create blocked when the check after a change fails, and frees it with the next good one', async () => {
+        const answer = (pair: unknown) => ({
+            rows: [
+                {
+                    state: 'readable',
+                    name_state: 'ok',
+                    existing_share: null,
+                    local_path: '/srv/media-test/a',
+                    source: 'manual',
+                    pair,
+                },
+                {
+                    state: 'unmapped',
+                    name_state: 'ok',
+                    existing_share: null,
+                    local_path: null,
+                    source: 'none',
+                    pair: null,
+                },
+            ],
+        });
+        let checks = 0;
+        api.request.mockImplementation(async (url: string, method?: string) => {
+            if (method === 'POST' && url.endsWith('/check')) {
+                checks += 1;
+                if (checks === 2) {
+                    throw new Error('network');
+                }
+
+                return ok(
+                    answer(
+                        checks === 1
+                            ? { from: '/data', to: '/srv/media-test' }
+                            : null,
+                    ),
+                );
+            }
+
+            return ok(proposal());
+        });
+        await render({
+            connections: [{ id: 1, slug: 'plex-main', name: 'Plex main' }],
+            return: null,
+            roots_limited: false,
+        });
+        const create = () =>
+            button('media_shares.plex.create') as HTMLButtonElement;
+        const type = (value: string) => {
+            const field = document.querySelector<HTMLInputElement>(
+                '.tr-plexrow input[placeholder="/srv/…"]',
+            )!;
+            field.value = value;
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+
+        boxes()[0].click();
+        flushSync();
+        type('/srv/media-test/a');
+        // Check 1 offers a pair, check 2 (the follow-up with it) fails.
+        await vi.waitFor(() => expect(checks).toBe(2), { timeout: 3000 });
+        await vi.waitFor(
+            () =>
+                expect(document.body.textContent).toContain(
+                    'media_shares.plex.failed',
+                ),
+            { timeout: 3000 },
+        );
+        expect(create().disabled).toBe(true);
+
+        // An edit asks again; the good answer frees Create and takes the message away.
+        type('/srv/media-test/ab');
+        await vi.waitFor(() => expect(create().disabled).toBe(false), {
+            timeout: 3000,
+        });
+        expect(document.body.textContent).not.toContain(
+            'media_shares.plex.failed',
+        );
     });
 
     it('shows the rows the server refused and nothing was left half done', async () => {
