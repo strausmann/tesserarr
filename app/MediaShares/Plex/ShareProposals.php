@@ -134,7 +134,9 @@ final class ShareProposals
         $source = 'manual';
         $local = $localInput === null || trim($localInput) === '' ? null : $localInput;
         if ($local === null) {
-            $translated = $this->translator->apply($connectionId, $plex, $draft);
+            // A folder Plex names that this server can read at the same path comes first (ADR-0020, rule 4): an old
+            // stored pair must not hide it, nor point at another folder. Then the longest stored pair, then nothing.
+            $translated = $this->rules->resolve($plex) === null ? $this->translator->apply($connectionId, $plex, $draft) : null;
             if ($translated !== null) {
                 $local = $translated;
                 $source = 'stored';

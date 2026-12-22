@@ -105,6 +105,20 @@ it('uses the plex path itself only as a prefill and shows source identity', func
         ->and($row['state'])->toBe('readable');
 });
 
+it('prefers a plex folder that is readable at the same path over a stored pair', function () {
+    // ADR-0020 rule 4: a readable identical path first. The stored pair would point at a folder that does not exist
+    // (or at another one); the folder here is the one the server can read.
+    $folder = mediaShareRoot('Movies');
+    $plex = plexServerWith([plexLibrary('1', 'Movies', 'movie', [$folder])]);
+    PlexImportPrefix::query()->create(['connection_id' => $plex->id, 'plex_prefix' => dirname($folder), 'local_prefix' => '/srv/does-not-exist-22b']);
+
+    $row = sessionApi(plexOperator())->get('media-shares/plex/'.$plex->slug)->json('libraries.0.folders.0');
+
+    expect($row['local_path'])->toBe($folder)
+        ->and($row['source'])->toBe('identity')
+        ->and($row['state'])->toBe('readable');
+});
+
 it('recognises an existing share by its real path and locks the row', function () {
     $folder = mediaShareRoot('Movies');
     MediaShare::query()->create(['name' => 'Films', 'site_type' => 'central', 'root_path' => $folder]);
