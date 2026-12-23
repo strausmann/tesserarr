@@ -34,7 +34,7 @@ maintainer; the artboards stay as approved. The expectation file of the artboard
 
 | Artboard | Added control (German label of the page) | Setting | Decided | Issue |
 | --- | --- | --- | --- | --- |
-| `Settings-General.dc.html`, `Settings-General-Phone.dc.html` | `Sicherungen vor einer Migration behalten` (English: "Backups to keep before a migration"), a number field in the section `Darstellung und Vorgaben`, styled like the other number fields | `backups.keep`: how many database backups `tesserarr:migrate` keeps, 1 to 50, default 5 | 23 December 2026 | [#174](https://github.com/strausmann/tesserarr/issues/174) |
+| `Settings-General.dc.html` (the phone artboard of the settings has no view of its own; the same page serves every width) | `Sicherungen vor einer Migration behalten` (English: "Backups to keep before a migration"), a number field in the section `Darstellung und Vorgaben`, styled like the other number fields | `backups.keep`: how many database backups `tesserarr:migrate` keeps, 1 to 50, default 5 | 23 December 2026 | [#174](https://github.com/strausmann/tesserarr/issues/174) |
 
 ## Style, logo and tokens
 
