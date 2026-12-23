@@ -50,7 +50,8 @@ it('lets an account without a password confirm its first second factor once with
     $this->postJson(route('two-factor.enable'))->assertOk();
 
     // Once: the sign-in is used up.
-    $this->getJson('/confirmation/setup_totp')->assertJson(['kinds' => []]);
+    // An empty list in assertJson would match any list; the exact value proves that no kind is offered.
+    expect($this->getJson('/confirmation/setup_totp')->assertOk()->json('kinds'))->toBe([]);
     $this->postJson('/confirmation/setup_totp/upstream')->assertForbidden();
 });
 

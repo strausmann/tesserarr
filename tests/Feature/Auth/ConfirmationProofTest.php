@@ -151,7 +151,8 @@ it('accepts the password only to set up the first second factor', function () {
     $user = User::factory()->create();
 
     $this->actingAs($user)->getJson('/confirmation/add_passkey')->assertOk()->assertJson(['kinds' => ['password_bootstrap']]);
-    $this->getJson('/confirmation/issue_token')->assertOk()->assertJson(['kinds' => []]);
+    // Exact: an empty list in assertJson would match any list and pass when the password were offered here.
+    expect($this->getJson('/confirmation/issue_token')->assertOk()->json('kinds'))->toBe([]);
     $this->postJson('/confirmation/issue_token/password', ['password' => 'password'])->assertForbidden();
     $this->postJson('/confirmation/add_passkey/password', ['password' => 'wrong'])->assertUnprocessable();
 
