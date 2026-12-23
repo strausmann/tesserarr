@@ -1418,6 +1418,7 @@
     "satellites.probe_sent": "Probe job sent to :name. The result shows in the list.",
     "satellites.register": "Register satellite",
     "satellites.register_failed": "The satellite could not be registered. Try again.",
+    "satellites.register_throttled": "Too many tries in a minute. Wait a moment, then try again.",
     "satellites.registered_at": "registered :date",
     "satellites.revoke": "Revoke satellite :name",
     "satellites.revoke_confirm": "The token stops working at once and open jobs are given up. The satellite container keeps running but is refused.",

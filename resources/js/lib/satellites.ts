@@ -46,7 +46,10 @@ export const REGISTER_URL = '/api/v1/app/satellites';
 export type RegisterResult =
     | { ok: true; satellite: SatelliteRow; plainText: string }
     | { ok: false; reason: 'validation'; errors: Record<string, string> }
-    | { ok: false; reason: 'confirmation' | 'signed_out' | 'failed' };
+    | {
+          ok: false;
+          reason: 'confirmation' | 'signed_out' | 'throttled' | 'failed';
+      };
 
 /** Registers a satellite. Never throws. */
 export async function registerSatellite(
@@ -88,6 +91,10 @@ export async function registerSatellite(
     }
     if (response.status === 401) {
         return { ok: false, reason: 'signed_out' };
+    }
+    // Too many tries in a minute (throttle:20,1): the page says so, not "try again" as for a fault.
+    if (response.status === 429) {
+        return { ok: false, reason: 'throttled' };
     }
 
     return { ok: false, reason: 'failed' };
