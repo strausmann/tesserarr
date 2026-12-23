@@ -504,9 +504,7 @@ function notices_self_test(): int
     $expect('the entry carries the text of the nested copy', array_values($entries[0]['files']), ["nested copy\n"]);
     $entries = notices_entries($listed, [], $tree, ['b@2.0.0'], [], "standard\n");
     $expect('without a directory it falls back to the top-level copy', array_values($entries[0]['files']), ["top-level copy\n"]);
-    foreach (['node_modules/b/LICENSE', 'node_modules/a/node_modules/b/LICENSE'] as $file) {
-        unlink("{$tree}/{$file}");
-    }
+    array_map('unlink', ["{$tree}/node_modules/b/LICENSE", "{$tree}/node_modules/a/node_modules/b/LICENSE"]);
     foreach (['node_modules/b', 'node_modules/a/node_modules/b', 'node_modules/a/node_modules', 'node_modules/a', 'node_modules'] as $folder) {
         rmdir("{$tree}/{$folder}");
     }
