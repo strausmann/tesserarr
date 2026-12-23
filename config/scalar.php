@@ -52,13 +52,16 @@ return [
             'clientKey' => 'curl',
         ],
 
-        // Scalar's default fonts come from its own servers; use the system fonts.
+        // Set as a precaution: the pinned bundle has no web fonts any more (the option is deprecated there and
+        // changes nothing), but an older or later version may load them from Scalar's servers.
         'withDefaultFonts' => false,
 
         'defaultOpenAllTags' => false,
         'defaultOpenFirstTag' => true,
         'showOperationId' => true,
-        'hideClientButton' => false,
+        // The "Open API Client" link leads to client.scalar.com and carries the address of this instance's
+        // document in its query; the "Test request" window stays.
+        'hideClientButton' => true,
         'expandAllModelSections' => false,
         'expandAllResponses' => false,
         'expandAllSchemaProperties' => false,
@@ -70,6 +73,7 @@ return [
 
         // A token typed into the reference stays in the page, not in localStorage.
         'persistAuth' => false,
+        // Precaution as for the fonts: the pinned bundle declares the option but nothing reads it.
         'telemetry' => false,
         'showDeveloperTools' => 'never',
         'agent' => ['disabled' => true],
