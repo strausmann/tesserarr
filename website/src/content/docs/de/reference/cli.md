@@ -7,6 +7,22 @@ description: Jeder tesserarr-Befehl von artisan, mit seinen Argumenten und Optio
 
 Führe einen Befehl über den Einstiegspunkt `artisan` des Images aus, zum Beispiel `docker compose run --rm --no-deps web artisan list tesserarr`. Die Beschreibungen stammen aus dem Code und sind englisch.
 
+## `tesserarr:audit:prune`
+
+Delete audit log entries older than the retention period (audit.retention_days)
+
+### Aufruf
+
+```text
+tesserarr:audit:prune [--dry-run]
+```
+
+### Optionen
+
+| Option | Beschreibung | Standard |
+| --- | --- | --- |
+| `--dry-run` | count what would be deleted, delete nothing |  |
+
 ## `tesserarr:connection:test`
 
 Test one connection by its slug, all of a kind, or all of them; exit 0 only when every one is ok

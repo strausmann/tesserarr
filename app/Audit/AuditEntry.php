@@ -12,8 +12,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * One row of the append-only audit log. The database refuses UPDATE and
- * DELETE on the table (trigger audit_entries_append_only); write through
- * AuditLogger only.
+ * TRUNCATE on the table, and DELETE except for the retention prune
+ * (trigger audit_entries_append_only, ADR-0021); write through AuditLogger only.
  *
  * @property int $id
  * @property Carbon $occurred_at
