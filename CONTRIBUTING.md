@@ -646,6 +646,18 @@ php scripts/third_party_notices.php generate composer-licences.json npm-licences
 (That replaces `vendor/` and `node_modules/` with the production trees; run it in a throw-away copy of the repository or
 reinstall the development trees afterwards.)
 
+**Renovate pull requests.** A Renovate update that adds a package to the production tree or removes one makes the file stale. The
+workflow `Renovate notices` (`.github/workflows/renovate-notices.yml`) regenerates it for such a pull request and commits it
+to the `renovate/*` branch as the Renovate app (`chore(deps): regenerate THIRD_PARTY_NOTICES`); every check then runs again on
+the new head. It reacts to pull requests that change `composer.lock` or `package-lock.json`, come from this repository, from the
+Renovate app and from a branch `renovate/*`, and only runs `generate` with the installs of the licence gate (`npm ci --ignore-scripts`,
+`composer install --no-scripts`): the job that runs the repository's scripts has no secret, and the job that holds the app
+token checks out nothing and writes the one file it is handed. The file has a code owner, so the pull request still needs the
+maintainer's approval and does not merge by itself: a new package in the image is a decision to look at. Without the app
+credentials, or when the commit does not come (the check `Renovate notices` shows why), regenerate by hand with the commands
+above and push the file to the Renovate branch. Renovate stops updating a branch that carries a commit of somebody else, so
+after a hand-made commit the rebase of that branch is yours too.
+
 **Scope.** The file covers the Composer and npm packages that ship, plus the texts in `resources/licenses/base-image/`
 (FrankenPHP, Caddy, PHP, and the helper code of the build tool that sits in the browser bundle: the module preload
 helper of Vite, whose licence is the one of Vite-Plus, Rolldown and Vite). The operating system packages of the base
@@ -684,7 +696,10 @@ the built image and checks that it names every Composer package of the image and
 pinned by digest in the workflows and scripts (PostgreSQL, Playwright, Trivy). It runs self-hosted twice a day, at
 02:17 and 14:17 UTC (`.github/workflows/renovate.yml`; a merge happens in the run after the checks finished), as its own
 GitHub App, which is no bypass actor of the rulesets, reads `renovate.json`
-from `main` and opens pull requests against `main` and every `milestone/**` branch. Files shared with `main` (workflows, scripts, `docker/base-images.env`) are updated on `main` only
+from `main` and opens pull requests against `main` and every `milestone/**` branch. The app is identified by its **client ID**,
+the repository variable `RENOVATE_APP_CLIENT_ID` (not a secret), and the secret `RENOVATE_APP_PRIVATE_KEY`; the secret
+`RENOVATE_APP_ID` (the numeric app ID, `app-id` of `actions/create-github-app-token`, deprecated) is only used while the variable is empty. Set the variable,
+and `renovate.yml` and `renovate-notices.yml` use it from the next run; then the secret can be deleted. Files shared with `main` (workflows, scripts, `docker/base-images.env`) are updated on `main` only
 and reach a milestone with its sync pull request. Dependabot opens no version updates; Dependabot alerts stay on.
 
 - **Commit messages** follow Conventional Commits: `chore(deps):` for updates that do not ship (development
@@ -717,13 +732,20 @@ and reach a milestone with its sync pull request. Dependabot opens no version up
   package that moved to another place in `node_modules` (compared with the copies of the same package on the target
   branch); bundled copies inside another package's tarball are never an allowed version. Whether an entry is
   bundled follows from the tree (a package above it that bundles it), not from its `inBundle` flag, and the two must
-  agree. A Composer package belongs in
+  agree. Every dependency must also resolve, by Node's lookup, to a copy that satisfies the range its consumer declares
+  (the "invalid" of `npm ls`, with npm's own range rules: `^`, `~`, `||`, hyphen and x-ranges, prereleases only next to a
+  comparator of the same `major.minor.patch`, `npm:` aliases, the `overrides` of `package.json`), so a package that moved
+  in the tree cannot load a version its own range excludes. The lockfiles are found with `git ls-files`: one committed
+  under `vendor/`, `node_modules/` or `.dev/` is checked like the others, one that git ignores is not, and a `yarn.lock`,
+  `pnpm-lock.yaml`, `npm-shrinkwrap.json`, `bun.lock` or `bun.lockb` anywhere is refused, because nothing here would check
+  what it installs. A Composer package belongs in
   `packages` exactly when `require` needs it, and Composer prereleases are ordered like Composer orders them
   (`beta9` < `beta10` < `RC1`). A `--base` that is not a commit fails the check.
 - **When `Lockfile sources` refuses a legitimate update.** The check fails closed on cases the project does not have
   today: an npm alias that only a dependency declares, a Composer metapackage, a `dev-*` version, a path repository
-  declared with a glob, and an npm dedupe that lets a package load an older copy that already sat in the tree (still
-  within its range, but lower than what it loaded on the target branch). Such a pull request needs the maintainer: confirm the change by hand (the package, its source
+  declared with a glob, an npm dedupe that lets a package load an older copy that already sat in the tree (still
+  within its range, but lower than what it loaded on the target branch), and a dependency range that is a dist tag
+  (`latest`), a URL or `workspace:`, which no version comparison can read. Such a pull request needs the maintainer: confirm the change by hand (the package, its source
   and why it is needed), then extend `scripts/lockfile_sources.py` with a test for that case in the same pull request,
   instead of merging past a red check. An update that changes `composer.json`,
   `package.json`, a workflow, a GitHub Action or `docker/Dockerfile` waits for the maintainer's review, as does every

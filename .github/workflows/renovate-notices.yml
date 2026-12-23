@@ -1,0 +1,211 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: Renovate notices
+
+# A Renovate pull request that adds a package to the production tree, or removes one, makes THIRD_PARTY_NOTICES stale and
+# the check "Third-party notices are up to date" of the licence gate red (CONTRIBUTING.md, "THIRD_PARTY_NOTICES"). This
+# workflow regenerates the file for such a pull request and commits it to the Renovate branch, so the update does not
+# wait for a hand-made commit. Everything else about the pull request stays as it was: the file has a code owner, so the
+# maintainer's approval is still needed (the update does not merge by itself), and every required check runs again on the
+# new head.
+#
+# Two jobs, so that no secret meets code of the pull request:
+#   generate   runs the repository's own scripts on the pull request, with a read-only token and no secret. It only
+#              installs with --ignore-scripts / --no-scripts (no install script of a package runs) and hands over one
+#              text file as an artefact.
+#   push       has the app token (the Renovate app, write access to contents) and checks out nothing. It takes the
+#              artefact as data and writes it to THIRD_PARTY_NOTICES on the branch through the contents API. Whatever
+#              reaches the file, the licence gate generates the file again and compares, so a changed text is red.
+#
+# Trigger: `pull_request`, never `pull_request_target`. The pull request must come from this repository, from the
+# Renovate app, on a branch `renovate/*`; a fork never gets here (and would get no secret from this event anyway). If
+# the credentials of the app are not set, the run ends with a notice. A run that finds the file current does nothing.
+# The commit is made as the app, so Renovate sees its own author and keeps updating the branch; if Renovate rebases the
+# branch, the push that follows starts this workflow again and the file is regenerated.
+
+on:
+  pull_request:
+    branches: [main, 'milestone/**']
+    types: [opened, synchronize, reopened]
+    paths:
+      - composer.lock
+      - package-lock.json
+
+permissions: {}
+
+concurrency:
+  group: renovate-notices-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  generate:
+    name: Regenerate THIRD_PARTY_NOTICES
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.user.login == 'strausmann-renovate[bot]'
+      && startsWith(github.event.pull_request.head.ref, 'renovate/')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      # The merge of the branch into its target, as the licence gate reads it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Detect manifests
+        id: app
+        run: |
+          if [ -f composer.json ] && [ -f package.json ] && [ -f THIRD_PARTY_NOTICES ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Renovate notices::This branch has no THIRD_PARTY_NOTICES (or no application) yet; nothing to regenerate."
+          fi
+
+      - name: Set up PHP 8.5
+        if: steps.app.outputs.exists == 'true'
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: composer:v2
+
+      # license-checker-rseidelsohn 5.0.1 requires Node 24.
+      - name: Set up Node 24
+        if: steps.app.outputs.exists == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+
+      # No install script runs: --ignore-scripts for npm, --no-scripts for Composer, the same commands as the licence gate.
+      - name: Install the npm production tree
+        if: steps.app.outputs.exists == 'true'
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Install the Composer production tree
+        if: steps.app.outputs.exists == 'true'
+        run: composer install --no-dev --no-scripts --no-autoloader --no-interaction --ignore-platform-reqs
+
+      - name: Licence lists
+        if: steps.app.outputs.exists == 'true'
+        run: |
+          composer licenses --format=json --no-dev --locked > "$RUNNER_TEMP/composer-licences.json"
+          npx --yes license-checker-rseidelsohn@5.0.1 --production --excludePrivatePackages --json > "$RUNNER_TEMP/npm-licences.json"
+
+      - name: Generate the file and compare it with the branch
+        id: compare
+        if: steps.app.outputs.exists == 'true'
+        run: |
+          set -euo pipefail
+          php scripts/third_party_notices.php generate "$RUNNER_TEMP/composer-licences.json" "$RUNNER_TEMP/npm-licences.json" licence-policy.yml > "$RUNNER_TEMP/THIRD_PARTY_NOTICES"
+          if cmp -s "$RUNNER_TEMP/THIRD_PARTY_NOTICES" THIRD_PARTY_NOTICES; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "THIRD_PARTY_NOTICES is current."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            diff -u THIRD_PARTY_NOTICES "$RUNNER_TEMP/THIRD_PARTY_NOTICES" | head -n 80 || true
+          fi
+
+      - name: Hand over the file
+        if: steps.compare.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: third-party-notices
+          path: ${{ runner.temp }}/THIRD_PARTY_NOTICES
+          if-no-files-found: error
+          retention-days: 1
+
+  push:
+    name: Commit the file to the Renovate branch
+    needs: generate
+    if: needs.generate.outputs.changed == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    # The app token is the only credential; this job's GITHUB_TOKEN reads nothing.
+    permissions: {}
+    steps:
+      # The client ID is a repository variable, the app ID a secret (the deprecated input). While the variable is empty
+      # the app ID keeps working; the same two paths as renovate.yml.
+      - name: Check the app credentials
+        id: app
+        env:
+          CLIENT_ID: ${{ vars.RENOVATE_APP_CLIENT_ID }}
+          APP_ID: ${{ secrets.RENOVATE_APP_ID }}
+          APP_KEY: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+        run: |
+          set -eu
+          mode=none
+          if [ -n "$APP_KEY" ]; then
+            if [ -n "$CLIENT_ID" ]; then mode=client; elif [ -n "$APP_ID" ]; then mode=legacy; fi
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          if [ "$mode" = none ]; then
+            echo "::notice title=Renovate notices::The Renovate app credentials are not set. THIRD_PARTY_NOTICES was not committed; regenerate it by hand (CONTRIBUTING.md)."
+          fi
+
+      - name: Installation token of the Renovate app
+        id: token
+        if: steps.app.outputs.mode == 'client'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-metadata: read
+
+      - name: Installation token of the Renovate app (app ID)
+        id: token-legacy
+        if: steps.app.outputs.mode == 'legacy'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.RENOVATE_APP_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-metadata: read
+
+      - name: Fetch the file
+        if: steps.app.outputs.mode != 'none'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: third-party-notices
+          path: ${{ runner.temp }}/notices
+
+      # Only data goes in: the file as text, on the branch the event names, and only while that branch still ends at the
+      # commit the file was generated for (a newer push starts this workflow again).
+      - name: Commit it
+        if: steps.app.outputs.mode != 'none'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token || steps.token-legacy.outputs.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          FILE: ${{ runner.temp }}/notices/THIRD_PARTY_NOTICES
+        run: |
+          set -euo pipefail
+          if ! [[ "$BRANCH" =~ ^renovate/[A-Za-z0-9._/-]+$ ]]; then
+            echo "::error::The branch name '$BRANCH' is not a Renovate branch."
+            exit 1
+          fi
+          if ! [ -s "$FILE" ] || [ "$(stat -c %s "$FILE")" -gt 20000000 ]; then
+            echo "::error::The handed-over file is empty or larger than 20 MB."
+            exit 1
+          fi
+          tip=$(gh api "repos/$REPO/git/ref/heads/$BRANCH" --jq .object.sha)
+          if [ "$tip" != "$HEAD_SHA" ]; then
+            echo "::notice title=Renovate notices::The branch moved on (now $tip); the run for that push regenerates the file."
+            exit 0
+          fi
+          blob=$(gh api "repos/$REPO/contents/THIRD_PARTY_NOTICES?ref=$HEAD_SHA" --jq .sha)
+          base64 -w0 "$FILE" > "$RUNNER_TEMP/notices.b64"
+          jq -n --arg branch "$BRANCH" --arg sha "$blob" --rawfile content "$RUNNER_TEMP/notices.b64" \
+            '{message: "chore(deps): regenerate THIRD_PARTY_NOTICES", branch: $branch, sha: $sha, content: $content}' \
+            | gh api --method PUT "repos/$REPO/contents/THIRD_PARTY_NOTICES" --input - --jq '.commit.sha'

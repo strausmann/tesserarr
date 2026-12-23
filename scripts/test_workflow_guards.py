@@ -303,5 +303,187 @@ class ThirdPartyNoticesTest(unittest.TestCase):
         self.assertTrue((ROOT / "THIRD_PARTY_NOTICES").read_text().startswith("Third-party notices of Tesserarr"))
 
 
+def code_lines(text: str) -> list[str]:
+    """The lines of a workflow without comments, stripped."""
+    return [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith("#")]
+
+
+def steps_of(text: str, job: str) -> list[str]:
+    """The steps of one job as text blocks (a step starts with `      - ` at the indent of the steps)."""
+    body = text[text.index(f"\n  {job}:\n") + 1 :]
+    following = re.search(r"\n  [a-z][a-z-]*:\n", body[len(job) + 4 :])
+    if following:
+        body = body[: len(job) + 4 + following.start()]
+    return [b for b in re.split(r"\n      - ", body)[1:]]
+
+
+# The inputs of actions/create-github-app-token at the pinned commit (its action.yml, read for #129):
+# `app-id` is deprecated in favour of `client-id`; main.js reads `client-id` first and falls back to `app-id`.
+APP_TOKEN_INPUTS = {"client-id", "app-id", "private-key", "owner", "repositories", "enterprise", "skip-token-revoke", "github-api-url"}
+APP_TOKEN_PIN = "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc"
+
+
+def with_keys(step: str) -> set[str]:
+    block = step.split("\n        with:\n", 1)
+    if len(block) < 2:
+        return set()
+    return set(re.findall(r"^          ([a-z][a-z-]*):", block[1].split("\n        env:")[0], re.M))
+
+
+class RenovateAppCredentialsTest(unittest.TestCase):
+    """#129: the client ID is a repository variable; the app ID keeps working while the variable is empty."""
+
+    WORKFLOW_FILES = ("renovate.yml", "renovate-notices.yml")
+
+    def token_steps(self, name: str) -> dict[str, str]:
+        text = (WORKFLOWS / name).read_text()
+        found: dict[str, str] = {}
+        for job in re.findall(r"^  ([a-z][a-z-]*):$", text.split("\njobs:\n", 1)[1], re.M):
+            for step in steps_of(text, job):
+                if APP_TOKEN_PIN in step:
+                    found["client" if "client-id:" in step else "legacy"] = step
+        return found
+
+    def test_there_is_one_step_per_way_and_each_runs_only_in_its_mode(self) -> None:
+        for name in self.WORKFLOW_FILES:
+            with self.subTest(workflow=name):
+                steps = self.token_steps(name)
+                self.assertEqual(sorted(steps), ["client", "legacy"])
+                self.assertIn("if: steps.app.outputs.mode == 'client'", steps["client"])
+                self.assertIn("if: steps.app.outputs.mode == 'legacy'", steps["legacy"])
+                self.assertIn("client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}", steps["client"])
+                self.assertNotIn("app-id:", steps["client"].replace("client-id:", ""))
+                self.assertIn("app-id: ${{ secrets.RENOVATE_APP_ID }}", steps["legacy"])
+                self.assertNotIn("client-id:", steps["legacy"])
+
+    def test_every_input_is_one_the_pinned_action_declares(self) -> None:
+        for name in self.WORKFLOW_FILES:
+            for way, step in self.token_steps(name).items():
+                with self.subTest(workflow=name, way=way):
+                    unknown = {k for k in with_keys(step) if k not in APP_TOKEN_INPUTS and not k.startswith("permission-")}
+                    self.assertEqual(unknown, set())
+                    self.assertIn("private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}", step)
+
+    def test_the_mode_prefers_the_client_id_and_needs_the_key(self) -> None:
+        for name in self.WORKFLOW_FILES:
+            blocks = [b for b in run_blocks((WORKFLOWS / name).read_text()) if "mode=" in b]
+            with self.subTest(workflow=name):
+                self.assertEqual(len(blocks), 1)
+                self.assertIn('if [ -n "$APP_KEY" ]; then', blocks[0])
+                self.assertIn('if [ -n "$CLIENT_ID" ]; then mode=client; elif [ -n "$APP_ID" ]; then mode=legacy; fi', blocks[0])
+                self.assertIn('echo "mode=$mode" >> "$GITHUB_OUTPUT"', blocks[0])
+
+    def test_renovate_takes_the_token_of_whichever_step_ran(self) -> None:
+        text = (WORKFLOWS / "renovate.yml").read_text()
+        self.assertIn("token: ${{ steps.token.outputs.token || steps.token-legacy.outputs.token }}", text)
+        self.assertIn("CLIENT_ID: ${{ vars.RENOVATE_APP_CLIENT_ID }}", text)
+
+    def test_the_lockfile_of_the_release_tools_can_be_written_by_the_npm_of_renovate(self) -> None:
+        # npm 12 refuses to fetch a tarball by URL (--allow-remote, default none): EALLOWREMOTE on npm-12.x.tgz.
+        self.assertIn(
+            """RENOVATE_CUSTOM_ENV_VARIABLES: '{"npm_config_allow_remote":"all"}'""",
+            code_lines((WORKFLOWS / "renovate.yml").read_text()),
+        )
+
+
+class RenovateNoticesWorkflowTest(unittest.TestCase):
+    """A Renovate pull request that changes the production tree gets THIRD_PARTY_NOTICES regenerated.
+
+    The workflow runs the repository's scripts on a pull request, so the guards are about what may meet what: no secret
+    in the job that runs pull request code, no checkout in the job that has the token, no `pull_request_target`.
+    """
+
+    TEXT = (WORKFLOWS / "renovate-notices.yml").read_text()
+
+    def jobs(self) -> tuple[str, str]:
+        generate = self.TEXT[self.TEXT.index("\n  generate:\n") : self.TEXT.index("\n  push:\n")]
+        push = self.TEXT[self.TEXT.index("\n  push:\n") :]
+        return generate, push
+
+    def test_it_runs_on_pull_request_and_never_on_pull_request_target(self) -> None:
+        lines = code_lines(self.TEXT)
+        self.assertIn("pull_request:", lines)
+        self.assertNotIn("pull_request_target:", lines)
+        self.assertNotIn("workflow_run:", lines)
+        self.assertIn("permissions: {}", lines)
+
+    def test_only_a_branch_of_this_repository_from_the_renovate_app_gets_in(self) -> None:
+        generate, _ = self.jobs()
+        for condition in (
+            "github.event.pull_request.head.repo.full_name == github.repository",
+            "github.event.pull_request.user.login == 'strausmann-renovate[bot]'",
+            "startsWith(github.event.pull_request.head.ref, 'renovate/')",
+        ):
+            self.assertIn(condition, generate)
+
+    def test_the_job_that_runs_pull_request_code_has_no_secret_and_a_read_only_token(self) -> None:
+        generate, _ = self.jobs()
+        self.assertNotIn("secrets.", generate)
+        self.assertNotIn("vars.", generate)
+        self.assertNotIn("create-github-app-token", generate)
+        self.assertIn("permissions:\n      contents: read", generate)
+        self.assertEqual(generate.count("persist-credentials: false"), 1)
+        self.assertIn("uses: actions/checkout@", generate)
+
+    def test_no_install_script_of_a_package_runs(self) -> None:
+        generate, _ = self.jobs()
+        lines = code_lines(generate)
+        self.assertIn("run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund", lines)
+        self.assertIn("run: composer install --no-dev --no-scripts --no-autoloader --no-interaction --ignore-platform-reqs", lines)
+        self.assertNotIn("npm install", generate.replace("npm ci", ""))
+
+    def test_generation_is_the_gates_command_and_the_result_is_compared_with_the_branch(self) -> None:
+        generate, _ = self.jobs()
+        self.assertIn(
+            'php scripts/third_party_notices.php generate "$RUNNER_TEMP/composer-licences.json" "$RUNNER_TEMP/npm-licences.json" licence-policy.yml > "$RUNNER_TEMP/THIRD_PARTY_NOTICES"',
+            generate,
+        )
+        self.assertIn('cmp -s "$RUNNER_TEMP/THIRD_PARTY_NOTICES" THIRD_PARTY_NOTICES', generate)
+        gate = (WORKFLOWS / "licence-gate.yml").read_text()
+        for command in ("composer licenses --format=json --no-dev --locked", "npx --yes license-checker-rseidelsohn@5.0.1 --production --excludePrivatePackages --json"):
+            self.assertIn(command, generate)
+            self.assertIn(command, gate, "the lists must be made like the licence gate makes them")
+
+    def test_the_job_with_the_token_checks_out_nothing_and_writes_one_file_to_the_branch_it_was_generated_for(self) -> None:
+        _, push = self.jobs()
+        self.assertNotIn("actions/checkout", push)
+        self.assertNotIn("actions/setup-", push)
+        self.assertNotIn("composer ", push)
+        self.assertIn("permissions: {}", push)
+        self.assertEqual(push.count("permission-contents: write"), 2)
+        self.assertNotIn("permission-workflows", push)
+        self.assertIn("needs.generate.outputs.changed == 'true'", push)
+        self.assertIn('if [ "$tip" != "$HEAD_SHA" ]; then', push)
+        self.assertIn("^renovate/[A-Za-z0-9._/-]+$", push)
+        self.assertEqual(len(re.findall(r"--method PUT", push)), 1)
+        self.assertIn('"repos/$REPO/contents/THIRD_PARTY_NOTICES"', push)
+
+    def test_nothing_of_the_pull_request_is_interpolated_into_a_script(self) -> None:
+        for block in run_blocks(self.TEXT):
+            self.assertNotIn("${{", block)
+
+    def test_the_commit_message_is_a_conventional_commit(self) -> None:
+        self.assertIn("chore(deps): regenerate THIRD_PARTY_NOTICES", self.TEXT)
+
+    def test_the_file_stays_owned(self) -> None:
+        # Renovate merges by itself only what changes files without a code owner (CODEOWNERS); the notices file is
+        # not on that list, so a pull request that changes it waits for the maintainer.
+        lines = code_lines((ROOT / ".github" / "CODEOWNERS").read_text())
+        unowned = [line for line in lines if "@" not in line]
+        self.assertTrue(unowned)  # the lockfiles and docker/base-images.env
+        self.assertNotIn("THIRD_PARTY_NOTICES", unowned)
+        self.assertIn("*                       @strausmann", lines)
+
+
+class CiPrivacyScanTest(unittest.TestCase):
+    """#136 L8: the scan reads the tests of the privacy scan too (their examples are built at run time)."""
+
+    def test_no_test_file_is_exempt_from_the_repository_scan(self) -> None:
+        text = (WORKFLOWS / "ci.yml").read_text()
+        exempt = text[text.index("          exempt=(") :].split(")\n", 1)[0]
+        self.assertNotIn("scripts/test_", exempt)
+        self.assertIn(":!scripts/privacy_scan.py", exempt)
+
+
 if __name__ == "__main__":
     unittest.main()
