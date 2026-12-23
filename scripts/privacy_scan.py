@@ -20,6 +20,10 @@ With ``--suffix`` only files with that ending are read. The built site
 bundles (_astro/, pagefind/) are third-party code whose credits name their
 translators' e-mail addresses, while every page and the sitemap are ours.
 
+Every file is read as bytes, whatever its format, twice: as UTF-8 with replacement and without NUL bytes (which
+makes UTF-16 and UTF-32 text readable). Limit: compressed content (zip, gzip, a compressed PNG text chunk) cannot be
+seen. A file with a chance match is released by path and SHA-256 in EXEMPT_FILES, never by a suffix.
+
 Standard library only. Prints each finding with file and line, exits 1 when
 there is one.
 """
@@ -27,6 +31,7 @@ there is one.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import sys
 from pathlib import Path
@@ -44,21 +49,10 @@ ALLOWED_EMAIL = re.compile(
     re.IGNORECASE,
 )
 SKIP_DIRS = {"node_modules", ".astro", "dist", ".git"}
-# The only files that are not read: a real image or font, named by its suffix AND by the first bytes of that format.
-# Anything else is read as bytes, whatever it holds: a NUL byte or an invalid UTF-8 sequence hides nothing, and a text
-# file that only carries an image's suffix is read too.
-BINARY_FORMATS: dict[str, tuple[bytes, ...]] = {
-    ".png": (b"\x89PNG\r\n\x1a\n",),
-    ".jpg": (b"\xff\xd8\xff",),
-    ".jpeg": (b"\xff\xd8\xff",),
-    ".gif": (b"GIF87a", b"GIF89a"),
-    ".webp": (b"RIFF",),
-    ".ico": (b"\x00\x00\x01\x00",),
-    ".woff": (b"wOFF",),
-    ".woff2": (b"wOF2",),
-    ".ttf": (b"\x00\x01\x00\x00", b"true"),
-    ".otf": (b"OTTO",),
-}
+# Every file is read, whatever its format: no suffix, mark or magic number decides what it is. A file with a chance
+# match in its bytes (a real image or font) may be released by its path AND its SHA-256, with the reason; a suffix
+# never releases anything. Empty today: no file of the scanned trees needs it.
+EXEMPT_FILES: dict[tuple[str, str], str] = {}
 
 
 def findings_in(text: str, name: str) -> list[str]:
@@ -88,20 +82,20 @@ def files_under(path: Path, suffixes: tuple[str, ...] = ()) -> list[Path]:
     )
 
 
-def is_named_binary(file: Path, data: bytes) -> bool:
-    prefixes = BINARY_FORMATS.get(file.suffix.lower())
-    if not prefixes or not data.startswith(prefixes):
-        return False
-    return file.suffix.lower() != ".webp" or data[8:12] == b"WEBP"
+def is_exempt(file: Path, data: bytes) -> bool:
+    """Only a file named in EXEMPT_FILES, by path and by the SHA-256 of these very bytes."""
+    digest = hashlib.sha256(data).hexdigest()
+    posix = file.as_posix()
+    return any(digest == sha and (posix == path or posix.endswith("/" + path)) for path, sha in EXEMPT_FILES)
 
 
-def texts_of(data: bytes) -> list[str]:
-    """The text(s) to search in the bytes of one file: UTF-16 by its mark, else UTF-8 with replacement.
+def views_of(data: bytes) -> list[str]:
+    """The texts that are searched in the bytes of one file, always all of them: no mark or format switches one off.
 
-    A NUL byte may sit inside a value, so the text is searched a second time without its NULs.
+    The raw bytes as UTF-8 with replacement (an invalid byte hides nothing), and the same bytes without NUL bytes,
+    which turns UTF-16 and UTF-32 text with ASCII characters into plain text, in either byte order. Compressed
+    content (zip, gzip, a compressed PNG text chunk) is not visible to either view.
     """
-    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
-        return [data.decode("utf-16", errors="replace")]
     text = data.decode("utf-8", errors="replace")
     return [text, text.replace("\x00", "")] if "\x00" in text else [text]
 
@@ -123,10 +117,14 @@ def main(argv: list[str] | None = None) -> int:
             except OSError as error:
                 found.append(f"{file}: cannot be read ({error.strerror or error}), so it is not scanned")
                 continue
-            if is_named_binary(file, data):
+            if is_exempt(file, data):
                 continue
-            for text in texts_of(data):
-                found += [f for f in findings_in(text, str(file)) if f not in found]
+            seen: set[str] = set()
+            for text in views_of(data):
+                for finding in findings_in(text, str(file)):
+                    if finding not in seen:
+                        seen.add(finding)
+                        found.append(finding)
     for finding in found:
         print(f"::error::{finding}", file=sys.stderr)
     if found:

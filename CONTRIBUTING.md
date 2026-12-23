@@ -574,7 +574,10 @@ still available as the artifact `website-dist`.
   route, regenerate, commit.
 - The `real-data scan` job (`scripts/privacy_scan.py`) fails on private IPv4 addresses (the carrier-grade NAT range of Tailscale included), host
   names of an installation and personal e-mail addresses in `website/src`, `website/public` and `website/openapi`; the
-  `build` job runs it again over the pages and the sitemap of the built site in `website/dist`.
+  `build` job runs it again over the pages and the sitemap of the built site in `website/dist`. The scan reads every
+  file as bytes, whatever its format: once as UTF-8 with replacement and once without NUL bytes, which also covers
+  UTF-16 and UTF-32 text. It cannot see into compressed content (zip, gzip, compressed PNG text). A file with a chance
+  match that cannot change is listed in `EXEMPT_FILES` by path and SHA-256 with a reason, never by a suffix.
 - The website needs Node 22.23.4 or newer (Astro's minimum); `website/.nvmrc` pins the Node 26 line that CI uses. The
   `NODE_IMAGE` of `docker/base-images.env` builds the app's assets with the same Node 26 line.
 
