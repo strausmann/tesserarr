@@ -3,9 +3,8 @@ title: Anmeldewege
 description: Welche Anmeldewege es gibt, wie sie an Konten binden und wie weit einem vorgelagerten zweiten Faktor vertraut wird.
 ---
 
-Du schaltest jeden Weg ein oder aus: Passkey, Benutzername und Passwort, OpenID Connect (mehrere Anbieter gleichzeitig),
-Plex und die [Kopfzeilen-Anmeldung](#kopfzeilen-anmeldung-hinter-einem-forward-auth-proxy) eines Forward-Auth-Proxys (Authelia, oauth2-proxy und ähnliche, Entscheidung 0010).
-Jeder Weg meldet ein bestehendes Konto an; keiner legt eines an (Entscheidung 0004).
+Du schaltest OpenID Connect (mehrere Anbieter gleichzeitig), Plex und die [Kopfzeilen-Anmeldung](#kopfzeilen-anmeldung-hinter-einem-forward-auth-proxy) eines Forward-Auth-Proxys (Authelia, oauth2-proxy und ähnliche, Entscheidung 0010) ein oder aus.
+Passkey und Benutzername mit Passwort sind immer an, diese Version hat dafür keinen Schalter. Jeder Weg meldet ein bestehendes Konto an; keiner legt eines an (Entscheidung 0004).
 
 **Zweiter Faktor eines vorgelagerten Anbieters.** Je Anmeldeweg wählst du (Entscheidung 0015):
 
@@ -39,6 +38,12 @@ Zahl im Protokoll (nie mit den Konten).
   Einschalten wird nie abgelehnt.
 - Zwei Administratoren, die im selben Moment handeln, heben das nicht untereinander auf: Von zwei Änderungen, die
   zusammen ein Konto ohne Weg ließen, gilt die eine und wird die andere abgelehnt.
+- **Was nicht geprüft wird,** weil Tesserarr es an den Einstellungen nicht sehen kann: ein falsches Client-Geheimnis, falsche
+  Scopes oder ein falscher Issuer eines Anbieters (Issuer und Client-ID sind gesperrt, solange Identitäten bestehen), die
+  Umgebungsvariablen der Kopfzeilen-Anmeldung (Geheimnis, Proxy-Adressen, die Subject-Kopfzeile: eine neue beginnt einen neuen
+  Namensraum, niemand, der vorher angemeldet war, ist mehr bekannt), `TESSERARR_PASSKEY_RP_ID` und eine geänderte `APP_URL`
+  (Passkeys sind an den Host gebunden). Prüfe sie gegen die [Konfiguration](/tesserarr/de/install/configuration/), bevor du
+  sie änderst, und halte für dein eigenes Konto einen zweiten Weg bereit.
 - Es gibt **keinen Kommandozeilen-Weg**, der einen Anmeldeweg entfernt; dort braucht es also keine Ausnahme. Die
   letzte Möglichkeit des Betreibers, das [Zurücksetzen eines Faktors](/tesserarr/de/admin/mfa-and-recovery/#wenn-jemand-sein-gerät-verloren-hat),
   ist mit Absicht ausgenommen: Es stellt dem Konto im selben Schritt eine Wiederherstellungs-Einladung aus, das Konto hat
@@ -46,8 +51,9 @@ Zahl im Protokoll (nie mit den Konten).
 
 ## Passwort und Passkey
 
-Beide sind an, bis du sie abschaltest. Ein abgeschalteter Weg antwortet für jeden Namen gleich mit 403, so erfährt
-niemand, welche Konten es gibt; Anmeldeseite und Einladung zeigen nur die eingeschalteten Wege.
+Beide sind immer an: Es gibt dafür keinen Schalter in der Oberfläche und keinen Befehl. Ein abgeschalteter Weg (Plex,
+die Kopfzeilen-Anmeldung, ein Anbieter) antwortet für jeden Namen gleich mit 403, so erfährt niemand, welche Konten es
+gibt; Anmeldeseite und Einladung zeigen nur die eingeschalteten Wege.
 
 - **Passwort:** Der Anmeldename ist der Benutzername oder eine **bestätigte** Konto-Adresse. Jeder Versuch prüft genau
   einen Passwort-Hash (einen Platzhalter gleicher Kosten, wenn kein Konto passt) und dauert mindestens die Timebox der

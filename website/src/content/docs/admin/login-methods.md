@@ -3,9 +3,9 @@ title: Sign-in methods
 description: Which sign-in methods exist, how they bind to accounts and how far an upstream second factor is trusted.
 ---
 
-You switch each method on or off: passkey, user name and password, OpenID Connect (several providers in parallel), Plex
-and the header sign-in of a forward-auth proxy (Authelia, oauth2-proxy and similar, decision record 0010). Every method
-signs in an existing account; none creates one (decision record 0004).
+You switch OpenID Connect (several providers in parallel), Plex and the header sign-in of a forward-auth proxy (Authelia,
+oauth2-proxy and similar, decision record 0010) on or off; passkey and user name with password are always on, this
+version has no switch for them. Every method signs in an existing account; none creates one (decision record 0004).
 
 **Second factor of an upstream provider.** Per method you choose (decision record 0015):
 
@@ -37,14 +37,20 @@ number (never the accounts).
   `tesserarr:invite:recovery`), then try again. Switching things on is never refused.
 - Two administrators acting at the same moment cannot undo this between them: of two changes that together would leave
   an account without a way in, one is applied and the other refused.
+- **What is not checked,** because Tesserarr cannot see it from the settings: a wrong client secret, scopes or issuer of a
+  provider (the issuer and client ID are locked while identities exist), the environment variables of the header
+  sign-in (secret, proxy addresses, the subject header: a new one starts a new namespace, nobody signed in before is known
+  any more), `TESSERARR_PASSKEY_RP_ID` and a changed `APP_URL` (passkeys are bound to the host). Check them against the
+  [configuration](/tesserarr/install/configuration/) before you change them, and keep a second way in for your own account.
 - There is **no command-line path** that removes a method, so nothing needs an exception there. The operator's
   last resort, [resetting a factor](/tesserarr/admin/mfa-and-recovery/#when-someone-lost-their-device), is exempt on
   purpose: it issues the account a recovery invitation in the same step, so the account always has a way back.
 
 ## Password and passkey
 
-Both are on until you switch them off. A switched-off method answers 403 for every name alike, so nobody learns which
-accounts exist; the sign-in page and the invitation show only the methods that are on.
+Both are always on: there is no switch for them in the interface or on the command line. A switched-off method (Plex,
+the header sign-in, a provider) answers 403 for every name alike, so nobody learns which accounts exist; the sign-in page
+and the invitation show only the methods that are on.
 
 - **Password:** the sign-in name is the user name or a **confirmed** account address. Every attempt checks one password
   hash (a placeholder of the same cost when no account matches) and takes at least the sign-in timebox

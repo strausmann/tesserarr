@@ -338,5 +338,9 @@ describe('OIDC providers of the sign-in settings', () => {
         expect(
             document.querySelector('#oidc-enabled-error')?.textContent,
         ).toContain('without a way to sign in: 1');
+        // The refusal describes the switch that was used, not the provider open in the form below.
+        expect(toggle.getAttribute('aria-describedby')).toBe(
+            'oidc-enabled-error',
+        );
     });
 });

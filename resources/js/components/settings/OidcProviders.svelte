@@ -25,6 +25,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      */
     let { providers }: { providers: OidcProviderRow[] } = $props();
 
+    // The provider whose switch was used last: its switch is described by the refusal under the list.
+    let switched = $state<number | null>(null);
     const errors = $derived((page.props as { errors?: Record<string, string> }).errors ?? {});
 
     let picked = $state<number | null>(null);
@@ -83,6 +85,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     /** The switch and the trust of one provider: saved at once, the secret kept. */
     async function change(row: OidcProviderRow, patch: { enabled?: boolean; mfa_trust?: MfaTrust }): Promise<void> {
+        if (patch.enabled !== undefined) {
+            switched = row.id;
+        }
         const next = { ...formOf(row), ...patch };
         if (!(await confirmed(next, row))) {
             // Cancelled: the radio group shows the stored trust again.
@@ -180,7 +185,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                 checked={row.enabled}
                                 data-switch={row.id}
                                 aria-labelledby="oidc-{row.id}"
-                                aria-describedby={errors.enabled && current?.id === row.id ? 'oidc-enabled-error' : undefined}
+                                aria-describedby={errors.enabled && switched === row.id ? 'oidc-enabled-error' : undefined}
                                 onchange={(e) => change(row, { enabled: (e.currentTarget as HTMLInputElement).checked })}
                             />
                             <span class="tr-sub">{row.enabled ? t('oidc.list.shown') : t('oidc.list.hidden')}</span>
