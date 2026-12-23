@@ -2742,6 +2742,7 @@
 
     .tr-cardrow-body {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: var(--tr-space-3);
         min-height: 56px;
@@ -2758,12 +2759,13 @@
         background: var(--tr-sunken);
     }
 
+    /* A long name keeps a readable width (10rem); what does not fit beside it (the state mark) moves under it. */
     .tr-cardrow-text {
         display: flex;
-        flex: 1 1 auto;
+        flex: 1 1 10rem;
         flex-direction: column;
         min-width: 0;
-        overflow-wrap: anywhere;
+        overflow-wrap: break-word;
     }
 
     .tr-cardrow-title {
@@ -2771,7 +2773,11 @@
     }
 
     .tr-cardrow-end {
+        display: inline-flex;
         flex: none;
+        align-items: center;
+        gap: var(--tr-space-2);
+        margin-inline-start: auto;
         text-align: end;
     }
 
