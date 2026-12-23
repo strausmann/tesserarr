@@ -209,9 +209,10 @@ function notices_licence_files(string $directory): array
  * @param  array<string, mixed>  $policy
  * @param  list<string>  $shippedNpm  "name@version" the bundle can contain
  * @param  list<string>  $ownComposer  names of the project's own Composer packages
+ * @param  array<string, string>  $npmDirectories  "name@version" => directory of that installation, relative to the root
  * @return list<array{ecosystem: string, name: string, expression: string, files: array<string, string>, fallback: bool}>
  */
-function notices_entries(array $packages, array $policy, string $root, array $shippedNpm, array $ownComposer, string $mitText): array
+function notices_entries(array $packages, array $policy, string $root, array $shippedNpm, array $ownComposer, string $mitText, array $npmDirectories = []): array
 {
     $exceptions = [];
     foreach ((array) ($policy['x-licence-exceptions'] ?? []) as $exception) {
@@ -235,7 +236,8 @@ function notices_entries(array $packages, array $policy, string $root, array $sh
                 continue;
             }
             $name = substr($id, 0, (int) strrpos($id, '@'));
-            $directory = "{$root}/node_modules/{$name}";
+            // The copy the list names, not the top-level one: two versions of a package can both be installed.
+            $directory = "{$root}/".($npmDirectories[$id] ?? "node_modules/{$name}");
         }
 
         $expression = $exceptions[$purl] ?? $package['expression'];
@@ -262,6 +264,27 @@ function notices_entries(array $packages, array $policy, string $root, array $sh
     usort($entries, fn (array $a, array $b): int => [$a['ecosystem'], $a['name']] <=> [$b['ecosystem'], $b['name']]);
 
     return $entries;
+}
+
+/**
+ * Where each npm package of the licence-checker list is installed, relative to the root:
+ * "/repo/node_modules/a/node_modules/b" gives "node_modules/a/node_modules/b".
+ *
+ * @param  array<string, mixed>  $npm  output of `license-checker-rseidelsohn --json`
+ * @return array<string, string>
+ */
+function notices_npm_directories(array $npm): array
+{
+    $directories = [];
+    foreach ($npm as $id => $package) {
+        $path = str_replace('\\', '/', (string) ($package['path'] ?? ''));
+        $at = strpos('/'.$path, '/node_modules/');
+        if ($at !== false) {
+            $directories[(string) $id] = substr('/'.$path, $at + 1);
+        }
+    }
+
+    return $directories;
 }
 
 /**
@@ -393,7 +416,8 @@ function notices_first_difference(string $current, string $expected): string
 function notices_build(string $composerList, string $npmList, string $policyFile, string $root): array
 {
     $policy = licence_read_json($policyFile);
-    $packages = licence_packages(licence_read_json($composerList), licence_read_json($npmList));
+    $npmList = licence_read_json($npmList);
+    $packages = licence_packages(licence_read_json($composerList), $npmList);
 
     $installed = licence_read_json("{$root}/vendor/composer/installed.json");
     $own = [];
@@ -414,7 +438,7 @@ function notices_build(string $composerList, string $npmList, string $policyFile
     }
     $mit = rtrim($mit)."\n";
 
-    $entries = notices_entries($packages, $policy, $root, $shipped, $own, $mit);
+    $entries = notices_entries($packages, $policy, $root, $shipped, $own, $mit, notices_npm_directories($npmList));
 
     return [notices_render($entries), array_map(fn (array $e): string => $e['name'], $entries)];
 }
@@ -433,6 +457,11 @@ function notices_self_test(): int
     $expect('no text for 0BSD', notices_text_required('0BSD'), false);
     $expect('text for an OR with a licence that asks', notices_text_required('(MIT OR CC0-1.0)'), true);
     $expect('no text when every side asks nothing', notices_text_required('(CC0-1.0 OR Unlicense)'), false);
+    $expect('a nested installation keeps its own directory', notices_npm_directories([
+        'b@2.0.0' => ['path' => '/ci/work/node_modules/a/node_modules/b'],
+        'b@1.0.0' => ['path' => '/ci/work/node_modules/b'],
+        'odd@1.0.0' => ['path' => '/ci/work/elsewhere'],
+    ]), ['b@2.0.0' => 'node_modules/a/node_modules/b', 'b@1.0.0' => 'node_modules/b']);
     $expect('star is ignored', notices_licence_ids('MIT*'), ['MIT']);
     $expect('parentheses around everything are dropped', notices_plain_expression('((AFL-2.1 OR BSD-3-Clause))'), 'AFL-2.1 OR BSD-3-Clause');
     $expect('two groups keep theirs', notices_plain_expression('(MIT) OR (GPL-3.0-only)'), '(MIT) OR (GPL-3.0-only)');
@@ -463,6 +492,25 @@ function notices_self_test(): int
 
     $installed = ['packages' => [['name' => 'x/a', 'dist' => ['type' => 'zip']], ['name' => 'own/pkg', 'dist' => ['type' => 'path']], ['name' => 'x/gone', 'dist' => ['type' => 'zip']]]];
     $expect('image check names the package that is missing', notices_unlisted_composer($installed, $rendered), ['x/gone']);
+
+    // Two versions of one package: the entry has to carry the text of the copy the list names.
+    $tree = sys_get_temp_dir().'/notices-tree-'.bin2hex(random_bytes(4));
+    mkdir("{$tree}/node_modules/b", 0777, true);
+    mkdir("{$tree}/node_modules/a/node_modules/b", 0777, true);
+    file_put_contents("{$tree}/node_modules/b/LICENSE", "top-level copy\n");
+    file_put_contents("{$tree}/node_modules/a/node_modules/b/LICENSE", "nested copy\n");
+    $listed = ['pkg:npm/b@2.0.0' => ['label' => 'npm b@2.0.0', 'expression' => '(MIT)']];
+    $entries = notices_entries($listed, [], $tree, ['b@2.0.0'], [], "standard\n", ['b@2.0.0' => 'node_modules/a/node_modules/b']);
+    $expect('the entry carries the text of the nested copy', array_values($entries[0]['files']), ["nested copy\n"]);
+    $entries = notices_entries($listed, [], $tree, ['b@2.0.0'], [], "standard\n");
+    $expect('without a directory it falls back to the top-level copy', array_values($entries[0]['files']), ["top-level copy\n"]);
+    foreach (['node_modules/b/LICENSE', 'node_modules/a/node_modules/b/LICENSE'] as $file) {
+        unlink("{$tree}/{$file}");
+    }
+    foreach (['node_modules/b', 'node_modules/a/node_modules/b', 'node_modules/a/node_modules', 'node_modules/a', 'node_modules'] as $folder) {
+        rmdir("{$tree}/{$folder}");
+    }
+    rmdir($tree);
 
     $directory = sys_get_temp_dir().'/notices-'.bin2hex(random_bytes(4));
     mkdir($directory);
