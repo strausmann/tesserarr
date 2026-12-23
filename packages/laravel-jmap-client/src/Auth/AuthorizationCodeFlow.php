@@ -80,7 +80,7 @@ final class AuthorizationCodeFlow
             'code_verifier' => $request->codeVerifier,
         ], 'the code exchange');
         if ($status !== 200) {
-            throw new OAuthFailed(TokenEndpoint::error($json), 'the code exchange');
+            throw new OAuthFailed(TokenEndpoint::error($json, $status), 'the code exchange');
         }
 
         return TokenSet::fromResponse($json);

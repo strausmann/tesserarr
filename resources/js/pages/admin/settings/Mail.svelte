@@ -107,6 +107,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 
     function discover(): void {
+        // A new discovery is another server: what was learned about the last one (a refused registration, the client id typed for it) does not carry over.
+        refused = false;
+        clientId = '';
         send('post', '/settings/mail/discover', { from_address: address, from_name: name, session_url: manual ? sessionUrl : '' }, 'discover');
     }
 
@@ -140,6 +143,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 
     // The verification page of the mail server, only when it is an absolute https URL.
+    // A server that refused to register a client is answered at the client id field (issue 215): it stays open,
+    // with the reason beside it, and the button then starts the sign-in with the id that was typed. It stays open
+    // once it was asked for: a later failure of the sign-in (another error key) does not close it again.
+    let refused = $state(false);
+    $effect(() => {
+        if (errors.client_id !== undefined) refused = true;
+    });
+    const askClientId = $derived(refused);
     const deviceLink = $derived(safeHttpsUrl(pending?.device?.verification_uri_complete) ?? safeHttpsUrl(pending?.device?.verification_uri));
 
     let confirmDisconnect = $state(false);
@@ -272,15 +283,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         </div>
                     {:else}
                         {#if pending.methods.includes('device')}
-                            {#if !pending.registers}
-                                <!-- No dynamic registration: the client the mail server's administrator registered. -->
+                            {#if !pending.registers || askClientId}
+                                <!-- No dynamic registration, or the server refused it: the client the mail server's administrator registered. -->
                                 <Field purpose="identifier" label={t('mail_settings.field.client_id')} bind:value={clientId} hint={t('mail_settings.device.client_hint')} error={errors.client_id ?? null} />
                             {/if}
                             <button
                                 type="button"
                                 class="tr-button tr-button--primary self-start"
-                                disabled={busy !== '' || (!pending.registers && clientId.trim() === '')}
-                                onclick={() => send('post', '/settings/mail/device', pending?.registers ? {} : { client_id: clientId }, 'device')}
+                                disabled={busy !== '' || ((!pending.registers || askClientId) && clientId.trim() === '')}
+                                onclick={() => send('post', '/settings/mail/device', pending?.registers && !askClientId ? {} : { client_id: clientId }, 'device')}
                             >
                                 {busy === 'device' ? t('mail_settings.device.starting') : t('mail_settings.device.start')}
                             </button>

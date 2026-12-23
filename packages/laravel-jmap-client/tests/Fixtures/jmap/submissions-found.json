@@ -1,0 +1,16 @@
+{
+    "methodResponses": [
+        [
+            "EmailSubmission/query",
+            {
+                "accountId": "A13824",
+                "queryState": "q1",
+                "canCalculateChanges": false,
+                "position": 0,
+                "ids": ["ES-3bab7f9a-623e-4acf-99a5-2e67facb02a0"]
+            },
+            "submissions"
+        ]
+    ],
+    "sessionState": "75128aab4b1b"
+}

@@ -10,6 +10,7 @@ namespace App\Mail\Transport;
 use App\Mail\MailAccount;
 use App\Mail\MailAccountTokenStore;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\Factory;
 use Strausmann\JmapClient\Auth\TokenEndpoint;
 use Strausmann\JmapClient\Auth\TokenRefresher;
@@ -19,6 +20,8 @@ use Strausmann\JmapClient\Credentials\Credentials;
 use Strausmann\JmapClient\Discovery\HostGuard;
 use Strausmann\JmapClient\Exceptions\JmapException;
 use Strausmann\JmapClient\JmapClient;
+use Strausmann\JmapClient\JmapTransportException;
+use Strausmann\JmapClient\SendLedger;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\SentMessage;
@@ -44,6 +47,7 @@ final class AccountTransport extends AbstractTransport
         private readonly Factory $http,
         private readonly MailAccountTokenStore $tokens,
         private readonly Container $container,
+        private readonly SendLedger $ledger,
     ) {
         parent::__construct();
     }
@@ -58,10 +62,21 @@ final class AccountTransport extends AbstractTransport
         }
 
         if ($account->transport === MailAccount::JMAP) {
+            // The time of one send starts here: a token refresh and the wait for its lock count against it (JmapClient::SEND_BUDGET).
+            // Making the client (it refreshes the token) and the send are one step: whatever a server said in either
+            // leaves as the classified exception and nothing else.
+            $started = microtime(true);
             try {
-                $id = $this->jmapClient($account)->sendMessage($message->toString(), $message->getEnvelope());
+                $id = $this->jmapClient($account, $started)->sendMessage($message->toString(), $message->getEnvelope());
             } catch (JmapException $failed) {
-                throw new TransportException($failed->getMessage(), $failed->getCode());
+                throw JmapTransportException::from($failed);
+            } catch (QueryException $failed) {
+                // Nothing was sent. The text of the database (it holds the statement) is never passed on.
+                throw new TransportException(match ($failed->getCode()) {
+                    // Another worker held the lock of the refresh for too long (MailAccountTokenStore::LOCK_WAIT).
+                    '55P03' => 'The token refresh waited too long for another refresh (token_lock_timeout).',
+                    default => 'A database error stopped the mail before it was sent (database_failed).',
+                });
             }
             $message->setMessageId($id);
 
@@ -100,13 +115,19 @@ final class AccountTransport extends AbstractTransport
         return $smtp;
     }
 
-    public function jmapClient(MailAccount $account): JmapClient
+    /** @param float|null $started when the send of the message began (microtime): what is left of the budget is the client's */
+    public function jmapClient(MailAccount $account, ?float $started = null): JmapClient
     {
+        $credentials = $this->credentials($account);
+
         return new JmapClient(
             $this->http,
             (string) $account->jmap_session_url,
-            $this->credentials($account),
+            $credentials,
             $this->guard(),
+            JmapClient::TIMEOUT,
+            $started === null ? JmapClient::SEND_BUDGET : max(0.0, JmapClient::SEND_BUDGET - (microtime(true) - $started)),
+            $this->ledger,
         );
     }
 

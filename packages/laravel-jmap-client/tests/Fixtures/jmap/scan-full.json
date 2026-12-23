@@ -1,0 +1,459 @@
+{
+    "methodResponses": [
+        [
+            "Email/get",
+            {
+                "accountId": "A13824",
+                "state": "s1",
+                "list": [],
+                "notFound": []
+            },
+            "base"
+        ],
+        [
+            "Email/query",
+            {
+                "accountId": "A13824",
+                "queryState": "q1",
+                "canCalculateChanges": false,
+                "position": 0,
+                "ids": [
+                    "Mother0",
+                    "Mother1",
+                    "Mother2",
+                    "Mother3",
+                    "Mother4",
+                    "Mother5",
+                    "Mother6",
+                    "Mother7",
+                    "Mother8",
+                    "Mother9",
+                    "Mother10",
+                    "Mother11",
+                    "Mother12",
+                    "Mother13",
+                    "Mother14",
+                    "Mother15",
+                    "Mother16",
+                    "Mother17",
+                    "Mother18",
+                    "Mother19",
+                    "Mother20",
+                    "Mother21",
+                    "Mother22",
+                    "Mother23",
+                    "Mother24",
+                    "Mother25",
+                    "Mother26",
+                    "Mother27",
+                    "Mother28",
+                    "Mother29",
+                    "Mother30",
+                    "Mother31",
+                    "Mother32",
+                    "Mother33",
+                    "Mother34",
+                    "Mother35",
+                    "Mother36",
+                    "Mother37",
+                    "Mother38",
+                    "Mother39",
+                    "Mother40",
+                    "Mother41",
+                    "Mother42",
+                    "Mother43",
+                    "Mother44",
+                    "Mother45",
+                    "Mother46",
+                    "Mother47",
+                    "Mother48",
+                    "Mother49"
+                ]
+            },
+            "q-sent"
+        ],
+        [
+            "Email/get",
+            {
+                "accountId": "A13824",
+                "state": "s1",
+                "list": [
+                    {
+                        "id": "Mother0",
+                        "messageId": ["Mother0@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother1",
+                        "messageId": ["Mother1@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother2",
+                        "messageId": ["Mother2@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother3",
+                        "messageId": ["Mother3@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother4",
+                        "messageId": ["Mother4@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother5",
+                        "messageId": ["Mother5@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother6",
+                        "messageId": ["Mother6@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother7",
+                        "messageId": ["Mother7@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother8",
+                        "messageId": ["Mother8@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother9",
+                        "messageId": ["Mother9@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother10",
+                        "messageId": ["Mother10@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother11",
+                        "messageId": ["Mother11@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother12",
+                        "messageId": ["Mother12@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother13",
+                        "messageId": ["Mother13@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother14",
+                        "messageId": ["Mother14@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother15",
+                        "messageId": ["Mother15@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother16",
+                        "messageId": ["Mother16@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother17",
+                        "messageId": ["Mother17@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother18",
+                        "messageId": ["Mother18@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother19",
+                        "messageId": ["Mother19@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother20",
+                        "messageId": ["Mother20@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother21",
+                        "messageId": ["Mother21@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother22",
+                        "messageId": ["Mother22@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother23",
+                        "messageId": ["Mother23@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother24",
+                        "messageId": ["Mother24@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother25",
+                        "messageId": ["Mother25@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother26",
+                        "messageId": ["Mother26@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother27",
+                        "messageId": ["Mother27@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother28",
+                        "messageId": ["Mother28@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother29",
+                        "messageId": ["Mother29@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother30",
+                        "messageId": ["Mother30@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother31",
+                        "messageId": ["Mother31@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother32",
+                        "messageId": ["Mother32@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother33",
+                        "messageId": ["Mother33@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother34",
+                        "messageId": ["Mother34@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother35",
+                        "messageId": ["Mother35@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother36",
+                        "messageId": ["Mother36@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother37",
+                        "messageId": ["Mother37@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother38",
+                        "messageId": ["Mother38@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother39",
+                        "messageId": ["Mother39@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother40",
+                        "messageId": ["Mother40@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother41",
+                        "messageId": ["Mother41@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother42",
+                        "messageId": ["Mother42@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother43",
+                        "messageId": ["Mother43@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother44",
+                        "messageId": ["Mother44@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother45",
+                        "messageId": ["Mother45@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother46",
+                        "messageId": ["Mother46@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother47",
+                        "messageId": ["Mother47@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother48",
+                        "messageId": ["Mother48@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "Mother49",
+                        "messageId": ["Mother49@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    }
+                ],
+                "notFound": []
+            },
+            "g-sent"
+        ],
+        [
+            "Email/query",
+            {
+                "accountId": "A13824",
+                "queryState": "q1",
+                "canCalculateChanges": false,
+                "position": 0,
+                "ids": []
+            },
+            "q-drafts"
+        ],
+        [
+            "Email/get",
+            {
+                "accountId": "A13824",
+                "state": "s1",
+                "list": [],
+                "notFound": []
+            },
+            "g-drafts"
+        ]
+    ],
+    "sessionState": "75128aab4b1b"
+}

@@ -1,6 +1,21 @@
 {
     "methodResponses": [
         [
+            "Email/import",
+            {
+                "accountId": "A13824",
+                "created": {
+                    "m": {
+                        "id": "Mf40b5f831efa7233b9eb1c7f",
+                        "blobId": "G4c6751edf9dd6903ff54b792e432fba781271beb",
+                        "threadId": "T1",
+                        "size": 1803
+                    }
+                }
+            },
+            "import"
+        ],
+        [
             "error",
             {
                 "type": "unknownMethod",

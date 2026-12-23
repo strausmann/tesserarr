@@ -1,0 +1,18 @@
+{
+    "methodResponses": [
+        [
+            "Email/set",
+            {
+                "accountId": "A13824",
+                "oldState": "1",
+                "newState": "1",
+                "destroyed": null,
+                "notDestroyed": {
+                    "Mf40b5f831efa7233b9eb1c7f": { "type": "notFound" }
+                }
+            },
+            "destroy"
+        ]
+    ],
+    "sessionState": "75128aab4b1b"
+}

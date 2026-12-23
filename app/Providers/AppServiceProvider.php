@@ -19,6 +19,7 @@ use App\Identity\Oidc\DnsHostResolver;
 use App\Identity\Oidc\GuardedOidcClient;
 use App\Identity\Oidc\HostResolver;
 use App\Identity\Oidc\OidcHttpClient;
+use App\Mail\MailSendLedger;
 use App\Mail\MailSetup;
 use App\Mail\Transport\AccountTransport;
 use App\Privacy\PiiEncrypter;
@@ -54,6 +55,7 @@ use Laravel\Sanctum\Sanctum;
 use Strausmann\JmapClient\Discovery\DnsResolver;
 use Strausmann\JmapClient\Discovery\HostGuard;
 use Strausmann\JmapClient\Discovery\SystemDnsResolver;
+use Strausmann\JmapClient\SendLedger;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -64,6 +66,8 @@ class AppServiceProvider extends ServiceProvider
     {
         RoleBoot::apply($this->app, InstanceRole::fromEnv());
 
+        // What the mail sender remembers of the sends it began (issue 202): the first attempt sends at once, later ones look first.
+        $this->app->singleton(SendLedger::class, MailSendLedger::class);
         $this->app->singleton(ConcurrencyBarrier::class, fn (Application $app) => self::barrier($app));
 
         // The parsed configuration of the live connection (DB_URL included).

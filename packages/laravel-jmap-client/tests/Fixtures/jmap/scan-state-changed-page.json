@@ -1,0 +1,239 @@
+{
+    "methodResponses": [
+        [
+            "Email/get",
+            {
+                "accountId": "A13824",
+                "state": "s2",
+                "list": [],
+                "notFound": []
+            },
+            "base"
+        ],
+        [
+            "Email/query",
+            {
+                "accountId": "A13824",
+                "queryState": "q1",
+                "canCalculateChanges": false,
+                "position": 20,
+                "ids": [
+                    "M20",
+                    "M21",
+                    "M22",
+                    "M23",
+                    "M24",
+                    "M25",
+                    "M26",
+                    "M27",
+                    "M28",
+                    "M29",
+                    "M30",
+                    "M31",
+                    "M32",
+                    "M33",
+                    "M34",
+                    "M35",
+                    "M36",
+                    "M37",
+                    "M38",
+                    "M39",
+                    "M40",
+                    "M41",
+                    "M42",
+                    "M43",
+                    "M44"
+                ],
+                "total": 45
+            },
+            "q-sent"
+        ],
+        [
+            "Email/get",
+            {
+                "accountId": "A13824",
+                "state": "s2",
+                "list": [
+                    {
+                        "id": "M20",
+                        "messageId": ["M20@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M21",
+                        "messageId": ["M21@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M22",
+                        "messageId": ["M22@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M23",
+                        "messageId": ["M23@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M24",
+                        "messageId": ["M24@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M25",
+                        "messageId": ["M25@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M26",
+                        "messageId": ["M26@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M27",
+                        "messageId": ["M27@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M28",
+                        "messageId": ["M28@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M29",
+                        "messageId": ["M29@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M30",
+                        "messageId": ["M30@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M31",
+                        "messageId": ["M31@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M32",
+                        "messageId": ["M32@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M33",
+                        "messageId": ["M33@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M34",
+                        "messageId": ["M34@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M35",
+                        "messageId": ["M35@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M36",
+                        "messageId": ["M36@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M37",
+                        "messageId": ["M37@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M38",
+                        "messageId": ["M38@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M39",
+                        "messageId": ["M39@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M40",
+                        "messageId": ["M40@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M41",
+                        "messageId": ["M41@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M42",
+                        "messageId": ["M42@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M43",
+                        "messageId": ["M43@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    },
+                    {
+                        "id": "M44",
+                        "messageId": ["M44@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    }
+                ],
+                "notFound": []
+            },
+            "g-sent"
+        ]
+    ],
+    "sessionState": "75128aab4b1b"
+}

@@ -12,8 +12,8 @@ link reaches a log, the audit log or an error message; a failed delivery is logg
 
 Tesserarr keeps no copy of a sent mail, but the **mail account does**: over JMAP every mail is filed in the Sent folder
 of the sending account, with the recipient's address and, for a recipient without a PGP key, the link in plain text.
-Set the retention of that folder in your mail server. A delivery that fails after the mail was handed over may leave it
-in the Drafts folder as well, and a delivery the queue retries after a timeout may arrive twice.
+Set the retention of that folder in your mail server. See [Delivery and retries](#delivery-and-retries) for what
+happens when a delivery fails.
 
 ## JMAP (recommended)
 
@@ -26,8 +26,9 @@ in the Drafts folder as well, and a delivery the queue retries after a timeout m
 
    It follows at most three redirects, https only. A server whose address is in a private network (LAN, VPN, carrier-grade NAT …) is refused until you switch on **Allow mail servers in private networks**. Found nothing? Tick
    **Enter the session address myself** and enter it, for example `https://mail.example.org/jmap/session`.
-2. **Sign in with the mail account.** When the server offers it, Tesserarr registers itself as a client and shows a
-   **code**. Open the sign-in page of the mail server, sign in as the sending account and enter the code; Tesserarr
+2. **Sign in with the mail account.** When the server offers it, Tesserarr tries to register itself as a client and shows a
+   **code**. A server may refuse that registration (see the Stalwart example); the page then says so, opens the
+   **Client ID** field and leaves the other ways below it open. Open the sign-in page of the mail server, sign in as the sending account and enter the code; Tesserarr
    notices it within the interval the server sets. This needs no address of Tesserarr that the mail server can reach, so
    it works behind any reverse proxy or tunnel.
 
@@ -47,9 +48,89 @@ needed** and no mail goes out until you sign in again. Tesserarr never falls bac
 
 ### Example: Stalwart
 
-Stalwart offers all three discovery ways (depending on its configuration and your DNS), registers clients by itself and
-offers the code sign-in. Enter the sender address, choose **Sign in with mail account**, open the page it shows and
-confirm. The code is valid for a few minutes.
+Stalwart offers all three discovery ways (depending on its configuration and your DNS) and the code sign-in, but it
+does **not** let Tesserarr register a client for the code sign-in by itself: it refuses the registration of a device
+client that was made on the fly. The page then says that the server does not let Tesserarr register a client. Do one of
+these:
+
+- Ask the administrator of the mail server to register a client for the device sign-in (grant type
+  `urn:ietf:params:oauth:grant-type:device_code`) and enter its **Client ID**, then choose **Sign in with mail account**,
+  open the page it shows and confirm. The code is valid for a few minutes.
+- Use a **token** or an **app password** of the sending account instead (below the sign-in options).
+
+## Delivery and retries
+
+Every mail is queued and tried up to three times, 30 s and 120 s apart (the worker of the image runs with `--tries=3`).
+What a failed attempt leaves behind, and what you can rely on, depends on how the account sends.
+
+### Where you see a mail that was stopped
+
+A mail that failed for good is a **failed job**. The **Queue worker** line of the [self-test](/tesserarr/admin/status/#self-test)
+warns when there are any from the **last 7 days**: it names their number and the reasons (`submission_unknown`,
+`draft_not_removed`, `max_attempts` for a job the queue ended for having been tried too often, `delivery`), never an
+address or a link. The entry names the reason and nothing of the recipient. On the console:
+
+- `artisan queue:failed` lists them.
+- `artisan queue:forget <id>` removes one after you looked at it (the warning goes with it), `artisan queue:flush` removes all.
+- `artisan queue:retry <id>` queues one again with a fresh count of attempts. That is safe after an unknown outcome:
+  Tesserarr remembers for 30 days that a send for this mail began (see below) and looks for the mail first. Failed jobs
+  older than 29 days are removed every night, a day before the memory of the first attempt expires; a retry of a job that
+  was kept is therefore always looked at first. **Before you retry a mail whose outcome was unknown, look in the Sent and
+  the Drafts folder of the sending account yourself**: the memory may be gone (see the next section).
+
+### JMAP: no double delivery, no draft left behind
+
+- **One Message-ID for all attempts.** Each mail gets its Message-ID when it is queued, and every attempt carries it. It holds
+  the time of queueing and random bits, never the recipient or anything of the content.
+- **The memory needs a cache that keeps its data.** The note lives in the cache of the application (`CACHE_STORE`). `database`
+  (the default) and `redis` without eviction keep it for the 30 days. With `array`, with `file` in a container of its own,
+  after `artisan cache:clear` or when Redis evicts keys it is gone. Then the count of the queue still says "second attempt"
+  after a worker was stopped, but **a `queue:retry` is not recognised**: look in Sent and Drafts first. When the cache cannot
+  be written or read, nothing is sent and the failed job says `ledger_unavailable` (nothing was sent).
+- **The first attempt sends at once.** Nothing can be there twice yet, and a busy or failing account must not keep a normal
+  mail from going out. Before it sends, Tesserarr notes that a send for this Message-ID begins (a counter in the cache of
+  the application, `CACHE_STORE`, with a hash of the Message-ID, no address, no link; it expires after 30 days).
+- **Looking before sending, from the second attempt on.** An attempt looks first when the note says an earlier one began
+  (this covers a worker that was stopped after the request went out, and `queue:retry`) or when the queue says it is
+  the second attempt. It asks the sending account whether the mail is there already: by its Message-ID (the `header`
+  filter of `Email/query`, RFC 8621 §4.4.1), and when that finds nothing, in the **Sent and Drafts folders without the
+  search index** (`Email/query` with `inMailbox` and `after`, newest first, from five minutes before the mail was queued, at
+  most 150 messages). The empty answer of the search is no proof: the index may lag behind or be switched off on the
+  server. Only when both are empty is the mail new.
+  - Found, and no longer a draft: it went out. It is **not sent again**.
+  - Found as a draft: it is submitted, no second copy is imported.
+- **When the look cannot be finished** (the server answers an error, an answer is incomplete, the connection fails, or there
+  are more messages in the window than are read; a page the server cuts short is read on from where it ended, and a
+  change of the account while the pages are read, or two folders that report different states of the account, or a state that differs from the one asked before the folders, starts the read once more), nothing was sent in this attempt, so the
+  next attempt looks again. **Only the last attempt** says `submission_unknown` and stops: the earlier ones may have sent the mail.
+- **A refused submission** destroys the draft Tesserarr had imported (`Email/set` destroy, RFC 8621 §4.6). The job fails with the
+  type of the refusal (for example `forbiddenToSend`). Nothing of the mail stays in Drafts.
+- **A connection that never stood** (the host does not resolve, the connection is refused, the TLS handshake fails) sent
+  nothing and is tried again like any other failure. A timeout or a dropped connection after the request went out is not
+  one of them: see `submission_unknown`.
+- **Time.** All requests for one mail, **including a token refresh and the wait for its lock** (at most 10 s), take at most 45 s
+  together. The worker stops a job after 60 s, and the queue hands it to a second worker after `retry_after` (90 s by
+  default, `DB_QUEUE_RETRY_AFTER`). Keep `retry_after` above 60 s.
+- **The emergency mailer** (`MAIL_MAILER=jmap`) uses the same note and the same rules: the first send goes out at once,
+  a send for a Message-ID that was noted before looks first, with the time of queueing from the Message-ID. It differs where
+  there is no queue: it has no count of attempts to add (only the note), it makes no token refresh (a fixed token or app
+  password), and its 45 s begin with its first request.
+
+| Reason in the failed job | What happened | What Tesserarr does | What you do |
+|---|---|---|---|
+| `submission_unknown` | The request that submits the mail went out and its answer never came (timeout, dropped connection, 5xx of a gateway), or the look into the folders could not be finished. The server may have sent the mail, and may hold a draft of it. | Tries again after the backoff, and the next attempt looks for the mail first. When the look cannot be finished in the last attempt it **stops** (and after a `queue:retry` the first attempt looks again). | Look in the **Sent and the Drafts** folder of the sending account. Delete a draft of it there (it may hold the link in plain text). If the mail went out, or you cannot tell, **revoke the invitation and issue a new one**: the old link may be in a mailbox. |
+| `draft_not_removed:<refusal>` | The server refused the mail (`<refusal>`, for example `forbiddenToSend`) and the draft could not be destroyed. | Tries again, and the next attempt finds the draft, submits it again, and destroys it again if that is refused. | Delete the draft in the Drafts folder of the sending account when the retries are used up. |
+| `max_attempts` | The worker was stopped in the last attempt, after a refusal and before the draft was destroyed. No attempt is left to clean up. | Nothing. | Look in the Drafts folder of the sending account and delete a draft of the mail. |
+
+The test mail on the settings page shows `submission_unknown` and `draft_not_removed` as well.
+
+### SMTP: the mail can arrive twice
+
+For an SMTP account the mail gets the same Message-ID and the same attempts, but **nothing is checked**: SMTP has no
+way to ask the server. A timeout after the server took the message, or a worker that stops during the delivery, makes the
+next attempt **send the mail a second time**. There is no draft, and the failed job names the class of the failure only
+(`delivery`). Where the account keeps a Sent folder, look there before you queue it again; the log of the mail server
+tells the rest.
 
 ## SMTP
 
