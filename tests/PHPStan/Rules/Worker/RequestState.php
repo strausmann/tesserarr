@@ -381,7 +381,10 @@ final class RequestState
         $isLookup = ($expr instanceof Node\Expr\FuncCall && $expr->name instanceof Node\Name
                 && in_array(strtolower($expr->name->toString()), self::RESOLVERS, true))
             || ($expr instanceof Node\Expr\MethodCall && $expr->name instanceof Node\Identifier
-                && in_array($expr->name->toString(), self::MAKE_METHODS, true) && $this->mayBeContainer($expr->var, $scope));
+                && in_array($expr->name->toString(), self::MAKE_METHODS, true) && $this->mayBeContainer($expr->var, $scope))
+            || ($expr instanceof Node\Expr\StaticCall && $expr->class instanceof Node\Name && $expr->name instanceof Node\Identifier
+                && in_array($expr->name->toString(), self::MAKE_METHODS, true)
+                && FacadeAlias::resolve($scope->resolveName($expr->class)) === 'Illuminate\Support\Facades\App');
         if ($isLookup && $first instanceof Node\Expr\ClassConstFetch && $first->class instanceof Node\Name
             && $first->name instanceof Node\Identifier && $first->name->toLowerString() === 'class') {
             return [$scope->resolveName($first->class)];

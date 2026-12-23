@@ -133,6 +133,13 @@ final class Bindings extends ServiceProvider
         });
     }
 
+    public function facades(): void
+    {
+        $this->app->singleton('app-facade', fn () => \Illuminate\Support\Facades\App::make(NullableRequest::class));
+        $this->app->singleton('app-alias', fn () => \App::make(NullableRequest::class));
+        $this->app->singleton('app-facade-plain', fn () => \Illuminate\Support\Facades\App::make(Plain::class));
+    }
+
     public function exceptions(): void
     {
         $this->app->singleton('catch-intermediate', function (Application $app) {
