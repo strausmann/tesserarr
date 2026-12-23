@@ -150,7 +150,7 @@ fi
 status=0
 docker run --rm --network "$net" --ipc=host \
     --user "$(id -u):$(id -g)" -e HOME=/tmp \
-    -e CI="${CI:-}" -e E2E_BASE_URL="http://$app:8080" -e E2E_NEXT_URL="$next_url" -e E2E_HEADER_URL="http://$portal:8081" -e E2E_HEADER_RAW_URL="http://$portal:8082" -e E2E_PLEX_URL="http://$plex:32400" \
+    -e CI="${CI:-}" -e E2E_BASE_URL="http://$app:8080" -e E2E_NEXT_URL="$next_url" -e E2E_HEADER_URL="http://$portal:8081" -e E2E_HEADER_RAW_URL="http://$portal:8082" -e E2E_HEADER_PICK_URL="http://$portal:8083" -e E2E_PLEX_URL="http://$plex:32400" \
     -v "$PWD":/work -w /work \
     "$PLAYWRIGHT_IMAGE" npx playwright test "$@" || status=$?
 

@@ -197,9 +197,14 @@ is never replaced.
 | `area:` labels | From the changed paths, see `.github/labeler.yml`. Sync pull requests get none |
 | `dependencies` | Pull requests from Renovate |
 
-The area labels are read from `.github/labeler.yml` of the branch the pull request targets. A milestone branch gets the
-file with the next `main` into milestone sync; until then its pull requests get a milestone and a type label, but no area
-labels.
+The workflow runs on `pull_request`, not `pull_request_target` (GitHub blocks that trigger in public repositories by
+default since 2 December 2026), and it never checks out or runs code of the pull request. For a pull request from this
+repository it sets the milestone and the labels as described. The token of a pull request from a fork (or from
+Dependabot) is read-only, so for those the workflow writes nothing: its job summary lists what the maintainer has to set,
+and the check stays red until the milestone and the `type:` label exist; setting them starts the check again.
+
+The area labels are read from `.github/labeler.yml` of the pull request. A branch gets the file with the next `main`
+into milestone sync; until then its pull requests get a milestone and a type label, but no area labels.
 
 Which `type:` label a feature carries decides nothing about the release; the release type comes from the title (see
 [Milestones, branches and releases](#milestones-branches-and-releases)).
@@ -524,10 +529,13 @@ input:
 
 `e2e/` holds the Playwright suite. It runs against the built image, as it ships, with PostgreSQL 18 next to it, in the
 production environment. The only difference is the `e2e` stage of `docker/Dockerfile`: it adds `routes/testing.php` and
-`app/Testing/`, which sign a test in through `/_testing/login/{role}`, and creates the marker file `.e2e-image`. The
-route is registered only when the marker and the route file exist (`App\Runtime\E2eImage`). The published image contains
+`app/Testing/`, which sign a test in through `/_testing/login/{role}` and issue an invitation through
+`/_testing/invitation/{kind}` (`access`, `expired` or `recovery`, as the console commands do; the test container cannot
+call Artisan) and remove the accounts of the header portal specs through `/_testing/portal-accounts/remove`, and creates
+the marker file `.e2e-image`. The
+routes are registered only when the marker and the route file exist (`App\Runtime\E2eImage`). The published image contains
 neither: the vendor stage deletes both files, `.dockerignore` keeps a marker out of the build context, and
-`scripts/smoke/runtime.sh` checks that the route answers 404 even with `APP_ENV=testing`. No environment variable can
+`scripts/smoke/runtime.sh` checks that every `_testing` route answers 404 even with `APP_ENV=testing`. No environment variable can
 switch it on.
 
 ```bash
@@ -591,7 +599,12 @@ still available as the artifact `website-dist`.
   route, regenerate, commit.
 - The `real-data scan` job (`scripts/privacy_scan.py`) fails on private IPv4 addresses (the carrier-grade NAT range of Tailscale included), host
   names of an installation and personal e-mail addresses in `website/src`, `website/public` and `website/openapi`; the
-  `build` job runs it again over the pages and the sitemap of the built site in `website/dist`.
+  `build` job runs it again over the pages and the sitemap of the built site in `website/dist`. The scan reads every
+  file as bytes, whatever its format: once as UTF-8 with replacement and once without NUL bytes, which also covers
+  UTF-16 and UTF-32 text. It cannot see into compressed content (zip, gzip, compressed PNG text). A file with a chance
+  match that cannot change is listed in `EXEMPT_FILES` by path and SHA-256 with a reason, never by a suffix. The
+  `Privacy / secret scan` check runs the same script over every versioned file (`python3 scripts/privacy_scan.py --git-files`),
+  less the few files `REPO_EXCLUDES` names.
 - The website needs Node 22.23.4 or newer (Astro's minimum); `website/.nvmrc` pins the Node 26 line that CI uses. The
   `NODE_IMAGE` of `docker/base-images.env` builds the app's assets with the same Node 26 line.
 
@@ -657,7 +670,7 @@ The `Licence gate (composer, npm)` check judges the **whole** locked dependency 
 changes:
 
 ```bash
-composer licenses --format=json --no-dev --locked > composer-licences.json
+composer licenses --no-plugins --format=json --no-dev --locked > composer-licences.json
 npx --yes license-checker-rseidelsohn@5.0.1 --production --excludePrivatePackages --json > npm-licences.json
 php scripts/licence_gate.php composer-licences.json npm-licences.json licence-policy.yml
 ```
@@ -689,15 +702,38 @@ It names no versions, so a plain version bump leaves it as it is; a package that
 makes the `Licence gate (composer, npm)` check fail with a diff until you regenerate it:
 
 ```bash
-composer install --no-dev --no-scripts --no-autoloader --ignore-platform-reqs
+composer install --no-dev --no-scripts --no-plugins --no-autoloader --ignore-platform-reqs
 npm ci --omit=dev --ignore-scripts
-composer licenses --format=json --no-dev --locked > composer-licences.json
+composer licenses --no-plugins --format=json --no-dev --locked > composer-licences.json
 npx --yes license-checker-rseidelsohn@5.0.1 --production --excludePrivatePackages --json > npm-licences.json
 php scripts/third_party_notices.php generate composer-licences.json npm-licences.json licence-policy.yml > THIRD_PARTY_NOTICES
 ```
 
 (That replaces `vendor/` and `node_modules/` with the production trees; run it in a throw-away copy of the repository or
 reinstall the development trees afterwards.)
+
+**Renovate pull requests.** A Renovate update that adds a package to the production tree or removes one makes the file stale. The
+workflow `Renovate notices` (`.github/workflows/renovate-notices.yml`) regenerates it for such a pull request and commits it
+to the `renovate/*` branch as the Renovate app (`chore(deps): regenerate THIRD_PARTY_NOTICES`, one commit that GitHub writes
+only if the branch still ends where the file was generated); every check then runs again on the new head. It reacts to pull
+requests that change `composer.lock` or `package-lock.json`, come from this repository, from the Renovate app and from a branch
+`renovate/*`, and only runs `generate` with the installs of the licence gate (`npm ci --ignore-scripts`,
+`composer install --no-scripts --no-plugins`): the job that runs the repository's scripts has no secret, and the job that holds the app
+token checks out nothing and writes the one file it is handed.
+
+**A new or removed package never merges without the maintainer.** The ruleset of `milestone/**` asks for no review and
+Renovate merges by itself once the checks are green, so a code owner on the file would stop nothing there. The required check
+`Licence gate (composer, npm)` does it instead: for a pull request of a bot (the user type GitHub sets) that changes
+`THIRD_PARTY_NOTICES`, it is red, with the message "a code owner has to approve the pull request", until a code owner of that
+file (read from `.github/CODEOWNERS` on the base branch) has approved exactly the head commit the check runs for
+(`scripts/notices_approval.py`). A new commit voids the approval, as does a later request for changes or a dismissal.
+Submitting or dismissing the review runs the gate again by itself (`.github/workflows/licence-gate-review.yml` re-runs the
+latest run for the head as a new attempt, so the check keeps its name and one result). A pull request of a person is not
+affected, and neither is a bot's pull request that leaves the file alone. The workflow files and the script are owned files:
+a bot's change to them does not merge by itself (`renovate.json` lets only lockfiles and `docker/base-images.env` automerge).
+Without the app credentials, or when the commit does not come (the check `Renovate notices` shows why), regenerate by hand with the commands
+above and push the file to the Renovate branch. Renovate stops updating a branch that carries a commit of somebody else, so
+after a hand-made commit the rebase of that branch is yours too.
 
 **Scope.** The file covers the Composer and npm packages that ship, plus the texts in `resources/licenses/base-image/`
 (FrankenPHP, Caddy, PHP, and the helper code of the build tool that sits in the browser bundle: the module preload
@@ -737,7 +773,10 @@ the built image and checks that it names every Composer package of the image and
 pinned by digest in the workflows and scripts (PostgreSQL, Playwright, Trivy). It runs self-hosted twice a day, at
 02:17 and 14:17 UTC (`.github/workflows/renovate.yml`; a merge happens in the run after the checks finished), as its own
 GitHub App, which is no bypass actor of the rulesets, reads `renovate.json`
-from `main` and opens pull requests against `main` and every `milestone/**` branch. Files shared with `main` (workflows, scripts, `docker/base-images.env`) are updated on `main` only
+from `main` and opens pull requests against `main` and every `milestone/**` branch. The app is identified by its **client ID**,
+the repository variable `RENOVATE_APP_CLIENT_ID` (not a secret), and the secret `RENOVATE_APP_PRIVATE_KEY`; the secret
+`RENOVATE_APP_ID` (the numeric app ID, `app-id` of `actions/create-github-app-token`, deprecated) is only used while the variable is empty. Set the variable,
+and the Renovate workflows use it from the next run; then the secret can be deleted. Files shared with `main` (workflows, scripts, `docker/base-images.env`) are updated on `main` only
 and reach a milestone with its sync pull request. Dependabot opens no version updates; Dependabot alerts stay on.
 
 - **Commit messages** follow Conventional Commits: `chore(deps):` for updates that do not ship (development
@@ -754,10 +793,13 @@ and reach a milestone with its sync pull request. Dependabot opens no version up
   (Docker images); a security fix comes at once. A release without a timestamp is never treated as old enough. Docker Hub
   dates every tag by its last push, so a re-pushed tag starts the wait again for its digest update. GHCR and MCR give no
   timestamps; their updates are offered without a wait, but they only sit in owned files and never merge by themselves.
-- **Automerge.** Renovate merges an update by itself once every check of the pull request is green, but only when it
-  changes nothing but files without a code owner (`.github/CODEOWNERS`): `composer.lock`, the `package-lock.json` files
-  and `docker/base-images.env`. `renovate.json` stays owned, because it decides what merges without review. That covers
-  updates inside the declared range and patch, minor and digest updates of the base images. Lockfile maintenance
+- **Automerge.** Renovate merges an update by itself once every check of the pull request is green, but only for the
+  kinds `renovate.json` marks `automerge`: updates inside the declared range, which change only `composer.lock` or a
+  `package-lock.json`, and patch, minor and digest updates of the base images in `docker/base-images.env`. Those files
+  have no code owner (`.github/CODEOWNERS`), and `renovate.json` stays owned, because it decides what merges without
+  review. The ruleset of `main` asks for a code owner's approval, the one of `milestone/**` for no review at all, so on a
+  milestone only these `automerge` rules and the required checks stand between an update and the merge; anything else
+  waits for the maintainer. Lockfile maintenance
   (Mondays) refreshes the transitive versions and is merged by the maintainer: it has no release timestamps, so the
   waiting time cannot hold its new versions back. The required check `Lockfile sources` (`scripts/lockfile_sources.py`) keeps every locked download on its
   expected host: `https://registry.npmjs.org/` with a sha512 integrity for npm, GitHub or Packagist over https for
@@ -770,13 +812,36 @@ and reach a milestone with its sync pull request. Dependabot opens no version up
   package that moved to another place in `node_modules` (compared with the copies of the same package on the target
   branch); bundled copies inside another package's tarball are never an allowed version. Whether an entry is
   bundled follows from the tree (a package above it that bundles it), not from its `inBundle` flag, and the two must
-  agree. A Composer package belongs in
+  agree. Every dependency must also resolve, by Node's lookup, to a copy that satisfies the range its consumer declares
+  (the "invalid" of `npm ls`, with the range rules of node-semver 7.8.6, the version in npm 11.21 and 12.2: `^`, `~`, `||`, hyphen and x-ranges, prereleases only next to a
+  comparator of the same `major.minor.patch`, `npm:` aliases, flat `overrides` of `package.json`), so a package that moved
+  in the tree cannot load a version its own range excludes, and a dependency that the lock does not hold at all (a required
+  one; optional ones and optional peers may be missing) is refused too. An override that names a scope or a selector (`a@^1`,
+  `{"a": {"b": ...}}`) is refused by name: npm picks it per consumer by rules this check does not copy. The lockfiles are found with `git ls-files`: one committed
+  under `vendor/`, `node_modules/` or `.dev/` is checked like the others, one that git ignores is not, and a `yarn.lock`,
+  `pnpm-lock.yaml`, `npm-shrinkwrap.json`, `bun.lock` or `bun.lockb` anywhere is refused, because nothing here would check
+  what it installs. A Composer package belongs in
   `packages` exactly when `require` needs it, and Composer prereleases are ordered like Composer orders them
   (`beta9` < `beta10` < `RC1`). A `--base` that is not a commit fails the check.
+- **The release tools lockfile (`.github/release-tools/package-lock.json`).** npm 12 fetches the tarball of every locked
+  package that bundles dependencies by its URL while it writes a lockfile, and its own default (`allow-remote=none`, and
+  `root` as well) refuses that fetch: the `npm` package, a dependency of `@semantic-release/npm`, is such a package
+  (`npm error code EALLOWREMOTE ... Refusing to fetch https://registry.npmjs.org/npm/-/npm-12.2.3.tgz`). Renovate therefore
+  opens a "release tools" pull request with the changed `package.json` and **no lockfile**, and `Lockfile sources` or `npm ci`
+  turns red. Opening npm to remote tarballs for Renovate (`allow-remote=all`) is no way out: on an existing lockfile it wrote a
+  lock without `@semantic-release/commit-analyzer`, which `semantic-release` 26.0.3 requires, and `npm ci` still passed (npm 10
+  does the same on an update; a lock built from scratch is complete). The lockfile check refuses exactly that shape (a dependency
+  the lock does not hold). So the lockfile of these pull requests is a hand step: on the Renovate branch, delete
+  `.github/release-tools/package-lock.json`, run `npm install --package-lock-only --ignore-scripts --allow-remote=all` in
+  `.github/release-tools/` with npm 12 (the flag is only for this local run; the committed lock keeps
+  every download on `registry.npmjs.org` with its integrity, which `Lockfile sources` checks), commit the lock and let
+  Renovate rebase. Check the diff for what `Lockfile sources` reads (new transitive majors are judged against the target
+  branch there).
 - **When `Lockfile sources` refuses a legitimate update.** The check fails closed on cases the project does not have
   today: an npm alias that only a dependency declares, a Composer metapackage, a `dev-*` version, a path repository
-  declared with a glob, and an npm dedupe that lets a package load an older copy that already sat in the tree (still
-  within its range, but lower than what it loaded on the target branch). Such a pull request needs the maintainer: confirm the change by hand (the package, its source
+  declared with a glob, an npm dedupe that lets a package load an older copy that already sat in the tree (still
+  within its range, but lower than what it loaded on the target branch), and a dependency range that is a dist tag
+  (`latest`), a URL or `workspace:`, which no version comparison can read. Such a pull request needs the maintainer: confirm the change by hand (the package, its source
   and why it is needed), then extend `scripts/lockfile_sources.py` with a test for that case in the same pull request,
   instead of merging past a red check. An update that changes `composer.json`,
   `package.json`, a workflow, a GitHub Action or `docker/Dockerfile` waits for the maintainer's review, as does every
@@ -784,7 +849,7 @@ and reach a milestone with its sync pull request. Dependabot opens no version up
 - **Base images.** `docker/base-images.env` is the only place the base images are pinned (`NAME_IMAGE=repository:tag@sha256:<digest>`);
   `docker/Dockerfile` declares them as `ARG` without a default. The check `Base image pins` (`scripts/base_images.py
   check`, a required check) fails when the two differ, and when a pin names an image that is not on the allowlist in
-  `scripts/base_images.py`: without a code owner on the pin file, only a tag or a digest may change unreviewed. On a
+  `scripts/base_images.py`: the pin file is one of the two kinds of file Renovate may merge by itself (`renovate.json`), so only a tag or a digest may change unreviewed. On a
   pull request a pin may also not go down against the target branch or change its flavour (`-php8.5-trixie`), and
   every pin that changes must carry the digest Docker Hub serves for its tag at that moment.
 

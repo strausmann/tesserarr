@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 namespace App\Mfa;
 
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Laravel\Fortify\Actions\EnableTwoFactorAuthentication;
 use Laravel\Fortify\Events\TwoFactorAuthenticationEnabled;
 use Laravel\Fortify\Fortify;
@@ -26,6 +28,17 @@ use Laravel\Fortify\Fortify;
 final class EnableTwoFactorWithoutFortifyCodes extends EnableTwoFactorAuthentication
 {
     public function __invoke($user, $force = false)
+    {
+        // Under the account row, and only for a session a reset has not ended (S1/I3): the secret written here is read
+        // from the row, not from the model loaded before the lock.
+        DB::transaction(function () use ($user, $force): void {
+            LiveSession::lockAccount($user instanceof User ? $user : null);
+            $user->refresh();
+            $this->start($user, $force);
+        });
+    }
+
+    private function start(mixed $user, mixed $force): void
     {
         $secret = Fortify::currentEncrypter()->encrypt($this->provider->generateSecretKey());
         if ($user->two_factor_secret !== null && $user->two_factor_confirmed_at !== null) {

@@ -12,11 +12,12 @@ use Illuminate\Support\Facades\Route;
 /**
  * The image of the browser tests (stage `e2e` of docker/Dockerfile).
  *
- * Only that stage adds the sign-in route (routes/testing.php) and its
- * controller (app/Testing/), and creates the marker file. The vendor stage
+ * Only that stage adds the routes of the browser tests (routes/testing.php:
+ * sign-in, invitations, removal of the portal accounts) and their controllers
+ * (app/Testing/), and creates the marker file. The vendor stage
  * deletes both files before the published image is assembled, and
  * .dockerignore keeps a marker out of the build context, so no environment
- * variable can switch the route on in a published image.
+ * variable can switch the routes on in a published image.
  */
 final class E2eImage
 {

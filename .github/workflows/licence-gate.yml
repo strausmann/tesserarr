@@ -22,10 +22,29 @@ jobs:
     name: Licence gate (composer, npm)
     runs-on: ubuntu-26.04
     timeout-minutes: 15
+    # pull-requests: read for the approval step below (reviews and files of the pull request).
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # A package that comes or goes (THIRD_PARTY_NOTICES changes) is the maintainer's decision, not a bot's: a pull
+      # request of a bot that changes the file stays red until a code owner has approved exactly its head commit. This
+      # sits in the required check, not in a ruleset, because the ruleset of milestone/** asks for no review and Renovate
+      # merges by itself once the checks are green. .github/workflows/licence-gate-review.yml runs this job again when a
+      # review is submitted or dismissed, as a new attempt of the same run, so the check keeps one result and its name.
+      # Rules and reasons: scripts/notices_approval.py. A pull request of a person is not affected.
+      - name: A bot's change to THIRD_PARTY_NOTICES needs a code owner's approval
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PULL: ${{ github.event.pull_request.number }}
+          RUN_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/notices_approval.py --repo "$REPO" --pull "$PULL" --run-sha "$RUN_SHA"
 
       - name: Detect manifests
         id: app
@@ -49,8 +68,8 @@ jobs:
           coverage: none
           tools: composer:v2
 
-      # license-checker-rseidelsohn 5.0.1 requires Node 24.
-      - name: Set up Node 24
+      # license-checker-rseidelsohn 5.0.1 requires Node 24 or newer.
+      - name: Set up Node 26
         if: steps.app.outputs.exists == 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -60,15 +79,16 @@ jobs:
         if: steps.app.outputs.exists == 'true'
         run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
-      # The licence texts of the Composer packages are read from vendor/.
+      # The licence texts of the Composer packages are read from vendor/. --no-scripts does not stop a Composer plugin
+      # (php-http/discovery is one and is allowed in composer.json); --no-plugins does, here and in every Composer call below.
       - name: Install the Composer production tree
         if: steps.app.outputs.exists == 'true'
-        run: composer install --no-dev --no-scripts --no-autoloader --no-interaction --ignore-platform-reqs
+        run: composer install --no-dev --no-scripts --no-plugins --no-autoloader --no-interaction --ignore-platform-reqs
 
       - name: Licence lists
         if: steps.app.outputs.exists == 'true'
         run: |
-          composer licenses --format=json --no-dev --locked > "$RUNNER_TEMP/composer-licences.json"
+          composer licenses --no-plugins --format=json --no-dev --locked > "$RUNNER_TEMP/composer-licences.json"
           npx --yes license-checker-rseidelsohn@5.0.1 --production --excludePrivatePackages --json > "$RUNNER_TEMP/npm-licences.json"
 
       - name: Licence gate
@@ -85,7 +105,7 @@ jobs:
 
       - name: composer audit
         if: steps.app.outputs.exists == 'true'
-        run: composer audit --locked --abandoned=fail
+        run: composer audit --no-plugins --locked --abandoned=fail
 
       - name: npm audit
         if: steps.app.outputs.exists == 'true'

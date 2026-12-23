@@ -60,7 +60,8 @@ it('loads nothing from a cdn and uses no scalar proxy, fonts or telemetry', func
         ->and($configuration['proxyUrl'] ?? null)->toBe('')
         ->and($configuration['withDefaultFonts'] ?? null)->toBeFalse()
         ->and($configuration['telemetry'] ?? null)->toBeFalse()
-        ->and($configuration['persistAuth'] ?? null)->toBeFalse();
+        ->and($configuration['persistAuth'] ?? null)->toBeFalse()
+        ->and($configuration['hideClientButton'] ?? null)->toBeTrue();
 });
 
 it('registers neither the ui of scramble nor the default scalar route', function (string $uri) {

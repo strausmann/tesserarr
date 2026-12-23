@@ -17,6 +17,7 @@ use App\Mfa\ConfirmTwoFactorWithPendingSecret;
 use App\Mfa\DisableTwoFactorWithPendingSecret;
 use App\Mfa\EnableTwoFactorWithoutFortifyCodes;
 use App\Mfa\SecondFactorEvents;
+use App\Mfa\StorePasskeyForLiveSession;
 use App\Models\User;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -36,6 +37,7 @@ use Laravel\Fortify\Events\TwoFactorAuthenticationDisabled;
 use Laravel\Fortify\Events\TwoFactorAuthenticationEnabled;
 use Laravel\Fortify\Fortify;
 use Laravel\Fortify\LoginRateLimiter;
+use Laravel\Passkeys\Actions\StorePasskey;
 use Laravel\Passkeys\Contracts\PasskeyUser;
 use Laravel\Passkeys\Events\PasskeyDeleted;
 use Laravel\Passkeys\Events\PasskeyRegistered;
@@ -64,6 +66,8 @@ class FortifyServiceProvider extends ServiceProvider
         // A new app waits as a pending secret until its first code (review round 1, I1).
         $this->app->bind(ConfirmTwoFactorAuthentication::class, ConfirmTwoFactorWithPendingSecret::class);
         $this->app->bind(DisableTwoFactorAuthentication::class, DisableTwoFactorWithPendingSecret::class);
+        // A passkey is written under the account row and only for a session no reset has ended (I3).
+        $this->app->bind(StorePasskey::class, StorePasskeyForLiveSession::class);
     }
 
     /**

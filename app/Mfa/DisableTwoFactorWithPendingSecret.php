@@ -7,21 +7,23 @@ declare(strict_types=1);
 
 namespace App\Mfa;
 
+use Illuminate\Support\Facades\DB;
 use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
 use Laravel\Fortify\Events\TwoFactorAuthenticationDisabled;
 
 /**
  * Fortify's "disable TOTP" through TotpSecrets::revoke(): the confirmed
- * secret and a pending one go together (task 12).
+ * secret and a pending one go together (task 12). What is removed is decided on the locked row (#210, S1), and the
+ * removal and its follow-up work (audit entry, recovery codes: SecondFactorEvents::totpRemoved) share a transaction.
  */
 final class DisableTwoFactorWithPendingSecret extends DisableTwoFactorAuthentication
 {
     public function __invoke($user)
     {
-        $any = $user->two_factor_secret !== null || $user->two_factor_pending_secret !== null || $user->two_factor_confirmed_at !== null;
-        TotpSecrets::revoke($user);
-        if ($any) {
-            TwoFactorAuthenticationDisabled::dispatch($user);
-        }
+        DB::transaction(function () use ($user): void {
+            if (TotpSecrets::clear($user)) {
+                TwoFactorAuthenticationDisabled::dispatch($user);
+            }
+        });
     }
 }

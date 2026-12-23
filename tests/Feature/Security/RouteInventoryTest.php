@@ -652,26 +652,60 @@ function allRoutes(): array
     return array_values(RouteFacade::getRoutes()->getRoutes());
 }
 
-it('assigns every route to exactly one auth group', function () {
+/**
+ * The auth groups a route must carry, from its uri alone: /api/v1/app/* is the session path, every other /api/v1/* the
+ * token path, everything else (including api/V1 and api/v2, which are no token path) the web.
+ *
+ * @return list<string>
+ */
+function expectedAuthGroups(string $uri): array
+{
+    return match (true) {
+        in_array($uri, Tests\Support\UNGROUPED_ROUTES, true) => [],
+        str_starts_with($uri, 'api/v1/app/') || $uri === 'api/v1/app' => ['session-api'],
+        str_starts_with($uri, 'api/v1/') || $uri === 'api/v1' => ['token-api'],
+        default => ['web'],
+    };
+}
+
+/** @return list<string> one line for each route whose auth groups are not the ones its uri calls for */
+function routesInWrongAuthGroup(): array
+{
     $wrong = [];
 
     foreach (allRoutes() as $route) {
         $groups = authGroupsOf($route);
-        $uri = $route->uri();
-
-        $expected = match (true) {
-            in_array($uri, Tests\Support\UNGROUPED_ROUTES, true) => [],
-            str_starts_with($uri, 'api/v1/app/') || $uri === 'api/v1/app' => ['session-api'],
-            str_starts_with($uri, 'api/v1/') || $uri === 'api/v1' => ['token-api'],
-            default => ['web'],
-        };
+        $expected = expectedAuthGroups($route->uri());
 
         if ($groups !== $expected) {
-            $wrong[] = sprintf('%s %s: [%s], expected [%s]', implode('|', $route->methods()), $uri, implode(', ', $groups), implode(', ', $expected));
+            $wrong[] = sprintf('%s %s: [%s], expected [%s]', implode('|', $route->methods()), $route->uri(), implode(', ', $groups), implode(', ', $expected));
         }
     }
 
-    expect($wrong)->toBe([]);
+    return $wrong;
+}
+
+it('assigns every route to exactly one auth group', function () {
+    expect(routesInWrongAuthGroup())->toBe([]);
+});
+
+// A token-api route outside /api/v1/ is neither exported (the API document lists /api/v1 only) nor reached by the quality
+// gate of the API, so it would be an undocumented token path. The inventory is what turns it red (#136 L2).
+it('fails the inventory for a token-api route outside /api/v1/', function (string $uri) {
+    expect(routesInWrongAuthGroup())->toBe([]);
+
+    RouteFacade::middleware('token-api')->get($uri, fn () => 'open');
+    RouteFacade::getRoutes()->refreshNameLookups();
+
+    expect(routesInWrongAuthGroup())->toBe([sprintf('GET|HEAD %s: [token-api], expected [web]', $uri)]);
+})->with(['api/V1/_probe', 'api/v2/_probe', 'api/v10/_probe', 'api/v1x/_probe', 'api/_probe', 'api/V1/app/_probe']);
+
+it('accepts a token-api route under /api/v1/ and a session-api route under /api/v1/app/', function () {
+    RouteFacade::middleware('token-api')->get('api/v1/_probe', fn () => 'open');
+    RouteFacade::middleware('session-api')->get('api/v1/app/_probe', fn () => 'open');
+    RouteFacade::getRoutes()->refreshNameLookups();
+
+    expect(routesInWrongAuthGroup())->toBe([]);
 });
 
 it('fails the inventory for a route without a group, naming its uri', function () {

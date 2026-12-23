@@ -98,7 +98,9 @@ test('the entry is honoured through the portal and refused straight at the insta
     await settings
         .getByRole('button', { name: 'Kopfzeilen-Anmeldung speichern' })
         .click();
-    await saved;
+    expect((await saved).status(), 'switching the method off').toBeLessThan(
+        400,
+    );
 
     await direct.close();
     await viaPortal.close();

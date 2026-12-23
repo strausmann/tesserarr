@@ -65,7 +65,7 @@ def git_tags(repo: str) -> list[str]:
     out = subprocess.run(
         ["git", "tag", "-l", "v*"], cwd=repo, check=True, capture_output=True, text=True
     ).stdout
-    return out.splitlines()
+    return out.split("\n")
 
 
 def main(argv: list[str] | None = None, stdin: TextIO | Any = None) -> int:
@@ -75,7 +75,7 @@ def main(argv: list[str] | None = None, stdin: TextIO | Any = None) -> int:
     source.add_argument("--repo", default=".")
     source.add_argument("--tags-from", choices=["-"])
     args = parser.parse_args(argv)
-    tags = (stdin or sys.stdin).read().splitlines() if args.tags_from else git_tags(args.repo)
+    tags = (stdin or sys.stdin).read().split("\n") if args.tags_from else git_tags(args.repo)
     try:
         result = floating(args.version, tags)
     except ValueError as err:

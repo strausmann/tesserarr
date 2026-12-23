@@ -49,6 +49,48 @@ entfernen; es richtet zuerst den anderen ein.
   Protokoll.
 - Sie gehen mit dem letzten zweiten Faktor des Kontos.
 
+## Wann ein alter Schlüssel aus `APP_PREVIOUS_KEYS` darf
+
+Ein Wechsel von `APP_KEY` ist nur sanft, solange der alte Schlüssel in `APP_PREVIOUS_KEYS` bleibt. Tesserarr liest mit dem
+neuen und dann mit jedem alten Schlüssel und schreibt immer mit dem neuen. Manche Werte **wandern nicht von selbst**:
+
+| Was | Warum es unter dem alten Schlüssel bleibt | Wann es unter dem neuen liegt |
+| --- | --- | --- |
+| Wiederherstellungscodes | Gespeichert als Hash mit Schlüssel; der Code selbst ist nach der Anzeige unbekannt, niemand kann ihn neu verschlüsseln | Das Konto erzeugt neue Codes (*Neue Codes erzeugen* unter *Mein Konto*) |
+| Authenticator-App (TOTP), auch eine in Einrichtung | Das Geheimnis liegt verschlüsselt | Das Konto richtet die App neu ein (neues Geheimnis) oder entfernt sie; eine begonnene, nicht beendete Einrichtung zählt mit |
+| Client-Geheimnis eines OIDC-Anbieters | Liegt verschlüsselt | Du speicherst den Anbieter noch einmal mit ausgefülltem Geheimnisfeld. Bis dahin scheitert die Anmeldung dort, sobald der alte Schlüssel weg ist |
+| API-Schlüssel einer Verbindung | Liegt verschlüsselt | Du speicherst die Verbindung noch einmal mit dem Schlüssel; die Spalte `connections.api_key_set_at` sagt, wann jeder geschrieben wurde |
+| Mails und andere Aufträge in der Warteschlange (`jobs`, `failed_jobs`) | Sie werden beim Einreihen verschlüsselt | Sie sind versendet oder gelöscht; ein Auftrag, der nicht lesbar ist, scheitert. Lass die Warteschlange leerlaufen und leere `failed_jobs`, bevor der alte Schlüssel geht |
+
+**Es gibt keinen Befehl, der das neu verschlüsselt.** `tesserarr:pii:rotate` behandelt nur die Schlüssel der
+personenbezogenen Daten (`TESSERARR_PII_KEY`, `TESSERARR_BLIND_INDEX_KEY`, auch das Mailkonto), nicht `APP_KEY`.
+Passkeys berührt ein Wechsel von `APP_KEY` nicht: Sie werden gegen das mitgespeicherte Handle geprüft.
+
+**Der alte Schlüssel darf erst aus `APP_PREVIOUS_KEYS`, wenn nichts mehr an ihm hängt.** Früher entfernt, stehen die
+Wiederherstellungscodes dieser Konten still, ihre App-Geheimnisse sind unlesbar, Anbieter und Verbindung fallen aus, und
+Mails in der Warteschlange scheitern. Wer dann keinen funktionierenden Faktor hat, braucht einen Betreiber, der den
+[Faktor zurücksetzt](#wenn-jemand-sein-gerät-verloren-hat).
+
+**Prüfen.** Es gibt keinen Bericht, aber die Tabellen tragen die Daten. `<t>` ist der Zeitpunkt, ab dem du den neuen
+Schlüssel nutzt. Das Bestätigen einer Authenticator-App verschlüsselt ihr Geheimnis mit dem aktuellen Schlüssel neu, das
+Datum der Bestätigung sagt also, welcher Schlüssel es hält; eine begonnene und nicht bestätigte Einrichtung hält noch den
+alten und wird gesondert gefunden:
+
+```sql
+-- Konten mit Wiederherstellungscodes aus der Zeit vor <t>
+select count(distinct user_id) from recovery_codes where created_at < '<t>';
+-- Konten, deren Authenticator-App vor <t> bestätigt wurde oder deren Einrichtung begonnen und nicht bestätigt ist
+select count(*) from users where two_factor_confirmed_at < '<t>'
+   or (two_factor_secret is not null and two_factor_confirmed_at is null)
+   or two_factor_pending_secret is not null;
+-- Verbindungen, deren Schlüssel vor <t> geschrieben wurde
+select count(*) from connections where api_key_set_at < '<t>';
+-- Aufträge in der Warteschlange und fehlgeschlagene
+select (select count(*) from jobs) + (select count(*) from failed_jobs);
+```
+
+Alle müssen 0 sein. OIDC-Client-Geheimnisse tragen kein solches Datum: Speichere jeden Anbieter einmal oder behalte den alten Schlüssel.
+
 ## Wenn jemand sein Gerät verloren hat
 
 Auf der Detailseite des Nutzers unter *Zweiter Faktor (MFA)*: **Faktor entfernen und Wiederherstellungs-Einladung
@@ -59,11 +101,27 @@ ausstellen**. Du wählst die Authenticator-App, einen Passkey oder alle. In eine
    Wunsch per Mail),
 3. das Konto wird überall abgemeldet, „Angemeldet bleiben“ endet,
 4. seine Wiederherstellungscodes gehen mit dem letzten zweiten Faktor,
-5. das Zurücksetzen landet als `user.factor_reset` im Protokoll, mit Faktor und Einladung.
+5. was die Person begonnen und nicht beendet hat, geht ebenfalls: eine Einrichtung der Authenticator-App, die auf ihren ersten Code
+   wartet, eine offene Verknüpfung einer Anmelde-Identität und eine Adressänderung, die auf ihren Link wartet (der Link wird danach abgelehnt),
+6. das Zurücksetzen landet als `user.factor_reset` im Protokoll, mit Faktor und Einladung.
 
 Nie das eine ohne das andere: Ein Faktor geht nur zusammen mit einer Wiederherstellungs-Einladung. Du brauchst
 `users.manage`, `invitations.create` und jedes Recht, das das Konto hat; ein abgelehntes Zurücksetzen wird als abgelehnt
 protokolliert und ändert nichts. Deine eigenen Faktoren änderst du unter *Mein Konto*.
+
+**Was ein Zurücksetzen nicht entfernt.** Das Passwort, die verknüpften Anmelde-Identitäten (OIDC, Plex, Kopfzeile), die
+API-Token und die bestätigte Adresse des Kontos bleiben. Wurde das Konto übernommen und nicht nur ein Gerät verloren,
+genügt das Zurücksetzen allein nicht. Danach:
+
+1. Die API-Token des Kontos widerrufen (die Seite *API-Token* listet mit `tokens.manage_all` die Token aller Konten; sie
+   funktionieren nicht, solange das Konto gesperrt ist, siehe Punkt 4).
+2. Identitäten entfernen, denen du nicht traust, und die Person, wenn sie einverstanden ist, ein neues Passwort setzen
+   lassen (die Wiederherstellungs-Einladung lässt sie neue Anmeldewege wählen).
+3. Die bestätigte Adresse prüfen und ändern, wenn sie nicht ihre ist.
+4. Das Konto währenddessen sperren (`tesserarr:user:lock`) und danach wieder entsperren.
+
+Die Wiederherstellungs-Einladung gilt begrenzt und lässt sich widerrufen: Bis sie eingelöst ist, hat das Konto keinen
+anderen Weg zurück als die oben genannten.
 
 ## Im Protokoll
 

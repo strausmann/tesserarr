@@ -133,4 +133,32 @@ describe('Plex settings', () => {
         flushSync();
         expect(save().disabled).toBe(false);
     });
+
+    it('shows the refusal next to the switch and puts the switch back (ADR-0022)', async () => {
+        inertia.page.props.errors = {
+            enabled: 'Accounts that would be left without a way to sign in: 2.',
+        };
+        await render({ ...off, enabled: true });
+        const toggle = document.querySelector<HTMLInputElement>(
+            'input[type="checkbox"]',
+        )!;
+        toggle.click();
+        flushSync();
+        await submit();
+        expect(toggle.checked).toBe(false);
+
+        (
+            inertia.router.put.mock.calls[0][2] as { onError: () => void }
+        ).onError();
+        flushSync();
+
+        expect(toggle.checked).toBe(true);
+        expect(
+            document.querySelector('#plex-enabled-error')?.textContent,
+        ).toContain('left without a way to sign in: 2');
+        expect(toggle.getAttribute('aria-describedby')).toContain(
+            'plex-enabled-error',
+        );
+        delete inertia.page.props.errors;
+    });
 });
