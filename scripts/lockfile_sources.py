@@ -840,7 +840,7 @@ def flat_overrides(manifest: dict[str, Any], name: str) -> tuple[dict[str, str],
     uses one is refused, with the key named, instead of judged wrongly.
     """
     declared: dict[str, str] = {}
-    for kind in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
+    for kind in ("peerDependencies", "dependencies", "optionalDependencies", "devDependencies"):  # npm precedence, weakest first
         declared.update({k: v for k, v in (manifest.get(kind) or {}).items() if isinstance(v, str)})
     flat: dict[str, str] = {}
     errors: list[str] = []
@@ -849,7 +849,9 @@ def flat_overrides(manifest: dict[str, Any], name: str) -> tuple[dict[str, str],
         if isinstance(spec, dict) and set(spec) == {"."} and isinstance(spec["."], str):
             spec = spec["."]
         if isinstance(spec, str) and re.fullmatch(r"(?:@[^/@]+/)?[^/@]+", key):
-            flat[key] = declared.get(spec[1:], spec) if spec.startswith("$") else spec
+            value = declared.get(spec[1:], spec) if spec.startswith("$") else spec
+            if value != "*":  # npm leaves the original range alone for an override of `*` (Arborist, Codex on #274)
+                flat[key] = value
         else:
             errors.append(f"{name}: the override {key!r} in package.json is a selector or a scope; only flat overrides are checked")
     return flat, errors

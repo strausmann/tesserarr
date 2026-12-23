@@ -725,6 +725,20 @@ class RangeTest(unittest.TestCase):
             with self.subTest(manifest=manifest):
                 self.assertEqual(len(ls.range_errors(lock, "x", manifest)), expected)
 
+    def test_a_reference_override_follows_the_same_precedence(self) -> None:
+        # Codex on #274: `$a` stands for the range that wins for a, here the direct ^2, not the peer ^1.
+        lock = self.lock(**{"node_modules/a": self.entry("2.0.0"), "node_modules/t": self.entry("1.0.0", dependencies={"a": "^1"})})
+        manifest = {"dependencies": {"a": "^2", "t": "^1"}, "peerDependencies": {"a": "^1"}, "overrides": {"a": "$a"}}
+        self.assertEqual(ls.range_errors(lock, "x", manifest), [])
+        self.assertNotEqual(ls.range_errors(lock, "x", {**manifest, "dependencies": {"a": "^1", "t": "^1"}, "peerDependencies": {"a": "^2"}}), [])
+
+    def test_an_override_of_a_star_leaves_the_original_range_alone(self) -> None:
+        # Codex on #274: npm's Arborist keeps the edge's own range for the value `*`.
+        lock = self.lock(**{"node_modules/a": self.entry("1.0.0", dependencies={"b": "^1"}), "node_modules/b": self.entry("2.0.0")})
+        manifest = {"dependencies": {"a": "^1"}, "overrides": {"b": "*"}}
+        self.assertEqual(len(ls.range_errors(lock, "x", manifest)), 1)
+        self.assertEqual(ls.range_errors(lock, "x", {**manifest, "overrides": {"b": ">=1"}}), [])
+
     def test_a_direct_declaration_replaces_a_peer_range_of_the_same_name(self) -> None:
         # Measured with npm 11.21: dependencies ^7 with peerDependencies ^6 locks 7.x (Codex on #274).
         v2 = self.lock(**{"node_modules/a": self.entry("2.0.0")})
