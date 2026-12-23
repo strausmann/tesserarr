@@ -48,6 +48,12 @@ it('lists exactly the routes of Fortify except the two recovery code routes', fu
     $vendor = routeShape($fresh->getRoutes()->getRoutes());
     $mine = routeShape(array_filter($ours->getRoutes(), fn (Route $r) => array_key_exists((string) $r->getName(), $vendor)));
 
+    // `password.confirm.store` is switched off on purpose (404, issue 288): Fortify's store looks the account up by a
+    // column this app's users table does not have. It is the one route of Fortify that differs, and no other.
+    $off = ['password.confirm.store'];
+
     expect(array_keys(array_diff_key($vendor, $mine)))->toEqualCanonicalizing(['two-factor.recovery-codes', 'two-factor.regenerate-recovery-codes'])
-        ->and($mine)->toEqual(array_diff_key($vendor, array_flip(['two-factor.recovery-codes', 'two-factor.regenerate-recovery-codes'])));
+        ->and(array_diff_key($mine, array_flip($off)))->toEqual(array_diff_key($vendor, array_flip(['two-factor.recovery-codes', 'two-factor.regenerate-recovery-codes', ...$off])))
+        ->and($mine['password.confirm.store']['uri'])->toBe($vendor['password.confirm.store']['uri'])
+        ->and($mine['password.confirm.store']['methods'])->toBe($vendor['password.confirm.store']['methods']);
 });

@@ -71,8 +71,8 @@ final class E2eLoginController extends Controller
         // The specs share one account per role and one address, and the counters of `throttle:N,M,<counter>` are
         // kept per person for a minute: what an earlier spec used up must not make this one answer 429 (live-status:
         // a registration refused with `X-RateLimit-Remaining: 0`, though nothing was registered for a minute).
-        // Each sign-in starts with every counter of the person empty (App\Http\Throttle\RouteCounters, one per
-        // route or named group). Only in the e2e image; production keeps its limits unchanged.
+        // Each sign-in starts with the numeric counters of the person empty (App\Http\Throttle\RouteCounters, one per
+        // route or named group; the named per-account limiters are not emptied). Only in the e2e image; production keeps its limits unchanged.
         RouteCounters::clearFor(app(RateLimiter::class), app(Router::class), $user);
         if ($role === 'operator' || $role === 'colleague') {
             SessionAuthContext::proveSecondFactor($request->session(), $user);

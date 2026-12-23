@@ -5,10 +5,16 @@ import { toast } from 'svelte-sonner';
 import { t } from '@/lib/i18n';
 
 /**
- * "Too many tries": a 429 is the server limiting the rate, not a fault, and the page says so wherever a request
- * is sent (the session API through appFetch, the Inertia visits and forms through its http client). The call
- * site keeps its own message where it has a better one (the registration of a satellite); this toast is the
- * one every site has, so no 429 passes as "could not be saved".
+ * "Too many tries": a 429 is the server limiting the rate, not a fault. One way for the whole interface
+ * (ADR-0024):
+ *
+ * - The session API (`appFetch`) and the Inertia visits and forms (`watchThrottled`, `keepInertiaQuiet`) say so
+ *   with a toast that names the wait from `Retry-After` ("in about 40 seconds", "in about 20 minutes"; without
+ *   the header, neutral).
+ * - A flow that has its own place for a message (the confirmation dialog, the second factor, the passkey client)
+ *   reads the same text with `throttledText` and shows it there, and asks `appFetch` not to toast: one message
+ *   per action.
+ * - A caller that gets a 429 reports no fault of its own ("could not be reached") and does not retry at once.
  */
 export const THROTTLED_STATUS = 429;
 
@@ -22,8 +28,57 @@ export function isThrottled(status: number | undefined): boolean {
     return status === THROTTLED_STATUS;
 }
 
+/** Whether a failure thrown by a request helper carries the status 429 (GrantError, LevelError). */
+export function isThrottledError(error: unknown): boolean {
+    return (
+        typeof error === 'object' &&
+        error !== null &&
+        isThrottled((error as { status?: number }).status)
+    );
+}
+
+/** The seconds of `Retry-After` (Headers, or the plain object of Inertia's response), or null without a usable value. */
+export function retryAfter(
+    headers: Headers | Record<string, string> | undefined | null,
+): number | null {
+    if (!headers) {
+        return null;
+    }
+    const value =
+        headers instanceof Headers
+            ? headers.get('retry-after')
+            : (Object.entries(headers).find(
+                  ([name]) => name.toLowerCase() === 'retry-after',
+              )?.[1] ?? null);
+    if (value === null || !/^\d{1,7}$/.test(value.trim())) {
+        return null;
+    }
+
+    return Number(value.trim());
+}
+
+/**
+ * The message for a rate limit, with the wait when it is known: a few seconds are rounded up to five, from ninety
+ * seconds on it is said in minutes.
+ */
+export function throttledText(seconds: number | null = null): string {
+    if (seconds === null || seconds <= 0) {
+        return t('request.throttled');
+    }
+    if (seconds >= 90) {
+        return t('request.throttled_minutes', {
+            minutes: String(Math.ceil(seconds / 60)),
+        });
+    }
+
+    return t('request.throttled_seconds', {
+        seconds: String(Math.max(5, Math.ceil(seconds / 5) * 5)),
+    });
+}
+
 /** Tells that too many requests were sent, at most once in a few seconds. */
 export function notifyThrottled(
+    seconds: number | null = null,
     now: number = Date.now(),
     show: (message: string) => unknown = (message) => toast.error(message),
 ): boolean {
@@ -31,7 +86,7 @@ export function notifyThrottled(
         return false;
     }
     lastShown = now;
-    show(t('request.throttled'));
+    show(throttledText(seconds));
 
     return true;
 }
@@ -41,16 +96,41 @@ export interface ErrorSource {
     onError: (handler: (error: unknown) => void) => () => void;
 }
 
+type FailedResponse = {
+    status?: number;
+    headers?: Record<string, string>;
+};
+
 /** Tells a 429 of an Inertia visit, reload or form; returns the function that stops watching. */
 export function watchThrottled(
     http: ErrorSource,
-    show: () => unknown = () => notifyThrottled(),
+    show: (seconds: number | null) => unknown = (seconds) =>
+        notifyThrottled(seconds),
 ): () => void {
     return http.onError((error) => {
-        const status = (error as { response?: { status?: number } })?.response
-            ?.status;
-        if (isThrottled(status)) {
-            show();
+        const response = (error as { response?: FailedResponse })?.response;
+        if (isThrottled(response?.status)) {
+            show(retryAfter(response?.headers));
+        }
+    });
+}
+
+/** The part of Inertia's `router` that `keepInertiaQuiet` uses. */
+export interface HttpExceptionSource {
+    on: (
+        event: 'httpException',
+        handler: (event: CustomEvent<{ response: FailedResponse }>) => void,
+    ) => () => void;
+}
+
+/**
+ * Inertia opens a modal window with the error page of the server (English, framework text) for an answer that is
+ * not an Inertia page. For a 429 the toast says what there is to say: the window is cancelled.
+ */
+export function keepInertiaQuiet(router: HttpExceptionSource): () => void {
+    return router.on('httpException', (event) => {
+        if (isThrottled(event.detail?.response?.status)) {
+            event.preventDefault();
         }
     });
 }

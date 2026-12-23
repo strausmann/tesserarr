@@ -10,6 +10,7 @@ namespace App\Http\Middleware;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
+use App\Http\Throttle\AddressKey;
 use Closure;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Http\Request;
@@ -119,7 +120,7 @@ final class LimitSatelliteAuthFailures
 
     public static function lengthKey(string $address): string
     {
-        return 'satellite-auth-lock-length:'.$address;
+        return 'satellite-auth-lock-length:'.AddressKey::of($address);
     }
 
     /** The lock after the n-th lock of an address within the strike window: 5 minutes, doubled each time, 1 hour at most. */
@@ -130,16 +131,16 @@ final class LimitSatelliteAuthFailures
 
     public static function strikeKey(string $address): string
     {
-        return 'satellite-auth-strikes:'.$address;
+        return 'satellite-auth-strikes:'.AddressKey::of($address);
     }
 
     public static function failureKey(string $address): string
     {
-        return 'satellite-auth-failures:'.$address;
+        return 'satellite-auth-failures:'.AddressKey::of($address);
     }
 
     public static function lockKey(string $address): string
     {
-        return 'satellite-auth-lock:'.$address;
+        return 'satellite-auth-lock:'.AddressKey::of($address);
     }
 }

@@ -461,14 +461,21 @@ Authorizer and the RoleGuard, and any lookup of an account by its e-mail address
 
 A limited route names its counter: `throttle:N,M,<route name>` (ADR-0024). Without the third parameter the framework keys
 a signed-in person by the account only, and every such route would share one counter, so polling one route could use up
-the limit of another. Routes that share a budget on purpose (issuing a token, guesses at the password, redeeming an
+the limit of another. Routes that share a budget on purpose (issuing a token, redeeming an
 invitation, the proof for a sensitive action, the mail connection) use one counter name and are listed with a reason in
-`App\Http\Throttle\RouteCounters::SHARED`. `tests/Feature/Security/RouteCountersTest.php` fails for a route without a
-counter name and for a counter name used by several routes that is not listed. A named limiter (`throttle:login`) has its
-own counter by its name. In the browser tests the e2e sign-in empties all counters of the account.
+`App\Http\Throttle\RouteCounters::SHARED`. `tests/Feature/Security/RouteCountersTest.php` reads the middleware of each route as the router resolves it (groups,
+aliases, classes) and holds a table of every limit: a route without a counter name, a limit that is dropped, loosened or
+moved, a counter name used by several routes that is not listed, and a sensitive route without a limit all fail it. A
+new limited route is added to its table; a sensitive route that is meant to have none is listed with the reason. A named
+limiter (`throttle:login`) has its own counter by its name. A source address in a key of your own (`RateLimiter::hit`)
+goes through `App\Http\Throttle\AddressKey::of()`, never in plain text. In the browser tests the e2e sign-in empties the
+numeric counters of the account (not the named limiters kept per account).
 
-A page that sends a request tells a 429 from a fault: `appFetch` and the Inertia `http` client show
-`request.throttled` (`resources/js/lib/throttled.ts`); a call site may add a better message of its own.
+A page that sends a request tells a 429 from a fault, once and with the wait from `Retry-After`
+(`resources/js/lib/throttled.ts`): send through `appFetch` (it toasts) or, where the answer is shown in a place of its own
+(a dialog, a form step), through `inlineFetch` and show `throttledText()` there. Never a raw `fetch` (a test fails it), and
+report no fault of your own for a 429. A layout needs a `<Toaster />` for the toast to be seen (a test holds the layouts
+without the app frame).
 
 ### Web UI: the on-screen keyboard and inputs
 

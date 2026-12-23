@@ -10,7 +10,7 @@ namespace App\Http\Throttle;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Routing\Middleware\ThrottleRequests;
-use Illuminate\Routing\Route;
+use Illuminate\Routing\Middleware\ThrottleRequestsWithRedis;
 use Illuminate\Routing\Router;
 
 /**
@@ -35,7 +35,6 @@ final class RouteCounters
      */
     public const SHARED = [
         'issue-token' => 'issuing a token (a token page or a satellite registration): one budget however it is asked for',
-        'password-guess' => 'guesses at the current password (the confirmation and the password form)',
         'invite-redeem' => 'redeeming an invitation: the check and the three steps of the first sign-in method',
         'confirmation-proof' => 'the fresh proof for a sensitive action (passkey options, passkey, upstream sign-in)',
         'mfa-passkey' => 'the second factor of the sign-in by passkey (options and answer)',
@@ -44,30 +43,56 @@ final class RouteCounters
     ];
 
     /**
-     * Every throttle entry of every route: the route (name, or the URI of one without a name), the entry as
-     * written, and the counter it names. `counter` is null for the form without one (the shared counter of the
-     * person) and for a named limiter, which has a counter of its own by its name (`named` is true then).
+     * Every throttle entry that really runs for every route: the middleware as the router resolves it (groups
+     * unfolded, aliases and classes alike, `withoutMiddleware` applied), not as the route file wrote it. Each entry
+     * is the route (name, or the URI of one without a name), the entry as resolved, and what it names: `counter`
+     * is the counter name of a numeric entry (`throttle:N,M,<counter>`), or the limiter of a named one
+     * (`throttle:login`, `named` true), or null for the form without any name, which shares the one counter of the
+     * person (`throttle:N,M`, `throttle:N` or no parameter at all: `maxAttempts` is null for the latter).
      *
-     * @return list<array{route: string, entry: string, named: bool, counter: ?string, maxAttempts: ?int}>
+     * @return list<array{route: string, uri: string, entry: string, named: bool, counter: ?string, maxAttempts: ?int}>
      */
     public static function limited(Router $router): array
     {
         $found = [];
         foreach ($router->getRoutes()->getRoutes() as $route) {
-            foreach (self::throttleEntries($route) as $entry) {
-                $parameters = explode(',', substr($entry, strpos($entry, ':') + 1));
-                $named = ! is_numeric($parameters[0]);
+            foreach ($router->gatherRouteMiddleware($route) as $middleware) {
+                $entry = self::asThrottle($middleware);
+                if ($entry === null) {
+                    continue;
+                }
+                $parameters = $entry === '' ? [] : explode(',', $entry);
+                $named = $parameters !== [] && ! is_numeric($parameters[0]);
                 $found[] = [
                     'route' => $route->getName() ?? $route->uri(),
-                    'entry' => $entry,
+                    'uri' => $route->uri(),
+                    'entry' => $middleware,
                     'named' => $named,
                     'counter' => $named ? $parameters[0] : ($parameters[2] ?? null),
-                    'maxAttempts' => $named ? null : (int) $parameters[0],
+                    'maxAttempts' => $named || $parameters === [] ? null : (int) $parameters[0],
                 ];
             }
         }
 
         return $found;
+    }
+
+    /** The parameters of a throttle middleware (after the colon, '' without any), or null for any other middleware. */
+    private static function asThrottle(mixed $middleware): ?string
+    {
+        if (! is_string($middleware)) {
+            return null;
+        }
+        foreach ([ThrottleRequests::class, ThrottleRequestsWithRedis::class, 'throttle'] as $class) {
+            if ($middleware === $class) {
+                return '';
+            }
+            if (str_starts_with($middleware, $class.':')) {
+                return substr($middleware, strlen($class) + 1);
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -96,21 +121,5 @@ final class RouteCounters
         }
         // The counters of before this rule, and of a route with no counter name.
         $limiter->clear($signature);
-    }
-
-    /** @return list<string> */
-    private static function throttleEntries(Route $route): array
-    {
-        $entries = [];
-        foreach ($route->gatherMiddleware() as $middleware) {
-            if (! is_string($middleware)) {
-                continue;
-            }
-            if (str_starts_with($middleware, 'throttle:') || str_starts_with($middleware, ThrottleRequests::class.':')) {
-                $entries[] = $middleware;
-            }
-        }
-
-        return $entries;
     }
 }

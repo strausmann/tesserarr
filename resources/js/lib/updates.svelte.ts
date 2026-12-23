@@ -25,7 +25,7 @@
  * learns it too.
  */
 
-import { isThrottled, notifyThrottled } from './throttled';
+import { isThrottled, notifyThrottled, retryAfter } from './throttled';
 
 declare const __TESSERARR_BUILD_VERSION__: string | undefined;
 
@@ -217,11 +217,13 @@ export async function appFetch(
     input: RequestInfo | URL,
     init?: RequestInit,
     target: UpdateNotice = notice,
+    /** False where the caller shows the message in a place of its own (see lib/throttled.ts). */
+    notify: boolean = true,
 ): Promise<Response> {
     const response = await fetch(input, init);
     target.note(readVersion(response.headers));
-    if (isThrottled(response.status)) {
-        notifyThrottled();
+    if (notify && isThrottled(response.status)) {
+        notifyThrottled(retryAfter(response.headers));
     }
 
     return response;

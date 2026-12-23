@@ -51,7 +51,10 @@ Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])->middl
 
 Route::get('user/confirm-password', [ConfirmablePasswordController::class, 'show'])->middleware('auth:web')->name('password.confirm');
 Route::get('user/confirmed-password-status', [ConfirmedPasswordStatusController::class, 'show'])->middleware('auth:web')->name('password.confirmation');
-Route::post('user/confirm-password', [ConfirmablePasswordController::class, 'store'])->middleware(['auth:web', 'throttle:6,1,password-guess'])->name('password.confirm.store');
+// Switched off (issue 288): Fortify's store looks the account up by a column `login` this app does not have, so it
+// answered 500 to everyone, and ConfirmationProof replaced the confirmation of the whole session. The name stays for
+// the references to it (the body limit, Fortify's own redirect); the answer is 404.
+Route::post('user/confirm-password', fn () => abort(404))->middleware('auth:web')->name('password.confirm.store');
 
 Route::get('two-factor-challenge', [TwoFactorAuthenticatedSessionController::class, 'create'])->middleware('guest:web')->name('two-factor.login');
 Route::post('two-factor-challenge', TwoFactorChallengeController::class)->middleware(['guest:web', 'throttle:two-factor'])->name('two-factor.login.store');

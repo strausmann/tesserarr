@@ -68,7 +68,14 @@ export type MailRequest = { email?: string; key?: string; send?: boolean };
 export type IssueResult =
     | { ok: true; invitation: InvitationRow; url: string; mail: MailDelivery }
     | { ok: false; reason: 'validation'; errors: Record<string, string> }
-    | { ok: false; reason: 'privilege_escalation' | 'signed_out' | 'failed' };
+    | {
+          ok: false;
+          reason:
+              | 'privilege_escalation'
+              | 'signed_out'
+              | 'throttled'
+              | 'failed';
+      };
 
 /** The request body: the note, the address and the key only when they have text. */
 export function issueRequest(
@@ -157,11 +164,20 @@ export async function issueInvitation(
     if (response.status === 401 || response.status === 419) {
         return { ok: false, reason: 'signed_out' };
     }
+    // The rate limit has its toast (lib/throttled.ts): no fault to report.
+    if (response.status === 429) {
+        return { ok: false, reason: 'throttled' };
+    }
 
     return { ok: false, reason: 'failed' };
 }
 
-export type RevokeResult = 'revoked' | 'gone' | 'denied' | 'failed';
+export type RevokeResult =
+    | 'revoked'
+    | 'gone'
+    | 'denied'
+    | 'throttled'
+    | 'failed';
 
 /** Revokes an invitation. 404 means somebody redeemed or revoked it meanwhile. Never throws. */
 export async function revokeInvitation(
@@ -183,7 +199,9 @@ export async function revokeInvitation(
             ? 'gone'
             : response.status === 403
               ? 'denied'
-              : 'failed';
+              : response.status === 429
+                ? 'throttled'
+                : 'failed';
     } catch {
         return 'failed';
     }
