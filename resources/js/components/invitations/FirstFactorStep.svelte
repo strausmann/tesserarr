@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script lang="ts">
     import { page, router } from '@inertiajs/svelte';
-    import { Passkeys } from '@laravel/passkeys';
+    import { Passkeys, ServerError } from '@laravel/passkeys';
     import Field from '@/components/ui/Field.svelte';
     import { t } from '@/lib/i18n';
     import { explainPasskeyError } from '@/lib/passkeys';
@@ -33,6 +33,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let confirmation = $state('');
     let busy = $state(false);
     let problem = $state('');
+    // The passkey path answers in JSON, so a taken name reaches the field from here, not from the page errors.
+    let usernameProblem = $state('');
 
     const ready = $derived(
         (!needsUsername || username.trim().length >= 3) &&
@@ -42,6 +44,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     async function submit(event: SubmitEvent): Promise<void> {
         event.preventDefault();
         problem = '';
+        usernameProblem = '';
         if (method === 'password') {
             busy = true;
             router.post(
@@ -62,7 +65,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             })) as unknown as { redirect?: string };
             router.visit(response.redirect ?? '/');
         } catch (error) {
-            problem = explainPasskeyError(error, rpId).message;
+            if (needsUsername && error instanceof ServerError && error.status === 422 && error.message === t('invitations.redeem.username_taken')) {
+                usernameProblem = error.message;
+            } else {
+                problem = explainPasskeyError(error, rpId).message;
+            }
             busy = false;
         }
     }
@@ -87,7 +94,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             bind:value={username}
             required
             hint={t('redeem.username_hint')}
-            error={errors.username ?? null}
+            error={errors.username ?? (usernameProblem || null)}
         />
     {/if}
     {#if method === 'password'}
