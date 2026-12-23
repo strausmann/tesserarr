@@ -59,7 +59,7 @@ would have the run of the page. The interface has no inline script, so a policy 
   computing for every deployment; a nonce does not.
 - `unsafe-inline` for styles on all pages: the interface needs it nowhere (one inline `style` attribute was replaced by
   a class).
-- A meta tag with the nonce for Inertia: repeats the value in the markup; the `nonce` property of a tag already does it.
+- A `content` attribute with the nonce on a meta tag for Inertia: readable from the markup; the `nonce` property of a tag already does it. (Vite's own `meta[property=csp-nonce]` carries it in the `nonce` attribute only.)
 - `Cross-Origin-Opener-Policy`/`Cross-Origin-Resource-Policy`: nothing the interface does needs them; revisit.
 
 ## Consequences

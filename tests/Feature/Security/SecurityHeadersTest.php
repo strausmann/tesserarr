@@ -273,3 +273,11 @@ it('lets a local development server of Vite load its modules, and nobody else', 
         @unlink($hot);
     }
 });
+
+it('hands the nonce of the answer to Vite for the style elements it writes at run time', function () {
+    $response = $this->get('/login')->assertOk();
+    $nonce = nonceOf((string) $response->headers->get('Content-Security-Policy'));
+
+    expect($nonce)->not->toBeNull()
+        ->and($response->getContent())->toContain('<meta property="csp-nonce" nonce="'.$nonce.'">');
+});
