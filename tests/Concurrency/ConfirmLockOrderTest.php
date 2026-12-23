@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Process;
 use Tests\Support\ChildLockWait;
+use Tests\Support\DeadlockCounter;
 
 /*
 | A resend (request()) holds the account row and then voids the older links;
@@ -48,6 +49,8 @@ it('lets a confirmation and a resend of the same account wait for each other ins
 
         return true;
     });
+
+    $deadlocksBefore = DeadlockCounter::read();
 
     // The resend: holds the account row, as request() does.
     config(['database.connections.race_resend' => config('database.connections.'.config('database.default'))]);
@@ -92,6 +95,9 @@ it('lets a confirmation and a resend of the same account wait for each other ins
 
     expect($blocked)->toBeNull("the confirmation never blocked behind the resend ({$blocked}), so the race did not happen; {$childSays}")
         ->and($voided)->toBe(1)
+        // Waiting for each other is not enough: with the locks in the other order the two deadlock, the child
+        // loses, runs again (EmailConfirmation::ATTEMPTS) and ends with the same result as a correct order.
+        ->and(DeadlockCounter::read() - $deadlocksBefore)->toBe(0, "PostgreSQL resolved a deadlock between the resend and the confirmation; {$childSays}")
         ->and($result->successful())->toBeTrue($childSays)
         // The link was voided first, so it is refused cleanly, not with an error.
         ->and($payload['result']['confirmed'] ?? null)->toBeFalse();
