@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
+import re
+import shutil
 import subprocess
 import sys
 import unittest
@@ -128,7 +131,7 @@ class FakeApi:
         self.paths.append(path)
         return self.pr
 
-    def pages(self, path: str) -> list[Any]:
+    def pages(self, path: str, fields: str = ".") -> list[Any]:
         self.paths.append(path)
         return self.files if "/files" in path else self.reviews
 
@@ -206,8 +209,36 @@ class ApiTest(unittest.TestCase):
     def test_pages_reads_one_json_object_per_line_across_pages(self) -> None:
         items, calls = self.run_api('{"filename":"a"}\n{"filename":"b"}\n\n{"filename":"c"}\n')
         self.assertEqual([i["filename"] for i in items], ["a", "b", "c"])
-        self.assertEqual(calls, [["gh", "api", "--paginate", "--jq", ".[] | tojson", "repos/o/r/pulls/7/files?per_page=100"]])
+        self.assertEqual(calls, [["gh", "api", "--paginate", "--jq", ".[] | (.) | tojson", "repos/o/r/pulls/7/files?per_page=100"]])
         self.assertNotIn("--slurp", calls[0])
+
+    def test_line_separators_inside_a_value_do_not_cut_a_record(self) -> None:
+        # jq prints U+2028, U+2029 and U+0085 unescaped inside a string (the control characters U+000B, U+000C and
+        # U+001C to U+001E come escaped); str.splitlines() cuts at all of them, a file name can hold one (N7).
+        names = ["a\u2028b", "a\u2029b", "a\u0085b", "a\u000bb", "a\u000cb", "a\u001cb", "a\u001db", "a\u001eb"]
+        out = "".join(json.dumps({"filename": n}, ensure_ascii=False) + "\n" for n in names)
+        out = out.replace("\\u000b", "\\u000b")  # json.dumps escapes the control characters, as jq does
+        items, _ = self.run_api(out)
+        self.assertEqual([i["filename"] for i in items], names)
+
+    def test_the_review_text_is_not_asked_for(self) -> None:
+        _, calls = self.run_api("")
+        self.assertEqual(calls, [["gh", "api", "--paginate", "--jq", ".[] | (.) | tojson", "repos/o/r/pulls/7/files?per_page=100"]])
+        self.assertNotIn("body", na.REVIEW_FIELDS)
+        self.assertNotIn("body", na.FILE_FIELDS)
+        self.assertEqual(sorted(re.findall(r"[a-z_]+", na.REVIEW_FIELDS.replace("user", "").replace("login", ""))), ["commit_id", "state", "submitted_at"])
+
+    @unittest.skipUnless(shutil.which("jq"), "jq is not installed")
+    def test_the_expressions_drop_the_review_text_and_keep_what_the_decision_reads(self) -> None:
+        reviews = [{"user": {"login": "o", "id": 1}, "body": "text with \u2028 and \u0085", "state": "APPROVED", "commit_id": HEAD, "submitted_at": "t", "html_url": "u"}]
+        files = [{"filename": "THIRD_PARTY_NOTICES", "previous_filename": "x", "patch": "@@ big @@", "sha": "s"}]
+        for fields, data, keep in ((na.REVIEW_FIELDS, reviews, {"user", "state", "commit_id", "submitted_at"}), (na.FILE_FIELDS, files, {"filename", "previous_filename"})):
+            with self.subTest(fields=fields):
+                out = subprocess.run(["jq", "-c", f".[] | ({fields}) | tojson", "-r"], input=json.dumps(data), capture_output=True, text=True, check=True).stdout
+                item = json.loads(out.strip())
+                self.assertEqual(set(item), keep)
+                self.assertNotIn("body", out)
+                self.assertNotIn("patch", out)
 
     def test_an_empty_listing_is_an_empty_list(self) -> None:
         self.assertEqual(self.run_api("")[0], [])

@@ -40,13 +40,16 @@ from typing import Any
 NOTICES = "THIRD_PARTY_NOTICES"
 CODEOWNERS = ".github/CODEOWNERS"
 DECISIVE = {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
+# What the decision reads of a file and of a review; the rest (above all the review text) is not asked for.
+FILE_FIELDS = "{filename, previous_filename}"
+REVIEW_FIELDS = "{user: {login: .user.login}, state, commit_id, submitted_at}"
 FILES_LIMIT = 3000  # the most the files endpoint lists; a pull request that reaches it is not read to the end
 
 
 def owners_of(codeowners: str, path: str) -> list[str]:
     """The user owners of path: the last matching pattern wins; teams and addresses are not users."""
     owners: list[str] = []
-    for raw in codeowners.splitlines():
+    for raw in codeowners.split("\n"):  # not splitlines(): U+2028 and friends are no line ends of this file
         line = raw.split("#", 1)[0].strip()
         if not line:
             continue
@@ -105,10 +108,16 @@ class Api:
     def get(self, path: str) -> Any:
         return json.loads(self._run(path))
 
-    def pages(self, path: str) -> list[Any]:
-        # One compact JSON object per line, whatever the page size: no `--slurp` (gh 2.48 and later only).
-        out = self._run("--paginate", "--jq", ".[] | tojson", path)
-        return [json.loads(line) for line in out.splitlines() if line.strip()]
+    def pages(self, path: str, fields: str = ".") -> list[Any]:
+        """Every item of a paginated list, reduced by the jq expression `fields` to what the decision reads.
+
+        One compact JSON object per line, whatever the page size: no `--slurp` (gh 2.48 and later only). The text
+        of a review or a comment never arrives, so what a stranger writes there cannot break the parsing; and the
+        output is cut at "\n" only, because str.splitlines() also cuts at U+2028, U+2029, U+0085 and others, which
+        jq prints unescaped inside a string (a file name can hold one).
+        """
+        out = self._run("--paginate", "--jq", f".[] | ({fields}) | tojson", path)
+        return [json.loads(line) for line in out.split("\n") if line.strip()]
 
     def raw(self, path: str) -> str:
         return self._run("-H", "Accept: application/vnd.github.raw", path)
@@ -130,11 +139,11 @@ def main(argv: list[str] | None = None, api: Any = None) -> int:
     if (pull.get("user") or {}).get("type") != "Bot":
         print("notices approval: not a bot's pull request, nothing to check")
         return 0
-    listed = api.pages(f"{base}/pulls/{args.pull}/files?per_page=100")
+    listed = api.pages(f"{base}/pulls/{args.pull}/files?per_page=100", FILE_FIELDS)
     files = [str(f.get("filename")) for f in listed] + [str(f["previous_filename"]) for f in listed if f.get("previous_filename")]
     if len(listed) >= FILES_LIMIT and NOTICES not in files:
         files.append(NOTICES)  # not read to the end: assume it changed
-    reviews = api.pages(f"{base}/pulls/{args.pull}/reviews?per_page=100")
+    reviews = api.pages(f"{base}/pulls/{args.pull}/reviews?per_page=100", REVIEW_FIELDS)
     try:
         codeowners = api.raw(f"{base}/contents/{CODEOWNERS}?ref={(pull.get('base') or {}).get('ref')}")
     except subprocess.CalledProcessError as error:
