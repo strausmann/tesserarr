@@ -15,6 +15,7 @@ use Database\Seeders\RolesSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Process;
+use Tests\Support\DeadlockCounter;
 
 /*
 | Bob asks for an address whose reservation by Alice ran out: request()
@@ -47,6 +48,8 @@ it('runs a request again that lost a deadlock while freeing an expired reservati
     DB::table('users')->where('id', $alice->id)->update(['pending_email_reserved_until' => now()->subHour()]);
 
     // The other side: holds Alice's row, later wants Bob's.
+    $deadlocksBefore = DeadlockCounter::read();
+
     config(['database.connections.race_other' => config('database.connections.'.config('database.default'))]);
     $other = DB::connection('race_other');
     $other->beginTransaction();
@@ -82,6 +85,8 @@ it('runs a request again that lost a deadlock while freeing an expired reservati
 
     expect($waited)->toBeTrue('Bob never waited for Alice, so the race did not happen')
         ->and($payload['ok'] ?? false)->toBeTrue($result->output())
+        // The deadlock is the point: without one the request never ran again and the test proves nothing.
+        ->and(DeadlockCounter::read() - $deadlocksBefore)->toBeGreaterThanOrEqual(1, 'no deadlock happened, so the retry of the request was not exercised')
         ->and($payload['result']['claimed'] ?? null)->toBeTrue()
         ->and(DB::table('account_email_claims')->where('bidx', BlindIndex::of('held@example.org'))->value('user_id'))->toBe($bob->id);
 });

@@ -1,5 +1,5 @@
 {
-  "x-comment": "Licence policy of Tesserarr (JSON, which is valid YAML). One file for every licence check: scripts/licence_gate.php judges the full locked Composer tree and the npm production tree against allow-licenses. The allow list is Labelyard's unchanged: Tesserarr is AGPL-3.0-or-later, so GPL-3.0 and AGPL-3.0 dependencies are allowed; GPL-2.0-only, LGPL-2.0-only, SSPL and anything non-free are left out on purpose. A package whose metadata is wrong or missing gets an x-licence-exceptions entry with the exact purl (pkg:composer/vendor/name@version or pkg:npm/name@version), the SPDX expression of its licence file and a reason. See CONTRIBUTING.md, 'Dependencies and licences'.",
+  "x-comment": "Licence policy of Tesserarr (JSON, which is valid YAML). One file for every licence check: scripts/licence_gate.php judges the full locked Composer tree and the npm production tree against allow-licenses. The allow list is Labelyard's unchanged: Tesserarr is AGPL-3.0-or-later, so GPL-3.0 and AGPL-3.0 dependencies are allowed; GPL-2.0-only, LGPL-2.0-only, SSPL and anything non-free are left out on purpose. A package whose metadata is wrong or missing gets an x-licence-exceptions entry with the exact purl (pkg:composer/vendor/name@version or pkg:npm/name@version), the SPDX expression of its licence file and a reason. A package listed in x-notice-build-only is a root of package.json 'dependencies' that runs at build time only (a Vite plugin) and is not part of the bundle: scripts/third_party_notices.php leaves it and what only it needs out of THIRD_PARTY_NOTICES. A package named in x-notice-borrowed-text has no licence file in its npm package and takes the one of a sibling from the same repository. See CONTRIBUTING.md, 'Dependencies and licences'.",
   "allow-licenses": [
     "0BSD",
     "AFL-2.1",
@@ -32,5 +32,13 @@
     "Unlicense",
     "Zlib"
   ],
-  "x-licence-exceptions": []
+  "x-licence-exceptions": [],
+  "x-notice-build-only": [
+    "@inertiajs/vite",
+    "@sveltejs/vite-plugin-svelte",
+    "laravel-vite-plugin"
+  ],
+  "x-notice-borrowed-text": {
+    "@ai-sdk/provider-utils": "@ai-sdk/provider"
+  }
 }

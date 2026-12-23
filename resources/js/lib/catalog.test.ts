@@ -154,16 +154,23 @@ describe('Prefetcher', () => {
     const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
     it('loads one level after the other, never two at once', async () => {
+        // No clock: each request ends when the test says so, and the test looks at what has started
+        // after every step. (A wait of a fixed 20 ms for three requests that took a timer tick each
+        // was red on a busy machine: the chain of timers had not run through when the wait ended.)
         let running = 0;
         let most = 0;
-        const send = vi.fn(async () => {
-            running++;
-            most = Math.max(most, running);
-            await settle();
-            running--;
-
-            return answer(page());
-        });
+        const finish: Array<() => void> = [];
+        const send = vi.fn(
+            () =>
+                new Promise<Response>((resolve) => {
+                    running++;
+                    most = Math.max(most, running);
+                    finish.push(() => {
+                        running--;
+                        resolve(answer(page()));
+                    });
+                }),
+        );
         const prefetcher = new Prefetcher(
             new LevelLoader(send),
             () => ({ hidden: false }),
@@ -175,7 +182,17 @@ describe('Prefetcher', () => {
             { startsWith: 'c' },
             { startsWith: 'd' },
         ]);
-        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        for (const started of [1, 2, 3]) {
+            // The next request starts only after the one before has ended: when this one is up, nothing
+            // else has started, however long the others had to start (a few ticks are given to them).
+            await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(started));
+            await settle();
+            expect(send).toHaveBeenCalledTimes(started);
+            expect(running).toBe(1);
+            finish[started - 1]();
+        }
+        await vi.waitFor(() => expect(running).toBe(0));
 
         expect(send).toHaveBeenCalledTimes(3);
         expect(most).toBe(1);

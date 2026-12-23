@@ -17,6 +17,7 @@ use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
 use Illuminate\Support\Facades\Event;
 use Laravel\Fortify\Features;
+use Tests\Support\ChildDatabase;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -29,6 +30,9 @@ abstract class TestCase extends BaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // Under `pest --parallel` this worker's database is not the one a child process would pick from the environment.
+        ChildDatabase::export();
 
         config(['tesserarr.setting_env' => array_fill_keys(array_keys((array) config('tesserarr.setting_env')), null)]);
 
