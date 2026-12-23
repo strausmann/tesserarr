@@ -649,10 +649,19 @@ reinstall the development trees afterwards.)
 **Scope.** The file covers the Composer and npm packages that ship, plus the texts in `resources/licenses/base-image/`
 (FrankenPHP, Caddy, PHP, and the helper code of the build tool that sits in the browser bundle: the module preload
 helper of Vite, whose licence is the one of Vite-Plus, Rolldown and Vite). The operating system packages of the base
-image (Debian) are not in it; their licence texts are in the image under `/usr/share/doc/<package>/copyright`, and the
-`Docker` job of CI checks with `test -s` that the ones it names exist. Evidence for the build tool (checked on the built
-bundle): it contains the module preload helper (`vite:preloadError`, `modulepreload`) and no other runtime of
-Rolldown.
+image (Debian) are not in it, and neither are the Go modules compiled into the Caddy and FrankenPHP binary or the
+libraries linked into PHP (their sources and licences are those of the upstream projects at the versions in
+`docker/base-images.env`); the licence texts of the Debian packages are in the image under `/usr/share/doc/<package>/copyright`, and the
+`Docker` job of CI checks with `test -s` that the ones it names exist. The four texts in
+`resources/licenses/base-image/` are held against their upstream files by the same job (`verify-upstream`): it reads the
+versions from `frankenphp version` in the built image, fetches `LICENSE` of `php/frankenphp`, `caddyserver/caddy` and
+`php/php-src` at that tag, and cuts the build tool text from the `LICENSE` inside the npm package that `package-lock.json`
+names for `vite`. A new version with the same text passes; a changed text fails and asks you to update the file and
+regenerate; an upstream that cannot be read fails with its own message. Evidence for the build tool: the browser bundle
+contains the module preload helper of Vite and no other runtime of Rolldown. Repeat it on a built bundle
+(`npm run build`, or `/app/public/build` in the image) with
+`grep -l 'vite:preloadError' public/build/assets/*.js` (finds the helper) and
+`grep -liE 'rolldown' public/build/assets/*.js` (finds nothing).
 
 **What is taken over.** From the root of each shipped package: `LICENSE`, `LICENCE`, `COPYING`, `UNLICENSE`, `NOTICE`
 and the third-party notice files (`THIRD_PARTY_NOTICES`, `THIRD-PARTY-NOTICES`, `ThirdPartyNotices`,

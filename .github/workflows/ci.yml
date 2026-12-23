@@ -697,6 +697,15 @@ jobs:
           docker run --rm -v "$PWD/scripts":/scripts:ro --entrypoint php "$IMAGE" \
             /scripts/third_party_notices.php verify-image /app/THIRD_PARTY_NOTICES /app/vendor/composer/installed.json
 
+      # The base image texts in THIRD_PARTY_NOTICES (FrankenPHP, Caddy, PHP, the build tool) are held against their
+      # upstream files at the versions the built image reports: a new version with the same text passes, a changed text
+      # fails (exit 1), an upstream that cannot be read fails with its own message (exit 3).
+      - name: Base image texts against upstream
+        if: steps.app.outputs.exists == 'true'
+        run: |
+          docker run --rm -v "$PWD":/repo:ro --entrypoint sh "$IMAGE" -c \
+            'frankenphp version > /tmp/frankenphp-version.txt && php /repo/scripts/third_party_notices.php verify-upstream /tmp/frankenphp-version.txt /repo/package-lock.json /repo'
+
       # THIRD_PARTY_NOTICES points to the licence texts of the Debian packages of the base image
       # (/usr/share/doc/<package>/copyright): they have to be in the image, not only in the sentence.
       # The texts of FrankenPHP, Caddy, PHP and the build tool are in the file itself (verify-image above).

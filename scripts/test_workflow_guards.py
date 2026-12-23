@@ -284,6 +284,13 @@ class ThirdPartyNoticesTest(unittest.TestCase):
         self.assertIn("/usr/share/doc/postgresql-client-*/copyright", step[0])
         self.assertIn("usr/share/doc/<package>/copyright", (ROOT / "THIRD_PARTY_NOTICES").read_text())
 
+    def test_the_docker_job_holds_the_base_image_texts_against_upstream(self) -> None:
+        blocks = run_blocks((WORKFLOWS / "ci.yml").read_text())
+        step = [b for b in blocks if "third_party_notices.php verify-upstream" in b]
+        self.assertEqual(len(step), 1, "ci.yml: the base image texts are not compared with their upstream")
+        self.assertIn("frankenphp version", step[0])
+        self.assertIn("/repo/package-lock.json", step[0])
+
     def test_the_scripts_job_runs_the_self_test(self) -> None:
         self.assertIn("run: php scripts/third_party_notices.php --self-test", (WORKFLOWS / "ci.yml").read_text())
 
