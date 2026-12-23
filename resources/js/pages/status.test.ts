@@ -322,4 +322,18 @@ describe('the status page, live', () => {
             'status.row.testing',
         );
     });
+
+    it('links a service to its page only for an account that may see connections', async () => {
+        await render();
+        expect(
+            document.querySelector('a[href*="/admin/connections/"]'),
+        ).toBeNull();
+
+        document.body.innerHTML = '';
+        await render('connected', { can_open: true });
+        expect(
+            document.querySelectorAll('a[href*="/admin/connections/sonarr-1"]')
+                .length,
+        ).toBeGreaterThanOrEqual(2);
+    });
 });

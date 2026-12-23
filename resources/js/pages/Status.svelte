@@ -203,7 +203,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         {#each connections as c (c.slug)}
                             <tr>
                                 <th scope="row">
-                                    <Link href="/admin/connections/{c.slug}" class="tr-row-link font-bold">{c.name}</Link>
+                                    {#if can_open}
+                                        <Link href="/admin/connections/{c.slug}" class="tr-row-link font-bold">{c.name}</Link>
+                                    {:else}
+                                        <span class="font-bold">{c.name}</span>
+                                    {/if}
                                     <span class="tr-sub">{t(`connections.kind.${c.kind}`)}</span>
                                 </th>
                                 <td>
@@ -231,7 +235,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </div>
             <ul class="tr-cardlist tr-only-narrow" aria-label={t('status.services')}>
                 {#each connections as c (c.slug)}
-                    <RowCard title={c.name} sub={connectionSub(c)} href="/admin/connections/{c.slug}">
+                    <RowCard title={c.name} sub={connectionSub(c)} href={can_open ? `/admin/connections/${c.slug}` : null}>
                         {#snippet end()}
                             {#if test_run?.current === c.slug}
                                 <span class="tr-test-row" data-testing>{t('status.row.testing')}</span>

@@ -2712,17 +2712,16 @@
      * Start page and status page (task P12). Table on a wide screen, list of rows on a phone: both are in the page,
      * the media query shows one. The rows are RowCard.svelte; the tiles are the counts of the phone start page.
      */
-    .tr-only-narrow {
-        display: none;
+    /* `!important`: a component class later in this file (a flex list, a button) must not undo the hiding. */
+    @media (min-width: 720px) {
+        .tr-only-narrow {
+            display: none !important;
+        }
     }
 
     @media (max-width: 719px) {
         .tr-only-wide {
-            display: none;
-        }
-
-        .tr-only-narrow {
-            display: block;
+            display: none !important;
         }
     }
 

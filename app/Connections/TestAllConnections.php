@@ -43,6 +43,14 @@ final class TestAllConnections implements ShouldQueue
 
     public function handle(ConnectionTester $tester): void
     {
+        // The lock outlives this run only by its seconds: a job that waited in the queue for longer finds it expired
+        // (or in the hands of a newer run) and must not start a second run beside that one. It gives back nothing.
+        if ($this->lockOwner !== '' && ! ConnectionTestRun::restoreLock($this->lockOwner)->isOwnedByCurrentProcess()) {
+            Log::notice('Testing all connections: the lock of this run is gone, nothing was tested.');
+
+            return;
+        }
+
         $started = microtime(true);
 
         try {

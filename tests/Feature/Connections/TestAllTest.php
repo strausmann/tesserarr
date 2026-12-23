@@ -151,3 +151,19 @@ it('stops taking new connections when its time is used up, and still ends cleanl
         ->and(ConnectionTestRun::BUDGET_SECONDS)->toBeLessThan(ConnectionTestRun::LOCK_SECONDS)
         ->and((new TestAllConnections(1, ''))->timeout)->toBeLessThan(ConnectionTestRun::LOCK_SECONDS);
 });
+
+it('does nothing when its lock expired while it waited in the queue, and leaves the lock of a newer run alone', function () {
+    $operator = User::factory()->operator()->create();
+    $connection = connectionOf(ConnectionKind::Sonarr, ['slug' => 'sonarr-a', 'name' => 'Sonarr A']);
+    $old = ConnectionTestRun::lock();
+    $old->get();
+    $oldOwner = $old->owner();
+    $old->forceRelease();
+    $newer = ConnectionTestRun::lock();
+    expect($newer->get())->toBeTrue();
+
+    (new TestAllConnections($operator->id, $oldOwner))->handle(app(ConnectionTester::class));
+
+    expect($connection->fresh()->last_checked_at)->toBeNull()
+        ->and(ConnectionTestRun::lock()->get())->toBeFalse();
+});
