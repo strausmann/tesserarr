@@ -1,0 +1,114 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+// Fixture of SingletonRequestStateRule (#133, review round 1): nullable and
+// union constructor types, a class picked by a condition, singleton() in an
+// arrow function, instance(), a first-class callable. Real leaks and harmless
+// variants. Analysed by PHPStan in the rule tests, never loaded.
+
+namespace App\Fixtures\SingletonGaps;
+
+use Illuminate\Contracts\Auth\Guard;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Http\Request;
+use Illuminate\Support\ServiceProvider;
+
+final class NullableRequest
+{
+    public function __construct(private readonly ?Request $request) {}
+}
+
+final class UnionRequest
+{
+    public function __construct(public readonly ?Request $request = null) {}
+}
+
+final class OptionalGuard
+{
+    public function __construct(private readonly ?Guard $guard = null) {}
+}
+
+final class Plain
+{
+    public function __construct(private readonly ?int $limit = null) {}
+}
+
+final class OtherPlain {}
+
+final class Bindings extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->app->singleton(NullableRequest::class);
+        $this->app->singleton('union', UnionRequest::class);
+        $this->app->singleton('optional', OptionalGuard::class);
+        $this->app->singleton(Plain::class);
+        $this->app->singleton('closure-param', fn (?Request $request) => new Plain);
+        $this->app->singleton('closure-union', fn (Request|Guard|null $request) => new Plain);
+        $this->app->singleton('new-nullable', fn () => new NullableRequest(null));
+    }
+
+    public function conditions(bool $flag): void
+    {
+        $this->app->singleton('ternary', fn () => $flag ? new Plain : new NullableRequest(null));
+        $this->app->singleton('short-ternary', fn () => new Plain ?: new NullableRequest(null));
+        $this->app->singleton('match', fn () => match ($flag) {
+            true => new Plain,
+            default => new NullableRequest(null),
+        });
+        $this->app->singleton('coalesce', fn () => $this->lookup() ?? new NullableRequest(null));
+        $this->app->singleton('ternary-variable', function () use ($flag) {
+            $service = $flag ? new Plain : new NullableRequest(null);
+
+            return $service;
+        });
+        $this->app->singleton('tap', fn () => tap(new NullableRequest(null), fn () => null));
+        $this->app->singleton('with', fn () => with(new NullableRequest(null)));
+        $this->app->singleton('harmless-ternary', fn () => $flag ? new Plain : new OtherPlain);
+        $this->app->singleton('harmless-match', fn () => match ($flag) {
+            true => new Plain,
+            default => new OtherPlain,
+        });
+        $this->app->singleton('harmless-tap', fn () => tap(new Plain, fn () => null));
+    }
+
+    public function nested(): void
+    {
+        $this->app->booted(fn () => $this->app->singleton('in-arrow', fn () => new NullableRequest(null)));
+        $this->app->booted(fn () => $this->app->singleton('in-arrow-harmless', fn () => new Plain));
+        $this->app->booted(function (): void {
+            // worker-safe: this fixture's request is built from a fixed test double
+            $this->app->singleton('justified', fn () => new NullableRequest(null));
+        });
+    }
+
+    public function instances(Application $app): void
+    {
+        $app->instance('instance-class', new NullableRequest(null));
+        $app->instance('instance-read', new Plain((int) request()->input('limit')));
+        $app->instance('instance-plain', new Plain(3));
+    }
+
+    public function callable(): void
+    {
+        $bind = $this->app->singleton(...);
+        $bind(Plain::class);
+        \App::singleton(...);
+        $this->app->singletonIf(...);
+    }
+
+    public function notAContainer(): void
+    {
+        $bag = new \ArrayObject;
+        $bag->singleton('x', fn () => new NullableRequest(null));
+    }
+
+    private function lookup(): ?object
+    {
+        return null;
+    }
+}

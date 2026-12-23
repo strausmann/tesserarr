@@ -80,4 +80,16 @@ final class EventListenerRegistrationRuleTest extends WorkerRuleTestCase
             [sprintf(self::MESSAGE, 'Illuminate\Support\Facades\Event::listen()', $where), 36],
         ]);
     }
+
+    /**
+     * The first review: PHP's sort and walk functions and the eager helpers
+     * `Arr::...` and `Collection::times()` run their callback at once. Only the
+     * stored closure of `resolving()` is reported.
+     */
+    public function test_it_lets_eager_functions_and_helpers_run_their_callback_at_boot(): void
+    {
+        $this->analyse([__DIR__.'/../Fixtures/Providers/ImmediateCallbacks.php'], [
+            [sprintf(self::MESSAGE, 'Illuminate\Support\Facades\Event::listen()', 'App\Providers\Fixture\ImmediateCallbackProvider::boot() in a closure that runs later'), 31],
+        ]);
+    }
 }

@@ -11,7 +11,8 @@ use PhpParser\Node;
 use PhpParser\NodeVisitorAbstract;
 
 /**
- * Tells a rule whether a call sits in a closure that is stored for later. A
+ * Tells a rule whether a call sits in a closure that is stored for later, and
+ * hands the comment above a statement to the call in it. A
  * rule gets no parent node from PHPStan, and the scope does not say which call
  * the enclosing closure was handed to.
  *
@@ -25,7 +26,9 @@ use PhpParser\NodeVisitorAbstract;
  *
  * The visitor sees no types, so a method counts only where its name settles it:
  * `booted()`, `booting()`, `each()`, `reduce()`, `tap()`, `pipe()`, `when()` and
- * `unless()` call the closure at once on every receiver Laravel has. `map()`,
+ * `unless()` call the closure at once on every receiver Laravel has, as do the
+ * eager static helpers `Arr::...` and `Collection::...`, and the sort and walk
+ * functions of PHP. `map()`,
  * `filter()` and the like do so on an eager collection (`collect(...)`,
  * `Collection::make(...)`) but are lazy on a LazyCollection, so they count only
  * on a chain that starts at `collect()` or a class called `Collection` and has no
@@ -36,7 +39,7 @@ final class ClosureContextVisitor extends NodeVisitorAbstract
     public const ATTRIBUTE = 'tesserarr.inDeferredClosure';
 
     /** Functions that call the closure they get at once. */
-    private const IMMEDIATE_FUNCTIONS = ['array_map', 'array_walk', 'array_filter', 'array_reduce', 'call_user_func', 'call_user_func_array', 'tap', 'with', 'value', 'rescue'];
+    private const IMMEDIATE_FUNCTIONS = ['array_map', 'array_walk', 'array_filter', 'array_reduce', 'call_user_func', 'call_user_func_array', 'usort', 'uasort', 'uksort', 'array_walk_recursive', 'array_udiff', 'array_uintersect', 'iterator_apply', 'tap', 'with', 'value', 'rescue'];
 
     /** Methods that call the closure they get at once, or once at boot, whatever the receiver. */
     private const IMMEDIATE_METHODS = ['booted', 'booting', 'each', 'reduce', 'tap', 'pipe', 'when', 'unless'];
@@ -77,6 +80,11 @@ final class ClosureContextVisitor extends NodeVisitorAbstract
             $this->closures = [];
 
             return null;
+        }
+
+        // A call that is a whole statement is justified by the comment above the statement.
+        if ($node instanceof Node\Stmt\Expression && $node->getComments() !== []) {
+            $node->expr->setAttribute(WorkerSafeComment::STATEMENT_COMMENTS, $node->getComments());
         }
 
         if ($node instanceof Node\Expr\FuncCall || $node instanceof Node\Expr\MethodCall || $node instanceof Node\Expr\StaticCall) {
@@ -132,6 +140,11 @@ final class ClosureContextVisitor extends NodeVisitorAbstract
             return in_array($name, self::IMMEDIATE_FUNCTIONS, true);
         }
         if (in_array($name, self::IMMEDIATE_METHODS, true)) {
+            return true;
+        }
+        // Arr::map(), Arr::first(), Collection::times(): eager helpers.
+        if ($call instanceof Node\Expr\StaticCall && $call->class instanceof Node\Name
+            && in_array($call->class->getLast(), ['Arr', 'Collection'], true)) {
             return true;
         }
 

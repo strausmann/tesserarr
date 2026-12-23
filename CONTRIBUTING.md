@@ -219,6 +219,7 @@ The CI jobs run the same commands. All of them are hard gates; none is warn-only
 composer validate --strict
 ./vendor/bin/pint --test                       # formatting (Laravel preset, strict types)
 ./vendor/bin/phpstan analyse                   # Larastan, level 8, no baseline, worker-safe code
+# without a .env, tests/PHPStan/larastan-env.php sets a throwaway APP_KEY for the analysis, so the result matches CI
 composer audit --locked --abandoned=fail
 ./vendor/bin/pest --coverage --min=80 --coverage-clover=clover.xml
 php scripts/coverage_gate.php clover.xml       # per-directory minimums, as listed in .github/workflows/ci.yml
@@ -345,18 +346,22 @@ fixture in `tests/PHPStan/Fixtures/`. It reports:
 - static properties, `static` variables and `global` statements;
 - public properties that are not `readonly`, outside models, queued jobs, mailables and notifications, and except
   `$singletons` and `$bindings` of a service provider, which Laravel requires to be public;
-- `singleton()`, `singletonIf()` (also on an untyped `$app`), `App::singleton()`, `#[Singleton]` bindings and the
-  entries of a provider's `$singletons` whose class takes request state, the configuration or the container in its
-  constructor, or whose closure reads request state or returns a class that takes it (`new X`, `make(X::class)` or
-  `app(X::class)`, also through a local variable);
+- `singleton()`, `singletonIf()` and `instance()` (also on an untyped `$app`, and inside an arrow function),
+  `App::singleton()`, `#[Singleton]` bindings and the entries of a provider's `$singletons` whose class takes request
+  state, the configuration or the container in its constructor (also as `?Request`, `Request|null` or a union), or whose
+  closure reads request state or returns a class that takes it (`new X`, `make(X::class)` or `app(X::class)`, also
+  through a local variable, a ternary, `?:`, `??`, `match`, `tap()` or `with()`);
 - singletons, bound with `singleton()` or `#[Singleton]`, that write `$this->property` outside the constructor (also
   `$this->list[] = …` and `++`);
 - request state read in a model's `boot()`, `booted()` or `boot<Trait>()` outside a closure, and in the constructor of
-  a scope class, also looked up by name: `app('auth')`, `resolve('request')`, `app()->make(Guard::class)`;
+  a scope class. It reads the same ways as the singleton rules (one shared list in `RequestState`: helpers, facades,
+  the container by name, class or as an array, the locale and the cookie), except the configuration, which a model may
+  read once at boot;
 - `Event::listen()`, `Event::subscribe()` and `listen()`/`subscribe()` on the dispatcher outside `register()` and
   `boot()` of a class in `App\Providers`, and inside a closure there that is stored for later (a listener, a binding,
   a callback kept in a variable). A closure that runs at once counts as part of the method: one handed to `booted()`,
-  `booting()`, `array_map()`, `each()`, `tap()`, `when()`, `map()` or `filter()` on a chain that starts at
+  `booting()`, `array_map()`, `usort()` and the other sort and walk functions, `Arr::...`, `Collection::times()`,
+  `each()`, `tap()`, `when()`, `map()` or `filter()` on a chain that starts at
   `collect()` (a lazy collection runs them later), or called on the spot;
 - `exit`/`die`, the process-wide calls listed above, `session_start()`, configuration writes, `View::share()`,
   `App::setLocale()` outside a middleware, `$_ENV` and `$GLOBALS`.
@@ -387,6 +392,9 @@ and in `.env.example`.
   reported, and needs a `@phpstan-ignore` with a reason.
 - Assignments in a branch, a loop body or a `try` block are merged: a variable holds every class any path assigned, so a
   binding closure that replaces a request-holding object only on some paths is still reported.
+- Request state captured before the binding and used inside it (`$req = request(); singleton('x', fn () => new Plain($req->path()))`).
+- A listener registered on a dispatcher held in an untyped variable (`$events = $this->app['events']; … use ($events)`).
+- `singleton()` and `instance()` on an object whose type is not known to be a container.
 - A production `.env` that sets `CACHE_STORE=array`.
 
 **Exceptions.** An exception needs a reason in the code. For the static, global, public-property and singleton-binding

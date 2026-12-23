@@ -1,4 +1,6 @@
 includes:
+    # First: gives Larastan an APP_KEY to boot with when the clone has no .env.
+    - tests/PHPStan/larastan-env.neon
     - vendor/larastan/larastan/extension.neon
     - vendor/nesbot/carbon/extension.neon
     # Worker-safe code (CONTRIBUTING.md): own rules and disallowed calls.

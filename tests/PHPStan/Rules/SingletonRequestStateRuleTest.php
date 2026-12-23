@@ -17,6 +17,15 @@ final class SingletonRequestStateRuleTest extends WorkerRuleTestCase
 {
     private const MESSAGE = 'Singleton %s is built from request state (%s). The value of the first request stays for every later request in worker mode. Bind it with scoped() or read the value per call, or justify it with a "worker-safe: <reason>" comment.';
 
+    /**
+     * The configuration of the real gate: it registers the visitor that hands a
+     * statement's `worker-safe:` comment to the call in it.
+     */
+    public static function getAdditionalConfigFiles(): array
+    {
+        return [...parent::getAdditionalConfigFiles(), __DIR__.'/worker-safety-fixtures.neon'];
+    }
+
     protected function getRule(): Rule
     {
         return new SingletonRequestStateRule($this->createReflectionProvider());
@@ -49,6 +58,39 @@ final class SingletonRequestStateRuleTest extends WorkerRuleTestCase
             // The assignments are followed per return statement and merged over branches.
             [sprintf(self::MESSAGE, 'early-return', 'the closure returns App\Fixtures\Singletons\GreetsTheRequest, constructor parameter $request: Illuminate\Http\Request'), 177],
             [sprintf(self::MESSAGE, 'one-branch', 'the closure returns App\Fixtures\Singletons\GreetsTheRequest, constructor parameter $request: Illuminate\Http\Request'), 186],
+        ]);
+    }
+
+    /**
+     * The first review: nullable and union constructor types, a class picked by a
+     * condition (`?:`, `??`, ternary, `match`, `tap()`, `with()`), singleton() in an
+     * arrow function, instance(). Not reported, and not a crash: the plain
+     * variants, a justified binding, a first-class callable and an unrelated object.
+     */
+    public function test_it_reports_the_variants_the_first_review_found(): void
+    {
+        $ns = 'App\Fixtures\SingletonGaps\\';
+        $request = 'constructor parameter $request: Illuminate\Http\Request';
+        $returns = fn (string $class, string $finding): string => sprintf('the closure returns %s%s, %s', $ns, $class, $finding);
+
+        $this->analyse([__DIR__.'/../Fixtures/SingletonGaps.php'], [
+            [sprintf(self::MESSAGE, $ns.'NullableRequest', $request), 46],
+            [sprintf(self::MESSAGE, 'union', $request), 47],
+            [sprintf(self::MESSAGE, 'optional', 'constructor parameter $guard: Illuminate\Contracts\Auth\Guard'), 48],
+            [sprintf(self::MESSAGE, 'closure-param', 'closure parameter $request: Illuminate\Http\Request'), 50],
+            [sprintf(self::MESSAGE, 'closure-union', 'closure parameter $request: Illuminate\Contracts\Auth\Guard'), 51],
+            [sprintf(self::MESSAGE, 'closure-union', 'closure parameter $request: Illuminate\Http\Request'), 51],
+            [sprintf(self::MESSAGE, 'new-nullable', $returns('NullableRequest', $request)), 52],
+            [sprintf(self::MESSAGE, 'ternary', $returns('NullableRequest', $request)), 57],
+            [sprintf(self::MESSAGE, 'short-ternary', $returns('NullableRequest', $request)), 58],
+            [sprintf(self::MESSAGE, 'match', $returns('NullableRequest', $request)), 59],
+            [sprintf(self::MESSAGE, 'coalesce', $returns('NullableRequest', $request)), 63],
+            [sprintf(self::MESSAGE, 'ternary-variable', $returns('NullableRequest', $request)), 64],
+            [sprintf(self::MESSAGE, 'tap', $returns('NullableRequest', $request)), 69],
+            [sprintf(self::MESSAGE, 'with', $returns('NullableRequest', $request)), 70],
+            [sprintf(self::MESSAGE, 'in-arrow', $returns('NullableRequest', $request)), 81],
+            [sprintf(self::MESSAGE, 'instance-class', $request), 91],
+            [sprintf(self::MESSAGE, 'instance-read', 'request()'), 92],
         ]);
     }
 }
