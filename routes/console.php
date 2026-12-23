@@ -25,6 +25,9 @@ if (app(InstanceRole::class) === InstanceRole::Central) {
     // An unconfirmed account address holds its blind index for 24 hours at
     // most (App\Privacy\EmailConfirmation).
     Schedule::command('tesserarr:email:release-expired')->hourly()->withoutOverlapping(10);
+    // The audit entries older than audit.retention_days (App\Audit\AuditPruner, ADR-0021), once a day in the night;
+    // an unclear period deletes nothing. The lock is released after 60 minutes, so a crashed run does not block the next day.
+    Schedule::command('tesserarr:audit:prune')->dailyAt('03:17')->withoutOverlapping(60);
     // A job a satellite claimed and never answered expires after 5 minutes
     // (App\Satellites\SatelliteJobs::expireStale); a silent satellite cannot do it itself.
     Schedule::call(fn () => app(SatelliteJobs::class)->expireStale())->name('satellite-jobs-expire')->everyMinute()->withoutOverlapping(10);

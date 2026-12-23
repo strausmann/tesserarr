@@ -17,7 +17,7 @@ das Recht `settings.manage`.
 | Listengröße beim Laden | `ui.page_size` | `50` | `25`, `50` oder `100` Einträge pro Abruf, im Protokoll und im Katalog. |
 | Standard-Thema | `ui.theme_default` | `system` | `system`, `light` oder `dark`, bis jemand unter *Konto* ein eigenes wählt. |
 | Gültigkeit neuer Einladungen | `invitations.default_days` | `7` | 1 bis 90 Tage. Beim Einladen änderbar. |
-| Aufbewahrung des Protokolls | `audit.retention_days` | `365` | 30 bis 3650 Tage. |
+| Aufbewahrung des Protokolls | `audit.retention_days` | `365` | 30 bis 3650 Tage. Ältere Einträge werden einmal am Tag gelöscht ([Protokoll](/tesserarr/de/admin/audit-log/#aufbewahrung)). Es gibt keinen Wert für „für immer“, und `0` ist ungültig. |
 | Sicherungen behalten | `backups.keep` | `5` | 1 bis 50. `tesserarr:migrate` behält so viele Sicherungen. |
 
 Ein ungültiger Wert wird mit Nennung des Feldes abgelehnt, und vom Formular wird nichts gespeichert. Ein Speichern ohne
@@ -42,8 +42,9 @@ lässt sich nicht ändern. Entferne die Variable und starte neu, um die Einstell
 | `backups.keep` | `TESSERARR_BACKUP_KEEP` |
 
 Eine leere Variable gilt als nicht gesetzt. Eine Variable mit einem Wert, den die Einstellung nicht annimmt, wird
-ignoriert, und die Seite sagt es; strenger ist nur `TESSERARR_BACKUP_KEEP`: `tesserarr:migrate` bricht ab, wenn sie
-keine ganze Zahl von 1 bis 50 ist.
+ignoriert, und die Seite sagt es. Zwei sind strenger: `tesserarr:migrate` bricht ab, wenn `TESSERARR_BACKUP_KEEP` keine
+ganze Zahl von 1 bis 50 ist, und das tägliche Aufräumen des Protokolls löscht nichts und endet mit einem Fehler, solange
+`TESSERARR_AUDIT_RETENTION_DAYS` (oder der gespeicherte Wert) ungültig ist, statt auf den Standard zurückzufallen.
 
 ## Was in der Umgebung bleibt
 

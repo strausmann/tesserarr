@@ -87,7 +87,7 @@ operation: a variable that is set locks its field in the interface.
 | `TESSERARR_PAGE_SIZE` | List size, `25`, `50` or `100` |
 | `TESSERARR_THEME_DEFAULT` | Default theme, `system`, `light` or `dark` |
 | `TESSERARR_INVITATION_DAYS` | Validity of new invitations, 1 to 90 |
-| `TESSERARR_AUDIT_RETENTION_DAYS` | Audit log retention, 30 to 3650 |
+| `TESSERARR_AUDIT_RETENTION_DAYS` | Audit log retention, 30 to 3650; invalid: the daily prune deletes nothing |
 
 ## Updates
 

@@ -152,6 +152,7 @@
     "app.about": "Tesserarr :version · About and licences",
     "app.main": "Main content",
     "app.skip": "Skip to content",
+    "audit.action.audit.prune": "Old audit entries deleted (retention period)",
     "audit.action.database.migrate": "Database migrated from the console",
     "audit.action.email.claim_rejected": "Address already in use",
     "audit.action.email.confirm": "Address confirmed",
