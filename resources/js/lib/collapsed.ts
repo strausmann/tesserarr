@@ -66,9 +66,11 @@ export const COLLAPSED_SAVE_DELAY_MS = 300;
  * user no longer sees. `flush` sends a waiting change at once; it is called
  * when the section goes away (Inertia navigation, a normal request) and, with
  * `keepalive`, when the page is hidden (`pagehide`: reload, closed tab, an
- * external link, the back/forward cache). A hidden page cannot wait for the
- * request on its way, so the keepalive flush sends the waiting change at once,
- * and `send` gets `true` as its second argument to make it outlive the page.
+ * external link, the back/forward cache); from then on `send` gets `true` as
+ * its second argument, to make the request outlive the page. A request that
+ * is still on its way is not overtaken, so a change made within its round
+ * trip is sent when it ends; if the page is gone by then, that change is lost
+ * and the stored state is the older, never a mix-up of the two.
  */
 export function latestWins<T>(
     send: (value: T, keepalive?: boolean) => Promise<unknown>,
@@ -76,6 +78,7 @@ export function latestWins<T>(
 ): { set: (value: T) => void; flush: (keepalive?: boolean) => void } {
     let wanted: { value: T } | null = null;
     let sending = false;
+    let leaving = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     async function drain(): Promise<void> {
@@ -86,7 +89,10 @@ export function latestWins<T>(
         while (wanted) {
             const { value } = wanted;
             wanted = null;
-            await send(value).catch(() => undefined);
+            // Once the page is hidden, what is sent must outlive it.
+            await (leaving ? send(value, true) : send(value)).catch(
+                () => undefined,
+            );
         }
         sending = false;
     }
@@ -99,13 +105,12 @@ export function latestWins<T>(
         },
         flush(keepalive = false) {
             clearTimeout(timer);
-            if (keepalive && wanted) {
-                const { value } = wanted;
-                wanted = null;
-                void send(value, true).catch(() => undefined);
-
-                return;
+            if (keepalive) {
+                leaving = true;
             }
+            // A request on its way is never overtaken: the server stores what
+            // arrives last, so a second request sent beside it could be
+            // overwritten by the older one. The waiting change follows it.
             void drain();
         },
     };

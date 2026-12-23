@@ -166,17 +166,29 @@ describe('latestWins', () => {
         expect(send).toHaveBeenCalledWith(false, true);
     });
 
-    it('sends the waiting change on a hidden page even while a request is still on its way', async () => {
+    it('does not send beside a request that is still on its way, but after it and with keepalive', async () => {
         vi.useFakeTimers();
-        const send = vi.fn((value: boolean, _keepalive?: boolean) =>
-            value ? new Promise<void>(() => {}) : Promise.resolve(),
+        let finish: () => void = () => {};
+        const send = vi.fn(
+            (value: boolean, _keepalive?: boolean) =>
+                new Promise<void>((resolve) => {
+                    if (value) {
+                        finish = resolve;
+                    } else {
+                        resolve();
+                    }
+                }),
         );
         const store = latestWins(send, 300);
         store.set(true);
         await vi.advanceTimersByTimeAsync(300);
         store.set(false);
         store.flush(true);
-        // The first request never finishes; waiting for it would lose the change on a page that is going away.
+        // Two requests at once could arrive in the wrong order and store the older value.
+        expect(send).toHaveBeenCalledTimes(1);
+        finish();
+        await vi.runAllTimersAsync();
+        expect(send).toHaveBeenCalledTimes(2);
         expect(send).toHaveBeenLastCalledWith(false, true);
     });
 });
