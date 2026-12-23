@@ -68,21 +68,22 @@ describe('Collapsible', () => {
         expect(save).toHaveBeenCalledWith('dashboard.attention', true);
     });
 
-    it('stores a waiting change with keepalive when the page is hidden, also into the back/forward cache', () => {
+    it('stores a waiting change when the page is hidden, also into the back/forward cache', () => {
         const save = render();
         button().click();
         flushSync();
         window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
         expect(save).toHaveBeenCalledOnce();
-        expect(save).toHaveBeenCalledWith('dashboard.attention', true, true);
+        expect(save).toHaveBeenCalledWith('dashboard.attention', true);
     });
 
-    it('sends the real request of the page with keepalive when the page is hidden', async () => {
+    it('sends the real request of the page with keepalive, also when it is sent before the page is hidden', async () => {
         const fetched = vi.fn(async () => new Response(null, { status: 204 }));
         vi.stubGlobal('fetch', fetched);
         render({ save: undefined });
         button().click();
-        window.dispatchEvent(new PageTransitionEvent('pagehide'));
+        // No pagehide: the request of the usual delay carries keepalive as well.
+        await vi.waitFor(() => expect(fetched).toHaveBeenCalledOnce(), { timeout: 2000 });
         await vi.waitFor(() => expect(fetched).toHaveBeenCalledOnce());
         const [url, init] = fetched.mock.calls[0] as unknown as [string, RequestInit];
         expect(url).toBe('/api/v1/app/me/ui/collapsed');

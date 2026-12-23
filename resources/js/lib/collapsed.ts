@@ -31,14 +31,15 @@ export { xsrfToken };
  * Stores the state of one section. Resolves true when the server took it,
  * false when it refused or could not be reached; the caller keeps showing
  * what the user chose either way, and the next page load shows what is
- * stored. `keepalive` is for the page being left (reload, closed tab, an
- * external link, the back/forward cache): the request outlives the page.
+ * stored. The request always carries `keepalive` (a body of about fifty
+ * bytes, far below the 64 KiB the browsers allow): one that is on its way when
+ * the page is left (reload, closed tab, an external link, the back/forward
+ * cache) is finished by the browser and not cancelled with the page.
  */
 export async function saveCollapsed(
     key: string,
     collapsed: boolean,
     send: typeof fetch = (input, init) => appFetch(input, init),
-    keepalive = false,
 ): Promise<boolean> {
     try {
         const response = await appRequest(
@@ -46,8 +47,7 @@ export async function saveCollapsed(
             'PUT',
             { section: key, collapsed },
             send,
-            // The page is being left (pagehide): the browser finishes the request after it is gone.
-            keepalive ? { keepalive: true } : {},
+            { keepalive: true },
         );
 
         return response.ok;
@@ -64,21 +64,19 @@ export const COLLAPSED_SAVE_DELAY_MS = 300;
  * that comes while a request is on its way is sent after it. So two requests
  * can never arrive in the wrong order and leave the server with a state the
  * user no longer sees. `flush` sends a waiting change at once; it is called
- * when the section goes away (Inertia navigation, a normal request) and, with
- * `keepalive`, when the page is hidden (`pagehide`: reload, closed tab, an
- * external link, the back/forward cache); from then on `send` gets `true` as
- * its second argument, to make the request outlive the page. A request that
- * is still on its way is not overtaken, so a change made within its round
- * trip is sent when it ends; if the page is gone by then, that change is lost
- * and the stored state is the older, never a mix-up of the two.
+ * when the section goes away (Inertia navigation, a normal request) and when
+ * the page is hidden (`pagehide`). The request on its way outlives the page
+ * (`saveCollapsed` sends with `keepalive`) and so is stored. A change made
+ * within the round trip of that request is sent when it ends; if the page is
+ * gone by then, that change is lost and the server keeps the value of the
+ * request that was on its way (the last one the user saw sent), never a mix-up.
  */
 export function latestWins<T>(
-    send: (value: T, keepalive?: boolean) => Promise<unknown>,
+    send: (value: T) => Promise<unknown>,
     delay: number,
-): { set: (value: T) => void; flush: (keepalive?: boolean) => void } {
+): { set: (value: T) => void; flush: () => void } {
     let wanted: { value: T } | null = null;
     let sending = false;
-    let leaving = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     async function drain(): Promise<void> {
@@ -89,10 +87,7 @@ export function latestWins<T>(
         while (wanted) {
             const { value } = wanted;
             wanted = null;
-            // Once the page is hidden, what is sent must outlive it.
-            await (leaving ? send(value, true) : send(value)).catch(
-                () => undefined,
-            );
+            await send(value).catch(() => undefined);
         }
         sending = false;
     }
@@ -103,11 +98,8 @@ export function latestWins<T>(
             clearTimeout(timer);
             timer = setTimeout(() => void drain(), delay);
         },
-        flush(keepalive = false) {
+        flush() {
             clearTimeout(timer);
-            if (keepalive) {
-                leaving = true;
-            }
             // A request on its way is never overtaken: the server stores what
             // arrives last, so a second request sent beside it could be
             // overwritten by the older one. The waiting change follows it.

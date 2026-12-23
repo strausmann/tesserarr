@@ -71,18 +71,14 @@ describe('saveCollapsed', () => {
         expect(init.headers).not.toHaveProperty('X-XSRF-TOKEN');
     });
 
-    it('asks the browser to finish the request after the page is gone when told to', async () => {
+    it('always asks the browser to finish the request after the page is gone', async () => {
         const send = vi.fn(async () => new Response(null, { status: 204 }));
-        await saveCollapsed('a', true, send, true);
+        await saveCollapsed('a', true, send);
         const init = (
             send.mock.calls[0] as unknown as [string, RequestInit]
         )[1];
+        // One that is on its way when the page is left is not cancelled with it.
         expect(init.keepalive).toBe(true);
-        // Not by default: a request that outlives its page is only for the page being left.
-        await saveCollapsed('a', true, send);
-        expect(
-            (send.mock.calls[1] as unknown as [string, RequestInit])[1],
-        ).not.toHaveProperty('keepalive');
     });
 
     it('reports a refused value (422) and a server error (500)', async () => {
@@ -155,22 +151,11 @@ describe('latestWins', () => {
         expect(send).toHaveBeenCalledTimes(2);
     });
 
-    it('flushes a waiting change with keepalive when the page is hidden', async () => {
-        vi.useFakeTimers();
-        const send = vi.fn(async () => true);
-        const store = latestWins(send, 300);
-        store.set(false);
-        store.flush(true);
-        await vi.runAllTimersAsync();
-        expect(send).toHaveBeenCalledOnce();
-        expect(send).toHaveBeenCalledWith(false, true);
-    });
-
-    it('does not send beside a request that is still on its way, but after it and with keepalive', async () => {
+    it('does not send beside a request that is still on its way, but after it', async () => {
         vi.useFakeTimers();
         let finish: () => void = () => {};
         const send = vi.fn(
-            (value: boolean, _keepalive?: boolean) =>
+            (value: boolean) =>
                 new Promise<void>((resolve) => {
                     if (value) {
                         finish = resolve;
@@ -183,12 +168,12 @@ describe('latestWins', () => {
         store.set(true);
         await vi.advanceTimersByTimeAsync(300);
         store.set(false);
-        store.flush(true);
+        store.flush();
         // Two requests at once could arrive in the wrong order and store the older value.
         expect(send).toHaveBeenCalledTimes(1);
         finish();
         await vi.runAllTimersAsync();
         expect(send).toHaveBeenCalledTimes(2);
-        expect(send).toHaveBeenLastCalledWith(false, true);
+        expect(send).toHaveBeenLastCalledWith(false);
     });
 });
