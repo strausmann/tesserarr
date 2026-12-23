@@ -5,13 +5,17 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\NoteUntrustedProxy;
 use App\Runtime\InstanceRole;
 use App\Support\SelfTest\ProxyNotice;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Http\Middleware\TrustProxies;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\Response;
 
 /*
 | The self-test check "proxy" (#190, N1): requests that carry X-Forwarded-For from a private peer that
@@ -30,6 +34,7 @@ beforeEach(function () {
 });
 
 afterEach(function () {
+    Request::setTrustedProxies([], 0);
     Date::setTestNow();
     TrustProxies::flushState();
 });
@@ -38,6 +43,9 @@ afterEach(function () {
 function proxiedRequest(string $peer = PRIVATE_PEER, bool $forwarded = true): void
 {
     $headers = $forwarded ? ['X-Forwarded-For' => '198.51.100.7'] : [];
+    // The trusted list of the request before is static state of the process; each request starts without it, as
+    // a new process would, so that only the middleware order (TrustProxies first) can apply it.
+    Request::setTrustedProxies([], 0);
     test()->withServerVariables(['REMOTE_ADDR' => $peer])->withHeaders($headers)->get('/up')->assertOk();
 }
 
@@ -143,7 +151,7 @@ it('keeps no address, header value or list entry in the report or in the cache',
 
 it('leaves the answer of the request alone when the cache fails', function () {
     $broken = Mockery::mock(CacheRepository::class);
-    $broken->shouldReceive('add')->andThrow(new RuntimeException('cache down'));
+    $broken->shouldReceive('has')->andThrow(new RuntimeException('cache down'));
     $this->app->instance(ProxyNotice::class, new ProxyNotice($broken));
 
     proxiedRequest();
@@ -156,4 +164,64 @@ it('notes nothing on a satellite', function () {
     $this->app->instance(InstanceRole::class, InstanceRole::Central);
 
     expect(proxyCheck()['status'])->toBe('ok');
+});
+
+it('keeps the warning standing through 40 minutes of steady traffic and drops it a window after the last request', function () {
+    $standing = [];
+    for ($second = 0; $second <= 40 * 60; $second += 10) {
+        proxiedRequest();
+        Date::setTestNow(now()->addSeconds(10));
+        // Looked at every 10 seconds from the second minute on: the notice must be there at each look.
+        if ($second >= 120) {
+            $standing[] = proxyCheck()['status'];
+        }
+    }
+    expect(array_unique($standing))->toBe(['warn']);
+
+    // The last request was 10 seconds ago and its sign was written at most PAUSE seconds before that.
+    $lastRequest = now()->subSeconds(10)->getTimestamp();
+    Date::setTestNow(Date::createFromTimestamp($lastRequest + ProxyNotice::WINDOW - ProxyNotice::PAUSE - 1));
+    expect(proxyCheck()['status'])->toBe('warn');
+
+    Date::setTestNow(Date::createFromTimestamp($lastRequest + ProxyNotice::WINDOW + 1));
+    expect(proxyCheck()['status'])->toBe('ok');
+});
+
+it('judges an IPv4 address in its mapped IPv6 form like the IPv4 address', function (string $peer, string $status) {
+    proxiedRequestsSpread(ProxyNotice::THRESHOLD + 1, $peer);
+
+    expect(proxyCheck()['status'])->toBe($status);
+})->with([
+    'public' => ['::ffff:8.8.8.8', 'ok'],
+    'private' => ['::ffff:192.0.2.10', 'warn'],
+    'shared address space' => ['::ffff:100.64.0.5', 'warn'],
+    'private, written in hex' => ['::ffff:c000:020a', 'warn'],
+]);
+
+it('costs one cache read, and no write, per request while the notice stands', function () {
+    $this->app->instance(ProxyNotice::class, new ProxyNotice(Cache::store('database')));
+    proxiedRequestsSpread(ProxyNotice::THRESHOLD);
+    Date::setTestNow(now()->addSeconds(1));
+    proxiedRequest(); // writes the sign of this pause
+    DB::enableQueryLog();
+
+    for ($i = 0; $i < 20; $i++) {
+        proxiedRequest();
+    }
+
+    $queries = collect(DB::getQueryLog())->pluck('query')->filter(fn (string $q) => str_contains($q, '"cache"'));
+    expect($queries->filter(fn (string $q) => ! str_starts_with(strtolower($q), 'select'))->all())->toBe([])
+        ->and($queries)->toHaveCount(20);
+});
+
+it('does not touch the cache before the answer has gone out', function () {
+    $cache = Mockery::mock(CacheRepository::class);
+    $cache->shouldNotReceive('has', 'add', 'put', 'increment', 'get');
+    $middleware = new NoteUntrustedProxy(new ProxyNotice($cache));
+    $request = Request::create('/up', 'GET', server: ['REMOTE_ADDR' => PRIVATE_PEER]);
+    $request->headers->set('X-Forwarded-For', '198.51.100.7');
+
+    $answer = $middleware->handle($request, fn () => new Response('ok'));
+
+    expect($answer->getContent())->toBe('ok');
 });

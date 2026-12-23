@@ -24,8 +24,9 @@ Der [Selbsttest](/tesserarr/de/admin/status/) warnt davor (Prüfung *Reverse Pro
 zusammen: Die Anfrage trägt `X-Forwarded-For`, der Absender steht nicht in `TESSERARR_TRUSTED_PROXIES`, und der Absender
 hat keine öffentliche Adresse (ein Proxy steht neben der Anwendung, auf Loopback oder in einem privaten Netz; ein Client
 aus dem Internet kann die Kopfzeile ebenfalls senden und zählt nicht). Eine einzelne Anfrage ist kein Zeichen: Es braucht
-mindestens drei Zählungen im Abstand von je 30 Sekunden. Die Warnung verschwindet von selbst 15 Minuten nach der
-letzten solchen Anfrage und wenn sich die Liste ändert.
+drei Zählungen im Abstand von mindestens 30 Sekunden innerhalb von 15 Minuten. Einmal angezeigt, bleibt die Warnung
+stehen, solange solche Anfragen kommen, und verschwindet von selbst 15 Minuten nach der letzten (bis zu 30 Sekunden
+früher) oder wenn sich die Liste ändert.
 
 !!! note "Eine Warnung heißt nicht immer: Proxy"
     Jeder auf der privaten Seite des Netzes kann `X-Forwarded-For` von Hand senden, und ohne Proxy sieht die Warnung

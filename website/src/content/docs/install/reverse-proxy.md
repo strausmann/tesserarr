@@ -21,8 +21,9 @@ address and all share one counter, so bad requests from anyone lock out every le
 The [self-test](/tesserarr/admin/status/) warns about it (check *Reverse proxy*). It looks at three things together:
 the request carries `X-Forwarded-For`, the peer that sent it is not in `TESSERARR_TRUSTED_PROXIES`, and that peer is not
 on a public address (a proxy sits next to the application, loopback or a private network; a client on the internet can
-send the header too and does not count). A single request is no sign: it takes three counts at least 30 seconds apart.
-The warning disappears by itself 15 minutes after the last such request, and when the list changes.
+send the header too and does not count). A single request is no sign: it takes three counts, at least 30 seconds apart, within 15 minutes. Once shown, the
+warning stands as long as such requests keep coming, and disappears by itself 15 minutes after the last one (up to 30
+seconds sooner), or when the list changes.
 
 !!! note "A warning does not always mean a proxy"
     Anyone on the private side of the network can send `X-Forwarded-For` by hand, and without a proxy that is all the
