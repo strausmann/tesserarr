@@ -36,6 +36,14 @@ final class ConnectionTestRun
         return Cache::lock(self::LOCK_KEY, self::LOCK_SECONDS);
     }
 
+    /** Whether the lock is still held by the run that has this owner (it expires, and a newer run takes it). */
+    public static function holds(string $owner): bool
+    {
+        $lock = self::restoreLock($owner);
+
+        return $lock instanceof \Illuminate\Cache\Lock && $lock->isOwnedByCurrentProcess();
+    }
+
     public static function restoreLock(string $owner): Lock
     {
         return Cache::restoreLock(self::LOCK_KEY, $owner);
