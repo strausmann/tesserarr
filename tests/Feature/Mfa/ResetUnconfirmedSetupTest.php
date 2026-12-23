@@ -9,11 +9,11 @@ use App\Mfa\ConfirmTwoFactorWithPendingSecret;
 use App\Mfa\FactorReset;
 use App\Mfa\SignInEpoch;
 use App\Models\User;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Request;
 use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use PragmaRX\Google2FA\Google2FA;
 
 /*
@@ -71,8 +71,9 @@ it('refuses the confirmation from a session that the reset ended, and stores no 
     $request = Request::create('/user/confirmed-two-factor-authentication', 'POST');
     $request->setLaravelSession($session);
     app()->instance('request', $request);
+    $this->actingAs($stale);
 
-    expect(fn () => app(ConfirmTwoFactorWithPendingSecret::class)($stale, $code))->toThrow(ValidationException::class);
+    expect(fn () => app(ConfirmTwoFactorWithPendingSecret::class)($stale, $code))->toThrow(AuthenticationException::class);
 
     expect(DB::table('users')->where('id', $sam->id)->value('two_factor_confirmed_at'))->toBeNull();
 });
