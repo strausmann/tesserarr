@@ -513,6 +513,22 @@ class SemverTest(unittest.TestCase):
     # Expected results come from node-semver itself (semver.satisfies, None where
     # semver.validRange rejects the range), taken from the copy npm ships with.
     CASES: list[tuple[str, str, bool | None]] = [
+        # review on #274, M3: a hyphen inside a prerelease identifier, `*` next to a prerelease range, `==`.
+        ('>=3.1.10--x', '3.1.10-rc.1', True),
+        ('>=3.1.10-rc.0', '3.1.10-rc.1', True),
+        ('^2.0.0-rc.0 || *', '2.0.0-rc.1', False),
+        ('* || ^2.0.0-rc.0', '2.0.0-rc.1', False),
+        ('==1.2.3', '1.2.3', None),
+        ('>=0.0.0 || ^1.0.0-0', '1.0.0-1', False),
+        ('1.0.0--x', '1.0.0--x', True),
+        ('== 1.2.3', '1.2.3', None),
+        ('== 2.0', '2.0.5', None),
+        ('<==1.2.3', '1.2.3', None),
+        ('> =1.2.3', '1.2.4', True),
+        ('==2.0', '2.0.5', True),
+        ('>==2.0', '2.0.5', True),
+        ('^ 1.2.3', '1.4.0', True),
+        ('~> 1.2.3', '1.2.9', True),
         ('^1.2.3', '1.2.3', True),
         ('^1.2.3', '1.9.9', True),
         ('^1.2.3', '2.0.0', False),
@@ -688,62 +704,35 @@ class RangeTest(unittest.TestCase):
         self.assertEqual(len(without), 1)
         self.assertIn("node_modules/t loads vite 8.3.8000", without[0])
 
-    def test_an_override_by_reference_and_a_scoped_override(self) -> None:
+    def test_a_flat_override_by_reference_or_with_a_dot_key_is_read(self) -> None:
         lock = self.lock(**{"node_modules/a": self.entry("1.0.0", dependencies={"b": "^1"}), "node_modules/b": self.entry("2.0.0")})
-        by_reference = {"dependencies": {"a": "^1", "b": "^2"}, "overrides": {"b": "$b"}}
-        self.assertEqual(ls.range_errors(lock, "x", by_reference), [])
-        scoped = {"dependencies": {"a": "^1", "b": "^2"}, "overrides": {"a": {"b": "^2"}}}
-        self.assertEqual(ls.range_errors(lock, "x", scoped), [])
-        elsewhere = {"dependencies": {"a": "^1", "b": "^2"}, "overrides": {"a": {"c": "^2"}}}
-        self.assertEqual(len(ls.range_errors(lock, "x", elsewhere)), 1)
-        selector = {"dependencies": {"a": "^1", "b": "^2"}, "overrides": {"b@^1": "^2"}}
-        self.assertEqual(ls.range_errors(lock, "x", selector), [])
+        for overrides in ({"b": "$b"}, {"b": "^2"}, {"b": {".": "^2"}}):
+            with self.subTest(overrides=overrides):
+                self.assertEqual(ls.range_errors(lock, "x", {"dependencies": {"a": "^1", "b": "^2"}, "overrides": overrides}), [])
 
-    def test_a_scoped_override_reaches_only_the_consumers_inside_its_scope(self) -> None:
-        # Codex on #274: {"a": {"b": "^2"}} must not excuse the b of a package outside a.
-        # c and a both declare b@^1; the lock holds one hoisted b@2.0.0.
+    def test_a_selector_or_a_scope_in_overrides_is_refused_by_name(self) -> None:
+        # npm picks the override per consumer (override-set.js); this check does not copy those rules and says so
+        # instead of judging wrongly (review on #274, M2): a false alarm for `b@^1.2.0`, a lock that ignores a scope.
+        lock = self.lock(**{"node_modules/a": self.entry("1.0.0", dependencies={"b": "^2"}), "node_modules/b": self.entry("2.0.0")})
+        for key, value in (("b@^1", "^2"), ("b@^1.2.0", "^2"), ("a", {"b": "^2"}), ("a@^1", {"b": "^2"}), ("a", {"m": {"b": "^2"}})):
+            with self.subTest(key=key):
+                errors = ls.range_errors(lock, "x", {"dependencies": {"a": "^1"}, "overrides": {key: value}})
+                self.assertEqual(len(errors), 1)
+                self.assertIn(f"the override {key!r} in package.json is a selector or a scope", errors[0])
+
+    def test_the_missing_required_dependency_of_a_semantic_release_bump_is_refused(self) -> None:
+        # The lock `npm install --allow-remote=all` wrote for #227: semantic-release and @semantic-release/core
+        # depend on @semantic-release/commit-analyzer, the lock does not hold it, and `npm ci` still passes.
         lock = self.lock(**{
-            "node_modules/a": self.entry("1.0.0", dependencies={"b": "^1"}),
-            "node_modules/c": self.entry("1.0.0", dependencies={"b": "^1"}),
-            "node_modules/b": self.entry("2.0.0"),
+            "node_modules/semantic-release": self.entry("26.0.3", dependencies={"@semantic-release/commit-analyzer": "^13.0.0", "@semantic-release/core": "^1.0.0"}),
+            "node_modules/@semantic-release/core": self.entry("1.0.0", dependencies={"@semantic-release/commit-analyzer": "^13.0.0"}),
         })
-        manifest = {"dependencies": {"a": "^1", "c": "^1"}, "overrides": {"a": {"b": "^2"}}}
         self.assertEqual(
-            ls.range_errors(lock, "x", manifest),
-            ["x: node_modules/c loads b 2.0.0 (node_modules/b), which does not satisfy '^1'"],
-        )
-        without_c = self.lock(**{k: v for k, v in lock["packages"].items() if k != "node_modules/c"})
-        self.assertEqual(ls.range_errors(without_c, "x", {**manifest, "dependencies": {"a": "^1"}}), [])
-
-    def test_a_scoped_override_follows_what_the_scope_depends_on(self) -> None:
-        lock = self.lock(**{
-            "node_modules/a": self.entry("1.0.0", dependencies={"m": "^1"}),
-            "node_modules/m": self.entry("1.0.0", dependencies={"b": "^1"}),
-            "node_modules/b": self.entry("2.0.0"),
-        })
-        self.assertEqual(ls.range_errors(lock, "x", {"dependencies": {"a": "^1"}, "overrides": {"a": {"b": "^2"}}}), [])
-        # Two levels: b of m of a; the b of the root is outside.
-        deep = {"dependencies": {"a": "^1"}, "overrides": {"a": {"m": {"b": "^2"}}}}
-        self.assertEqual(ls.range_errors(lock, "x", deep), [])
-        wrong_order = {"dependencies": {"a": "^1"}, "overrides": {"m": {"a": {"b": "^2"}}}}
-        self.assertEqual(len(ls.range_errors(lock, "x", wrong_order)), 1)
-
-    def test_a_scope_can_name_a_version(self) -> None:
-        lock = self.lock(**{"node_modules/a": self.entry("1.4.0", dependencies={"b": "^1"}), "node_modules/b": self.entry("2.0.0")})
-        manifest = {"dependencies": {"a": "^1"}, "overrides": {"a@^1": {"b": "^2"}}}
-        self.assertEqual(ls.range_errors(lock, "x", manifest), [])
-        self.assertEqual(len(ls.range_errors(lock, "x", {**manifest, "overrides": {"a@^2": {"b": "^2"}}})), 1)
-
-    def test_a_selector_override_applies_only_to_the_range_it_names(self) -> None:
-        lock = self.lock(**{
-            "node_modules/a": self.entry("1.0.0", dependencies={"b": "^1"}),
-            "node_modules/c": self.entry("1.0.0", dependencies={"b": "^3"}),
-            "node_modules/b": self.entry("2.0.0"),
-        })
-        manifest = {"dependencies": {"a": "^1", "c": "^1"}, "overrides": {"b@^1": "^2"}}
-        self.assertEqual(
-            ls.range_errors(lock, "x", manifest),
-            ["x: node_modules/c loads b 2.0.0 (node_modules/b), which does not satisfy '^3'"],
+            ls.range_errors(lock, "x", {"devDependencies": {"semantic-release": "26.0.3"}}),
+            [
+                "x: node_modules/@semantic-release/core depends on @semantic-release/commit-analyzer, which the lock does not hold",
+                "x: node_modules/semantic-release depends on @semantic-release/commit-analyzer, which the lock does not hold",
+            ],
         )
 
     def test_a_range_that_cannot_be_read_is_refused(self) -> None:
@@ -755,7 +744,10 @@ class RangeTest(unittest.TestCase):
                 self.assertIn("cannot be checked", errors[0])
 
     def test_the_repository_lockfiles_have_no_dependency_outside_its_range(self) -> None:
-        for rel in ("package-lock.json", "website/package-lock.json", ".github/release-tools/package-lock.json"):
+        # The lockfiles come from discover_lockfiles, not from a fixed list: main has no package-lock.json in
+        # its root, so a list would turn this test red there (review on #274, M4).
+        found, _, _ = ls.discover_lockfiles(ROOT)
+        for rel in found:
             with self.subTest(lockfile=rel):
                 lock = json.loads((ROOT / rel).read_text(encoding="utf-8"))
                 manifest = json.loads((ROOT / rel).with_name("package.json").read_text(encoding="utf-8"))

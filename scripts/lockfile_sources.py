@@ -68,8 +68,8 @@ optionalDependencies and peerDependencies, with npm's semver rules (^, ~,
 major.minor.patch), `npm:` aliases and the overrides of package.json. A
 consumer moved in the tree, or a lock that places an older copy under it,
 fails here even when the per-name comparison against the base sees nothing.
-An override that names a scope (`{"a": {"b": ...}}`, `a@range`) reaches only a and what a
-(transitively) depends on; `b@range` only the dependencies that declare that range.
+A dependency the lock does not hold at all (a required one) fails too. Only flat
+overrides are read; a selector or a scope in `overrides` is refused by name.
 
 Composer (composer.lock): GitHub URLs alone prove nothing about which package
 they hold, so every package that is not a `path` package is compared with
@@ -622,13 +622,19 @@ _PRE = rf"(?:-{_PRE_ID}(?:\.{_PRE_ID})*)"
 _BUILD = r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)"
 _PARTIAL = rf"[v=\s]*({_XID})(?:\.({_XID})(?:\.({_XID})(?:({_PRE}))?(?:{_BUILD})?)?)?"
 _PARTIAL_RE = re.compile(rf"\A{_PARTIAL}\Z")
-_XRANGE_RE = re.compile(rf"\A(<=|>=|<|>|=)?\s*{_PARTIAL}\Z")
+_XRANGE_RE = re.compile(rf"\A((?:<|>)?=?)\s*{_PARTIAL}\Z")
+# node-semver trims the whitespace between a comparator sign and its version (COMPARATORTRIM, TILDETRIM,
+# CARETTRIM) before it splits on spaces; the sign is one of <, >, <=, >=, =, and a second `=` belongs to the version.
+_COMPARATOR_TRIM_RE = re.compile(rf"(\s*)((?:<|>)?=?)\s*({_PARTIAL})")
+_TILDE_TRIM_RE = re.compile(r"(\s*)(~>?)\s+")
+_CARET_TRIM_RE = re.compile(r"(\s*)\^\s+")
 _CARET_RE = re.compile(rf"\A\^{_PARTIAL}\Z")
 _TILDE_RE = re.compile(rf"\A~>?{_PARTIAL}\Z")
 _HYPHEN_RE = re.compile(rf"\A\s*({_PARTIAL})\s+-\s+({_PARTIAL})\s*\Z")
-_COMPARATOR_RE = re.compile(rf"\A(<=|>=|<|>|=)?[v=\s]*({_NUM})\.({_NUM})\.({_NUM})({_PRE})?(?:{_BUILD})?\Z")
+_COMPARATOR_RE = re.compile(rf"\A(<=|>=|<|>|=)?\s*v?({_NUM})\.({_NUM})\.({_NUM})({_PRE})?(?:{_BUILD})?\Z")
 Precedence = tuple[Any, ...]
 Comparator = tuple[str, tuple[int, int, int, tuple[Any, ...]]]
+_ANY: Comparator = ("*", (0, 0, 0, ()))
 
 
 def _precedence(major: int, minor: int, patch: int, pre: tuple[Any, ...]) -> Precedence:
@@ -640,7 +646,8 @@ def _precedence(major: int, minor: int, patch: int, pre: tuple[Any, ...]) -> Pre
 def _pre_parts(pre: str | None) -> tuple[Any, ...]:
     if not pre:
         return ()
-    return tuple((0, int(x), "") if x.isdigit() else (1, 0, x) for x in pre.lstrip("-").split("."))
+    # `pre` has no leading hyphen; an identifier may itself start with one (3.1.10-rc.1 -> "-x" is not possible, 1.0.0--x is).
+    return tuple((0, int(x), "") if x.isdigit() else (1, 0, x) for x in pre.split("."))
 
 
 def parse_version(version: str) -> tuple[int, int, int, tuple[Any, ...]] | None:
@@ -710,7 +717,7 @@ def _desugar(comp: str) -> list[str] | None:
         return [f">={major}.0.0", f"<{int(major) + 1}.0.0-0"]
     if _is_x(patch):
         return [f">={major}.{minor}.0", f"<{major}.{int(minor) + 1}.0-0"]
-    return [f"{gtlt or ''}{major}.{minor}.{patch}{pre}"]
+    return [comp]  # as written: the comparator grammar decides (`==1.2.3` is no range)
 
 
 def _hyphen(text: str) -> list[str] | None:
@@ -747,7 +754,8 @@ def parse_range(spec: str) -> list[list[Comparator]] | None:
         return None
     sets: list[list[Comparator]] = []
     for alternative in spec.split("||"):
-        text = re.sub(r"(<=|>=|<|>|=|~>|~|\^)\s+", r"\1", alternative.strip())
+        text = _COMPARATOR_TRIM_RE.sub(r"\1\2\3", alternative.strip())
+        text = _CARET_TRIM_RE.sub(r"\1^", _TILDE_TRIM_RE.sub(r"\1\2", text))
         primitives = _hyphen(alternative)
         if primitives is None:
             primitives = []
@@ -758,14 +766,25 @@ def parse_range(spec: str) -> list[list[Comparator]] | None:
                 primitives.extend(part)
         comparators: list[Comparator] = []
         for primitive in primitives:
-            if primitive == "":
-                continue  # matches everything, but not a prerelease (see satisfies)
+            if primitive in ("", ">=0.0.0"):
+                comparators.append(_ANY)  # matches everything, but not a prerelease (see satisfies)
+                continue
             match = _COMPARATOR_RE.match(primitive)
             if not match:
                 return None
             major, minor, patch = int(match.group(2)), int(match.group(3)), int(match.group(4))
-            comparators.append((match.group(1) or "=", (major, minor, patch, _pre_parts(match.group(5)))))
+            comparators.append((match.group(1) or "=", (major, minor, patch, _pre_parts(match.group(5)[1:] if match.group(5) else None))))
         sets.append(comparators)
+    if len(sets) > 1:
+        # node-semver (Range.parseRange): drop the sets that match nothing (<0.0.0-0); then one set that is only `*`
+        # makes the whole range `*`, which matches no prerelease.
+        live = [c for c in sets if c != [("<", (0, 0, 0, ((0, 0, ""),)))]]
+        sets = live or sets[:1]
+        if len(sets) > 1:
+            for comparators in sets:
+                if comparators == [_ANY]:
+                    sets = [comparators]
+                    break
     return sets
 
 
@@ -777,6 +796,7 @@ def satisfies(version: str, spec: str) -> bool | None:
         return None
     key = _precedence(*parsed)
     for comparators in sets:
+        comparators = [c for c in comparators if c is not _ANY]
         if not all(
             {
                 "=": key == _precedence(*bound),
@@ -794,79 +814,29 @@ def satisfies(version: str, spec: str) -> bool | None:
     return False
 
 
-Override = tuple[tuple[tuple[str, str | None], ...], str, str | None, str]  # scope, package, selector, spec
+def flat_overrides(manifest: dict[str, Any], name: str) -> tuple[dict[str, str], list[str]]:
+    """The overrides of package.json that give every dependency on a package one range, and the ones not read.
 
-
-def _split_selector(key: str) -> tuple[str, str | None]:
-    """`pkg@range` -> (pkg, range); a scope's own @ stays part of the name."""
-    match = re.match(r"(?s)(.+?)@(.*)\Z", key[1:]) if key.startswith("@") else re.match(r"(?s)(.+?)@(.*)\Z", key)
-    if not match:
-        return key, None
-    name = f"@{match.group(1)}" if key.startswith("@") else match.group(1)
-    return name, match.group(2) or None
-
-
-def override_rules(manifest: dict[str, Any]) -> list[Override]:
-    """The overrides of package.json as (scope, package, selector, spec).
-
-    {"pkg": "spec"} and {"pkg": {".": "spec"}} give every dependency on pkg the
-    range `spec`; {"a": {"b": "spec"}} only the dependencies on b of a and of
-    what a (transitively) depends on; `pkg@range` only the dependencies on pkg
-    that declare exactly `range`. `$name` stands for the range package.json
-    declares for name.
+    {"pkg": "spec"} and {"pkg": {".": "spec"}} are flat; `$name` stands for
+    the range package.json declares for name. A selector (`pkg@range`) or a
+    scope ({"a": {"b": "spec"}}) applies to some consumers only, by rules of
+    npm's own (override-set.js) that this check does not copy: a manifest that
+    uses one is refused, with the key named, instead of judged wrongly.
     """
     declared: dict[str, str] = {}
     for kind in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
         declared.update({k: v for k, v in (manifest.get(kind) or {}).items() if isinstance(v, str)})
-    rules: list[Override] = []
-
-    def value(spec: str) -> str:
-        return declared.get(spec[1:], spec) if spec.startswith("$") else spec
-
-    def walk(tree: dict[str, Any], scope: tuple[tuple[str, str | None], ...]) -> None:
-        for key, spec in tree.items():
-            package, selector = _split_selector(key)
-            if key == ".":
-                continue
-            leaf = spec if isinstance(spec, str) else spec.get(".") if isinstance(spec, dict) else None
-            if isinstance(leaf, str):
-                rules.append((scope, package, selector, value(leaf)))
-            if isinstance(spec, dict):
-                walk(spec, (*scope, (package, selector)))
-
+    flat: dict[str, str] = {}
+    errors: list[str] = []
     overrides = manifest.get("overrides")
-    if isinstance(overrides, dict):
-        walk(overrides, ())
-    return rules
-
-
-def _closure(packages: dict[str, Any], start: set[str]) -> set[str]:
-    """`start` and every entry that a member depends on, by Node's lookup."""
-    seen = set(start)
-    queue = list(start)
-    while queue:
-        key = queue.pop()
-        for dependency in _edges(packages[key], False):
-            target = _resolve(packages, key, dependency)
-            if target and target not in seen:
-                seen.add(target)
-                queue.append(target)
-    return seen
-
-
-def _scope_members(packages: dict[str, Any], scope: tuple[tuple[str, str | None], ...]) -> set[str]:
-    """The entries a scoped override reaches: inside a, then inside what a depends on that is named b, ..."""
-    members: set[str] | None = None
-    for name, selector in scope:
-        pool = set(packages) if members is None else members
-        named = {
-            k
-            for k in pool
-            if str(packages[k].get("name") or k.rsplit("node_modules/", 1)[-1]) == name
-            and (selector is None or satisfies(str(packages[k].get("version")), selector) is True)
-        }
-        members = _closure(packages, named)
-    return members or set()
+    for key, spec in (overrides if isinstance(overrides, dict) else {}).items():
+        if isinstance(spec, dict) and set(spec) == {"."} and isinstance(spec["."], str):
+            spec = spec["."]
+        if isinstance(spec, str) and re.fullmatch(r"(?:@[^/@]+/)?[^/@]+", key):
+            flat[key] = declared.get(spec[1:], spec) if spec.startswith("$") else spec
+        else:
+            errors.append(f"{name}: the override {key!r} in package.json is a selector or a scope; only flat overrides are checked")
+    return flat, errors
 
 
 _NPM_ALIAS_SPEC = re.compile(r"\Anpm:((?:@[^/@]+/)?[^/@]+)@(.*)\Z")
@@ -886,8 +856,7 @@ def range_errors(lock: dict[str, Any], name: str, manifest: dict[str, Any]) -> l
     peer included).
     """
     packages = {k: v for k, v in (lock.get("packages") or {}).items() if k and isinstance(v, dict)}
-    rules = [(_scope_members(packages, scope) if scope else None, package, selector, spec) for scope, package, selector, spec in override_rules(manifest)]
-    errors: list[str] = []
+    forced, errors = flat_overrides(manifest, name)
 
     def check(location: str, consumer: str, dependency: str, spec: Any, optional: bool) -> None:
         target = _resolve(packages, location, dependency)
@@ -898,19 +867,8 @@ def range_errors(lock: dict[str, Any], name: str, manifest: dict[str, Any]) -> l
         entry = packages[target]
         version = str(entry.get("version"))
         real = str(entry.get("name") or target.rsplit("node_modules/", 1)[-1])
-        applying = [
-            replacement
-            for members, package, selector, replacement in rules
-            if package == dependency and (members is None or location in members) and (selector is None or selector == spec)
-        ]
-        everywhere = [
-            replacement
-            for members, package, selector, replacement in rules
-            if package == dependency and members is None and selector is None
-        ]
-        # An override that applies to every consumer replaces the range; one that applies to some is one more
-        # range the copy may satisfy.
-        accepted = everywhere[-1:] if everywhere else [spec, *applying]
+        # An override replaces the range of every consumer.
+        accepted = [forced[dependency]] if dependency in forced else [spec]
         reasons: list[str] = []
         for candidate in accepted:
             if not isinstance(candidate, str):
