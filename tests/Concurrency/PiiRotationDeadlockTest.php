@@ -12,6 +12,7 @@ use Database\Seeders\RolesSeeder;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
+use Tests\Support\DeadlockCounter;
 
 /*
 | tesserarr:pii:rotate locks the rows of a batch one after the other. When
@@ -32,6 +33,8 @@ afterEach(function () {
 it('runs a batch of the rotation again that lost a deadlock', function () {
     $first = User::factory()->withConfirmedEmail('first@example.org')->create(['username' => 'race-first']);
     $second = User::factory()->withConfirmedEmail('second@example.org')->create(['username' => 'race-second']);
+
+    $deadlocksBefore = DeadlockCounter::read();
 
     config(['database.connections.race_other' => config('database.connections.'.config('database.default'))]);
     $other = DB::connection('race_other');
@@ -67,6 +70,8 @@ it('runs a batch of the rotation again that lost a deadlock', function () {
 
     expect($waited)->toBeTrue('the rotation never waited, so the race did not happen')
         ->and($result->successful())->toBeTrue($result->output().$result->errorOutput())
+        // The deadlock is the point: without one the rotation never ran a batch again and the test proves nothing.
+        ->and(DeadlockCounter::read() - $deadlocksBefore)->toBeGreaterThanOrEqual(1, 'no deadlock happened, so the retry of the rotation was not exercised')
         ->and($result->output())->toContain('users.email: 2 of 2 re-encrypted')
         ->and($new->decryptString((string) DB::table('users')->where('id', $first->id)->value('email')))->toBe('first@example.org')
         ->and($new->decryptString((string) DB::table('users')->where('id', $second->id)->value('email')))->toBe('second@example.org');
