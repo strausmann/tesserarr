@@ -202,18 +202,37 @@ class PreviewRedeployTest(unittest.TestCase):
 
 
 class PrMetadataWorkflowTest(unittest.TestCase):
-    """`pull_request_target` runs with a write token, so it must never touch code of the pull request.
+    """The metadata check runs on `pull_request` and never touches code of the pull request.
 
-    A text guard: it cannot tell a comment from a command, so each check looks for the exact line.
+    GitHub blocks `pull_request_target` in public repositories by default since 2 December 2026 (every run
+    ended in `startup_failure`). A text guard: it cannot tell a comment from a command, so each check looks
+    for the exact line.
     """
 
     def text(self) -> str:
         return (WORKFLOWS / "pr-metadata.yml").read_text()
 
-    def test_it_runs_on_pull_request_target_without_checking_out_code(self) -> None:
+    def test_it_runs_on_pull_request_without_checking_out_code(self) -> None:
         text = self.text()
-        self.assertRegex(text, r"(?m)^  pull_request_target:$")
+        self.assertRegex(text, r"(?m)^  pull_request:$")
+        self.assertNotRegex(text, r"(?m)^  pull_request_target:")
         self.assertNotRegex(text, r"(?m)^\s*-?\s*uses: actions/checkout@")
+
+    def test_no_workflow_of_the_repository_uses_pull_request_target(self) -> None:
+        # A trigger line only: a comment may name it (this file's own header does).
+        for path in sorted(WORKFLOWS.glob("*.yml")):
+            self.assertNotRegex(path.read_text(), r"(?m)^\s*-?\s*pull_request_target\s*:", path.name)
+
+    def test_a_read_only_token_writes_nothing_and_says_what_to_set(self) -> None:
+        # A fork's token (and Dependabot's) is read-only: the milestone and label writes are skipped, the
+        # maintainer's to-do goes to the job summary, and the check still fails.
+        text = self.text()
+        self.assertIn("WRITABLE: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}", text)
+        step = next(b for b in run_blocks(text) if "final=$(" in b)
+        self.assertEqual(step.count('if [ "$WRITABLE" = true ]; then'), 2)
+        self.assertIn('>> "$GITHUB_STEP_SUMMARY"', step)
+        self.assertIn("the maintainer has to set this by hand", step)
+        self.assertRegex(text, r"(?m)^        if: .*head\.repo\.full_name == github\.repository")
 
     def test_no_pull_request_text_is_interpolated_into_a_script(self) -> None:
         for block in run_blocks(self.text()):
