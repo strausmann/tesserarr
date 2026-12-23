@@ -312,4 +312,29 @@ describe('Mail settings page', () => {
             ),
         ).toBe(true);
     });
+
+    it('forgets a refused registration when another mail server is discovered', async () => {
+        inertia.router.post.mockReset();
+        await render(discovered(true), {
+            client_id:
+                'The mail server does not let Tesserarr register a client.',
+        });
+        const hasField = () =>
+            [...document.querySelectorAll('input')].some((i) =>
+                i.labels?.[0]?.textContent?.includes(
+                    'mail_settings.field.client_id',
+                ),
+            );
+        expect(hasField()).toBe(true);
+
+        document
+            .querySelector('form')!
+            .dispatchEvent(
+                new Event('submit', { cancelable: true, bubbles: true }),
+            );
+        await vi.waitFor(() => expect(inertia.router.post).toHaveBeenCalled());
+        await tick();
+
+        expect(hasField()).toBe(false);
+    });
 });

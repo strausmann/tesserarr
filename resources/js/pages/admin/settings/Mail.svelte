@@ -107,6 +107,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 
     function discover(): void {
+        // A new discovery is another server: what was learned about the last one (a refused registration, the client id typed for it) does not carry over.
+        refused = false;
+        clientId = '';
         send('post', '/settings/mail/discover', { from_address: address, from_name: name, session_url: manual ? sessionUrl : '' }, 'discover');
     }
 
