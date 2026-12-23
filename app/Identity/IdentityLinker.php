@@ -113,6 +113,11 @@ final class IdentityLinker
 
         try {
             return $this->db->transaction(function () use ($user, $claim): Identity {
+                // Plex and the header sign-in have no provider row to serialise with an operator who switches them off:
+                // the shared lock of the guard does, and the switch is read again under it (#222).
+                if (in_array($claim->method, [LoginMethod::Plex, LoginMethod::Header], true) && ! $this->guard->enterMethod($claim->method)) {
+                    throw new LinkRefused(LinkRefused::UNAVAILABLE);
+                }
                 // The account row serialises two links of one account: one identity per provider.
                 User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
                 if ($this->find($claim) !== null) {

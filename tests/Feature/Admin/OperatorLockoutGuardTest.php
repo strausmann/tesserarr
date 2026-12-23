@@ -14,7 +14,9 @@ use App\Identity\AttachReason;
 use App\Identity\Identity;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
+use App\Identity\LastLoginMethodProtected;
 use App\Identity\LoginMethod;
+use App\Identity\LoginMethodGuard;
 use App\Identity\Oidc\OidcProvider;
 use App\Mfa\SecurityAction;
 use App\Models\User;
@@ -199,4 +201,55 @@ it('changes the trust of Plex without asking about accounts when the switch stay
         ->put(route('settings.plex.update'), ['enabled' => true, 'mfa_trust' => 'trust'])->assertSessionHasNoErrors();
 
     expect(app(Settings::class)->get('login.plex.mfa_trust'))->toBe('trust');
+});
+
+// I1: the row `passkey/local` made at a passkey redemption is no way in; without the passkey the account depends on the provider.
+it('counts an account with only a leftover local row and the provider as depending on the provider', function () {
+    $user = lockoutOnlyWayIn($this->provider, 'sub-a');
+    app(IdentityLinker::class)->attach($user, new IdentityClaim(LoginMethod::Passkey, 'local', (string) $user->id), AttachReason::Invited);
+
+    ($this->proved)()->delete(route('settings.oidc.destroy', $this->provider))
+        ->assertSessionHasErrors(['provider' => __('signin_settings.in_use', ['count' => 1])]);
+});
+
+// The set-based count and methods() are one definition: whatever mix of ways the accounts have, the number the
+// operator is told is the number of accounts with methods() == 0 afterwards.
+it('names exactly the accounts that methods() leaves at zero, in every mix of ways', function () {
+    $second = oidcProvider('second');
+    $off = oidcProvider('off', ['enabled' => false]);
+    $accounts = [
+        'only' => lockoutOnlyWayIn($this->provider, 'm-1'),
+        'password' => lockoutOnlyWayIn($this->provider, 'm-2'),
+        'passkey' => lockoutOnlyWayIn($this->provider, 'm-3'),
+        'two' => lockoutOnlyWayIn($this->provider, 'm-4'),
+        'dead' => lockoutOnlyWayIn($this->provider, 'm-5'),
+        'locked' => lockoutOnlyWayIn($this->provider, 'm-6'),
+    ];
+    $accounts['password']->forceFill(['password' => bcrypt('password')])->save();
+    lockoutGivePasskey($accounts['passkey']);
+    app(IdentityLinker::class)->attach($accounts['two'], new IdentityClaim(LoginMethod::Oidc, $second->key(), 'm-4b'), AttachReason::Invited);
+    app(IdentityLinker::class)->attach($accounts['dead'], new IdentityClaim(LoginMethod::Oidc, $off->key(), 'm-5b'), AttachReason::Invited);
+    $accounts['locked']->forceFill(['locked_at' => now()])->save();
+
+    ($this->proved)()->deleteJson(route('settings.oidc.destroy', $this->provider))
+        ->assertStatus(422)->assertJson(['affected' => 2]);
+
+    // 'only' and 'dead' (its second provider is switched off): nothing else works for them.
+    expect(OidcProvider::query()->count())->toBe(3);
+});
+
+// M1: a dead entry may go when the count of usable ways does not fall.
+it('lets an account with no usable way remove a dead entry, but not a usable one that is its last', function () {
+    $off = oidcProvider('off', ['enabled' => false]);
+    $user = User::factory()->withRole(Roles::USER)->create(['password' => null]);
+    $dead = app(IdentityLinker::class)->attach($user, new IdentityClaim(LoginMethod::Oidc, $off->key(), 'dead-1'), AttachReason::Invited);
+    expect(app(LoginMethodGuard::class)->methods($user))->toBe(0);
+
+    app(LoginMethodGuard::class)->assertKeepsOne($user, fn () => $dead->delete());
+
+    expect(Identity::query()->where('user_id', $user->id)->count())->toBe(0);
+
+    $live = lockoutOnlyWayIn($this->provider, 'live-1');
+    expect(fn () => app(LoginMethodGuard::class)->assertKeepsOne($live, fn () => Identity::query()->where('user_id', $live->id)->delete()))
+        ->toThrow(LastLoginMethodProtected::class);
 });

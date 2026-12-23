@@ -71,7 +71,7 @@ final class DeleteProvider implements RaceScenario
         return ['removed' => true];
     }
 
-    /** Both sides have counted, or the other one waits at the lock of the account. */
+    /** Both sides have counted, or the other one waits at the lock of the account or of the guard. */
     private static function otherSideDone(ConnectionInterface $signal, int $key, int $userId): bool
     {
         $counted = (int) $signal->scalar(
@@ -79,8 +79,8 @@ final class DeleteProvider implements RaceScenario
             [$key],
         );
         $waiting = (int) $signal->scalar(
-            "select count(*) from pg_locks where locktype = 'advisory' and not granted and objsubid = 1 and ((classid::bigint << 32) | objid::bigint) = hashtext(?)::bigint",
-            [LoginMethodGuard::lockKey($userId)],
+            "select count(*) from pg_locks where locktype = 'advisory' and not granted and objsubid = 1 and ((classid::bigint << 32) | objid::bigint) in (hashtext(?)::bigint, hashtext(?)::bigint)",
+            [LoginMethodGuard::lockKey($userId), LoginMethodGuard::GLOBAL_LOCK],
         );
 
         return $counted >= 2 || $waiting >= 1;

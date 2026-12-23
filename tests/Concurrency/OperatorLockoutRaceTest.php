@@ -5,6 +5,7 @@
 
 declare(strict_types=1);
 
+use App\Audit\Actor;
 use App\Identity\AttachReason;
 use App\Identity\Identity;
 use App\Identity\IdentityClaim;
@@ -12,7 +13,9 @@ use App\Identity\IdentityLinker;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodGuard;
 use App\Identity\Oidc\OidcProvider;
+use App\Invitations\InvitationService;
 use App\Models\User;
+use App\Settings\Settings;
 use Database\Seeders\RolesSeeder;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AdvisoryBarrier;
@@ -21,7 +24,8 @@ use Tests\Support\DeadlockCounter;
 /*
 | Two administrators at the same moment (#222, ADR-0022): between them they must not leave an account without a way
 | to sign in, however the two changes interleave. Both changes are made before either process counts (barrier
-| `login-methods.check`); the advisory locks of the accounts must serialise the counts, so exactly one change wins and
+| `login-methods.check`); the lock of the guard (exclusive for the operator, shared for the account's own changes) and the
+| lock of the account must serialise the counts, so exactly one change wins and
 | one way in stays. No deadlock may be resolved by PostgreSQL on the way: a lost deadlock is retried or reported as an
 | error, and either would hide a wrong lock order (tests/Support/DeadlockCounter.php).
 */
@@ -115,4 +119,50 @@ it('lets exactly one of a provider deletion and the account unlinking another id
         ->and(collect($results)->pluck('result.removed')->sort()->values()->all())->toBe([false, true])
         ->and(Identity::query()->where('user_id', $account->id)->count())->toBe(1)
         ->and(DeadlockCounter::read() - $deadlocks)->toBe(0, 'PostgreSQL resolved a deadlock between the deletion and the unlink');
+});
+
+it('counts the account a Plex redemption creates while an operator switches Plex off, without a deadlock', function () {
+    raceTwoOperators();
+    app(Settings::class)->set('login.plex.enabled', true, Actor::cli('test'));
+    $token = app(InvitationService::class)->issue(Actor::cli('test'))->plainToken;
+    $deadlocks = DeadlockCounter::read();
+
+    // The redemption holds the shared lock and has checked that Plex is on when both are released: its account is
+    // committed before the operator's exclusive lock is granted, so the count sees it. Without the lock the switch
+    // went through and the new account had no way in (Codex review of #276).
+    $results = AdvisoryBarrier::race(2, [
+        ['point' => 'login-methods.check', 'scenario' => 'DisablePlex', 'args' => ['race-op-a']],
+        ['point' => 'invitation.consume', 'scenario' => 'PlexRedeem', 'args' => [$token, '4711']],
+    ]);
+
+    expect(array_column($results, 'ok'))->toBe([true, true], json_encode($results))
+        ->and($results[1]['result']['outcome'])->toBe('ok')
+        ->and($results[0]['result'])->toBe(['applied' => false, 'affected' => 1])
+        ->and(app(Settings::class)->get('login.plex.enabled'))->toBeTrue()
+        ->and(DeadlockCounter::read() - $deadlocks)->toBe(0, 'PostgreSQL resolved a deadlock between the redemption and the switch');
+});
+
+it('lets exactly one of linking Plex plus deleting the passkey and switching Plex off win, without a deadlock', function () {
+    raceTwoOperators();
+    app(Settings::class)->set('login.plex.enabled', true, Actor::cli('test'));
+    $account = User::factory()->create(['username' => 'race-link', 'password' => null]);
+    $account->passkeys()->forceCreate(['user_id' => $account->id, 'name' => 'Phone', 'credential_id' => 'phone-'.$account->id, 'credential' => []]);
+    DB::table('link_intents')->insert([
+        'user_id' => $account->id, 'session_id_hash' => hash('sha256', 'race'), 'target_method' => 'plex', 'target_provider_id' => null,
+        'token_hash' => hash('sha256', 'race-token'), 'expires_at' => now()->addMinutes(5),
+    ]);
+    $deadlocks = DeadlockCounter::read();
+
+    $results = AdvisoryBarrier::race(2, [
+        ['point' => 'login-methods.check', 'scenario' => 'DisablePlex', 'args' => ['race-op-a']],
+        ['point' => 'login-methods.check', 'scenario' => 'LinkPlexThenDeletePasskey', 'args' => ['race-link', '4712']],
+    ]);
+
+    $switched = $results[0]['result']['applied'];
+    $removed = $results[1]['result']['removed'];
+    expect(array_column($results, 'ok'))->toBe([true, true], json_encode($results))
+        // One of the two is refused: the account keeps a way in that works after both are done.
+        ->and($switched && $removed)->toBeFalse()
+        ->and(app(LoginMethodGuard::class)->methods($account->fresh()))->toBeGreaterThanOrEqual(1)
+        ->and(DeadlockCounter::read() - $deadlocks)->toBe(0, 'PostgreSQL resolved a deadlock between the switch and the account');
 });
