@@ -732,6 +732,20 @@ class RangeTest(unittest.TestCase):
         self.assertEqual(ls.range_errors(lock, "x", manifest), [])
         self.assertNotEqual(ls.range_errors(lock, "x", {**manifest, "dependencies": {"a": "^1", "t": "^1"}, "peerDependencies": {"a": "^2"}}), [])
 
+    def test_an_override_does_not_reach_a_copy_bundled_inside_another_package(self) -> None:
+        # Codex on #274: npm validates a bundled copy against the original declaration.
+        lock = self.lock(**{
+            "node_modules/a": self.entry("1.0.0", dependencies={"b": "^1"}, bundleDependencies=["b"]),
+            "node_modules/a/node_modules/b": {**self.entry("1.0.0"), "inBundle": True},
+        })
+        manifest = {"dependencies": {"a": "^1"}, "overrides": {"b": "^2"}}
+        self.assertEqual(ls.range_errors(lock, "x", manifest), [])
+        wrong = self.lock(**{
+            "node_modules/a": self.entry("1.0.0", dependencies={"b": "^1"}, bundleDependencies=["b"]),
+            "node_modules/a/node_modules/b": {**self.entry("2.0.0"), "inBundle": True},
+        })
+        self.assertEqual(len(ls.range_errors(wrong, "x", manifest)), 1)
+
     def test_an_override_of_a_star_leaves_the_original_range_alone(self) -> None:
         # Codex on #274: npm's Arborist keeps the edge's own range for the value `*`.
         lock = self.lock(**{"node_modules/a": self.entry("1.0.0", dependencies={"b": "^1"}), "node_modules/b": self.entry("2.0.0")})

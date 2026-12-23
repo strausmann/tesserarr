@@ -875,6 +875,7 @@ def range_errors(lock: dict[str, Any], name: str, manifest: dict[str, Any]) -> l
     """
     packages = {k: v for k, v in (lock.get("packages") or {}).items() if k and isinstance(v, dict)}
     forced, errors = flat_overrides(manifest, name)
+    bundled = bundled_keys(packages)
 
     def check(location: str, consumer: str, dependency: str, spec: Any, optional: bool) -> None:
         target = _resolve(packages, location, dependency)
@@ -885,8 +886,9 @@ def range_errors(lock: dict[str, Any], name: str, manifest: dict[str, Any]) -> l
         entry = packages[target]
         version = str(entry.get("version"))
         real = str(entry.get("name") or target.rsplit("node_modules/", 1)[-1])
-        # An override replaces the range of every consumer.
-        accepted = [forced[dependency]] if dependency in forced else [spec]
+        # An override replaces the range of every consumer, but not for a copy bundled inside another package: npm
+        # validates that copy against the original declaration (Arborist Edge.satisfiedBy; Codex on #274).
+        accepted = [forced[dependency]] if dependency in forced and target not in bundled else [spec]
         if parse_version(version) is None:
             errors.append(f"{name}: {target} holds {dependency} {version!r}, which is not a valid version")
             return
