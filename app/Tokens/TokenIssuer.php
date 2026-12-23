@@ -80,7 +80,9 @@ final class TokenIssuer
             return $this->db->transaction(function () use ($owner, $by, $name, $permissions, $expiresAt, $context): NewAccessToken {
                 // Accounts first, in id order, then their roles (the lock order
                 // of every guarded change); the ceiling is read after the locks.
-                $this->guard->lockAccounts([], [$by->user, $owner]);
+                // The issuer's own row is taken for update at once (it is also the row LiveSession locks): a share lock raised
+                // to an update lock later lets two requests of one account wait for each other.
+                $this->guard->lockAccounts($by->user === null ? [] : [$by->user], [$owner]);
                 LiveSession::lockAccount($by->user);
                 $this->guard->assertCanGrant($by, $permissions, $owner);
 

@@ -72,7 +72,9 @@ Mails in der Warteschlange scheitern. Wer dann keinen funktionierenden Faktor ha
 [Faktor zurücksetzt](#wenn-jemand-sein-gerät-verloren-hat).
 
 **Prüfen.** Es gibt keinen Bericht, aber die Tabellen tragen die Daten. `<t>` ist der Zeitpunkt, ab dem du den neuen
-Schlüssel nutzt, plus ein Tag Spielraum (eine Einrichtung, die vor `<t>` begann und danach bestätigt wurde, ist trotzdem alt):
+Schlüssel nutzt. Das Bestätigen einer Authenticator-App verschlüsselt ihr Geheimnis mit dem aktuellen Schlüssel neu, das
+Datum der Bestätigung sagt also, welcher Schlüssel es hält; eine begonnene und nicht bestätigte Einrichtung hält noch den
+alten und wird gesondert gefunden:
 
 ```sql
 -- Konten mit Wiederherstellungscodes aus der Zeit vor <t>

@@ -62,8 +62,8 @@ sign-in off makes the identities there useless. The accounts concerned were lock
 - Warning only, then applying: the lockout is exactly what the operator did not intend.
 - Counting locked accounts: blocks every removal for good, see 4.
 - A second "usable" definition in the controllers: it would drift from the account's own rule.
-- A lock per account in the operator check: 19 502 queries and about 25 s with 1500 accounts, and a number of locks
-  that grows with the accounts (`max_locks_per_transaction`). The single lock needs 11 queries.
+- A lock per account in the operator check: a number of queries and of locks that grows with the accounts (about 18 000
+  queries for 1500 accounts, measured; `max_locks_per_transaction` is a limit of its own). The single lock needs a constant 11.
 - A force flag for the operator: the remedy (recovery invitation, or a method for the account) exists and is cheap.
 
 ## Consequences

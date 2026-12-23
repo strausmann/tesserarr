@@ -8,6 +8,7 @@ declare(strict_types=1);
 use App\Audit\Actor;
 use App\Authorization\Permission;
 use App\Authorization\Roles;
+use App\Http\Middleware\SignOutLockedAccount;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
 use App\Identity\LinkIntent;
@@ -136,4 +137,22 @@ it('discards an open address change with the reset, so its link is refused after
     expect(DB::table('users')->where('id', $sam->id)->value('pending_email_bidx'))->toBeNull()
         ->and(DB::table('email_confirmations')->where('user_id', $sam->id)->whereNull('used_at')->count())->toBe(0)
         ->and(DB::table('account_email_claims')->where('user_id', $sam->id)->count())->toBe(0);
+});
+
+it('ends a password change from a session the reset ended, and leaves the password alone', function () {
+    $user = User::factory()->create(['password' => 'the-old-passphrase-for-tests']);
+    $before = DB::table('users')->where('id', $user->id)->value('password');
+    // The session was started before the reset: the middleware that ends it has already let the request in.
+    DB::table('users')->where('id', $user->id)->update(['sign_in_epoch' => $user->sign_in_epoch + 1]);
+
+    $this->withoutMiddleware(SignOutLockedAccount::class)
+        ->actingAs($user)
+        ->withSession([SignInEpoch::SESSION_KEY => 0] + confirmedFor($user, SecurityAction::ChangePassword))
+        ->put(route('user-password.update'), [
+            'current_password' => 'the-old-passphrase-for-tests',
+            'password' => 'a-new-passphrase-for-tests',
+            'password_confirmation' => 'a-new-passphrase-for-tests',
+        ])->assertRedirect(route('login'));
+
+    expect(DB::table('users')->where('id', $user->id)->value('password'))->toBe($before);
 });

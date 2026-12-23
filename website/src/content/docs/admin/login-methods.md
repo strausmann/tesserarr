@@ -27,8 +27,8 @@ that would be left without a way to sign in: 3". Nothing is changed and the refu
 number (never the accounts).
 
 - **What counts as a way in** is what the account's own page counts when its holder removes a passkey or unlinks an
-  identity: a set password, a passkey, an identity at an enabled provider, Plex or the header sign-in, each only while
-  that method is on. A passkey while you have switched passkeys off is no way in. An account that has no working way
+  identity: a set password, a passkey, an identity at an enabled provider, Plex or the header sign-in (an identity
+  only while its method is on). An account that has no working way
   in already is not counted: the change takes nothing from it.
 - **Locked accounts are not counted.** A locked account cannot sign in whatever you do, and unlocking it is your own
   act: after unlocking an account that has no way left, issue it a [recovery invitation](/tesserarr/admin/invitations/).

@@ -67,8 +67,9 @@ change of `APP_KEY`: they are checked against the handle stored with them.
 codes of those accounts stop working, their app secrets cannot be read, the provider and the connection stop working, and
 queued mails fail. A person without a working factor then needs an operator to [reset the factor](#when-someone-lost-their-device).
 
-**How to check.** There is no report, but the tables carry the dates. With `<t>` the time you started with the new key,
-plus a day of margin (a set-up that began before `<t>` and was confirmed after it is still old):
+**How to check.** There is no report, but the tables carry the dates. `<t>` is the time you started with the new key.
+Confirming an authenticator app encrypts its secret again with the current key, so the date of the confirmation says which
+key holds it; a set-up that was begun and not confirmed still holds the old one and is found separately:
 
 ```sql
 -- accounts with recovery codes made before <t>

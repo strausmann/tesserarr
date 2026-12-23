@@ -30,14 +30,17 @@ final class ConfirmTwoFactorWithPendingSecret extends ConfirmTwoFactorAuthentica
             LiveSession::lockAccount($user instanceof User ? $user : null);
             $user->refresh();
             $secret = EnableTwoFactorWithoutFortifyCodes::setupSecret($user);
-            if ($secret === null || empty($code) || ! $this->provider->verify(Fortify::currentEncrypter()->decrypt($secret), (string) $code)) {
+            $plain = $secret === null ? null : Fortify::currentEncrypter()->decrypt($secret);
+            if ($plain === null || empty($code) || ! $this->provider->verify($plain, (string) $code)) {
                 throw ValidationException::withMessages([
                     'code' => [__('The provided two factor authentication code was invalid.')],
                 ])->errorBag('confirmTwoFactorAuthentication');
             }
 
             $user->forceFill([
-                'two_factor_secret' => $secret,
+                // Encrypted again with the key of today: a set-up begun before a change of APP_KEY would otherwise stay
+                // under the old key with a new confirmation date, and no query on the dates would find it.
+                'two_factor_secret' => Fortify::currentEncrypter()->encrypt($plain),
                 'two_factor_pending_secret' => null,
                 'two_factor_confirmed_at' => now(),
             ])->save();

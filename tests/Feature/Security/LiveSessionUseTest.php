@@ -13,6 +13,11 @@ declare(strict_types=1);
 | from being forgotten: a file in app/ that writes one of the access markers below must name the step, or be on the list
 | of exemptions with its reason.
 |
+| Two things it checks: that each such file calls the step, and that the step still does what its name promises (locks the
+| row AND reads the epoch under it). A call that exists but whose helper lost the epoch check would otherwise pass. It does
+| not see WHICH function of a file calls the step: a file with two ways and one call passes (the behavioural test names
+| each way).
+|
 | It reads text, not behaviour: a comment that mentions a marker counts as a write, and a way that is written in other
 | words escapes it. No behavioural test is possible here (there is no single place every such write goes through), which
 | is why a source test is the second-best choice and the markers are listed openly. The failure names the file.
@@ -73,4 +78,12 @@ it('lists no exemption for a file that is gone', function () {
     foreach (array_keys(LIVE_SESSION_EXEMPT) as $relative) {
         expect(is_file($root.'/'.$relative))->toBeTrue("exempt file {$relative} no longer exists");
     }
+});
+
+it('keeps the epoch check inside the step, not only the row lock', function () {
+    $source = (string) file_get_contents(dirname(__DIR__, 3).'/app/Mfa/LiveSession.php');
+
+    expect($source)->toContain('lockForUpdate()')
+        ->and($source)->toContain('SignInEpoch::outdated(')
+        ->and($source)->toContain('throw new AuthenticationException');
 });

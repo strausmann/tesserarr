@@ -27,8 +27,7 @@ Zahl im Protokoll (nie mit den Konten).
 
 - **Was als Anmeldeweg zählt**, ist, was die Seite des Kontos zählt, wenn seine Person einen Passkey löscht oder eine
   Identität trennt: ein gesetztes Passwort, ein Passkey, eine Identität bei einem eingeschalteten Anbieter, bei Plex
-  oder der Kopfzeilen-Anmeldung, jeweils nur solange der Weg an ist. Ein Passkey, während du Passkeys abgeschaltet
-  hast, ist kein Weg. Ein Konto, das schon keinen funktionierenden Weg hat, zählt nicht: Die Änderung nimmt ihm nichts.
+  oder der Kopfzeilen-Anmeldung (eine Identität nur, solange ihr Weg an ist). Ein Konto, das schon keinen funktionierenden Weg hat, zählt nicht: Die Änderung nimmt ihm nichts.
 - **Gesperrte Konten zählen nicht.** Ein gesperrtes Konto kann sich ohnehin nicht anmelden, und es zu entsperren ist
   deine eigene Handlung: Stelle einem entsperrten Konto ohne Weg danach eine
   [Wiederherstellungs-Einladung](/tesserarr/de/admin/invitations/) aus.

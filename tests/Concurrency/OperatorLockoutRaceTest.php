@@ -10,6 +10,7 @@ use App\Identity\AttachReason;
 use App\Identity\Identity;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
+use App\Identity\LinkRefused;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodGuard;
 use App\Identity\Oidc\OidcProvider;
@@ -33,6 +34,7 @@ use Tests\Support\DeadlockCounter;
 beforeEach(fn () => (new RolesSeeder)->run());
 
 afterEach(function () {
+    DB::table('personal_access_tokens')->delete();
     DB::table('link_intents')->delete();
     DB::table('oidc_providers')->delete();
     DB::table('identities')->delete();
@@ -165,4 +167,41 @@ it('lets exactly one of linking Plex plus deleting the passkey and switching Ple
         ->and($switched && $removed)->toBeFalse()
         ->and(app(LoginMethodGuard::class)->methods($account->fresh()))->toBeGreaterThanOrEqual(1)
         ->and(DeadlockCounter::read() - $deadlocks)->toBe(0, 'PostgreSQL resolved a deadlock between the switch and the account');
+});
+
+it('lets an operator who switches Plex off and links Plex for himself finish, without a deadlock (Codex, #276)', function () {
+    [$operator] = raceTwoOperators();
+    // The setting was last written by the console: the write of the operator changes updated_by, so it takes a key-share
+    // lock on his own row, and keeps it while the link of the same account asks for that row.
+    app(Settings::class)->set('login.plex.enabled', true, Actor::cli('test'));
+    DB::table('link_intents')->insert([
+        'user_id' => $operator->id, 'session_id_hash' => hash('sha256', 'race'), 'target_method' => 'plex', 'target_provider_id' => null,
+        'token_hash' => hash('sha256', 'race-own'), 'expires_at' => now()->addMinutes(5),
+    ]);
+    $deadlocks = DeadlockCounter::read();
+
+    $results = AdvisoryBarrier::race(2, [
+        ['point' => 'operators.check', 'scenario' => 'DisablePlexHoldingRow', 'args' => ['race-op-a']],
+        ['point' => 'operators.check', 'scenario' => 'LinkPlexOwn', 'args' => ['race-op-a', '4715']],
+    ]);
+
+    expect(array_column($results, 'ok'))->toBe([true, true], json_encode($results))
+        ->and($results[0]['result']['applied'])->toBeTrue()
+        // The account row first, the guard after: the link waits for the operator and then finds Plex off.
+        ->and($results[1]['result'])->toBe(['linked' => false, 'reason' => LinkRefused::UNAVAILABLE])
+        ->and(DeadlockCounter::read() - $deadlocks)->toBe(0, 'PostgreSQL resolved a deadlock between the switch and the link of the same person');
+});
+
+it('lets two requests of one account issue a token each, without a deadlock', function () {
+    [$operator] = raceTwoOperators();
+    $deadlocks = DeadlockCounter::read();
+
+    $results = AdvisoryBarrier::race(2, [
+        ['point' => 'operators.check', 'scenario' => 'IssueTokenHoldingRow', 'args' => ['race-op-a']],
+        ['point' => 'operators.check', 'scenario' => 'IssueTokenHoldingRow', 'args' => ['race-op-a']],
+    ]);
+
+    expect(array_column($results, 'ok'))->toBe([true, true], json_encode($results))
+        ->and(DB::table('personal_access_tokens')->where('tokenable_id', $operator->id)->count())->toBe(2)
+        ->and(DeadlockCounter::read() - $deadlocks)->toBe(0, 'PostgreSQL resolved a deadlock between two token requests of one account');
 });

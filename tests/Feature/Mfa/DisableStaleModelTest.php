@@ -65,3 +65,19 @@ it('does not bring back an app that a reset removed after the account was loaded
     expect(DB::table('users')->where('id', $sam->id)->value('two_factor_confirmed_at'))->toBeNull()
         ->and(DB::table('users')->where('id', $sam->id)->value('two_factor_secret'))->toBeNull();
 });
+
+it('encrypts the secret again with the current key when the app is confirmed', function () {
+    // A set-up begun before a change of APP_KEY keeps its old ciphertext until it is confirmed; confirming moves it under
+    // the key of today, so the confirmation date says which key holds the secret (docs: when an old key may leave).
+    $sam = User::factory()->create();
+    $plain = app(Google2FA::class)->generateSecretKey();
+    $pending = encrypt($plain);
+    DB::table('users')->where('id', $sam->id)->update(['two_factor_pending_secret' => $pending]);
+
+    app(ConfirmTwoFactorWithPendingSecret::class)(User::query()->findOrFail($sam->id), app(Google2FA::class)->getCurrentOtp($plain));
+
+    $stored = DB::table('users')->where('id', $sam->id)->value('two_factor_secret');
+    expect($stored)->not->toBe($pending)
+        ->and(decrypt($stored))->toBe($plain)
+        ->and(DB::table('users')->where('id', $sam->id)->value('two_factor_pending_secret'))->toBeNull();
+});

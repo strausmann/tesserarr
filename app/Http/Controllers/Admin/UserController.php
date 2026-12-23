@@ -191,7 +191,9 @@ final class UserController extends Controller
         try {
             // The check runs under its locks in the transaction of the change.
             $this->confirmation->request($user, (string) $valid['email'], $by, function () use ($by, $actor, $user): void {
-                $this->guard->lockAccounts([$user], [$actor]);
+                // The actor's row for update at once: the request locks it that way next (LiveSession), and a share
+                // lock raised later lets two requests of one account wait for each other.
+                $this->guard->lockAccounts([$user, $actor]);
                 $this->guard->lockPermissionsOf($user);
                 $this->guard->assertCanGrant($by, $user->grantedPermissions());
             });
