@@ -57,6 +57,7 @@ found. **Check again** asks the server once more. Looking changes nothing.
 | App key | `APP_KEY` is set and fits the cipher | it is missing or has the wrong length (fails) |
 | Passkey host | the relying-party id is the host of `APP_URL` or a parent domain of it, and so is the host of every allowed origin | it is not: passkeys then do not work (fails); `APP_URL` is not https (warns) |
 | Reverse proxy | no sign of a proxy that is not trusted | requests keep arriving with `X-Forwarded-For` from a private address that `TESSERARR_TRUSTED_PROXIES` does not name (warns): see [reverse proxy](/tesserarr/install/reverse-proxy/#when-the-proxy-is-not-trusted) |
+| HSTS | `TESSERARR_HSTS_MAX_AGE` is not set, empty, or a whole number of seconds | it is something else (`300s`, `-5`, a word): then no `Strict-Transport-Security` is sent, although a value is set (warns), see [Security headers](/tesserarr/install/security-headers/) |
 | Sign-in timebox | `TESSERARR_SIGN_IN_TIMEBOX_MS` is longer than one password hash on this machine plus 50 ms | it is not: a failed sign-in can then be told from a wrong password by its time (warns) |
 
 The result of a run is **Failed** when any check failed, **Warning** when only warnings remain, **In order** otherwise.

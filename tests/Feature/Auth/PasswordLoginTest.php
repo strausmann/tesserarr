@@ -287,7 +287,9 @@ it('refuses a disabled login method with 403 and no hint which accounts exist', 
 
     $known->assertForbidden();
     $unknown->assertForbidden();
-    expect($known->getContent())->toBe($unknown->getContent());
+    // The page names a nonce of its own answer (ADR-0023); the nonce is the one thing that may differ.
+    $withoutNonce = fn (string $html): string => (string) preg_replace('/nonce="[^"]*"/', 'nonce=""', $html);
+    expect($withoutNonce((string) $known->getContent()))->toBe($withoutNonce((string) $unknown->getContent()));
     $this->assertGuest();
 
     // The passkey sign-in is switched off the same way.

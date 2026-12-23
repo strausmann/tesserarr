@@ -57,6 +57,7 @@ export default defineConfig({
           { slug: "install/first-run" },
           { slug: "install/configuration" },
           { slug: "install/reverse-proxy" },
+          { slug: "install/security-headers" },
           { slug: "install/tunnels" },
           { slug: "install/satellite" },
         ]),
