@@ -754,6 +754,13 @@ class RangeTest(unittest.TestCase):
         })
         self.assertEqual(len(ls.range_errors(wrong, "x", manifest)), 1)
 
+    def test_a_reference_that_resolves_to_a_star_is_a_real_override(self) -> None:
+        # Codex on #274: only the literal `*` leaves the range alone; `$b` with b declared as `*` makes c accept anything.
+        lock = self.lock(**{"node_modules/a": self.entry("1.0.0", dependencies={"c": "^1"}), "node_modules/b": self.entry("1.0.0"), "node_modules/c": self.entry("2.0.0")})
+        manifest = {"dependencies": {"a": "^1", "b": "*"}, "overrides": {"c": "$b"}}
+        self.assertEqual(ls.range_errors(lock, "x", manifest), [])
+        self.assertEqual(len(ls.range_errors(lock, "x", {**manifest, "overrides": {"c": "*"}})), 1)
+
     def test_an_override_of_a_star_leaves_the_original_range_alone(self) -> None:
         # Codex on #274: npm's Arborist keeps the edge's own range for the value `*`.
         lock = self.lock(**{"node_modules/a": self.entry("1.0.0", dependencies={"b": "^1"}), "node_modules/b": self.entry("2.0.0")})
