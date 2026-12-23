@@ -38,15 +38,16 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test.afterAll(async ({ browser, playwright }) => {
-    // Switched off again: the other specs expect the sign-in page as it is.
-    await setHeaderSignIn(browser, false);
-    // And the accounts of these persons gone: the users page of the UI gate lists every account.
+    // The accounts of these persons gone first: the users page of the UI gate lists every account, and an account
+    // whose only way in is the portal makes the switching off refuse (ADR-0022).
     const request = await playwright.request.newContext();
     try {
         await removePortalAccounts(request);
     } finally {
         await request.dispose();
     }
+    // Switched off again: the other specs expect the sign-in page as it is.
+    await setHeaderSignIn(browser, false);
 });
 
 /** Opens the link of an invitation at the portal and presses the portal button, as the invited person does. */
