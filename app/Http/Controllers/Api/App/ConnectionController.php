@@ -14,6 +14,7 @@ use App\Connections\Connection;
 use App\Connections\ConnectionAddress;
 use App\Connections\ConnectionKind;
 use App\Connections\ConnectionTester;
+use App\Connections\ConnectionTestRun;
 use App\Connections\ConnectionView;
 use App\Connections\DraftConnectionTest;
 use App\Connections\InvalidConnectionAddress;
@@ -22,6 +23,7 @@ use App\Connections\Plex\PlexPinRefused;
 use App\Connections\Plex\PlexServerNotInAccount;
 use App\Connections\Plex\PlexServerNotOwned;
 use App\Connections\Plex\PlexUnavailable;
+use App\Connections\TestAllConnections;
 use App\Http\Controllers\Controller;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\SecurityAction;
@@ -31,6 +33,7 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * The session API of the connection pages (task 19): test a connection and
@@ -50,6 +53,36 @@ final class ConnectionController extends Controller
         private readonly DraftConnectionTest $draft,
         private readonly ConfirmationProofs $proofs,
     ) {}
+
+    /**
+     * "Alle testen" of the status page: queues one run that tests every connection in turn (TestAllConnections).
+     * At most one run exists: a second request while one is queued or running gets 409 and starts nothing. The
+     * answer is 202 at once; the progress reaches the page through the live channel and the status page props.
+     */
+    public function testAll(#[CurrentUser] User $user): JsonResponse
+    {
+        $total = Connection::query()->count();
+        if ($total === 0) {
+            return response()->json(['started' => false, 'total' => 0]);
+        }
+
+        $lock = ConnectionTestRun::lock();
+        if (! $lock->get()) {
+            return response()->json(['error' => 'test_running'], 409);
+        }
+
+        try {
+            dispatch(new TestAllConnections((int) $user->id, $lock->owner()));
+        } catch (Throwable $notQueued) {
+            // Nothing will ever give this lock back: do not keep the button shut for ten minutes.
+            $lock->release();
+
+            throw $notQueued;
+        }
+        $this->audit->record(AuditAction::ConnectionTested, Actor::user($user), null, ['all' => true, 'connections' => $total]);
+
+        return response()->json(['started' => true, 'total' => $total], 202);
+    }
 
     public function test(string $connection, #[CurrentUser] User $user): JsonResponse
     {

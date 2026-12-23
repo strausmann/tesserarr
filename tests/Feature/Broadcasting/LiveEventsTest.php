@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 use App\Audit\Actor;
 use App\Broadcasting\ConnectionStatusChanged;
+use App\Broadcasting\ConnectionTestProgress;
 use App\Broadcasting\SatelliteJobFinished;
 use App\Broadcasting\SatelliteStatusAnnouncer;
 use App\Broadcasting\SatelliteStatusChanged;
@@ -21,6 +22,7 @@ use App\Satellites\SatelliteJobs;
 use App\Satellites\SatelliteRegistrar;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
@@ -224,20 +226,31 @@ it('puts no path or secret into broadcast payloads', function () {
 
 it('announces on private channels only, after the commit, through the queue', function () {
     $events = [
-        [new SatelliteStatusChanged(1, 'online'), 'private-satellites', 'satellite.status.changed'],
-        [new SatelliteJobFinished(1, 2, 'probe', 'done'), 'private-satellites', 'satellite.job.finished'],
-        [new ConnectionStatusChanged(1, 'ok'), 'private-status', 'connection.status.changed'],
+        // The status page shows the satellites to `status.view`, so a change is also announced on its channel.
+        [new SatelliteStatusChanged(1, 'online'), ['private-satellites', 'private-status'], 'satellite.status.changed'],
+        [new SatelliteJobFinished(1, 2, 'probe', 'done'), ['private-satellites'], 'satellite.job.finished'],
+        [new ConnectionStatusChanged(1, 'ok'), ['private-status'], 'connection.status.changed'],
     ];
 
-    foreach ($events as [$event, $channel, $name]) {
+    foreach ($events as [$event, $names, $name]) {
         $channels = $event->broadcastOn();
 
         expect($event)->toBeInstanceOf(ShouldBroadcast::class)->toBeInstanceOf(ShouldDispatchAfterCommit::class)
-            ->and($channels)->toHaveCount(1)
-            ->and($channels[0])->toBeInstanceOf(PrivateChannel::class)
-            ->and($channels[0]->name)->toBe($channel)
+            ->and($channels)->toHaveCount(count($names))
+            ->and(array_map(fn ($channel) => $channel::class, $channels))->each->toBe(PrivateChannel::class)
+            ->and(array_map(fn (PrivateChannel $channel) => $channel->name, $channels))->toBe($names)
             ->and($event->broadcastAs())->toBe($name);
     }
+});
+
+it('announces the progress of "Test all" at once, on the private status channel, with two numbers', function () {
+    $event = new ConnectionTestProgress(1, 4);
+    $channels = $event->broadcastOn();
+
+    expect($event)->toBeInstanceOf(ShouldBroadcastNow::class)
+        ->and($channels)->toHaveCount(1)->and($channels[0])->toBeInstanceOf(PrivateChannel::class)->and($channels[0]->name)->toBe('private-status')
+        ->and($event->broadcastAs())->toBe('connection.test.progress')
+        ->and($event->broadcastWith())->toBe(['done' => 1, 'total' => 4]);
 });
 
 it('hands the browser the public key of Reverb and never its secret', function () {

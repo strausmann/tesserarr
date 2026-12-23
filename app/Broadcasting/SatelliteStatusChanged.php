@@ -13,7 +13,7 @@ use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 
 /**
  * A satellite is now online, stale, offline, waiting or revoked (task 22).
- * On `private-satellites` (`satellites.manage`). The payload is the id and the
+ * On `private-satellites` (`satellites.manage`) and on `private-status` (`status.view`). The payload is the id and the
  * state, nothing else: the page reloads the row it shows, with the fields the
  * server lists one by one (SatelliteView).
  */
@@ -27,7 +27,8 @@ final class SatelliteStatusChanged implements ShouldBroadcast, ShouldDispatchAft
     /** @return list<PrivateChannel> */
     public function broadcastOn(): array
     {
-        return [new PrivateChannel('satellites')];
+        // The status page shows the satellites to `status.view` as well, so it hears them on its own channel.
+        return [new PrivateChannel('satellites'), new PrivateChannel('status')];
     }
 
     public function broadcastAs(): string

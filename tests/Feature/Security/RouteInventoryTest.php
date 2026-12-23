@@ -276,6 +276,11 @@ function auditedRouteCalls(): array
             'call' => fn (array $c) => $app($c['operator'])->postJson('/api/v1/app/connections/test', ['kind' => 'sonarr', 'base_url' => 'http://sonarr-draft.example.invalid:8989', 'api_key' => 'typed-fixture-key']),
             'expect' => fn (array $c) => [AuditAction::ConnectionTested, null, null],
         ],
+        'app-api.connections.test_all' => [
+            'setup' => fn () => ['operator' => $operator(), 'connection' => connectionOf(ConnectionKind::Sonarr, ['slug' => 'sonarr-all', 'name' => 'Sonarr All'])],
+            'call' => fn (array $c) => $app($c['operator'])->postJson('/api/v1/app/connections/test-all'),
+            'expect' => fn (array $c) => [AuditAction::ConnectionTested, null, null],
+        ],
         'app-api.connections.plex.poll' => [
             'setup' => function () use ($operator) {
                 // plex.tv lists the address of the connection below for the server, as it must for a token to be taken.
