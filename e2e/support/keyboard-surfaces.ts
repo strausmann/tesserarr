@@ -31,12 +31,35 @@ const DIALOG_DIR = 'resources/js/components/ui/dialog/';
 const PACKAGE_SURFACES = new Set(['bits-ui']);
 const LABEL_ATTRIBUTES = ['title', 'aria-label', 'label'];
 
-/** Removes script and style blocks and comments, so only markup is left to scan. */
+/** Cuts out every part of a source from `open` to the next `close`; an unterminated part runs to the end. */
+function without(source: string, open: string, close: string): string {
+    let kept = '';
+    let from = 0;
+    for (;;) {
+        const start = source.indexOf(open, from);
+        if (start === -1) {
+            return kept + source.slice(from);
+        }
+        kept += source.slice(from, start);
+        const end = source.indexOf(close, start + open.length);
+        if (end === -1) {
+            return kept;
+        }
+        from = end + close.length;
+    }
+}
+
+/**
+ * Removes comments, script and style blocks, so only markup is left to scan. By position and not by pattern: a pattern
+ * for "everything up to the closing tag" is the shape of the incomplete sanitization CodeQL warns about, and this is a
+ * reading aid for a test, not a sanitizer, so it says what it does.
+ */
 export function markupOf(source: string): string {
-    return source
-        .replace(/<script\b[\s\S]*?<\/script>/g, '')
-        .replace(/<style\b[\s\S]*?<\/style>/g, '')
-        .replace(/<!--[\s\S]*?-->/g, '');
+    return without(
+        without(without(source, '<!--', '-->'), '<script', '</script>'),
+        '<style',
+        '</style>',
+    );
 }
 
 export type Tag = { name: string; attributes: string };
