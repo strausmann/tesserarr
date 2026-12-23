@@ -239,11 +239,18 @@ final class RequestState
         }
 
         if ($statement instanceof Node\Stmt\If_) {
-            $branches = [$this->followStatements($statement->stmts, $state, $scope, $returned)];
-            foreach ($statement->elseifs as $elseif) {
-                $branches[] = $this->followStatements($elseif->stmts, $state, $scope, $returned);
+            // A branch that returns or throws never reaches the code after the if.
+            $branches = [];
+            $blocks = [$statement->stmts, ...array_map(fn ($elseif) => $elseif->stmts, $statement->elseifs), ...($statement->else === null ? [] : [$statement->else->stmts])];
+            foreach ($blocks as $block) {
+                $end = $this->followStatements($block, $state, $scope, $returned);
+                if (! self::terminates($block)) {
+                    $branches[] = $end;
+                }
             }
-            $branches[] = $statement->else === null ? $state : $this->followStatements($statement->else->stmts, $state, $scope, $returned);
+            if ($statement->else === null) {
+                $branches[] = $state;
+            }
 
             return self::merge($branches);
         }
@@ -256,7 +263,9 @@ final class RequestState
             foreach ($statement->cases as $case) {
                 $start = $fallThrough === null ? $state : self::merge([$state, $fallThrough]);
                 $end = $this->followStatements($case->stmts, $start, $scope, $returned);
-                $branches[] = $end;
+                if (! self::terminates($case->stmts)) {
+                    $branches[] = $end;
+                }
                 $last = $case->stmts === [] ? null : $case->stmts[array_key_last($case->stmts)];
                 $leaves = $last instanceof Node\Stmt\Break_ || $last instanceof Node\Stmt\Return_
                     || $last instanceof Node\Stmt\Continue_ || ($last instanceof Node\Stmt\Expression && $last->expr instanceof Node\Expr\Throw_);
@@ -296,6 +305,19 @@ final class RequestState
         }
 
         return $state;
+    }
+
+    /**
+     * Whether a block ends in a return or a throw, so the code after it is not reached from it.
+     *
+     * @param  array<mixed>  $statements
+     */
+    private static function terminates(array $statements): bool
+    {
+        $last = $statements === [] ? null : $statements[array_key_last($statements)];
+
+        return $last instanceof Node\Stmt\Return_
+            || ($last instanceof Node\Stmt\Expression && $last->expr instanceof Node\Expr\Throw_);
     }
 
     /**

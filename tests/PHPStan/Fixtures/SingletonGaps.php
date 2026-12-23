@@ -133,6 +133,28 @@ final class Bindings extends ServiceProvider
         });
     }
 
+    public function terminated(): void
+    {
+        $this->app->singleton('terminated-branch', function (Application $app) {
+            $service = new Plain;
+            if (random_int(0, 1) === 1) {
+                $service = new NullableRequest(null);
+
+                return new Plain;
+            }
+
+            return $service;
+        });
+        $this->app->singleton('open-branch', function (Application $app) {
+            $service = new Plain;
+            if (random_int(0, 1) === 1) {
+                $service = new NullableRequest(null);
+            }
+
+            return $service;
+        });
+    }
+
     public function captured(): void
     {
         $this->app->singleton('with-captured', function (Application $app) {
