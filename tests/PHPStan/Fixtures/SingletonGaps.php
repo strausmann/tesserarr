@@ -133,6 +133,26 @@ final class Bindings extends ServiceProvider
         });
     }
 
+    public function iterations(): void
+    {
+        $this->app->singleton('foreach-value', function (Application $app) {
+            $service = new Plain;
+            foreach ([new NullableRequest(null)] as $service) {
+                return $service;
+            }
+
+            return new Plain;
+        });
+        $this->app->singleton('foreach-plain', function (Application $app) {
+            $service = new NullableRequest(null);
+            foreach ([new Plain] as $service) {
+                return $service;
+            }
+
+            return new Plain;
+        });
+    }
+
     public function terminated(): void
     {
         $this->app->singleton('terminated-branch', function (Application $app) {

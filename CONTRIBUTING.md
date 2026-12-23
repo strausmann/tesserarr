@@ -390,6 +390,10 @@ and in `.env.example`.
 - A closure that a function or method calls at once but that is not on the list of the event listener rule (a helper of
   its own that runs the closure, `map()` on a collection held in a variable): a listener registered in it is
   reported, and needs a `@phpstan-ignore` with a reason.
+- The variable tracking in a binding closure is an approximation, not a full data-flow analysis. It follows assignments in
+  source order, both sides of an `if`, the cases of a `switch` (with fall-through), a loop body twice, and every state in a
+  `try` body for the `catch`; it does not follow references, `list()` unpacking, property or array element assignments,
+  or values returned by methods it cannot resolve.
 - Assignments in a branch, a loop body or a `try` block are merged: a variable holds every class any path assigned, so a
   binding closure that replaces a request-holding object only on some paths is still reported.
 - Request state captured before the binding and used inside it (`$req = request(); singleton('x', fn () => new Plain($req->path()))`).

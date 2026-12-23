@@ -294,8 +294,13 @@ final class RequestState
             || $statement instanceof Node\Stmt\For_ || $statement instanceof Node\Stmt\Do_) {
             // A second pass starts from what the first one assigned: a return on a later iteration
             // sees the assignments of the earlier ones.
-            $once = $this->followStatements($statement->stmts, $state, $scope, $returned);
-            $twice = $this->followStatements($statement->stmts, self::merge([$state, $once]), $scope, $returned);
+            $entry = $state;
+            if ($statement instanceof Node\Stmt\Foreach_ && $statement->valueVar instanceof Node\Expr\Variable && is_string($statement->valueVar->name)) {
+                // The loop variable holds an element of the iterable, not what it held before.
+                $entry[$statement->valueVar->name] = array_values(array_unique($scope->getType($statement->expr)->getIterableValueType()->getObjectClassNames()));
+            }
+            $once = $this->followStatements($statement->stmts, $entry, $scope, $returned);
+            $twice = $this->followStatements($statement->stmts, self::merge([$entry, $once]), $scope, $returned);
 
             return self::merge([$state, $once, $twice]);
         }
