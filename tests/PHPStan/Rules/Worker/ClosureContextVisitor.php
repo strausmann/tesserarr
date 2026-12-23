@@ -121,7 +121,8 @@ final class ClosureContextVisitor extends NodeVisitorAbstract
 
     private function markImmediateClosures(Node\Expr\FuncCall|Node\Expr\MethodCall|Node\Expr\StaticCall $call): void
     {
-        if ($call instanceof Node\Expr\FuncCall && ($call->name instanceof Node\Expr\Closure || $call->name instanceof Node\Expr\ArrowFunction)) {
+        if ($call instanceof Node\Expr\FuncCall && ! $call->isFirstClassCallable()
+            && ($call->name instanceof Node\Expr\Closure || $call->name instanceof Node\Expr\ArrowFunction)) {
             $this->immediate[spl_object_id($call->name)] = true;
 
             return;

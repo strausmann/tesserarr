@@ -92,6 +92,7 @@ final class EventListenerRegistrationRuleTest extends WorkerRuleTestCase
             [sprintf(self::MESSAGE, 'Illuminate\Support\Facades\Event::listen()', 'App\Providers\Fixture\ImmediateCallbackProvider::boot() in a closure that runs later'), 31],
             [sprintf(self::MESSAGE, 'Illuminate\\Support\\Facades\\Event::listen()', 'App\\Providers\\Fixture\\ImmediateCallbackProvider::boot() in a closure that runs later'), 32],
             [sprintf(self::MESSAGE, 'Illuminate\\Support\\Facades\\Event::listen()', 'App\\Providers\\Fixture\\ImmediateCallbackProvider::boot() in a closure that runs later'), 33],
+            [sprintf(self::MESSAGE, 'Illuminate\\Support\\Facades\\Event::listen()', 'App\\Providers\\Fixture\\ImmediateCallbackProvider::boot() in a closure that runs later'), 34],
         ]);
     }
 }

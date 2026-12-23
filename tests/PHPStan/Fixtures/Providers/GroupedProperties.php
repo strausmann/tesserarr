@@ -11,16 +11,19 @@ declare(strict_types=1);
 
 namespace App\Fixtures\Providers\Grouped;
 
+use Illuminate\Http\Request;
 use Illuminate\Support\ServiceProvider;
 
 final class GreetsTheRequest
 {
-    public function __construct(public readonly \Illuminate\Http\Request $request) {}
+    public function __construct(public readonly Request $request) {}
 }
 
 final class SharedDeclaration extends ServiceProvider
 {
-    public $singletons = [], $bindings = [
+    public $singletons = [];
+
+    public $bindings = [
         GreetsTheRequest::class => GreetsTheRequest::class,
     ];
 }
