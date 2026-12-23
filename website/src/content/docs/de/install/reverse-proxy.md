@@ -13,5 +13,24 @@ Traefik oder nginx.
   Zugriffsprotokoll und die Anmelde-Drosselung die echte Adresse sehen ([Konfiguration](/tesserarr/de/install/configuration/)).
 - Setze `APP_URL` auf die öffentliche `https://`-Adresse.
 
+## Wenn dem Proxy nicht vertraut wird
+
+Die Grenzen je Adresse zählen je Client-Adresse: der Token-Pfad (600 Anfragen in der Minute, falsche Bearer
+eingeschlossen) und die Sperre der Satelliten-Routen. Ist `TESSERARR_TRUSTED_PROXIES` leer, hat jeder Client hinter dem
+Proxy die Adresse des Proxys, alle teilen einen Zähler, und falsche Anfragen von irgendwem sperren jeden rechtmäßigen
+Token-Client aus.
+
+Der [Selbsttest](/tesserarr/de/admin/status/) warnt davor (Prüfung *Reverse Proxy*). Er betrachtet drei Dinge
+zusammen: Die Anfrage trägt `X-Forwarded-For`, der Absender steht nicht in `TESSERARR_TRUSTED_PROXIES`, und der Absender
+hat keine öffentliche Adresse (ein Proxy steht neben der Anwendung, auf Loopback oder in einem privaten Netz; ein Client
+aus dem Internet kann die Kopfzeile ebenfalls senden und zählt nicht). Eine einzelne Anfrage ist kein Zeichen: Es braucht
+mindestens drei Zählungen im Abstand von je 30 Sekunden. Die Warnung verschwindet von selbst 15 Minuten nach der
+letzten solchen Anfrage und wenn sich die Liste ändert.
+
+!!! note "Eine Warnung heißt nicht immer: Proxy"
+    Jeder auf der privaten Seite des Netzes kann `X-Forwarded-For` von Hand senden, und ohne Proxy sieht die Warnung
+    nur das. Sie speichert nur eine Zahl, nie eine Adresse oder einen Kopfzeilenwert, und kann deshalb nicht sagen,
+    wer. Hinter einem Proxy trag dessen Adresse in `TESSERARR_TRUSTED_PROXIES` ein.
+
 Anfragekörper sind zweifach begrenzt: der Webserver im Image weist Körper über 2 MiB ab, die Anwendung Körper über 64 KiB
 auf `/api/` mit `413`. Eine Proxy-Grenze darunter schadet nicht; eine höhere bewirkt nichts.
