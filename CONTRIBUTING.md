@@ -565,7 +565,7 @@ GitHub App, which is no bypass actor of the rulesets, reads `renovate.json`
 from `main` and opens pull requests against `main` and every `milestone/**` branch. The app is identified by its **client ID**,
 the repository variable `RENOVATE_APP_CLIENT_ID` (not a secret), and the secret `RENOVATE_APP_PRIVATE_KEY`; the secret
 `RENOVATE_APP_ID` (the numeric app ID, `app-id` of `actions/create-github-app-token`, deprecated) is only used while the variable is empty. Set the variable,
-and `renovate.yml` uses it from the next run; then the secret can be deleted. Files shared with `main` (workflows, scripts, `docker/base-images.env`) are updated on `main` only
+and the Renovate workflows use it from the next run; then the secret can be deleted. Files shared with `main` (workflows, scripts, `docker/base-images.env`) are updated on `main` only
 and reach a milestone with its sync pull request. Dependabot opens no version updates; Dependabot alerts stay on.
 
 - **Commit messages** follow Conventional Commits: `chore(deps):` for updates that do not ship (development
