@@ -37,8 +37,13 @@ final class LiveSession
         DB::table('users')->where('id', $user->getKey())->lockForUpdate()->value('id');
 
         $request = app('request');
+        // The session first: a request without one (a token, the console) has no sign-in to end, and asking it for its
+        // user would resolve the guard for nothing.
+        if (! $request->hasSession()) {
+            return;
+        }
         $current = $request->user();
-        if ($current instanceof User && $current->is($user) && $request->hasSession() && SignInEpoch::outdated($request->session(), $user)) {
+        if ($current instanceof User && $current->is($user) && SignInEpoch::outdated($request->session(), $user)) {
             throw new AuthenticationException('The session ended with a reset of the account.');
         }
     }

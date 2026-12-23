@@ -135,3 +135,25 @@ it('refuses a header redemption once the method is off, and keeps the invitation
 
     expect(Invitation::query()->findOrFail($issued->invitation->getKey())->redeemed_at)->toBeNull();
 });
+
+it('locks the row of the account before it takes the shared lock of the guard when it links', function () {
+    // An operator who writes a setting holds a key-share lock on his own row (updated_by) and then waits for the guard
+    // exclusively. A link of his own account that held the guard shared while it waited for FOR UPDATE on that row would
+    // close a circle (Codex, #276). A deadlock needs two sessions; the order of the two statements is what rules it out.
+    app(Settings::class)->set('login.plex.enabled', true, Actor::cli('test'));
+    $user = User::factory()->withRole(Roles::USER)->create();
+    $intent = LinkIntent::unguarded(fn () => LinkIntent::query()->create([
+        'user_id' => $user->id, 'session_id_hash' => hash('sha256', 'x'), 'target_method' => 'plex', 'target_provider_id' => null,
+        'token_hash' => hash('sha256', 't'), 'expires_at' => now()->addMinutes(5),
+    ]));
+    $statements = [];
+    DB::listen(function ($query) use (&$statements): void {
+        $statements[] = $query->sql;
+    });
+
+    app(IdentityLinker::class)->link($user, $intent, new IdentityClaim(LoginMethod::Plex, 'plex', '4712'));
+
+    $row = collect($statements)->search(fn (string $sql): bool => str_contains($sql, 'from "users"') && str_contains($sql, 'for update'));
+    $guard = collect($statements)->search(fn (string $sql): bool => str_contains($sql, 'pg_advisory_xact_lock_shared'));
+    expect($row)->not->toBeFalse()->and($guard)->not->toBeFalse()->and($row)->toBeLessThan($guard);
+});

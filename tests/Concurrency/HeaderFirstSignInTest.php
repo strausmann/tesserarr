@@ -10,6 +10,7 @@ use App\Identity\Identity;
 use App\Invitations\Invitation;
 use App\Invitations\InvitationService;
 use App\Models\User;
+use App\Settings\Settings;
 use Database\Seeders\RolesSeeder;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AdvisoryBarrier;
@@ -26,6 +27,7 @@ use Tests\Support\AdvisoryBarrier;
 beforeEach(fn () => (new RolesSeeder)->run());
 
 afterEach(function () {
+    DB::table('app_settings')->delete();
     DB::table('identities')->delete();
     DB::table('invitations')->delete();
     DB::table('model_has_roles')->delete();
@@ -34,6 +36,8 @@ afterEach(function () {
 });
 
 it('signs in the loser of a concurrent first header sign-in as the existing user', function () {
+    // The redemption refuses while the method is off (ADR-0022), so it is on for the race.
+    app(Settings::class)->set('login.header.enabled', true, Actor::cli('test'));
     $invitations = app(InvitationService::class);
     $first = $invitations->issue(Actor::cli('test'))->plainToken;
     $second = $invitations->issue(Actor::cli('test'))->plainToken;

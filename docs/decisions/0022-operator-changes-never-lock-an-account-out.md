@@ -42,7 +42,9 @@ sign-in off makes the identities there useless. The accounts concerned were lock
    two check again, under it, that the method is on and refuse when it is not. So an account made or linked while the
    method is on is either counted by the operator or finds the method off. OIDC needs none of this: its identities are
    serialised by the row of the provider, which the operator holds before the check. Order everywhere: change, lock
-   of the guard, lock of the account, count; nothing that holds an account lock waits for the guard.
+   of the guard, count. A link locks the row of the account before it takes the guard: an operator who writes a setting holds a
+   key-share lock on his own row (the foreign key `updated_by`) and waits for the guard exclusively, so nothing may hold the
+   guard shared while it waits for a row.
 7. A removal that does not lower the count of usable ways is allowed, so an account with no usable way can still drop a
    dead entry (an identity of a provider that is switched off). Removing the last usable way stays refused.
 8. Exempt, on purpose: the factor reset (`FactorReset`). It deletes passkeys, which are a way to sign in, but issues the
