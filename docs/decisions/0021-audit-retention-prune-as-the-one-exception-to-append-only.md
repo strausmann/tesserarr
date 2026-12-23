@@ -23,18 +23,24 @@ never deletes recent entries.
 
 1. The database decides, not the application. The trigger refuses `UPDATE` and `TRUNCATE` without exception, and a
    `DELETE` unless the transaction names a cutoff, the row is older than that cutoff, and the cutoff itself is at least
-   30 days in the past (the smallest retention the setting allows). A plain `DELETE` stays refused.
+   29 days in the past: the smallest retention the setting allows (30 days) less one day of tolerance, so a clock that
+   differs by seconds or a time zone with a clock change never turns the 30-day case into an error. A plain `DELETE`
+   stays refused.
 2. The application opens the exception only through `audit_entries_prune(cutoff, block)`: it names the cutoff for its
    own transaction, deletes one block of the oldest entries with `SKIP LOCKED`, closes the exception again and returns
-   the count. It refuses a cutoff closer than 30 days and a block outside 1 to 10000.
+   the count. It refuses a cutoff closer than 29 days and a block outside 1 to 10000. Both functions pin their
+   `search_path` to `pg_catalog` and name the table with its schema, so a schema of the caller cannot shadow `now()` or
+   an operator and move the floor.
 3. The period is the setting in force: the environment variable `TESSERARR_AUDIT_RETENTION_DAYS` wins over the stored
    value; empty means not set. Valid is a whole number of days from 30 to 3650. A set but invalid value (0, text, out
    of range) is never replaced by the default: the run deletes nothing, exits with an error and says why. There is no
    value for "keep forever" and none for "delete all"; the longest period is 3650 days.
 4. `tesserarr:audit:prune [--dry-run]` runs daily on the central instance (not overlapping). "Older than" is strict:
    an entry exactly at the edge stays. Blocks of 1000 entries, at most 500 per run; the rest waits for the next run.
-5. A run that deleted something writes one entry `audit.prune` (count, edge, period; no content), also when a later
-   block failed. A run that deleted nothing writes nothing.
+   Should the database still refuse the cutoff as too recent (clocks far apart), the run says so and fails.
+5. Each block that deleted something writes one entry `audit.prune` (count of the block, edge, period; no content) in the
+   same transaction as the block: no deletion without its entry, and an entry that cannot be written takes the block
+   back. A block that deleted nothing writes nothing. A normal day is one entry; a large backlog writes up to 500.
 
 ## Rejected alternatives
 
@@ -45,7 +51,7 @@ never deletes recent entries.
 ## Consequences
 
 The remaining boundary: whoever holds the database connection of the application can call the function or set the
-cutoff setting itself. The database limits what that reaches (entries older than the cutoff, never younger than 30
+cutoff setting itself. The database limits what that reaches (entries older than the cutoff, never younger than 29
 days, never `UPDATE` or `TRUNCATE`), but it does not stop the connection from using the exception. The table owner can
 drop the triggers anyway. A source test keeps the application code that mentions the function to the one class. Closing
 the gap fully needs a separate database role for migrations and one without rights on the function (revisit below).

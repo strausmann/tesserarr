@@ -11,6 +11,7 @@ use App\Settings\SettingKey;
 use App\Settings\SettingsRegistry;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Date;
 
 /**
@@ -26,9 +27,12 @@ use Illuminate\Support\Facades\Date;
  * - "Older than" is strict: an entry exactly at the edge stays.
  * - Blocks of BATCH entries, at most MAX_BATCHES per run (the rest waits for the next run); each block is its own
  *   statement, so a long backlog never holds one big transaction or one big lock.
- * - A run that deleted something writes one entry, AuditAction::AuditPruned, with the count, the edge and the period,
- *   no content. A run that deleted nothing writes nothing. A run that fails in a later block still records what
- *   the earlier blocks deleted, and lets the error through.
+ * - Each block that deleted something writes one entry, AuditAction::AuditPruned, with the count of the block, the edge
+ *   and the period, no content, in the same transaction as the block: no deletion without its entry, and an entry that
+ *   cannot be written takes the block back and shows its own error. A run that deleted nothing writes nothing.
+ * - The cutoff is computed from the application clock; the database accepts it down to 29 days (the setting's
+ *   30 days less one day of tolerance). Should it still refuse (clocks far apart), the run says so
+ *   (PruneRefusal::CutoffTooClose) instead of ending in a raw SQL error.
  */
 final class AuditPruner
 {
@@ -37,6 +41,9 @@ final class AuditPruner
 
     /** Blocks per run: 500,000 entries; a larger backlog is worked off over several days. */
     public const MAX_BATCHES = 500;
+
+    /** SQLSTATE 22023, invalid_parameter_value: what audit_entries_prune raises for a cutoff that is too close. */
+    private const CUTOFF_REFUSED = '22023';
 
     public function __construct(
         private readonly SettingsRegistry $settings,
@@ -71,7 +78,7 @@ final class AuditPruner
 
         try {
             while ($batches < $this->maxBatches) {
-                $removed = $this->block($before);
+                $removed = $this->block($before, $days, $actor);
                 $batches++;
                 $deleted += $removed;
 
@@ -80,27 +87,41 @@ final class AuditPruner
                     break;
                 }
             }
-        } finally {
-            // Also after a failed block: what the earlier ones deleted is not to go unrecorded.
-            if ($deleted > 0) {
-                $this->audit->record(AuditAction::AuditPruned, $actor, null, [
-                    'deleted' => $deleted,
-                    'before' => $before->format('Y-m-d\TH:i:s\Z'),
-                    'retention_days' => $days,
-                ]);
+        } catch (QueryException $e) {
+            // The database refused the cutoff as too close (its clock and the application's differ by more than the
+            // tolerance): say so instead of a raw SQL error. Anything else is a real failure and goes through.
+            if ($e->getCode() !== self::CUTOFF_REFUSED || ! str_contains($e->getMessage(), 'the cutoff must be')) {
+                throw $e;
             }
+
+            return new PruneResult($deleted, $days, $before, $batches, false, refusal: PruneRefusal::CutoffTooClose);
         }
 
         return new PruneResult($deleted, $days, $before, $batches, $complete);
     }
 
-    private function block(CarbonImmutable $before): int
+    /**
+     * One block and its entry in ONE transaction: a block never stays deleted without the entry that says so, however
+     * the process ends (a kill, a lost connection, a refused entry). The entry of a block with nothing in it is not written.
+     */
+    private function block(CarbonImmutable $before, int $days, Actor $actor): int
     {
-        $row = $this->db->selectOne(
-            'select audit_entries_prune(?::timestamptz, ?) as removed',
-            [$before->format('Y-m-d H:i:s.uP'), $this->batch],
-        );
+        return $this->db->transaction(function () use ($before, $days, $actor): int {
+            $row = $this->db->selectOne(
+                'select audit_entries_prune(?::timestamptz, ?) as removed',
+                [$before->format('Y-m-d H:i:s.uP'), $this->batch],
+            );
+            $removed = (int) ($row->removed ?? 0);
 
-        return (int) ($row->removed ?? 0);
+            if ($removed > 0) {
+                $this->audit->record(AuditAction::AuditPruned, $actor, null, [
+                    'deleted' => $removed,
+                    'before' => $before->format('Y-m-d\TH:i:s\Z'),
+                    'retention_days' => $days,
+                ]);
+            }
+
+            return $removed;
+        });
     }
 }

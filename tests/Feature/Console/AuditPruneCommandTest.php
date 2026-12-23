@@ -71,6 +71,16 @@ it('fails with a reason and deletes nothing when the override is not clear', fun
     expect(DB::table('audit_entries')->where('action', 'test.aged')->count())->toBe(1);
 });
 
+it('fails with a reason, not a SQL error, when the database refuses the cutoff as too recent', function () {
+    oldAuditEntries(1);
+    // The real clock first (the file fixes one): the floor of the database is measured against its own.
+    Carbon::setTestNow();
+    Carbon::setTestNow(Carbon::now()->addDays(5));
+    Config::set('tesserarr.setting_env.TESSERARR_AUDIT_RETENTION_DAYS', '30');
+
+    $this->artisan('tesserarr:audit:prune')->expectsOutputToContain('clock')->assertFailed();
+});
+
 it('says when the cap of blocks stopped the run', function () {
     oldAuditEntries(5);
     app()->bind(AuditPruner::class, fn () => new AuditPruner(

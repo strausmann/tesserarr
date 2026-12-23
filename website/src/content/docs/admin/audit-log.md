@@ -4,7 +4,7 @@ description: Every administrative action, from the web interface, the API and th
 ---
 
 Tesserarr records every administrative action: invitations, sign-in methods, roles, tokens, grants and recoveries,
-whoever triggered them and however (web interface, API or `artisan`). The log is append-only and names people by their
+whoever triggered them and however (web interface, API or `artisan`). The log is append-only (apart from the retention prune below) and names people by their
 user ID, not by their e-mail address. Satellites write no log of their own: they report results, and the central
 instance records them (decision record 0009).
 
@@ -53,15 +53,19 @@ php artisan tesserarr:audit:prune
   valid value. When the variable or the stored value is set but invalid, the run deletes **nothing**, says why, and ends
   with an error. Fix the value; the next run works again.
 - **The exception is in the database.** The trigger lets a `DELETE` through only while the prune names a cutoff, only for
-  entries older than that cutoff, and only when the cutoff is at least 30 days in the past. `UPDATE` and `TRUNCATE`
+  entries older than that cutoff, and only when the cutoff is at least 29 days in the past (the smallest retention, 30 days, less a day of tolerance for clocks). `UPDATE` and `TRUNCATE`
   stay refused, and so does an ordinary `DELETE` (decision record 0021).
-- **The run is logged.** A run that deleted something writes one entry, *Old audit entries deleted*
-  (`audit.prune`), with the number deleted, the edge and the period, never the content of an entry. A run that deleted
-  nothing writes nothing.
+- **The run is logged.** Each block that deleted something writes one entry, *Old audit entries deleted*
+  (`audit.prune`), with the number deleted in that block, the edge and the period, never the content of an entry. The
+  entry is written in the same database transaction as the deletion: nothing is deleted without its entry. A normal
+  night is one entry; a large backlog writes up to 500. A block that deleted nothing writes nothing.
+- **Clocks.** The period is counted with the clock of the server running Tesserarr, the database checks it against its
+  own with a day of tolerance. When the two clocks are further apart, the run fails with a message about the clocks
+  and deletes nothing more.
 - **Large amounts** are deleted in blocks of 1000 entries, at most 500 blocks per run; what is left waits for the next
   night.
 - **Limit.** Whoever holds the database connection of Tesserarr can run the same function and delete entries older
-  than the cutoff it names (never younger than 30 days, never an `UPDATE`). The table's owner can remove the trigger
+  than the cutoff it names (never younger than 29 days, never an `UPDATE`). The table's owner can remove the trigger
   altogether. Keep the database login as secret as the other keys.
 
 ## Reading the log

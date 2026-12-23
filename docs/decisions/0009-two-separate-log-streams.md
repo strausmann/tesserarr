@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 - **Superseded by:** none
 - **Revises:** none
 - **Revised by:** none
-- **Related:** [ADR-0013](0013-satellite-pull-model.md)
+- **Related:** [ADR-0013](0013-satellite-pull-model.md), [ADR-0021](0021-audit-retention-prune-as-the-one-exception-to-append-only.md)
 
 ## Context
 

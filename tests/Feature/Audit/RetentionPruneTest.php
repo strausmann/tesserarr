@@ -20,7 +20,7 @@ use Symfony\Component\Finder\Finder;
 /*
 | audit.retention_days (ADR-0021): the scheduled prune of the audit log. The clock is fixed so that the edge of
 | the period is exact; the test clock never lies after the real one, because the database enforces its own floor of
-| 30 days against its own clock.
+| 29 days against its own clock.
 */
 
 const PRUNE_NOW = '2026-12-01 12:00:00';
@@ -127,6 +127,24 @@ it('writes nothing when there is nothing to delete', function () {
         ->and(DB::table('audit_entries')->where('action', AuditAction::AuditPruned->value)->count())->toBe(0);
 });
 
+it('takes a block back when its entry cannot be written, and shows that error', function () {
+    // The entry of exactly this action fails; the deletion of its block must go with it. No savepoint of the test
+    // around the call: only the block's own transaction may take the deletion back (a failed statement outside it
+    // would leave the whole transaction of the test aborted, and the next query would fail).
+    DB::statement("alter table audit_entries add constraint test_refuse_prune check (action <> 'audit.prune')");
+    $old = auditAged(400);
+
+    $error = null;
+    try {
+        pruner()->prune(Actor::cli('ops'));
+    } catch (QueryException $e) {
+        $error = $e;
+    }
+
+    expect($error?->getMessage())->toContain('test_refuse_prune')
+        ->and(auditIds())->toBe([$old]);
+});
+
 it('counts and deletes nothing in a dry run', function () {
     $old = auditAged(400);
 
@@ -151,7 +169,10 @@ it('works through a backlog in blocks', function () {
     expect($result->deleted)->toBe(25)
         ->and($result->batches)->toBe(3)
         ->and($result->complete)->toBeTrue()
-        ->and(auditIds())->toBe([$kept]);
+        ->and(auditIds())->toBe([$kept])
+        // One entry for each block, with the count of that block.
+        ->and(DB::table('audit_entries')->where('action', AuditAction::AuditPruned->value)->orderBy('id')->get()
+            ->map(fn ($e) => json_decode((string) $e->context, true)['deleted'])->all())->toBe([10, 10, 5]);
 });
 
 it('stops at the cap of blocks per run and leaves the rest for the next run', function () {
@@ -203,7 +224,7 @@ it('treats an empty override as not set and uses the stored value', function () 
 });
 
 describe('the database refuses everything but the one exception', function () {
-    // The floor of 30 days is measured against the clock of the database: these cases use the real one.
+    // The floor of 29 days is measured against the clock of the database: these cases use the real one.
     beforeEach(fn () => Carbon::setTestNow());
 
     it('still refuses a plain DELETE of an old entry', function () {
@@ -222,13 +243,13 @@ describe('the database refuses everything but the one exception', function () {
         expect(fn () => DB::transaction(fn () => DB::statement('truncate audit_entries')))->toThrow(QueryException::class, 'append-only');
     });
 
-    it('refuses a cutoff closer than 30 days, whatever the caller asks', function () {
+    it('refuses a cutoff closer than 29 days, whatever the caller asks', function () {
         $recent = auditAged(10);
 
         expect(fn () => DB::transaction(fn () => DB::selectOne('select audit_entries_prune(?::timestamptz, 10)', [now()->subDays(10)->toIso8601String()])))
-            ->toThrow(QueryException::class, 'at least 30 days');
+            ->toThrow(QueryException::class, 'at least 29 days');
         expect(fn () => DB::transaction(fn () => DB::selectOne('select audit_entries_prune(?::timestamptz, 10)', [now()->addDay()->toIso8601String()])))
-            ->toThrow(QueryException::class, 'at least 30 days');
+            ->toThrow(QueryException::class, 'at least 29 days');
         expect(auditIds())->toBe([$recent]);
     });
 
@@ -242,7 +263,7 @@ describe('the database refuses everything but the one exception', function () {
         $old = auditAged(400);
 
         // The most a caller can do without the function: set the setting itself. It names a cutoff; entries at or
-        // after it, and every cutoff inside the last 30 days, stay out of reach.
+        // after it, and every cutoff inside the last 29 days, stay out of reach.
         expect(function () {
             DB::transaction(function () {
                 DB::statement("select set_config('tesserarr.audit_prune_before', ?, true)", [now()->subDays(200)->toIso8601String()]);
@@ -283,30 +304,101 @@ describe('the database refuses everything but the one exception', function () {
         })->toThrow(QueryException::class, 'append-only');
     });
 
-    it('keeps the floor of the database equal to the smallest retention the setting allows', function () {
+    it('keeps the floor of the database one day below the smallest retention the setting allows', function () {
         $migration = (string) file_get_contents(base_path('database/migrations/2026_12_23_100000_allow_audit_retention_prune.php'));
 
-        expect($migration)->toContain("interval '".SettingKey::RETENTION_DAYS_MIN." days'");
+        expect(substr_count($migration, "interval '".(SettingKey::RETENTION_DAYS_MIN - 1)." days'"))->toBe(2)
+            ->and($migration)->not->toContain("interval '".SettingKey::RETENTION_DAYS_MIN." days'");
+    });
+
+    it('is not moved by a schema of the caller that shadows now()', function () {
+        $young = auditAged(3);
+        $shadow = function () {
+            DB::statement('create schema shadow');
+            DB::statement("create function shadow.now() returns timestamptz language sql as 'select ''2100-01-01''::timestamptz'");
+            DB::statement('set local search_path = shadow, public, pg_catalog');
+        };
+
+        // The trigger: a forged cutoff of three days ago passes its floor only if now() is the shadow one.
+        expect(fn () => DB::transaction(function () use ($shadow) {
+            $shadow();
+            DB::statement("select set_config('tesserarr.audit_prune_before', ?, true)", [Carbon::now()->subDays(1)->toIso8601String()]);
+            DB::table('audit_entries')->where('action', 'test.aged')->delete();
+        }))->toThrow(QueryException::class, 'append-only');
+
+        // The function: the same shadow must not let a young cutoff through.
+        expect(fn () => DB::transaction(function () use ($shadow) {
+            $shadow();
+            DB::selectOne('select public.audit_entries_prune(?::timestamptz, 10)', [Carbon::now()->subDays(1)->toIso8601String()]);
+        }))->toThrow(QueryException::class, 'at least 29 days');
+
+        expect(auditIds())->toBe([$young]);
+    });
+
+    it('finds its table whatever search_path the caller has', function () {
+        $old = auditAged(400);
+        $schema = DB::selectOne('select current_schema() as s')->s;
+        $path = DB::selectOne('show search_path')->search_path;
+
+        DB::statement('set local search_path = pg_catalog');
+        $removed = DB::selectOne("select \"{$schema}\".audit_entries_prune(?::timestamptz, 10) as removed", [Carbon::now()->subDays(365)->toIso8601String()])->removed;
+        DB::selectOne("select set_config('search_path', ?, true)", [$path]);
+
+        expect($removed)->toBe(1)
+            ->and(in_array($old, auditIds(), true))->toBeFalse();
+    });
+
+    it('accepts a retention of 30 days when the application clock is half a day ahead of the database', function () {
+        $gone = auditAged(40);
+        Carbon::setTestNow(Carbon::now()->addHours(12));
+
+        $result = pruner()->prune(Actor::cli('ops'));
+
+        expect($result->refusal)->toBeNull()
+            ->and($result->days)->toBe(365);
+        app(Settings::class)->set(SettingKey::AuditRetentionDays->value, 30, Actor::cli('ops'));
+        $result = pruner()->prune(Actor::cli('ops'));
+
+        expect($result->refusal)->toBeNull()
+            ->and($result->deleted)->toBe(1)
+            ->and(in_array($gone, auditIds(), true))->toBeFalse();
+    });
+
+    it('says why, and not with a raw SQL error, when the clocks are far apart', function () {
+        $kept = auditAged(40);
+        app(Settings::class)->set(SettingKey::AuditRetentionDays->value, 30, Actor::cli('ops'));
+        Carbon::setTestNow(Carbon::now()->addDays(5));
+
+        $result = pruner()->prune(Actor::cli('ops'));
+
+        expect($result->refusal)->toBe(PruneRefusal::CutoffTooClose)
+            ->and($result->deleted)->toBe(0)
+            ->and(auditIds())->toBe([$kept]);
     });
 });
 
 it('is the only code that reaches the exception', function () {
-    // A source guard (the behaviour cannot be tested from outside: any code holding the connection can call the
-    // function). It names the places that may mention the function or the setting; a new one has to be argued here.
+    // A source guard: it reads text, not meaning, so a comment or a string that names the function counts as a use. It
+    // exists because the exception cannot be tested from outside (any code holding the connection can call the
+    // function, so no behaviour test can show that nobody does). A new place that has to name it is added to
+    // $allowed, with the reason, in the pull request that needs it.
     $allowed = [
         'app/Audit/AuditPruner.php',
-        'database/migrations/2026_11_26_100300_create_audit_entries_table.php',
         'database/migrations/2026_12_23_100000_allow_audit_retention_prune.php',
     ];
+    $directories = array_filter(
+        array_map(fn (string $d) => base_path($d), ['app', 'bootstrap', 'config', 'database', 'packages', 'resources', 'routes']),
+        'is_dir',
+    );
     $found = [];
-    foreach ((new Finder)->files()->in([base_path('app'), base_path('database'), base_path('routes'), base_path('config')])->name('*.php') as $file) {
+    foreach ((new Finder)->files()->in($directories)->name('*.php') as $file) {
         $relative = str_replace(base_path().'/', '', $file->getPathname());
-        if (preg_match('/audit_entries_prune|audit_prune_before/', $file->getContents()) === 1) {
-            $found[] = $relative;
+        foreach (explode("\n", $file->getContents()) as $number => $line) {
+            if (! in_array($relative, $allowed, true) && preg_match('/audit_entries_prune|audit_prune_before/', $line) === 1) {
+                $found[] = $relative.':'.($number + 1);
+            }
         }
     }
-    sort($found);
-    $expected = ['app/Audit/AuditPruner.php', 'database/migrations/2026_12_23_100000_allow_audit_retention_prune.php'];
 
-    expect($found)->toBe($expected, 'unexpected user of the prune exception; allowed: '.implode(', ', $allowed));
+    expect($found)->toBe([], 'unexpected user of the prune exception: '.implode(', ', $found));
 });

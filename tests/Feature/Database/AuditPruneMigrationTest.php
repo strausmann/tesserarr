@@ -54,6 +54,17 @@ it('goes back to the strict log and forward to the exception again', function ()
         ->and(DB::table('audit_entries')->where('id', $id)->exists())->toBeFalse();
 });
 
+it('pins the search_path of both functions and takes the pin away again', function () {
+    $pinned = fn (string $name) => DB::selectOne('select proconfig from pg_proc where proname = ?', [$name])->proconfig;
+
+    expect($pinned('audit_entries_append_only'))->toContain('search_path=pg_catalog, pg_temp')
+        ->and($pinned('audit_entries_prune'))->toContain('search_path=pg_catalog, pg_temp');
+
+    pruneMigration()->down();
+    expect($pinned('audit_entries_append_only'))->toBeNull();
+    pruneMigration()->up();
+});
+
 it('can run up() twice (migrate:fresh leaves the function behind)', function () {
     pruneMigration()->up();
     pruneMigration()->up();

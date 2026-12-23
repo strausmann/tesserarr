@@ -18,4 +18,7 @@ enum PruneRefusal: string
 
     /** The stored value is not a whole number from 30 to 3650 (a 0 included). */
     case StoredInvalid = 'stored_invalid';
+
+    /** The database refused the cutoff as closer than 29 days: its clock and the application's differ by about a day or more. */
+    case CutoffTooClose = 'cutoff_too_close';
 }
