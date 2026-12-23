@@ -32,6 +32,10 @@ use Illuminate\Http\Request;
  *   up to PAUSE seconds earlier than the last request. A request sent once cannot leave it standing for good;
  * - the keys carry a short hash of the configured list, so changing TESSERARR_TRUSTED_PROXIES starts from zero.
  *
+ * Known limit: "not globally routable" is the inverse of the list PHP keeps, so a 6to4 address (2002::/16) with a public
+ * IPv4 core counts as not global and can raise the notice. 6to4 is deprecated (RFC 7526) and no source of public
+ * clients worth a special case.
+ *
  * Nothing about the request is stored: no address, no header value, only counts and a mark.
  */
 final class ProxyNotice
