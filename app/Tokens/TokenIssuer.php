@@ -14,6 +14,7 @@ use App\Audit\AuditOutcome;
 use App\Authorization\Permission;
 use App\Authorization\PrivilegeEscalation;
 use App\Authorization\RoleGuard;
+use App\Mfa\LiveSession;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\ConnectionInterface;
@@ -80,6 +81,7 @@ final class TokenIssuer
                 // Accounts first, in id order, then their roles (the lock order
                 // of every guarded change); the ceiling is read after the locks.
                 $this->guard->lockAccounts([], [$by->user, $owner]);
+                LiveSession::lockAccount($by->user);
                 $this->guard->assertCanGrant($by, $permissions, $owner);
 
                 $token = $owner->createToken($name, Permission::values($permissions), $expiresAt);

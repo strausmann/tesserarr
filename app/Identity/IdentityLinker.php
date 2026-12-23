@@ -13,6 +13,7 @@ use App\Audit\AuditLogger;
 use App\Concurrency\ConcurrencyBarrier;
 use App\Identity\Oidc\OidcProvider;
 use App\Mfa\ConfirmationProof;
+use App\Mfa\LiveSession;
 use App\Models\User;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -120,6 +121,7 @@ final class IdentityLinker
                 }
                 // The account row serialises two links of one account: one identity per provider.
                 User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
+                LiveSession::lockAccount($user);
                 if ($this->find($claim) !== null) {
                     throw new LinkRefused(LinkRefused::TAKEN);
                 }
