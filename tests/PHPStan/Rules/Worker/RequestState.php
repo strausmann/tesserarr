@@ -169,13 +169,13 @@ final class RequestState
      *
      * @return list<string>
      */
-    public function returnedClasses(Node\Expr\Closure|Node\Expr\ArrowFunction $closure, Scope $scope): array
+    public function returnedClasses(Node\Expr\Closure|Node\Expr\ArrowFunction $closure, Scope $scope, array $state = []): array
     {
         $returned = [];
         if ($closure instanceof Node\Expr\ArrowFunction) {
-            $this->recordReturn($closure->expr, [], $scope, $returned);
+            $this->recordReturn($closure->expr, $state, $scope, $returned);
         } else {
-            $this->followStatements($closure->stmts, [], $scope, $returned);
+            $this->followStatements($closure->stmts, $state, $scope, $returned);
         }
 
         return array_values(array_unique($returned));
@@ -346,7 +346,12 @@ final class RequestState
         $callback = $expr->getArgs()[1]->value ?? null;
         // with($value, $callback) returns what the callback returns; with($value) and tap() return $value.
         if ($function === 'with' && ($callback instanceof Node\Expr\Closure || $callback instanceof Node\Expr\ArrowFunction)) {
-            return $this->returnedClasses($callback, $scope);
+            // The callback's first parameter holds the value that was passed in.
+            $parameter = $callback->params[0]->var ?? null;
+            $seed = $parameter instanceof Node\Expr\Variable && is_string($parameter->name) && $first !== null
+                ? [$parameter->name => $this->builtClasses($first, $state, $scope)] : [];
+
+            return $this->returnedClasses($callback, $scope, $seed);
         }
         if (in_array($function, ['tap', 'with'], true) && $first !== null) {
             return $this->builtClasses($first, $state, $scope);
@@ -376,7 +381,10 @@ final class RequestState
         $findings = [];
         $this->collectReads([$expr], $scope, $findings);
         if ($findings === []) {
-            foreach ($this->builtClasses($expr, [], $scope) as $class) {
+            // What the code says (`new X`, `make(X::class)`), and what PHPStan knows of an
+            // object held in a variable or returned by a call.
+            $classes = [...$this->builtClasses($expr, [], $scope), ...$scope->getType($expr)->getObjectClassNames()];
+            foreach (array_unique($classes) as $class) {
                 array_push($findings, ...$this->inConstructorOf($class));
             }
         }

@@ -74,6 +74,7 @@ final class Bindings extends ServiceProvider
             default => new OtherPlain,
         });
         $this->app->singleton('with-callback', fn () => with(new Plain, fn () => new NullableRequest(null)));
+        $this->app->singleton('with-parameter', fn (Application $app) => with($app->make(NullableRequest::class), fn ($service) => $service));
         $this->app->singleton('harmless-with-callback', fn () => with(new NullableRequest(null), fn () => new Plain));
         $this->app->singleton('harmless-tap', fn () => tap(new Plain, fn () => null));
     }
@@ -120,6 +121,9 @@ final class Bindings extends ServiceProvider
         $app->instance('instance-class', new NullableRequest(null));
         $app->instance('instance-read', new Plain((int) request()->input('limit')));
         $app->instance('instance-plain', new Plain(3));
+        $service = $app->make(NullableRequest::class);
+        $app->instance('instance-variable', $service);
+        $app->instance('instance-variable-plain', $app->make(Plain::class));
     }
 
     public function callable(): void
