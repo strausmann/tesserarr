@@ -17,7 +17,7 @@ Under *Administration, General* the operator sets what belongs to the instance a
 | List size when loading | `ui.page_size` | `50` | `25`, `50` or `100` entries per request, in the audit log and the catalogue. |
 | Default theme | `ui.theme_default` | `system` | `system`, `light` or `dark`, until somebody chooses their own in *Account*. |
 | Validity of new invitations | `invitations.default_days` | `7` | 1 to 90 days. Can be changed when inviting. |
-| Audit log retention | `audit.retention_days` | `365` | 30 to 3650 days. |
+| Audit log retention | `audit.retention_days` | `365` | 30 to 3650 days. Entries older than this are deleted once a day ([audit log](/tesserarr/admin/audit-log/#retention)). There is no value for keeping them forever, and `0` is not valid. |
 | Backups to keep | `backups.keep` | `5` | 1 to 50. `tesserarr:migrate` keeps this many backups. |
 
 A value that is not valid is refused with the field named, and nothing of the form is saved. A save that changes
@@ -42,7 +42,9 @@ the variable and restart to edit the setting in the interface again.
 | `backups.keep` | `TESSERARR_BACKUP_KEEP` |
 
 An empty variable counts as not set. A variable with a value the setting does not accept is ignored, and the page says
-so; only `TESSERARR_BACKUP_KEEP` is stricter: `tesserarr:migrate` stops when it is not a whole number from 1 to 50.
+so. Two are stricter: `tesserarr:migrate` stops when `TESSERARR_BACKUP_KEEP` is not a whole number from 1 to 50, and the
+daily audit prune deletes nothing and ends with an error while `TESSERARR_AUDIT_RETENTION_DAYS` (or the stored value) is
+invalid, instead of falling back to the default.
 
 ## What stays in the environment
 

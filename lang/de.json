@@ -152,6 +152,7 @@
     "app.about": "Tesserarr :version · Über und Lizenzen",
     "app.main": "Hauptinhalt",
     "app.skip": "Zum Inhalt springen",
+    "audit.action.audit.prune": "Alte Protokolleinträge gelöscht (Aufbewahrungsfrist)",
     "audit.action.database.migrate": "Datenbank von der Konsole migriert",
     "audit.action.email.claim_rejected": "Adresse bereits vergeben",
     "audit.action.email.confirm": "Adresse bestätigt",

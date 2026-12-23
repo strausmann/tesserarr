@@ -87,7 +87,7 @@ Normalbetrieb ungesetzt: Eine gesetzte Variable sperrt ihr Feld in der Oberfläc
 | `TESSERARR_PAGE_SIZE` | Listengröße, `25`, `50` oder `100` |
 | `TESSERARR_THEME_DEFAULT` | Standard-Thema, `system`, `light` oder `dark` |
 | `TESSERARR_INVITATION_DAYS` | Gültigkeit neuer Einladungen, 1 bis 90 |
-| `TESSERARR_AUDIT_RETENTION_DAYS` | Aufbewahrung des Protokolls, 30 bis 3650 |
+| `TESSERARR_AUDIT_RETENTION_DAYS` | Aufbewahrung des Protokolls, 30 bis 3650; ungültig: das tägliche Aufräumen löscht nichts |
 
 ## Aktualisierungen
 

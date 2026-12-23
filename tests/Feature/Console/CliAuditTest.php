@@ -73,6 +73,8 @@ const READ_ONLY_COMMANDS = [
  */
 const AUDITED_ELSEWHERE = [
     'tesserarr:migrate' => ['tests/Feature/Console/MigrateCommandTest.php', 'writes an audit entry of the console after a migration'],
+    // An entry only when something was deleted: the scene needs old entries (task P3, ADR-0021).
+    'tesserarr:audit:prune' => ['tests/Feature/Console/AuditPruneCommandTest.php', 'prunes, says how many and leaves one entry of the console'],
 ];
 
 /**
