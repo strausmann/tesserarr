@@ -31,14 +31,17 @@ use Illuminate\Support\Collection;
 final class StatusOverview
 {
     /**
-     * @return array{satellites: list<array{id: int, name: string, state: string, version: string|null, last_seen_at: string|null, shares: list<string>}>, connections: list<array<string, mixed>>}
+     * The names of the media shares of a satellite are a matter of `shares.manage`, not of `status.view`: they are in
+     * the rows only when `$withShares` says the viewer may see them, and not at all otherwise (no key, no count).
+     *
+     * @return array{satellites: list<array<string, mixed>>, connections: list<array<string, mixed>>}
      */
-    public static function health(CarbonInterface $now, ?User $linksFor = null): array
+    public static function health(CarbonInterface $now, ?User $linksFor = null, bool $withShares = false): array
     {
         $satellites = Satellite::query()->orderByRaw('lower(name)')->get(['id', 'name', 'version', 'last_seen_at', 'revoked_at']);
 
         return [
-            'satellites' => self::satellites($satellites, $now),
+            'satellites' => self::satellites($satellites, $now, $withShares),
             'connections' => self::connections($satellites->pluck('name', 'id'), $linksFor),
         ];
     }
@@ -47,13 +50,13 @@ final class StatusOverview
      * The satellites that are not revoked, by name.
      *
      * @param  Collection<int, Satellite>  $satellites
-     * @return list<array{id: int, name: string, state: string, version: string|null, last_seen_at: string|null, shares: list<string>}>
+     * @return list<array<string, mixed>>
      */
-    private static function satellites(Collection $satellites, CarbonInterface $now): array
+    private static function satellites(Collection $satellites, CarbonInterface $now, bool $withShares): array
     {
         $active = $satellites->whereNull('revoked_at');
 
-        $shares = MediaShare::query()
+        $shares = ! $withShares ? collect() : MediaShare::query()
             ->where('site_type', SiteType::Satellite->value)
             ->whereIn('satellite_id', $active->pluck('id')->all())
             ->orderByRaw('lower(name)')
@@ -67,8 +70,7 @@ final class StatusOverview
             'state' => SatelliteView::stateOf($satellite, $now),
             'version' => $satellite->version,
             'last_seen_at' => $satellite->last_seen_at?->toIso8601String(),
-            'shares' => $shares->get($satellite->id, []),
-        ])->all());
+        ] + ($withShares ? ['shares' => $shares->get($satellite->id, [])] : []))->all());
     }
 
     /**

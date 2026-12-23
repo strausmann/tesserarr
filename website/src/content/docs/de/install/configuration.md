@@ -28,7 +28,7 @@ setzt du dort, nicht hier. Jede Version ergänzt die Variablen ihrer Funktionen 
 
 | Variable | Standard | Bedeutung |
 | --- | --- | --- |
-| `BROADCAST_CONNECTION` | `reverb` im Stack, sonst `null` | `reverb` schaltet die Live-Aktualisierung ein; `null` lässt sie aus, und die Seiten fragen alle 15 Sekunden. |
+| `BROADCAST_CONNECTION` | `reverb` im Stack, sonst `null` | `reverb` schaltet die Live-Aktualisierung ein; `null` lässt sie aus, und die Seiten fragen alle 30 Sekunden. |
 | `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET` | leer | Die App des WebSocket-Servers. Schlüssel und Geheimnis einmal erzeugen, zum Beispiel je `openssl rand -hex 16`. Der Schlüssel ist öffentlich: Die Seite bekommt ihn, um den Socket zu öffnen. Das Geheimnis signiert die Aufrufe der Anwendung an Reverb und erreicht nie einen Browser. Geheim: `REVERB_APP_SECRET`. |
 | `REVERB_HOST`, `REVERB_PORT`, `REVERB_SCHEME` | `localhost`, `8081`, `http` in `.env.example` | Wo die Anwendung und der Worker Reverb erreichen, normalerweise der Container `reverb`: `reverb`, `8081`, `http`. |
 | `REVERB_SERVER_PORT` | `8081` | Der Port, auf dem der Container `reverb` lauscht. |

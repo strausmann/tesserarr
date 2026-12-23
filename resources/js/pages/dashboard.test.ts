@@ -55,7 +55,6 @@ const satellite = (over: Record<string, unknown> = {}) => ({
     state: 'online',
     version: '0.1.0',
     last_seen_at: new Date().toISOString(),
-    shares: [],
     ...over,
 });
 const invitation = (id: number, over: Record<string, unknown> = {}) => ({
@@ -137,7 +136,7 @@ describe('the start page', () => {
         expect([channel, only]).toEqual(['status', ['health']]);
     });
 
-    it('counts the tiles of the phone and names the first failure', async () => {
+    it('counts the tiles of the phone, a satellite that has not reported apart, and names the failure', async () => {
         await render({
             health: {
                 satellites: [
@@ -161,10 +160,72 @@ describe('the start page', () => {
         const tiles = [...document.querySelectorAll('.tr-tile-count')].map(
             (n) => n.textContent,
         );
-        expect(tiles).toEqual(['1', '1', '2', '1', '1', '0']);
+        expect(tiles).toEqual(['1', '1', '1', '1', '1', '0']);
         expect(
             document.querySelector('.tr-only-narrow .tr-error')?.textContent,
         ).toContain('Radarr');
+        expect(
+            document.querySelector('.tr-only-narrow')?.textContent,
+        ).toContain('dashboard.health.waiting');
+    });
+
+    it('names the failed connections on the phone, three at most, and counts the rest with a link', async () => {
+        const failing = [1, 2, 3, 4, 5].map((n) =>
+            connection({
+                slug: `c-${n}`,
+                name: `Failing ${n}`,
+                state: 'unreachable',
+                error_class: 'timeout',
+            }),
+        );
+        await render({ health: { satellites: [], connections: failing } });
+
+        const errors = [
+            ...document.querySelectorAll('.tr-only-narrow p.tr-error'),
+        ].map((p) => p.textContent?.trim() ?? '');
+        expect(errors).toHaveLength(4);
+        expect(errors.slice(0, 3).join(' ')).toContain('Failing 1');
+        expect(errors.slice(0, 3).join(' ')).toContain('Failing 3');
+        expect(errors.join(' ')).not.toContain('Failing 4');
+        expect(errors[3]).toContain('dashboard.health.more_failures');
+        expect(
+            document
+                .querySelector('.tr-only-narrow p.tr-error a')
+                ?.getAttribute('href'),
+        ).toMatch(/\/status$/);
+    });
+
+    it('marks a log line that was refused or failed, as the log page does, in the table and in the list', async () => {
+        await render({
+            audit: [line(1), { ...line(2), outcome: 'denied' }],
+        });
+
+        const tags = [...document.querySelectorAll('.tr-tag--bad')];
+        expect(tags).toHaveLength(2);
+        expect(
+            tags.every((t) => t.textContent === 'audit.outcome.denied'),
+        ).toBe(true);
+        expect(
+            document.querySelector('tbody tr:first-child .tr-tag--bad'),
+        ).toBeNull();
+    });
+
+    it('keeps the heading for screen readers on the phone, where the bar names the page already', async () => {
+        await render({ audit: [] });
+
+        const h1 = document.querySelector('h1');
+        expect(document.querySelectorAll('h1')).toHaveLength(1);
+        expect(h1?.className).toContain('sr-only');
+    });
+
+    it('names role and origin in an invitation row', async () => {
+        await render({
+            invitations: { total: 1, items: [invitation(1)], can_open: false },
+        });
+
+        expect(document.querySelector('.tr-cardrow')?.textContent).toContain(
+            'invitations.via.ui',
+        );
     });
 
     it('says what is missing when the instance has nothing to watch yet', async () => {

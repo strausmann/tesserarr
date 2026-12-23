@@ -12,6 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import ConnectionState from '@/components/ConnectionState.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
     import LiveIndicator from '@/components/LiveIndicator.svelte';
+    import LiveLostNote from '@/components/LiveLostNote.svelte';
     import RowCard from '@/components/RowCard.svelte';
     import SatelliteMark from '@/components/SatelliteMark.svelte';
     import SetupCard from '@/components/setup/SetupCard.svelte';
@@ -22,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { useReloadFailure } from '@/lib/reload-failure.svelte';
     import { ago } from '@/lib/satellites';
     import type { CardData } from '@/lib/setup';
-    import { connectionCounts, firstFailure, satelliteCounts, type Health } from '@/lib/status';
+    import { connectionCounts, failures, satelliteCounts, type Health } from '@/lib/status';
 
     type AuditLine = {
         id: number;
@@ -80,7 +81,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const connections = $derived(health?.connections ?? []);
     const satelliteTiles = $derived(satelliteCounts(satellites));
     const connectionTiles = $derived(connectionCounts(connections));
-    const failed = $derived(firstFailure(connections));
+    const failed = $derived(failures(connections));
+    // The phone names the failed connections, at most this many; the rest is counted and the status page lists it.
+    const NAMED = 3;
     const nothingShown = $derived(!setup && !health && !invitations && !audit);
 
     function invitationLabel(row: InvitationRow): string {
@@ -97,7 +100,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         return days === 0 ? t('invitations.expired') : t(days === 1 ? 'invitations.left_one' : 'invitations.left', { days: String(days) });
     }
 
-    const invitationMeta = (row: InvitationRow) => [row.created_by, left(row)].filter(Boolean).join(' · ');
+    const invitationMeta = (row: InvitationRow) => [row.created_by, left(row), t(`invitations.via.${row.via}`)].filter(Boolean).join(' · ');
     const what = (line: AuditLine) => t(`audit.action.${line.action}`) + (line.subject ? `: ${line.subject}` : '');
 </script>
 
@@ -116,7 +119,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <div class="tr-page">
     <header class="tr-page-header">
-        <h1 class="tr-page-title">{t('dashboard.title')}</h1>
+        <!-- The app bar of a phone says "Startseite" already: the heading is for the outline there. -->
+        <h1 class="tr-page-title sr-only min-[720px]:not-sr-only">{t('dashboard.title')}</h1>
         {#if health}
             <Link href="/status" class="tr-button tr-only-wide">{t('dashboard.status_link')}</Link>
         {/if}
@@ -143,6 +147,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <h2 id="h-health" class="tr-panel-title">{t('dashboard.health.title')}</h2>
                 {#if live}<LiveIndicator status={live.status()} />{/if}
             </div>
+            {#if live}<LiveLostNote status={live.status()} since={failure.shown()} {now} />{/if}
 
             {#if satellites.length === 0 && connections.length === 0}
                 <EmptyState title={t('dashboard.health.empty.title')} body={t('dashboard.health.empty.body')} />
@@ -192,15 +197,23 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         ])}
                     {/if}
                     {#if connections.length > 0}
-                        <h3 class="tr-sub font-bold">{t('dashboard.health.connections')}</h3>
+                        <h3 class="tr-sub font-bold">{t('dashboard.health.connections_count', { count: connections.length })}</h3>
                         {@render counts([
                             { label: t('dashboard.health.ok'), value: connectionTiles.good },
                             { label: t('dashboard.health.failed'), value: connectionTiles.bad },
                             { label: t('dashboard.health.unset'), value: connectionTiles.middle },
                         ])}
                     {/if}
-                    {#if failed}
-                        <p class="tr-error">{failed.name}: {t(errorKey(failed))}</p>
+                    {#if satelliteTiles.waiting > 0}
+                        <p class="tr-sub">{t('dashboard.health.waiting', { count: satelliteTiles.waiting })}</p>
+                    {/if}
+                    {#each failed.slice(0, NAMED) as c (c.slug)}
+                        <p class="tr-error">{c.name}: {t(errorKey(c))}</p>
+                    {/each}
+                    {#if failed.length > NAMED}
+                        <p class="tr-error">
+                            <Link href="/status" class="tr-row-link">{t('dashboard.health.more_failures', { count: failed.length - NAMED })}</Link>
+                        </p>
                     {/if}
                     <p>
                         <Link href="/status" class="tr-row-link font-bold" aria-label={t('dashboard.health.all_label')}>{t('dashboard.health.all')}</Link>
@@ -264,7 +277,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                     <td class="tr-nowrap">{dateFormat.format(new Date(line.at))}</td>
                                     <td>{line.who}</td>
                                     <td>{t(`audit.source.${line.source}`)}</td>
-                                    <td>{what(line)}</td>
+                                    <td>
+                                        {what(line)}
+                                        {#if line.outcome === 'denied'}<span class="tr-tag tr-tag--bad">{t('audit.outcome.denied')}</span>{/if}
+                                    </td>
                                 </tr>
                             {/each}
                         </tbody>
@@ -272,7 +288,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 </div>
                 <ul class="tr-cardlist tr-only-narrow">
                     {#each audit as line (line.id)}
-                        <RowCard title={what(line)} sub={`${line.who} · ${t(`audit.source.${line.source}`)} · ${dateFormat.format(new Date(line.at))}`} />
+                        <RowCard title={what(line)} sub={`${line.who} · ${t(`audit.source.${line.source}`)} · ${dateFormat.format(new Date(line.at))}`}>
+                            {#snippet end()}
+                                {#if line.outcome === 'denied'}<span class="tr-tag tr-tag--bad">{t('audit.outcome.denied')}</span>{/if}
+                            {/snippet}
+                        </RowCard>
                     {/each}
                 </ul>
             {/if}

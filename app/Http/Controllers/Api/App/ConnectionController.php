@@ -23,7 +23,7 @@ use App\Connections\Plex\PlexPinRefused;
 use App\Connections\Plex\PlexServerNotInAccount;
 use App\Connections\Plex\PlexServerNotOwned;
 use App\Connections\Plex\PlexUnavailable;
-use App\Connections\TestAllConnections;
+use App\Connections\TestNextConnection;
 use App\Http\Controllers\Controller;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\SecurityAction;
@@ -55,33 +55,35 @@ final class ConnectionController extends Controller
     ) {}
 
     /**
-     * "Alle testen" of the status page: queues one run that tests every connection in turn (TestAllConnections).
-     * At most one run exists: a second request while one is queued or running gets 409 and starts nothing. The
-     * answer is 202 at once; the progress reaches the page through the live channel and the status page props.
+     * "Alle testen" of the status page: starts one run that tests every connection in turn, one short job each
+     * (TestNextConnection). At most one run exists, from this click until it ends: a second request while one waits
+     * or runs gets 409 and starts nothing. The answer is 202 at once, and the run is already there for the page to
+     * show ("waiting"); the progress then reaches the page through the live channel and the status page props.
      */
     public function testAll(#[CurrentUser] User $user): JsonResponse
     {
-        $total = Connection::query()->count();
-        if ($total === 0) {
+        $ids = array_values(Connection::query()->orderBy('id')->pluck('id')->map(fn (mixed $id): int => (int) $id)->all());
+        if ($ids === []) {
             return response()->json(['started' => false, 'total' => 0]);
         }
 
-        $lock = ConnectionTestRun::lock();
-        if (! $lock->get()) {
+        $run = ConnectionTestRun::begin($ids);
+        if ($run === null) {
             return response()->json(['error' => 'test_running'], 409);
         }
 
         try {
-            dispatch(new TestAllConnections((int) $user->id, $lock->owner()));
+            dispatch(new TestNextConnection($run, (int) $user->id, 0));
         } catch (Throwable $notQueued) {
-            // Nothing will ever give this lock back: do not keep the button shut for ten minutes.
-            $lock->release();
+            // Nothing would ever end this run: do not keep the button shut until it is given up.
+            ConnectionTestRun::abandon($run);
 
             throw $notQueued;
         }
-        $this->audit->record(AuditAction::ConnectionTested, Actor::user($user), null, ['all' => true, 'connections' => $total]);
+        ConnectionTestRun::announce(0, count($ids));
+        $this->audit->record(AuditAction::ConnectionsTestedAll, Actor::user($user), null, ['connections' => count($ids)]);
 
-        return response()->json(['started' => true, 'total' => $total], 202);
+        return response()->json(['started' => true, 'total' => count($ids)], 202);
     }
 
     public function test(string $connection, #[CurrentUser] User $user): JsonResponse

@@ -21,7 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { needsPolling, reloadSoon, useLive } from '@/lib/live.svelte';
     import { useReloadFailure } from '@/lib/reload-failure.svelte';
     import { ago } from '@/lib/satellites';
-    import { testAll, type StatusSatellite, type TestAllResult, type TestRun } from '@/lib/status';
+    import { stepOf, testAll, type StatusSatellite, type TestAllResult, type TestResult, type TestRun } from '@/lib/status';
 
     // The status page (Status.dc.html): the satellites and the services of this instance, with the way each one is
     // doing, "Test all", the self-test and the backups taken before migrations. The files are listed, never offered:
@@ -31,6 +31,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         satellites,
         backups,
         test_run = null,
+        test_result = null,
+        can_see_shares = false,
         can_open = false,
         can_open_satellites = false,
         can_test = false,
@@ -39,12 +41,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         satellites: StatusSatellite[];
         backups: BackupInventory;
         test_run?: TestRun | null;
+        test_result?: TestResult | null;
+        can_see_shares?: boolean;
         can_open?: boolean;
         can_open_satellites?: boolean;
         can_test?: boolean;
     } = $props();
 
-    const SHOWN = ['satellites', 'connections', 'test_run'];
+    const SHOWN = ['satellites', 'connections', 'test_run', 'test_result'];
 
     // A satellite or a connection changed its state, or "Test all" took a step: the rows are asked again, nothing
     // travelled but ids, a state and two numbers.
@@ -78,10 +82,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         starting = true;
         notice = null;
         const result = await testAll();
-        starting = false;
         notice = result;
-        // The run is on the server now (or another one is): ask for where it is instead of waiting for the poll.
-        router.reload({ only: SHOWN });
+        // The run is on the server now (or another one is): ask for where it is instead of waiting for the poll. The
+        // button stays shut until that answer is here, so there is no moment between the click and the run it opens.
+        router.reload({ only: SHOWN, onFinish: () => (starting = false) });
     }
 
     const noticeKey = $derived(
@@ -89,12 +93,37 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             ? null
             : { running: 'status.test_all.running', nothing: 'status.test_all.none', denied: 'status.test_all.denied', failed: 'status.test_all.failed' }[notice],
     );
-    const progress = $derived(test_run ? t('status.test_all.busy', { done: test_run.done, total: test_run.total }) : '');
+    // What the page says of the run: the click was heard, the run waits for its first step, or it is at service n.
+    const progress = $derived(
+        test_run?.state === 'running'
+            ? t('status.test_all.busy', { n: stepOf(test_run), total: test_run.total })
+            : test_run
+              ? t('status.test_all.waiting')
+              : starting
+                ? t('status.test_all.starting')
+                : '',
+    );
+    // How the last run ended, for a while after it: finished, stopped part-way, or never started.
+    const resultNote = $derived(
+        test_run || starting || notice !== null && notice !== 'started' || !test_result
+            ? null
+            : {
+                  key: `status.test_all.${test_result.outcome === 'done' ? 'finished' : test_result.outcome}`,
+                  bad: test_result.outcome !== 'done',
+                  params: { done: test_result.done, total: test_result.total },
+              },
+    );
 
     const connectionSub = (c: ConnectionRow) =>
-        [t(`connections.kind.${c.kind}`), c.version, c.via_satellite ? t('status.via.satellite', { name: c.via_satellite }) : null]
+        [
+            t(`connections.kind.${c.kind}`),
+            c.version,
+            c.via_satellite ? t('status.via.satellite', { name: c.via_satellite }) : null,
+            c.checked_at ? t('status.checked_ago', { when: when(c.checked_at) }) : null,
+        ]
             .filter(Boolean)
             .join(' · ');
+    const failing = (c: ConnectionRow) => c.state !== 'ok' && c.state !== 'unchecked';
 </script>
 
 <AppHead title={t('status.title')} />
@@ -139,7 +168,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             <th scope="col">{t('status.col.state')}</th>
                             <th scope="col">{t('status.col.last_seen')}</th>
                             <th scope="col">{t('status.col.version')}</th>
-                            <th scope="col">{t('status.col.shares')}</th>
+                            {#if can_see_shares}<th scope="col">{t('status.col.shares')}</th>{/if}
                             {#if can_open_satellites}<th scope="col">{t('status.col.open')}</th>{/if}
                         </tr>
                     </thead>
@@ -150,7 +179,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                 <td><SatelliteMark state={s.state} /></td>
                                 <td>{when(s.last_seen_at)}</td>
                                 <td>{s.version ?? '–'}</td>
-                                <td>{s.shares.length ? s.shares.join(', ') : t('status.shares_none')}</td>
+                                {#if can_see_shares}<td>{s.shares?.length ? s.shares.join(', ') : t('status.shares_none')}</td>{/if}
                                 {#if can_open_satellites}
                                     <td><Link href="/satellites" class="tr-row-link font-bold" aria-label={t('status.satellite.open', { name: s.name })}>{t('status.col.open')}</Link></td>
                                 {/if}
@@ -163,7 +192,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {#each satellites as s (s.id)}
                     <RowCard
                         title={s.name}
-                        sub={[s.version, s.shares.length ? s.shares.join(', ') : null].filter(Boolean).join(' · ')}
+                        sub={[s.version, can_see_shares && s.shares?.length ? s.shares.join(', ') : null].filter(Boolean).join(' · ')}
                         href={can_open_satellites ? '/satellites' : null}
                     >
                         {#snippet end()}<SatelliteMark state={s.state} detail={s.last_seen_at ? when(s.last_seen_at) : ''} />{/snippet}
@@ -180,7 +209,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {#if can_test}{@render testButton()}{/if}
         </div>
         {#if progress}
-            <p class="tr-note" role="status">{progress}</p>
+            <p class="tr-note" role="status" data-test-all-progress>{progress}</p>
+        {:else if resultNote}
+            <p class={resultNote.bad ? 'tr-error' : 'tr-note'} role={resultNote.bad ? 'alert' : 'status'} data-test-all-result>{t(resultNote.key, resultNote.params)}</p>
         {:else if noticeKey}
             <p class={notice === 'running' || notice === 'nothing' ? 'tr-note' : 'tr-error'} role={notice === 'running' || notice === 'nothing' ? 'status' : 'alert'}>{t(noticeKey)}</p>
         {/if}
@@ -235,7 +266,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </div>
             <ul class="tr-cardlist tr-only-narrow" aria-label={t('status.services')}>
                 {#each connections as c (c.slug)}
-                    <RowCard title={c.name} sub={connectionSub(c)} href={can_open ? `/admin/connections/${c.slug}` : null}>
+                    <RowCard title={c.name} sub={connectionSub(c)} detail={failing(c) ? t(errorKey(c)) : ''} href={can_open ? `/admin/connections/${c.slug}` : null}>
                         {#snippet end()}
                             {#if test_run?.current === c.slug}
                                 <span class="tr-test-row" data-testing>{t('status.row.testing')}</span>

@@ -6,10 +6,11 @@ import { router } from '@inertiajs/svelte';
 /**
  * Whether the last reload of a live page failed (no network, a server error). The page keeps showing the data it has;
  * this tells it to say so, with the time of that data, instead of looking current. The next reload that arrives clears
- * it. Call it while a component initialises.
+ * it. `shown()` is the time of the data on the page (the last answer). Call it while a component initialises.
  */
 export function useReloadFailure(now: () => Date = () => new Date()): {
     since: () => Date | null;
+    shown: () => Date;
 } {
     let shownAt = $state(now());
     let failed = $state(false);
@@ -33,5 +34,5 @@ export function useReloadFailure(now: () => Date = () => new Date()): {
         };
     });
 
-    return { since: () => (failed ? shownAt : null) };
+    return { since: () => (failed ? shownAt : null), shown: () => shownAt };
 }

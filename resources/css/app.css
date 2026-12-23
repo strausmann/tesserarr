@@ -2772,6 +2772,11 @@
         font-weight: var(--tr-weight-bold);
     }
 
+    .tr-cardrow-detail {
+        color: var(--tr-bad);
+        font-size: var(--tr-text-small);
+    }
+
     .tr-cardrow-end {
         display: inline-flex;
         flex: none;

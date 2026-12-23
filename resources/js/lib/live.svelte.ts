@@ -13,7 +13,7 @@ import { APP_HEADER, xsrfToken } from './app-api';
 /**
  * Live updates (task 22): a page listens on a private channel of Reverb and
  * reloads what the announcement names; while there is no connection it asks
- * the server every 15 seconds instead.
+ * the server every 30 seconds instead.
  *
  * The WebSocket opens on the host the page was opened under, at /app, which the
  * web server forwards to Reverb (docker/Caddyfile): one public address, one
@@ -30,7 +30,7 @@ import { APP_HEADER, xsrfToken } from './app-api';
 
 /** What the poll and the reload after a reconnect fetch: the props the live pages show. */
 export const LIVE_POLL_ONLY = ['satellites', 'connections'];
-export const POLL_INTERVAL_MS = 15000;
+export const POLL_INTERVAL_MS = 30000;
 
 /**
  * While connected the page still asks once a minute: a heartbeat that changes no state is announced to nobody, but
@@ -130,7 +130,6 @@ export function useLive<T>(
     useEcho<T>(channel, event as never, onEvent);
     const status = useConnectionStatus();
 
-    let everConnected = false;
     let waiting = false;
     $effect(() => {
         const now = status() as LiveStatus;
@@ -142,11 +141,11 @@ export function useLive<T>(
         }
         poll.stop();
         if (now === 'connected') {
-            // What was announced while the socket was down is lost: fetch it once.
-            if (everConnected && waiting) {
+            // What was announced while the socket was down is lost: fetch it once. Also when the very first
+            // connection failed and a later one worked: the page polled, and has still missed what came between.
+            if (waiting) {
                 router.reload({ only });
             }
-            everConnected = true;
             waiting = false;
 
             const timer = setInterval(

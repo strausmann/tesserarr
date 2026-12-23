@@ -40,8 +40,9 @@ final class StatusController extends Controller
     {
         // The satellites and the connections are one computation (StatusOverview), read once however many props ask.
         $health = null;
-        $overview = function () use (&$health, $viewer): array {
-            return $health ??= StatusOverview::health(now(), $viewer);
+        $withShares = $viewer->can(Permission::SharesManage->value);
+        $overview = function () use (&$health, $viewer, $withShares): array {
+            return $health ??= StatusOverview::health(now(), $viewer, $withShares);
         };
 
         return Inertia::render('Status', [
@@ -52,9 +53,13 @@ final class StatusController extends Controller
             // "Test all" starts requests to the services: only for somebody who may change connections.
             // The link from a satellite row to its page: only for somebody who may manage satellites.
             'can_open_satellites' => $viewer->can(Permission::SatellitesManage->value),
+            // The names of the media shares of a satellite: only with `shares.manage`, and then the rows carry them.
+            'can_see_shares' => $withShares,
             'can_test' => $viewer->can(Permission::ConnectionsManage->value),
             // Where a run of "Test all" is, or null: every viewer sees that one is running, none sees more than the slug.
             'test_run' => fn () => ConnectionTestRun::progress(),
+            // How the last run ended (done, cancelled, did not start), for a while after it, or null.
+            'test_result' => fn () => ConnectionTestRun::result(),
             'backups' => fn () => (new BackupInventory((string) config('tesserarr.backup.dir'), $this->keep($settings)))->read(),
         ]);
     }

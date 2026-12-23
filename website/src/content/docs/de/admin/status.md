@@ -12,7 +12,7 @@ dem Handy sind die Tabellen Listen aus Zeilen; jede Zeile öffnet ihre Seite.
 
 | Abschnitt | Was jede Zeile sagt |
 | --- | --- |
-| **Satelliten** | Name, Zustand (**Online**, **Verzögert**, **Offline** oder **Wartet auf erste Meldung**), wann er sich zuletzt meldete, seine Version und die Medienfreigaben, die über ihn lesen. Ein Satellit ist nach 90 Sekunden ohne Lebenszeichen verzögert und nach 10 Minuten offline. Wer Satelliten verwalten darf, bekommt zusätzlich den Link **Öffnen**; die Seite selbst zeigt kein Token, keine Wurzel und keinen Auftrag. |
+| **Satelliten** | Name, Zustand (**Online**, **Verzögert**, **Offline** oder **Wartet auf erste Meldung**), wann er sich zuletzt meldete, seine Version und, für ein Konto mit `shares.manage`, die Medienfreigaben, die über ihn lesen (die anderen bekommen weder die Namen noch eine Zahl). Ein Satellit ist nach 90 Sekunden ohne Lebenszeichen verzögert und nach 10 Minuten offline. Wer Satelliten verwalten darf, bekommt zusätzlich den Link **Öffnen**; die Seite selbst zeigt kein Token, keine Wurzel und keinen Auftrag. |
 | **Dienste** | Name und Art, der Zustand des letzten Tests (eine Form und ein Wort, nie nur Farbe), die gemeldete Version, welcher Satellit geprüft hat (**Zentrale**, wenn die Instanz selbst prüfte), wann zuletzt geprüft wurde, und der Link **Öffnen** für ein Konto, das auch Verbindungen sehen darf. |
 
 ### Alle testen
@@ -20,15 +20,18 @@ dem Handy sind die Tabellen Listen aus Zeilen; jede Zeile öffnet ihre Seite.
 **Alle testen** (auf dem Handy **Alle Dienste testen**) testet jede Verbindung nacheinander im Hintergrund. Der Knopf ist
 für ein Konto mit dem Recht `connections.manage`; andere sehen ihn nicht.
 
-- Ein Lauf zur Zeit: Solange einer wartet oder läuft, ist der Knopf für alle zu, und eine zweite Anfrage wird abgelehnt
-  (HTTP 409). Die Seite sagt, dass ein Lauf läuft und wie weit er ist (**2 von 5 werden geprüft …**); die Zeile, die
-  gerade geprüft wird, sagt **Wird geprüft …**.
+- Ein Lauf zur Zeit, vom Klick bis zu seinem Ende: Der Knopf ist sofort für alle zu, und eine zweite Anfrage wird
+  abgelehnt (HTTP 409). Die Seite antwortet gleich auf den Klick (**Der Test wird gestartet …**), sagt dann, dass der Lauf
+  auf seinen Start wartet oder wie weit er ist (**Prüfe Dienst 2 von 5 …**); die Zeile, die gerade geprüft wird, sagt
+  **Wird geprüft …**. Erlaubt sind 6 Anfragen pro Minute.
+- Jeder Dienst ist ein kurzer Auftrag auf der Warteschlange des `worker`-Containers, der auch die Mails verschickt; ein
+  Lauf wartet also nicht hinter dem Scan eines Ordners, der eine Stunde dauert. Nimmt kein Worker den Lauf binnen
+  30 Minuten auf, sagt die Seite **Der Test ist nicht gestartet. Starte ihn noch einmal.** und der Knopf ist frei; ein
+  Lauf, dessen Worker mittendrin starb, endet als **Der Test wurde abgebrochen: 2 von 5 Diensten sind geprüft.**
 - Ein Dienst, der sich nicht testen lässt, hält die anderen nicht auf; seine Zeile zeigt den Fehler wie nach einem
   einzelnen Test.
-- Ein Lauf endet spätestens nach 9 Minuten. Danach nimmt er keinen neuen Dienst mehr, und seine Sperre wird freigegeben,
-  wie auch immer er endet.
 - Jeder Test wird gespeichert und protokolliert wie ein einzelner Test (`connection.test`); die Anfrage, die den Lauf
-  startet, ist ein weiterer Protokolleintrag mit der Zahl der Dienste.
+  startet, ist ein weiterer Protokolleintrag (**Test aller Dienste gestartet**) mit der Zahl der Dienste.
 
 ## Live-Aktualisierung
 
@@ -42,7 +45,7 @@ Neben dem Titel steht, wie die Seite aktuell bleibt. Schlägt die letzte Aktuali
 | --- | --- |
 | **Live** | Die Seite hält eine Verbindung zum WebSocket-Server (Reverb). Eine Änderung erscheint nach ein bis zwei Sekunden. Ein Herzschlag, der keinen Zustand ändert, bewegt „zuletzt gesehen“ und die Version; die Seite fragt danach einmal pro Minute. |
 | **Verbinde …** | Die erste Verbindung wird aufgebaut. |
-| **Aktualisiert alle 15 Sekunden** | Es gibt keine Verbindung, oder die Instanz hat kein Reverb eingerichtet. Die Seite fragt den Server alle 15 Sekunden. Ist die Verbindung zurück, holt sie einmal nach, was sie verpasst hat. |
+| **Live getrennt** | Es gibt keine Verbindung, oder die Instanz hat kein Reverb eingerichtet. Die Seite fragt den Server alle 30 Sekunden. Ist die Verbindung zurück, holt sie einmal nach, was sie verpasst hat. |
 
 Über den Socket laufen nur Kennungen und Zustände, nie eine Adresse, ein Ordnername, ein Pfad oder ein Schlüssel. Jede
 Seite liest ihre Zeilen neu vom Server, sie zeigt also, was der Server für das angemeldete Konto listet.
@@ -51,7 +54,7 @@ Die Kanäle sind privat. `private-status` braucht `status.view` (er trägt Ände
 Instanz prüft bei jedem Abonnieren die angemeldete Sitzung. Ein Satellit spricht nie mit dem WebSocket-Server: Er ruft
 die API, und die Zentrale kündigt das Ergebnis an.
 
-## Wenn die Seite „Aktualisiert alle 15 Sekunden“ zeigt
+## Wenn die Seite „Live getrennt“ zeigt
 
 | Prüfe | Warum |
 | --- | --- |
@@ -71,8 +74,8 @@ Server.
 
 | Abschnitt | Braucht | Zeigt |
 | --- | --- | --- |
-| **Zustand** | `status.view` | Die Satelliten und die Verbindungen mit ihrem Zustand, live wie die Statusseite. Auf dem Handy: Zahlen (online, verzögert, offline; OK, Fehler, offen) und der erste Fehler. Link zur Statusseite. |
-| **Offene Einladungen** | `invitations.create` oder `invitations.revoke` | Die fünf neuesten offenen Einladungen mit Absender und Restdauer und die Zahl der übrigen. Der Link zur Benutzerseite erscheint mit `users.view`. |
+| **Zustand** | `status.view` | Die Satelliten und die Verbindungen mit ihrem Zustand, live wie die Statusseite. Auf dem Handy: Zahlen (online, verzögert, offline; OK, Fehler, noch nicht geprüft), darunter, wie viele Satelliten sich noch nicht gemeldet haben (sie stehen in keiner Zahl), und die fehlgeschlagenen Verbindungen mit Namen, höchstens drei und dann **und n weitere** mit dem Link zur Statusseite. |
+| **Offene Einladungen** | `invitations.create` oder `invitations.revoke` | Die fünf neuesten offenen Einladungen mit Absender, Restdauer und Herkunft und die Zahl der übrigen. Der Link zur Benutzerseite erscheint mit `users.view`. |
 | **Zuletzt im Protokoll** | `audit.view` | Die fünf neuesten Einträge, formuliert wie im [Protokoll](/tesserarr/de/admin/audit-log/), ohne Einzelheiten des Eintrags. Link zum ganzen Protokoll. |
 
 Ein Abschnitt ohne Inhalt sagt, was fehlt, statt leer zu bleiben. Ein Konto ohne eines dieser Rechte sieht einen Hinweis,

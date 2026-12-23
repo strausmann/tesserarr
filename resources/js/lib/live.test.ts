@@ -182,7 +182,7 @@ describe('useLive', () => {
             { only: LIVE_POLL_ONLY },
             { autoStart: false },
         );
-        expect(POLL_INTERVAL_MS).toBe(15000);
+        expect(POLL_INTERVAL_MS).toBe(30000);
         expect(LIVE_POLL_ONLY).toEqual(['satellites', 'connections']);
         expect(inertia.poll.start).not.toHaveBeenCalled();
     });
@@ -239,6 +239,19 @@ describe('useLive', () => {
         expect(inertia.router.reload).not.toHaveBeenCalled(); // the first connection: the page is current
 
         setStatus('disconnected');
+        setStatus('connected');
+
+        expect(inertia.router.reload).toHaveBeenCalledOnce();
+        expect(inertia.router.reload).toHaveBeenCalledWith({
+            only: LIVE_POLL_ONLY,
+        });
+    });
+
+    it('reloads when the very first connection failed and a later one worked', () => {
+        mountLive();
+        setStatus('failed');
+        expect(inertia.router.reload).not.toHaveBeenCalled();
+
         setStatus('connected');
 
         expect(inertia.router.reload).toHaveBeenCalledOnce();

@@ -19,7 +19,8 @@ export type StatusSatellite = {
     state: SatelliteState;
     version: string | null;
     last_seen_at: string | null;
-    shares: string[];
+    /** The names of its media shares: only for an account with `shares.manage`; the key is absent otherwise. */
+    shares?: string[];
 };
 
 export type Health = {
@@ -27,22 +28,41 @@ export type Health = {
     connections: ConnectionRow[];
 };
 
-/** Where a run of "Test all" is, or null when none runs. */
-export type TestRun = { total: number; done: number; current: string | null };
+/** Where a run of "Test all" is (queued or running), or null when none is. */
+export type TestRun = {
+    state: 'waiting' | 'running';
+    total: number;
+    done: number;
+    current: string | null;
+};
+
+/** How the last run ended, for a while after it. */
+export type TestResult = {
+    outcome: 'done' | 'cancelled' | 'not_started';
+    total: number;
+    done: number;
+};
 
 export type Counts = { good: number; middle: number; bad: number };
 
 /**
- * The three tiles of the phone start page for satellites: online, delayed, offline. A satellite that never reported is
- * not reachable either, so it counts as offline; the list below names it as waiting.
+ * The three tiles of the phone start page for satellites: online, delayed, offline. A satellite that has not reported
+ * yet is none of these: it is counted apart (`waiting`), and the page says so under the tiles.
  */
-export function satelliteCounts(rows: StatusSatellite[]): Counts {
+export function satelliteCounts(
+    rows: StatusSatellite[],
+): Counts & { waiting: number } {
     return {
         good: rows.filter((s) => s.state === 'online').length,
         middle: rows.filter((s) => s.state === 'stale').length,
-        bad: rows.filter((s) => s.state === 'offline' || s.state === 'waiting')
-            .length,
+        bad: rows.filter((s) => s.state === 'offline').length,
+        waiting: rows.filter((s) => s.state === 'waiting').length,
     };
+}
+
+/** "Checking service n of total": the one being tested counts, so a run of 7 starts at 1 and ends at 7. */
+export function stepOf(run: Pick<TestRun, 'done' | 'total'>): number {
+    return Math.min(run.done + 1, run.total);
 }
 
 /** The tiles for connections: OK, failed (refused, unreachable, unexpected), still to be tested. */
@@ -55,11 +75,9 @@ export function connectionCounts(rows: ConnectionRow[]): Counts {
     };
 }
 
-/** The first connection that failed its last test, for the one error line of the phone. */
-export function firstFailure(rows: ConnectionRow[]): ConnectionRow | null {
-    return (
-        rows.find((c) => c.state !== 'ok' && c.state !== 'unchecked') ?? null
-    );
+/** Every connection that failed its last test, in the order of the page. */
+export function failures(rows: ConnectionRow[]): ConnectionRow[] {
+    return rows.filter((c) => c.state !== 'ok' && c.state !== 'unchecked');
 }
 
 export type TestAllResult =

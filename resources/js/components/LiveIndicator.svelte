@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { t } from '@/lib/i18n';
 
     // How this page stays current: "Live" over the socket, "Connecting …" on the
-    // first try, "Refreshing every 15 seconds" while it asks the server instead.
+    // first try, "Live disconnected" while it asks the server instead.
     // A shape and a word, never colour alone (like ConnectionState). No motion:
     // the state changes rarely and the word is what counts.
     let { status }: { status: LiveStatus } = $props();

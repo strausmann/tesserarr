@@ -135,6 +135,7 @@ enum AuditAction: string
     case ConnectionChanged = 'connection.update';
     case ConnectionDeleted = 'connection.delete';
     case ConnectionTested = 'connection.test';
+    case ConnectionsTestedAll = 'connection.test_all';
     case ConnectionPlexLinked = 'connection.plex_link';
     // Console work on the whole instance (task 23): the database migrated by
     // `tesserarr:migrate` and the personal data re-encrypted by

@@ -17,11 +17,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let {
         title,
         sub = '',
+        detail = '',
         href = null,
         end,
     }: {
         title: string;
         sub?: string;
+        /** A line under `sub` that is a warning (what failed), in the colour of errors. */
+        detail?: string;
         href?: string | null;
         end?: Snippet;
     } = $props();
@@ -33,6 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <span class="tr-cardrow-text">
                 <span class="tr-cardrow-title">{title}</span>
                 {#if sub}<span class="tr-sub">{sub}</span>{/if}
+                {#if detail}<span class="tr-cardrow-detail">{detail}</span>{/if}
             </span>
             <span class="tr-cardrow-end">
                 {#if end}{@render end()}{/if}
@@ -46,6 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <span class="tr-cardrow-text">
                 <span class="tr-cardrow-title">{title}</span>
                 {#if sub}<span class="tr-sub">{sub}</span>{/if}
+                {#if detail}<span class="tr-cardrow-detail">{detail}</span>{/if}
             </span>
             {#if end}<span class="tr-cardrow-end">{@render end()}</span>{/if}
         </div>

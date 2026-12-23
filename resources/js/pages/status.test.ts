@@ -7,7 +7,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const inertia = vi.hoisted(() => ({
     page: { props: {} as Record<string, unknown>, url: '/status' },
-    router: { reload: vi.fn(), get: vi.fn(), on: vi.fn(() => () => {}) },
+    router: {
+        reload: vi.fn((o?: { onFinish?: () => void }) => o?.onFinish?.()),
+        get: vi.fn(),
+        on: vi.fn(() => () => {}),
+    },
 }));
 const live = vi.hoisted(() => ({
     useLive: vi.fn((..._args: unknown[]) => ({
@@ -115,13 +119,14 @@ describe('the status page, live', () => {
             '.satellite.status.changed',
             '.connection.test.progress',
         ]);
-        expect(only).toEqual(['satellites', 'connections', 'test_run']);
-        onEvent();
-        expect(live.reloadSoon).toHaveBeenCalledWith([
+        expect(only).toEqual([
             'satellites',
             'connections',
             'test_run',
+            'test_result',
         ]);
+        onEvent();
+        expect(live.reloadSoon).toHaveBeenCalledWith(only);
     });
 
     it.each([
@@ -237,7 +242,10 @@ describe('the status page, live', () => {
             last_seen_at: new Date().toISOString(),
             shares: ['Serien'],
         };
-        await render('connected', { satellites: [satellite] });
+        await render('connected', {
+            satellites: [satellite],
+            can_see_shares: true,
+        });
 
         const table = document.querySelector(
             'table[aria-label="status.satellites"]',
@@ -285,9 +293,114 @@ describe('the status page, live', () => {
         await tick();
         expect(api.testAll).toHaveBeenCalledTimes(1);
         await tick();
-        expect(inertia.router.reload).toHaveBeenCalledWith({
-            only: ['satellites', 'connections', 'test_run'],
+        expect(inertia.router.reload).toHaveBeenCalledWith(
+            expect.objectContaining({
+                only: ['satellites', 'connections', 'test_run', 'test_result'],
+            }),
+        );
+    });
+
+    it('tells at once that the click was heard, and keeps the button shut until the run is on the page', async () => {
+        let answer: (r: string) => void = () => {};
+        api.testAll.mockReturnValue(new Promise((r) => (answer = r)));
+        let finish: () => void = () => {};
+        inertia.router.reload.mockImplementationOnce(
+            (o?: { onFinish?: () => void }) => {
+                finish = () => o?.onFinish?.();
+            },
+        );
+        await render('connected', { can_test: true });
+        const button = document.querySelector(
+            'button.tr-button',
+        ) as HTMLButtonElement;
+
+        button.click();
+        await tick();
+        expect(document.body.textContent).toContain('status.test_all.starting');
+        expect(button.disabled).toBe(true);
+
+        answer('started');
+        await tick();
+        await tick();
+        expect(button.disabled).toBe(true);
+
+        finish();
+        await tick();
+        expect(document.body.textContent).not.toContain(
+            'status.test_all.starting',
+        );
+    });
+
+    it('says that a queued run waits, and that one stopped or never started did', async () => {
+        await render('connected', {
+            can_test: true,
+            test_run: { state: 'waiting', total: 3, done: 0, current: null },
         });
+        expect(
+            document.querySelector('[data-test-all-progress]')?.textContent,
+        ).toContain('status.test_all.waiting');
+
+        for (const [outcome, key] of [
+            ['cancelled', 'status.test_all.cancelled'],
+            ['not_started', 'status.test_all.not_started'],
+            ['done', 'status.test_all.finished'],
+        ]) {
+            document.body.innerHTML = '';
+            await render('connected', {
+                can_test: true,
+                test_result: { outcome, total: 3, done: 1 },
+            });
+            expect(
+                document.querySelector('[data-test-all-result]')?.textContent,
+            ).toContain(key);
+            expect(
+                document
+                    .querySelector('[data-test-all-result]')
+                    ?.getAttribute('role'),
+            ).toBe(outcome === 'done' ? 'status' : 'alert');
+        }
+    });
+
+    it('draws the media shares only when the page was given the right to see them', async () => {
+        const satellite = {
+            id: 1,
+            name: 'Keller',
+            state: 'online',
+            version: '0.1.0',
+            last_seen_at: null,
+            shares: ['GEHEIME-FREIGABE'],
+        };
+        await render('connected', { satellites: [satellite] });
+        expect(document.body.textContent).not.toContain('GEHEIME-FREIGABE');
+        expect(document.body.textContent).not.toContain('status.col.shares');
+
+        document.body.innerHTML = '';
+        await render('connected', {
+            satellites: [satellite],
+            can_see_shares: true,
+        });
+        expect(document.body.textContent).toContain('GEHEIME-FREIGABE');
+    });
+
+    it('gives a phone row of a failed service its error and when it was checked', async () => {
+        await render('connected', {
+            connections: [
+                {
+                    ...row,
+                    state: 'down',
+                    error_class: 'unreachable',
+                    checked_at: new Date().toISOString(),
+                },
+            ],
+        });
+
+        const card = document.querySelector(
+            'ul[aria-label="status.services"] li',
+        );
+        expect(
+            card?.querySelector('.tr-cardrow-detail')?.textContent,
+        ).toContain('connections.error.');
+        expect(card?.textContent).toContain('status.checked_ago');
     });
 
     it.each([
@@ -311,7 +424,12 @@ describe('the status page, live', () => {
     it('shows the progress of a run, disables the button and marks the row that is being tested', async () => {
         await render('connected', {
             can_test: true,
-            test_run: { total: 3, done: 1, current: 'sonarr-1' },
+            test_run: {
+                state: 'running',
+                total: 3,
+                done: 1,
+                current: 'sonarr-1',
+            },
         });
 
         expect(document.body.textContent).toContain('status.test_all.busy');

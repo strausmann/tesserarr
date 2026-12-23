@@ -180,3 +180,6 @@ The pages of 0.1.0 do not draw them; each is named here with the version that ad
 | `Verknüpfte Instanzen` and its entries in `Braucht Aufmerksamkeit` | Dashboard | 0.4.0 | Linking instances is the work of 0.4.0. |
 | The summary of the last self-test on the status page | Status | 0.2.0 | A run is not stored, so there is no last result to summarise; the page shows the command and the link to the self-test. |
 | The magnifier `Suche öffnen` in the app bar of the phone | Status-Phone | 0.1.0, #285 | It belongs to the search, not to this page. |
+| The role of an invitation in its row on the start page | Dashboard, Dashboard-Phone | 0.2.0 | An invitation carries no role in 0.1.0 (it grants access or recovery); the row names the maker, the time left and the origin. |
+| The address of a service and the column `Aktion` with a button per row on the status page | Status | 0.2.0 | The address stays on the page of the connection (it is a secret-adjacent detail); the status page lists the link `Öffnen`. A button per row would test one service, which the page of the connection does. |
+| A row-by-row `Ausstehend` state while `Alle testen` runs | Status | 0.2.0 | The run shows its progress and the service being tested; marking every later row needs the run to publish its plan, which costs a larger payload on each step. |

@@ -11,7 +11,6 @@ use App\Connections\ConnectionTestRun;
 use App\MediaShares\MediaShare;
 use App\Models\User;
 use App\Satellites\Satellite;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -48,7 +47,7 @@ it('hands a status viewer states and times only, never a token, a root, a capabi
     Satellite::query()->create(['name' => 'Keller', 'capabilities' => ['probe'], 'roots' => ['tv'], 'active_job_ids' => [4], 'last_seen_at' => now()]);
 
     $this->actingAs($viewer)->get('/status')->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->has('satellites.0', fn (Assert $row) => $row->hasAll(['id', 'name', 'state', 'version', 'last_seen_at', 'shares'])->etc())
+        ->has('satellites.0', fn (Assert $row) => $row->hasAll(['id', 'name', 'state', 'version', 'last_seen_at'])->missing('shares')->etc())
         ->missing('satellites.0.capabilities')->missing('satellites.0.roots')->missing('satellites.0.active_job_ids')
         ->missing('satellites.0.last_job')->missing('satellites.0.token_last_used_at'));
 });
@@ -71,16 +70,32 @@ it('offers the link to a satellite only to somebody who may manage satellites', 
     $this->actingAs(accountWithCustomRole(Permission::StatusView))->get('/status')->assertInertia(fn (Assert $page) => $page->where('can_open_satellites', false));
 });
 
-it('tells every viewer where a run of "Test all" is, and nothing when none runs', function () {
+it('tells every viewer where a run of "Test all" is, and how the last one ended', function () {
     $viewer = accountWithCustomRole(Permission::StatusView);
+    $this->actingAs($viewer)->get('/status')->assertInertia(fn (Assert $page) => $page->where('test_run', null)->where('test_result', null));
 
-    $this->actingAs($viewer)->get('/status')->assertInertia(fn (Assert $page) => $page->where('test_run', null));
+    $run = ConnectionTestRun::begin([1, 2, 3, 4, 5]);
+    $this->actingAs($viewer)->get('/status')->assertInertia(fn (Assert $page) => $page->where('test_run', ['state' => 'waiting', 'total' => 5, 'done' => 0, 'current' => null]));
 
-    ConnectionTestRun::remember(5, 2, 'sonarr-hd');
-    $this->actingAs($viewer)->get('/status')->assertInertia(fn (Assert $page) => $page->where('test_run', ['total' => 5, 'done' => 2, 'current' => 'sonarr-hd']));
+    ConnectionTestRun::step($run, 2, 'sonarr-hd');
+    $this->actingAs($viewer)->get('/status')->assertInertia(fn (Assert $page) => $page->where('test_run', ['state' => 'running', 'total' => 5, 'done' => 2, 'current' => 'sonarr-hd']));
 
-    ConnectionTestRun::forget();
-    expect(Cache::get(ConnectionTestRun::PROGRESS_KEY))->toBeNull();
+    ConnectionTestRun::finish($run, 'cancelled');
+    $this->actingAs($viewer)->get('/status')->assertInertia(fn (Assert $page) => $page->where('test_run', null)->where('test_result', ['outcome' => 'cancelled', 'total' => 5, 'done' => 2]));
+});
+
+it('hands the names of the media shares to somebody who may manage shares, and neither key nor count to the others', function () {
+    $keller = Satellite::query()->create(['name' => 'Keller', 'last_seen_at' => now()]);
+    MediaShare::query()->create(['name' => 'GEHEIME-FREIGABE', 'site_type' => 'satellite', 'satellite_id' => $keller->id, 'root_name' => 'tv']);
+
+    $this->actingAs(User::factory()->operator()->create())->get('/status')->assertInertia(fn (Assert $page) => $page->where('can_see_shares', true)->where('satellites.0.shares', ['GEHEIME-FREIGABE']));
+
+    $viewer = accountWithCustomRole(Permission::StatusView);
+    $this->actingAs($viewer)->get('/status')->assertInertia(fn (Assert $page) => $page->where('can_see_shares', false)->missing('satellites.0.shares'));
+    // A partial reload of the satellites is asked the same question.
+    $this->actingAs($viewer)->get('/status')->assertInertia(fn (Assert $page) => $page
+        ->reloadOnly('satellites', fn (Assert $reload) => $reload->has('satellites.0')->missing('satellites.0.shares')));
+    expect($this->actingAs($viewer)->get('/status')->getContent())->not->toContain('GEHEIME-FREIGABE');
 });
 
 it('keeps the page from an account without status.view', function () {

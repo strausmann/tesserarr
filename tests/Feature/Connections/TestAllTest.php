@@ -13,16 +13,18 @@ use App\Connections\Connection;
 use App\Connections\ConnectionKind;
 use App\Connections\ConnectionTester;
 use App\Connections\ConnectionTestRun;
-use App\Connections\TestAllConnections;
+use App\Connections\TestNextConnection;
 use App\Models\User;
 use Illuminate\Contracts\Bus\Dispatcher;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
 /*
-| "Alle testen" of the status page (task P12): one queued run, never two at once, every connection in turn, a
-| result for each, and the lock given back however the run ends.
+| "Alle testen" of the status page (task P12): one run from the click to its end, one short job per connection on the
+| queue of the mail worker, the lock that belongs to the run, a result for each connection, and an honest end when the
+| queue or the worker is gone.
 */
 
 const TEST_ALL_URL = '/api/v1/app/connections/test-all';
@@ -32,7 +34,27 @@ function testAllHeaders(): array
     return ['X-Requested-With' => 'tesserarr'];
 }
 
-it('queues one run on the long-running queue and answers at once', function () {
+/** Two connections and the run over them, as the request makes it; the first step is the one to run. */
+function startedRun(int $count = 2): array
+{
+    $ids = [];
+    for ($i = 1; $i <= $count; $i++) {
+        $ids[] = connectionOf(ConnectionKind::Sonarr, ['slug' => "sonarr-$i", 'name' => "Sonarr $i", 'base_url' => "http://sonarr-$i.example.invalid:8989"])->id;
+    }
+
+    return [ConnectionTestRun::begin($ids), $ids];
+}
+
+function runStep(string $run, int $user, int $index): void
+{
+    (new TestNextConnection($run, $user, $index))->handle(app(ConnectionTester::class));
+}
+
+beforeEach(function () {
+    config(['broadcasting.default' => 'null']);
+});
+
+it('starts one run at the click, shows it waiting at once, and queues its first step on the default queue', function () {
     Queue::fake();
     $operator = User::factory()->operator()->create();
     connectionOf(ConnectionKind::Sonarr, ['slug' => 'sonarr-a', 'name' => 'Sonarr A']);
@@ -40,11 +62,12 @@ it('queues one run on the long-running queue and answers at once', function () {
 
     $this->actingAs($operator)->postJson(TEST_ALL_URL, [], testAllHeaders())->assertStatus(202)->assertJson(['started' => true, 'total' => 2]);
 
-    Queue::assertPushed(TestAllConnections::class, fn (TestAllConnections $job) => $job->userId === $operator->id && $job->connection === 'rescans' && $job->queue === 'rescans');
-    expect(AuditEntry::query()->where('action', AuditAction::ConnectionTested->value)->count())->toBe(1);
+    Queue::assertPushed(TestNextConnection::class, fn (TestNextConnection $job) => $job->userId === $operator->id && $job->index === 0 && $job->connection === null && $job->queue === null);
+    expect(ConnectionTestRun::progress())->toBe(['state' => 'waiting', 'total' => 2, 'done' => 0, 'current' => null])
+        ->and(AuditEntry::query()->where('action', AuditAction::ConnectionsTestedAll->value)->count())->toBe(1);
 });
 
-it('refuses a second run while one is queued or running', function () {
+it('refuses a second run while one waits or runs, and starts nothing', function () {
     Queue::fake();
     $operator = User::factory()->operator()->create();
     connectionOf(ConnectionKind::Sonarr, ['slug' => 'sonarr-a', 'name' => 'Sonarr A']);
@@ -52,7 +75,7 @@ it('refuses a second run while one is queued or running', function () {
     $this->actingAs($operator)->postJson(TEST_ALL_URL, [], testAllHeaders())->assertStatus(202);
     $this->actingAs($operator)->postJson(TEST_ALL_URL, [], testAllHeaders())->assertStatus(409)->assertJson(['error' => 'test_running']);
 
-    Queue::assertPushed(TestAllConnections::class, 1);
+    Queue::assertPushed(TestNextConnection::class, 1);
 });
 
 it('starts nothing when there is no connection', function () {
@@ -61,7 +84,7 @@ it('starts nothing when there is no connection', function () {
     $this->actingAs(User::factory()->operator()->create())->postJson(TEST_ALL_URL, [], testAllHeaders())->assertOk()->assertJson(['started' => false, 'total' => 0]);
 
     Queue::assertNothingPushed();
-    expect(ConnectionTestRun::lock()->get())->toBeTrue();
+    expect(ConnectionTestRun::progress())->toBeNull();
 });
 
 it('is for somebody who may change connections only', function () {
@@ -73,97 +96,135 @@ it('is for somebody who may change connections only', function () {
     $this->postJson(TEST_ALL_URL, [], testAllHeaders())->assertUnauthorized();
 
     Queue::assertNothingPushed();
+    expect(ConnectionTestRun::progress())->toBeNull();
 });
 
-it('gives the lock back when the run could not be queued', function () {
+it('gives the run up again when its first step could not be queued', function () {
     connectionOf(ConnectionKind::Sonarr, ['slug' => 'sonarr-a', 'name' => 'Sonarr A']);
     $this->mock(Dispatcher::class)->shouldReceive('dispatch')->andThrow(new RuntimeException('queue down'));
 
     $this->actingAs(User::factory()->operator()->create())->postJson(TEST_ALL_URL, [], testAllHeaders())->assertStatus(500);
 
-    expect(ConnectionTestRun::lock()->get())->toBeTrue();
+    expect(ConnectionTestRun::progress())->toBeNull()->and(ConnectionTestRun::result())->toBeNull();
 });
 
-it('tests every connection in turn, announces each step and gives the lock back', function () {
-    config(['broadcasting.default' => 'null']);
+it('tests every connection in turn, one job each, announces each step and ends as done', function () {
+    Queue::fake();
     $announced = [];
     Event::listen(ConnectionTestProgress::class, function (ConnectionTestProgress $e) use (&$announced): void {
         $announced[] = [$e->done, $e->total];
     });
     Http::fake(['*' => Http::response(versionBody(ConnectionKind::Sonarr, '4.0.11'), 200)]);
     $operator = User::factory()->operator()->create();
-    connectionOf(ConnectionKind::Sonarr, ['slug' => 'sonarr-a', 'name' => 'Sonarr A', 'base_url' => 'http://sonarr-a.example.invalid:8989']);
-    connectionOf(ConnectionKind::Sonarr, ['slug' => 'sonarr-b', 'name' => 'Sonarr B', 'base_url' => 'http://sonarr-b.example.invalid:8989']);
-    $lock = ConnectionTestRun::lock();
-    expect($lock->get())->toBeTrue();
+    [$run] = startedRun();
 
-    (new TestAllConnections($operator->id, $lock->owner()))->handle(app(ConnectionTester::class));
+    runStep($run, $operator->id, 0);
+    expect(ConnectionTestRun::progress())->toBe(['state' => 'running', 'total' => 2, 'done' => 1, 'current' => null]);
+    Queue::assertPushed(TestNextConnection::class, fn (TestNextConnection $job) => $job->index === 1);
+
+    runStep($run, $operator->id, 1);
 
     expect(Connection::query()->whereNotNull('last_checked_at')->count())->toBe(2)
-        ->and(AuditEntry::query()->count())->toBe(2)
+        ->and(AuditEntry::query()->where('action', AuditAction::ConnectionTested->value)->count())->toBe(2)
         ->and(ConnectionTestRun::progress())->toBeNull()
-        ->and(ConnectionTestRun::lock()->get())->toBeTrue();
-    // Before the first, before the second, and the end.
+        ->and(ConnectionTestRun::result())->toBe(['outcome' => 'done', 'total' => 2, 'done' => 2]);
+    Queue::assertPushed(TestNextConnection::class, 1);
     expect($announced)->toBe([[0, 2], [1, 2], [0, 0]]);
 });
 
-it('goes on with the others when one test fails or the live server is down, and still gives the lock back', function () {
-    // Nothing listens on the live server in the test: the announcement of each step fails, and the run must not care.
+it('goes on with the others when one test fails or the live server is down', function () {
+    Queue::fake();
+    config(['broadcasting.default' => 'reverb']);
     Http::fake([
-        'sonarr-a.example.invalid:8989/*' => fn () => throw new RuntimeException('the transport broke'),
+        'sonarr-1.example.invalid:8989/*' => fn () => throw new RuntimeException('the transport broke'),
         '*' => Http::response(versionBody(ConnectionKind::Sonarr, '4.0.11'), 200),
     ]);
     $operator = User::factory()->operator()->create();
-    $first = connectionOf(ConnectionKind::Sonarr, ['slug' => 'sonarr-a', 'name' => 'Sonarr A', 'base_url' => 'http://sonarr-a.example.invalid:8989']);
-    $second = connectionOf(ConnectionKind::Sonarr, ['slug' => 'sonarr-b', 'name' => 'Sonarr B', 'base_url' => 'http://sonarr-b.example.invalid:8989']);
-    $lock = ConnectionTestRun::lock();
-    $lock->get();
+    [$run, $ids] = startedRun();
 
-    (new TestAllConnections($operator->id, $lock->owner()))->handle(app(ConnectionTester::class));
+    runStep($run, $operator->id, 0);
+    runStep($run, $operator->id, 1);
 
-    expect($second->fresh()->last_checked_at)->not->toBeNull()
-        ->and(ConnectionTestRun::progress())->toBeNull()->and(ConnectionTestRun::lock()->get())->toBeTrue();
+    expect(Connection::query()->find($ids[1])->last_checked_at)->not->toBeNull()
+        ->and(ConnectionTestRun::result()['outcome'])->toBe('done');
 });
 
-it('gives the lock back when the job fails, and leaves the lock of a newer run alone', function () {
-    $lock = ConnectionTestRun::lock();
-    $lock->get();
-
-    (new TestAllConnections(1, $lock->owner()))->failed(new RuntimeException('killed'));
-    expect(ConnectionTestRun::lock()->get())->toBeTrue();
-
-    // The first run ran out of time and a second one holds the lock now (the check above took it): the first must not free it.
-    (new TestAllConnections(1, 'owner-of-an-older-run'))->failed(new RuntimeException('late'));
-    expect(ConnectionTestRun::lock()->get())->toBeFalse();
-});
-
-it('stops taking new connections when its time is used up, and still ends cleanly', function () {
+it('does nothing for a run that is not the one that exists, and queues no further step', function () {
+    Queue::fake();
     $operator = User::factory()->operator()->create();
-    connectionOf(ConnectionKind::Sonarr, ['slug' => 'sonarr-a', 'name' => 'Sonarr A']);
-    $lock = ConnectionTestRun::lock();
-    $lock->get();
+    [$run, $ids] = startedRun();
 
-    // A budget below zero is spent before the first connection.
-    (new TestAllConnections($operator->id, $lock->owner(), -1))->handle(app(ConnectionTester::class));
+    runStep('another-run', $operator->id, 0);
 
-    expect(Connection::query()->whereNotNull('last_checked_at')->count())->toBe(0)
-        ->and(ConnectionTestRun::progress())->toBeNull()->and(ConnectionTestRun::lock()->get())->toBeTrue()
-        ->and(ConnectionTestRun::BUDGET_SECONDS)->toBeLessThan(ConnectionTestRun::LOCK_SECONDS)
-        ->and((new TestAllConnections(1, ''))->timeout)->toBeLessThan(ConnectionTestRun::LOCK_SECONDS);
+    Queue::assertNothingPushed();
+    expect(Connection::query()->find($ids[0])->last_checked_at)->toBeNull()->and(ConnectionTestRun::progress()['state'])->toBe('waiting');
 });
 
-it('does nothing when its lock expired while it waited in the queue, and leaves the lock of a newer run alone', function () {
+it('ends a run whose worker died as cancelled, and tells the page', function () {
+    Queue::fake();
     $operator = User::factory()->operator()->create();
-    $connection = connectionOf(ConnectionKind::Sonarr, ['slug' => 'sonarr-a', 'name' => 'Sonarr A']);
-    $old = ConnectionTestRun::lock();
-    $old->get();
-    $oldOwner = $old->owner();
-    $old->forceRelease();
-    $newer = ConnectionTestRun::lock();
-    expect($newer->get())->toBeTrue();
+    [$run] = startedRun();
+    runStep($run, $operator->id, 0);
 
-    (new TestAllConnections($operator->id, $oldOwner))->handle(app(ConnectionTester::class));
+    Carbon::setTestNow(now()->addSeconds(ConnectionTestRun::STALE_SECONDS + 1));
 
-    expect($connection->fresh()->last_checked_at)->toBeNull()
-        ->and(ConnectionTestRun::lock()->get())->toBeFalse();
+    expect(ConnectionTestRun::progress())->toBeNull()
+        ->and(ConnectionTestRun::result())->toBe(['outcome' => 'cancelled', 'total' => 2, 'done' => 1]);
+    // The step that comes late finds no run and does nothing.
+    runStep($run, $operator->id, 1);
+    Queue::assertPushed(TestNextConnection::class, 1);
+    Carbon::setTestNow();
+});
+
+it('tells the page that a run which never began did not start, and frees the button', function () {
+    [$run] = startedRun();
+    expect(ConnectionTestRun::progress()['state'])->toBe('waiting');
+
+    Carbon::setTestNow(now()->addSeconds(ConnectionTestRun::NOT_STARTED_AFTER + 1));
+
+    expect(ConnectionTestRun::progress())->toBeNull()
+        ->and(ConnectionTestRun::result())->toBe(['outcome' => 'not_started', 'total' => 2, 'done' => 0]);
+    expect(ConnectionTestRun::begin([1]))->not->toBeNull();
+    Carbon::setTestNow();
+});
+
+it('keeps the lock while a run waits, however long the first step takes to begin', function () {
+    [$run] = startedRun();
+
+    Carbon::setTestNow(now()->addSeconds(ConnectionTestRun::NOT_STARTED_AFTER - 60));
+
+    expect(ConnectionTestRun::begin([1]))->toBeNull()->and(ConnectionTestRun::progress()['state'])->toBe('waiting');
+    Carbon::setTestNow();
+});
+
+it('ends a run as cancelled when a step fails, and leaves a newer run alone', function () {
+    [$run] = startedRun();
+
+    (new TestNextConnection('an-older-run', 1, 0))->failed(new RuntimeException('late'));
+    expect(ConnectionTestRun::progress())->not->toBeNull();
+
+    (new TestNextConnection($run, 1, 0))->failed(new RuntimeException('killed'));
+    expect(ConnectionTestRun::progress())->toBeNull()->and(ConnectionTestRun::result()['outcome'])->toBe('cancelled');
+});
+
+it('ends a run as cancelled when the next step cannot be queued', function () {
+    $operator = User::factory()->operator()->create();
+    [$run] = startedRun();
+    Http::fake(['*' => Http::response(versionBody(ConnectionKind::Sonarr, '4.0.11'), 200)]);
+    $this->mock(Dispatcher::class)->shouldReceive('dispatch')->andThrow(new RuntimeException('queue down'));
+
+    runStep($run, $operator->id, 0);
+
+    expect(ConnectionTestRun::progress())->toBeNull()->and(ConnectionTestRun::result())->toBe(['outcome' => 'cancelled', 'total' => 2, 'done' => 1]);
+});
+
+it('forgets the end of the last run when a new one starts', function () {
+    Queue::fake();
+    [$run] = startedRun();
+    ConnectionTestRun::finish($run, 'done');
+    expect(ConnectionTestRun::result())->not->toBeNull();
+
+    ConnectionTestRun::begin([1]);
+
+    expect(ConnectionTestRun::result())->toBeNull();
 });

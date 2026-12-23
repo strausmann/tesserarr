@@ -11,6 +11,7 @@ use App\Audit\AuditLogger;
 use App\Authorization\Permission;
 use App\Connections\ConnectionKind;
 use App\Invitations\InvitationService;
+use App\MediaShares\MediaShare;
 use App\Models\User;
 use App\Satellites\Satellite;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -147,4 +148,13 @@ it('asks the database the same number of questions for one row of each kind and 
 it('keeps the guests and the friends out', function () {
     $this->get(route('dashboard'))->assertRedirect(route('login'));
     $this->actingAs(User::factory()->create())->get(route('dashboard'))->assertRedirect(route('home'));
+});
+
+it('sends no media share of a satellite to the start page, to anybody', function () {
+    $operator = User::factory()->operator()->create();
+    $keller = Satellite::query()->create(['name' => 'Keller', 'last_seen_at' => now()]);
+    MediaShare::query()->create(['name' => 'GEHEIME-FREIGABE', 'site_type' => 'satellite', 'satellite_id' => $keller->id, 'root_name' => 'tv']);
+
+    $this->actingAs($operator)->get('/dashboard')->assertInertia(fn (Assert $page) => $page->has('health.satellites.0')->missing('health.satellites.0.shares'));
+    expect($this->actingAs($operator)->get('/dashboard')->getContent())->not->toContain('GEHEIME-FREIGABE');
 });

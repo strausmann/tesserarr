@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ConnectionRow } from './connections';
 import {
     connectionCounts,
-    firstFailure,
+    failures,
+    stepOf,
     satelliteCounts,
     testAll,
     TEST_ALL_URL,
@@ -18,7 +19,6 @@ const sat = (state: StatusSatellite['state']): StatusSatellite => ({
     state,
     version: null,
     last_seen_at: null,
-    shares: [],
 });
 const conn = (state: ConnectionRow['state']): ConnectionRow => ({
     slug: state,
@@ -34,7 +34,7 @@ const conn = (state: ConnectionRow['state']): ConnectionRow => ({
 });
 
 describe('the counts of the phone start page', () => {
-    it('counts satellites as online, delayed and offline, a never-seen one among the offline', () => {
+    it('counts satellites as online, delayed and offline, and a never-seen one apart', () => {
         expect(
             satelliteCounts([
                 sat('online'),
@@ -43,8 +43,13 @@ describe('the counts of the phone start page', () => {
                 sat('waiting'),
                 sat('online'),
             ]),
-        ).toEqual({ good: 2, middle: 1, bad: 2 });
-        expect(satelliteCounts([])).toEqual({ good: 0, middle: 0, bad: 0 });
+        ).toEqual({ good: 2, middle: 1, bad: 1, waiting: 1 });
+        expect(satelliteCounts([])).toEqual({
+            good: 0,
+            middle: 0,
+            bad: 0,
+            waiting: 0,
+        });
     });
 
     it('counts connections as OK, failed and not yet tested', () => {
@@ -57,8 +62,18 @@ describe('the counts of the phone start page', () => {
         ];
 
         expect(connectionCounts(rows)).toEqual({ good: 1, middle: 1, bad: 3 });
-        expect(firstFailure(rows)?.state).toBe('unauthorized');
-        expect(firstFailure([conn('ok'), conn('unchecked')])).toBeNull();
+        expect(failures(rows).map((c) => c.state)).toEqual([
+            'unauthorized',
+            'unreachable',
+            'unexpected',
+        ]);
+        expect(failures([conn('ok'), conn('unchecked')])).toEqual([]);
+    });
+
+    it('counts the service being tested, from the first to the last', () => {
+        expect(stepOf({ done: 0, total: 7 })).toBe(1);
+        expect(stepOf({ done: 6, total: 7 })).toBe(7);
+        expect(stepOf({ done: 7, total: 7 })).toBe(7);
     });
 });
 

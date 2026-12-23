@@ -279,7 +279,7 @@ function auditedRouteCalls(): array
         'app-api.connections.test_all' => [
             'setup' => fn () => ['operator' => $operator(), 'connection' => connectionOf(ConnectionKind::Sonarr, ['slug' => 'sonarr-all', 'name' => 'Sonarr All'])],
             'call' => fn (array $c) => $app($c['operator'])->postJson('/api/v1/app/connections/test-all'),
-            'expect' => fn (array $c) => [AuditAction::ConnectionTested, null, null],
+            'expect' => fn (array $c) => [AuditAction::ConnectionsTestedAll, null, null],
         ],
         'app-api.connections.plex.poll' => [
             'setup' => function () use ($operator) {
