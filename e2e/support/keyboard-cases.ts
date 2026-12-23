@@ -9,14 +9,25 @@ import type { Role } from './views';
 // The cases of e2e/keyboard.spec.ts: one for every dialog, search field and combobox of the interface (issue #11).
 // With the on-screen keyboard open, the focused field, its first option and the main buttons of a dialog stay in
 // sight (CONTRIBUTING.md, "Web UI: the on-screen keyboard and inputs"); what does not fit above the keyboard has to
-// be reachable by scrolling inside the dialog or the page (`reachable`). `covers` names the source files a case
-// stands for: the guard of the spec fails for a dialog, search or combobox file that no case names
-// (e2e/support/keyboard-surfaces.ts), so a new one cannot arrive without its case. A real device check on
-// Android/Chrome and iPhone/Safari stays part of the release acceptance.
+// be reachable by scrolling inside the dialog or the page (`reachable`). `covers` names the usages (see
+// e2e/support/keyboard-surfaces.ts) a case stands for: the guard of the spec fails for a dialog, search or combobox
+// that no case names, so a new one cannot arrive without its case. A real device check on Android/Chrome and
+// iPhone/Safari stays part of the release acceptance.
 //
-// A case that needs data makes it in `prepare` (before the screen gets short) and takes it away in `cleanup`,
-// which runs after the check, passed or not: other browser tests count on empty lists (the catalogue says "no media
-// share yet", the satellites page lists only its own).
+// A case runs once, in every mode of keyboardModes one after the other. It makes the data it needs once (`prepare`),
+// the page is opened anew for each mode (`open`, at the normal screen size) and the data goes away in `cleanup`. The
+// spec runs the cleanup in a context of its own after the case, whatever happened: a case that ran into its timeout
+// has no page left, and the shares, roles and invitations it made would break the cases and the specs after it.
+// Names of test data start with PREFIX, so a cleanup finds what an earlier, interrupted run left.
+//
+// Content is long on purpose: names at the length of their field, ending in one word without a break opportunity,
+// so a dialog title or a list entry that cannot wrap, and a dialog that does not scroll inside, show up as a frame
+// outside the screen (spec: `expectFrameInSight`).
+//
+// What no case can measure: the popup of a native `<select>` and of a `<datalist>`. The browser draws it outside of
+// the page (no element to ask for a box), so for those controls a case checks the field and what the page offers
+// around it, never the first option. The first option of a list the page draws itself (a `Segmented` radio group)
+// is checked in `rename a media share`.
 
 /** What must be in sight with the keyboard open, and what must be reachable by scrolling. */
 export type InSight = {
@@ -38,18 +49,25 @@ export type Memo = Record<string, string>;
 
 export type KeyboardCase = {
     name: string;
-    /** The source files (relative to the repository) whose dialog, search or combobox this case checks. */
+    /** The usages (`<file>#<kind>:<key>`, from keyboard-surfaces.ts) whose dialog, search or combobox this case checks. */
     covers: string[];
     /** Where the case starts. */
     path: string;
     as: Role;
-    /** Makes what the case needs, at the normal screen size, before the keyboard is simulated. */
+    /** The case needs the media shares of the group (`memo.share`, `memo.share2`); the spec makes and removes them. */
+    needs?: 'shares';
+    /** Makes what the case needs, once, at the normal screen size, on the page of `path`. */
     prepare?(page: Page, memo: Memo): Promise<void>;
+    /** Brings the page into the state the check starts from; runs for every mode, at the normal screen size. */
+    open?(page: Page, memo: Memo): Promise<void>;
     /** Opens the interface, puts the focus into the field and types; returns what must stay in sight. */
     focus(page: Page, memo: Memo): Promise<InSight>;
-    /** Takes away what `prepare` or the case made. Runs at the normal screen size, whatever the check found. */
+    /** Takes away what `prepare` or the case made. Runs in a context of its own, whatever the check found. */
     cleanup?(page: Page, memo: Memo): Promise<void>;
 };
+
+/** Every name of test data starts with this, so a cleanup (and a sweep after an interrupted run) finds it. */
+export const PREFIX = 'E2E keyboard';
 
 /** The version button at the foot of the navigation ("Tesserarr 1.2 · About and licences"). */
 const ABOUT_BUTTON = /About and licences|Über und Lizenzen/;
@@ -57,17 +75,25 @@ const ABOUT_BUTTON = /About and licences|Über und Lizenzen/;
 /**
  * Whether the thing shows up within a few seconds. A cleanup asks this and not `count()`: the list may still be
  * drawing when the page has loaded, and a cleanup that finds "nothing" too early leaves its data behind for every
- * test after it (the media share of one case blocked the creation in the next).
+ * test after it.
  */
 async function appears(what: Locator): Promise<boolean> {
     return what
         .first()
-        .waitFor({ state: 'visible', timeout: 5000 })
+        .waitFor({ state: 'visible', timeout: 3000 })
         .then(() => true)
         .catch(() => false);
 }
 
-const unique = (prefix: string) => `${prefix} ${Date.now().toString(36)}`;
+/**
+ * A name of test data at the length limit of its field: a stamp, then one word with no break opportunity. A dialog
+ * title built around it has to wrap it, or the frame leaves the screen.
+ */
+function longName(kind: string, limit: number): string {
+    const head = `${PREFIX} ${kind} ${Date.now().toString(36)} `;
+
+    return head + 'Unbroken'.repeat(20).slice(0, limit - head.length);
+}
 
 /** The buttons of the dialog's footer, left to right (the main buttons of the dialog). */
 async function footerButtons(dialog: Locator): Promise<Locator[]> {
@@ -80,7 +106,11 @@ async function footerButtons(dialog: Locator): Promise<Locator[]> {
 }
 
 /** Makes a media share through its form by hand; the folder is one the e2e image holds. */
-async function createShare(page: Page, name: string): Promise<void> {
+export async function createShare(
+    page: Page,
+    name: string,
+    folder = 'a',
+): Promise<void> {
     await page.goto('/media-shares/new');
     const form = page.locator('#tr-media-share-create');
     await form
@@ -88,7 +118,7 @@ async function createShare(page: Page, name: string): Promise<void> {
         .fill(name);
     await form
         .getByRole('textbox', { name: labelStart('media_shares.root_label') })
-        .fill('/srv/media-test/a');
+        .fill(`/srv/media-test/${folder}`);
     await form
         .getByRole('button', { name: label('media_shares.create') })
         .click();
@@ -97,58 +127,118 @@ async function createShare(page: Page, name: string): Promise<void> {
     ).toBeVisible();
 }
 
-async function removeShare(page: Page, name: string): Promise<void> {
+/**
+ * Removes every media share whose name starts with the prefix (what this run made and what an interrupted one left):
+ * the next case creates a share on the same folder, and so do other specs.
+ */
+export async function removeShares(page: Page): Promise<void> {
     await page.goto('/media-shares');
     const open = page.getByRole('button', {
-        name: label('media_shares.remove', { name }),
+        name: labelStart('media_shares.remove', { name: `${PREFIX} share` }),
     });
     if (await appears(open)) {
-        await open.click();
-        await page
-            .getByRole('dialog')
-            .getByRole('button', {
-                name: label('media_shares.remove', { name }),
-            })
-            .click();
-        await expect(open).toHaveCount(0);
+        while ((await open.count()) > 0) {
+            const before = await open.count();
+            await open.first().click();
+            await page
+                .getByRole('dialog')
+                .getByRole('button', {
+                    name: labelStart('media_shares.remove', {
+                        name: `${PREFIX} share`,
+                    }),
+                })
+                .click();
+            await expect(open).toHaveCount(before - 1);
+        }
     }
-    // Nothing of this case stays: the next one creates a share on the same folder, and so do other specs.
-    await expect(page.getByRole('row', { name: new RegExp(name) })).toHaveCount(
-        0,
-    );
+    await expect(
+        page.getByRole('row', { name: new RegExp(`${PREFIX} share`) }),
+    ).toHaveCount(0);
 }
 
-/** Revokes the open invitation whose button name matches, on the users page, when it is still there. */
-async function revokeInvitation(page: Page, name: RegExp): Promise<void> {
+/** Revokes every open invitation whose button name matches, on the users page. */
+async function revokeInvitations(page: Page, name: RegExp): Promise<void> {
     await page.goto('/users');
     const open = page.getByRole('button', { name });
     if (await appears(open)) {
-        await open.click();
-        await page
-            .getByRole('button', { name: label('invitations.detail.revoke') })
-            .click();
-        await page
-            .getByRole('button', {
-                name: label('invitations.detail.revoke_now'),
-            })
-            .click();
-        await expect(open).toHaveCount(0);
+        while ((await open.count()) > 0) {
+            const before = await open.count();
+            await open.first().click();
+            await page
+                .getByRole('button', {
+                    name: label('invitations.detail.revoke'),
+                })
+                .click();
+            await page
+                .getByRole('button', {
+                    name: label('invitations.detail.revoke_now'),
+                })
+                .click();
+            await expect(open).toHaveCount(before - 1);
+        }
+    }
+}
+
+/** Removes what a list page offers through a button and a confirmation, until none is left. */
+async function removeEach(
+    page: Page,
+    open: Locator,
+    confirm: Locator,
+): Promise<void> {
+    if (await appears(open)) {
+        while ((await open.count()) > 0) {
+            const before = await open.count();
+            await open.first().click();
+            await confirm.click();
+            await expect(open).toHaveCount(before - 1);
+        }
     }
 }
 
 /**
- * The account "E2E Colleague" exists once someone has signed in as it (E2eLoginController); signing in through a
- * request context of its own leaves the browser's session alone.
+ * The account "E2E Colleague" exists, with its authenticator app and passkey, once someone has signed in as it
+ * (E2eLoginController); signing in through a request context of its own leaves the browser's session alone, and
+ * restores what a case took from it.
  */
-async function openColleague(page: Page): Promise<void> {
+async function equipColleague(page: Page): Promise<void> {
     const context = await request.newContext({
         baseURL: new URL(page.url()).origin,
     });
     await context.get('/_testing/login/colleague');
     await context.dispose();
+}
+
+async function openColleague(page: Page): Promise<void> {
+    await equipColleague(page);
     await page.goto('/users');
     await page.getByRole('link', { name: 'E2E Colleague' }).click();
 }
+
+/** Removes the connection of the page it is on, through the confirmation. */
+async function removeConnections(page: Page, name: string): Promise<void> {
+    await page.goto('/connections');
+    const link = page.getByRole('link', { name: new RegExp(name) });
+    if (await appears(link)) {
+        while ((await link.count()) > 0) {
+            const before = await link.count();
+            await link.first().click();
+            await page
+                .getByRole('button', { name: label('connections.remove') })
+                .first()
+                .click();
+            await page
+                .getByRole('dialog')
+                .getByRole('button', { name: label('connections.remove_now') })
+                .click();
+            await expect(page).toHaveURL(/\/connections$/);
+            // A connection shows up in more than one place of the list: fewer than before, not exactly one less.
+            await expect.poll(() => link.count()).toBeLessThan(before);
+        }
+    }
+}
+
+const longNote = (name: string) =>
+    new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 
 export const keyboardCases: KeyboardCase[] = [
     {
@@ -178,40 +268,66 @@ export const keyboardCases: KeyboardCase[] = [
     {
         // Task 10: the note of a new invitation (Users.dc.html).
         name: 'new invitation',
-        covers: ['resources/js/components/invitations/Invitations.svelte'],
+        covers: [
+            'resources/js/components/invitations/Invitations.svelte#dialog:invitations.create.title',
+        ],
         path: '/users',
         as: 'operator',
         focus: async (page) => {
             await page
-                .getByRole('button', { name: /^(Invite|Einladen)$/ })
+                .getByRole('button', { name: label('invitations.invite') })
                 .first()
                 .click();
             const dialog = page.getByRole('dialog', {
-                name: /^(Invite a user|Nutzer einladen)$/,
+                name: label('invitations.create.title'),
             });
             const field = dialog.getByRole('textbox', {
-                name: /^(Note or name|Notiz oder Name)$/,
+                name: labelStart('invitations.create.note'),
             });
             await field.focus();
             await page.keyboard.type('Noa');
 
             return {
                 field,
-                buttons: [
-                    dialog.getByRole('button', {
-                        name: /^(Cancel|Abbrechen)$/,
-                    }),
-                    dialog.getByRole('button', {
-                        name: /^(Create invitation|Einladung erstellen)$/,
-                    }),
-                ],
+                buttons: await footerButtons(dialog),
             };
         },
     },
     {
+        // The error of a note that is too long: a message in the dialog that has to stay reachable, above the buttons.
+        name: 'new invitation with an error message',
+        covers: [],
+        path: '/users',
+        as: 'operator',
+        focus: async (page) => {
+            await page
+                .getByRole('button', { name: label('invitations.invite') })
+                .first()
+                .click();
+            const dialog = page.getByRole('dialog', {
+                name: label('invitations.create.title'),
+            });
+            const field = dialog.getByRole('textbox', {
+                name: labelStart('invitations.create.note'),
+            });
+            await field.fill(`${PREFIX} ${'N'.repeat(300)}`);
+            const buttons = await footerButtons(dialog);
+            await buttons[1].click();
+            // The message under the field (`aria-describedby` of the field), not a banner of the dialog.
+            const error = dialog.locator('.tr-field-error').first();
+            await expect(error).toBeVisible();
+            await field.focus();
+
+            return { field, buttons, reachable: [error] };
+        },
+        // A note the server accepted after all would leave an invitation; the case must not.
+        cleanup: async (page) =>
+            revokeInvitations(page, new RegExp(`${PREFIX} N`)),
+    },
+    {
         // Task 12: the first code of a new authenticator app, below its QR code.
         name: 'authenticator app set up anew',
-        covers: ['resources/js/components/account/TotpSetup.svelte'],
+        covers: ['resources/js/components/account/TotpSetup.svelte#dialog:n1'],
         path: '/account',
         as: 'operator',
         focus: async (page) => {
@@ -240,16 +356,16 @@ export const keyboardCases: KeyboardCase[] = [
     {
         // Task 10a: the address the invitation is mailed to, below the note.
         name: 'invitation mailed to an address',
-        covers: ['resources/js/components/invitations/Invitations.svelte'],
+        covers: [],
         path: '/users',
         as: 'operator',
         focus: async (page) => {
             await page
-                .getByRole('button', { name: /^(Invite|Einladen)$/ })
+                .getByRole('button', { name: label('invitations.invite') })
                 .first()
                 .click();
             const dialog = page.getByRole('dialog', {
-                name: /^(Invite a user|Nutzer einladen)$/,
+                name: label('invitations.create.title'),
             });
             const field = dialog.getByRole('textbox', {
                 name: /^(Send the link to \(optional\)|Link senden an \(optional\))$/,
@@ -271,7 +387,7 @@ export const keyboardCases: KeyboardCase[] = [
         // Task 10: the redemption page without a link in the address, where
         // the link is pasted (Invite-Phone.dc.html).
         name: 'pasted invitation link',
-        covers: ['resources/js/pages/auth/Redeem.svelte'],
+        covers: [],
         path: '/invite',
         as: 'guest',
         focus: async (page) => {
@@ -295,7 +411,7 @@ export const keyboardCases: KeyboardCase[] = [
         // Task 22b: the form by hand of a new media share (a page, not a dialog): the folder field and the button
         // stay in sight with the keyboard open. Without a Plex connection the page opens on this form.
         name: 'new media share by hand',
-        covers: ['resources/js/pages/admin/MediaShareNew.svelte'],
+        covers: [],
         path: '/media-shares/new',
         as: 'operator',
         focus: async (page) => {
@@ -321,8 +437,7 @@ export const keyboardCases: KeyboardCase[] = [
         // the version button at its foot stay reachable on a short screen (the menu scrolls inside).
         name: 'main navigation and its foot',
         covers: [
-            'resources/js/layouts/app/AppSidebarLayout.svelte',
-            'resources/js/components/AboutDialog.svelte',
+            'resources/js/layouts/app/AppSidebarLayout.svelte#dialog:nav.drawer',
         ],
         path: '/dashboard',
         as: 'operator',
@@ -349,8 +464,11 @@ export const keyboardCases: KeyboardCase[] = [
         },
     },
     {
+        // The tallest dialog without a field: its last control, the licence of the font, has to be reachable.
         name: 'about dialog',
-        covers: ['resources/js/components/AboutDialog.svelte'],
+        covers: [
+            'resources/js/components/AboutDialog.svelte#dialog:about.title',
+        ],
         path: '/dashboard',
         as: 'operator',
         focus: async (page) => {
@@ -371,12 +489,19 @@ export const keyboardCases: KeyboardCase[] = [
             return {
                 field: dialog.locator(':focus'),
                 buttons: [dialog.locator('[data-dialog-close]')],
+                reachable: [
+                    dialog.getByRole('link', {
+                        name: label('about.fonts.licence'),
+                    }),
+                ],
             };
         },
     },
     {
         name: 'confirmation with a code',
-        covers: ['resources/js/components/account/ConfirmDialog.svelte'],
+        covers: [
+            'resources/js/components/account/ConfirmDialog.svelte#dialog:confirmation.title',
+        ],
         path: '/account',
         as: 'operator',
         focus: async (page) => {
@@ -406,7 +531,7 @@ export const keyboardCases: KeyboardCase[] = [
     },
     {
         name: 'new role',
-        covers: ['resources/js/pages/admin/Roles.svelte'],
+        covers: ['resources/js/pages/admin/Roles.svelte#dialog:roles.create'],
         path: '/roles',
         as: 'operator',
         focus: async (page) => {
@@ -427,11 +552,13 @@ export const keyboardCases: KeyboardCase[] = [
     },
     {
         name: 'delete a role',
-        covers: ['resources/js/pages/admin/Roles.svelte'],
+        covers: [
+            'resources/js/pages/admin/Roles.svelte#dialog:roles.delete_confirm.title',
+        ],
         path: '/roles',
         as: 'operator',
         prepare: async (page, memo) => {
-            memo.role = unique('P7a role');
+            memo.role = longName('role', 64);
             await page
                 .getByRole('button', { name: label('roles.create') })
                 .click();
@@ -463,26 +590,28 @@ export const keyboardCases: KeyboardCase[] = [
                 buttons: await footerButtons(dialog),
             };
         },
-        cleanup: async (page, memo) => {
+        cleanup: async (page) => {
             await page.goto('/roles');
-            const open = page.getByRole('button', {
-                name: label('roles.delete', { role: memo.role }),
-            });
-            if (await appears(open)) {
-                await open.click();
-                await page
-                    .getByRole('dialog')
-                    .getByRole('button', {
-                        name: label('roles.delete', { role: memo.role }),
-                    })
-                    .click();
-                await expect(open).toHaveCount(0);
-            }
+            await removeEach(
+                page,
+                page.getByRole('button', {
+                    name: labelStart('roles.delete', {
+                        role: `${PREFIX} role`,
+                    }),
+                }),
+                page.getByRole('dialog').getByRole('button', {
+                    name: labelStart('roles.delete', {
+                        role: `${PREFIX} role`,
+                    }),
+                }),
+            );
         },
     },
     {
         name: 'register a satellite',
-        covers: ['resources/js/pages/admin/Satellites.svelte'],
+        covers: [
+            'resources/js/pages/admin/Satellites.svelte#dialog:satellites.register',
+        ],
         path: '/satellites',
         as: 'operator',
         focus: async (page) => {
@@ -504,11 +633,13 @@ export const keyboardCases: KeyboardCase[] = [
     },
     {
         name: 'revoke a satellite',
-        covers: ['resources/js/pages/admin/Satellites.svelte'],
+        covers: [
+            'resources/js/pages/admin/Satellites.svelte#dialog:satellites.revoke_title',
+        ],
         path: '/satellites',
         as: 'operator',
         prepare: async (page, memo) => {
-            memo.satellite = unique('P7a satellite');
+            memo.satellite = longName('satellite', 80);
             await page
                 .getByRole('button', { name: label('satellites.register') })
                 .first()
@@ -543,33 +674,31 @@ export const keyboardCases: KeyboardCase[] = [
                 buttons: await footerButtons(dialog),
             };
         },
-        cleanup: async (page, memo) => {
+        cleanup: async (page) => {
             // A revoked satellite stays in the list, as the one of e2e/satellites.spec.ts does.
             await page.goto('/satellites');
-            const open = page.getByRole('button', {
-                name: label('satellites.revoke', { name: memo.satellite }),
-            });
-            if (await appears(open)) {
-                await open.click();
-                await page
-                    .getByRole('dialog')
-                    .getByRole('button', {
-                        name: label('satellites.revoke_now'),
-                    })
-                    .click();
-                await expect(open).toHaveCount(0);
-            }
+            await removeEach(
+                page,
+                page.getByRole('button', {
+                    name: labelStart('satellites.revoke', {
+                        name: `${PREFIX} satellite`,
+                    }),
+                }),
+                page.getByRole('dialog').getByRole('button', {
+                    name: label('satellites.revoke_now'),
+                }),
+            );
         },
     },
     {
+        // The first option of a list the page draws itself (a radio group of the dialog): in sight, like the field.
         name: 'rename a media share',
-        covers: ['resources/js/pages/admin/MediaShares.svelte'],
+        covers: [
+            'resources/js/pages/admin/MediaShares.svelte#dialog:media_shares.rename',
+        ],
         path: '/media-shares',
         as: 'operator',
-        prepare: async (page, memo) => {
-            memo.share = unique('P7a share');
-            await createShare(page, memo.share);
-        },
+        needs: 'shares',
         focus: async (page, memo) => {
             await page
                 .getByRole('button', {
@@ -585,19 +714,21 @@ export const keyboardCases: KeyboardCase[] = [
             await field.focus();
             await page.keyboard.type(' two');
 
-            return { field, buttons: await footerButtons(dialog) };
+            return {
+                field,
+                firstOption: dialog.getByRole('radio').first(),
+                buttons: await footerButtons(dialog),
+            };
         },
-        cleanup: async (page, memo) => removeShare(page, memo.share),
     },
     {
         name: 'remove a media share',
-        covers: ['resources/js/pages/admin/MediaShares.svelte'],
+        covers: [
+            'resources/js/pages/admin/MediaShares.svelte#dialog:media_shares.remove_confirm.title',
+        ],
         path: '/media-shares',
         as: 'operator',
-        prepare: async (page, memo) => {
-            memo.share = unique('P7a share');
-            await createShare(page, memo.share);
-        },
+        needs: 'shares',
         focus: async (page, memo) => {
             await page
                 .getByRole('button', {
@@ -615,18 +746,17 @@ export const keyboardCases: KeyboardCase[] = [
                 buttons: await footerButtons(dialog),
             };
         },
-        cleanup: async (page, memo) => removeShare(page, memo.share),
     },
     {
+        // Two shares exist, so the catalogue offers its list of shares (a native select) beside the search.
         name: 'search in the catalogue',
-        covers: ['resources/js/pages/Catalog.svelte'],
-        path: '/media-shares',
+        covers: [
+            'resources/js/pages/Catalog.svelte#search:catalog.search',
+            'resources/js/pages/Catalog.svelte#combobox:n1',
+        ],
+        path: '/catalog',
         as: 'operator',
-        prepare: async (page, memo) => {
-            memo.share = unique('P7a share');
-            await createShare(page, memo.share);
-            await page.goto('/catalog');
-        },
+        needs: 'shares',
         focus: async (page) => {
             const field = page.getByRole('searchbox', {
                 name: label('catalog.search'),
@@ -638,20 +768,23 @@ export const keyboardCases: KeyboardCase[] = [
                 pan: true,
                 field,
                 buttons: [],
+                reachable: [
+                    page.getByRole('combobox', {
+                        name: label('catalog.share'),
+                    }),
+                ],
             };
         },
-        cleanup: async (page, memo) => removeShare(page, memo.share),
     },
     {
         name: 'search in the shares',
-        covers: ['resources/js/pages/Shares.svelte'],
-        path: '/media-shares',
+        covers: [
+            'resources/js/pages/Shares.svelte#search:n1',
+            'resources/js/pages/Shares.svelte#search:n2',
+        ],
+        path: '/shared',
         as: 'operator',
-        prepare: async (page, memo) => {
-            memo.share = unique('P7a share');
-            await createShare(page, memo.share);
-            await page.goto('/shared');
-        },
+        needs: 'shares',
         focus: async (page) => {
             const field = page.getByRole('searchbox', {
                 name: label('shares.search'),
@@ -665,16 +798,19 @@ export const keyboardCases: KeyboardCase[] = [
                 buttons: [],
             };
         },
-        cleanup: async (page, memo) => removeShare(page, memo.share),
     },
     {
         name: 'rules of a share: searches and the account and sort lists',
-        covers: ['resources/js/pages/admin/Grants.svelte'],
+        covers: [
+            'resources/js/pages/admin/Grants.svelte#search:grants.search_all',
+            'resources/js/pages/admin/Grants.svelte#search:grants.filter_level',
+            'resources/js/pages/admin/Grants.svelte#combobox:grants.for_user',
+            'resources/js/pages/admin/Grants.svelte#combobox:grants.sort',
+        ],
         path: '/media-shares',
         as: 'operator',
-        prepare: async (page, memo) => {
-            memo.share = unique('P7a share');
-            await createShare(page, memo.share);
+        needs: 'shares',
+        open: async (page, memo) => {
             await page
                 .getByRole('link', {
                     name: label('media_shares.rules', { name: memo.share }),
@@ -707,11 +843,12 @@ export const keyboardCases: KeyboardCase[] = [
                 ],
             };
         },
-        cleanup: async (page, memo) => removeShare(page, memo.share),
     },
     {
         name: 'time zone of the instance',
-        covers: ['resources/js/pages/admin/settings/General.svelte'],
+        covers: [
+            'resources/js/pages/admin/settings/General.svelte#combobox:n1',
+        ],
         path: '/settings/general',
         as: 'operator',
         focus: async (page) => {
@@ -733,7 +870,7 @@ export const keyboardCases: KeyboardCase[] = [
     },
     {
         name: 'new OIDC provider',
-        covers: ['resources/js/components/settings/OidcProviders.svelte'],
+        covers: [],
         path: '/settings/sign-in',
         as: 'operator',
         focus: async (page) => {
@@ -755,8 +892,94 @@ export const keyboardCases: KeyboardCase[] = [
         },
     },
     {
+        // The confirmation before a provider is removed. The provider is made through the form (the e2e sign-in holds
+        // the proof for it) and the dialog is opened, not confirmed: the cleanup removes it after a new sign-in.
+        name: 'remove an OIDC provider',
+        covers: [
+            'resources/js/components/settings/OidcProviders.svelte#dialog:oidc.remove_confirm.title',
+        ],
+        path: '/settings/sign-in',
+        as: 'operator',
+        prepare: async (page, memo) => {
+            memo.provider = longName('provider', 80);
+            await page.getByRole('button', { name: label('oidc.add') }).click();
+            await page
+                .getByRole('textbox', {
+                    name: label('oidc.field.display_name'),
+                })
+                .fill(memo.provider);
+            await page
+                .getByRole('textbox', { name: label('oidc.field.issuer') })
+                .fill('https://auth.example.org/application/o/keyboard/');
+            await page
+                .getByRole('textbox', { name: label('oidc.field.client_id') })
+                .fill('keyboard');
+            await page
+                .getByLabel(label('oidc.field.client_secret'))
+                .fill('synthetic-e2e-secret');
+            await page
+                .getByRole('button', { name: label('oidc.save') })
+                .click();
+            await expect(
+                page.getByRole('link', { name: memo.provider }),
+            ).toBeVisible();
+        },
+        open: async (page, memo) => {
+            await page.getByRole('link', { name: memo.provider }).click();
+            await page
+                .getByRole('button', {
+                    name: label('oidc.remove', { name: memo.provider }),
+                })
+                .click();
+        },
+        focus: async (page, memo) => {
+            const dialog = page.getByRole('dialog', {
+                name: label('oidc.remove_confirm.title', {
+                    name: memo.provider,
+                }),
+            });
+            await expect(dialog).toBeVisible();
+
+            return {
+                field: dialog.locator(':focus'),
+                buttons: await footerButtons(dialog),
+            };
+        },
+        cleanup: async (page) => {
+            // Removing needs a fresh second factor; the sign-in of the cleanup context brings one.
+            await page.goto('/settings/sign-in');
+            const provider = page.getByRole('link', {
+                name: new RegExp(`^${PREFIX} provider`),
+            });
+            if (await appears(provider)) {
+                while ((await provider.count()) > 0) {
+                    const before = await provider.count();
+                    await provider.first().click();
+                    await page
+                        .getByRole('button', {
+                            name: labelStart('oidc.remove', {
+                                name: `${PREFIX} provider`,
+                            }),
+                        })
+                        .click();
+                    await page
+                        .getByRole('dialog')
+                        .getByRole('button', {
+                            name: labelStart('oidc.remove', {
+                                name: `${PREFIX} provider`,
+                            }),
+                        })
+                        .click();
+                    await expect(provider).toHaveCount(before - 1);
+                }
+            }
+        },
+    },
+    {
+        // The expiry of a token is a native list: the case checks that the field and the list stay reachable (the
+        // popup of a native select is not an element the page can be asked about).
         name: 'new API token',
-        covers: ['resources/js/components/tokens/TokenForm.svelte'],
+        covers: ['resources/js/components/tokens/TokenForm.svelte#combobox:n1'],
         path: '/tokens',
         as: 'operator',
         focus: async (page) => {
@@ -771,6 +994,9 @@ export const keyboardCases: KeyboardCase[] = [
                 field,
                 buttons: [],
                 reachable: [
+                    page.getByRole('combobox', {
+                        name: label('tokens.expires'),
+                    }),
                     page.getByRole('button', { name: label('tokens.create') }),
                 ],
             };
@@ -778,11 +1004,13 @@ export const keyboardCases: KeyboardCase[] = [
     },
     {
         name: 'revoke an API token',
-        covers: ['resources/js/components/tokens/TokenManager.svelte'],
+        covers: [
+            'resources/js/components/tokens/TokenManager.svelte#dialog:tokens.revoke_title',
+        ],
         path: '/tokens',
         as: 'operator',
         prepare: async (page, memo) => {
-            memo.token = unique('P7a token');
+            memo.token = longName('token', 100);
             await page
                 .getByRole('textbox', { name: label('tokens.name') })
                 .fill(memo.token);
@@ -795,6 +1023,9 @@ export const keyboardCases: KeyboardCase[] = [
             await expect(
                 page.getByRole('link', { name: memo.token }),
             ).toBeVisible();
+        },
+        open: async (page, memo) => {
+            await page.getByRole('link', { name: memo.token }).click();
         },
         focus: async (page, memo) => {
             await page
@@ -809,25 +1040,32 @@ export const keyboardCases: KeyboardCase[] = [
                 buttons: await footerButtons(dialog),
             };
         },
-        cleanup: async (page, memo) => {
+        cleanup: async (page) => {
             await page.goto('/tokens');
-            const row = page.getByRole('link', { name: memo.token });
+            const row = page.getByRole('link', {
+                name: new RegExp(`^${PREFIX} token`),
+            });
             if (await appears(row)) {
-                await row.click();
-                await page
-                    .getByRole('button', { name: label('tokens.revoke') })
-                    .click();
-                await page
-                    .getByRole('dialog')
-                    .getByRole('button', { name: label('tokens.revoke_now') })
-                    .click();
-                await expect(row).toHaveCount(0);
+                while ((await row.count()) > 0) {
+                    const before = await row.count();
+                    await row.first().click();
+                    await page
+                        .getByRole('button', { name: label('tokens.revoke') })
+                        .click();
+                    await page
+                        .getByRole('dialog')
+                        .getByRole('button', {
+                            name: label('tokens.revoke_now'),
+                        })
+                        .click();
+                    await expect(row).toHaveCount(before - 1);
+                }
             }
         },
     },
     {
         name: 'new connection',
-        covers: ['resources/js/pages/admin/ConnectionEdit.svelte'],
+        covers: [],
         path: '/admin/connections/new/sonarr',
         as: 'operator',
         focus: async (page) => {
@@ -852,11 +1090,13 @@ export const keyboardCases: KeyboardCase[] = [
     },
     {
         name: 'remove a connection',
-        covers: ['resources/js/pages/admin/ConnectionEdit.svelte'],
+        covers: [
+            'resources/js/pages/admin/ConnectionEdit.svelte#dialog:connections.remove_title',
+        ],
         path: '/admin/connections/new/sonarr',
         as: 'operator',
         prepare: async (page, memo) => {
-            memo.connection = unique('P7a Sonarr');
+            memo.connection = longName('Sonarr', 80);
             await page
                 .getByRole('textbox', { name: label('connections.name') })
                 .fill(memo.connection);
@@ -879,6 +1119,10 @@ export const keyboardCases: KeyboardCase[] = [
             await expect(
                 page.getByRole('heading', { name: memo.connection, level: 1 }),
             ).toBeVisible();
+            memo.connectionUrl = page.url();
+        },
+        open: async (page, memo) => {
+            await page.goto(memo.connectionUrl);
         },
         focus: async (page, memo) => {
             await page
@@ -896,34 +1140,18 @@ export const keyboardCases: KeyboardCase[] = [
                 buttons: await footerButtons(dialog),
             };
         },
-        cleanup: async (page, memo) => {
-            await page.goto('/connections');
-            const link = page
-                .getByRole('link', { name: new RegExp(memo.connection) })
-                .first();
-            if (await appears(link)) {
-                await link.click();
-                await page
-                    .getByRole('button', { name: label('connections.remove') })
-                    .first()
-                    .click();
-                await page
-                    .getByRole('dialog')
-                    .getByRole('button', {
-                        name: label('connections.remove_now'),
-                    })
-                    .click();
-                await expect(page).toHaveURL(/\/connections$/);
-            }
-        },
+        cleanup: async (page) => removeConnections(page, `${PREFIX} Sonarr`),
     },
     {
+        // The dialog after an invitation was made: the link and the buttons. The invitation is made for every mode.
         name: 'invitation just created',
-        covers: ['resources/js/components/invitations/Invitations.svelte'],
+        covers: [
+            'resources/js/components/invitations/Invitations.svelte#dialog:invitations.done.title',
+        ],
         path: '/users',
         as: 'operator',
-        prepare: async (page, memo) => {
-            memo.invitee = unique('P7a guest');
+        open: async (page, memo) => {
+            memo.invitee = longName('guest', 100);
             await page
                 .getByRole('button', { name: label('invitations.invite') })
                 .first()
@@ -949,16 +1177,18 @@ export const keyboardCases: KeyboardCase[] = [
                 buttons: await footerButtons(dialog),
             };
         },
-        cleanup: async (page, memo) =>
-            revokeInvitation(page, new RegExp(memo.invitee)),
+        cleanup: async (page) =>
+            revokeInvitations(page, new RegExp(`${PREFIX} guest`)),
     },
     {
         name: 'detail of an invitation',
-        covers: ['resources/js/components/invitations/Invitations.svelte'],
+        covers: [
+            'resources/js/components/invitations/Invitations.svelte#dialog:invitations.detail.title',
+        ],
         path: '/users',
         as: 'operator',
         prepare: async (page, memo) => {
-            memo.invitee = unique('P7a guest');
+            memo.invitee = longName('guest', 100);
             await page
                 .getByRole('button', { name: label('invitations.invite') })
                 .first()
@@ -983,7 +1213,7 @@ export const keyboardCases: KeyboardCase[] = [
         },
         focus: async (page, memo) => {
             await page
-                .getByRole('button', { name: new RegExp(memo.invitee) })
+                .getByRole('button', { name: longNote(memo.invitee) })
                 .first()
                 .click();
             const dialog = page.getByRole('dialog', {
@@ -991,8 +1221,10 @@ export const keyboardCases: KeyboardCase[] = [
             });
             await expect(dialog).toBeVisible();
 
+            // No field here, so no keyboard opens: the focus sits on the revoke button below the long title, and
+            // what has to stay in sight is the title; the button has to be reachable by scrolling inside.
             return {
-                field: dialog.locator(':focus'),
+                field: dialog.getByRole('heading').first(),
                 buttons: [dialog.locator('[data-dialog-close]')],
                 reachable: [
                     dialog.getByRole('button', {
@@ -1001,15 +1233,20 @@ export const keyboardCases: KeyboardCase[] = [
                 ],
             };
         },
-        cleanup: async (page, memo) =>
-            revokeInvitation(page, new RegExp(memo.invitee)),
+        cleanup: async (page) =>
+            revokeInvitations(page, new RegExp(`${PREFIX} guest`)),
     },
     {
         name: 'second factor of a colleague',
-        covers: ['resources/js/components/users/SecondFactors.svelte'],
+        covers: [
+            'resources/js/components/users/SecondFactors.svelte#dialog:users.mfa.reset_title',
+        ],
         path: '/users',
         as: 'operator',
         prepare: async (page) => {
+            await equipColleague(page);
+        },
+        open: async (page) => {
             await openColleague(page);
         },
         focus: async (page) => {
@@ -1033,13 +1270,58 @@ export const keyboardCases: KeyboardCase[] = [
         },
     },
     {
+        // What the reset shows: the one-time link of the recovery invitation. The reset takes the authenticator app
+        // of the colleague; the sign-in as the colleague gives it back (E2eLoginController).
+        name: 'link of the recovery invitation after a reset',
+        covers: [
+            'resources/js/components/users/SecondFactors.svelte#dialog:invitations.recovery.title',
+        ],
+        path: '/users',
+        as: 'operator',
+        open: async (page) => {
+            await openColleague(page);
+        },
+        focus: async (page) => {
+            await page
+                .getByRole('button', { name: label('users.mfa.reset') })
+                .click();
+            const ask = page.getByRole('dialog', {
+                name: labelStart('users.mfa.reset_title', { name: '' }),
+            });
+            await ask
+                .getByRole('button', { name: label('users.mfa.reset_confirm') })
+                .click();
+            const dialog = page.getByRole('dialog', {
+                name: labelStart('invitations.recovery.title', { name: '' }),
+            });
+            await expect(dialog).toBeVisible();
+
+            return {
+                field: dialog.locator(':focus'),
+                buttons: await footerButtons(dialog),
+            };
+        },
+        cleanup: async (page) => {
+            await equipColleague(page);
+            await revokeInvitations(
+                page,
+                labelContains('invitations.recovery_for', {
+                    name: 'E2E Colleague',
+                }),
+            );
+        },
+    },
+    {
         name: 'recovery invitation for a colleague',
         covers: [
-            'resources/js/components/invitations/RecoveryInvitation.svelte',
+            'resources/js/components/invitations/RecoveryInvitation.svelte#dialog:invitations.recovery.title',
         ],
         path: '/users',
         as: 'operator',
         prepare: async (page) => {
+            await equipColleague(page);
+        },
+        open: async (page) => {
             await openColleague(page);
         },
         focus: async (page) => {
@@ -1059,7 +1341,7 @@ export const keyboardCases: KeyboardCase[] = [
             };
         },
         cleanup: async (page) =>
-            revokeInvitation(
+            revokeInvitations(
                 page,
                 labelContains('invitations.recovery_for', {
                     name: 'E2E Colleague',
@@ -1067,8 +1349,51 @@ export const keyboardCases: KeyboardCase[] = [
             ),
     },
     {
+        // The role of an account in the list of the users: a native select per row.
+        name: 'role of an account in the list',
+        covers: ['resources/js/pages/admin/Users.svelte#combobox:n1'],
+        path: '/users',
+        as: 'operator',
+        prepare: async (page) => {
+            await equipColleague(page);
+        },
+        focus: async (page) => {
+            const field = page.getByRole('combobox').first();
+            await expect(field).toBeVisible();
+            await field.focus();
+
+            return { pan: true, field, buttons: [] };
+        },
+    },
+    {
+        // The filters of the history: two native lists and the search field.
+        name: 'filters of the history',
+        covers: [
+            'resources/js/pages/admin/Audit.svelte#combobox:n1',
+            'resources/js/pages/admin/Audit.svelte#combobox:n2',
+            'resources/js/pages/admin/Audit.svelte#search:audit.what',
+        ],
+        path: '/audit',
+        as: 'operator',
+        focus: async (page) => {
+            const field = page.getByRole('searchbox').first();
+            await field.focus();
+            await page.keyboard.type('login');
+
+            return {
+                pan: true,
+                field,
+                buttons: [],
+                reachable: [
+                    page.getByRole('combobox').first(),
+                    page.getByRole('combobox').nth(1),
+                ],
+            };
+        },
+    },
+    {
         name: 'rename a passkey',
-        covers: ['resources/js/pages/account/Security.svelte'],
+        covers: ['resources/js/pages/account/Security.svelte#dialog:n1'],
         path: '/account',
         as: 'colleague',
         focus: async (page) => {
@@ -1100,7 +1425,9 @@ export const keyboardCases: KeyboardCase[] = [
     },
     {
         name: 'let go of a way to sign in',
-        covers: ['resources/js/components/account/ConnectedWays.svelte'],
+        covers: [
+            'resources/js/components/account/ConnectedWays.svelte#dialog:n1',
+        ],
         path: '/account',
         as: 'colleague',
         focus: async (page) => {
@@ -1128,14 +1455,11 @@ export const keyboardCases: KeyboardCase[] = [
         // The folders Plex knows (task 22b): the path field of a ticked folder and the button that creates the shares.
         // The Plex server is the stub of e2e/plex-stub (E2E_PLEX_URL).
         name: 'media shares taken over from Plex',
-        covers: [
-            'resources/js/pages/admin/MediaShareNew.svelte',
-            'resources/js/components/media-shares/PlexFolderRow.svelte',
-        ],
+        covers: [],
         path: '/media-shares/new',
         as: 'operator',
         prepare: async (page, memo) => {
-            memo.connection = unique('P7a Plex');
+            memo.connection = longName('Plex', 80);
             await page.goto('/admin/connections/new/plex');
             await page
                 .getByRole('textbox', { name: label('connections.name') })
@@ -1165,7 +1489,8 @@ export const keyboardCases: KeyboardCase[] = [
             await expect(
                 page.getByText(/Signed in since|Angemeldet seit/),
             ).toBeVisible();
-            await page.goto('/media-shares/new');
+        },
+        open: async (page, memo) => {
             await expect(
                 page.getByRole('heading', { name: memo.connection }),
             ).toBeVisible();
@@ -1194,25 +1519,6 @@ export const keyboardCases: KeyboardCase[] = [
                 ],
             };
         },
-        cleanup: async (page, memo) => {
-            await page.goto('/connections');
-            const link = page
-                .getByRole('link', { name: new RegExp(memo.connection) })
-                .first();
-            if (await appears(link)) {
-                await link.click();
-                await page
-                    .getByRole('button', { name: label('connections.remove') })
-                    .first()
-                    .click();
-                await page
-                    .getByRole('dialog')
-                    .getByRole('button', {
-                        name: label('connections.remove_now'),
-                    })
-                    .click();
-                await expect(page).toHaveURL(/\/connections$/);
-            }
-        },
+        cleanup: async (page) => removeConnections(page, `${PREFIX} Plex`),
     },
 ];

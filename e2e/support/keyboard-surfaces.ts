@@ -1,109 +1,233 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { buildGraph, reachable, type Graph } from './source-graph';
 
-// Which source files hold a dialog, a search field or a combobox: the places the keyboard cases of
-// e2e/keyboard.spec.ts must cover (issue #11, "every dialog, search and combobox gets a case"). The guard in the spec
-// fails when a file shows up here that no case names in `covers`, so a new dialog cannot arrive without its case.
+// Which dialogs, search fields and comboboxes the interface has: the places the keyboard cases of
+// e2e/keyboard.spec.ts must cover (issue #11, "every dialog, search field and combobox gets a case"). The guard of the
+// spec fails when a usage shows up here that no case names, so a new one cannot arrive without its case.
 //
-// A guard that reads source text. It finds the spellings below and nothing else: a dialog built another way (no
-// import of ui/Dialog.svelte) or a search field created in code goes unseen, and a comment that contains the text is
-// taken for the thing itself. It exists because the interface has no other list of its dialogs; the cases themselves
-// are real browser checks. Files in components/test/ are test pages and not part of the interface.
+// It works on the import graph and per usage, not per file and not per spelling of an import:
+// - a dialog is a tag of a component that comes from `components/ui/Dialog.svelte`, `ui/SearchDialog.svelte`, the
+//   shadcn `components/ui/dialog/` directory or `bits-ui` (Dialog, Popover, Select, Combobox, Command, …), whichever
+//   way the import is written (alias, relative path, either quote, a barrel);
+// - a search field is a tag with `type="search"`, `role="search…"` or a `Field` with `purpose="search"`;
+// - a combobox is a tag with `role="combobox"` or `role="listbox"`, a native `<select>` or `<datalist>`.
+// A usage has the id `<file>#<kind>:<key>`; the key is the first translation key in its label, title or aria-label
+// (`title={t('roles.create')}` -> `roles.create`), or `n1`, `n2` … by order when it has none. Only files the
+// application can reach count (a file nobody imports is the business of the guard for unused components).
+//
+// A guard that reads source text. It does not see a dialog built from a component of its own that wraps one of the
+// above in another file (that file is the usage), a surface that code creates at run time, or a comment that looks
+// like a tag (comments are removed first). The browser cases themselves are the real checks.
 
-export type Surface = { file: string; kinds: string[] };
+export type Usage = { id: string; file: string; kind: string };
 
-/** What makes a file a surface: a pattern in its source and the name it is reported under. */
-export const SURFACE_PATTERNS: { kind: string; pattern: RegExp }[] = [
-    {
-        kind: 'dialog',
-        pattern: /from\s+'@\/components\/ui\/(?:Dialog|SearchDialog)\.svelte'/,
-    },
-    { kind: 'search field', pattern: /type="search"|role="search(?:box)?"/ },
-    { kind: 'combobox', pattern: /role="combobox"|<datalist\b|<Combobox\b/ },
+const DIALOG_SOURCES = [
+    'resources/js/components/ui/Dialog.svelte',
+    'resources/js/components/ui/SearchDialog.svelte',
 ];
+const DIALOG_DIR = 'resources/js/components/ui/dialog/';
+const PACKAGE_SURFACES = new Set(['bits-ui']);
+const LABEL_ATTRIBUTES = ['title', 'aria-label', 'label'];
 
-/**
- * Surfaces no case can open, each with the reason. The guard checks that the reason still holds: such a file must
- * not be imported anywhere (it is a component no page uses yet), otherwise it is a real surface and needs a case.
- */
-export const UNREACHABLE: Record<string, string> = {
-    'resources/js/components/ui/SearchDialog.svelte':
-        'the phone search dialog; no page imports it yet, so no route shows it. The first page that does needs a case',
-};
+/** Removes script and style blocks and comments, so only markup is left to scan. */
+export function markupOf(source: string): string {
+    return source
+        .replace(/<script\b[\s\S]*?<\/script>/g, '')
+        .replace(/<style\b[\s\S]*?<\/style>/g, '')
+        .replace(/<!--[\s\S]*?-->/g, '');
+}
 
-function files(dir: string): string[] {
-    return readdirSync(dir).flatMap((name) => {
-        const path = join(dir, name);
-        if (statSync(path).isDirectory()) {
-            return name === 'test' ? [] : files(path);
+export type Tag = { name: string; attributes: string };
+
+/** The opening tags of a markup with their attribute text; braces and quotes keep a `>` inside a value from ending a tag. */
+export function tagsOf(markup: string): Tag[] {
+    const tags: Tag[] = [];
+    const start = /<([A-Za-z][\w.:-]*)/g;
+    for (let match = start.exec(markup); match; match = start.exec(markup)) {
+        let depth = 0;
+        let quote = '';
+        let i = match.index + match[0].length;
+        for (; i < markup.length; i++) {
+            const char = markup[i];
+            if (quote !== '') {
+                if (char === quote && markup[i - 1] !== '\\') {
+                    quote = '';
+                }
+            } else if (char === '{') {
+                depth++;
+            } else if (char === '}') {
+                depth--;
+            } else if (depth === 0 && (char === '"' || char === "'")) {
+                quote = char;
+            } else if (depth === 0 && char === '>') {
+                break;
+            }
         }
+        tags.push({
+            name: match[1],
+            attributes: markup.slice(match.index + match[0].length, i),
+        });
+        start.lastIndex = Math.max(
+            start.lastIndex,
+            match.index + match[0].length,
+        );
+    }
 
-        return name.endsWith('.svelte') ? [path] : [];
-    });
+    return tags;
 }
 
-/** The kinds of surface in one source, none when it holds no dialog, search or combobox. */
-export function kindsOf(source: string): string[] {
-    return SURFACE_PATTERNS.filter(({ pattern }) => pattern.test(source)).map(
-        ({ kind }) => kind,
-    );
+/** The first translation key in a label, title or aria-label attribute of a tag, or null. */
+export function keyOf(attributes: string): string | null {
+    for (const attribute of LABEL_ATTRIBUTES) {
+        const found = new RegExp(
+            `(?:^|\\s)${attribute}=(?:\\{|")[^]*?\\bt\\(\\s*['"]([\\w.]+)['"]`,
+        ).exec(attributes);
+        if (found) {
+            return found[1];
+        }
+    }
+
+    return null;
 }
 
-/** Every .svelte file under resources/js (without components/test) that holds a surface. */
-export function findSurfaces(root: string): Surface[] {
-    return files(join(root, 'resources/js')).flatMap((path) => {
-        const kinds = kindsOf(readFileSync(path, 'utf8'));
+function nativeKind(tag: Tag): string | null {
+    const attributes = tag.attributes;
+    const role = /\brole=["']([\w]+)["']/.exec(attributes)?.[1];
+    if (
+        tag.name === 'select' ||
+        tag.name === 'datalist' ||
+        role === 'combobox' ||
+        role === 'listbox'
+    ) {
+        return 'combobox';
+    }
+    if (
+        /\btype=["']search["']/.test(attributes) ||
+        role === 'search' ||
+        role === 'searchbox' ||
+        /\bpurpose=["']search["']/.test(attributes)
+    ) {
+        return 'search';
+    }
 
-        return kinds.length > 0 ? [{ file: relative(root, path), kinds }] : [];
-    });
+    return null;
 }
 
-/** Files that import the given component (`ui/SearchDialog.svelte` -> every page that uses it). */
-export function importersOf(root: string, component: string): string[] {
-    const name = component.split('/').pop()!.replace('.svelte', '');
-    const pattern = new RegExp(`from\\s+'@/components/ui/${name}\\.svelte'`);
+function surfaceKind(local: string): string {
+    const lower = local.toLowerCase();
+    for (const kind of [
+        'popover',
+        'select',
+        'combobox',
+        'command',
+        'dropdown',
+        'sheet',
+        'dialog',
+    ]) {
+        if (lower.includes(kind)) {
+            return kind === 'sheet' || kind === 'dropdown' ? 'dialog' : kind;
+        }
+    }
 
-    return files(join(root, 'resources/js'))
-        .filter((path) => pattern.test(readFileSync(path, 'utf8')))
-        .map((path) => relative(root, path));
+    return 'dialog';
 }
 
-/**
- * What is wrong with the list of cases: surfaces without a case, `covers` entries that name no file (a rename), and
- * unreachable entries that stopped being unreachable. An empty list means the cases cover every surface.
- */
-export function problems(root: string, covered: string[]): string[] {
-    const found: string[] = [];
-    for (const { file, kinds } of findSurfaces(root)) {
-        if (covered.includes(file)) {
+/** The usages of one file: its surface tags, with their ids. */
+export function usagesIn(graph: Graph, file: string): Usage[] {
+    const source = graph.sources.get(file);
+    if (source === undefined) {
+        return [];
+    }
+    const tags = tagsOf(markupOf(source));
+    // Component names this file got from a dialog source, and the kind each one is.
+    const components = new Map<string, { kind: string; root: boolean }>();
+    for (const { import: one, target } of graph.imports.get(file) ?? []) {
+        const fromDialog =
+            target !== null &&
+            (DIALOG_SOURCES.includes(target) || target.startsWith(DIALOG_DIR));
+        const fromPackage = target !== null && PACKAGE_SURFACES.has(target);
+        if (!fromDialog && !fromPackage) {
             continue;
         }
-        if (file in UNREACHABLE) {
-            const users = importersOf(root, file).filter(
-                (user) => user !== file,
-            );
-            if (users.length > 0) {
-                found.push(
-                    `${file} is listed as unreachable but ${users.join(', ')} import it: add a keyboard case for it`,
-                );
+        for (const binding of one.bindings) {
+            if (binding.local === '' || binding.kind === 'side-effect') {
+                continue;
+            }
+            // A default import is the component; a namespace or a named part of a kit is used as `<Name.Root`.
+            components.set(binding.local, {
+                kind: surfaceKind(binding.local),
+                root: binding.kind !== 'default',
+            });
+        }
+    }
+
+    const found: { kind: string; key: string | null }[] = [];
+    for (const tag of tags) {
+        const [name] = tag.name.split('.');
+        const component = components.get(name);
+        if (component) {
+            const isRoot = tag.name.includes('.')
+                ? tag.name.endsWith('.Root')
+                : !component.root || name.endsWith('Root');
+            if (isRoot) {
+                found.push({
+                    kind: component.kind,
+                    key: keyOf(tag.attributes),
+                });
             }
             continue;
         }
-        found.push(
-            `${file} holds a ${kinds.join(' and ')} and no keyboard case names it in \`covers\` (e2e/support/keyboard-cases.ts)`,
-        );
-    }
-    for (const file of covered) {
-        if (!existsSync(join(root, file))) {
-            found.push(`a keyboard case covers ${file}, which does not exist`);
+        const kind = nativeKind(tag);
+        if (kind) {
+            found.push({ kind, key: keyOf(tag.attributes) });
         }
     }
-    for (const file of Object.keys(UNREACHABLE)) {
-        if (!existsSync(join(root, file))) {
-            found.push(`UNREACHABLE lists ${file}, which does not exist`);
+
+    const counts = new Map<string, number>();
+    const usages: Usage[] = [];
+    let index = 0;
+    for (const { kind, key } of found) {
+        index++;
+        const base = `${file}#${kind}:${key ?? `n${index}`}`;
+        const seen = (counts.get(base) ?? 0) + 1;
+        counts.set(base, seen);
+        usages.push({ id: seen === 1 ? base : `${base}~${seen}`, file, kind });
+    }
+
+    return usages;
+}
+
+/** Every dialog, search field and combobox of the files the application can reach. */
+export function findUsages(root: string): Usage[] {
+    const graph = buildGraph(root);
+
+    return [...reachable(graph)]
+        .sort()
+        .flatMap((file) => usagesIn(graph, file));
+}
+
+/**
+ * What is wrong with the list of covered usages: usages without a case, and covered ids that name no usage (a
+ * rename, a dialog that went away). An empty list means the cases cover every usage.
+ */
+export function problems(root: string, covered: string[]): string[] {
+    const usages = findUsages(root);
+    const known = new Set(usages.map((usage) => usage.id));
+    const found: string[] = [];
+    for (const usage of usages) {
+        if (!covered.includes(usage.id)) {
+            found.push(
+                `${usage.id} is a ${usage.kind} and no keyboard case names it in \`covers\` (e2e/support/keyboard-cases.ts)`,
+            );
+        }
+    }
+    for (const id of covered) {
+        if (!known.has(id)) {
+            found.push(
+                `a keyboard case covers ${id}, which is no dialog, search field or combobox of the source`,
+            );
         }
     }
 

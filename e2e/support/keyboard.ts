@@ -160,6 +160,27 @@ export async function expectInSight(
     ).toBeLessThanOrEqual(view.bottom + 1);
 }
 
+/**
+ * Asserts that the whole frame of a dialog lies inside the visible area, above the keyboard, and inside the width of
+ * the window. A dialog that does not scroll inside, or a long unbreakable word in its title, pushes its frame out of
+ * the screen even when the field and the buttons a case names happen to stay in sight.
+ */
+export async function expectFrameInSight(
+    frame: Locator,
+    name = 'the dialog',
+): Promise<void> {
+    await expectInSight(frame, name);
+    const box = await frame.boundingBox();
+    const width = await frame.page().evaluate(() => window.innerWidth);
+    expect(box!.x, `${name} starts inside the window`).toBeGreaterThanOrEqual(
+        -1,
+    );
+    expect(
+        box!.x + box!.width,
+        `${name} ends inside the width of the window (${width})`,
+    ).toBeLessThanOrEqual(width + 1);
+}
+
 /** Closes the simulated keyboard and gives the page its normal size back (before a case takes its data away). */
 export async function resetKeyboard(page: Page): Promise<void> {
     await page.evaluate(() =>

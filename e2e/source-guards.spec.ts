@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { expect, test } from '@playwright/test';
+import { keyboardCases } from './support/keyboard-cases';
+import {
+    findUsages,
+    problems as surfaceProblems,
+} from './support/keyboard-surfaces';
 import { tree } from './support/probe-tree';
 import { buildGraph, reachable } from './support/source-graph';
 import { problems } from './support/unused-components';
@@ -11,6 +16,111 @@ import { problems } from './support/unused-components';
 // guard that stops seeing it goes red (see also the probes of the keyboard guard in keyboard.spec.ts).
 
 const root = new URL('..', import.meta.url).pathname;
+
+// A page that reaches a surface the keyboard cases must cover, every way the review found round the guard of the
+// first version (issue #11): the guard works on the import graph and per usage, not per file or per spelling.
+const page = (script: string, markup: string) =>
+    `<script lang="ts">\n${script}\n</script>\n${markup}`;
+
+test.describe('every dialog, search field and combobox is found', () => {
+    test('on the real tree: the usages the cases name, and nothing else', () => {
+        const found = findUsages(root).map((usage) => usage.id);
+        expect(found.length).toBeGreaterThanOrEqual(30);
+        expect(
+            surfaceProblems(
+                root,
+                keyboardCases.flatMap((kase) => kase.covers),
+            ),
+        ).toEqual([]);
+    });
+
+    test('a dialog through a barrel of the shadcn directory', () => {
+        const dir = tree({
+            'resources/js/pages/Home.svelte': page(
+                `import * as Dialog from '@/components/ui/dialog';`,
+                `<Dialog.Root><Dialog.Content title={t('x.title')}></Dialog.Content></Dialog.Root>`,
+            ),
+            'resources/js/components/ui/dialog/index.ts': `export { default as Root } from './Root.svelte';`,
+            'resources/js/components/ui/dialog/Root.svelte': '<div></div>',
+        });
+        expect(findUsages(dir).map((usage) => usage.id)).toEqual([
+            'resources/js/pages/Home.svelte#dialog:n1',
+        ]);
+    });
+
+    test('a dialog through a relative import with double quotes and no extension', () => {
+        const dir = tree({
+            'resources/js/pages/admin/Home.svelte': page(
+                `import Box from "../../components/ui/Dialog";`,
+                `<Box open title={t('home.dialog')}></Box>`,
+            ),
+            'resources/js/components/ui/Dialog.svelte': '<div></div>',
+        });
+        expect(findUsages(dir).map((usage) => usage.id)).toEqual([
+            'resources/js/pages/admin/Home.svelte#dialog:home.dialog',
+        ]);
+    });
+
+    test('a native list, a listbox, a datalist, and a popover of bits-ui', () => {
+        const dir = tree({
+            'resources/js/pages/Home.svelte': page(
+                `import { Popover } from 'bits-ui';`,
+                [
+                    '<select aria-label={t("home.pick")}></select>',
+                    '<div role="listbox"></div>',
+                    '<datalist id="d"></datalist>',
+                    '<Popover.Root></Popover.Root>',
+                ].join('\n'),
+            ),
+        });
+        expect(findUsages(dir).map((usage) => usage.id)).toEqual([
+            'resources/js/pages/Home.svelte#combobox:home.pick',
+            'resources/js/pages/Home.svelte#combobox:n2',
+            'resources/js/pages/Home.svelte#combobox:n3',
+            'resources/js/pages/Home.svelte#popover:n4',
+        ]);
+    });
+
+    test('a second dialog in a file that already has one is a usage of its own', () => {
+        const dir = tree({
+            'resources/js/pages/Home.svelte': page(
+                `import Dialog from '@/components/ui/Dialog.svelte';`,
+                `<Dialog title={t('home.first')}></Dialog>\n<Dialog title={t('home.second')}></Dialog>`,
+            ),
+            'resources/js/components/ui/Dialog.svelte': '<div></div>',
+        });
+        const first = 'resources/js/pages/Home.svelte#dialog:home.first';
+        expect(surfaceProblems(dir, [first])).toEqual([
+            expect.stringContaining(
+                'resources/js/pages/Home.svelte#dialog:home.second is a dialog',
+            ),
+        ]);
+    });
+
+    test('a comment, a script and a file no page reaches are not usages', () => {
+        const dir = tree({
+            'resources/js/pages/Home.svelte': page(
+                `// <select> in a script\nconst note = '<datalist>';`,
+                `<!-- <select></select> -->\n<p>plain</p>`,
+            ),
+            'resources/js/components/Lost.svelte': '<select></select>',
+        });
+        expect(findUsages(dir)).toEqual([]);
+    });
+
+    test('names a covered usage that is gone', () => {
+        const dir = tree({
+            'resources/js/pages/Home.svelte': '<p>plain</p>',
+        });
+        expect(
+            surfaceProblems(dir, [
+                'resources/js/pages/Home.svelte#dialog:gone',
+            ]),
+        ).toEqual([
+            'a keyboard case covers resources/js/pages/Home.svelte#dialog:gone, which is no dialog, search field or combobox of the source',
+        ]);
+    });
+});
 
 test.describe('no component without a user', () => {
     test('every component and layout is reached from a page, or is planned', () => {

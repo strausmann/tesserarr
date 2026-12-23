@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { expect, test } from '@playwright/test';
+import type { Browser } from '@playwright/test';
 import { serveFixtures } from './support/fixtures';
 import { signInAs } from './support/gate';
 import {
+    expectFrameInSight,
     expectInSight,
     expectReachable,
     installVisualViewport,
@@ -13,128 +15,176 @@ import {
     prepareKeyboard,
     resetKeyboard,
 } from './support/keyboard';
-import { keyboardCases } from './support/keyboard-cases';
-import type { Memo } from './support/keyboard-cases';
-import { findSurfaces, kindsOf, problems } from './support/keyboard-surfaces';
+import {
+    PREFIX,
+    createShare,
+    keyboardCases,
+    removeShares,
+} from './support/keyboard-cases';
+import type { KeyboardCase, Memo } from './support/keyboard-cases';
 
 // With the on-screen keyboard open, the focused field, its first option and
 // the main buttons of a dialog stay in sight (CONTRIBUTING.md, "Web UI: the
 // on-screen keyboard and inputs"). Every dialog, search and combobox of the
-// interface has a case in e2e/support/keyboard-cases.ts; each case runs in
-// every mode of keyboardModes. The guard below fails for one that has none.
-// A real device check on Android/Chrome and iPhone/Safari stays part of the
-// release acceptance.
+// interface has a case in e2e/support/keyboard-cases.ts (the guard is in
+// e2e/source-guards.spec.ts); a case runs in every mode of keyboardModes, one
+// after the other, with its data made once. A real device check on
+// Android/Chrome and iPhone/Safari stays part of the release acceptance.
 
-const root = new URL('..', import.meta.url).pathname;
+/** The time a case may take for all its modes. */
+const CASE_TIMEOUT_MS = 180_000;
 
-test.describe('the cases cover every dialog, search and combobox', () => {
-    test('every file with a dialog, a search field or a combobox has a case', () => {
-        expect(
-            problems(
-                root,
-                keyboardCases.flatMap((kase) => kase.covers),
-            ),
-        ).toEqual([]);
-    });
+/** The time the data of a case may take to be made and to be taken away again. */
+const DATA_TIMEOUT_MS = 180_000;
 
-    test('finds the surfaces it is meant to find', () => {
-        const found = findSurfaces(root).map((surface) => surface.file);
-        expect(found).toEqual(
-            expect.arrayContaining([
-                'resources/js/pages/admin/Roles.svelte',
-                'resources/js/pages/Catalog.svelte',
-                'resources/js/pages/admin/Grants.svelte',
-                'resources/js/pages/admin/settings/General.svelte',
-            ]),
-        );
-        expect(found.length).toBeGreaterThanOrEqual(15);
-    });
+/** Runs `work` on a page of a fresh context, signed in as the role: the cleanup after a case that has no page left. */
+async function inOwnContext(
+    browser: Browser,
+    baseURL: string | undefined,
+    role: KeyboardCase['as'],
+    work: (page: Awaited<ReturnType<Browser['newPage']>>) => Promise<void>,
+): Promise<void> {
+    const context = await browser.newContext({ baseURL });
+    try {
+        const page = await context.newPage();
+        await signInAs(page, role);
+        await work(page);
+    } finally {
+        await context.close();
+    }
+}
 
-    test('reads a dialog, a search field and a combobox from a source', () => {
-        expect(
-            kindsOf(`import Dialog from '@/components/ui/Dialog.svelte';`),
-        ).toEqual(['dialog']);
-        expect(kindsOf('<input type="search" />')).toEqual(['search field']);
-        expect(kindsOf('<select role="combobox"></select>')).toEqual([
-            'combobox',
-        ]);
-        expect(kindsOf('<datalist id="a"></datalist>')).toEqual(['combobox']);
-        expect(kindsOf('<input type="text" />')).toEqual([]);
-    });
+/** One case in one mode: the screen of the mode, the keyboard open, then everything the case promises in sight. */
+async function check(
+    page: Parameters<KeyboardCase['focus']>[0],
+    kase: KeyboardCase,
+    memo: Memo,
+    mode: (typeof keyboardModes)[number],
+): Promise<void> {
+    // A new sign-in per mode: the e2e account holds a fresh proof of its second factor for one use (the app set up
+    // anew, the provider saved), and a mode must start as the only mode of its case did.
+    await signInAs(page, kase.as);
+    await page.goto(kase.path);
+    await kase.open?.(page, memo);
+    await prepareKeyboard(page, mode);
+    const seen = await kase.focus(page, memo);
+    await openKeyboard(page, mode);
 
-    test('names a surface without a case, a case for a file that is gone, and nothing else when all is covered', () => {
-        const all = findSurfaces(root).map((surface) => surface.file);
-        const without = all.filter(
-            (file) => file !== 'resources/js/pages/admin/Roles.svelte',
-        );
-        expect(problems(root, without)).toEqual([
-            expect.stringContaining(
-                'resources/js/pages/admin/Roles.svelte holds a dialog',
-            ),
-        ]);
-        expect(
-            problems(root, [...all, 'resources/js/pages/Gone.svelte']),
-        ).toEqual([
-            'a keyboard case covers resources/js/pages/Gone.svelte, which does not exist',
-        ]);
-    });
-});
+    if (seen.pan) {
+        await expectReachable(seen.field, 'the focused field', mode.kind);
+    } else {
+        await expectInSight(seen.field, 'the focused field');
+    }
+    if (seen.firstOption) {
+        await expectInSight(seen.firstOption, 'the first option');
+    }
+    for (const [i, button] of seen.buttons.entries()) {
+        await expectInSight(button, `main button ${i + 1}`);
+    }
+    for (const [i, control] of (seen.reachable ?? []).entries()) {
+        await expectReachable(control, `control ${i + 1}`, mode.kind);
+    }
+    // The frame of a dialog as a whole: long names must not push it out of the screen.
+    const dialog = page.getByRole('dialog').filter({ visible: true });
+    if ((await dialog.count()) === 1) {
+        await expectFrameInSight(dialog, 'the dialog');
+    }
+    await resetKeyboard(page);
+}
+
+/** Every mode of one case; a failing mode does not hide the others, and the first message names its mode. */
+async function runModes(
+    page: Parameters<KeyboardCase['focus']>[0],
+    kase: KeyboardCase,
+    memo: Memo,
+): Promise<void> {
+    const failed: string[] = [];
+    for (const mode of keyboardModes) {
+        await test.step(mode.name, async () => {
+            try {
+                await check(page, kase, memo, mode);
+            } catch (error) {
+                failed.push(`${mode.name}: ${(error as Error).message}`);
+            }
+        });
+    }
+    expect(failed, `${kase.name} fails in ${failed.length} mode(s)`).toEqual(
+        [],
+    );
+}
 
 test.describe('on-screen keyboard', () => {
+    // The case that is running, for the cleanup after it. The cleanup does not run in the test itself: a test that
+    // ran into its timeout has no page left, and the data it made would stay for every case and spec after it.
+    let running: { kase: KeyboardCase; memo: Memo } | null = null;
+
     test.beforeEach(async ({ context, page }) => {
         await installVisualViewport(context);
         await serveFixtures(page);
     });
 
-    for (const kase of keyboardCases) {
-        for (const mode of keyboardModes) {
-            test(`${kase.name}, ${mode.name}: field, first option and main buttons are in sight`, async ({
+    test.afterEach(async ({ browser, baseURL }) => {
+        const done = running;
+        running = null;
+        if (done?.kase.cleanup) {
+            test.setTimeout(DATA_TIMEOUT_MS);
+            await inOwnContext(browser, baseURL, done.kase.as, (page) =>
+                done.kase.cleanup!(page, done.memo),
+            );
+        }
+    });
+
+    for (const kase of keyboardCases.filter((one) => one.needs === undefined)) {
+        test(`${kase.name}: field, first option and main buttons are in sight`, async ({
+            page,
+        }) => {
+            test.setTimeout(CASE_TIMEOUT_MS);
+            const memo: Memo = {};
+            running = { kase, memo };
+            await signInAs(page, kase.as);
+            await page.goto(kase.path);
+            await kase.prepare?.(page, memo);
+            await runModes(page, kase, memo);
+        });
+    }
+
+    // The cases about media shares share two shares (the catalogue offers its list of shares only for two); they are
+    // made once and taken away after the last case, in a context of their own, whatever the cases found.
+    test.describe('with media shares', () => {
+        const memo: Memo = {};
+
+        test.beforeAll(async ({ browser, baseURL }) => {
+            test.setTimeout(DATA_TIMEOUT_MS);
+            memo.share =
+                `${PREFIX} share ${Date.now().toString(36)} ${'Unbroken'.repeat(8)}`.slice(
+                    0,
+                    80,
+                );
+            memo.share2 = `${PREFIX} share two ${Date.now().toString(36)}`;
+            await inOwnContext(browser, baseURL, 'operator', async (page) => {
+                await createShare(page, memo.share, 'a');
+                await createShare(page, memo.share2, 'b');
+            });
+        });
+
+        test.afterAll(async ({ browser, baseURL }) => {
+            test.setTimeout(DATA_TIMEOUT_MS);
+            await inOwnContext(browser, baseURL, 'operator', (page) =>
+                removeShares(page),
+            );
+        });
+
+        for (const kase of keyboardCases.filter(
+            (one) => one.needs === 'shares',
+        )) {
+            test(`${kase.name}: field, first option and main buttons are in sight`, async ({
                 page,
             }) => {
-                const memo: Memo = {};
+                test.setTimeout(CASE_TIMEOUT_MS);
                 await signInAs(page, kase.as);
                 await page.goto(kase.path);
-                try {
-                    await kase.prepare?.(page, memo);
-                    await prepareKeyboard(page, mode);
-                    const seen = await kase.focus(page, memo);
-                    await openKeyboard(page, mode);
-
-                    if (seen.pan) {
-                        await expectReachable(
-                            seen.field,
-                            'the focused field',
-                            mode.kind,
-                        );
-                    } else {
-                        await expectInSight(seen.field, 'the focused field');
-                    }
-                    if (seen.firstOption) {
-                        await expectInSight(
-                            seen.firstOption,
-                            'the first option',
-                        );
-                    }
-                    for (const [i, button] of seen.buttons.entries()) {
-                        await expectInSight(button, `main button ${i + 1}`);
-                    }
-                    for (const [i, control] of (
-                        seen.reachable ?? []
-                    ).entries()) {
-                        await expectReachable(
-                            control,
-                            `control ${i + 1}`,
-                            mode.kind,
-                        );
-                    }
-                } finally {
-                    // Whatever the check found, give the data back at the normal screen size.
-                    if (kase.cleanup) {
-                        await resetKeyboard(page);
-                        await kase.cleanup(page, memo);
-                    }
-                }
+                await runModes(page, kase, memo);
             });
         }
-    }
+    });
 });
