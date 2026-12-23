@@ -23,7 +23,6 @@ const ALLOWED = new Set(['/resources/js/lib/updates.svelte.ts']);
 function withoutCommentsAndStrings(text: string): string {
     return text
         .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/<!--[\s\S]*?-->/g, '')
         .replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1')
         .replace(/'(?:[^'\\\n]|\\.)*'/g, "''")
         .replace(/"(?:[^"\\\n]|\\.)*"/g, '""')
