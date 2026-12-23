@@ -298,7 +298,7 @@ def git(*args: str, cwd: Path | None = None) -> str:
 
 
 def git_last_release(ref: str) -> str | None:
-    return last_release_from_tags(git("tag", "--merged", ref, "--list", "v*").splitlines())
+    return last_release_from_tags(git("tag", "--merged", ref, "--list", "v*").split("\n"))
 
 
 def git_commits(rev_range: str) -> list[Commit]:
@@ -576,7 +576,7 @@ def milestone_merges(rev_range: str, cwd: Path | None = None) -> list[str]:
     titles: list[str] = []
     for subject in git(
         "log", "--first-parent", "--merges", "--format=%s", rev_range, cwd=cwd
-    ).splitlines():
+    ).split("\n"):
         found = MILESTONE_MERGE_RE.match(subject)
         if found:
             titles.append(found.group(2))
@@ -672,7 +672,7 @@ def provenance_violation(
 
     rev_range = f"v{last}..HEAD" if last else "HEAD"
     merges: list[str] = []
-    for line in run("log", "--first-parent", "--merges", "--format=%H %s", rev_range).splitlines():
+    for line in run("log", "--first-parent", "--merges", "--format=%H %s", rev_range).split("\n"):
         sha, _, subject = line.partition(" ")
         found = MILESTONE_MERGE_RE.match(subject)
         # The merge must come from this repository's own milestone branch, not a fork's.
