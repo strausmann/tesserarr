@@ -947,12 +947,12 @@ jobs:
             'hhplex'
             'strausmann\.(cloud|de|net)'
           )
-          # This file and the website's scan (with its tests) list the patterns;
+          # This file and the website's scan list the patterns (its tests build their
+          # examples at run time, so they are scanned like any other file);
           # lockfiles, THIRD_PARTY_NOTICES and its base image texts (the licence texts of the packages) carry the e-mail addresses of package authors.
           exempt=(
             ':!.github/workflows/ci.yml'
             ':!scripts/privacy_scan.py'
-            ':!scripts/test_privacy_scan.py'
             ':!composer.lock'
             ':!package-lock.json'
             ':!THIRD_PARTY_NOTICES'
