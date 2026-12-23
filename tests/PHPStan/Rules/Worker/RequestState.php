@@ -268,7 +268,12 @@ final class RequestState
 
         if ($statement instanceof Node\Stmt\Foreach_ || $statement instanceof Node\Stmt\While_
             || $statement instanceof Node\Stmt\For_ || $statement instanceof Node\Stmt\Do_) {
-            return self::merge([$state, $this->followStatements($statement->stmts, $state, $scope, $returned)]);
+            // A second pass starts from what the first one assigned: a return on a later iteration
+            // sees the assignments of the earlier ones.
+            $once = $this->followStatements($statement->stmts, $state, $scope, $returned);
+            $twice = $this->followStatements($statement->stmts, self::merge([$state, $once]), $scope, $returned);
+
+            return self::merge([$state, $once, $twice]);
         }
 
         if ($statement instanceof Node\Stmt\Block) {

@@ -107,6 +107,32 @@ final class Bindings extends ServiceProvider
         });
     }
 
+    public function loops(Application $app): void
+    {
+        $this->app->singleton('loop-carried', function (Application $app) {
+            $service = new Plain;
+            foreach ([false, true] as $done) {
+                if ($done) {
+                    return $service;
+                }
+                $service = new NullableRequest(null);
+            }
+
+            return new Plain;
+        });
+        $this->app->singleton('loop-plain', function (Application $app) {
+            $service = new Plain;
+            foreach ([false, true] as $done) {
+                if ($done) {
+                    return $service;
+                }
+                $service = new OtherPlain;
+            }
+
+            return new Plain;
+        });
+    }
+
     public function nested(): void
     {
         $this->app->booted(fn () => $this->app->singleton('in-arrow', fn () => new NullableRequest(null)));
