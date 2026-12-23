@@ -53,7 +53,7 @@ final class TokenRefresher
             ], 'the token refresh');
 
             if ($status !== 200) {
-                $error = TokenEndpoint::error($json);
+                $error = TokenEndpoint::error($json, $status);
                 if ($error === 'invalid_grant') {
                     $this->store->markReauthRequired($account);
 

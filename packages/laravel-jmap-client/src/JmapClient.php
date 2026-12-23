@@ -13,12 +13,15 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Strausmann\JmapClient\Credentials\Credentials;
 use Strausmann\JmapClient\Discovery\HostGuard;
+use Strausmann\JmapClient\Exceptions\DraftNotRemoved;
 use Strausmann\JmapClient\Exceptions\HostNotAllowed;
 use Strausmann\JmapClient\Exceptions\JmapConnectionFailed;
+use Strausmann\JmapClient\Exceptions\JmapException;
 use Strausmann\JmapClient\Exceptions\JmapMethodFailed;
 use Strausmann\JmapClient\Exceptions\JmapProtocolError;
 use Strausmann\JmapClient\Exceptions\JmapRequestFailed;
 use Strausmann\JmapClient\Exceptions\MissingMailScope;
+use Strausmann\JmapClient\Exceptions\SubmissionUnknown;
 use Symfony\Component\Mailer\Envelope;
 
 /**
@@ -28,6 +31,16 @@ use Symfony\Component\Mailer\Envelope;
  * and submit it in one request, with a back reference from the submission to
  * the imported message and onSuccessUpdateEmail moving it to Sent
  * (RFC 8621 §4.8, §7.5).
+ *
+ * Sending is idempotent. A message that carries a Message-ID (RFC 5322
+ * §3.6.4) is looked up by it first (Email/query with the `header` filter,
+ * RFC 8621 §4.4.1, then EmailSubmission/query with `emailIds`, §7.3): a
+ * message the account has submitted already is not sent again, a draft of an
+ * earlier attempt is submitted instead of importing a second copy. RFC 8621
+ * §7.5 runs onSuccessUpdateEmail only for a submission that was created; when
+ * the submission is refused the client destroys the imported draft itself
+ * (Email/set, §4.6). When the answer to the submission is lost the outcome is
+ * SubmissionUnknown. One message takes at most SEND_BUDGET seconds in all.
  *
  * Every URL is https (RFC 8620 §1.7). The API and upload URLs of the session
  * must be on the origin of the session itself: the credentials are sent
@@ -44,6 +57,14 @@ final class JmapClient
 
     public const CONNECT_TIMEOUT = 5;
 
+    /**
+     * Seconds all requests for one message may take together. A queue worker
+     * stops a job after 60 s (queue:work --timeout) and hands it to a second
+     * worker after retry_after (90 s by default); a send that is over before
+     * either cannot be repeated while it is still running.
+     */
+    public const SEND_BUDGET = 45;
+
     /** Redirects followed when reading the session (/.well-known/jmap redirects). */
     public const MAX_REDIRECTS = 3;
 
@@ -55,7 +76,11 @@ final class JmapClient
         private readonly Credentials $credentials,
         private readonly ?HostGuard $guard = null,
         private readonly int $timeout = self::TIMEOUT,
+        private readonly float $budget = self::SEND_BUDGET,
     ) {}
+
+    /** The moment the budget of the message in hand is used up; null outside sendMessage(). */
+    private ?float $deadline = null;
 
     /**
      * Reads the session and checks that it may submit mail.
@@ -145,117 +170,264 @@ final class JmapClient
 
     /**
      * Imports the uploaded message into Drafts and submits it, in one request.
+     * When the submission is not created the draft is destroyed again.
      *
+     * @param  bool  $verifiable  whether a later attempt can ask the account for the message (see SubmissionUnknown)
      * @return string the id of the EmailSubmission
+     *
+     * @throws SubmissionUnknown when no definite answer came back
+     * @throws DraftNotRemoved when the submission was refused and the draft stays
      */
-    public function importAndSubmit(JmapSession $session, string $accountId, string $blobId, string $draftsId, string $sentId, string $identityId, Envelope $envelope): string
+    public function importAndSubmit(JmapSession $session, string $accountId, string $blobId, string $draftsId, string $sentId, string $identityId, Envelope $envelope, bool $verifiable = false): string
     {
-        $responses = $this->call($session, [
-            ['Email/import', [
+        return $this->deliver($session, $accountId, $blobId, null, $draftsId, $sentId, $identityId, $envelope, $verifiable);
+    }
+
+    /** All steps for one message; returns the submission id. */
+    public function sendMessage(string $rfc5322, Envelope $envelope): string
+    {
+        $this->deadline = microtime(true) + $this->budget;
+        try {
+            $session = $this->session();
+            $account = (string) $session->submissionAccount();
+            $mailboxes = $this->mailboxes($session, $account);
+            $identity = $this->identityId($session, $account, $envelope->getSender()->getAddress());
+
+            $messageId = self::messageIdOf($rfc5322);
+            [$verifiable, $draftId] = $messageId === null ? [false, null] : $this->findEmail($session, $account, $messageId);
+            if ($draftId !== null) {
+                $submitted = $this->findSubmission($session, $account, $draftId);
+                if ($submitted !== null) {
+                    return $submitted;
+                }
+
+                return $this->deliver($session, $account, null, $draftId, $mailboxes['drafts'], $mailboxes['sent'], $identity, $envelope, $verifiable);
+            }
+
+            $blobId = $this->uploadBlob($session, $account, $rfc5322);
+
+            return $this->deliver($session, $account, $blobId, null, $mailboxes['drafts'], $mailboxes['sent'], $identity, $envelope, $verifiable);
+        } finally {
+            $this->deadline = null;
+        }
+    }
+
+    /**
+     * The Message-ID of an RFC 5322 message, without the angle brackets; null
+     * when the header is absent or is not a single msg-id (RFC 5322 §3.6.4)
+     * of a form that is safe to put into a filter.
+     */
+    public static function messageIdOf(string $rfc5322): ?string
+    {
+        $head = (preg_split('/\r?\n\r?\n/', $rfc5322, 2) ?: [''])[0];
+        // Unfold (RFC 5322 §2.2.3), then take the first Message-ID field.
+        $head = (string) preg_replace('/\r?\n[ \t]+/', ' ', $head);
+        if (preg_match('/^Message-ID:[ \t]*<([A-Za-z0-9!#$%&\'*+\/=?^_`{|}~.-]{1,200}@[A-Za-z0-9.\[\]:-]{1,255})>[ \t]*\r?$/im', $head, $found) !== 1) {
+            return null;
+        }
+
+        return $found[1];
+    }
+
+    /**
+     * Asks the account for the message with this Message-ID.
+     *
+     * @return array{bool, ?string} whether the account can be asked at all, and the id of the Email it holds
+     */
+    private function findEmail(JmapSession $session, string $accountId, string $messageId): array
+    {
+        [$answers, $errors] = $this->callRaw($session, [
+            ['Email/query', ['accountId' => $accountId, 'filter' => ['header' => ['Message-ID', "<{$messageId}>"]], 'limit' => 5], 'found'],
+            ['Email/get', ['accountId' => $accountId, '#ids' => ['resultOf' => 'found', 'name' => 'Email/query', 'path' => '/ids'], 'properties' => ['messageId']], 'fetched'],
+        ]);
+        if (isset($errors['found'])) {
+            // The filter is optional to support in practice; RFC 8620 §5.5 names the error. Without it the account
+            // cannot be asked, and a failed send is not repeated (see SubmissionUnknown).
+            if ($errors['found'] === 'unsupportedFilter') {
+                return [false, null];
+            }
+
+            throw new JmapMethodFailed($errors['found'], 'Email/query');
+        }
+        if (isset($errors['fetched'])) {
+            throw new JmapMethodFailed($errors['fetched'], 'Email/get');
+        }
+
+        // The filter matches text inside the header: only an exact id counts.
+        foreach (is_array($answers['fetched']['list'] ?? null) ? $answers['fetched']['list'] : [] as $email) {
+            if (is_array($email) && is_string($email['id'] ?? null) && is_array($email['messageId'] ?? null) && in_array($messageId, $email['messageId'], true)) {
+                return [true, $email['id']];
+            }
+        }
+
+        return [true, null];
+    }
+
+    /** The id of the EmailSubmission of this Email, or null when it was never submitted. */
+    private function findSubmission(JmapSession $session, string $accountId, string $emailId): ?string
+    {
+        $answers = $this->call($session, [['EmailSubmission/query', ['accountId' => $accountId, 'filter' => ['emailIds' => [$emailId]], 'limit' => 1], 'submissions']]);
+        $id = $answers['submissions']['ids'][0] ?? null;
+
+        return is_string($id) && $id !== '' ? $id : null;
+    }
+
+    /**
+     * Creates the submission, of a draft imported in the same request ($blobId)
+     * or of one that exists ($emailId), and removes the draft when it is
+     * refused.
+     */
+    private function deliver(JmapSession $session, string $accountId, ?string $blobId, ?string $emailId, string $draftsId, string $sentId, string $identityId, Envelope $envelope, bool $verifiable): string
+    {
+        $calls = [];
+        if ($blobId !== null) {
+            $calls[] = ['Email/import', [
                 'accountId' => $accountId,
                 'emails' => ['m' => [
                     'blobId' => $blobId,
                     'mailboxIds' => [$draftsId => true],
                     'keywords' => ['$draft' => true],
                 ]],
-            ], 'import'],
-            ['EmailSubmission/set', [
-                'accountId' => $accountId,
-                'create' => ['s' => [
-                    'emailId' => '#m',
-                    'identityId' => $identityId,
-                    'envelope' => [
-                        'mailFrom' => ['email' => $envelope->getSender()->getAddress(), 'parameters' => null],
-                        'rcptTo' => array_map(fn ($address) => ['email' => $address->getAddress(), 'parameters' => null], $envelope->getRecipients()),
-                    ],
-                ]],
-                'onSuccessUpdateEmail' => ['#s' => [
-                    "mailboxIds/{$draftsId}" => null,
-                    "mailboxIds/{$sentId}" => true,
-                    'keywords/$draft' => null,
-                ]],
-            ], 'submit'],
-        ]);
+            ], 'import'];
+        }
+        $calls[] = ['EmailSubmission/set', [
+            'accountId' => $accountId,
+            'create' => ['s' => [
+                'emailId' => $blobId !== null ? '#m' : $emailId,
+                'identityId' => $identityId,
+                'envelope' => [
+                    'mailFrom' => ['email' => $envelope->getSender()->getAddress(), 'parameters' => null],
+                    'rcptTo' => array_map(fn ($address) => ['email' => $address->getAddress(), 'parameters' => null], $envelope->getRecipients()),
+                ],
+            ]],
+            'onSuccessUpdateEmail' => ['#s' => [
+                "mailboxIds/{$draftsId}" => null,
+                "mailboxIds/{$sentId}" => true,
+                'keywords/$draft' => null,
+            ]],
+        ], 'submit'];
 
-        self::created($responses['import'] ?? [], 'm', 'Email/import');
+        try {
+            [$answers, $errors] = $this->callRaw($session, $calls, $verifiable);
+        } catch (JmapProtocolError) {
+            // The request went out; what came back is not an answer to it.
+            throw new SubmissionUnknown($verifiable, 'the submission');
+        }
 
-        return self::created($responses['submit'] ?? [], 's', 'EmailSubmission/set');
+        $submission = $answers['submit']['created']['s']['id'] ?? null;
+        if (is_string($submission) && $submission !== '') {
+            return $submission;
+        }
+
+        // Refused. The import is the first step: when it failed, nothing exists that could stay behind.
+        [$type, $method] = match (true) {
+            isset($errors['import']) => [$errors['import'], 'Email/import'],
+            $blobId !== null && ! is_string($answers['import']['created']['m']['id'] ?? null) => [self::setErrorType($answers['import'] ?? [], 'm'), 'Email/import'],
+            isset($errors['submit']) => [$errors['submit'], 'EmailSubmission/set'],
+            default => [self::setErrorType($answers['submit'] ?? [], 's'), 'EmailSubmission/set'],
+        };
+        $draft = $blobId !== null ? ($answers['import']['created']['m']['id'] ?? null) : $emailId;
+        if (is_string($draft) && $draft !== '') {
+            $this->destroyDraft($session, $accountId, $draft, $verifiable);
+        }
+
+        throw self::refusal($type, $method);
     }
 
-    /** All steps for one message; returns the submission id. */
-    public function sendMessage(string $rfc5322, Envelope $envelope): string
+    /** Email/set destroy of the draft of a refused submission (RFC 8621 §4.6). */
+    private function destroyDraft(JmapSession $session, string $accountId, string $draftId, bool $verifiable): void
     {
-        $session = $this->session();
-        $account = (string) $session->submissionAccount();
-        $blobId = $this->uploadBlob($session, $account, $rfc5322);
-        $mailboxes = $this->mailboxes($session, $account);
-        $identity = $this->identityId($session, $account, $envelope->getSender()->getAddress());
+        try {
+            $answer = $this->call($session, [['Email/set', ['accountId' => $accountId, 'destroy' => [$draftId]], 'destroy']])['destroy'];
+        } catch (JmapException) {
+            throw new DraftNotRemoved($verifiable);
+        }
 
-        return $this->importAndSubmit($session, $account, $blobId, $mailboxes['drafts'], $mailboxes['sent'], $identity, $envelope);
+        $destroyed = is_array($answer['destroyed'] ?? null) && in_array($draftId, $answer['destroyed'], true);
+        $gone = ($answer['notDestroyed'][$draftId]['type'] ?? null) === 'notFound';
+        if (! $destroyed && ! $gone) {
+            throw new DraftNotRemoved($verifiable);
+        }
+    }
+
+    /** @param array<mixed> $arguments */
+    private static function setErrorType(array $arguments, string $creationId): string
+    {
+        $type = $arguments['notCreated'][$creationId]['type'] ?? null;
+
+        return is_string($type) ? $type : 'notCreated';
+    }
+
+    private static function refusal(string $type, string $method): JmapException
+    {
+        return in_array($type, ['unknownMethod', 'unknownCapability', 'accountNotSupportedByMethod'], true)
+            ? new MissingMailScope
+            : new JmapMethodFailed($type, $method);
     }
 
     /**
-     * One API request; answers the arguments of each method response by its call id.
+     * One API request; answers the arguments of each method response by its
+     * call id. A method that failed is an exception (see callRaw() for the
+     * other way).
      *
      * @param  list<array{string, array<string, mixed>, string}>  $calls
      * @return array<string, array<mixed>>
      */
     private function call(JmapSession $session, array $calls): array
     {
+        [$answers, $errors] = $this->callRaw($session, $calls);
+        foreach ($calls as [$method, , $id]) {
+            if (isset($errors[$id])) {
+                throw self::refusal($errors[$id], $method);
+            }
+        }
+
+        return $answers;
+    }
+
+    /**
+     * One API request; answers the arguments of each method response by its
+     * call id, and the error type of each method that failed by its call id
+     * (RFC 8620 §3.6.2), so that the caller can clean up after a part of the
+     * request that did succeed.
+     *
+     * @param  list<array{string, array<string, mixed>, string}>  $calls
+     * @param  bool|null  $verifiable  null for a request that changes nothing; for one that does, whether a later
+     *                                 attempt can ask the account for the outcome (see SubmissionUnknown)
+     * @return array{array<string, array<mixed>>, array<string, string>}
+     */
+    private function callRaw(JmapSession $session, array $calls, ?bool $verifiable = null): array
+    {
         $body = ['using' => self::USING, 'methodCalls' => $calls];
-        $response = $this->send(fn () => $this->request($session->apiUrl)->asJson()->post($session->apiUrl, $body), 'a method call');
+        $response = $this->send(fn () => $this->request($session->apiUrl)->asJson()->post($session->apiUrl, $body), 'a method call', $verifiable);
         $json = $this->json($response);
 
         $byId = [];
+        $errors = [];
         foreach (is_array($json['methodResponses'] ?? null) ? $json['methodResponses'] : [] as $answer) {
             if (! is_array($answer) || ! is_string($answer[0] ?? null) || ! is_array($answer[1] ?? null) || ! is_string($answer[2] ?? null)) {
                 throw new JmapProtocolError('malformed_method_response');
             }
             if ($answer[0] === 'error') {
-                $type = is_string($answer[1]['type'] ?? null) ? $answer[1]['type'] : 'unknown';
-                $method = self::methodOf($calls, $answer[2]);
-                if (in_array($type, ['unknownMethod', 'unknownCapability', 'accountNotSupportedByMethod'], true)) {
-                    throw new MissingMailScope;
-                }
+                $errors[$answer[2]] ??= is_string($answer[1]['type'] ?? null) ? $answer[1]['type'] : 'unknown';
 
-                throw new JmapMethodFailed($type, $method);
+                continue;
             }
             // The first answer to a call is its own; onSuccessUpdateEmail adds an
             // implicit Email/set answer with the same call id (RFC 8621 §7.5).
             $byId[$answer[2]] ??= $answer[1];
         }
 
-        foreach ($calls as [, , $id]) {
-            if (! isset($byId[$id])) {
-                throw new JmapProtocolError('missing_method_response');
+        // A method that failed may leave the calls after it without an answer of their own.
+        if ($errors === []) {
+            foreach ($calls as [, , $id]) {
+                if (! isset($byId[$id])) {
+                    throw new JmapProtocolError('missing_method_response');
+                }
             }
         }
 
-        return $byId;
-    }
-
-    /** @param list<array{string, array<string, mixed>, string}> $calls */
-    private static function methodOf(array $calls, string $id): string
-    {
-        foreach ($calls as [$method, , $callId]) {
-            if ($callId === $id) {
-                return $method;
-            }
-        }
-
-        return 'unknown';
-    }
-
-    /** @param array<mixed> $arguments */
-    private static function created(array $arguments, string $creationId, string $method): string
-    {
-        $id = $arguments['created'][$creationId]['id'] ?? null;
-        if (is_string($id) && $id !== '') {
-            return $id;
-        }
-        $type = $arguments['notCreated'][$creationId]['type'] ?? null;
-
-        throw new JmapMethodFailed(is_string($type) ? $type : 'notCreated', $method);
+        return [$byId, $errors];
     }
 
     /**
@@ -290,8 +462,18 @@ final class JmapClient
             throw new HostNotAllowed('not_https');
         }
 
-        $request = $this->http->timeout($this->timeout)
-            ->connectTimeout(min(self::CONNECT_TIMEOUT, $this->timeout))
+        $timeout = $this->timeout;
+        if ($this->deadline !== null) {
+            // Nothing is sent when less than a second is left: a request that cannot finish is worse than none.
+            $left = $this->deadline - microtime(true);
+            if ($left < 1.0) {
+                throw new JmapConnectionFailed('the time allowed for one message');
+            }
+            $timeout = min($timeout, $left);
+        }
+
+        $request = $this->http->timeout($timeout)
+            ->connectTimeout(min(self::CONNECT_TIMEOUT, $timeout))
             ->withoutRedirecting()
             ->acceptJson()
             ->withOptions($options ?? []);
@@ -299,17 +481,24 @@ final class JmapClient
         return $this->credentials->apply($request);
     }
 
-    /** @param callable(): Response $request */
-    private function send(callable $request, string $step): Response
+    /**
+     * @param  callable(): Response  $request
+     * @param  bool|null  $verifiable  null for a request that changes nothing. For the one that submits a message:
+     *                                 a connection that fails, or a 5xx (it may come from a gateway in front of a
+     *                                 server that did the work), leaves the outcome unknown; a 4xx does not.
+     */
+    private function send(callable $request, string $step, ?bool $verifiable = null): Response
     {
         try {
             $response = $request();
         } catch (ConnectionException) {
-            throw new JmapConnectionFailed($step);
+            throw $verifiable === null ? new JmapConnectionFailed($step) : new SubmissionUnknown($verifiable, 'the submission');
         }
 
         if ($response->failed()) {
-            throw new JmapRequestFailed($response->status(), $step);
+            throw $verifiable !== null && $response->status() >= 500
+                ? new SubmissionUnknown($verifiable, 'the submission')
+                : new JmapRequestFailed($response->status(), $step);
         }
 
         return $response;

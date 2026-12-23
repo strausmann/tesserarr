@@ -9,6 +9,7 @@ namespace App\Mail;
 
 use App\Settings\SettingKey;
 use App\Settings\SettingsRegistry;
+use Illuminate\Mail\Mailables\Headers;
 use Symfony\Component\Mime\Email;
 
 /**
@@ -19,11 +20,56 @@ use Symfony\Component\Mime\Email;
  * - with a recipient key, the body is encrypted to it (PGP/MIME, RFC 3156).
  *   A key that no longer encrypts (expired or revoked since) fails the mail
  *   instead of sending it in plain text.
+ *
+ * The queue may try a delivery again (the worker of docker/entrypoint.sh
+ * runs with --tries=3). Each mail has one Message-ID for the
+ * life of its job (made when it is queued, kept in the encrypted payload),
+ * so that the JMAP client can ask the account whether an earlier attempt went
+ * out (issue 202). A failure that cannot be checked is not tried again
+ * (FailWithoutRetry), and one attempt may take less than the worker allows
+ * ($timeout above JmapClient::SEND_BUDGET, below the queue's retry_after).
  */
 trait ComposesAppMail
 {
+    /** @var list<int> seconds before the second and the third attempt: time for a server that is still busy with the first */
+    public array $backoff = [30, 120];
+
+    /** Seconds the worker lets one attempt run: more than JmapClient::SEND_BUDGET, less than retry_after. */
+    public int $timeout = 60;
+
+    /** The Message-ID of this mail, without the angle brackets; made once, when the mail is queued. */
+    public ?string $stableMessageId = null;
+
     /** The armored public key of the recipient, or null. */
     abstract protected function recipientKey(): ?string;
+
+    public function headers(): Headers
+    {
+        return new Headers(messageId: $this->stableMessageId ??= self::newMessageId());
+    }
+
+    /** @return list<FailWithoutRetry> */
+    public function middleware(): array
+    {
+        return [new FailWithoutRetry];
+    }
+
+    /** The id is fixed before the job is made, so that every attempt of the job carries it. */
+    protected function newQueuedJob()
+    {
+        $this->stableMessageId ??= self::newMessageId();
+
+        return parent::newQueuedJob();
+    }
+
+    /** 128 random bits at the domain of the sender (RFC 5322 §3.6.4); the id says nothing about the recipient or the content. */
+    private static function newMessageId(): string
+    {
+        $from = (string) MailAccount::current()->from_address;
+        $domain = str_contains($from, '@') ? substr($from, (int) strrpos($from, '@') + 1) : '';
+
+        return bin2hex(random_bytes(16)).'@'.($domain !== '' && preg_match('/\A[A-Za-z0-9.-]{1,253}\z/', $domain) === 1 ? $domain : 'tesserarr.invalid');
+    }
 
     public function build(): void
     {

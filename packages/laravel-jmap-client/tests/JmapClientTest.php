@@ -11,6 +11,7 @@ use Illuminate\Http\Client\ResponseSequence;
 use Strausmann\JmapClient\Credentials\AppPassword;
 use Strausmann\JmapClient\Credentials\BearerToken;
 use Strausmann\JmapClient\Discovery\HostGuard;
+use Strausmann\JmapClient\Exceptions\DraftNotRemoved;
 use Strausmann\JmapClient\Exceptions\HostNotAllowed;
 use Strausmann\JmapClient\Exceptions\JmapConnectionFailed;
 use Strausmann\JmapClient\Exceptions\JmapException;
@@ -18,9 +19,11 @@ use Strausmann\JmapClient\Exceptions\JmapMethodFailed;
 use Strausmann\JmapClient\Exceptions\JmapProtocolError;
 use Strausmann\JmapClient\Exceptions\JmapRequestFailed;
 use Strausmann\JmapClient\Exceptions\MissingMailScope;
+use Strausmann\JmapClient\Exceptions\SubmissionUnknown;
 use Strausmann\JmapClient\JmapClient;
 use Strausmann\JmapClient\JmapClientServiceProvider;
 use Strausmann\JmapClient\JmapTransport;
+use Strausmann\JmapClient\JmapTransportException;
 use Strausmann\JmapClient\Tests\FakeDns;
 use Strausmann\JmapClient\Tests\Support;
 use Symfony\Component\Mailer\Envelope;
@@ -36,13 +39,26 @@ use Symfony\Component\Mime\Email;
 
 const JMAP_SESSION_URL = 'https://jmap.example.com/.well-known/jmap';
 
+/**
+ * @param  list<string>  $api  the answers to the calls of the API in order: a fixture, `connection` (the
+ *                             connection fails or times out) or `http-<status>`
+ */
 function jmapFakeHttp(array $api, string $session = 'session.json'): Factory
 {
+    $answers = new ResponseSequence([]);
+    foreach ($api as $answer) {
+        match (true) {
+            $answer === 'connection' => $answers->pushFailedConnection(),
+            str_starts_with($answer, 'http-') => $answers->pushStatus((int) substr($answer, 5)),
+            default => $answers->push(Support::fixture($answer)),
+        };
+    }
+
     return Support::http([
         'jmap.example.com/.well-known/jmap' => Factory::response('', 307, ['Location' => '/jmap/session']),
         'jmap.example.com/jmap/session' => Factory::response(Support::fixture($session), 200, ['Content-Type' => 'application/json']),
         'jmap.example.com/upload/*' => Factory::response(Support::fixture('upload.json'), 201),
-        'jmap.example.com/api/' => new ResponseSequence(array_map(fn (string $f) => Factory::response(Support::fixture($f)), $api)),
+        'jmap.example.com/api/' => $answers,
     ]);
 }
 
@@ -101,7 +117,7 @@ it('maps a method error to a classified exception without the server text', func
 });
 
 it('maps a refused submission to its SetError type without the description', function () {
-    $client = new JmapClient(jmapFakeHttp(['mailboxes.json', 'identities.json', 'submit-not-created.json']), JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
+    $client = new JmapClient(jmapFakeHttp(['mailboxes.json', 'identities.json', 'submit-not-created.json', 'destroy-draft.json']), JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
 
     expect(fn () => $client->sendMessage('x', jmapEnvelope()))->toThrow(function (JmapMethodFailed $e) {
         expect($e->type)->toBe('forbiddenToSend')
@@ -115,7 +131,7 @@ it('maps a missing mail scope to MissingMailScope', function (string $session, a
 
     expect(fn () => $client->sendMessage('x', jmapEnvelope()))->toThrow(MissingMailScope::class);
 })->with([
-    'unknownMethod for the submission' => ['session.json', ['mailboxes.json', 'identities.json', 'unknown-method.json']],
+    'unknownMethod for the submission' => ['session.json', ['mailboxes.json', 'identities.json', 'unknown-method.json', 'destroy-draft.json']],
     'session without the submission capability' => ['session-without-submission.json', []],
 ]);
 
@@ -180,7 +196,8 @@ it('waits at most 15 seconds for an answer and 5 for a connection', function () 
 
 it('sends a rendered message through the transport and keeps failures free of server text', function () {
     $email = (new Email)->from('tesserarr@example.com')->to('sam@example.net')->subject('Hello')->text('Body');
-    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'import-and-submit.json']);
+    // Symfony gives the message a Message-ID, so the client looks for it first.
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-none.json', 'import-and-submit.json']);
     $transport = new JmapTransport(fn () => new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token')));
 
     $sent = $transport->send($email);
@@ -213,4 +230,228 @@ it('never shows a token in a dump of the credentials', function () {
 it('classifies every failure as a JmapException', function () {
     expect(is_subclass_of(MissingMailScope::class, JmapException::class))->toBeTrue()
         ->and(is_subclass_of(JmapConnectionFailed::class, JmapException::class))->toBeTrue();
+});
+
+/*
+| Idempotent delivery (issue 202). RFC 8621 §7.5: onSuccessUpdateEmail and
+| onSuccessDestroyEmail run only when the submission was created, so a
+| refused submission leaves the imported message in Drafts; the client
+| removes it with Email/set destroy (§4.6). The message carries a Message-ID
+| of its own (RFC 5322 §3.6.4) that stays the same on every attempt; before
+| it imports again, the client asks the account for it (Email/query with the
+| `header` filter, §4.4.1; EmailSubmission/query with `emailIds`, §7.3).
+*/
+
+const STABLE_ID = '0123456789abcdef0123456789abcdef@example.com';
+
+function jmapMessage(): string
+{
+    return "From: tesserarr@example.com\r\nMessage-ID: <".STABLE_ID.">\r\nSubject: Hello\r\n\r\nBody";
+}
+
+/** @return list<array<string, mixed>> the decoded bodies of the requests to the API, in order */
+function jmapApiCalls(Factory $http): array
+{
+    return collect($http->recorded())->map(fn (array $pair) => $pair[0])
+        ->filter(fn (Request $r) => $r->url() === 'https://jmap.example.com/api/')
+        ->map(fn (Request $r) => json_decode($r->body(), true))->values()->all();
+}
+
+function jmapMethods(Factory $http): array
+{
+    return array_map(fn (array $body) => array_column($body['methodCalls'], 0), jmapApiCalls($http));
+}
+
+function jmapUploads(Factory $http): int
+{
+    return collect($http->recorded())->filter(fn (array $pair) => str_contains($pair[0]->url(), '/upload/'))->count();
+}
+
+it('reads the Message-ID of a message, and only from its header', function (string $message, ?string $expected) {
+    expect(JmapClient::messageIdOf($message))->toBe($expected);
+})->with([
+    'a header' => ["Subject: x\r\nMessage-ID: <abc@example.com>\r\n\r\nBody", 'abc@example.com'],
+    'any case, LF only' => ["subject: x\nmessage-id: <abc@example.com>\n\nBody", 'abc@example.com'],
+    'a folded header' => ["Message-ID:\r\n <abc@example.com>\r\nSubject: x\r\n\r\nBody", 'abc@example.com'],
+    'in the body only' => ["Subject: x\r\n\r\nMessage-ID: <abc@example.com>", null],
+    'none' => ["Subject: x\r\n\r\nBody", null],
+    'not an id' => ["Message-ID: abc\r\n\r\nBody", null],
+    'an id that could break the filter' => ["Message-ID: <a\"b@example.com>\r\n\r\nBody", null],
+]);
+
+it('does not send a message the account already has submitted', function () {
+    // The first attempt reached the server, which sent the mail; its answer was lost.
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-found.json', 'submissions-found.json']);
+    $client = new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
+
+    expect($client->sendMessage(jmapMessage(), jmapEnvelope()))->toBe('ES-3bab7f9a-623e-4acf-99a5-2e67facb02a0');
+
+    expect(jmapUploads($http))->toBe(0)
+        ->and(jmapMethods($http))->toBe([['Mailbox/query', 'Mailbox/query'], ['Identity/get'], ['Email/query', 'Email/get'], ['EmailSubmission/query']]);
+    $lookup = jmapApiCalls($http)[2]['methodCalls'];
+    expect($lookup[0][1]['filter'])->toBe(['header' => ['Message-ID', '<'.STABLE_ID.'>']])
+        ->and($lookup[1][1]['#ids'])->toBe(['resultOf' => 'found', 'name' => 'Email/query', 'path' => '/ids'])
+        ->and(jmapApiCalls($http)[3]['methodCalls'][0][1]['filter'])->toBe(['emailIds' => ['Mf40b5f831efa7233b9eb1c7f']]);
+});
+
+it('submits the draft of an earlier attempt instead of importing the message again', function () {
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-found.json', 'submissions-none.json', 'submit-existing.json']);
+    $client = new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
+
+    expect($client->sendMessage(jmapMessage(), jmapEnvelope()))->toBe('ES-existing');
+
+    expect(jmapUploads($http))->toBe(0)
+        ->and(jmapMethods($http)[4])->toBe(['EmailSubmission/set']);
+    $submit = jmapApiCalls($http)[4]['methodCalls'][0][1];
+    expect($submit['create']['s']['emailId'])->toBe('Mf40b5f831efa7233b9eb1c7f')
+        ->and($submit['onSuccessUpdateEmail'])->toHaveKey('#s');
+});
+
+it('does not take a message for the one it looks for because the id contains it', function () {
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-found-other-message.json', 'import-and-submit.json']);
+    $client = new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
+
+    expect($client->sendMessage(jmapMessage(), jmapEnvelope()))->toBe('ES-3bab7f9a-623e-4acf-99a5-2e67facb02a0');
+    expect(jmapUploads($http))->toBe(1);
+});
+
+it('imports and submits a message the account does not have yet, with its own Message-ID in the upload', function () {
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-none.json', 'import-and-submit.json']);
+    $client = new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
+
+    expect($client->sendMessage(jmapMessage(), jmapEnvelope()))->toBe('ES-3bab7f9a-623e-4acf-99a5-2e67facb02a0')
+        ->and(jmapMethods($http)[3])->toBe(['Email/import', 'EmailSubmission/set']);
+    $http->assertSent(fn (Request $r) => str_contains($r->url(), '/upload/') && str_contains($r->body(), 'Message-ID: <'.STABLE_ID.'>'));
+});
+
+it('removes the imported draft when the submission is refused', function (string $submit, string $type, string $method) {
+    // RFC 8621 §7.5: nothing is moved or destroyed on its own when the submission was not created.
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-none.json', $submit, 'destroy-draft.json']);
+    $client = new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
+
+    expect(fn () => $client->sendMessage(jmapMessage(), jmapEnvelope()))->toThrow(function (JmapMethodFailed $e) use ($type, $method) {
+        expect($e->type)->toBe($type)
+            ->and($e->getMessage())->toContain($method)->not->toContain('sam@')->not->toContain('disk full');
+    });
+
+    expect(jmapMethods($http)[4])->toBe(['Email/set']);
+    $destroy = jmapApiCalls($http)[4]['methodCalls'][0][1];
+    expect($destroy['destroy'])->toBe(['Mf40b5f831efa7233b9eb1c7f'])->and($destroy)->not->toHaveKey('create')->not->toHaveKey('update');
+})->with([
+    'a submission that was not created' => ['submit-not-created.json', 'forbiddenToSend', 'EmailSubmission/set'],
+    'a submission method that failed' => ['submit-method-error.json', 'serverFail', 'EmailSubmission/set'],
+]);
+
+it('removes nothing when the import itself failed', function () {
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-none.json', 'import-not-created.json']);
+    $client = new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
+
+    expect(fn () => $client->sendMessage(jmapMessage(), jmapEnvelope()))->toThrow(function (JmapMethodFailed $e) {
+        expect($e->type)->toBe('overQuota')->and($e->getMessage())->toContain('Email/import')->not->toContain('alice@');
+    });
+    expect(jmapMethods($http))->toHaveCount(4);
+});
+
+it('removes the draft of a submission that is refused on the second attempt too', function () {
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-found.json', 'submissions-none.json', 'submit-not-created-existing.json', 'destroy-draft.json']);
+    $client = new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
+
+    expect(fn () => $client->sendMessage(jmapMessage(), jmapEnvelope()))->toThrow(JmapMethodFailed::class);
+    expect(jmapMethods($http)[5])->toBe(['Email/set']);
+});
+
+it('says so when the refused draft could not be removed, and what to do next', function (string $destroy, bool $verifiable, bool $retrySafe) {
+    $answers = ['mailboxes.json', 'identities.json', ...($verifiable ? ['lookup-none.json'] : ['lookup-unsupported-filter.json']), 'submit-not-created.json', $destroy];
+    $client = new JmapClient(jmapFakeHttp($answers), JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
+
+    expect(fn () => $client->sendMessage(jmapMessage(), jmapEnvelope()))->toThrow(function (DraftNotRemoved $e) use ($retrySafe) {
+        expect($e->reason)->toBe('draft_not_removed')
+            ->and($e->retrySafe)->toBe($retrySafe)
+            ->and($e->getMessage())->not->toContain('sam@')->not->toContain('alice@')->not->toContain('read-only');
+    });
+})->with([
+    'refused by the server' => ['destroy-refused.json', true, true],
+    'no answer' => ['connection', true, true],
+    'refused, and the account cannot be asked again' => ['destroy-refused.json', false, false],
+]);
+
+it('counts a draft that is gone already as removed', function () {
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-none.json', 'submit-not-created.json', 'destroy-not-found.json']);
+
+    expect(fn () => (new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token')))->sendMessage(jmapMessage(), jmapEnvelope()))
+        ->toThrow(JmapMethodFailed::class);
+});
+
+it('does not know whether the mail was sent when the answer to the submission is lost', function (string $lost, bool $lookup, bool $retrySafe) {
+    $answers = ['mailboxes.json', 'identities.json', $lookup ? 'lookup-none.json' : 'lookup-unsupported-filter.json', $lost];
+    $client = new JmapClient(jmapFakeHttp($answers), JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
+
+    expect(fn () => $client->sendMessage(jmapMessage(), jmapEnvelope()))->toThrow(function (SubmissionUnknown $e) use ($retrySafe) {
+        expect($e->reason)->toBe('submission_unknown')
+            ->and($e->retrySafe)->toBe($retrySafe)
+            ->and($e->getMessage())->not->toContain('sam@');
+    });
+})->with([
+    'a timeout, the next attempt can ask for the Message-ID' => ['connection', true, true],
+    'a gateway error, the next attempt can ask for the Message-ID' => ['http-502', true, true],
+    'a timeout, the account cannot be asked' => ['connection', false, false],
+    'a gateway timeout, the account cannot be asked' => ['http-504', false, false],
+]);
+
+it('knows that a rejected submission request sent nothing', function (string $answer, string $reason) {
+    $client = new JmapClient(jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-none.json', $answer]), JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
+
+    expect(fn () => $client->sendMessage(jmapMessage(), jmapEnvelope()))->toThrow(fn (JmapException $e) => expect($e->reason)->toBe($reason));
+})->with([
+    'unauthorized' => ['http-401', 'http_401'],
+    'too many requests' => ['http-429', 'http_429'],
+]);
+
+it('retries the lookup on a connection failure instead of sending', function () {
+    $client = new JmapClient(jmapFakeHttp(['mailboxes.json', 'identities.json', 'connection']), JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
+
+    expect(fn () => $client->sendMessage(jmapMessage(), jmapEnvelope()))->toThrow(JmapConnectionFailed::class);
+});
+
+it('sends a message without Message-ID as before, without asking for it', function () {
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'import-and-submit.json']);
+
+    expect((new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token')))->sendMessage("Subject: Hello\r\n\r\nBody", jmapEnvelope()))
+        ->toBe('ES-3bab7f9a-623e-4acf-99a5-2e67facb02a0');
+});
+
+it('stops before the first request when the time for one message is used up', function () {
+    $http = Support::http([]);
+
+    expect(fn () => (new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'), null, 15, 0.0))->sendMessage(jmapMessage(), jmapEnvelope()))
+        ->toThrow(JmapConnectionFailed::class);
+    expect($http->recorded()->isEmpty())->toBeTrue();
+});
+
+it('keeps the time for one message below the timeout of the queue worker', function () {
+    // queue:work stops a job after 60 s (--timeout); the queue hands a job to a second worker after retry_after (90 s).
+    expect(JmapClient::SEND_BUDGET)->toBeLessThan(60);
+});
+
+it('tells the mailer whether a failed delivery may be tried again', function (array $answers, string $reason, bool $retry) {
+    $email = (new Email)->from('tesserarr@example.com')->to('sam@example.net')->subject('Hello')->text('Body');
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-unsupported-filter.json', ...$answers]);
+    $transport = new JmapTransport(fn () => new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token')));
+
+    expect(fn () => $transport->send($email))->toThrow(function (JmapTransportException $e) use ($reason, $retry) {
+        expect($e->reason)->toBe($reason)->and($e->retry)->toBe($retry);
+    });
+})->with([
+    'unknown, and the account cannot be asked' => [['connection'], 'submission_unknown', false],
+    'a gateway error is unknown as well' => [['http-503'], 'submission_unknown', false],
+    'a refused address' => [['submit-not-created.json', 'destroy-draft.json'], 'forbiddenToSend', true],
+]);
+
+it('does not retry only what it cannot check', function () {
+    expect(JmapTransportException::from(new SubmissionUnknown(true, 'x'))->retry)->toBeTrue()
+        ->and(JmapTransportException::from(new SubmissionUnknown(false, 'x'))->retry)->toBeFalse()
+        ->and(JmapTransportException::from(new DraftNotRemoved(true))->retry)->toBeTrue()
+        ->and(JmapTransportException::from(new DraftNotRemoved(false))->retry)->toBeFalse()
+        ->and(JmapTransportException::from(new JmapConnectionFailed('x'))->retry)->toBeTrue()
+        ->and(JmapTransportException::from(new JmapRequestFailed(500, 'x'))->retry)->toBeTrue();
 });

@@ -32,7 +32,7 @@ function fakeMailDns(array $extra = []): FakeDns
 }
 
 /** The JMAP server of the package fixtures at MAIL_HOST, plus $extra routes. */
-function fakeJmapServer(array $api = ['mailboxes.json', 'identities.json', 'import-and-submit.json'], array $extra = []): void
+function fakeJmapServer(array $api = ['mailboxes.json', 'identities.json', 'lookup-none.json', 'import-and-submit.json'], array $extra = []): void
 {
     fakeMailDns();
     $session = Jmap::json('session.json');

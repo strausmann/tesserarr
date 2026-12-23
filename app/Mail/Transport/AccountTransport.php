@@ -19,6 +19,7 @@ use Strausmann\JmapClient\Credentials\Credentials;
 use Strausmann\JmapClient\Discovery\HostGuard;
 use Strausmann\JmapClient\Exceptions\JmapException;
 use Strausmann\JmapClient\JmapClient;
+use Strausmann\JmapClient\JmapTransportException;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\SentMessage;
@@ -61,7 +62,7 @@ final class AccountTransport extends AbstractTransport
             try {
                 $id = $this->jmapClient($account)->sendMessage($message->toString(), $message->getEnvelope());
             } catch (JmapException $failed) {
-                throw new TransportException($failed->getMessage(), $failed->getCode());
+                throw JmapTransportException::from($failed);
             }
             $message->setMessageId($id);
 

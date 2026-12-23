@@ -13,9 +13,8 @@ protokolliert.
 
 Tesserarr bewahrt keine Kopie einer verschickten Mail auf, wohl aber **das Mailkonto**: Über JMAP landet jede Mail im
 Ordner „Gesendet“ des Sendekontos, mit der Adresse des Empfängers und, bei einem Empfänger ohne PGP-Schlüssel, dem Link
-im Klartext. Regle die Aufbewahrung dieses Ordners im Mailserver. Eine Zustellung, die nach der Übergabe scheitert, kann
-die Mail zusätzlich im Ordner „Entwürfe“ zurücklassen, und eine Zustellung, die die Warteschlange nach einer
-Zeitüberschreitung wiederholt, kann doppelt ankommen.
+im Klartext. Regle die Aufbewahrung dieses Ordners im Mailserver. Was bei einer gescheiterten Zustellung geschieht,
+steht unter [Zustellung und Wiederholungen](#zustellung-und-wiederholungen).
 
 ## JMAP (empfohlen)
 
@@ -30,8 +29,9 @@ Zeitüberschreitung wiederholt, kann doppelt ankommen.
    VPN, Carrier-Grade-NAT …) lehnt Tesserarr ab, bis du **Mailserver in privaten Netzen erlauben**
    einschaltest. Nichts gefunden? Setze den Haken bei **Session-Adresse selbst eingeben** und trage sie ein, zum
    Beispiel `https://mail.example.org/jmap/session`.
-2. **Mit dem Mailkonto anmelden.** Bietet der Server es an, registriert sich Tesserarr als Client und zeigt einen
-   **Code**. Öffne die Anmeldeseite des Mailservers, melde dich als Absenderkonto an und gib den Code ein; Tesserarr
+2. **Mit dem Mailkonto anmelden.** Bietet der Server es an, versucht Tesserarr, sich als Client zu registrieren, und
+   zeigt einen **Code**. Ein Server kann diese Registrierung ablehnen (siehe Beispiel Stalwart); die Seite sagt es dann,
+   öffnet das Feld **Client-ID** und lässt die anderen Wege darunter offen. Öffne die Anmeldeseite des Mailservers, melde dich als Absenderkonto an und gib den Code ein; Tesserarr
    bemerkt das im Abstand, den der Server vorgibt. Dafür muss der Mailserver Tesserarr nicht erreichen können, es
    funktioniert also hinter jedem Reverse Proxy und Tunnel.
 
@@ -52,9 +52,39 @@ Tesserarr weicht nie auf einen anderen Versandweg aus.
 
 ### Beispiel: Stalwart
 
-Stalwart bietet je nach Konfiguration und DNS alle drei Suchwege, registriert Clients selbst und kennt die Anmeldung
-per Code. Gib die Absenderadresse ein, wähle **Mit Mailkonto anmelden**, öffne die angezeigte Seite und bestätige. Der
-Code gilt einige Minuten.
+Stalwart bietet je nach Konfiguration und DNS alle drei Suchwege und die Anmeldung per Code, lässt Tesserarr aber **keinen**
+Client für die Anmeldung per Code selbst registrieren: Die Registrierung eines Geräte-Clients, der spontan angelegt
+wird, lehnt es ab. Die Seite sagt dann, dass der Server Tesserarr keinen Client registrieren lässt. Wähle eines davon:
+
+- Bitte den Admin des Mailservers, einen Client für die Anmeldung per Code zu registrieren (Grant-Typ
+  `urn:ietf:params:oauth:grant-type:device_code`), und gib seine **Client-ID** ein. Wähle dann **Mit Mailkonto anmelden**,
+  öffne die angezeigte Seite und bestätige. Der Code gilt einige Minuten.
+- Nimm stattdessen ein **Token** oder ein **App-Passwort** des Absenderkontos (unter den Anmeldewegen).
+
+## Zustellung und Wiederholungen
+
+Jede Mail geht über die Warteschlange und wird bis zu dreimal versucht, im Abstand von 30 s und 120 s. Über JMAP braucht
+eine Mail je Versuch insgesamt höchstens 45 s (der Worker beendet einen Auftrag nach 60 s und gibt ihn nach `retry_after`,
+90 s, an einen anderen Worker).
+
+Jede Mail hat **eine Message-ID für alle ihre Versuche**. Bevor Tesserarr sendet, fragt es das Sendekonto nach dieser
+Message-ID und nach einer Übermittlung der Nachricht. Eine Mail, die das Konto schon übermittelt hat, wird **nicht noch
+einmal gesendet**; ein Entwurf, den ein früherer Versuch zurückließ, wird übermittelt, statt eine zweite Kopie zu
+importieren.
+
+Lehnt der Server eine Übermittlung **ab**, zerstört Tesserarr den Entwurf, den es importiert hatte (`Email/set` destroy,
+RFC 8621 §4.6). Der Auftrag scheitert mit dem Fehlertyp der Ablehnung (zum Beispiel `forbiddenToSend`); im Ordner
+„Entwürfe“ bleibt nichts von der Mail.
+
+Zwei Ausgänge sind besonders, und der gescheiterte Auftrag nennt sie (`MailDeliveryFailed … submission_unknown` oder
+`draft_not_removed`, nie den Empfänger oder den Link):
+
+| Grund | Was geschah | Was Tesserarr tut | Was du tust |
+|---|---|---|---|
+| `submission_unknown` | Die Anfrage, die die Mail übermittelt, ging hinaus, ihre Antwort kam nie (Zeitüberschreitung, abgebrochene Verbindung, 5xx eines Gateways). Der Server kann die Mail gesendet haben. | Versucht es nach der Wartezeit erneut; der nächste Versuch erkennt es an der Message-ID. Kann der Server so nicht gefragt werden (kein `header`-Filter in `Email/query`, RFC 8621 §4.4.1), versucht es **nicht** erneut. | Sieh im Ordner „Gesendet“ des Sendekontos nach, bevor du erneut einlädst. |
+| `draft_not_removed` | Der Server lehnte die Mail ab, und der Entwurf ließ sich nicht zerstören. | Versucht es erneut, wenn das Konto nach der Message-ID gefragt werden kann: Es findet den Entwurf, übermittelt ihn noch einmal und zerstört ihn wieder, wenn das abgelehnt wird; sonst hört es auf. | Lösche den Entwurf im Ordner „Entwürfe“ des Sendekontos: Er kann den Link im Klartext enthalten. |
+
+Die Testmail auf der Einstellungsseite nennt dieselben zwei Gründe.
 
 ## SMTP
 

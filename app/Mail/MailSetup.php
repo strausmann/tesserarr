@@ -52,6 +52,16 @@ final class MailSetup
 
     public const CLIENT_NAME = 'Tesserarr';
 
+    /**
+     * Reasons of a registration the mail server refused (issue 215): the page
+     * answers them at the field for a client id the server's administrator
+     * made, and leaves the other ways of signing in open.
+     */
+    public const REGISTRATION_REFUSED = ['registration_rejected', 'registration_unavailable', 'invalid_client_metadata', 'invalid_redirect_uri'];
+
+    /** What the test mail names beyond "it failed": a mail that may have gone out, a draft that stays. */
+    private const DELIVERY_OUTCOMES = ['submission_unknown', 'draft_not_removed'];
+
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly Settings $settings,
@@ -381,7 +391,11 @@ final class MailSetup
         } catch (MailDeliveryFailed $failed) {
             $this->audit->record(AuditAction::MailTested, $by, $account, ['transport' => $account->transport], AuditOutcome::Denied);
 
-            throw new MailSetupFailed(MailAccount::current()->state === MailAccount::REAUTH_REQUIRED ? 'reauth_required' : 'delivery_failed');
+            throw new MailSetupFailed(match (true) {
+                MailAccount::current()->state === MailAccount::REAUTH_REQUIRED => 'reauth_required',
+                in_array($failed->reason, self::DELIVERY_OUTCOMES, true) => (string) $failed->reason,
+                default => 'delivery_failed',
+            });
         }
 
         $this->audit->record(AuditAction::MailTested, $by, $account, ['transport' => $account->transport]);

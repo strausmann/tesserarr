@@ -12,8 +12,8 @@ link reaches a log, the audit log or an error message; a failed delivery is logg
 
 Tesserarr keeps no copy of a sent mail, but the **mail account does**: over JMAP every mail is filed in the Sent folder
 of the sending account, with the recipient's address and, for a recipient without a PGP key, the link in plain text.
-Set the retention of that folder in your mail server. A delivery that fails after the mail was handed over may leave it
-in the Drafts folder as well, and a delivery the queue retries after a timeout may arrive twice.
+Set the retention of that folder in your mail server. See [Delivery and retries](#delivery-and-retries) for what
+happens when a delivery fails.
 
 ## JMAP (recommended)
 
@@ -26,8 +26,9 @@ in the Drafts folder as well, and a delivery the queue retries after a timeout m
 
    It follows at most three redirects, https only. A server whose address is in a private network (LAN, VPN, carrier-grade NAT …) is refused until you switch on **Allow mail servers in private networks**. Found nothing? Tick
    **Enter the session address myself** and enter it, for example `https://mail.example.org/jmap/session`.
-2. **Sign in with the mail account.** When the server offers it, Tesserarr registers itself as a client and shows a
-   **code**. Open the sign-in page of the mail server, sign in as the sending account and enter the code; Tesserarr
+2. **Sign in with the mail account.** When the server offers it, Tesserarr tries to register itself as a client and shows a
+   **code**. A server may refuse that registration (see the Stalwart example); the page then says so, opens the
+   **Client ID** field and leaves the other ways below it open. Open the sign-in page of the mail server, sign in as the sending account and enter the code; Tesserarr
    notices it within the interval the server sets. This needs no address of Tesserarr that the mail server can reach, so
    it works behind any reverse proxy or tunnel.
 
@@ -47,9 +48,37 @@ needed** and no mail goes out until you sign in again. Tesserarr never falls bac
 
 ### Example: Stalwart
 
-Stalwart offers all three discovery ways (depending on its configuration and your DNS), registers clients by itself and
-offers the code sign-in. Enter the sender address, choose **Sign in with mail account**, open the page it shows and
-confirm. The code is valid for a few minutes.
+Stalwart offers all three discovery ways (depending on its configuration and your DNS) and the code sign-in, but it
+does **not** let Tesserarr register a client for the code sign-in by itself: it refuses the registration of a device
+client that was made on the fly. The page then says that the server does not let Tesserarr register a client. Do one of
+these:
+
+- Ask the administrator of the mail server to register a client for the device sign-in (grant type
+  `urn:ietf:params:oauth:grant-type:device_code`) and enter its **Client ID**, then choose **Sign in with mail account**,
+  open the page it shows and confirm. The code is valid for a few minutes.
+- Use a **token** or an **app password** of the sending account instead (below the sign-in options).
+
+## Delivery and retries
+
+Every mail is queued and tried up to three times, 30 s and 120 s apart. Over JMAP a mail takes at most 45 s per attempt
+in all (the queue worker stops a job after 60 s, and hands it to another worker after `retry_after`, 90 s).
+
+Each mail has **one Message-ID for all its attempts**. Before it sends, Tesserarr asks the sending account for that
+Message-ID and for a submission of the message. A mail the account has submitted already is **not sent again**, and a
+draft an earlier attempt left behind is submitted instead of importing a second copy.
+
+When the server **refuses** a submission, Tesserarr destroys the draft it had imported (`Email/set` destroy, RFC 8621
+§4.6). The job fails with the refusal's error type (for example `forbiddenToSend`); nothing of the mail stays in Drafts.
+
+Two outcomes are special, and the failed job names them (`MailDeliveryFailed … submission_unknown` or
+`draft_not_removed`, never the recipient or the link):
+
+| Reason | What happened | What Tesserarr does | What you do |
+|---|---|---|---|
+| `submission_unknown` | The request that submits the mail was sent, and its answer never came (timeout, dropped connection, 5xx of a gateway). The server may have sent the mail. | Tries again after the backoff, and the next attempt finds out by the Message-ID. When the server cannot be asked that way (no `header` filter in `Email/query`, RFC 8621 §4.4.1), it does **not** try again. | Look in the Sent folder of the sending account before you invite again. |
+| `draft_not_removed` | The server refused the mail and the draft could not be destroyed. | Tries again when the account can be asked by the Message-ID, which finds the draft and submits it again, and destroys it again if that is refused; else it stops. | Delete the draft in the Drafts folder of the sending account: it may hold the link in plain text. |
+
+The test mail on the settings page shows the same two reasons.
 
 ## SMTP
 

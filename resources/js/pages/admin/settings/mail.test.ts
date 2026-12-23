@@ -82,8 +82,11 @@ const props = (verification: string | null, complete: string | null) => ({
     own_address: true,
 });
 
-async function render(p: Record<string, unknown>) {
-    inertia.page.props = { translations: {}, errors: {} };
+async function render(
+    p: Record<string, unknown>,
+    errors: Record<string, string> = {},
+) {
+    inertia.page.props = { translations: {}, errors };
     app = mount(Mail as Component<Record<string, unknown>>, {
         target: document.body,
         props: p,
@@ -247,5 +250,38 @@ describe('Mail settings page', () => {
                 ),
             ),
         ).toBe(false);
+    });
+
+    it('opens the client id field when the server refused to register a client, and sends the typed id', async () => {
+        inertia.router.post.mockReset();
+        await render(discovered(true), {
+            client_id:
+                'The mail server does not let Tesserarr register a client.',
+        });
+        const field = [...document.querySelectorAll('input')].find((i) =>
+            i.labels?.[0]?.textContent?.includes(
+                'mail_settings.field.client_id',
+            ),
+        ) as HTMLInputElement;
+        const start = [...document.querySelectorAll('button')].find(
+            (b) => b.textContent?.trim() === 'mail_settings.device.start',
+        ) as HTMLButtonElement;
+
+        expect(field).toBeDefined();
+        expect(document.body.textContent).toContain(
+            'The mail server does not let Tesserarr register a client.',
+        );
+        expect(start.disabled).toBe(true);
+        field.value = 'tesserarr-device';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        await tick();
+        start.click();
+
+        await vi.waitFor(() => expect(inertia.router.post).toHaveBeenCalled());
+        expect(inertia.router.post).toHaveBeenCalledWith(
+            '/settings/mail/device',
+            { client_id: 'tesserarr-device' },
+            expect.anything(),
+        );
     });
 });
