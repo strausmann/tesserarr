@@ -21,7 +21,10 @@
                         "id": "Mf40b5f831efa7233b9eb1c7f",
                         "messageId": [
                             "0123456789abcdef0123456789abcdef@example.com"
-                        ]
+                        ],
+                        "keywords": {
+                            "$draft": true
+                        }
                     }
                 ],
                 "notFound": []

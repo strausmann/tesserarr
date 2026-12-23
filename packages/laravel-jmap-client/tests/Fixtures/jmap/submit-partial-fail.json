@@ -1,0 +1,28 @@
+{
+    "methodResponses": [
+        [
+            "Email/import",
+            {
+                "accountId": "A13824",
+                "created": {
+                    "m": {
+                        "id": "Mf40b5f831efa7233b9eb1c7f",
+                        "blobId": "B1",
+                        "threadId": "T1",
+                        "size": 1803
+                    }
+                }
+            },
+            "import"
+        ],
+        [
+            "error",
+            {
+                "type": "serverPartialFail",
+                "description": "partly done for sam@example.net"
+            },
+            "submit"
+        ]
+    ],
+    "sessionState": "75128aab4b1b"
+}

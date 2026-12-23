@@ -9,7 +9,6 @@ namespace App\Mail;
 
 use App\Settings\SettingKey;
 use App\Settings\SettingsRegistry;
-use Illuminate\Mail\Mailables\Headers;
 use Symfony\Component\Mime\Email;
 
 /**
@@ -37,16 +36,11 @@ trait ComposesAppMail
     /** Seconds the worker lets one attempt run: more than JmapClient::SEND_BUDGET, less than retry_after. */
     public int $timeout = 60;
 
-    /** The Message-ID of this mail, without the angle brackets; made once, when the mail is queued. */
+    /** The part of the Message-ID before the @; made once, when the mail is queued, and the same on every attempt. */
     public ?string $stableMessageId = null;
 
     /** The armored public key of the recipient, or null. */
     abstract protected function recipientKey(): ?string;
-
-    public function headers(): Headers
-    {
-        return new Headers(messageId: $this->stableMessageId ??= self::newMessageId());
-    }
 
     /** @return list<FailWithoutRetry> */
     public function middleware(): array
@@ -57,22 +51,21 @@ trait ComposesAppMail
     /** The id is fixed before the job is made, so that every attempt of the job carries it. */
     protected function newQueuedJob()
     {
-        $this->stableMessageId ??= self::newMessageId();
+        $this->stableMessageId ??= bin2hex(random_bytes(16));
 
         return parent::newQueuedJob();
     }
 
-    /** 128 random bits at the domain of the sender (RFC 5322 §3.6.4); the id says nothing about the recipient or the content. */
-    private static function newMessageId(): string
-    {
-        $from = (string) MailAccount::current()->from_address;
-        $domain = str_contains($from, '@') ? substr($from, (int) strrpos($from, '@') + 1) : '';
-
-        return bin2hex(random_bytes(16)).'@'.($domain !== '' && preg_match('/\A[A-Za-z0-9.-]{1,253}\z/', $domain) === 1 ? $domain : 'tesserarr.invalid');
-    }
-
     public function build(): void
     {
+        // 128 random bits at the domain of the sender (RFC 5322 §3.6.4); the id says nothing about the recipient or the content.
+        $local = $this->stableMessageId ??= bin2hex(random_bytes(16));
+        $this->withSymfonyMessage(function (Email $email) use ($local): void {
+            $domain = substr(strrchr(($email->getFrom()[0] ?? null)?->getAddress() ?? '', '@') ?: '@', 1);
+            $email->getHeaders()->remove('Message-ID');
+            $email->getHeaders()->addIdHeader('Message-ID', $local.'@'.(preg_match('/\A[A-Za-z0-9.-]{1,253}\z/', $domain) === 1 ? $domain : 'tesserarr.invalid'));
+        });
+
         /** @var string|null $mailer null until a mailer is chosen: then the default sends */
         $mailer = $this->mailer;
         if (($mailer ?? config('mail.default')) === 'tesserarr') {

@@ -194,7 +194,13 @@ final class JmapClient
             $identity = $this->identityId($session, $account, $envelope->getSender()->getAddress());
 
             $messageId = self::messageIdOf($rfc5322);
-            [$verifiable, $draftId] = $messageId === null ? [false, null] : $this->findEmail($session, $account, $messageId);
+            [$verifiable, $found, $isDraft] = $messageId === null ? [false, null, false] : $this->findEmail($session, $account, $messageId);
+            // A message that is no draft any more was submitted: onSuccessUpdateEmail took the $draft keyword off it
+            // (the server may have dropped the EmailSubmission record since, RFC 8621 §7.5).
+            if ($found !== null && ! $isDraft) {
+                return $found;
+            }
+            $draftId = $found;
             if ($draftId !== null) {
                 $submitted = $this->findSubmission($session, $account, $draftId);
                 if ($submitted !== null) {
@@ -232,19 +238,19 @@ final class JmapClient
     /**
      * Asks the account for the message with this Message-ID.
      *
-     * @return array{bool, ?string} whether the account can be asked at all, and the id of the Email it holds
+     * @return array{bool, ?string, bool} whether the account can be asked at all, the id of the Email it holds, and whether that is still a draft
      */
     private function findEmail(JmapSession $session, string $accountId, string $messageId): array
     {
         [$answers, $errors] = $this->callRaw($session, [
             ['Email/query', ['accountId' => $accountId, 'filter' => ['header' => ['Message-ID', "<{$messageId}>"]], 'limit' => 5], 'found'],
-            ['Email/get', ['accountId' => $accountId, '#ids' => ['resultOf' => 'found', 'name' => 'Email/query', 'path' => '/ids'], 'properties' => ['messageId']], 'fetched'],
+            ['Email/get', ['accountId' => $accountId, '#ids' => ['resultOf' => 'found', 'name' => 'Email/query', 'path' => '/ids'], 'properties' => ['messageId', 'keywords']], 'fetched'],
         ]);
         if (isset($errors['found'])) {
             // The filter is optional to support in practice; RFC 8620 §5.5 names the error. Without it the account
             // cannot be asked, and a failed send is not repeated (see SubmissionUnknown).
             if ($errors['found'] === 'unsupportedFilter') {
-                return [false, null];
+                return [false, null, false];
             }
 
             throw new JmapMethodFailed($errors['found'], 'Email/query');
@@ -256,11 +262,11 @@ final class JmapClient
         // The filter matches text inside the header: only an exact id counts.
         foreach (is_array($answers['fetched']['list'] ?? null) ? $answers['fetched']['list'] : [] as $email) {
             if (is_array($email) && is_string($email['id'] ?? null) && is_array($email['messageId'] ?? null) && in_array($messageId, $email['messageId'], true)) {
-                return [true, $email['id']];
+                return [true, $email['id'], is_array($email['keywords'] ?? null) && ($email['keywords']['$draft'] ?? false) === true];
             }
         }
 
-        return [true, null];
+        return [true, null, false];
     }
 
     /** The id of the EmailSubmission of this Email, or null when it was never submitted. */
@@ -317,6 +323,12 @@ final class JmapClient
         $submission = $answers['submit']['created']['s']['id'] ?? null;
         if (is_string($submission) && $submission !== '') {
             return $submission;
+        }
+
+        // RFC 8620 §3.6.2: serverPartialFail means some of the changes happened. The submission may exist, and the
+        // message is the only thing the next attempt can find it by: nothing is destroyed.
+        if (($errors['submit'] ?? null) === 'serverPartialFail') {
+            throw new SubmissionUnknown($verifiable, 'the submission');
         }
 
         // Refused. The import is the first step: when it failed, nothing exists that could stay behind.

@@ -307,6 +307,27 @@ it('submits the draft of an earlier attempt instead of importing the message aga
         ->and($submit['onSuccessUpdateEmail'])->toHaveKey('#s');
 });
 
+it('does not submit or destroy a message that is no draft any more, whatever the server kept of its submission', function () {
+    // The sending went through: the message sits in Sent, and the server dropped the EmailSubmission record (RFC 8621 §7.5).
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-found-sent.json']);
+    $client = new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
+
+    expect($client->sendMessage(jmapMessage(), jmapEnvelope()))->toBe('Mf40b5f831efa7233b9eb1c7f')
+        ->and(jmapMethods($http))->toBe([['Mailbox/query', 'Mailbox/query'], ['Identity/get'], ['Email/query', 'Email/get']])
+        ->and(jmapUploads($http))->toBe(0);
+});
+
+it('takes serverPartialFail of the submission for an unknown outcome and destroys nothing', function () {
+    // RFC 8620 §3.6.2: some of the changes may have happened, the submission among them.
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-none.json', 'submit-partial-fail.json']);
+    $client = new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
+
+    expect(fn () => $client->sendMessage(jmapMessage(), jmapEnvelope()))->toThrow(function (SubmissionUnknown $e) {
+        expect($e->retrySafe)->toBeTrue()->and($e->getMessage())->not->toContain('sam@');
+    });
+    expect(jmapMethods($http))->toHaveCount(4);
+});
+
 it('does not take a message for the one it looks for because the id contains it', function () {
     $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-found-other-message.json', 'import-and-submit.json']);
     $client = new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
