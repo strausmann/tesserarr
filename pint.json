@@ -3,7 +3,5 @@
     "rules": {
         "declare_strict_types": true
     },
-    "notPath": [
-        "tests/PHPStan/Fixtures/Providers/GroupedProperties.php"
-    ]
+    "notPath": ["tests/PHPStan/Fixtures/Providers/GroupedProperties.php"]
 }
