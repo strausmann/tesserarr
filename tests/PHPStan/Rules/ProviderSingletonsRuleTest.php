@@ -43,4 +43,13 @@ final class ProviderSingletonsRuleTest extends WorkerRuleTestCase
             [sprintf(SingletonRequestStateRule::MESSAGE, 'greeter', 'constructor parameter $guard: Illuminate\Contracts\Auth\Guard'), 36],
         ]);
     }
+
+    /**
+     * `public $singletons = [], $bindings = [...]` is one declaration with two items;
+     * the transient bindings are not singletons and are not reported.
+     */
+    public function test_it_reads_only_the_singletons_item_of_a_grouped_declaration(): void
+    {
+        $this->analyse([__DIR__.'/../Fixtures/Providers/GroupedProperties.php'], []);
+    }
 }
