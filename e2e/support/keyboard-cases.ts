@@ -3,7 +3,7 @@
 
 import { expect, request } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { label, labelContains, labelStart } from './lang';
+import { label, labelContains, labelStart, labelWith } from './lang';
 import type { Role } from './views';
 
 // The cases of e2e/keyboard.spec.ts: one for every dialog, search field and combobox of the interface (issue #11).
@@ -134,7 +134,7 @@ export async function createShare(
 export async function removeShares(page: Page): Promise<void> {
     await page.goto('/media-shares');
     const open = page.getByRole('button', {
-        name: labelStart('media_shares.remove', { name: `${PREFIX} share` }),
+        name: labelWith('media_shares.remove', 'name', `${PREFIX} share`),
     });
     if (await appears(open)) {
         while ((await open.count()) > 0) {
@@ -143,9 +143,11 @@ export async function removeShares(page: Page): Promise<void> {
             await page
                 .getByRole('dialog')
                 .getByRole('button', {
-                    name: labelStart('media_shares.remove', {
-                        name: `${PREFIX} share`,
-                    }),
+                    name: labelWith(
+                        'media_shares.remove',
+                        'name',
+                        `${PREFIX} share`,
+                    ),
                 })
                 .click();
             await expect(open).toHaveCount(before - 1);
@@ -588,18 +590,13 @@ export const keyboardCases: KeyboardCase[] = [
         },
         cleanup: async (page) => {
             await page.goto('/roles');
+            const role = labelWith('roles.delete', 'role', `${PREFIX} role`);
             await removeEach(
-                page.getByRole('button', {
-                    name: labelStart('roles.delete', {
-                        role: `${PREFIX} role`,
-                    }),
-                }),
-                page.getByRole('dialog').getByRole('button', {
-                    name: labelStart('roles.delete', {
-                        role: `${PREFIX} role`,
-                    }),
-                }),
+                page.getByRole('button', { name: role }),
+                page.getByRole('dialog').getByRole('button', { name: role }),
             );
+            // A selector that matches nothing would look like a list without leftovers: ask the page itself.
+            await expect(page.getByText(`${PREFIX} role`)).toHaveCount(0);
         },
     },
     {
@@ -674,9 +671,11 @@ export const keyboardCases: KeyboardCase[] = [
             await page.goto('/satellites');
             await removeEach(
                 page.getByRole('button', {
-                    name: labelStart('satellites.revoke', {
-                        name: `${PREFIX} satellite`,
-                    }),
+                    name: labelWith(
+                        'satellites.revoke',
+                        'name',
+                        `${PREFIX} satellite`,
+                    ),
                 }),
                 page.getByRole('dialog').getByRole('button', {
                     name: label('satellites.revoke_now'),
@@ -948,25 +947,21 @@ export const keyboardCases: KeyboardCase[] = [
             if (await appears(provider)) {
                 while ((await provider.count()) > 0) {
                     const before = await provider.count();
+                    const remove = labelWith(
+                        'oidc.remove',
+                        'name',
+                        `${PREFIX} provider`,
+                    );
                     await provider.first().click();
-                    await page
-                        .getByRole('button', {
-                            name: labelStart('oidc.remove', {
-                                name: `${PREFIX} provider`,
-                            }),
-                        })
-                        .click();
+                    await page.getByRole('button', { name: remove }).click();
                     await page
                         .getByRole('dialog')
-                        .getByRole('button', {
-                            name: labelStart('oidc.remove', {
-                                name: `${PREFIX} provider`,
-                            }),
-                        })
+                        .getByRole('button', { name: remove })
                         .click();
                     await expect(provider).toHaveCount(before - 1);
                 }
             }
+            await expect(page.getByText(`${PREFIX} provider`)).toHaveCount(0);
         },
     },
     {

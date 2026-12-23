@@ -59,6 +59,23 @@ export function labelStart(
     );
 }
 
+/**
+ * A name for a label that carries a name of test data: the placeholder `param` is filled with anything that starts
+ * with `prefix`, and the text of the key around it (a closing quote, a verb after the name in German) stays. A cleanup
+ * that looks for what an interrupted run left needs this: `labelStart` stops at the end of the filled name and misses
+ * "Delete role “E2E role 1a2b”" when it is given "E2E role".
+ */
+export function labelWith(key: string, param: string, prefix: string): RegExp {
+    const mark = '\u0001';
+    const pattern = (language: 'en' | 'de') =>
+        escape(text(key, language, { [param]: mark })).replace(
+            mark,
+            () => `${escape(prefix)}.*`,
+        );
+
+    return new RegExp(`^(?:${pattern('en')}|${pattern('de')})$`);
+}
+
 /** A name that contains the text of the key anywhere (a button whose label is built around it). */
 export function labelContains(
     key: string,
