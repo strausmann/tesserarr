@@ -80,8 +80,9 @@ checked, see below). The entry names the reason and nothing of the recipient.
   behind or be switched off on the server. Only when both are empty is the mail new.
   - Found, and no longer a draft: it went out. It is **not sent again**.
   - Found as a draft: it is submitted, no second copy is imported.
-- **When the look cannot be finished** (the server answers an error, or there are more messages in the window than are
-  read), Tesserarr does not know whether the mail went out, **sends nothing and does not try again**: the failed job
+- **When the look cannot be finished** (the server answers an error, an answer is incomplete, the folder changes while it is
+  read, or there are more messages in the window than are read; a page the server cuts short is read on from where it
+  ended), Tesserarr does not know whether the mail went out, **sends nothing and does not try again**: the failed job
   says `submission_unknown`.
 - **A refused submission** destroys the draft Tesserarr had imported (`Email/set` destroy, RFC 8621 §4.6). The job fails with the
   type of the refusal (for example `forbiddenToSend`). Nothing of the mail stays in Drafts.

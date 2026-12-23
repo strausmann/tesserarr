@@ -395,6 +395,43 @@ it('does not send when the folders cannot be read to the end', function (array $
     'more messages in the window than are read' => [['scan-full.json', 'scan-full-sent-page.json', 'scan-full-sent-page.json'], 6],
 ]);
 
+it('takes an incomplete page of the folders for unclear, never for "not sent"', function (array $scan, int $requests) {
+    // Review S2: a page that is short, has no list of ids, loses an Email, or changes while it is read proves nothing.
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-none.json', ...$scan]);
+    $client = new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
+
+    expect(fn () => $client->sendMessage(jmapMessage(), jmapEnvelope()))->toThrow(function (SubmissionUnknown $e) {
+        expect($e->retrySafe)->toBeFalse();
+    });
+    expect(jmapMethods($http))->toHaveCount($requests)->and(jmapUploads($http))->toBe(0);
+})->with([
+    'no ids in the answer' => [['scan-no-ids.json'], 4],
+    'ids that are no list' => [['scan-ids-not-a-list.json'], 4],
+    'Email/get returns fewer Emails than asked for' => [['scan-get-short.json'], 4],
+    'Email/get lost an Email' => [['scan-get-not-found.json'], 4],
+    'the query state changed between two pages' => [['scan-cut-page.json', 'scan-changed-page.json'], 5],
+    'the Email state changed between two pages' => [['scan-cut-page.json', 'scan-state-changed-page.json'], 5],
+]);
+
+it('goes on after what a server returned when it cuts a page short, and is done when the total is read', function () {
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-none.json', 'scan-cut-page.json', 'scan-rest-page.json', 'import-and-submit.json']);
+    $client = new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
+
+    expect($client->sendMessage(jmapMessage(), jmapEnvelope()))->toBe('ES-3bab7f9a-623e-4acf-99a5-2e67facb02a0');
+    // 20 of the 50 asked for came back: the next page begins at 20, and only the Sent folder is still open.
+    $second = jmapApiCalls($http)[4]['methodCalls'];
+    expect($second)->toHaveCount(2)->and($second[0][1]['position'])->toBe(20)->and($second[0][1]['calculateTotal'])->toBeTrue();
+    expect(jmapMethods($http))->toHaveCount(6);
+});
+
+it('does not read on when the total says everything was read', function () {
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-none.json', 'scan-total-complete.json', 'import-and-submit.json']);
+
+    (new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token')))->sendMessage(jmapMessage(), jmapEnvelope());
+
+    expect(jmapMethods($http))->toHaveCount(5);
+});
+
 it('retries a connection that never stood like any other failure before the send', function (string $answer, string $class) {
     $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-none.json', 'scan-none.json', $answer]);
     $client = new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));

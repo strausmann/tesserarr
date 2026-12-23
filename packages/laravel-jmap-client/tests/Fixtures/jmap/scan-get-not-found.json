@@ -1,0 +1,55 @@
+{
+    "methodResponses": [
+        [
+            "Email/query",
+            {
+                "accountId": "A13824",
+                "queryState": "q1",
+                "canCalculateChanges": false,
+                "position": 0,
+                "ids": ["M1", "M2"]
+            },
+            "q-sent"
+        ],
+        [
+            "Email/get",
+            {
+                "accountId": "A13824",
+                "state": "s1",
+                "list": [
+                    {
+                        "id": "M1",
+                        "messageId": ["M1@example.com"],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    }
+                ],
+                "notFound": ["M2"]
+            },
+            "g-sent"
+        ],
+        [
+            "Email/query",
+            {
+                "accountId": "A13824",
+                "queryState": "q1",
+                "canCalculateChanges": false,
+                "position": 0,
+                "ids": []
+            },
+            "q-drafts"
+        ],
+        [
+            "Email/get",
+            {
+                "accountId": "A13824",
+                "state": "s1",
+                "list": [],
+                "notFound": []
+            },
+            "g-drafts"
+        ]
+    ],
+    "sessionState": "75128aab4b1b"
+}

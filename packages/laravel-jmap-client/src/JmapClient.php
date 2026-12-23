@@ -305,7 +305,11 @@ final class JmapClient
     private function findInFolders(JmapSession $session, string $accountId, string $messageId, array $folders, int $since): array
     {
         $after = gmdate('Y-m-d\TH:i:s\Z', $since - self::SCAN_TOLERANCE);
+        // The folders still being read, where the next page of each begins, and the states of its first page
+        // (a change while reading is unclear).
         $open = $folders;
+        $position = array_fill_keys(array_keys($folders), 0);
+        $seen = [];
         for ($page = 0; $page < self::SCAN_PAGES && $open !== []; $page++) {
             $calls = [];
             foreach ($open as $role => $mailbox) {
@@ -313,8 +317,9 @@ final class JmapClient
                     'accountId' => $accountId,
                     'filter' => ['inMailbox' => $mailbox, 'after' => $after],
                     'sort' => [['property' => 'receivedAt', 'isAscending' => false]],
-                    'position' => $page * self::SCAN_PAGE,
+                    'position' => $position[$role],
                     'limit' => self::SCAN_PAGE,
+                    'calculateTotal' => true,
                 ], "q-{$role}"];
                 $calls[] = ['Email/get', ['accountId' => $accountId, '#ids' => ['resultOf' => "q-{$role}", 'name' => 'Email/query', 'path' => '/ids'], 'properties' => ['messageId', 'keywords']], "g-{$role}"];
             }
@@ -326,15 +331,32 @@ final class JmapClient
             if ($errors !== []) {
                 throw new SubmissionUnknown(false, 'the look into the folders');
             }
-            foreach ($open as $role => $mailbox) {
-                [$id, $isDraft] = self::matching($answers["g-{$role}"] ?? [], $messageId);
+            foreach (array_keys($open) as $role) {
+                $query = $answers["q-{$role}"] ?? [];
+                $fetched = $answers["g-{$role}"] ?? [];
+                $ids = $query['ids'] ?? null;
+                // Whatever is not plainly complete is unclear, and unclear never means "not sent": the page must be a list of
+                // ids, Email/get must have returned every one of them (an id in notFound is missing from the list), and nothing may have changed while reading.
+                if (! is_array($ids) || ! array_is_list($ids) || array_filter($ids, fn ($id) => ! is_string($id)) !== []
+                    || ! is_array($fetched['list'] ?? null)
+                    || ! self::sameIds($ids, $fetched['list'])
+                    || ! self::unchanged($seen, $role, $query['queryState'] ?? null, $fetched['state'] ?? null)) {
+                    throw new SubmissionUnknown(false, 'the look into the folders');
+                }
+                [$id, $isDraft] = self::matching($fetched, $messageId);
                 if ($id !== null) {
                     return [$id, $isDraft];
                 }
-                // A page that is not full was the last one of this folder.
-                if (count(is_array($answers["q-{$role}"]['ids'] ?? null) ? $answers["q-{$role}"]['ids'] : []) < self::SCAN_PAGE) {
+                $count = count($ids);
+                $total = $query['total'] ?? null;
+                // Done with a folder at an empty page, or when the total says everything was read.
+                if ($count === 0 || (is_int($total) && $total <= $position[$role] + $count)) {
                     unset($open[$role]);
+
+                    continue;
                 }
+                // The next page begins after what was received, not after what was asked for: a server may cut a page short.
+                $position[$role] += $count;
             }
         }
         if ($open !== []) {
@@ -342,6 +364,43 @@ final class JmapClient
         }
 
         return [null, false];
+    }
+
+    /**
+     * Whether Email/get returned exactly the Emails of the page.
+     *
+     * @param  list<string>  $ids
+     * @param  array<mixed>  $list
+     */
+    private static function sameIds(array $ids, array $list): bool
+    {
+        $got = [];
+        foreach ($list as $email) {
+            if (! is_array($email) || ! is_string($email['id'] ?? null)) {
+                return false;
+            }
+            $got[] = $email['id'];
+        }
+        sort($got);
+        $wanted = $ids;
+        sort($wanted);
+
+        return $got === $wanted;
+    }
+
+    /**
+     * Keeps the states of the first page of a folder and compares the later ones with them.
+     *
+     * @param  array<string, array{string, string}>  $seen  role => query state and Email state of the first page
+     */
+    private static function unchanged(array &$seen, string $role, mixed $queryState, mixed $state): bool
+    {
+        if (! is_string($queryState) || ! is_string($state)) {
+            return false;
+        }
+        $seen[$role] ??= [$queryState, $state];
+
+        return $seen[$role] === [$queryState, $state];
     }
 
     /**

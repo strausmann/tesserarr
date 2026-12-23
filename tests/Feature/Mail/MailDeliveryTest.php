@@ -324,3 +324,26 @@ it('does not wait for the lock of a token refresh for longer than the send may t
     expect($seen)->toBe(MailAccountTokenStore::LOCK_WAIT.'s')
         ->and(MailAccountTokenStore::LOCK_WAIT)->toBeLessThan(JmapClient::SEND_BUDGET);
 });
+
+it('turns a refused token refresh into the classified failure, without what the server said', function () {
+    // Review S1: making the client refreshes the token; its failure must leave the way a failure of the send does.
+    readyJmapAccount('oauth', [
+        'oauth_metadata' => Tests\Support\authorizationServerFixture()->toArray(),
+        'oauth_client_id' => 'c',
+        'oauth_access_token' => 'EXAMPLE_access_one',
+        'oauth_refresh_token' => 'EXAMPLE_refresh_one',
+        'oauth_expires_at' => now()->subMinute(),
+    ]);
+    fakeMailDns();
+    config(['mail.default' => 'tesserarr']);
+    Http::preventStrayRequests();
+    Http::fake(['https://mail.example.org/auth/token' => Http::response('{"status":503,"detail":"refresh refused for sam@example.invalid with EXAMPLE_server_text"}', 503, ['Content-Type' => 'application/problem+json'])]);
+
+    Mail::to('sam@example.invalid')->queue(new InvitationMail(DELIVERY_LINK, '2026-12-31 10:00 UTC', 'Tesserarr'));
+    $this->artisan('queue:work', ['connection' => 'database', '--once' => true, '--sleep' => 0, '--tries' => 1]);
+
+    $failed = DB::table('failed_jobs')->first(['exception']);
+    expect($failed)->not->toBeNull()
+        ->and((string) $failed->exception)->toStartWith(MailDeliveryFailed::class)->toContain('http_503')
+        ->not->toContain('sam@')->not->toContain('EXAMPLE_server_text')->not->toContain('refresh refused');
+});

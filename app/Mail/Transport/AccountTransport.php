@@ -62,17 +62,16 @@ final class AccountTransport extends AbstractTransport
 
         if ($account->transport === MailAccount::JMAP) {
             // The time of one send starts here: a token refresh and the wait for its lock count against it (JmapClient::SEND_BUDGET).
+            // Making the client (it refreshes the token) and the send are one step: whatever a server said in either
+            // leaves as the classified exception and nothing else.
             $started = microtime(true);
             try {
-                $client = $this->jmapClient($account, $started);
+                $id = $this->jmapClient($account, $started)->sendMessage($raw = $message->toString(), $message->getEnvelope(), MessageIds::queuedAt($raw));
+            } catch (JmapException $failed) {
+                throw JmapTransportException::from($failed);
             } catch (QueryException) {
                 // Another worker held the lock of the refresh for too long (MailAccountTokenStore::LOCK_WAIT). Nothing was sent.
                 throw new TransportException('The token refresh waited too long for another refresh (token_lock_timeout).');
-            }
-            try {
-                $id = $client->sendMessage($raw = $message->toString(), $message->getEnvelope(), MessageIds::queuedAt($raw));
-            } catch (JmapException $failed) {
-                throw JmapTransportException::from($failed);
             }
             $message->setMessageId($id);
 

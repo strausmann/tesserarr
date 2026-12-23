@@ -85,8 +85,9 @@ nichts vom Empfänger.
   hinterherhinken oder auf dem Server abgeschaltet sein. Nur wenn beides leer ist, ist die Mail neu.
   - Gefunden, und kein Entwurf mehr: Sie ging hinaus. Sie wird **nicht noch einmal gesendet**.
   - Gefunden als Entwurf: Er wird übermittelt, eine zweite Kopie wird nicht importiert.
-- **Lässt sich das Nachsehen nicht zu Ende führen** (der Server antwortet mit einem Fehler, oder im Zeitfenster liegen
-  mehr Nachrichten, als gelesen werden), weiß Tesserarr nicht, ob die Mail hinausging, **sendet nichts und versucht es nicht
+- **Lässt sich das Nachsehen nicht zu Ende führen** (der Server antwortet mit einem Fehler, eine Antwort ist unvollständig,
+  der Ordner ändert sich während des Lesens, oder im Zeitfenster liegen mehr Nachrichten, als gelesen werden; eine vom
+  Server verkürzte Seite wird dort weitergelesen, wo sie endete), weiß Tesserarr nicht, ob die Mail hinausging, **sendet nichts und versucht es nicht
   erneut**: Der gescheiterte Auftrag sagt `submission_unknown`.
 - **Eine abgelehnte Übermittlung** zerstört den Entwurf, den Tesserarr importiert hatte (`Email/set` destroy,
   RFC 8621 §4.6). Der Auftrag scheitert mit dem Typ der Ablehnung (zum Beispiel `forbiddenToSend`). Im Ordner „Entwürfe“
