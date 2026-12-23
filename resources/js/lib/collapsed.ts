@@ -31,7 +31,10 @@ export { xsrfToken };
  * Stores the state of one section. Resolves true when the server took it,
  * false when it refused or could not be reached; the caller keeps showing
  * what the user chose either way, and the next page load shows what is
- * stored.
+ * stored. The request always carries `keepalive` (a body of about fifty
+ * bytes, far below the 64 KiB the browsers allow): one that is on its way when
+ * the page is left (reload, closed tab, an external link, the back/forward
+ * cache) is finished by the browser and not cancelled with the page.
  */
 export async function saveCollapsed(
     key: string,
@@ -44,6 +47,7 @@ export async function saveCollapsed(
             'PUT',
             { section: key, collapsed },
             send,
+            { keepalive: true },
         );
 
         return response.ok;
@@ -59,8 +63,13 @@ export const COLLAPSED_SAVE_DELAY_MS = 300;
  * Sends only the last of quick changes, and one request at a time: a change
  * that comes while a request is on its way is sent after it. So two requests
  * can never arrive in the wrong order and leave the server with a state the
- * user no longer sees. `flush` sends a waiting change at once (the page is
- * left).
+ * user no longer sees. `flush` sends a waiting change at once; it is called
+ * when the section goes away (Inertia navigation, a normal request) and when
+ * the page is hidden (`pagehide`). The request on its way outlives the page
+ * (`saveCollapsed` sends with `keepalive`) and so is stored. A change made
+ * within the round trip of that request is sent when it ends; if the page is
+ * gone by then, that change is lost and the server keeps the value of the
+ * request that was on its way (the last one the user saw sent), never a mix-up.
  */
 export function latestWins<T>(
     send: (value: T) => Promise<unknown>,
@@ -91,6 +100,9 @@ export function latestWins<T>(
         },
         flush() {
             clearTimeout(timer);
+            // A request on its way is never overtaken: the server stores what
+            // arrives last, so a second request sent beside it could be
+            // overwritten by the older one. The waiting change follows it.
             void drain();
         },
     };

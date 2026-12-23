@@ -69,7 +69,36 @@ it('signs in the fixture account of the role with that role and redirects to its
 })->with([
     'friend' => ['friend', 'user', 'friend.home'],
     'operator' => ['operator', 'operator', 'dashboard'],
+    'colleague' => ['colleague', 'user', 'friend.home'],
 ]);
+
+// The colleague is the account the keyboard cases open dialogs of that need something to show: the second factors
+// an operator may reset, the passkey that is renamed, the way in that is let go.
+it('gives the colleague an authenticator app, one passkey and one connected way, once', function () {
+    bootE2eImage($this->root);
+
+    $this->get('/_testing/login/colleague');
+    $this->get('/_testing/login/colleague');
+
+    $user = User::query()->sole();
+    expect($user->username)->toBe('e2e-colleague')
+        ->and($user->two_factor_confirmed_at)->not->toBeNull()
+        ->and($user->passkeys()->count())->toBe(1)
+        ->and($user->passkeys()->sole()->name)->toBe('E2E Key')
+        ->and($user->identities()->count())->toBe(1)
+        ->and($user->identities()->sole()->method)->toBe('plex');
+});
+
+it('leaves the friend without any second factor, passkey or connected way', function () {
+    bootE2eImage($this->root);
+
+    $this->get('/_testing/login/friend');
+
+    $user = User::query()->sole();
+    expect($user->two_factor_confirmed_at)->toBeNull()
+        ->and($user->passkeys()->count())->toBe(0)
+        ->and($user->identities()->count())->toBe(0);
+});
 
 it('answers 404 on /_testing/login for an unknown role', function () {
     bootE2eImage($this->root);

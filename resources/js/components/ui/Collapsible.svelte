@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { page } from '@inertiajs/svelte';
     import ChevronDown from '@lucide/svelte/icons/chevron-down';
     import type { Snippet } from 'svelte';
-    import { onDestroy } from 'svelte';
+    import { onDestroy, onMount } from 'svelte';
     import { COLLAPSED_SAVE_DELAY_MS, isCollapsed, latestWins, saveCollapsed } from '@/lib/collapsed';
 
     /**
@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         collapsedByDefault = false,
         level = 2,
         stored = undefined,
-        save = saveCollapsed,
+        save = (key, value) => saveCollapsed(key, value),
         children,
     }: {
         section: string;
@@ -53,6 +53,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // svelte-ignore state_referenced_locally
     const store = latestWins((value: boolean) => save(section, value), COLLAPSED_SAVE_DELAY_MS);
     onDestroy(() => store.flush());
+    // Reload, closed tab, an external link, the back/forward cache: no component is destroyed then, but `pagehide`
+    // fires (also with `persisted` set, where `unload` would not). Every request carries `keepalive`, so the
+    // browser finishes it after the page is gone.
+    onMount(() => {
+        const hide = () => store.flush();
+        window.addEventListener('pagehide', hide);
+
+        return () => window.removeEventListener('pagehide', hide);
+    });
 
     function toggle(): void {
         collapsed = !collapsed;
