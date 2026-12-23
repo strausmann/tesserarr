@@ -23,17 +23,17 @@ use Tests\Support\ChildLockWait;
 function blockedChild(string $name, int $key): InvokedProcess
 {
     $config = config('database.connections.'.config('database.default'));
-    $code = '$p = new PDO("pgsql:host=".getenv("P5_HOST").";port=".getenv("P5_PORT").";dbname=".getenv("P5_DB"), getenv("P5_USER"), getenv("P5_PASS"));'
-        .'$p->query("select pg_advisory_lock(".(int) getenv("P5_KEY").")");';
+    $code = '$p = new PDO("pgsql:host=".getenv("LOCK_TEST_HOST").";port=".getenv("LOCK_TEST_PORT").";dbname=".getenv("LOCK_TEST_DB"), getenv("LOCK_TEST_USER"), getenv("LOCK_TEST_PASS"));'
+        .'$p->query("select pg_advisory_lock(".(int) getenv("LOCK_TEST_KEY").")");';
 
     return Process::timeout(60)->env([
         'PGAPPNAME' => $name,
-        'P5_HOST' => (string) $config['host'],
-        'P5_PORT' => (string) $config['port'],
-        'P5_DB' => (string) $config['database'],
-        'P5_USER' => (string) $config['username'],
-        'P5_PASS' => (string) $config['password'],
-        'P5_KEY' => (string) $key,
+        'LOCK_TEST_HOST' => (string) $config['host'],
+        'LOCK_TEST_PORT' => (string) $config['port'],
+        'LOCK_TEST_DB' => (string) $config['database'],
+        'LOCK_TEST_USER' => (string) $config['username'],
+        'LOCK_TEST_PASS' => (string) $config['password'],
+        'LOCK_TEST_KEY' => (string) $key,
     ])->start([PHP_BINARY, '-r', $code]);
 }
 
