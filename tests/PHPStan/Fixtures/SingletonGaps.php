@@ -133,6 +133,20 @@ final class Bindings extends ServiceProvider
         });
     }
 
+    public function captured(): void
+    {
+        $this->app->singleton('with-captured', function (Application $app) {
+            $service = $app->make(NullableRequest::class);
+
+            return with(null, fn () => $service);
+        });
+        $this->app->singleton('with-captured-plain', function (Application $app) {
+            $service = $app->make(Plain::class);
+
+            return with(null, fn () => $service);
+        });
+    }
+
     public function facades(): void
     {
         $this->app->singleton('app-facade', fn () => \Illuminate\Support\Facades\App::make(NullableRequest::class));

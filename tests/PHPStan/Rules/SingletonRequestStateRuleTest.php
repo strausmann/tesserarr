@@ -92,14 +92,15 @@ final class SingletonRequestStateRuleTest extends WorkerRuleTestCase
             [sprintf(self::MESSAGE, 'with-parameter', $returns('NullableRequest', $request)), 78],
             [sprintf(self::MESSAGE, 'fall-through', $returns('NullableRequest', $request)), 85],
             [sprintf(self::MESSAGE, 'loop-carried', $returns('NullableRequest', $request)), 112],
-            [sprintf(self::MESSAGE, 'app-facade', $returns('NullableRequest', $request)), 138],
-            [sprintf(self::MESSAGE, 'app-alias', $returns('NullableRequest', $request)), 139],
-            [sprintf(self::MESSAGE, 'catch-intermediate', $returns('NullableRequest', $request)), 145],
-            [sprintf(self::MESSAGE, 'in-arrow', $returns('NullableRequest', $request)), 172],
-            [sprintf(self::MESSAGE, 'instance-class', $request), 182],
-            [sprintf(self::MESSAGE, 'instance-read', 'request()'), 183],
-            [sprintf(self::MESSAGE, 'instance-variable', $request), 186],
-            [sprintf(self::MESSAGE, 'current-user', 'the instance is of the request-state type Illuminate\\Contracts\\Auth\\Authenticatable'), 192],
+            [sprintf(self::MESSAGE, 'with-captured', $returns('NullableRequest', $request)), 138],
+            [sprintf(self::MESSAGE, 'app-facade', $returns('NullableRequest', $request)), 152],
+            [sprintf(self::MESSAGE, 'app-alias', $returns('NullableRequest', $request)), 153],
+            [sprintf(self::MESSAGE, 'catch-intermediate', $returns('NullableRequest', $request)), 159],
+            [sprintf(self::MESSAGE, 'in-arrow', $returns('NullableRequest', $request)), 186],
+            [sprintf(self::MESSAGE, 'instance-class', $request), 196],
+            [sprintf(self::MESSAGE, 'instance-read', 'request()'), 197],
+            [sprintf(self::MESSAGE, 'instance-variable', $request), 200],
+            [sprintf(self::MESSAGE, 'current-user', 'the instance is of the request-state type Illuminate\\Contracts\\Auth\\Authenticatable'), 206],
         ]);
     }
 }

@@ -371,6 +371,8 @@ final class RequestState
             $parameter = $callback->params[0]->var ?? null;
             $seed = $parameter instanceof Node\Expr\Variable && is_string($parameter->name) && $first !== null
                 ? [$parameter->name => $this->builtClasses($first, $state, $scope)] : [];
+            // A variable the callback captures keeps what it held; the parameter overrides it.
+            $seed = [...$state, ...$seed];
 
             return $this->returnedClasses($callback, $scope, $seed);
         }
