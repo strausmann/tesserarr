@@ -5,6 +5,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Security\SecurityHeaders;
 use App\Models\User;
 use Illuminate\Http\Middleware\TrustProxies;
@@ -141,9 +142,10 @@ it('sends the same set on every kind of answer: page, redirect, 404, error and 3
     // No nonce twice, error pages included.
     expect(array_unique($nonces))->toHaveCount(count($nonces));
 
-    // An error page paints with the nonce of its own answer.
+    // An error page paints with a stylesheet of this origin, no inline style at all (so it also paints in the
+    // frame Inertia shows it in, where the nonce of the answer would not match).
     $error = $this->get('/no/such/page')->assertNotFound();
-    expect((string) $error->getContent())->toContain('<style nonce="'.nonceOf((string) $error->headers->get('Content-Security-Policy')).'">');
+    expect((string) $error->getContent())->toContain('error-page.css')->not->toContain('<style');
 
     // 304 and 204 answers carry the set as well.
     $notModified = $this->get('/_probe/not-modified')->assertStatus(304);
@@ -185,24 +187,33 @@ it('refuses a host that is not a host name in the policy', function () {
         ->and(SecurityHeaders::liveSource(false, 'app.example.org'))->toBe('ws://app.example.org');
 });
 
-it('sends HSTS only on a connection that is recognised as https', function () {
+it('sends no HSTS unless the operator asks for it', function () {
+    // As shipped nothing is sent, not even on https: HSTS holds for every port and service of the host name.
+    expect(config('tesserarr.hsts_max_age'))->toBeNull();
+    $this->get('https://app.example.org/login')->assertHeaderMissing('Strict-Transport-Security');
+});
+
+it('sends HSTS only on a connection that is recognised as https, with the age the operator chose', function () {
+    config(['tesserarr.hsts_max_age' => 600]);
+
     // Plain http: never (a browser ignores it there anyway, but the answer should not claim it).
     $this->get('http://app.example.org/login')->assertHeaderMissing('Strict-Transport-Security');
 
-    // https: one year, no subdomains, no preload.
-    $this->get('https://app.example.org/login')->assertHeader('Strict-Transport-Security', 'max-age=31536000');
-
-    // The operator can switch it off, or choose another age.
-    config(['tesserarr.hsts_max_age' => 0]);
-    $this->get('https://app.example.org/login')->assertHeaderMissing('Strict-Transport-Security');
-    config(['tesserarr.hsts_max_age' => 600]);
+    // https: exactly the age, no subdomains, no preload.
     $this->get('https://app.example.org/login')->assertHeader('Strict-Transport-Security', 'max-age=600');
+});
+
+it('sends max-age=0 for 0, the withdrawal of what a browser remembers', function () {
+    config(['tesserarr.hsts_max_age' => 0]);
+
+    $this->get('https://app.example.org/login')->assertHeader('Strict-Transport-Security', 'max-age=0');
 });
 
 it('believes X-Forwarded-Proto only from a proxy it trusts', function () {
     $forwarded = ['X-Forwarded-Proto' => 'https', 'X-Forwarded-Host' => 'app.example.org'];
 
     // No proxy trusted: a client cannot make the instance claim https.
+    config(['tesserarr.hsts_max_age' => 31536000]);
     TrustProxies::at([]);
     $this->get('http://app.example.org/login', $forwarded)->assertHeaderMissing('Strict-Transport-Security');
 
@@ -280,4 +291,38 @@ it('hands the nonce of the answer to Vite for the style elements it writes at ru
 
     expect($nonce)->not->toBeNull()
         ->and($response->getContent())->toContain('<meta property="csp-nonce" nonce="'.$nonce.'">');
+});
+
+it('paints a status page the framework has no view for with the layout of the app, without an inline style', function () {
+    Route::post('/_probe/post-only', fn () => 'ok');
+
+    $response = $this->get('/_probe/post-only')->assertStatus(405);
+
+    // Not Symfony's "An Error Occurred" page, whose style element carries no nonce (review of PR 281, M1).
+    expect($response->getContent())->not->toContain('An Error Occurred')
+        ->and($response->getContent())->not->toContain('<style')
+        ->and($response->getContent())->toContain('error-page.css')
+        ->and($response->getContent())->toContain('Method Not Allowed');
+});
+
+it('styles the status pages with a file, which an Inertia error frame under the policy of the page can load', function () {
+    // Inertia shows the error answer of a visit in an iframe that inherits the policy of the page, where the nonce of
+    // the answer never matches (review of PR 281, M3): a stylesheet of this origin is allowed by style-src 'self'.
+    $css = (string) file_get_contents(public_path('error-page.css'));
+
+    expect($css)->toContain('main {')
+        ->and(view('errors.minimal')->render())->toContain('href="'.asset('error-page.css').'"');
+});
+
+it('replaces the nonce of Vite with a throwaway value when the request ends', function () {
+    $middleware = app(AddSecurityHeaders::class);
+    $request = Request::create('/login');
+    $response = $middleware->handle($request, fn () => response('<p>hi</p>'));
+    $used = Vite::cspNonce();
+
+    expect($used)->toBe(SecurityHeaders::nonce($request));
+
+    $middleware->terminate($request, $response);
+
+    expect(Vite::cspNonce())->not->toBe($used)->not->toBeNull();
 });

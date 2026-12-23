@@ -182,10 +182,17 @@ test('a script, a handler, an eval and a style attribute injected into the page 
     }
 });
 
-test('another origin cannot show the interface in a frame', async ({
+test('another origin cannot show the interface in a frame, by frame-ancestors alone', async ({
     page,
     policyViolations,
 }) => {
+    // X-Frame-Options catches the same case; it is taken off the answer so that only the policy can refuse.
+    await page.route(`${base.origin}/login`, async (route) => {
+        const response = await route.fetch();
+        const headers = { ...response.headers() };
+        delete headers['x-frame-options'];
+        await route.fulfill({ response, headers });
+    });
     await page.route(`${ATTACKER}/**`, (route) =>
         route.fulfill({
             contentType: 'text/html',
@@ -204,6 +211,10 @@ test('another origin cannot show the interface in a frame', async ({
             { message: 'the frame must end on the browser error page' },
         )
         .toEqual(['chrome-error://chromewebdata/']);
+    // The browser says which rule refused it; anything else is another defect.
+    await expect
+        .poll(() => policyViolations.peek().join('\n'))
+        .toContain("frame-ancestors 'none'");
     policyViolations.take();
 });
 
@@ -333,8 +344,10 @@ test('what Caddy refuses itself carries nosniff, and a missing file answers with
     const policy = missing.headers()['content-security-policy'] ?? '';
     const nonce = /'nonce-([^']+)'/.exec(policy)?.[1] ?? '';
     expect(nonce).not.toBe('');
-    // The error page paints with the nonce of this answer.
-    expect(await missing.text()).toContain(`<style nonce="${nonce}">`);
+    // The error page paints with a stylesheet of this origin and no inline style at all.
+    const body = await missing.text();
+    expect(body).toContain('error-page.css');
+    expect(body).not.toContain('<style');
 });
 
 test('the API reference has its own policy; no other page shares its relaxed style rule', async ({
@@ -371,6 +384,41 @@ test('the API reference has its own policy; no other page shares its relaxed sty
     }
 });
 
+test('an error answer to a visit is shown whole and styled, in the frame Inertia opens, without a violation', async ({
+    page,
+    request,
+}) => {
+    // The page of a real 404, as the instance writes it; handed back as the answer to one visit.
+    const errorPage = await (await request.get('/_p10-no-such-page')).text();
+    expect(errorPage).toContain('error-page.css');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signInAs(page, 'operator');
+    await page.goto('/dashboard');
+    await page.route('**/tokens', (route) =>
+        route.request().headers()['x-inertia'] === undefined
+            ? route.continue()
+            : route.fulfill({
+                  status: 500,
+                  contentType: 'text/html; charset=utf-8',
+                  body: errorPage,
+              }),
+    );
+
+    await page.locator('a[href$="/tokens"]').first().click();
+
+    // Inertia shows the answer in an iframe that inherits the policy of the page: a nonce of the answer
+    // would not match there, a stylesheet of this origin does.
+    const frame = page.frameLocator('iframe');
+    await expect(frame.locator('h1')).toHaveText('404');
+    await expect
+        .poll(() =>
+            frame
+                .locator('h1')
+                .evaluate((h) => getComputedStyle(h).borderRightWidth),
+        )
+        .not.toBe('0px');
+});
+
 test('the fixture of the suite sees a violation on a page of a context the test made itself (self-test)', async ({
     browser,
     policyViolations,
@@ -395,26 +443,42 @@ test('the fixture of the suite sees a violation on a page of a context the test 
 });
 
 test('every spec takes its test from ./support/test, so the violation guard cannot be skipped', () => {
-    // A source scan, because there is no behaviour to test: a spec that imports `test` from Playwright runs
-    // without the guard and nothing at run time says so. It cannot tell a comment from code; the message names
-    // the file and the line.
+    // A source scan, because there is no behaviour to test: a spec that takes `test` from Playwright runs
+    // without the guard and nothing at run time says so. It reads the whole text, not line by line, so a
+    // wrapped import is seen; comments are cut first, so one cannot hide or fake an import. Strings and
+    // template literals are not told apart from code; the message names the file.
     const dir = fileURLToPath(new URL('.', import.meta.url));
+    const imports = /import\s+(type\s+)?([^'";]*?)\s+from\s+['"]([^'"]+)['"]/g;
     const offenders: string[] = [];
     for (const name of readdirSync(dir).filter((f) => f.endsWith('.spec.ts'))) {
-        readFileSync(`${dir}${name}`, 'utf8')
-            .split('\n')
-            .forEach((line, index) => {
-                if (
-                    /^import\s*\{[^}]*\btest\b[^}]*\}\s*from\s*'@playwright\/test'/.test(
-                        line,
-                    )
-                ) {
-                    offenders.push(`e2e/${name}:${index + 1}`);
-                }
-            });
+        const source = readFileSync(`${dir}${name}`, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/(^|[^:])\/\/.*$/gm, '$1');
+        let sharedTest = false;
+        for (const [, typeOnly, names, from] of source.matchAll(imports)) {
+            const takesTest =
+                typeOnly === undefined && /\btest\b|\*/.test(names);
+            if (
+                from === '@playwright/test' &&
+                typeOnly === undefined &&
+                /\btest\b|\bdefault\b|\*/.test(names)
+            ) {
+                offenders.push(`e2e/${name}: takes test from Playwright`);
+            }
+            if (from === './support/test' && takesTest) {
+                sharedTest = true;
+            }
+        }
+        // Not importing a `test` at all is fine for a file without tests; a spec has some.
+        if (!sharedTest && /\btest(\.describe)?\(/.test(source)) {
+            offenders.push(
+                `e2e/${name}: does not take test from ./support/test`,
+            );
+        }
+        if (/require\(\s*['"]@playwright\/test['"]\s*\)/.test(source)) {
+            offenders.push(`e2e/${name}: requires Playwright directly`);
+        }
     }
 
-    expect(offenders, "import { test } from './support/test' instead").toEqual(
-        [],
-    );
+    expect(offenders, "import { test } from './support/test'").toEqual([]);
 });

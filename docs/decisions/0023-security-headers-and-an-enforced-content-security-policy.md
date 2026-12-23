@@ -23,8 +23,8 @@ would have the run of the page. The interface has no inline script, so a policy 
 
 1. **Every answer** carries the headers, from one class: `App\Http\Security\SecurityHeaders`, applied by the global
    middleware `AddSecurityHeaders` (outermost, so a 404 without a route, a refused host and an error page carry them).
-   What Caddy answers itself (files, 304, its own errors) gets the same set from `docker/Caddyfile`, written with `?` so
-   it is only a default and never replaces what PHP sent.
+   What Caddy answers itself (files, 304, its own errors) gets the same set from `docker/Caddyfile`, except HSTS, written
+   with `?` so it is only a default and never replaces what PHP sent.
 2. **Three policies**, enforced, never report-only: the *page* policy (`default-src 'none'`; scripts only from this
    origin, no inline script, `style-src` with the nonce of the request; `object-src 'none'`, `base-uri 'none'`,
    `form-action 'self'`, `frame-ancestors 'none'`), the *reference* policy for `/docs/api` only (scripts by nonce, and
@@ -39,15 +39,18 @@ would have the run of the page. The interface has no inline script, so a policy 
    link to another site gets no Referer, so no invitation or recovery link and no address of the instance leaves it),
    and a `Permissions-Policy` that switches off what the interface never uses and keeps `publickey-credentials-*` and
    `clipboard-write` for this origin.
-5. **HSTS** only when the request is recognised as https: directly, or through `X-Forwarded-Proto` from a proxy named in
-   `TESSERARR_TRUSTED_PROXIES`. `max-age` one year, never `includeSubDomains` or `preload` (those decide for a domain
-   the instance does not own). `TESSERARR_HSTS_MAX_AGE=0` sends none.
-   The one conditional source is the origin of the Vite dev server, added only in the `local` environment while its hot
-   file exists.
+5. **HSTS is off as shipped.** It holds for the host name on every port and service, so the operator opts in with
+   `TESSERARR_HSTS_MAX_AGE` (seconds). Then it is sent only when the request is recognised as https: directly, or
+   through `X-Forwarded-Proto` from a proxy named in `TESSERARR_TRUSTED_PROXIES`. `0` sends `max-age=0`, the
+   withdrawal; empty or not set sends nothing. Never `includeSubDomains` or `preload` (those decide for a domain the
+   instance does not own).
 6. **A new source** is added in one place: the table of the policy in `SecurityHeaders`, with its reason, and the pinned
-   text in `tests/Feature/Security/SecurityHeadersTest.php`; the test fails until both agree. Only the maintainer
-   changes a policy, by a new ADR that supersedes this one. An operator can add a header at the proxy (two policies
-   both apply, so that only tightens) but must not replace or remove ours.
+   text in `tests/Feature/Security/SecurityHeadersTest.php`; the test fails until both agree. The one conditional
+   source is the origin of the Vite dev server, added only in the `local` environment while its hot file exists. Only
+   the maintainer changes a policy, by a new ADR that supersedes this one. A proxy in front passes the headers of the
+   instance on unchanged and sets none of the same name. Measured in the review of the PR with Caddy: a header set in `header_down` replaces
+   ours, so a looser policy at the proxy is the one the browser gets, and `header_down -Field` removes ours. Only a
+   proxy that appends a second `Content-Security-Policy` leaves ours standing (the browser enforces both).
 7. **The browser is the test.** Every e2e test fails when the browser reports a policy violation on any page it visits
    (`e2e/support/test.ts`), and `e2e/security-headers.spec.ts` shows that an injected script, handler, `eval` and style
    attribute do not run, that another origin cannot frame the interface and that no Referer leaves.

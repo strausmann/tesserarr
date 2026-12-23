@@ -52,6 +52,8 @@ async function watch(context: BrowserContext): Promise<void> {
 export type PolicyViolations = {
     /** Returns the violations reported so far and forgets them: the test says it expected them. */
     take: () => string[];
+    /** The violations so far, kept: for waiting until one has been reported. */
+    peek: () => string[];
 };
 
 export const test = base.extend<
@@ -77,6 +79,7 @@ export const test = base.extend<
             expect(browser.isConnected()).toBe(true);
             const violations: PolicyViolations = {
                 take: () => seen.splice(0, seen.length),
+                peek: () => [...seen],
             };
             await use(violations);
             // What is still here after the test body: nobody expected it.

@@ -21,13 +21,14 @@ return [
     ))),
 
     /*
-    | HSTS (Strict-Transport-Security, ADR-0023): the max-age in seconds the instance announces on a connection it
-    | recognises as https, which behind a proxy needs that proxy in TESSERARR_TRUSTED_PROXIES. 0 sends none, for an
-    | operator whose proxy sets its own policy. Never includeSubDomains, never preload: those decide for the whole
-    | domain, which the instance does not own.
+    | HSTS (Strict-Transport-Security, ADR-0023) is off: nothing is sent unless the operator sets
+    | TESSERARR_HSTS_MAX_AGE, the max-age in seconds, and then only on a connection the application recognises as
+    | https (behind a proxy that proxy must be in TESSERARR_TRUSTED_PROXIES). 0 sends `max-age=0`, which a browser
+    | takes as the withdrawal of what it remembers; empty or not set sends nothing. Never includeSubDomains, never
+    | preload: HSTS holds for the host name on every port and service, and those flags decide for the whole domain.
     */
 
-    'hsts_max_age' => max(0, (int) env('TESSERARR_HSTS_MAX_AGE', 31536000)),
+    'hsts_max_age' => is_numeric(env('TESSERARR_HSTS_MAX_AGE')) ? max(0, (int) env('TESSERARR_HSTS_MAX_AGE')) : null,
 
     /*
     | Host names the instance answers to besides the host of APP_URL (and

@@ -40,7 +40,6 @@ return Application::configure(basePath: dirname(__DIR__))
     // RoleBoot::apply); routes and channels read it from the container.
     ->withRouting(
         commands: __DIR__.'/../routes/console.php',
-        health: '/up',
         then: fn () => RoleBoot::routes(app(InstanceRole::class)),
     )
     ->withMiddleware(function (Middleware $middleware): void {

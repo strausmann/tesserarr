@@ -10,7 +10,8 @@
  * The browser hides the value of a `nonce` attribute from `getAttribute` (a
  * script cannot read it out of the markup), but the `nonce` property of an
  * element that carries it still returns it. The tags Vite prints carry it, so
- * the first of them is the source; no meta tag repeats the value in the markup.
+ * the first of them is the source; the `<meta property="csp-nonce" nonce="...">` of the page (for Vite's own run-time
+ * styles) carries it the same way, in the `nonce` attribute only and never in a `content` attribute.
  *
  * `undefined` when the page names no nonce (a test, or a page without a policy).
  */

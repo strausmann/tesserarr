@@ -122,8 +122,9 @@ final class SecurityHeaders
 
         // Only on a connection the application recognises as https: TLS ends at a proxy, and X-Forwarded-Proto counts
         // only from a proxy named in TESSERARR_TRUSTED_PROXIES (TrustProxies). A client cannot claim it.
-        $maxAge = (int) config('tesserarr.hsts_max_age', 0);
-        if ($maxAge > 0 && $request->isSecure()) {
+        // Off unless the operator asks (null); 0 is sent as max-age=0, the withdrawal.
+        $maxAge = config('tesserarr.hsts_max_age');
+        if (is_int($maxAge) && $request->isSecure()) {
             $headers['Strict-Transport-Security'] = 'max-age='.$maxAge;
         }
 
