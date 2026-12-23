@@ -59,7 +59,8 @@ COPY packages/ packages/
 RUN composer install --no-dev --no-scripts --no-autoloader --no-interaction --prefer-dist
 
 COPY . .
-# app/Testing and routes/testing.php are the sign-in of the browser tests;
+# app/Testing and routes/testing.php are the routes of the browser tests (sign-in,
+# invitations, portal accounts);
 # only the e2e stage puts them back (App\Runtime\E2eImage).
 RUN rm -rf tests CLAUDE.md playwright.config.ts vitest.config.ts app/Testing routes/testing.php \
     && composer dump-autoload --no-dev --classmap-authoritative --no-interaction \
@@ -223,9 +224,9 @@ CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]
 
 # -----------------------------------------------------------------------------
 # The browser tests run against the production image with one difference: the
-# sign-in route /_testing/login/{role}. Its two files and the marker exist in
-# this stage only (App\Runtime\E2eImage); the environment stays as in
-# production. The class map is rebuilt so the controller can be loaded.
+# routes under /_testing (sign-in, invitations, portal accounts). Their two files
+# and the marker exist in this stage only (App\Runtime\E2eImage); the environment
+# stays as in production. The class map is rebuilt so the controllers can be loaded.
 FROM app AS e2e
 
 USER root

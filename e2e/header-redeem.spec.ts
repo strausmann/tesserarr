@@ -209,7 +209,11 @@ test('does not honour a forged portal entry straight at the instance, and the in
     const link = await newInvitation(request, 'access');
     const subject = newSubject();
 
-    // Straight at the instance with the headers and the secret a portal would send: the address is not the portal's.
+    // Straight at the instance with the headers a portal would send, but not from the portal's address and
+    // with a wrong secret. Two layers refuse this (the sender address first, then the secret), and either
+    // is enough: this test turns red only when both are gone, so it proves the outcome (nobody is signed in,
+    // nothing is made, the link is not used up) and not either layer. Each layer alone is pinned by the PHP
+    // tests of the middleware (tests/Feature/Auth/HeaderLoginTest.php: sender, missing, empty and wrong secret).
     const forger = await browser.newContext({
         locale: 'de-DE',
         extraHTTPHeaders: {

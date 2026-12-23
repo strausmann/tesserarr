@@ -506,10 +506,11 @@ input:
 production environment. The only difference is the `e2e` stage of `docker/Dockerfile`: it adds `routes/testing.php` and
 `app/Testing/`, which sign a test in through `/_testing/login/{role}` and issue an invitation through
 `/_testing/invitation/{kind}` (`access`, `expired` or `recovery`, as the console commands do; the test container cannot
-call Artisan), and creates the marker file `.e2e-image`. The
+call Artisan) and remove the accounts of the header portal specs through `/_testing/portal-accounts/remove`, and creates
+the marker file `.e2e-image`. The
 routes are registered only when the marker and the route file exist (`App\Runtime\E2eImage`). The published image contains
 neither: the vendor stage deletes both files, `.dockerignore` keeps a marker out of the build context, and
-`scripts/smoke/runtime.sh` checks that the route answers 404 even with `APP_ENV=testing`. No environment variable can
+`scripts/smoke/runtime.sh` checks that every `_testing` route answers 404 even with `APP_ENV=testing`. No environment variable can
 switch it on.
 
 ```bash

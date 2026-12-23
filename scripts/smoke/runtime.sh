@@ -9,9 +9,9 @@
 #   2. the satellite role boots without a database (artisan about, exit 0)
 #   3. the process runs as UID 10001
 #   4. code is read-only for that user; storage/ and bootstrap/cache/ are writable
-#   5. the sign-in of the browser tests is absent: no marker, no route file,
-#      no controller, and /_testing/login/operator answers 404 even with
-#      APP_ENV=testing and TESSERARR_E2E_LOGIN=true
+#   5. the routes of the browser tests are absent: no marker, no route file,
+#      no controller in the class map, and every route of routes/testing.php
+#      answers 404 even with APP_ENV=testing and TESSERARR_E2E_LOGIN=true
 set -euo pipefail
 
 image="${1:-tesserarr:dev}"
@@ -50,10 +50,10 @@ docker run --rm --entrypoint sh "$image" -c '
     for path in /app/.e2e-image /app/routes/testing.php /app/app/Testing; do
         if [ -e "$path" ]; then echo "present: $path"; exit 1; fi
     done
-    if grep -q E2eLoginController /app/vendor/composer/autoload_classmap.php; then
-        echo "the class map lists E2eLoginController"; exit 1
+    if grep -qE "App.{1,2}Testing" /app/vendor/composer/autoload_classmap.php; then
+        echo "the class map lists a class of App\\Testing"; exit 1
     fi
-' || fail "the sign-in of the browser tests is part of the image"
+' || fail "the routes of the browser tests are part of the image"
 echo "ok: no e2e marker, route file or controller in the image"
 
 # The settings an operator could set by mistake (TESSERARR_E2E_LOGIN switched
@@ -64,11 +64,19 @@ docker run -d --name "$web" -e APP_ENV=testing -e TESSERARR_E2E_LOGIN=true \
     -e APP_KEY="base64:$(head -c 32 /dev/urandom | base64)" \
     -e TESSERARR_PII_KEY="base64:$(head -c 32 /dev/urandom | base64)" -e TESSERARR_BLIND_INDEX_KEY="base64:$(head -c 32 /dev/urandom | base64)" "$image" >/dev/null
 trap 'docker rm -f "$web" >/dev/null 2>&1 || true' EXIT
-status=000
-for _ in $(seq 1 30); do
-    status="$(docker exec "$web" curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/_testing/login/operator || true)"
-    [ "$status" != 000 ] && break
-    sleep 1
+# Every route of routes/testing.php, read from the repository (the file is not in
+# the image), with a valid value in place of each {parameter} (an invalid one would
+# answer 404 from a registered route and prove nothing): a new route is checked
+# without anybody having to add it here.
+routes="$(grep -oE "_testing/[A-Za-z0-9_{}/.-]+" "$(dirname "$0")/../../routes/testing.php" | sed -E -e 's/\{role\}/operator/g' -e 's/\{kind\}/access/g' -e 's/\{[A-Za-z_]+\}/probe/g')"
+[ -n "$routes" ] || fail "no _testing route found in routes/testing.php"
+for route in $routes; do
+    status=000
+    for _ in $(seq 1 30); do
+        status="$(docker exec "$web" curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8080/$route" || true)"
+        [ "$status" != 000 ] && break
+        sleep 1
+    done
+    [ "$status" = 404 ] || fail "/$route answered $status with APP_ENV=testing, expected 404"
+    echo "ok: /$route answers 404 with APP_ENV=testing and TESSERARR_E2E_LOGIN=true"
 done
-[ "$status" = 404 ] || fail "/_testing/login/operator answered $status with APP_ENV=testing, expected 404"
-echo "ok: /_testing/login answers 404 with APP_ENV=testing and TESSERARR_E2E_LOGIN=true"

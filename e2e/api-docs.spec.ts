@@ -13,50 +13,24 @@ import { signInAs } from './support/gate';
 // "Test request" window with a request sent, the colour theme, the schemas).
 //
 // What counts as foreign: any http, https, ws or wss address whose host is not
-// the instance's own. `data:` and `blob:` stay in the browser. Links a person
-// may follow ("Open API Client", "Powered by Scalar") are `<a>` elements that
-// load nothing; they are not requests and not part of this test.
+// the instance's own. `data:` and `blob:` stay in the browser. The one link the
+// page keeps to Scalar ("Powered by Scalar") is an `<a>` element that loads
+// nothing; "Open API Client" (client.scalar.com, with the address of this
+// instance in its query) is switched off (`hideClientButton`) and both tests
+// check that it is gone.
 //
-// The instance has no `/api/v1` operation yet, so the reference shows only its
-// introduction. The test that uses the reference therefore answers the
-// document's address with a small document of its own (same origin, one
-// operation, one schema): the page asks for it as it asks for the real one,
-// and every control that needs an operation has one to work on.
+// The page is the real one, with the document the instance generates. That
+// document is made on the first request, which takes seconds; `networkidle`
+// can come in the gap between the page and the document, when the sidebar
+// still shows only the introduction. Every test therefore waits for an
+// operation of the real document to be on the page before it reads or uses it.
 
 test.use({ locale: 'de-DE', viewport: { width: 1440, height: 900 } });
 
 const base = new URL(process.env.E2E_BASE_URL ?? 'http://127.0.0.1:8080');
 
-const DOCUMENT = {
-    openapi: '3.1.0',
-    info: { title: 'Tesserarr API', version: '1.0.0' },
-    servers: [{ url: '/api/v1' }],
-    tags: [{ name: 'Health' }],
-    paths: {
-        '/ping': {
-            get: {
-                tags: ['Health'],
-                operationId: 'ping',
-                summary: 'Ping the instance',
-                responses: {
-                    '200': {
-                        description: 'Pong',
-                        content: {
-                            'application/json': {
-                                schema: { $ref: '#/components/schemas/Pong' },
-                            },
-                        },
-                    },
-                },
-            },
-        },
-    },
-    components: {
-        schemas: {
-            Pong: { type: 'object', properties: { ok: { type: 'boolean' } } },
-        },
-    },
-};
+/** The first operation of the document; its group is open when the page loads. */
+const OPERATION = 'List the media shares you see';
 
 /** Records the address of every request and every WebSocket of every page of the context. */
 function recordAddresses(context: BrowserContext, page: Page): string[] {
@@ -94,6 +68,19 @@ async function loadedByMarkup(page: Page): Promise<string[]> {
     return named
         .filter((value) => /^(https?:)?\/\//.test(value))
         .map((value) => new URL(value, base.origin).href);
+}
+
+/** Opens the reference and waits until the generated document is on the page. */
+async function openReference(page: Page): Promise<void> {
+    await page.goto('/docs/api', { waitUntil: 'networkidle' });
+    await expect(
+        page.getByRole('link', { name: new RegExp(`^${OPERATION}`) }).first(),
+    ).toBeVisible();
+}
+
+/** "Open API Client" sends the address of this instance's document to Scalar's client: it is not offered. */
+async function expectNoScalarClientLink(page: Page): Promise<void> {
+    await expect(page.locator('a[href*="client.scalar.com"]')).toHaveCount(0);
 }
 
 test('records a request to a foreign host (the recorder can fail)', async ({
@@ -136,17 +123,18 @@ test('the API reference sends no request to a foreign host when it opens', async
     await signInAs(page, 'friend');
     const seen = recordAddresses(context, page);
 
-    await page.goto('/docs/api', { waitUntil: 'networkidle' });
+    await openReference(page);
 
-    // First what matters: a page that cannot load its bundle from elsewhere names the host here, before
+    // First what matters: a page that loads its bundle from elsewhere names the host here, before
     // anything below complains about a page that did not render.
     expect(
         foreignHosts(await loadedByMarkup(page)),
         'hosts the markup loads from',
     ).toEqual([]);
     expect(foreignHosts(seen), 'hosts other than the instance').toEqual([]);
+    await expectNoScalarClientLink(page);
 
-    // And the page really is the reference: its bundle and the instance's own document were fetched from the instance.
+    // And the page really is the reference: its bundle and the instance's own document came from the instance.
     await expect(page.locator('#app')).toContainText('Tesserarr API');
     expect(seen).toContain(`${base.origin}/build/scalar/standalone.js`);
     expect(seen).toContain(`${base.origin}/docs/api/openapi.json`);
@@ -160,26 +148,24 @@ test('the API reference sends no request to a foreign host while it is used', as
     const context = await browser.newContext({ locale: 'de-DE' });
     const page = await context.newPage();
     await signInAs(page, 'friend');
-    await page.route('**/docs/api/openapi.json', (route) =>
-        route.fulfill({ json: DOCUMENT }),
-    );
     const seen = recordAddresses(context, page);
 
-    await page.goto('/docs/api', { waitUntil: 'networkidle' });
-    await expect(
-        page.getByRole('link', { name: /^Ping the instance/ }),
-    ).toBeVisible();
+    await openReference(page);
 
     // The search: open, type, close.
     await page.getByRole('button', { name: /^Open Search/ }).click();
-    await page.keyboard.type('ping');
+    await page.keyboard.type('shares');
     await page.waitForLoadState('networkidle');
     await page.keyboard.press('Escape');
 
-    // An operation of the sidebar, its schema, and the schemas section.
-    await page.getByRole('link', { name: /^Ping the instance/ }).click();
+    // An operation of the sidebar, its schema, and further groups (one with a POST operation).
+    await page
+        .getByRole('link', { name: new RegExp(`^${OPERATION}`) })
+        .first()
+        .click();
     await page.getByText('Show Schema', { exact: true }).first().click();
-    await page.getByRole('button', { name: 'Open Group - Schemas' }).click();
+    await page.getByRole('button', { name: 'Open Group - Invitation' }).click();
+    await page.getByRole('button', { name: 'Open Group - Me' }).click();
     await page.waitForLoadState('networkidle');
 
     // The colour theme.
@@ -188,16 +174,20 @@ test('the API reference sends no request to a foreign host while it is used', as
 
     // "Test request": the window opens and a request is sent. It goes to this instance (and is answered
     // there: not signed in with a token, so with an error), never through a proxy of the reference.
-    await page.getByRole('button', { name: /^Test Request/ }).click();
+    await page
+        .getByRole('button', { name: 'Test Request (get /catalog/shares)' })
+        .click();
     const client = page.getByRole('dialog', { name: 'API Client' });
     await expect(client).toBeVisible();
     await client
-        .getByRole('button', { name: 'Send get request to /api/v1/ping' })
+        .getByRole('button', {
+            name: 'Send get request to /api/v1/catalog/shares',
+        })
         .click();
-    const ping = `${base.origin}/api/v1/ping`;
+    const sent = `${base.origin}/api/v1/catalog/shares`;
     // Until the request has gone somewhere: to the instance, or (a fault) to another host.
     await expect
-        .poll(() => seen.includes(ping) || foreignHosts(seen).length > 0)
+        .poll(() => seen.includes(sent) || foreignHosts(seen).length > 0)
         .toBe(true);
     await page.waitForLoadState('networkidle');
     await client.getByRole('button', { name: 'Close Client' }).click();
@@ -207,6 +197,7 @@ test('the API reference sends no request to a foreign host while it is used', as
         'hosts the markup loads from',
     ).toEqual([]);
     expect(foreignHosts(seen), 'hosts other than the instance').toEqual([]);
-    expect(seen, 'the request went to the instance').toContain(ping);
+    expect(seen, 'the request went to the instance').toContain(sent);
+    await expectNoScalarClientLink(page);
     await context.close();
 });
