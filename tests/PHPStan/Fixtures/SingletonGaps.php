@@ -133,6 +133,33 @@ final class Bindings extends ServiceProvider
         });
     }
 
+    public function exceptions(): void
+    {
+        $this->app->singleton('catch-intermediate', function (Application $app) {
+            $service = new Plain;
+            try {
+                $service = new NullableRequest(null);
+                $this->lookup() ?? throw new \RuntimeException;
+                $service = new Plain;
+            } catch (\RuntimeException) {
+                return $service;
+            }
+
+            return new Plain;
+        });
+        $this->app->singleton('catch-plain', function (Application $app) {
+            $service = new Plain;
+            try {
+                $service = new OtherPlain;
+                $this->lookup() ?? throw new \RuntimeException;
+            } catch (\RuntimeException) {
+                return $service;
+            }
+
+            return new Plain;
+        });
+    }
+
     public function nested(): void
     {
         $this->app->booted(fn () => $this->app->singleton('in-arrow', fn () => new NullableRequest(null)));

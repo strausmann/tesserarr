@@ -72,6 +72,13 @@ final class RequestState
     /** Container methods that resolve a binding. */
     public const MAKE_METHODS = ['make', 'makeWith', 'get', 'build'];
 
+    /**
+     * States seen along the way while the body of a try block is followed, null outside one.
+     *
+     * @var list<array<string, list<string>>>|null
+     */
+    private ?array $trail = null;
+
     public function __construct(private readonly ReflectionProvider $reflectionProvider) {}
 
     /**
@@ -195,6 +202,10 @@ final class RequestState
                 continue;
             }
             $state = $this->followStatement($statement, $state, $scope, $returned);
+            // Inside a try body every state along the way may be the one a catch block starts from.
+            if ($this->trail !== null) {
+                $this->trail[] = $state;
+            }
         }
 
         return $state;
@@ -256,10 +267,14 @@ final class RequestState
         }
 
         if ($statement instanceof Node\Stmt\TryCatch) {
+            $outer = $this->trail;
+            $this->trail = [$state];
             $afterTry = $this->followStatements($statement->stmts, $state, $scope, $returned);
+            $alongTheWay = self::merge($this->trail);
+            $this->trail = $outer;
             $branches = [$state, $afterTry];
             foreach ($statement->catches as $catch) {
-                $branches[] = $this->followStatements($catch->stmts, self::merge([$state, $afterTry]), $scope, $returned);
+                $branches[] = $this->followStatements($catch->stmts, self::merge([$state, $afterTry, $alongTheWay]), $scope, $returned);
             }
             $merged = self::merge($branches);
 

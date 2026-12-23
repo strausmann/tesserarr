@@ -92,11 +92,12 @@ final class SingletonRequestStateRuleTest extends WorkerRuleTestCase
             [sprintf(self::MESSAGE, 'with-parameter', $returns('NullableRequest', $request)), 78],
             [sprintf(self::MESSAGE, 'fall-through', $returns('NullableRequest', $request)), 85],
             [sprintf(self::MESSAGE, 'loop-carried', $returns('NullableRequest', $request)), 112],
-            [sprintf(self::MESSAGE, 'in-arrow', $returns('NullableRequest', $request)), 138],
-            [sprintf(self::MESSAGE, 'instance-class', $request), 148],
-            [sprintf(self::MESSAGE, 'instance-read', 'request()'), 149],
-            [sprintf(self::MESSAGE, 'instance-variable', $request), 152],
-            [sprintf(self::MESSAGE, 'current-user', 'the instance is of the request-state type Illuminate\\Contracts\\Auth\\Authenticatable'), 158],
+            [sprintf(self::MESSAGE, 'catch-intermediate', $returns('NullableRequest', $request)), 138],
+            [sprintf(self::MESSAGE, 'in-arrow', $returns('NullableRequest', $request)), 165],
+            [sprintf(self::MESSAGE, 'instance-class', $request), 175],
+            [sprintf(self::MESSAGE, 'instance-read', 'request()'), 176],
+            [sprintf(self::MESSAGE, 'instance-variable', $request), 179],
+            [sprintf(self::MESSAGE, 'current-user', 'the instance is of the request-state type Illuminate\\Contracts\\Auth\\Authenticatable'), 185],
         ]);
     }
 }
