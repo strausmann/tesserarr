@@ -84,10 +84,14 @@ jobs:
             fi
           fi
 
-      # The token is limited to this repository of this owner (owner +
-      # repositories, see the action's README) and to the permissions Renovate
-      # needs (the app may hold more); it expires after an hour and is revoked
-      # when the job ends.
+      # The token is limited to this repository by leaving `owner` and `repositories`
+      # out: the pinned action then takes GITHUB_REPOSITORY ("Inputs 'owner' and
+      # 'repositories' are not set. Creating token for this repository", lib/main.js
+      # at the pinned commit). Do not pass `owner` alone, or an empty
+      # `repositories` (the event object of a `schedule` run is not reliably filled):
+      # the action then creates a token for ALL repositories of the installation.
+      # The permissions are those Renovate documents for a GitHub App (the app may
+      # hold more); the token expires after an hour and is revoked when the job ends.
       - name: Installation token of the Renovate app
         id: token
         if: steps.app.outputs.mode == 'client'
@@ -95,8 +99,6 @@ jobs:
         with:
           client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
           permission-administration: read
           permission-checks: write
           permission-contents: write
@@ -115,8 +117,6 @@ jobs:
         with:
           app-id: ${{ secrets.RENOVATE_APP_ID }}
           private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
           permission-administration: read
           permission-checks: write
           permission-contents: write

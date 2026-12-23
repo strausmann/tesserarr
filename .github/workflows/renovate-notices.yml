@@ -150,6 +150,7 @@ jobs:
             echo "::notice title=Renovate notices::The Renovate app credentials are not set. THIRD_PARTY_NOTICES was not committed; regenerate it by hand (CONTRIBUTING.md)."
           fi
 
+      # No `owner` and no `repositories`: the token is for this repository only (see renovate.yml).
       - name: Installation token of the Renovate app
         id: token
         if: steps.app.outputs.mode == 'client'
@@ -157,8 +158,6 @@ jobs:
         with:
           client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
           permission-contents: write
           permission-metadata: read
 
@@ -169,8 +168,6 @@ jobs:
         with:
           app-id: ${{ secrets.RENOVATE_APP_ID }}
           private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
           permission-contents: write
           permission-metadata: read
 

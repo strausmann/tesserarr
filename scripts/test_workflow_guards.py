@@ -319,6 +319,7 @@ def steps_of(text: str, job: str) -> list[str]:
 
 # The inputs of actions/create-github-app-token at the pinned commit (its action.yml, read for #129):
 # `app-id` is deprecated in favour of `client-id`; main.js reads `client-id` first and falls back to `app-id`.
+# `owner`, `repositories` and `enterprise` are declared too but must stay unused here (test_no_token_step_names_an_owner_or_repositories).
 APP_TOKEN_INPUTS = {"client-id", "app-id", "private-key", "owner", "repositories", "enterprise", "skip-token-revoke", "github-api-url"}
 APP_TOKEN_PIN = "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc"
 
@@ -363,6 +364,29 @@ class RenovateAppCredentialsTest(unittest.TestCase):
                     unknown = {k for k in with_keys(step) if k not in APP_TOKEN_INPUTS and not k.startswith("permission-")}
                     self.assertEqual(unknown, set())
                     self.assertIn("private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}", step)
+
+    def test_no_token_step_names_an_owner_or_repositories(self) -> None:
+        # With `owner` and no (or an empty) `repositories` the pinned action creates a token for ALL repositories of
+        # the owner (lib/main.js, "Creating token for all repositories owned by ..."), and the event object of a
+        # `schedule` run is not reliably filled, so `repositories: ${{ github.event.repository.name }}` can be empty
+        # (N8). Without both inputs the action takes GITHUB_REPOSITORY, which is always set.
+        seen = 0
+        for path in sorted(WORKFLOWS.glob("*.yml")):
+            text = path.read_text()
+            for step in re.split(r"\n      - ", text):
+                if "actions/create-github-app-token@" not in step:
+                    continue
+                seen += 1
+                with self.subTest(workflow=path.name):
+                    self.assertTrue({"owner", "repositories", "enterprise"}.isdisjoint(with_keys(step)), step)
+                    self.assertNotIn("github.event.repository", step)
+        self.assertGreaterEqual(seen, 2)
+
+    def test_the_token_of_the_notices_job_can_only_write_contents(self) -> None:
+        text = (WORKFLOWS / "renovate-notices.yml").read_text()
+        for step in text.split("\n      - "):
+            if "actions/create-github-app-token@" in step:
+                self.assertEqual({k for k in with_keys(step) if k.startswith("permission-")}, {"permission-contents", "permission-metadata"})
 
     def test_the_mode_prefers_the_client_id_and_needs_the_key(self) -> None:
         for name in self.WORKFLOW_FILES:
