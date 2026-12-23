@@ -187,23 +187,21 @@ describe('MediaShares', () => {
         );
     });
 
-    it('removes a share only after asking', async () => {
+    it('offers no removal in a row: it is in the danger zone of the page a row opens', async () => {
         await render({ shares });
 
-        button('media_shares.remove').click();
-        flushSync();
-        expect(inertia.router.delete).not.toHaveBeenCalled();
-        expect(document.body.textContent).toContain(
-            'media_shares.remove_confirm.body',
+        const names = [...document.querySelectorAll('button')].map(
+            (b) => b.getAttribute('aria-label') ?? b.textContent ?? '',
         );
-
-        inDialog('media_shares.remove').dispatchEvent(
-            new MouseEvent('click', { bubbles: true }),
+        expect(names.some((n) => n.includes('media_shares.remove'))).toBe(
+            false,
         );
-
-        expect(inertia.router.delete).toHaveBeenCalledWith(
-            '/media-shares/1',
-            expect.anything(),
+        // The row opens the rules page (the link in the title, and the chevron for a thumb).
+        const links = [...document.querySelectorAll('a')].map(
+            (a) => new URL(a.href).pathname,
         );
+        expect(
+            links.filter((p) => p === '/media-shares/1/grants'),
+        ).toHaveLength(2);
     });
 });

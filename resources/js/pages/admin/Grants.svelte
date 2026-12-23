@@ -7,10 +7,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 <script lang="ts">
-    import { Link } from '@inertiajs/svelte';
+    import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+    import Trash2 from '@lucide/svelte/icons/trash-2';
+    import { Link, page, router } from '@inertiajs/svelte';
     import { onDestroy, onMount } from 'svelte';
     import AppHead from '@/components/AppHead.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
+    import DataList from '@/components/ui/DataList.svelte';
+    import Dialog from '@/components/ui/Dialog.svelte';
+    import RowActions from '@/components/ui/RowActions.svelte';
+    import type { DataColumn } from '@/lib/data-list';
     import { LevelError, LevelLoader, formatBytes, type LevelEntry, type LevelPage } from '@/lib/catalog';
     import {
         GrantError,
@@ -42,6 +48,25 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         users,
         users_truncated = false,
     }: { share: { id: number; name: string }; users: User[]; users_truncated?: boolean } = $props();
+
+    // Removing the share (issue #282: never an action of a row). The server refuses a share that still has rules and
+    // answers with the reason; the page stays and shows it.
+    const canRemoveShare = $derived(
+        ((page.props as { permissions?: string[] }).permissions ?? []).includes('shares.manage'),
+    );
+    const shareError = $derived(
+        ((page.props as { errors?: Record<string, string> }).errors ?? {}).share ?? null,
+    );
+    let removingShare = $state(false);
+
+    const ruleColumns = $derived<DataColumn[]>([
+        { key: 'for', header: t('grants.col.for') },
+        { key: 'by', header: t('grants.col.by') },
+    ]);
+
+    function removeShare(): void {
+        router.delete(`/media-shares/${share.id}`, { onFinish: () => (removingShare = false) });
+    }
 
     const loader = new LevelLoader();
     const selection = new Selection();
@@ -283,47 +308,45 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {#if rules.length === 0}
             <p class="tr-sub">{t('grants.rules.empty')}</p>
         {:else}
-            <div class="tr-table-wrap">
-                <table class="tr-table" aria-label={t('grants.rules_table')}>
-                    <thead>
-                        <tr>
-                            <th scope="col">{t('grants.col.folder')}</th>
-                            <th scope="col">{t('grants.col.for')}</th>
-                            <th scope="col">{t('grants.col.by')}</th>
-                            <th scope="col">{t('grants.col.actions')}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {#each rules as rule (rule.id)}
-                            <tr>
-                                <th scope="row" class="tr-catalog-name">
-                                    {rule.path === '' ? t('grants.whole_share') : rule.path}
-                                    {#if rule.orphaned}
-                                        <span class="tr-tag tr-tag--bad" title={t('grants.orphaned_hint')}>{t('grants.orphaned')}</span>
-                                    {/if}
-                                </th>
-                                <td>
-                                    {rule.audience === 'all' ? t('grants.everybody') : rule.username}
-                                    {#if rule.user_locked}
-                                        <span class="tr-tag tr-tag--bad" title={t('grants.locked_hint')}>{t('grants.locked')}</span>
-                                    {/if}
-                                </td>
-                                <td>{rule.created_by ?? '–'}</td>
-                                <td>
-                                    {#if rule.orphaned}
-                                        <button type="button" class="tr-button" aria-label={t('grants.reactivate')} onclick={() => reactivate(rule)}>
-                                            {t('grants.reactivate_short')}
-                                        </button>
-                                    {/if}
-                                    <button type="button" class="tr-button tr-button--danger" aria-label={t('grants.remove')} onclick={() => remove(rule)}>
-                                        {t('grants.remove_short')}
-                                    </button>
-                                </td>
-                            </tr>
-                        {/each}
-                    </tbody>
-                </table>
-            </div>
+            <DataList
+                label={t('grants.rules_table')}
+                rows={rules}
+                rowKey={(rule) => rule.id}
+                columns={ruleColumns}
+                titleHeader={t('grants.col.folder')}
+                actionsHeader={t('grants.col.actions')}
+            >
+                {#snippet title(rule)}
+                    <span class="tr-catalog-name">
+                        {rule.path === '' ? t('grants.whole_share') : rule.path}
+                        {#if rule.orphaned}
+                            <span class="tr-tag tr-tag--bad" title={t('grants.orphaned_hint')}>{t('grants.orphaned')}</span>
+                        {/if}
+                    </span>
+                {/snippet}
+                {#snippet cell(rule, column)}
+                    {#if column.key === 'for'}
+                        {rule.audience === 'all' ? t('grants.everybody') : rule.username}
+                        {#if rule.user_locked}
+                            <span class="tr-tag tr-tag--bad" title={t('grants.locked_hint')}>{t('grants.locked')}</span>
+                        {/if}
+                    {:else}
+                        {rule.created_by ?? '–'}
+                    {/if}
+                {/snippet}
+                {#snippet actions(rule)}
+                    <RowActions
+                        name={rule.path === '' ? t('grants.whole_share') : rule.path}
+                        actions={[
+                            ...(rule.orphaned
+                                ? [{ key: 'reactivate', label: t('grants.reactivate'), icon: RotateCcw, onclick: () => reactivate(rule) }]
+                                : []),
+                            // A rule has no page of its own: taking it away stays with the rule, in the menu on a phone.
+                            { key: 'remove', label: t('grants.remove'), icon: Trash2, danger: true, onclick: () => remove(rule) },
+                        ]}
+                    />
+                {/snippet}
+            </DataList>
             {#if rulesNext}
                 <button type="button" class="tr-button" disabled={rulesLoading} onclick={() => loadRules(true)}>{t('catalog.more')}</button>
             {/if}
@@ -416,6 +439,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <button type="button" class="tr-button" onclick={reread}>{t('grants.rescan')}</button>
         </div>
 
+        <!-- The bar sticks to the foot of the list, never over the search and the sorting above it. -->
+        <div class="tr-grant-list">
         {#if failure}
             <p class="tr-sub" role="alert">{failure}</p>
         {:else if !loading && entries.length === 0}
@@ -452,10 +477,35 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <button type="button" class="tr-button tr-button--primary" disabled={ticked === 0 || busy} onclick={() => apply('grant')}>{t('grants.give')}</button>
             <button type="button" class="tr-button" disabled={ticked === 0 || busy} onclick={() => apply('revoke')}>{t('grants.take')}</button>
         </div>
+        </div>
     </section>
 
-    <section class="tr-panel" aria-labelledby="h-danger">
-        <h2 id="h-danger" class="tr-panel-title">{t('grants.danger')}</h2>
-        <p class="tr-sub">{t('grants.danger.body')}</p>
+    <section class="tr-panel tr-danger-zone" aria-labelledby="h-danger">
+        <div class="flex flex-1 flex-col gap-1">
+            <h2 id="h-danger" class="tr-panel-title">{t('grants.danger')}</h2>
+            <p class="tr-sub">{t('grants.danger.body')}</p>
+            {#if shareError}
+                <p class="tr-error" role="alert">{shareError}</p>
+            {/if}
+        </div>
+        {#if canRemoveShare}
+            <button type="button" class="tr-button tr-button--danger" onclick={() => (removingShare = true)}>
+                {t('media_shares.remove', { name: share.name })}
+            </button>
+        {/if}
     </section>
 </div>
+
+<Dialog
+    open={removingShare}
+    title={t('media_shares.remove_confirm.title', { name: share.name })}
+    onclose={() => (removingShare = false)}
+>
+    <p>{t('media_shares.remove_confirm.body')}</p>
+    {#snippet footer()}
+        <button type="button" class="tr-button" onclick={() => (removingShare = false)}>{t('common.cancel')}</button>
+        <button type="button" class="tr-button tr-button--danger" onclick={removeShare}>
+            {t('media_shares.remove', { name: share.name })}
+        </button>
+    {/snippet}
+</Dialog>

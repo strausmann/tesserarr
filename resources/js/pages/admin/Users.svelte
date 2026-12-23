@@ -7,10 +7,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 <script lang="ts">
+    import Lock from '@lucide/svelte/icons/lock';
+    import LockOpen from '@lucide/svelte/icons/lock-open';
     import { Link, page, router } from '@inertiajs/svelte';
     import AppHead from '@/components/AppHead.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
     import Invitations from '@/components/invitations/Invitations.svelte';
+    import DataList from '@/components/ui/DataList.svelte';
+    import RowActions from '@/components/ui/RowActions.svelte';
+    import type { DataColumn, RowAction } from '@/lib/data-list';
     import type { InvitationRow } from '@/lib/invitations';
     import { t } from '@/lib/i18n';
 
@@ -57,6 +62,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // The role chosen in each row's select, until it is saved.
     let chosen = $state<Record<number, string>>({});
 
+    const columns = $derived<DataColumn[]>([
+        { key: 'role', header: t('users.col.role') },
+        { key: 'sign_in', header: t('users.col.sign_in') },
+        { key: 'contact', header: t('users.contact_email') },
+    ]);
+
     function shownName(account: Account): string {
         return account.display_name.trim() !== '' ? account.display_name : account.username;
     }
@@ -84,6 +95,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             router.delete(url, { preserveScroll: true });
         }
     }
+
+    // Locking has no other place yet: it moves into the danger zone of the account page with issue #284, and leaves
+    // the row then.
+    function actionsOf(account: Account): RowAction[] {
+        if (!canManage || account.self) {
+            return [];
+        }
+
+        return account.locked_at
+            ? [{ key: 'unlock', label: t('users.unlock', { name: shownName(account) }), icon: LockOpen, onclick: () => setLock(account, false) }]
+            : [{ key: 'lock', label: t('users.lock', { name: shownName(account) }), icon: Lock, danger: true, onclick: () => setLock(account, true) }];
+    }
 </script>
 
 <AppHead title={t('users.title')} />
@@ -106,109 +129,76 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {#if users.length === 0}
             <EmptyState title={t('users.empty.title')} body={t('users.empty.body')} />
         {:else}
-            <div class="tr-table-wrap">
-                <table class="tr-table" aria-label={t('users.all')}>
-                    <thead>
-                        <tr>
-                            <th scope="col">{t('users.col.user')}</th>
-                            <th scope="col">{t('users.col.role')}</th>
-                            <th scope="col">{t('users.col.sign_in')}</th>
-                            <th scope="col">{t('users.contact_email')}</th>
-                            {#if canManage}
-                                <th scope="col">{t('users.col.actions')}</th>
-                            {/if}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {#each users as account (account.id)}
-                            <tr>
-                                <th scope="row">
-                                    <Link href="/users/{account.id}" class="tr-row-link font-bold">{shownName(account)}</Link>
-                                    <span class="tr-sub">
-                                        {account.username}{#if account.self}
-                                            · {t('users.you')}{/if}
-                                    </span>
-                                    {#if account.locked_at}
-                                        <span class="tr-tag tr-tag--bad">{t('users.locked')}</span>
-                                    {/if}
-                                </th>
-                                <td>
-                                    {#if canManage}
-                                        <div class="tr-role-cell">
-                                        <label class="sr-only" for="role-{account.id}">
-                                            {t('users.role_of', { name: shownName(account) })}
-                                        </label>
-                                        <select
-                                            id="role-{account.id}"
-                                            class="tr-select"
-                                            value={chosen[account.id] ?? account.role ?? ''}
-                                            onchange={(e) => (chosen[account.id] = e.currentTarget.value)}
-                                        >
-                                            {#each roles as role (role)}
-                                                <option value={role}>{roleLabel(role)}</option>
-                                            {/each}
-                                        </select>
-                                        <button
-                                            type="button"
-                                            class="tr-button"
-                                            onclick={() => saveRole(account)}
-                                        >
-                                            {t('users.save_role')}
-                                        </button>
-                                        </div>
-                                    {:else}
-                                        {roleLabel(account.role)}
-                                    {/if}
-                                </td>
-                                <td>
-                                    {#if account.identities.length === 0}
-                                        <span class="tr-sub">{t('users.local_only')}</span>
-                                    {:else}
-                                        <ul class="flex flex-col gap-1">
-                                            {#each account.identities as identity (identity.method + identity.provider_key)}
-                                                <li>
-                                                    <span class="tr-tag">{identity.method} · {identity.provider_key}</span>
-                                                    <span class="tr-sub">
-                                                        {t('users.provider_email')}:
-                                                        {identity.provider_email ?? t('users.none')}
-                                                    </span>
-                                                </li>
-                                            {/each}
-                                        </ul>
-                                    {/if}
-                                    <span class="tr-sub">{t('users.mfa.row', { by: t(`users.mfa.by_${account.mfa ?? 'none'}`) })}</span>
-                                </td>
-                                <td>{account.contact_email ?? t('users.none')}</td>
-                                {#if canManage}
-                                    <td>
-                                        {#if !account.self}
-                                            {#if account.locked_at}
-                                                <button
-                                                    type="button"
-                                                    class="tr-button"
-                                                    aria-label={t('users.unlock', { name: shownName(account) })}
-                                                    onclick={() => setLock(account, false)}
-                                                >
-                                                    {t('users.unlock_short')}
-                                                </button>
-                                            {:else}
-                                                <button
-                                                    type="button"
-                                                    class="tr-button tr-button--danger"
-                                                    aria-label={t('users.lock', { name: shownName(account) })}
-                                                    onclick={() => setLock(account, true)}
-                                                >
-                                                    {t('users.lock_short')}
-                                                </button>
-                                            {/if}
-                                        {/if}
-                                    </td>
-                                {/if}
-                            </tr>
-                        {/each}
-                    </tbody>
-                </table>
-            </div>
+            <DataList
+                label={t('users.all')}
+                rows={users}
+                rowKey={(account) => account.id}
+                {columns}
+                titleHeader={t('users.col.user')}
+                actionsHeader={t('users.col.actions')}
+                open={{ href: (account) => `/users/${account.id}`, label: (account) => t('row.open', { name: shownName(account) }) }}
+            >
+                {#snippet title(account)}
+                    <Link href="/users/{account.id}" class="tr-row-link font-bold">{shownName(account)}</Link>
+                    <span class="tr-sub">
+                        {account.username}{#if account.self}{' · '}{t('users.you')}{/if}
+                    </span>
+                    {#if account.locked_at}
+                        <span class="tr-tag tr-tag--bad">{t('users.locked')}</span>
+                    {/if}
+                {/snippet}
+                {#snippet cell(account, column)}
+                    {#if column.key === 'role'}
+                        {#if canManage}
+                            <div class="tr-role-cell">
+                                <label class="sr-only" for="role-{account.id}">
+                                    {t('users.role_of', { name: shownName(account) })}
+                                </label>
+                                <select
+                                    id="role-{account.id}"
+                                    class="tr-select"
+                                    value={chosen[account.id] ?? account.role ?? ''}
+                                    onchange={(e) => (chosen[account.id] = e.currentTarget.value)}
+                                >
+                                    {#each roles as role (role)}
+                                        <option value={role}>{roleLabel(role)}</option>
+                                    {/each}
+                                </select>
+                                <button type="button" class="tr-button" onclick={() => saveRole(account)}>
+                                    {t('users.save_role')}
+                                </button>
+                            </div>
+                        {:else}
+                            {roleLabel(account.role)}
+                        {/if}
+                    {:else if column.key === 'sign_in'}
+                        {#if account.identities.length === 0}
+                            <span class="tr-sub">{t('users.local_only')}</span>
+                        {:else}
+                            <ul class="flex flex-col gap-1">
+                                {#each account.identities as identity (identity.method + identity.provider_key)}
+                                    <li>
+                                        <span class="tr-tag">{identity.method} · {identity.provider_key}</span>
+                                        <span class="tr-sub">
+                                            {t('users.provider_email')}:
+                                            {identity.provider_email ?? t('users.none')}
+                                        </span>
+                                    </li>
+                                {/each}
+                            </ul>
+                        {/if}
+                        <span class="tr-sub">{t('users.mfa.row', { by: t(`users.mfa.by_${account.mfa ?? 'none'}`) })}</span>
+                    {:else}
+                        {account.contact_email ?? t('users.none')}
+                    {/if}
+                {/snippet}
+                {#snippet actions(account)}
+                    {@const items = actionsOf(account)}
+                    {#if items.length > 0}
+                        <RowActions actions={items} name={shownName(account)} />
+                    {/if}
+                {/snippet}
+            </DataList>
         {/if}
     </section>
 

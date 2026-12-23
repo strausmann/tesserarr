@@ -22,6 +22,14 @@ Every person who uses Tesserarr has one account. New accounts come in through an
 When a provider sends an e-mail-shaped name (for example the user principal name of Entra ID), Tesserarr proposes a
 username from the part before the `@` and numbers it when the name is taken: `bob`, `bob2`.
 
+## The list on a phone
+
+The user list, the roles matrix, the audit log, the media shares, the satellites, the API tokens and the open invitations
+are one kind of list. On a wide screen it is a table. On a phone it is a stack of cards: the name at the top, the other
+columns as labelled lines under it, and an arrow at the end that opens the item. Several actions of a row fold into one
+**More actions** button that opens a short menu with the actions written out; one action stays a button of its own.
+Nothing scrolls sideways and no word is cut in the middle.
+
 ## Roles
 
 An account has one role. Change it in the user list or on the command line:

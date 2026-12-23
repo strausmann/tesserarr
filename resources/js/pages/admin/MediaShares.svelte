@@ -7,17 +7,22 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 <script lang="ts">
+    import Pencil from '@lucide/svelte/icons/pencil';
     import { Link, page, router } from '@inertiajs/svelte';
     import AppHead from '@/components/AppHead.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
+    import DataList from '@/components/ui/DataList.svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
+    import RowActions from '@/components/ui/RowActions.svelte';
     import Segmented from '@/components/ui/Segmented.svelte';
     import Field from '@/components/ui/Field.svelte';
+    import type { DataColumn } from '@/lib/data-list';
     import { t } from '@/lib/i18n';
 
     // The media shares (Shares.dc.html, "Medienfreigaben"): a name and the
     // root folder on this server. A new share is made on its own page (/media-shares/new, task 22b). The rules on a share (task 20) and the
-    // folder browser (task 21) come with their tasks. A satellite share has
+    // folder browser (task 21) are on the page the row opens; so is the danger zone that removes the share (issue #282:
+    // a removal is never an action of a row). A satellite share has
     // no choice here yet (task 18), and the root of a share is not changed
     // afterwards, so the edit dialog only renames. The path mappings of a
     // share are not part of the page props and are not shown (Spec 16.17 e).
@@ -43,6 +48,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         })),
     );
 
+    const columns = $derived<DataColumn[]>([
+        { key: 'site', header: t('media_shares.col.site') },
+        { key: 'kind', header: t('media_shares.col.kind') },
+        { key: 'root', header: t('media_shares.col.root') },
+    ]);
+
     const errors = $derived(
         ((page.props as { errors?: Record<string, string> }).errors ?? {}) as Record<string, string>,
     );
@@ -66,17 +77,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             );
         }
     }
-
-    let removing = $state<Share | null>(null);
-
-    function remove(): void {
-        if (removing) {
-            router.delete(`/media-shares/${removing.id}`, {
-                preserveScroll: true,
-                onFinish: () => (removing = null),
-            });
-        }
-    }
 </script>
 
 <AppHead title={t('media_shares.title')} />
@@ -97,60 +97,53 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {#if shares.length === 0}
         <EmptyState title={t('media_shares.empty.title')} body={t('media_shares.empty.body')} />
     {:else}
-        <div class="tr-table-wrap">
-            <table class="tr-table" aria-label={t('media_shares.list')}>
-                <thead>
-                    <tr>
-                        <th scope="col">{t('media_shares.col.name')}</th>
-                        <th scope="col">{t('media_shares.col.site')}</th>
-                        <th scope="col">{t('media_shares.col.kind')}</th>
-                        <th scope="col">{t('media_shares.col.root')}</th>
-                        <th scope="col">{t('media_shares.col.actions')}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {#each shares as share (share.id)}
-                        <tr>
-                            <th scope="row" class="font-bold">{share.name}</th>
-                            <td>{t(`media_shares.site.${share.site_type}`)}</td>
-                            <td>{t(`shares.kind.${share.content_kind}`)}</td>
-                            <td>
-                                <code class="tr-code">{share.root_path ?? share.root_name}</code>
-                                {#if !share.readable && share.site_type === 'central'}
-                                    <span class="tr-tag tr-tag--bad">{t('media_shares.unreadable')}</span>
-                                {/if}
-                                {#if share.forbidden}
-                                    <span class="tr-tag tr-tag--bad">{t('media_shares.forbidden')}</span>
-                                {/if}
-                            </td>
-                            <td>
-                                <div class="tr-actions">
-                                    <Link class="tr-button" href={`/media-shares/${share.id}/grants`} aria-label={t('media_shares.rules', { name: share.name })}>
-                                        {t('media_shares.rules_short')}
-                                    </Link>
-                                    <button
-                                        type="button"
-                                        class="tr-button"
-                                        aria-label={t('media_shares.rename', { name: share.name })}
-                                        onclick={() => openRename(share)}
-                                    >
-                                        {t('media_shares.rename_short')}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class="tr-button tr-button--danger"
-                                        aria-label={t('media_shares.remove', { name: share.name })}
-                                        onclick={() => (removing = share)}
-                                    >
-                                        {t('media_shares.remove_short')}
-                                    </button>
-                                </div>
-                            </td>
-                        </tr>
-                    {/each}
-                </tbody>
-            </table>
-        </div>
+        <DataList
+            label={t('media_shares.list')}
+            rows={shares}
+            rowKey={(share) => share.id}
+            {columns}
+            titleHeader={t('media_shares.col.name')}
+            actionsHeader={t('media_shares.col.actions')}
+            open={{ href: (share) => `/media-shares/${share.id}/grants`, label: (share) => t('media_shares.rules', { name: share.name }) }}
+        >
+            {#snippet title(share)}
+                <Link
+                    class="tr-row-link font-bold"
+                    href={`/media-shares/${share.id}/grants`}
+                    aria-label={t('media_shares.rules', { name: share.name })}
+                >
+                    {share.name}
+                </Link>
+            {/snippet}
+            {#snippet cell(share, column)}
+                {#if column.key === 'site'}
+                    {t(`media_shares.site.${share.site_type}`)}
+                {:else if column.key === 'kind'}
+                    {t(`shares.kind.${share.content_kind}`)}
+                {:else}
+                    <code class="tr-code">{share.root_path ?? share.root_name}</code>
+                    {#if !share.readable && share.site_type === 'central'}
+                        <span class="tr-tag tr-tag--bad">{t('media_shares.unreadable')}</span>
+                    {/if}
+                    {#if share.forbidden}
+                        <span class="tr-tag tr-tag--bad">{t('media_shares.forbidden')}</span>
+                    {/if}
+                {/if}
+            {/snippet}
+            {#snippet actions(share)}
+                <RowActions
+                    name={share.name}
+                    actions={[
+                        {
+                            key: 'rename',
+                            label: t('media_shares.rename', { name: share.name }),
+                            icon: Pencil,
+                            onclick: () => openRename(share),
+                        },
+                    ]}
+                />
+            {/snippet}
+        </DataList>
     {/if}
 </div>
 
@@ -175,20 +168,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <button type="button" class="tr-button" onclick={() => (renaming = null)}>{t('common.cancel')}</button>
         <button type="submit" form="tr-media-share-rename" class="tr-button tr-button--primary">
             {t('media_shares.save')}
-        </button>
-    {/snippet}
-</Dialog>
-
-<Dialog
-    open={removing !== null}
-    title={t('media_shares.remove_confirm.title', { name: removing?.name ?? '' })}
-    onclose={() => (removing = null)}
->
-    <p>{t('media_shares.remove_confirm.body')}</p>
-    {#snippet footer()}
-        <button type="button" class="tr-button" onclick={() => (removing = null)}>{t('common.cancel')}</button>
-        <button type="button" class="tr-button tr-button--danger" onclick={remove}>
-            {t('media_shares.remove', { name: removing?.name ?? '' })}
         </button>
     {/snippet}
 </Dialog>

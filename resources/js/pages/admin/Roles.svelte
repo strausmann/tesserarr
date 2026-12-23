@@ -10,8 +10,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Check from '@lucide/svelte/icons/check';
     import { page, router } from '@inertiajs/svelte';
     import AppHead from '@/components/AppHead.svelte';
+    import DataList from '@/components/ui/DataList.svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
     import Field from '@/components/ui/Field.svelte';
+    import type { DataColumn } from '@/lib/data-list';
     import { t } from '@/lib/i18n';
 
     // Roles and permissions (Roles.dc.html): one column per role. The
@@ -115,6 +117,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         document.querySelector<HTMLInputElement>(`[data-box="${boxes[next]}"]`)?.focus();
     }
 
+    // The matrix as rows: one per permission, under the heading of its group; one column per role.
+    const permissionRows = $derived(
+        groups.flatMap((g) => g.permissions.map((permission) => ({ permission, group: t(`roles.group.${g.key}`) }))),
+    );
+    const roleColumns = $derived<DataColumn[]>(
+        roles.map((role) => ({ key: `role-${role.id}`, header: roleName(role) })),
+    );
+    const roleOf = (column: DataColumn): Role | undefined => roles.find((r) => `role-${r.id}` === column.key);
+
     let creating = $state(false);
     let newName = $state('');
 
@@ -174,69 +185,61 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     <section aria-labelledby="h-matrix" class="flex flex-col gap-3">
         <h2 id="h-matrix" class="tr-panel-title">{t('roles.matrix')}</h2>
-        <div class="tr-table-wrap">
-            <table class="tr-table tr-matrix">
-                <thead>
-                    <tr>
-                        <th scope="col">{t('roles.col.permission')}</th>
-                        {#each roles as role (role.id)}
-                            <th scope="col">
-                                <span class="font-bold">{roleName(role)}</span>
-                                <span class="tr-sub">
-                                    {role.built_in ? t('roles.built_in') : t('roles.own')}
-                                    · {t(role.members === 1 ? 'roles.members_one' : 'roles.members', { count: role.members })}
-                                </span>
-                            </th>
-                        {/each}
-                    </tr>
-                </thead>
-                <tbody>
-                    {#each groups as group (group.key)}
-                        <tr>
-                            <th scope="colgroup" colspan={roles.length + 1}>{t(`roles.group.${group.key}`)}</th>
-                        </tr>
-                        {#each group.permissions as permission (permission)}
-                            <tr>
-                                <th scope="row">
-                                    <span>{t(`perm.${permission}`)}</span>
-                                    <code class="tr-code tr-sub">{permission}</code>
-                                </th>
-                                {#each roles as role (role.id)}
-                                    <td>
-                                        {#if role.built_in}
-                                            {#if role.permissions.includes(permission)}
-                                                <span class="tr-check" role="img" aria-label={t('roles.fixed_granted')}>
-                                                    <Check size={16} aria-hidden="true" />
-                                                </span>
-                                            {:else}
-                                                <span class="tr-check" role="img" aria-label={t('roles.fixed_missing')}>–</span>
-                                            {/if}
-                                        {:else}
-                                            <label class="tr-check">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={(draft[role.id] ?? []).includes(permission)}
-                                                    disabled={!grantable.includes(permission)}
-                                                    aria-label={t('roles.box', {
-                                                        permission: t(`perm.${permission}`),
-                                                        role: role.name,
-                                                    })}
-                                                    data-box="{role.id}:{permission}"
-                                                    tabindex={boxKey(role, permission) === current ? 0 : -1}
-                                                    onfocus={() => (focused = boxKey(role, permission))}
-                                                    onkeydown={move}
-                                                    onchange={(e) => toggle(role, permission, e.currentTarget.checked)}
-                                                />
-                                            </label>
-                                        {/if}
-                                    </td>
-                                {/each}
-                            </tr>
-                        {/each}
-                    {/each}
-                </tbody>
-            </table>
-        </div>
+        <DataList
+            label={t('roles.matrix')}
+            rows={permissionRows}
+            rowKey={(row) => row.permission}
+            columns={roleColumns}
+            titleHeader={t('roles.col.permission')}
+            groupOf={(row) => row.group}
+            tableClass="tr-matrix"
+        >
+            {#snippet head(column)}
+                {@const role = roleOf(column)}
+                {#if role}
+                    <span class="font-bold">{roleName(role)}</span>
+                    <span class="tr-sub">
+                        {role.built_in ? t('roles.built_in') : t('roles.own')}
+                        · {t(role.members === 1 ? 'roles.members_one' : 'roles.members', { count: role.members })}
+                    </span>
+                {/if}
+            {/snippet}
+            {#snippet title(row)}
+                <span>{t(`perm.${row.permission}`)}</span>
+                <code class="tr-code tr-sub">{row.permission}</code>
+            {/snippet}
+            {#snippet cell(row, column)}
+                {@const role = roleOf(column)}
+                {#if role}
+                    {#if role.built_in}
+                        {#if role.permissions.includes(row.permission)}
+                            <span class="tr-check" role="img" aria-label={t('roles.fixed_granted')}>
+                                <Check size={16} aria-hidden="true" />
+                            </span>
+                        {:else}
+                            <span class="tr-check" role="img" aria-label={t('roles.fixed_missing')}>–</span>
+                        {/if}
+                    {:else}
+                        <label class="tr-check">
+                            <input
+                                type="checkbox"
+                                checked={(draft[role.id] ?? []).includes(row.permission)}
+                                disabled={!grantable.includes(row.permission)}
+                                aria-label={t('roles.box', {
+                                    permission: t(`perm.${row.permission}`),
+                                    role: role.name,
+                                })}
+                                data-box="{role.id}:{row.permission}"
+                                tabindex={boxKey(role, row.permission) === current ? 0 : -1}
+                                onfocus={() => (focused = boxKey(role, row.permission))}
+                                onkeydown={move}
+                                onchange={(e) => toggle(role, row.permission, e.currentTarget.checked)}
+                            />
+                        </label>
+                    {/if}
+                {/if}
+            {/snippet}
+        </DataList>
         <p class="tr-sub">{t('roles.satellite_hint')}</p>
     </section>
 

@@ -10,7 +10,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { Link, page, router } from '@inertiajs/svelte';
     import AppHead from '@/components/AppHead.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
+    import DataList from '@/components/ui/DataList.svelte';
     import Field from '@/components/ui/Field.svelte';
+    import type { DataColumn } from '@/lib/data-list';
     import { t } from '@/lib/i18n';
 
     // The audit log (Audit.dc.html): newest first, a page as long as the setting ui.page_size says, with
@@ -72,6 +74,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
     });
     const sources = ['all', 'ui', 'cli', 'api'] as const;
+    const columns = $derived<DataColumn[]>([
+        { key: 'who', header: t('audit.col.who') },
+        { key: 'action', header: t('audit.col.action') },
+        { key: 'outcome', header: t('audit.col.outcome') },
+    ]);
 </script>
 
 <AppHead title={t('audit.title')} />
@@ -151,44 +158,34 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     {#if entries.length === 0}
         <EmptyState title={t('dashboard.audit.empty.title')} body={t('audit.empty.body')} />
+    {:else}
+        <DataList
+            label={t('audit.entries')}
+            rows={entries}
+            rowKey={(entry) => entry.id}
+            {columns}
+            titleHeader={t('audit.col.time')}
+        >
+            {#snippet title(entry)}
+                <time datetime={entry.at} class="font-bold">{time.format(new Date(entry.at))}</time>
+            {/snippet}
+            {#snippet cell(entry, column)}
+                {#if column.key === 'who'}
+                    <span>{entry.who}</span>
+                    <span class="tr-sub">{t(`audit.source.${entry.source}`)}</span>
+                {:else if column.key === 'action'}
+                    <span>
+                        {t(`audit.action.${entry.action}`)}{#if entry.subject}: {entry.subject}{/if}
+                    </span>
+                    <code class="tr-code tr-sub">{entry.action}</code>
+                {:else}
+                    <span class={entry.outcome === 'denied' ? 'tr-tag tr-tag--bad' : 'tr-tag'}>
+                        {t(`audit.outcome.${entry.outcome}`)}
+                    </span>
+                {/if}
+            {/snippet}
+        </DataList>
     {/if}
-
-    <!-- The table scrolls sideways on a phone; keyboard users reach the scroll area (axe scrollable-region-focusable). -->
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div class="tr-table-wrap" hidden={entries.length === 0} role="region" aria-label={t('audit.entries')} tabindex="0">
-        <table class="tr-table" aria-label={t('audit.entries')}>
-            <thead>
-                <tr>
-                    <th scope="col">{t('audit.col.time')}</th>
-                    <th scope="col">{t('audit.col.who')}</th>
-                    <th scope="col">{t('audit.col.action')}</th>
-                    <th scope="col">{t('audit.col.outcome')}</th>
-                </tr>
-            </thead>
-            <tbody>
-                {#each entries as entry (entry.id)}
-                    <tr>
-                        <td class="tr-nowrap"><time datetime={entry.at}>{time.format(new Date(entry.at))}</time></td>
-                        <td>
-                            <span>{entry.who}</span>
-                            <span class="tr-sub">{t(`audit.source.${entry.source}`)}</span>
-                        </td>
-                        <td>
-                            <span>
-                                {t(`audit.action.${entry.action}`)}{#if entry.subject}: {entry.subject}{/if}
-                            </span>
-                            <code class="tr-code tr-sub">{entry.action}</code>
-                        </td>
-                        <td>
-                            <span class={entry.outcome === 'denied' ? 'tr-tag tr-tag--bad' : 'tr-tag'}>
-                                {t(`audit.outcome.${entry.outcome}`)}
-                            </span>
-                        </td>
-                    </tr>
-                {/each}
-            </tbody>
-        </table>
-    </div>
 
     <nav class="tr-pager" aria-label={t('audit.pages')}>
         <span>{t('audit.count', { shown: entries.length, total })}</span>

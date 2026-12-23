@@ -6,7 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { router } from '@inertiajs/svelte';
     import AppHead from '@/components/AppHead.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
+    import DataList from '@/components/ui/DataList.svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
+    import type { DataColumn } from '@/lib/data-list';
     import { locale, t } from '@/lib/i18n';
     import type { Preset, TokenRow } from '@/lib/api-tokens';
     import { revokeToken } from '@/lib/api-tokens';
@@ -38,6 +40,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         send?: typeof fetch;
         copy?: (text: string) => Promise<void>;
     } = $props();
+
+    const columns = $derived<DataColumn[]>([
+        { key: 'permissions', header: t('tokens.permissions') },
+        { key: 'last_used', header: t('tokens.col.last_used'), nowrap: true },
+        { key: 'expires', header: t('tokens.col.expires'), nowrap: true },
+    ]);
 
     let issued = $state<{ token: TokenRow; plainText: string } | null>(null);
     let selectedId = $state<number | null>(null);
@@ -122,42 +130,35 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {#if tokens.length === 0}
             <EmptyState title={t('tokens.empty.title')} body={t('tokens.empty.body')} />
         {:else}
-            <div class="tr-table-wrap">
-                <table class="tr-table" aria-label={t('tokens.existing')}>
-                    <thead>
-                        <tr>
-                            <th scope="col">{t(scope === 'all' ? 'tokens.col.name_owner' : 'tokens.col.name')}</th>
-                            <th scope="col">{t('tokens.permissions')}</th>
-                            <th scope="col">{t('tokens.col.last_used')}</th>
-                            <th scope="col">{t('tokens.col.expires')}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {#each tokens as token (token.id)}
-                            <tr aria-current={selected?.id === token.id ? 'true' : undefined}>
-                                <th scope="row">
-                                    <a
-                                        href="#token-detail"
-                                        class="tr-row-link font-bold"
-                                        onclick={() => (selectedId = token.id)}
-                                    >
-                                        {token.name}
-                                    </a>
-                                    {#if scope === 'all'}
-                                        <span class="tr-sub">
-                                            {ownerName(token)}{#if token.mine}
-                                                · {t('users.you')}{/if}
-                                        </span>
-                                    {/if}
-                                </th>
-                                <td>{permissionsOf(token)}</td>
-                                <td class="tr-nowrap">{token.last_used_at ? format(token.last_used_at) : t('tokens.never_used')}</td>
-                                <td class="tr-nowrap">{token.expires_at ? format(token.expires_at) : t('tokens.never')}</td>
-                            </tr>
-                        {/each}
-                    </tbody>
-                </table>
-            </div>
+            <DataList
+                label={t('tokens.existing')}
+                rows={tokens}
+                rowKey={(token) => token.id}
+                {columns}
+                titleHeader={t(scope === 'all' ? 'tokens.col.name_owner' : 'tokens.col.name')}
+                open={{ href: () => '#token-detail', label: (token) => t('row.open', { name: token.name }), onclick: (token) => (selectedId = token.id) }}
+                current={(token) => selected?.id === token.id}
+            >
+                {#snippet title(token)}
+                    <a href="#token-detail" class="tr-row-link font-bold" onclick={() => (selectedId = token.id)}>
+                        {token.name}
+                    </a>
+                    {#if scope === 'all'}
+                        <span class="tr-sub">
+                            {ownerName(token)}{#if token.mine}{' · '}{t('users.you')}{/if}
+                        </span>
+                    {/if}
+                {/snippet}
+                {#snippet cell(token, column)}
+                    {#if column.key === 'permissions'}
+                        {permissionsOf(token)}
+                    {:else if column.key === 'last_used'}
+                        {token.last_used_at ? format(token.last_used_at) : t('tokens.never_used')}
+                    {:else}
+                        {token.expires_at ? format(token.expires_at) : t('tokens.never')}
+                    {/if}
+                {/snippet}
+            </DataList>
         {/if}
     </section>
 

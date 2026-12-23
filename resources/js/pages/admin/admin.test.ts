@@ -190,8 +190,9 @@ describe('Users', () => {
         );
 
         expect(document.querySelectorAll('select')).toHaveLength(2);
+        // A row action is an icon button: its accessible name says what it does and to whom.
         const lock = [...document.querySelectorAll('button')].filter((b) =>
-            b.textContent?.includes('users.lock'),
+            b.getAttribute('aria-label')?.includes('users.lock'),
         );
         expect(lock).toHaveLength(1);
         lock[0].click();
@@ -498,7 +499,9 @@ describe('Users, states', () => {
             'users.locked',
         );
         [...document.querySelectorAll('button')]
-            .find((b) => b.textContent?.includes('users.unlock'))!
+            .find((b) =>
+                b.getAttribute('aria-label')?.includes('users.unlock'),
+            )!
             .click();
         expect(inertia.router.delete).toHaveBeenCalledWith('/users/2/lock', {
             preserveScroll: true,
@@ -609,7 +612,7 @@ describe('worst-case data', () => {
     const longName =
         'Aleksandra Wiśniewska-Kowalczyk von der Heide-Brandenburg';
 
-    it('keeps the lock button short and names the account for screen readers', async () => {
+    it('names the account on the lock button for screen readers, with the name wrapping instead of widening the page', async () => {
         await render(
             Users,
             {
@@ -637,10 +640,13 @@ describe('worst-case data', () => {
             },
         );
 
-        const lock = [...document.querySelectorAll('button')].find(
-            (b) => b.textContent?.trim() === 'Lock',
+        // An icon button: no text of its own, the whole sentence is its name (and its tooltip).
+        const lock = [...document.querySelectorAll('button')].find((b) =>
+            b.getAttribute('aria-label')?.startsWith('Lock '),
         )!;
         expect(lock.getAttribute('aria-label')).toBe(`Lock ${longName}`);
+        expect(lock.getAttribute('title')).toBe(`Lock ${longName}`);
+        expect(lock.textContent?.trim()).toBe('');
         expect(document.querySelector('.tr-role-cell select')).not.toBeNull();
     });
 

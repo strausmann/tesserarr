@@ -97,6 +97,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         bind:open
         id={DRAWER}
         variant="drawer"
+        bare
         label={t('nav.drawer')}
         returnFocus={menuButton}
     >

@@ -387,14 +387,4 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         border-left: 0;
         font-size: 14px;
     }
-    .tr-check {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        min-height: 44px;
-    }
-    .tr-check input {
-        width: 20px;
-        height: 20px;
-    }
 </style>

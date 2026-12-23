@@ -7,11 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const inertia = vi.hoisted(() => ({
     page: { props: {} as Record<string, unknown>, url: '/' },
+    router: { delete: vi.fn() },
 }));
 
 vi.mock('@inertiajs/svelte', async (original) => ({
     ...(await original<Record<string, unknown>>()),
     page: inertia.page,
+    router: inertia.router,
 }));
 
 const { default: Grants } = await import('./Grants.svelte');
@@ -89,8 +91,8 @@ const wait = async () => {
     await tick();
 };
 
-async function render() {
-    inertia.page.props = { translations: {}, errors: {} };
+async function render(shared: Record<string, unknown> = {}) {
+    inertia.page.props = { translations: {}, errors: {}, ...shared };
     app = mount(Grants as Component<Record<string, unknown>>, {
         target: document.body,
         props: {
@@ -443,5 +445,47 @@ describe('Grants page', () => {
             1,
         );
         expect(document.querySelectorAll('tbody tr').length).toBe(2);
+    });
+});
+
+// The removal of a media share is never an action of a row (issue #282): it sits in the danger zone of this page.
+describe('Grants page, removing the share', () => {
+    const removeButton = () =>
+        [...document.querySelectorAll('button')].find((b) =>
+            b.textContent?.includes('media_shares.remove'),
+        );
+
+    beforeEach(() => inertia.router.delete.mockReset());
+
+    it('asks before it removes the share, and then removes exactly this one', async () => {
+        server();
+        await render({ permissions: ['shares.manage'] });
+
+        expect(q('#h-danger')).not.toBeNull();
+        removeButton()!.click();
+        flushSync();
+        expect(inertia.router.delete).not.toHaveBeenCalled();
+        expect(document.body.textContent).toContain(
+            'media_shares.remove_confirm.body',
+        );
+
+        const confirm = [
+            ...document
+                .querySelector('[role="dialog"]')!
+                .querySelectorAll('button'),
+        ].find((b) => b.textContent?.includes('media_shares.remove'))!;
+        confirm.click();
+
+        expect(inertia.router.delete).toHaveBeenCalledWith(
+            '/media-shares/1',
+            expect.anything(),
+        );
+    });
+
+    it('offers no removal without the permission to manage shares', async () => {
+        server();
+        await render({ permissions: ['grants.manage'] });
+
+        expect(removeButton()).toBeUndefined();
     });
 });

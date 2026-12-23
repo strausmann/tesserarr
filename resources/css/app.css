@@ -219,7 +219,10 @@
         inset-inline-start: var(--tr-space-4);
         top: -100px;
         z-index: 60;
-        padding: var(--tr-space-2) var(--tr-space-4);
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 var(--tr-space-4);
         border-radius: var(--tr-r-2);
         background: var(--tr-surface);
         color: var(--tr-ink);
@@ -606,8 +609,25 @@
         transform: scale(0.94);
     }
 
+    /* The visible box is 32 px inside the 44 px of the hit area: it shows on hover and keeps 6 px from the lines. */
+    .tr-icon-button,
+    .tr-row-open {
+        position: relative;
+        isolation: isolate;
+    }
+
+    .tr-icon-button::before,
+    .tr-row-open::before {
+        content: '';
+        position: absolute;
+        inset: 6px;
+        z-index: -1;
+        border-radius: var(--tr-r-2);
+        background: transparent;
+    }
+
     @media (hover: hover) and (pointer: fine) {
-        .tr-icon-button:hover {
+        .tr-icon-button:hover::before {
             background: var(--tr-sunken);
         }
     }
@@ -713,6 +733,15 @@
         border-top: 1px solid var(--tr-line);
     }
 
+    /* A button that names something ("Delete role “…”") wraps inside the frame instead of running out of it. */
+    .tr-dialog .tr-button {
+        max-width: 100%;
+        padding-block: 8px;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        text-align: start;
+    }
+
     .tr-dialog-layer[data-variant='drawer'] {
         justify-content: flex-start;
         align-items: stretch;
@@ -742,9 +771,12 @@
 
     /* The navigation scrolls inside, the foot stays at the bottom. */
     .tr-dialog-layer[data-variant='drawer'] .tr-dialog-body {
+        flex: 1 1 auto;
+    }
+
+    .tr-dialog-layer[data-variant='drawer'] .tr-dialog-body[data-bare='true'] {
         padding: 0;
         gap: 0;
-        flex: 1 1 auto;
         overflow: hidden;
     }
 
@@ -1126,6 +1158,179 @@
         white-space: nowrap;
     }
 
+    /* DataList.svelte, the end of a row: quick actions and the chevron. A table cell holds them in one line. */
+    .tr-row-end {
+        width: 1%;
+        white-space: nowrap;
+        vertical-align: middle;
+    }
+
+    .tr-row-end-inner {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 6px;
+    }
+
+    /* The chevron of a row that is a link: a 44 px hit area around a 32 px box. */
+    .tr-row-open {
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: center;
+        width: var(--tr-icon-button-hit);
+        height: var(--tr-icon-button-hit);
+        border-radius: var(--tr-r-2);
+        color: var(--tr-ink-2);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+        .tr-row-open:hover {
+            color: var(--tr-ink);
+        }
+
+        .tr-row-open:hover::before {
+            background: var(--tr-sunken);
+        }
+    }
+
+    .tr-icon-button--danger {
+        color: var(--tr-bad);
+    }
+
+    /* DataList.svelte on a phone: a card per row, the facts under the title, one column, no sideways scrolling. */
+    .tr-cards {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-3);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .tr-cards-group {
+        margin: var(--tr-space-2) 0 calc(-1 * var(--tr-space-1));
+        color: var(--tr-ink-3);
+        font-size: var(--tr-text-small);
+        font-weight: var(--tr-weight-bold);
+    }
+
+    .tr-card {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-2);
+        min-width: 0;
+        padding: 12px 8px 12px 16px;
+        border: 1px solid var(--tr-line);
+        border-radius: var(--tr-card-radius);
+        background: var(--tr-surface);
+        font-size: var(--tr-text-small);
+    }
+
+    .tr-card[aria-current='true'] {
+        border-color: var(--tr-accent);
+    }
+
+    .tr-card-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--tr-space-2);
+        min-width: 0;
+    }
+
+    .tr-card-title {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding-block: 10px;
+        overflow-wrap: anywhere;
+    }
+
+    .tr-card-end {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .tr-card-facts {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-2);
+        min-width: 0;
+        padding-inline-end: 8px;
+    }
+
+    .tr-card-fact {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+
+    .tr-card-label {
+        color: var(--tr-ink-2);
+        font-size: var(--tr-text-small);
+    }
+
+    .tr-card-value {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    /* RowActions.svelte: the menu of a row on a phone. */
+    .tr-menu-anchor {
+        position: relative;
+    }
+
+    .tr-menu {
+        position: absolute;
+        inset-inline-end: 0;
+        top: 100%;
+        z-index: 20;
+        display: flex;
+        flex-direction: column;
+        min-width: 14rem;
+        max-width: calc(100vw - 2 * var(--tr-space-4));
+        padding: 6px;
+        border: 1px solid var(--tr-line-strong);
+        border-radius: var(--tr-card-radius);
+        background: var(--tr-surface);
+        box-shadow: 0 12px 32px rgb(0 0 0 / 0.2);
+    }
+
+    .tr-menu-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 44px;
+        padding: 0 12px;
+        border: 0;
+        border-radius: var(--tr-r-2);
+        background: transparent;
+        color: var(--tr-ink);
+        font: inherit;
+        font-size: var(--tr-text-small);
+        text-align: start;
+        text-decoration: none;
+        cursor: pointer;
+        touch-action: manipulation;
+    }
+
+    .tr-menu-item--danger {
+        color: var(--tr-bad);
+    }
+
+    .tr-menu-item:active {
+        background: var(--tr-sunken);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+        .tr-menu-item:hover {
+            background: var(--tr-sunken);
+        }
+    }
+
     /* The role select and its save button sit side by side, and a long role
        name does not widen the whole table. */
     .tr-role-cell {
@@ -1160,20 +1365,33 @@
         color: var(--tr-bad);
     }
 
-    /* A 44 px hit area around a 22 px box. */
+    /*
+     * A checkbox with or without a label, at least 44 px each way. The label grows with its text and the text wraps;
+     * a box on its own (a cell of the matrix) is centred in its 44 px.
+     */
     .tr-check {
         display: inline-flex;
         align-items: center;
-        justify-content: center;
-        width: 44px;
-        height: 44px;
-        margin: -10px 0;
+        gap: 10px;
+        min-width: 44px;
+        min-height: 44px;
+        max-width: 100%;
+        touch-action: manipulation;
     }
 
     .tr-check input {
-        width: 22px;
-        height: 22px;
+        flex-shrink: 0;
+        width: 24px;
+        height: 24px;
         accent-color: var(--tr-accent);
+    }
+
+    .tr-check > input:only-child {
+        margin-inline: auto;
+    }
+
+    .tr-check[role='img'] {
+        justify-content: center;
     }
 
     /* A checkbox with its label as one 44 px tall target (mail settings, task 10a). */
@@ -1255,6 +1473,8 @@
         background: var(--tr-surface);
         color: var(--tr-ink);
         font: inherit;
+        /* 16 px at least: iOS zooms into a field with less (issue #282). */
+        font-size: max(16px, 1em);
     }
 
     .tr-danger-zone {
@@ -1926,6 +2146,13 @@
     }
 
     /* Catalog.svelte (task 21): bar, path, jump bar of initial letters, list and grid of titles. */
+    /* A link that stands on its own line (not inside a sentence): 44 px to touch. */
+    .tr-block-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+    }
+
     .tr-link-button {
         min-height: 44px;
         padding: 0 4px;
@@ -2285,16 +2512,11 @@
         justify-self: center;
     }
 
-    .tr-check {
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-        min-height: 44px;
-    }
-
-    .tr-check input {
-        width: 24px;
-        height: 24px;
+    .tr-grant-list {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-3);
+        min-width: 0;
     }
 
     .tr-grant-bar {

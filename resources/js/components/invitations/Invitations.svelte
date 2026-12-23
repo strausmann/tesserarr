@@ -3,10 +3,11 @@ SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script lang="ts">
-    import ChevronRight from '@lucide/svelte/icons/chevron-right';
     import { page } from '@inertiajs/svelte';
+    import DataList from '@/components/ui/DataList.svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
+    import type { DataColumn } from '@/lib/data-list';
     import Field from '@/components/ui/Field.svelte';
     import Segmented from '@/components/ui/Segmented.svelte';
     import { locale, t } from '@/lib/i18n';
@@ -127,6 +128,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         issued = null;
     }
 
+    const listColumns = $derived<DataColumn[]>([
+        { key: 'until', header: t('invitations.col.until') },
+        { key: 'by', header: t('invitations.col.by') },
+    ]);
+
     function openDetail(row: InvitationRow): void {
         selected = row;
         asking = false;
@@ -173,42 +179,27 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {/snippet}
         </EmptyState>
     {:else}
-        <div class="tr-table-wrap">
-            <table class="tr-table" aria-label={t('invitations.open_label')}>
-                <thead>
-                    <tr>
-                        <th scope="col">{t('invitations.col.note')}</th>
-                        <th scope="col">{t('invitations.col.until')}</th>
-                        <th scope="col">{t('invitations.col.by')}</th>
-                        <th scope="col"><span class="sr-only">{t('invitations.col.open')}</span></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {#each invitations as row (row.id)}
-                        <tr>
-                            <th scope="row" class="font-bold">{label(row)}</th>
-                            <td>
-                                <span class="block">{left(row)}</span>
-                                <span class="tr-sub">{when(row.expires_at)}</span>
-                            </td>
-                            <td>{creator(row)}</td>
-                            <td>
-                                <button
-                                    type="button"
-                                    class="tr-icon-button"
-                                    aria-haspopup="dialog"
-                                    aria-label={t('invitations.open_one', { name: label(row) })}
-                                    title={t('invitations.open_one', { name: label(row) })}
-                                    onclick={() => openDetail(row)}
-                                >
-                                    <ChevronRight size={18} aria-hidden="true" />
-                                </button>
-                            </td>
-                        </tr>
-                    {/each}
-                </tbody>
-            </table>
-        </div>
+        <DataList
+            label={t('invitations.open_label')}
+            rows={invitations}
+            rowKey={(row) => row.id}
+            columns={listColumns}
+            titleHeader={t('invitations.col.note')}
+            actionsHeader={t('invitations.col.open')}
+            open={{ label: (row) => t('invitations.open_one', { name: label(row) }), onclick: openDetail }}
+        >
+            {#snippet title(row)}
+                <span class="font-bold">{label(row)}</span>
+            {/snippet}
+            {#snippet cell(row, column)}
+                {#if column.key === 'until'}
+                    <span class="block">{left(row)}</span>
+                    <span class="tr-sub">{when(row.expires_at)}</span>
+                {:else}
+                    {creator(row)}
+                {/if}
+            {/snippet}
+        </DataList>
     {/if}
 </section>
 
@@ -244,7 +235,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             error={createErrors.email ?? null}
         />
         {#if canManageMail}
-            <a class="tr-about-link self-start" href="/settings/mail">{t('invitations.create.mail_settings')}</a>
+            <a class="tr-about-link tr-block-link self-start" href="/settings/mail">{t('invitations.create.mail_settings')}</a>
         {/if}
         {#if email.trim() !== ''}
             <details class="tr-details" open={createErrors.pgp_public_key !== undefined}>
@@ -321,7 +312,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <dd>{when(selected.expires_at)}<br /><span class="tr-sub">{left(selected)}</span></dd>
         </dl>
         {#if canRevoke}
-            <section aria-labelledby="h-danger" class="tr-danger-zone flex flex-col gap-3">
+            <section aria-labelledby="h-danger" class="tr-danger-zone flex flex-col flex-nowrap items-stretch gap-3">
                 <h3 id="h-danger" class="font-bold">{t('invitations.detail.danger')}</h3>
                 <p>{t('invitations.detail.danger_body')}</p>
                 {#if asking}
