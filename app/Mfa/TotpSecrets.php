@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace App\Mfa;
 
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The one way to take the authenticator app of an account away (task 12):
@@ -17,24 +18,30 @@ use App\Models\User;
  * FactorReset), so a pending secret of an abandoned set-up never outlives a
  * reset and can be confirmed later (security review, MEDIUM).
  *
+ * Both methods work on the row, not on the model in hand (#210): the row is
+ * read FOR UPDATE and written with an UPDATE that does not ask what the model
+ * thinks it holds. An Eloquent save writes only what the model sees as changed,
+ * and "null to null" is no change; a model loaded before the owner's set-up
+ * committed (route model binding runs before the lock of a reset) would leave
+ * the secret standing. "A pending secret never outlives a revocation" must not
+ * depend on how fresh the model is. The model is brought in line afterwards.
+ *
  * A pending secret is never a factor (MfaPolicy::hasSecondFactor reads only
  * the confirmed one).
  */
 final class TotpSecrets
 {
-    /** Revokes the app of $user; true when it had a confirmed one. */
+    private const ALL = ['two_factor_secret', 'two_factor_pending_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at'];
+
+    /** Revokes the app of $user; true when its row had a confirmed one. */
     public static function revoke(User $user): bool
     {
-        $had = $user->two_factor_secret !== null && $user->two_factor_confirmed_at !== null;
-        if ($user->two_factor_secret !== null || $user->two_factor_pending_secret !== null
-            || $user->two_factor_recovery_codes !== null || $user->two_factor_confirmed_at !== null) {
-            $user->forceFill([
-                'two_factor_secret' => null,
-                'two_factor_pending_secret' => null,
-                'two_factor_recovery_codes' => null,
-                'two_factor_confirmed_at' => null,
-            ])->save();
+        $row = self::lockedRow($user);
+        $had = $row !== null && $row['two_factor_secret'] !== null && $row['two_factor_confirmed_at'] !== null;
+        if ($row !== null && array_filter($row, fn ($value) => $value !== null) !== []) {
+            DB::table('users')->where('id', $user->getKey())->update(array_fill_keys(self::ALL, null));
         }
+        self::line($user, self::ALL);
 
         return $had;
     }
@@ -42,8 +49,32 @@ final class TotpSecrets
     /** Drops only a secret waiting to be confirmed (the confirmed app stays). */
     public static function dropPending(User $user): void
     {
-        if ($user->two_factor_pending_secret !== null) {
-            $user->forceFill(['two_factor_pending_secret' => null])->save();
+        $row = self::lockedRow($user);
+        if ($row !== null && $row['two_factor_pending_secret'] !== null) {
+            DB::table('users')->where('id', $user->getKey())->update(['two_factor_pending_secret' => null]);
         }
+        self::line($user, ['two_factor_pending_secret']);
+    }
+
+    /**
+     * The row of $user, locked until the end of the transaction (a lock in autocommit lasts the statement).
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function lockedRow(User $user): ?array
+    {
+        $row = DB::table('users')->where('id', $user->getKey())->lockForUpdate()->first(self::ALL);
+
+        return $row === null ? null : (array) $row;
+    }
+
+    /**
+     * Brings the model in line with the row it just cleared, without a write of its own.
+     *
+     * @param  list<string>  $columns
+     */
+    private static function line(User $user, array $columns): void
+    {
+        $user->setRawAttributes(array_merge($user->getAttributes(), array_fill_keys($columns, null)), true);
     }
 }

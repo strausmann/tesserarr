@@ -46,6 +46,38 @@ other first.
 - Each code works once, in place of the second factor, at the sign-in or at the door. Every use is logged.
 - They go with the last second factor of the account.
 
+## When an old key may leave `APP_PREVIOUS_KEYS`
+
+Changing `APP_KEY` is gentle only while the old key stays in `APP_PREVIOUS_KEYS`. Tesserarr reads with the new key and
+then with each old one, and always writes with the new one. Some values are **not moved by themselves**:
+
+| What | Why it stays under the old key | When it is under the new key |
+| --- | --- | --- |
+| Recovery codes | Stored as a keyed hash; the code itself is unknown once it was shown, so nobody can re-key it | The account makes new codes (*Make new codes* on *My account*) |
+| Authenticator app (TOTP) | The secret is stored encrypted | The account sets up the app again (a new secret), or removes it |
+| Client secret of an OIDC provider, API key of a connection | Stored encrypted | You save the provider or connection again with the secret field filled |
+
+**There is no command that re-encrypts these.** `tesserarr:pii:rotate` handles only the personal data keys
+(`TESSERARR_PII_KEY`, `TESSERARR_BLIND_INDEX_KEY`), not `APP_KEY`.
+
+**The old key may leave `APP_PREVIOUS_KEYS` only when nothing depends on it any more:** every account with a second
+factor has made new recovery codes and, if it uses an authenticator app, set the app up again after the new key came
+into use, and the provider secrets and connection keys were saved again. Removing it earlier makes the recovery codes
+of those accounts unusable and their app secrets unreadable; such an account then needs an operator to
+[reset the factor](#when-someone-lost-their-device).
+
+**How to check.** There is no report, but the tables carry the dates. With `<t>` the time you started with the new key,
+plus a day of margin (an app whose set-up began before `<t>` and was confirmed after it is still old):
+
+```sql
+-- accounts with recovery codes made before <t>
+select count(distinct user_id) from recovery_codes where created_at < '<t>';
+-- accounts whose authenticator app was confirmed before <t>
+select count(*) from users where two_factor_confirmed_at < '<t>';
+```
+
+Both must be 0. Provider secrets and connection keys have no such date: save each once, or keep the old key.
+
 ## When someone lost their device
 
 On the user's detail page, under *Second factor (MFA)*: **Remove factor and issue recovery invitation**. You choose the

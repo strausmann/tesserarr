@@ -49,6 +49,40 @@ entfernen; es richtet zuerst den anderen ein.
   Protokoll.
 - Sie gehen mit dem letzten zweiten Faktor des Kontos.
 
+## Wann ein alter Schlüssel aus `APP_PREVIOUS_KEYS` darf
+
+Ein Wechsel von `APP_KEY` ist nur sanft, solange der alte Schlüssel in `APP_PREVIOUS_KEYS` bleibt. Tesserarr liest mit dem
+neuen und dann mit jedem alten Schlüssel und schreibt immer mit dem neuen. Manche Werte **wandern nicht von selbst**:
+
+| Was | Warum es unter dem alten Schlüssel bleibt | Wann es unter dem neuen liegt |
+| --- | --- | --- |
+| Wiederherstellungscodes | Gespeichert als Hash mit Schlüssel; der Code selbst ist nach der Anzeige unbekannt, niemand kann ihn neu verschlüsseln | Das Konto erzeugt neue Codes (*Neue Codes erzeugen* unter *Mein Konto*) |
+| Authenticator-App (TOTP) | Das Geheimnis liegt verschlüsselt | Das Konto richtet die App neu ein (neues Geheimnis) oder entfernt sie |
+| Client-Geheimnis eines OIDC-Anbieters, API-Schlüssel einer Verbindung | Liegt verschlüsselt | Du speicherst Anbieter oder Verbindung noch einmal mit ausgefülltem Geheimnisfeld |
+
+**Es gibt keinen Befehl, der das neu verschlüsselt.** `tesserarr:pii:rotate` behandelt nur die Schlüssel der
+personenbezogenen Daten (`TESSERARR_PII_KEY`, `TESSERARR_BLIND_INDEX_KEY`), nicht `APP_KEY`.
+
+**Der alte Schlüssel darf erst aus `APP_PREVIOUS_KEYS`, wenn nichts mehr an ihm hängt:** Jedes Konto mit zweitem Faktor
+hat neue Wiederherstellungscodes erzeugt und, wenn es eine Authenticator-App nutzt, sie nach dem Wechsel neu
+eingerichtet; die Anbieter-Geheimnisse und Verbindungsschlüssel sind neu gespeichert. Früher entfernt, werden die
+Wiederherstellungscodes dieser Konten unbrauchbar und ihre App-Geheimnisse unlesbar; ein solches Konto braucht dann
+einen Betreiber, der den [Faktor zurücksetzt](#wenn-jemand-sein-gerät-verloren-hat).
+
+**Prüfen.** Es gibt keinen Bericht, aber die Tabellen tragen die Daten. `<t>` ist der Zeitpunkt, ab dem du den neuen
+Schlüssel nutzt, plus ein Tag Spielraum (eine App, deren Einrichtung vor `<t>` begann und danach bestätigt wurde, ist
+trotzdem alt):
+
+```sql
+-- Konten mit Wiederherstellungscodes aus der Zeit vor <t>
+select count(distinct user_id) from recovery_codes where created_at < '<t>';
+-- Konten, deren Authenticator-App vor <t> bestätigt wurde
+select count(*) from users where two_factor_confirmed_at < '<t>';
+```
+
+Beide müssen 0 sein. Anbieter-Geheimnisse und Verbindungsschlüssel tragen kein solches Datum: Speichere jedes einmal
+oder behalte den alten Schlüssel.
+
 ## Wenn jemand sein Gerät verloren hat
 
 Auf der Detailseite des Nutzers unter *Zweiter Faktor (MFA)*: **Faktor entfernen und Wiederherstellungs-Einladung

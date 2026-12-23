@@ -32,6 +32,10 @@ use Illuminate\Database\ConnectionInterface;
  * held the lost device may hold a session too. Its recovery codes go with
  * its last second factor. Every reset is logged (`user.factor_reset`), a
  * refused one as denied.
+ *
+ * Exempt from the lockout rule of ADR-0022 (LoginMethodGuard::assertNoneLockedOut) on purpose: it removes a second
+ * factor, not a way to sign in, and issues the account a recovery invitation in the same transaction, so the account
+ * always has a way back. Refusing it would take away the operator's last resort for someone who lost the device.
  */
 final class FactorReset
 {
@@ -66,6 +70,8 @@ final class FactorReset
                 $issued = $this->invitations->issue(Actor::user($actor), InvitationKind::Recovery, $user);
                 $context['invitation'] = (int) $issued->invitation->getKey();
 
+                // The route loaded $user before the lock above (#210): what the owner's set-up committed since is not on
+                // that model. TotpSecrets therefore reads and writes the locked row, never the model.
                 $removed = match ($factor) {
                     'totp' => $this->removeTotp($user),
                     'passkey' => $user->passkeys()->whereKey($passkeyId)->delete() === 1,
