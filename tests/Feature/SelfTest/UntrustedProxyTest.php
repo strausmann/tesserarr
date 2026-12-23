@@ -194,7 +194,7 @@ it('judges an IPv4 address in its mapped IPv6 form like the IPv4 address', funct
 })->with([
     'public' => ['::ffff:8.8.8.8', 'ok'],
     'private' => ['::ffff:192.0.2.10', 'warn'],
-    'shared address space' => ['::ffff:100.64.0.5', 'warn'],
+    'shared address space' => ['::ffff:6440:5', 'warn'],
     'private, written in hex' => ['::ffff:c000:020a', 'warn'],
 ]);
 
