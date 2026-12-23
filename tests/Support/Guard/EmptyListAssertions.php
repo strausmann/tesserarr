@@ -8,22 +8,27 @@ declare(strict_types=1);
 namespace Tests\Support\Guard;
 
 /**
- * Finds subset assertions that carry an empty list as an expected value.
+ * Finds `assertJson` calls that carry an empty list as an expected value.
  *
- * `assertJson(['kinds' => []])` checks that the expected structure is a subset of the response, and
- * an empty array is a subset of every array. The assertion stays green when the guard it is meant to
- * prove is removed.
+ * `assertJson(['kinds' => []])` checks that the expected structure is a subset of the response
+ * (array_replace_recursive), and an empty array is a subset of every array. The assertion stays green
+ * when the guard it is meant to prove is removed.
+ *
+ * Not reported on purpose: `assertJsonFragment` (it looks for the text `"kinds":[]` in the response,
+ * which an empty list does not match by accident), `assertJsonPath`/`assertExactJson` (exact), and an
+ * `assertJson` whose first argument is a closure (`where('kinds', [])` compares exactly).
  *
  * What this cannot do: it reads tokens, so it only sees a literal `[]` or `array()` written inside
- * the call. An expected value passed in through a variable, a dataset or a helper is invisible to it.
- * Comments and strings are not code to it, but a custom helper that wraps `assertJson` is not
- * recognised either. No behaviour test can find this class of mistake: the assertion passes either
- * way. That is why a token scan is the best available check.
+ * the call. An expected value passed in through a variable, a dataset, a helper or `collect()->all()`
+ * is invisible to it, and so is a custom helper that wraps `assertJson`. It scans the files it is
+ * given; the test calls it for `tests/` and `packages/*\/tests/`. No behaviour test can find this
+ * class of mistake: the assertion passes either way. That is why a token scan is the best available
+ * check.
  */
 final class EmptyListAssertions
 {
-    /** Methods whose array argument is compared as a subset of the response. */
-    private const SUBSET_METHODS = ['assertJson', 'assertJsonFragment'];
+    /** Methods whose array argument is compared as a subset of the response (PHP method names ignore case). */
+    private const SUBSET_METHODS = ['assertjson'];
 
     /**
      * @return list<string> one `file:line` entry per offending call
@@ -34,11 +39,16 @@ final class EmptyListAssertions
         $found = [];
 
         foreach ($tokens as $i => $token) {
-            if (! is_array($token) || $token[0] !== T_STRING || ! in_array($token[1], self::SUBSET_METHODS, true)) {
+            if (! is_array($token) || $token[0] !== T_STRING || ! in_array(strtolower($token[1]), self::SUBSET_METHODS, true)) {
                 continue;
             }
             $open = self::next($tokens, $i);
             if ($open === null || $tokens[$open] !== '(') {
+                continue;
+            }
+            $first = self::next($tokens, $open);
+            if ($first !== null && is_array($tokens[$first]) && in_array($tokens[$first][0], [T_FN, T_FUNCTION, T_STATIC], true)) {
+                // A closure builds its expectation with where()/whereContains() calls, which compare exactly.
                 continue;
             }
             $line = self::emptyListLine($tokens, $open);
