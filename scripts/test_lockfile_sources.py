@@ -524,6 +524,11 @@ class SemverTest(unittest.TestCase):
         ('== 1.2.3', '1.2.3', None),
         ('^1.0.0-rc.0 ||', '1.0.0-rc.1', False),
         ('||', '1.0.0', True),
+        ('2 - 2.2.0--x', '2.2.0-01', False),
+        ('*', '1.0.0-a.01', False),
+        ('>=0.0.0 * || ^1.0.0-beta', '1.0.0-beta', False),
+        ('* * || ^1.0.0-beta', '1.0.0-beta', False),
+        ('* >=1.0.0-beta', '1.0.0-beta', True),
         ('||', '1.0.0-rc.1', False),
         ('>=1.0.0 ||', '1.0.0-rc.1', False),
         ('== 2.0', '2.0.5', None),
@@ -612,7 +617,7 @@ class SemverTest(unittest.TestCase):
     def test_a_version_that_is_not_strict_semver_is_not_a_match(self) -> None:
         for version in ("1.2", "v1.2.3", "01.2.3", "1.2.3.4", ""):
             with self.subTest(version=version):
-                self.assertIsNone(ls.satisfies(version, "*"))
+                self.assertIs(ls.satisfies(version, "*"), False)  # as node-semver: false, not an error
 
 
 class RangeTest(unittest.TestCase):
@@ -729,6 +734,13 @@ class RangeTest(unittest.TestCase):
                 errors = ls.range_errors(lock, "x", {"dependencies": {"a": "^1"}, "overrides": {key: value}})
                 self.assertEqual(len(errors), 1)
                 self.assertIn(f"the override {key!r} in package.json is a selector or a scope", errors[0])
+
+    def test_a_locked_version_that_is_not_valid_semver_is_refused(self) -> None:
+        lock = self.lock(**{"node_modules/a": self.entry("1.0.0-01")})
+        self.assertEqual(
+            ls.range_errors(lock, "x", {"dependencies": {"a": "*"}}),
+            ["x: node_modules/a holds a '1.0.0-01', which is not a valid version"],
+        )
 
     def test_the_missing_required_dependency_of_a_semantic_release_bump_is_refused(self) -> None:
         # The lock `npm install --allow-remote=all` wrote for #227: semantic-release and @semantic-release/core

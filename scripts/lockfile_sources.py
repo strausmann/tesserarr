@@ -656,6 +656,8 @@ def parse_version(version: str) -> tuple[int, int, int, tuple[Any, ...]] | None:
     if not match:
         return None
     pre = re.match(r"[^-+]+-([^+]+)", version)
+    if pre and any(len(x) > 1 and x.isdigit() and x[0] == "0" for x in pre.group(1).split(".")):
+        return None  # a numeric prerelease identifier has no leading zero (semver 2.0.0, node-semver)
     return int(match.group(1)), int(match.group(2)), int(match.group(3)), _pre_parts(pre.group(1) if pre else None)
 
 
@@ -774,7 +776,9 @@ def parse_range(spec: str) -> list[list[Comparator]] | None:
                 return None
             major, minor, patch = int(match.group(2)), int(match.group(3)), int(match.group(4))
             comparators.append((match.group(1) or "=", (major, minor, patch, _pre_parts(match.group(5)[1:] if match.group(5) else None))))
-        sets.append(comparators or [_ANY])  # an empty alternative is `*` (Codex on #274)
+        # node-semver (parseRange): equal comparators count once, so `* *` is `*`; an empty alternative is `*`
+        # (Codex on #274). A `*` next to another comparator matches what the other one matches (satisfies skips it).
+        sets.append(list(dict.fromkeys(comparators)) or [_ANY])
     if len(sets) > 1:
         # node-semver (Range.parseRange): drop the sets that match nothing (<0.0.0-0); then one set that is only `*`
         # makes the whole range `*`, which matches no prerelease.
@@ -789,11 +793,13 @@ def parse_range(spec: str) -> list[list[Comparator]] | None:
 
 
 def satisfies(version: str, spec: str) -> bool | None:
-    """Whether `version` satisfies the npm range `spec`; None when either is not valid syntax."""
+    """Whether `version` satisfies the npm range `spec`; None when the range is not valid syntax."""
     parsed = parse_version(version)
     sets = parse_range(spec)
-    if parsed is None or sets is None:
+    if sets is None:
         return None
+    if parsed is None:
+        return False  # node-semver: no version that is not valid satisfies any range
     key = _precedence(*parsed)
     for comparators in sets:
         comparators = [c for c in comparators if c is not _ANY]
@@ -869,6 +875,9 @@ def range_errors(lock: dict[str, Any], name: str, manifest: dict[str, Any]) -> l
         real = str(entry.get("name") or target.rsplit("node_modules/", 1)[-1])
         # An override replaces the range of every consumer.
         accepted = [forced[dependency]] if dependency in forced else [spec]
+        if parse_version(version) is None:
+            errors.append(f"{name}: {target} holds {dependency} {version!r}, which is not a valid version")
+            return
         reasons: list[str] = []
         for candidate in accepted:
             if not isinstance(candidate, str):
