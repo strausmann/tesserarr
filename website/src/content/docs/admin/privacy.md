@@ -71,6 +71,52 @@ and refuses a `TESSERARR_PII_KEY` that equals `APP_KEY`.
    index key is set. It works in batches and can be run again. It prints counts only.
 4. Remove the previous keys and restart.
 
+## How we check this
+
+A test runs in CI on every pull request: `tests/Privacy/PlaintextSweepTest.php`, the job "PHP — plain-text sweep for
+personal data". It looks for the plain text of an address everywhere the application could have left it.
+
+It runs nine flows through the application, each with an address made up for it:
+
+1. inviting a new person by mail,
+2. redeeming the invitation with a password,
+3. requesting and confirming an account address,
+4. signing in by address,
+5. a failed sign-in by address,
+6. a first sign-in through an OIDC provider that reports an address,
+7. a first sign-in through the header, which reports an address too,
+8. a mail that cannot be delivered: once to a port nobody listens on, and twice to a server that names the recipient in
+   its refusal,
+9. a form that fails its validation.
+
+A real queue worker delivers the mail. After every step the test searches:
+
+- **Every text column of every table.** The columns come from the database itself, so a table added later is searched
+  without anybody adding it to a list. That includes the queue (`jobs`, `failed_jobs`), the sessions and the cache.
+- **The address in three more shapes**: URL-encoded, and as Base64 in each of the three places it can start inside a
+  group of three bytes. The sessions table stores its payload as Base64.
+- **Every stored session, decoded**, the way the application reads it with its key. A failed form puts its input into
+  the session, so the question is what a session says once it is opened.
+- **Every log**: the log files, the channels a container shows, and what the queue worker printed.
+
+A hit anywhere fails the test. It names the step, the table and column (or the log), and the shape.
+
+A display name is searched in the sessions, the queue and the cache only, and only as stored text. The user list keeps
+it in plain text on purpose, and a form shows it again after an error, so a decoded session may hold it. A stored
+session must not.
+
+The run uses the settings of production: the database as queue, session store and cache, encrypted sessions and log
+level `debug`. The defaults of the test kit would leave those tables empty, and a search over empty tables proves
+nothing.
+
+Each protection was also taken away once, to see the test turn red for the right reason. These were the encryption of
+the provider address, the encrypted queue job, the translation of a delivery failure and the redaction of one log
+channel. For the sessions, they were the filter that keeps an address out of the flashed input and the encryption of
+the session itself.
+
+What the test cannot see: a value an attacker finds in the memory of the running application, and a secret in a place
+the test does not run through. A new flow that handles an address belongs in this test.
+
 ## Where the protection ends
 
 Encryption protects against a stolen database dump, a backup and a shared log. It does not protect against somebody

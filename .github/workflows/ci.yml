@@ -277,6 +277,102 @@ jobs:
         if: steps.app.outputs.exists != 'true'
         run: echo "No composer.json on main yet; the performance tests run on the milestone branch and after its merge."
 
+  # The plain-text sweep (task 23a, Spec 16.16): nine flows through the application, then a search for the test address
+  # in every text column of every table, in the stored sessions (Base64 and decoded), in every log and in the output of
+  # a real queue worker. It needs the drivers of production (phpunit.xml sets the queue, the session and the cache to
+  # `sync` and `array`, which would leave `jobs`, `failed_jobs`, `sessions` and `cache` empty), and phpunit.xml does not
+  # override what the environment sets, so the environment says so. Kept out of the normal run by the group `privacy`.
+  privacy-sweep:
+    name: PHP — plain-text sweep for personal data
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18.7-trixie@sha256:c699303802144847d238196173655dbbecf7a96aeca1565f2b02eb671a1f0b6b
+        env:
+          POSTGRES_DB: tesserarr_test
+          POSTGRES_USER: tesserarr
+          POSTGRES_PASSWORD: tesserarr
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tesserarr -d tesserarr_test"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+      DB_DATABASE: tesserarr_test
+      DB_USERNAME: tesserarr
+      DB_PASSWORD: tesserarr
+      QUEUE_CONNECTION: database
+      SESSION_DRIVER: database
+      SESSION_ENCRYPT: 'true'
+      CACHE_STORE: database
+      MAIL_MAILER: tesserarr
+      LOG_CHANNEL: stack
+      LOG_STACK: single,stderr
+      LOG_LEVEL: debug
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Detect PHP application
+        id: app
+        env:
+          TARGET: ${{ github.base_ref || github.ref_name }}
+        run: |
+          if [ -f composer.json ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif [ "$TARGET" = main ]; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::composer.json is missing. Only main may run without the application."
+            exit 1
+          fi
+
+      - name: Set up PHP 8.5
+        if: steps.app.outputs.exists == 'true'
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          extensions: pdo_pgsql, intl, pcntl
+          coverage: none
+          tools: composer:v2
+
+      - name: Composer install
+        if: steps.app.outputs.exists == 'true'
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Environment file and key
+        if: steps.app.outputs.exists == 'true'
+        run: |
+          cp .env.example .env
+          php artisan key:generate --ansi
+
+      # The flows render Inertia pages, which need the Vite manifest.
+      - name: Set up Node
+        if: steps.app.outputs.exists == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+          cache: npm
+
+      - name: Build the assets
+        if: steps.app.outputs.exists == 'true'
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Plain-text sweep
+        if: steps.app.outputs.exists == 'true'
+        run: ./vendor/bin/pest --group=privacy
+
+      - name: No-op (no PHP application on main yet)
+        if: steps.app.outputs.exists != 'true'
+        run: echo "No composer.json on main yet; the sweep runs on the milestone branch and after its merge."
+
   web:
     name: Web — typecheck, lint, test, build
     runs-on: ubuntu-26.04

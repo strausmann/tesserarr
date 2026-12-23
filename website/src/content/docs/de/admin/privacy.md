@@ -71,6 +71,55 @@ nie in der Datenbank, in einem Protokoll oder im Browser. Die Zentrale startet o
    Blindindex-Schlüssel gesetzt ist. Er arbeitet in Stapeln und lässt sich erneut starten. Er gibt nur Anzahlen aus.
 4. Die alten Schlüssel entfernen und neu starten.
 
+## Wie wir das prüfen
+
+Ein Test läuft in der CI bei jedem Pull Request: `tests/Privacy/PlaintextSweepTest.php`, der Job „PHP — plain-text sweep
+for personal data“. Er sucht den Klartext einer Adresse überall dort, wo die Anwendung ihn hinterlassen haben könnte.
+
+Er lässt neun Abläufe durch die Anwendung laufen, jeden mit einer eigens erfundenen Adresse:
+
+1. eine neue Person per Mail einladen,
+2. die Einladung mit einem Passwort einlösen,
+3. eine Konto-Adresse anfordern und bestätigen,
+4. mit der Adresse anmelden,
+5. eine fehlgeschlagene Anmeldung mit der Adresse,
+6. eine erste Anmeldung über einen OIDC-Anbieter, der eine Adresse meldet,
+7. eine erste Anmeldung über den Header, der ebenfalls eine Adresse meldet,
+8. eine Mail, die sich nicht zustellen lässt: einmal an einen Port, an dem niemand lauscht, und zweimal an einen
+   Server, der den Empfänger in seiner Ablehnung nennt,
+9. ein Formular, dessen Prüfung fehlschlägt.
+
+Die Mail liefert ein echter Queue-Worker aus. Nach jedem Schritt sucht der Test:
+
+- **In jeder Textspalte jeder Tabelle.** Die Spalten kommen aus der Datenbank selbst, eine später hinzugefügte Tabelle
+  wird also durchsucht, ohne dass jemand sie in eine Liste einträgt. Dazu gehören die Warteschlange (`jobs`,
+  `failed_jobs`), die Sitzungen und der Zwischenspeicher.
+- **Nach der Adresse in drei weiteren Gestalten**: URL-kodiert und als Base64 an jeder der drei Stellen, an denen sie in
+  einer Dreiergruppe von Bytes beginnen kann. Die Tabelle der Sitzungen legt ihre Nutzlast als Base64 ab.
+- **In jeder gespeicherten Sitzung, entschlüsselt**, so wie die Anwendung sie mit ihrem Schlüssel liest. Ein
+  fehlgeschlagenes Formular legt seine Eingabe in die Sitzung. Die Frage ist also, was eine geöffnete Sitzung sagt.
+- **In jedem Protokoll**: den Protokolldateien, den Kanälen, die ein Container zeigt, und dem, was der Queue-Worker
+  ausgegeben hat.
+
+Ein Treffer an irgendeiner Stelle lässt den Test scheitern. Er nennt den Schritt, die Tabelle und Spalte (oder das
+Protokoll) und die Gestalt.
+
+Ein Anzeigename wird nur in den Sitzungen, der Warteschlange und dem Zwischenspeicher gesucht, und nur als gespeicherter
+Text. Die Benutzerliste hält ihn absichtlich im Klartext, und ein Formular zeigt ihn nach einem Fehler wieder an,
+eine entschlüsselte Sitzung darf ihn also enthalten. Eine gespeicherte Sitzung darf es nicht.
+
+Der Lauf nutzt die Einstellungen des Betriebs: die Datenbank als Warteschlange, Sitzungsspeicher und Zwischenspeicher,
+verschlüsselte Sitzungen und Protokollstufe `debug`. Die Vorgaben des Test-Kits würden diese Tabellen leer lassen, und
+eine Suche in leeren Tabellen beweist nichts.
+
+Jeder Schutz wurde außerdem einmal weggenommen, um zu sehen, dass der Test aus dem richtigen Grund rot wird. Das waren
+die Verschlüsselung der Anbieter-Adresse, der verschlüsselte Queue-Auftrag, die Übersetzung eines Zustellfehlers und die
+Schwärzung in einem Protokollkanal. Bei den Sitzungen waren es der Filter, der eine Adresse aus der zurückgespielten
+Eingabe hält, und die Verschlüsselung der Sitzung selbst.
+
+Was der Test nicht sieht: einen Wert, den ein Angreifer im Speicher der laufenden Anwendung findet, und ein Geheimnis an
+einer Stelle, durch die der Test nicht läuft. Ein neuer Ablauf, der eine Adresse verarbeitet, gehört in diesen Test.
+
 ## Wo der Schutz endet
 
 Die Verschlüsselung schützt vor einem gestohlenen Datenbankabzug, einer Sicherung und einem weitergegebenen Protokoll.
