@@ -431,9 +431,10 @@ it('lets the second of two concurrent device polls finish quietly when the first
 });
 
 it('sends a test mail to the own address and reports a failure by its reason', function () {
-    // Both entries get the very same timestamp, on purpose (compared to the microsecond below, so a clock that is
-    // not frozen is noticed): the order of the two outcomes must come from the id, not from a clock that ticks
-    // between the requests.
+    // The clock is frozen, so both entries carry the very same timestamp (compared to the microsecond below). The
+    // order of the two outcomes is then not decided by a clock that ticks between the requests; mailEntries() lists
+    // them by id. (This does not prove that the order comes from the id: PostgreSQL returns equal rows in insertion
+    // order, so the same list would come out of an unordered select.)
     CarbonImmutable::setTestNow('2026-12-01 10:00:00');
     $sink = new SmtpSink;
     readySmtpAccount($sink->port);
