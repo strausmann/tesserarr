@@ -732,6 +732,14 @@ class RangeTest(unittest.TestCase):
         self.assertEqual(ls.range_errors(lock, "x", manifest), [])
         self.assertNotEqual(ls.range_errors(lock, "x", {**manifest, "dependencies": {"a": "^1", "t": "^1"}, "peerDependencies": {"a": "^2"}}), [])
 
+    def test_the_length_limit_applies_to_a_version_not_to_a_range(self) -> None:
+        # node-semver 7.8.6: MAX_LENGTH (256) is checked in SemVer, the Range parser has none (Codex on #274).
+        long_range = " || ".join(f"^1.{i}.0" for i in range(30))
+        self.assertGreater(len(long_range), 256)
+        self.assertTrue(ls.satisfies("1.29.0", long_range))
+        self.assertIsNone(ls.parse_version("1.0.0-" + "a" * 260))
+        self.assertIsNotNone(ls.parse_version("1.0.0-" + "a" * 240))
+
     def test_an_override_does_not_reach_a_copy_bundled_inside_another_package(self) -> None:
         # Codex on #274: npm validates a bundled copy against the original declaration.
         lock = self.lock(**{
