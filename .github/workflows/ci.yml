@@ -549,6 +549,9 @@ jobs:
       - name: Licence gate self-test
         run: php scripts/licence_gate.php --self-test
 
+      - name: Third-party notices self-test
+        run: php scripts/third_party_notices.php --self-test
+
       - name: Coverage gate self-test
         run: php scripts/coverage_gate.php --self-test
 
@@ -682,6 +685,17 @@ jobs:
         run: |
           docker run --rm --entrypoint sh "$IMAGE" -c \
             'test -s /app/LICENSE && grep -q "GNU AFFERO GENERAL PUBLIC LICENSE" /app/LICENSE && test -s /app/LICENSES/MIT.txt'
+
+      # THIRD_PARTY_NOTICES as the image has it (read inside the image, with its PHP):
+      # present, and naming every Composer package that is in the image's vendor/ (the
+      # production tree; the project's own path package is not a third party). The npm side cannot be read from the image
+      # (only the built bundle is in it); the `Licence gate` workflow keeps the file
+      # equal to what the lockfiles say.
+      - name: Third-party notices in the image
+        if: steps.app.outputs.exists == 'true'
+        run: |
+          docker run --rm -v "$PWD/scripts":/scripts:ro --entrypoint php "$IMAGE" \
+            /scripts/third_party_notices.php verify-image /app/THIRD_PARTY_NOTICES /app/vendor/composer/installed.json
 
       # A report, not a gate: findings never fail the job (--exit-code 0). The
       # counts per severity and the critical and high findings go to the job
@@ -916,13 +930,14 @@ jobs:
             'strausmann\.(cloud|de|net)'
           )
           # This file and the website's scan (with its tests) list the patterns;
-          # lockfiles carry the e-mail addresses of package authors.
+          # lockfiles and THIRD_PARTY_NOTICES (the licence texts of the packages) carry the e-mail addresses of package authors.
           exempt=(
             ':!.github/workflows/ci.yml'
             ':!scripts/privacy_scan.py'
             ':!scripts/test_privacy_scan.py'
             ':!composer.lock'
             ':!package-lock.json'
+            ':!THIRD_PARTY_NOTICES'
           )
           fail=0
           for p in "${ip_patterns[@]}"; do

@@ -341,4 +341,7 @@ function licence_gate_main(array $argv): int
 // $_SERVER['argv'] rather than $argv: PHP 8.5 reports register_argc_argv as
 // off, so static analysis treats the global $argv as possibly undefined. The
 // CLI fills $_SERVER['argv'] either way.
-exit(licence_gate_main($_SERVER['argv']));
+// Not when another script loads this file for its functions (scripts/third_party_notices.php).
+if (realpath($_SERVER['argv'][0] ?? '') === __FILE__) {
+    exit(licence_gate_main($_SERVER['argv']));
+}

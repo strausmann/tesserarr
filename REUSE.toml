@@ -260,6 +260,15 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Björn Strausmann and Tesserarr contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
+# THIRD_PARTY_NOTICES is generated (scripts/third_party_notices.php) from the licence lists
+# and cannot carry a comment: it is the compilation of the licence texts of the packages
+# that ship in the image. The compilation is the project's; each text in it is its package's.
+[[annotations]]
+path = "THIRD_PARTY_NOTICES"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Björn Strausmann and Tesserarr contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
 # Third-party: the MIT licence text of @scalar/api-reference, whose standalone
 # bundle the build copies to public/build/scalar/ (vite.config.ts). The npm
 # package ships no licence file of its own.

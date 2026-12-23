@@ -627,6 +627,32 @@ A licence that is **not** on the list is not an exception to add quietly: it is 
 redistribute. Open an issue first. `GPL-2.0-only`, `LGPL-2.0-only` and SSPL are left out on purpose (incompatible with
 AGPL-3.0), as is anything non-free.
 
+### THIRD_PARTY_NOTICES
+
+[`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES) carries the licence texts of the third-party packages that ship in the image: the
+Composer production tree (without the project's own path package) and the npm production tree, reduced to what the bundle
+can contain. It is **generated** from the same two lists the gate judges, and it ships in the image as `/app/THIRD_PARTY_NOTICES`.
+It names no versions, so a plain version bump leaves it as it is; a package that comes or goes, or a changed licence text,
+makes the `Licence gate (composer, npm)` check fail with a diff until you regenerate it:
+
+```bash
+composer install --no-dev --no-scripts --no-autoloader --ignore-platform-reqs
+npm ci --omit=dev --ignore-scripts
+composer licenses --format=json --no-dev --locked > composer-licences.json
+npx --yes license-checker-rseidelsohn@5.0.1 --production --excludePrivatePackages --json > npm-licences.json
+php scripts/third_party_notices.php generate composer-licences.json npm-licences.json licence-policy.yml > THIRD_PARTY_NOTICES
+```
+
+(That replaces `vendor/` and `node_modules/` with the production trees; run it in a throw-away copy of the repository or
+reinstall the development trees afterwards.)
+
+The generator stops when a package that asks for its licence text has no licence file in its tree, except for MIT, where
+the standard text of `LICENSES/MIT.txt` is used and the file says so. Two lists in `licence-policy.yml` steer it:
+`x-notice-build-only` names the roots of `package.json` that run at build time only (they and what only they need are
+left out), and `x-notice-borrowed-text` names a package that takes the licence file of a sibling from the same
+repository. The `Docker` job of CI reads the file inside the built image and checks that it names every Composer package
+of the image.
+
 ### Dependency updates (Renovate)
 
 [Renovate](https://docs.renovatebot.com/) keeps the dependencies current: Composer, npm (also the release toolchain in

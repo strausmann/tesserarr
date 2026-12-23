@@ -284,4 +284,4 @@ Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.
 
 Tesserarr is licensed under the GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later), see
 [LICENSE](LICENSE). The JMAP client in `packages/laravel-jmap-client/` (`strausmann/laravel-jmap-client`) is licensed
-under MIT.
+under MIT. The licences of the third-party packages in the image are in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
