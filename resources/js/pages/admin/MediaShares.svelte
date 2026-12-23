@@ -58,6 +58,24 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         ((page.props as { errors?: Record<string, string> }).errors ?? {}) as Record<string, string>,
     );
 
+    // The rules page needs `grants.manage`. A role that manages shares alone has no page a row could open, so its
+    // removal is in the danger zone of the edit dialog instead (issue #282: a removal is never an action of a row).
+    const canOpenRules = $derived(
+        ((page.props as { permissions?: string[] }).permissions ?? []).includes('grants.manage'),
+    );
+    let asking = $state(false);
+
+    function removeShare(): void {
+        if (renaming) {
+            router.delete(`/media-shares/${renaming.id}`, {
+                onFinish: () => {
+                    asking = false;
+                    renaming = null;
+                },
+            });
+        }
+    }
+
     let renaming = $state<Share | null>(null);
     let renamed = $state('');
     let renamedKind = $state<string>('other');
@@ -65,6 +83,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     function openRename(share: Share): void {
         renamed = share.name;
         renamedKind = share.content_kind;
+        asking = false;
         renaming = share;
     }
 
@@ -104,16 +123,22 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {columns}
             titleHeader={t('media_shares.col.name')}
             actionsHeader={t('media_shares.col.actions')}
-            open={{ href: (share) => `/media-shares/${share.id}/grants`, label: (share) => t('media_shares.rules', { name: share.name }) }}
+            open={canOpenRules
+                ? { href: (share) => `/media-shares/${share.id}/grants`, label: (share) => t('media_shares.rules', { name: share.name }) }
+                : undefined}
         >
             {#snippet title(share)}
-                <Link
-                    class="tr-row-link font-bold"
-                    href={`/media-shares/${share.id}/grants`}
-                    aria-label={t('media_shares.rules', { name: share.name })}
-                >
-                    {share.name}
-                </Link>
+                {#if canOpenRules}
+                    <Link
+                        class="tr-row-link font-bold"
+                        href={`/media-shares/${share.id}/grants`}
+                        aria-label={t('media_shares.rules', { name: share.name })}
+                    >
+                        {share.name}
+                    </Link>
+                {:else}
+                    <span class="font-bold">{share.name}</span>
+                {/if}
             {/snippet}
             {#snippet cell(share, column)}
                 {#if column.key === 'site'}
@@ -164,6 +189,26 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <Segmented id="tr-media-share-kind-edit" label={t('media_shares.content_kind')} options={kinds} bind:value={renamedKind} />
         <p class="tr-sub">{t('media_shares.root_fixed')}</p>
     </form>
+    {#if !canOpenRules && renaming}
+        <section class="tr-danger-zone flex flex-col flex-nowrap items-stretch gap-3" aria-labelledby="h-share-danger">
+            <h3 id="h-share-danger" class="font-bold">{t('grants.danger')}</h3>
+            {#if asking}
+                <div role="alert" class="flex flex-col gap-3">
+                    <p>{t('media_shares.remove_confirm.body')}</p>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" class="tr-button" onclick={() => (asking = false)}>{t('common.cancel')}</button>
+                        <button type="button" class="tr-button tr-button--danger" onclick={removeShare}>
+                            {t('media_shares.remove', { name: renaming.name })}
+                        </button>
+                    </div>
+                </div>
+            {:else}
+                <button type="button" class="tr-button tr-button--danger self-start" onclick={() => (asking = true)}>
+                    {t('media_shares.remove', { name: renaming.name })}
+                </button>
+            {/if}
+        </section>
+    {/if}
     {#snippet footer()}
         <button type="button" class="tr-button" onclick={() => (renaming = null)}>{t('common.cancel')}</button>
         <button type="submit" form="tr-media-share-rename" class="tr-button tr-button--primary">

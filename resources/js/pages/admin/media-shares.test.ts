@@ -188,7 +188,10 @@ describe('MediaShares', () => {
     });
 
     it('offers no removal in a row: it is in the danger zone of the page a row opens', async () => {
-        await render({ shares });
+        await render(
+            { shares },
+            { permissions: ['shares.manage', 'grants.manage'] },
+        );
 
         const names = [...document.querySelectorAll('button')].map(
             (b) => b.getAttribute('aria-label') ?? b.textContent ?? '',
@@ -203,5 +206,64 @@ describe('MediaShares', () => {
         expect(
             links.filter((p) => p === '/media-shares/1/grants'),
         ).toHaveLength(2);
+    });
+
+    describe('a role that manages shares but not grants', () => {
+        const open = async () => {
+            await render({ shares }, { permissions: ['shares.manage'] });
+            button('media_shares.rename').click();
+            flushSync();
+        };
+        const removeButton = () =>
+            [
+                ...document
+                    .querySelector('#h-share-danger')!
+                    .closest('section')!
+                    .querySelectorAll('button'),
+            ].filter((b) => b.textContent?.includes('media_shares.remove'));
+
+        it('has no link to a rules page it cannot open, and the edit dialog holds the danger zone', async () => {
+            await open();
+
+            expect(
+                [...document.querySelectorAll('a')].some((a) =>
+                    a.href.endsWith('/grants'),
+                ),
+            ).toBe(false);
+            expect(document.querySelector('#h-share-danger')).not.toBeNull();
+        });
+
+        it('asks before it removes the share, and removes exactly this one', async () => {
+            await open();
+
+            removeButton()[0].click();
+            flushSync();
+            expect(inertia.router.delete).not.toHaveBeenCalled();
+            expect(document.body.textContent).toContain(
+                'media_shares.remove_confirm.body',
+            );
+
+            // The question has Cancel and the removal itself.
+            removeButton().at(-1)!.click();
+
+            expect(inertia.router.delete).toHaveBeenCalledWith(
+                '/media-shares/1',
+                expect.anything(),
+            );
+        });
+    });
+
+    it('keeps the link to the rules for a role that manages grants', async () => {
+        await render(
+            { shares },
+            { permissions: ['shares.manage', 'grants.manage'] },
+        );
+
+        expect(
+            [...document.querySelectorAll('a')].some((a) =>
+                a.href.endsWith('/media-shares/1/grants'),
+            ),
+        ).toBe(true);
+        expect(document.querySelector('#h-share-danger')).toBeNull();
     });
 });

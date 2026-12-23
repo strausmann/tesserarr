@@ -61,7 +61,8 @@ folders of this server.
 - **Rename** a share at any time, and change what it **contains**. Its folder stays.
 - **Remove** a share after a confirmation. The files in the folder are not touched. Removing is not an action of a row
   in the list: open the share (the row, or the arrow at its end), and **Remove** is in the danger zone at the bottom of
-  its rules page. A share that still has rules cannot be removed; take its rules away first.
+  its rules page. A role that may manage shares but not grants has no rules page to open; there the danger zone is in
+  the edit dialog (the pencil). A share that still has rules cannot be removed; take its rules away first.
 - On a **phone** the list is a stack of cards: the name opens the rules, the pencil renames. On a wide screen it is a
   table.
 - You cannot change the **folder** of a share. Grants name paths below the root, and a moved root would silently give
