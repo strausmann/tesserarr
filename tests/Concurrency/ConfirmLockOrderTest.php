@@ -61,6 +61,7 @@ it('lets a confirmation and a resend of the same account wait for each other ins
     // The child names its database session, so the wait below looks for this child and nobody else
     // (libpq reads PGAPPNAME at connect time).
     $applicationName = 'confirm-lock-order-'.bin2hex(random_bytes(4));
+    // "--": a token that starts with "-" (base64url has one) is an argument, not an option of artisan.
     $confirm = Process::path(base_path())->timeout(60)->env([
         'APP_ENV' => 'testing',
         'PGAPPNAME' => $applicationName,
@@ -68,7 +69,7 @@ it('lets a confirmation and a resend of the same account wait for each other ins
         'TESSERARR_TEST_BARRIER' => 'advisory',
         'TESSERARR_TEST_BARRIER_POINT' => 'email.claim',
         'TESSERARR_TEST_BARRIER_KEY' => (string) crc32('confirm-lock-order'),
-    ])->start([PHP_BINARY, 'artisan', 'tesserarr:test:race', 'email.claim', 'ConfirmEmail', $token]);
+    ])->start([PHP_BINARY, 'artisan', 'tesserarr:test:race', '--', 'email.claim', 'ConfirmEmail', $token]);
 
     $blocked = null;
     $voided = null;
