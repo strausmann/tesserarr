@@ -200,8 +200,11 @@ test('the status page shows how it stays current, on a phone as well, with the k
     await expect(
         page.getByRole('heading', { name: 'Status', level: 1 }),
     ).toBeVisible();
-    await expect(live(page, 'live')).toBeVisible();
-    await expect(live(page, 'live')).toHaveText('Live');
+    // On a phone the sign is in the top bar, once; the one of the content is for the wide layout.
+    const bar = page.locator('[data-live-bar="live"]');
+    await expect(bar).toBeVisible();
+    await expect(bar).toHaveText('Live');
+    await expect(live(page, 'live')).toBeHidden();
     // Nothing sticks out sideways.
     expect(
         await page.evaluate(
@@ -211,4 +214,6 @@ test('the status page shows how it stays current, on a phone as well, with the k
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(page.getByRole('heading', { name: 'Dienste' })).toBeVisible();
+    await expect(live(page, 'live')).toBeVisible();
+    await expect(bar).toBeHidden();
 });

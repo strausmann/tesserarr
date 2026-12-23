@@ -361,6 +361,7 @@
     "live.connecting": "Verbinde …",
     "live.live": "Live",
     "live.polling": "Live getrennt – aktualisiert alle 30 s",
+    "live.short_polling": "Getrennt",
     "live.ask_now": "Jetzt abfragen",
     "live.failed": "Die letzte Aktualisierung ist fehlgeschlagen. Die Seite zeigt den Stand von :time.",
     "live.lost": "Die Live-Verbindung ist getrennt. Die Seite fragt von selbst nach, bis sie zurück ist.",

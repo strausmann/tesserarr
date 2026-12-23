@@ -169,6 +169,25 @@ describe('the start page', () => {
         ).toContain('dashboard.health.waiting');
     });
 
+    it('puts the satellites that have not reported directly under the satellite tiles, before the connections', async () => {
+        await render({
+            health: {
+                satellites: [satellite({ state: 'waiting' })],
+                connections: [connection()],
+            },
+        });
+
+        const text = (document.querySelector('.tr-only-narrow') as HTMLElement)
+            .textContent as string;
+        const waiting = text.indexOf('dashboard.health.waiting');
+        expect(waiting).toBeGreaterThan(
+            text.indexOf('satellites.state.offline'),
+        );
+        expect(waiting).toBeLessThan(
+            text.indexOf('dashboard.health.connections_count'),
+        );
+    });
+
     it('names the failed connections on the phone, three at most, and counts the rest with a link', async () => {
         const failing = [1, 2, 3, 4, 5].map((n) =>
             connection({
@@ -216,6 +235,8 @@ describe('the start page', () => {
         const h1 = document.querySelector('h1');
         expect(document.querySelectorAll('h1')).toHaveLength(1);
         expect(h1?.className).toContain('sr-only');
+        // The header that holds only that heading takes no room on a phone.
+        expect(h1?.parentElement?.className).toContain('tr-page-header--bare');
     });
 
     it('names role and origin in an invitation row', async () => {

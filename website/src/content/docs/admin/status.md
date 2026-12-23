@@ -38,7 +38,7 @@ The start page and the status page follow changes without a reload. When a conne
 silent, goes silent, or finishes a job, the central instance announces it, and an open page asks the server for the rows
 it shows.
 
-Next to the title the page says how it stays current. When the last update fails (no network, a server error), the page keeps what it shows and says so, with the time of that data, until an update succeeds:
+Next to the title (on a phone in the top bar, in short: **Live**, **Connecting …**, **Disconnected**) the page says how it stays current. When the last update fails (no network, a server error), the page keeps what it shows and says so, with the time of that data, until an update succeeds:
 
 | Indicator | Meaning |
 | --- | --- |

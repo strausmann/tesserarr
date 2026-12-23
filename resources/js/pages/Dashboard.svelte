@@ -118,7 +118,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <AppHead title={t('dashboard.title')} />
 
 <div class="tr-page">
-    <header class="tr-page-header">
+    <header class="tr-page-header tr-page-header--bare">
         <!-- The app bar of a phone says "Startseite" already: the heading is for the outline there. -->
         <h1 class="tr-page-title sr-only min-[720px]:not-sr-only">{t('dashboard.title')}</h1>
         {#if health}
@@ -195,6 +195,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             { label: t('satellites.state.stale'), value: satelliteTiles.middle },
                             { label: t('satellites.state.offline'), value: satelliteTiles.bad },
                         ])}
+                        {#if satelliteTiles.waiting > 0}
+                            <p class="tr-sub">{t('dashboard.health.waiting', { count: satelliteTiles.waiting })}</p>
+                        {/if}
                     {/if}
                     {#if connections.length > 0}
                         <h3 class="tr-sub font-bold">{t('dashboard.health.connections_count', { count: connections.length })}</h3>
@@ -203,9 +206,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             { label: t('dashboard.health.failed'), value: connectionTiles.bad },
                             { label: t('dashboard.health.unset'), value: connectionTiles.middle },
                         ])}
-                    {/if}
-                    {#if satelliteTiles.waiting > 0}
-                        <p class="tr-sub">{t('dashboard.health.waiting', { count: satelliteTiles.waiting })}</p>
                     {/if}
                     {#each failed.slice(0, NAMED) as c (c.slug)}
                         <p class="tr-error">{c.name}: {t(errorKey(c))}</p>

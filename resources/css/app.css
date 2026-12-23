@@ -255,6 +255,14 @@
         font-weight: var(--tr-weight-bold);
     }
 
+    /* The live sign sits at the end of the bar and never pushes the title out. */
+    .tr-topbar-live {
+        flex-shrink: 0;
+        align-items: center;
+        margin-left: auto;
+        font-size: var(--tr-text-small);
+    }
+
     .tr-sidebar {
         display: none;
     }
@@ -879,6 +887,14 @@
         align-items: flex-end;
         justify-content: space-between;
         gap: var(--tr-space-4);
+    }
+
+    /* A header that holds only the title for screen readers (the start page on a phone, where the app bar names the page):
+       it takes no room, so the first card sits at the same distance from the bar as on the other pages. */
+    @media (max-width: 719.98px) {
+        .tr-page-header--bare {
+            display: contents;
+        }
     }
 
     .tr-page-title {

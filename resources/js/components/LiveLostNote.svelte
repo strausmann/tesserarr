@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 {#if needsPolling(status)}
-    <p class="tr-note" role="status" data-live-lost>
+    <p class="tr-note" data-live-lost>
         {t('live.lost')}
         {t('live.last_ask', { ago: ago(since.toISOString(), now, locale()) })}
     </p>

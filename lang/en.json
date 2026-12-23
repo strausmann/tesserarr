@@ -361,6 +361,7 @@
     "live.connecting": "Connecting …",
     "live.live": "Live",
     "live.polling": "Live disconnected – refreshing every 30 s",
+    "live.short_polling": "Disconnected",
     "live.ask_now": "Ask now",
     "live.failed": "The last update failed. The page shows the data of :time.",
     "live.lost": "The live connection is lost. The page asks for itself until it is back.",

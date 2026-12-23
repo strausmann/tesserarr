@@ -39,7 +39,7 @@ Die Startseite und die Statusseite folgen Änderungen ohne Neuladen. Ändert ein
 einer Pause, wird still oder beendet einen Auftrag, kündigt die Zentrale das an, und eine offene Seite fragt den Server
 nach den Zeilen, die sie zeigt.
 
-Neben dem Titel steht, wie die Seite aktuell bleibt. Schlägt die letzte Aktualisierung fehl (kein Netz, ein Serverfehler), behält die Seite, was sie zeigt, und sagt es mit der Zeit dieser Daten, bis eine Aktualisierung gelingt:
+Neben dem Titel (auf dem Handy in der Kopfleiste, kurz: **Live**, **Verbinde …**, **Getrennt**) steht, wie die Seite aktuell bleibt. Schlägt die letzte Aktualisierung fehl (kein Netz, ein Serverfehler), behält die Seite, was sie zeigt, und sagt es mit der Zeit dieser Daten, bis eine Aktualisierung gelingt:
 
 | Anzeige | Bedeutung |
 | --- | --- |
