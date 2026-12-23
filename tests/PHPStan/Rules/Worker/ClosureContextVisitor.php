@@ -47,6 +47,9 @@ final class ClosureContextVisitor extends NodeVisitorAbstract
     /** Functions that call the closure they get at once. */
     private const IMMEDIATE_FUNCTIONS = ['array_map', 'array_walk', 'array_filter', 'array_reduce', 'call_user_func', 'call_user_func_array', 'usort', 'uasort', 'uksort', 'array_walk_recursive', 'array_udiff', 'array_uintersect', 'iterator_apply', 'tap', 'with', 'value', 'rescue'];
 
+    /** Functions whose first argument is a value or an array, and the callback comes after it. */
+    private const VALUE_FIRST_FUNCTIONS = ['tap', 'with', 'usort', 'uasort', 'uksort', 'array_walk', 'array_walk_recursive', 'array_filter', 'array_reduce', 'iterator_apply', 'array_udiff', 'array_uintersect'];
+
     /** Methods that call the closure they get at once, or once at boot, whatever the receiver. */
     private const IMMEDIATE_METHODS = ['booted', 'booting', 'each', 'reduce', 'tap', 'pipe', 'when', 'unless'];
 
@@ -133,7 +136,10 @@ final class ClosureContextVisitor extends NodeVisitorAbstract
             return;
         }
 
-        foreach ($call->getArgs() as $arg) {
+        // The first argument of these is the value that is handed on, never the callback:
+        // `tap(fn () => …, fn () => null)` returns the first closure without calling it.
+        $skip = $call instanceof Node\Expr\FuncCall && in_array($name, self::VALUE_FIRST_FUNCTIONS, true) ? 1 : 0;
+        foreach (array_slice($call->getArgs(), $skip) as $arg) {
             if ($arg->value instanceof Node\Expr\Closure || $arg->value instanceof Node\Expr\ArrowFunction) {
                 $this->immediate[spl_object_id($arg->value)] = true;
             }

@@ -91,6 +91,7 @@ final class EventListenerRegistrationRuleTest extends WorkerRuleTestCase
         $this->analyse([__DIR__.'/../Fixtures/Providers/ImmediateCallbacks.php'], [
             [sprintf(self::MESSAGE, 'Illuminate\Support\Facades\Event::listen()', 'App\Providers\Fixture\ImmediateCallbackProvider::boot() in a closure that runs later'), 31],
             [sprintf(self::MESSAGE, 'Illuminate\\Support\\Facades\\Event::listen()', 'App\\Providers\\Fixture\\ImmediateCallbackProvider::boot() in a closure that runs later'), 32],
+            [sprintf(self::MESSAGE, 'Illuminate\\Support\\Facades\\Event::listen()', 'App\\Providers\\Fixture\\ImmediateCallbackProvider::boot() in a closure that runs later'), 33],
         ]);
     }
 }
