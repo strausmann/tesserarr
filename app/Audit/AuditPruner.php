@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Date;
  * Deletes the audit entries older than audit.retention_days (ADR-0021), the one exception to the append-only log.
  *
  * The rule that decides what may go lives in the database (migration 2026_12_23_100000): the function
- * audit_entries_prune() refuses a cutoff closer than 30 days, and the trigger lets a DELETE through only for rows
+ * audit_entries_prune() refuses a cutoff closer than 29 days, and the trigger lets a DELETE through only for rows
  * older than the cutoff of the running call. This class only asks for it, in blocks, and records the run.
  *
  * - The period is the one in force (SettingsRegistry: an environment override wins over the stored value). A value
@@ -64,7 +64,7 @@ final class AuditPruner
         }
 
         // A resolved value passed the rules of the setting (a whole number from 30 to 3650). Should that ever fail,
-        // the database still refuses a cutoff closer than 30 days.
+        // the database still refuses a cutoff closer than 29 days.
         $days = (int) $setting->value;
         $before = CarbonImmutable::instance(Date::now())->subDays($days)->utc();
 
