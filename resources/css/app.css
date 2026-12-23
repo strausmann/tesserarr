@@ -774,6 +774,18 @@
         flex: 1 1 auto;
     }
 
+    /* A drawer is tall and narrow: a long title already takes many lines, so the spacing around it is tighter and the
+       first control stays above an on-screen keyboard. */
+    .tr-dialog-layer[data-variant='drawer'] .tr-dialog-title {
+        padding-block-start: 16px;
+    }
+
+    .tr-dialog-layer[data-variant='drawer']
+        .tr-dialog-body:not([data-bare='true']) {
+        gap: var(--tr-space-3);
+        padding-top: var(--tr-space-3);
+    }
+
     .tr-dialog-layer[data-variant='drawer'] .tr-dialog-body[data-bare='true'] {
         padding: 0;
         gap: 0;
