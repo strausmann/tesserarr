@@ -284,4 +284,7 @@ Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.
 
 Tesserarr is licensed under the GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later), see
 [LICENSE](LICENSE). The JMAP client in `packages/laravel-jmap-client/` (`strausmann/laravel-jmap-client`) is licensed
-under MIT.
+under MIT. The licence texts of the Composer and npm packages in the image, and of FrankenPHP, Caddy and PHP, are in
+[THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES); the operating system packages of the base image carry theirs under
+`/usr/share/doc/<package>/copyright` in the image. The Go modules compiled into the Caddy and FrankenPHP binary and
+the libraries linked into PHP are not listed individually; their licences are those of the upstream projects.
