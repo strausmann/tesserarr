@@ -66,24 +66,36 @@ What a failed attempt leaves behind, and what you can rely on, depends on how th
 ### Where you see a mail that was stopped
 
 A mail that failed for good is a **failed job**. The **Queue worker** line of the [self-test](/tesserarr/admin/status/#self-test)
-warns when there are any: it names their number and the reasons (`submission_unknown`, `draft_not_removed`, `delivery`),
-never an address or a link. The console lists them: `artisan queue:failed` (and `artisan queue:retry <id>` after you
-checked, see below). The entry names the reason and nothing of the recipient.
+warns when there are any from the **last 7 days**: it names their number and the reasons (`submission_unknown`,
+`draft_not_removed`, `max_attempts` for a job the queue ended for having been tried too often, `delivery`), never an
+address or a link. The entry names the reason and nothing of the recipient. On the console:
+
+- `artisan queue:failed` lists them.
+- `artisan queue:forget <id>` removes one after you looked at it (the warning goes with it), `artisan queue:flush` removes all.
+- `artisan queue:retry <id>` queues one again with a fresh count of attempts. That is safe after an unknown outcome:
+  Tesserarr remembers for 30 days that a send for this mail began (see below) and looks for the mail first. Failed jobs
+  older than 30 days are removed every night; a retry after that sends without the memory of the first attempt.
 
 ### JMAP: no double delivery, no draft left behind
 
-- **One Message-ID for all attempts.** Each mail gets its Message-ID when it is queued, and every attempt carries it.
-- **Looking before sending.** Before it sends, Tesserarr asks the sending account whether the mail is there already:
-  first by its Message-ID (the `header` filter of `Email/query`, RFC 8621 §4.4.1), and when that finds nothing, in the
-  **Sent and Drafts folders without the search index** (`Email/query` with `inMailbox` and `after`, newest first, from five
-  minutes before the mail was queued, at most 150 messages). The empty answer of the search is no proof: the index may lag
-  behind or be switched off on the server. Only when both are empty is the mail new.
+- **One Message-ID for all attempts.** Each mail gets its Message-ID when it is queued, and every attempt carries it. It holds
+  the time of queueing and random bits, never the recipient or anything of the content.
+- **The first attempt sends at once.** Nothing can be there twice yet, and a busy or failing account must not keep a normal
+  mail from going out. Before it sends, Tesserarr notes that a send for this Message-ID begins (a counter in the cache of
+  the application, `CACHE_STORE`, with a hash of the Message-ID, no address, no link; it expires after 30 days).
+- **Looking before sending, from the second attempt on.** An attempt looks first when the note says an earlier one began
+  (this covers a worker that was stopped after the request went out, and `queue:retry`) or when the queue says it is
+  the second attempt. It asks the sending account whether the mail is there already: by its Message-ID (the `header`
+  filter of `Email/query`, RFC 8621 §4.4.1), and when that finds nothing, in the **Sent and Drafts folders without the
+  search index** (`Email/query` with `inMailbox` and `after`, newest first, from five minutes before the mail was queued, at
+  most 150 messages). The empty answer of the search is no proof: the index may lag behind or be switched off on the
+  server. Only when both are empty is the mail new.
   - Found, and no longer a draft: it went out. It is **not sent again**.
   - Found as a draft: it is submitted, no second copy is imported.
-- **When the look cannot be finished** (the server answers an error, an answer is incomplete, the folder changes while it is
-  read, or there are more messages in the window than are read; a page the server cuts short is read on from where it
-  ended), Tesserarr does not know whether the mail went out, **sends nothing and does not try again**: the failed job
-  says `submission_unknown`.
+- **When the look cannot be finished** (the server answers an error, an answer is incomplete, the connection fails, or there
+  are more messages in the window than are read; a page the server cuts short is read on from where it ended, and a
+  change of the account while the pages are read starts the read once more), nothing was sent in this attempt, so the
+  next attempt looks again. **Only the last attempt** says `submission_unknown` and stops: the earlier ones may have sent the mail.
 - **A refused submission** destroys the draft Tesserarr had imported (`Email/set` destroy, RFC 8621 §4.6). The job fails with the
   type of the refusal (for example `forbiddenToSend`). Nothing of the mail stays in Drafts.
 - **A connection that never stood** (the host does not resolve, the connection is refused, the TLS handshake fails) sent
@@ -92,12 +104,16 @@ checked, see below). The entry names the reason and nothing of the recipient.
 - **Time.** All requests for one mail, **including a token refresh and the wait for its lock** (at most 10 s), take at most 45 s
   together. The worker stops a job after 60 s, and the queue hands it to a second worker after `retry_after` (90 s by
   default, `DB_QUEUE_RETRY_AFTER`). Keep `retry_after` above 60 s.
+- **The emergency mailer** (`MAIL_MAILER=jmap`) uses the same note and the same rules: the first send goes out at once,
+  a send for a Message-ID that was noted before looks first, with the time of queueing from the Message-ID. It differs where
+  there is no queue: it has no count of attempts to add (only the note), it makes no token refresh (a fixed token or app
+  password), and its 45 s begin with its first request.
 
 | Reason in the failed job | What happened | What Tesserarr does | What you do |
 |---|---|---|---|
-| `submission_unknown` | The request that submits the mail went out and its answer never came (timeout, dropped connection, 5xx of a gateway), or the look into the folders could not be finished. The server may have sent the mail, and may hold a draft of it. | Tries again after the backoff, and the next attempt looks for the mail first. When the look cannot be finished it **does not** try again. | Look in the **Sent and the Drafts** folder of the sending account. Delete a draft of it there (it may hold the link in plain text). If the mail went out, or you cannot tell, **revoke the invitation and issue a new one**: the old link may be in a mailbox. |
+| `submission_unknown` | The request that submits the mail went out and its answer never came (timeout, dropped connection, 5xx of a gateway), or the look into the folders could not be finished. The server may have sent the mail, and may hold a draft of it. | Tries again after the backoff, and the next attempt looks for the mail first. When the look cannot be finished in the last attempt it **stops** (and after a `queue:retry` the first attempt looks again). | Look in the **Sent and the Drafts** folder of the sending account. Delete a draft of it there (it may hold the link in plain text). If the mail went out, or you cannot tell, **revoke the invitation and issue a new one**: the old link may be in a mailbox. |
 | `draft_not_removed:<refusal>` | The server refused the mail (`<refusal>`, for example `forbiddenToSend`) and the draft could not be destroyed. | Tries again, and the next attempt finds the draft, submits it again, and destroys it again if that is refused. | Delete the draft in the Drafts folder of the sending account when the retries are used up. |
-| `MaxAttemptsExceeded` | The worker was stopped in the last attempt, after a refusal and before the draft was destroyed. No attempt is left to clean up. | Nothing. | Look in the Drafts folder of the sending account and delete a draft of the mail. |
+| `max_attempts` | The worker was stopped in the last attempt, after a refusal and before the draft was destroyed. No attempt is left to clean up. | Nothing. | Look in the Drafts folder of the sending account and delete a draft of the mail. |
 
 The test mail on the settings page shows `submission_unknown` and `draft_not_removed` as well.
 

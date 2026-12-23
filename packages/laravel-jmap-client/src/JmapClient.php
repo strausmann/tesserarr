@@ -17,6 +17,7 @@ use Strausmann\JmapClient\Exceptions\DraftNotRemoved;
 use Strausmann\JmapClient\Exceptions\HostNotAllowed;
 use Strausmann\JmapClient\Exceptions\JmapConnectionFailed;
 use Strausmann\JmapClient\Exceptions\JmapException;
+use Strausmann\JmapClient\Exceptions\JmapLookupUnclear;
 use Strausmann\JmapClient\Exceptions\JmapMethodFailed;
 use Strausmann\JmapClient\Exceptions\JmapProtocolError;
 use Strausmann\JmapClient\Exceptions\JmapRequestFailed;
@@ -76,6 +77,12 @@ final class JmapClient
     /** The look into the folders reaches this far back when the caller does not know when the mail was queued. */
     public const SCAN_DEFAULT_WINDOW = 86400;
 
+    /**
+     * The attempts a queue makes for a mail (the worker runs with --tries=3). The last one turns a look that could not be
+     * finished into SubmissionUnknown: the earlier attempts may have sent the message.
+     */
+    public const ATTEMPTS = 3;
+
     /** Redirects followed when reading the session (/.well-known/jmap redirects). */
     public const MAX_REDIRECTS = 3;
 
@@ -88,6 +95,7 @@ final class JmapClient
         private readonly ?HostGuard $guard = null,
         private readonly int $timeout = self::TIMEOUT,
         private readonly float $budget = self::SEND_BUDGET,
+        private readonly ?SendLedger $ledger = null,
     ) {}
 
     /** The moment the budget of the message in hand is used up; null outside sendMessage(). */
@@ -197,14 +205,16 @@ final class JmapClient
     /**
      * All steps for one message; returns the submission id.
      *
-     * Before it sends, the client looks for the message: by its Message-ID with
-     * the header filter, and when that finds nothing, in the Sent and Drafts
-     * folders without the search index (the index may lag behind, or be off).
-     * Only when both are empty is the message new. A look that cannot be
-     * finished (a server error, more messages in the window than are read)
-     * is an unknown outcome, and nothing is sent.
+     * The first attempt for a message sends at once: nothing can be there twice.
+     * Every later one (the ledger says an attempt began before, or there is no
+     * ledger to ask) first looks for the message: by its Message-ID with the
+     * header filter, and when that finds nothing, in the Sent and Drafts folders
+     * without the search index (the index may lag behind, or be off). Only when
+     * both are empty is the message new. A look that cannot be finished sends
+     * nothing: it is tried again with the next attempt, and the last attempt
+     * turns it into an unknown outcome (SubmissionUnknown, not tried again).
      *
-     * @param  int|null  $since  unix time the first attempt for this message began, or null for the last 24 hours
+     * @param  int|null  $since  unix time the message was queued; null asks the ledger, then takes the last 24 hours
      */
     public function sendMessage(string $rfc5322, Envelope $envelope, ?int $since = null): string
     {
@@ -217,13 +227,12 @@ final class JmapClient
 
             $messageId = self::messageIdOf($rfc5322);
             $verifiable = $messageId !== null;
+            $attempt = $messageId !== null && $this->ledger !== null ? $this->ledger->begin($messageId) + 1 : null;
+            $since ??= $this->ledger?->queuedAt($rfc5322);
             $found = null;
             $isDraft = false;
-            if ($messageId !== null) {
-                [$found, $isDraft] = $this->findEmail($session, $account, $messageId);
-                if ($found === null) {
-                    [$found, $isDraft] = $this->findInFolders($session, $account, $messageId, ['sent' => $mailboxes['sent'], 'drafts' => $mailboxes['drafts']], $since ?? time() - self::SCAN_DEFAULT_WINDOW);
-                }
+            if ($messageId !== null && $attempt !== 1) {
+                [$found, $isDraft] = $this->lookup($session, $account, $messageId, $mailboxes, $since ?? time() - self::SCAN_DEFAULT_WINDOW, $attempt);
             }
             // A message that is no draft any more was submitted: onSuccessUpdateEmail took the $draft keyword off it
             // (the server may have dropped the EmailSubmission record since, RFC 8621 §7.5).
@@ -245,6 +254,28 @@ final class JmapClient
             return $this->deliver($session, $account, $blobId, null, $mailboxes['drafts'], $mailboxes['sent'], $identity, $envelope, $verifiable);
         } finally {
             $this->deadline = null;
+        }
+    }
+
+    /**
+     * The look for a message an earlier attempt may have sent. Whatever goes wrong in it sent nothing in this attempt:
+     * it is tried again, and the last attempt (ATTEMPTS) says "unknown" and stops.
+     *
+     * @param  array{drafts: string, sent: string}  $mailboxes
+     * @return array{?string, bool} the id of the Email, and whether it is a draft
+     */
+    private function lookup(JmapSession $session, string $account, string $messageId, array $mailboxes, int $since, ?int $attempt): array
+    {
+        try {
+            [$found, $isDraft] = $this->findEmail($session, $account, $messageId);
+
+            return $found !== null ? [$found, $isDraft] : $this->findInFolders($session, $account, $messageId, ['sent' => $mailboxes['sent'], 'drafts' => $mailboxes['drafts']], $since);
+        } catch (JmapException $failed) {
+            if ($attempt !== null && $attempt >= self::ATTEMPTS) {
+                throw new SubmissionUnknown(false, 'the look for the message');
+            }
+
+            throw $failed instanceof SubmissionUnknown ? new JmapLookupUnclear('the look into the folders') : $failed;
         }
     }
 
@@ -304,6 +335,25 @@ final class JmapClient
      */
     private function findInFolders(JmapSession $session, string $accountId, string $messageId, array $folders, int $since): array
     {
+        // A change of the account while the pages are read (mail comes in, another sender sends) starts the read once more.
+        for ($round = 0; $round < 2; $round++) {
+            $result = $this->readFolders($session, $accountId, $messageId, $folders, $since);
+            if ($result !== null) {
+                return $result;
+            }
+        }
+
+        throw new SubmissionUnknown(false, 'the look into the folders');
+    }
+
+    /**
+     * One read of the folders from their first page on.
+     *
+     * @param  array<string, string>  $folders  role => mailbox id
+     * @return array{?string, bool}|null null when the account changed while the pages were read
+     */
+    private function readFolders(JmapSession $session, string $accountId, string $messageId, array $folders, int $since): ?array
+    {
         $after = gmdate('Y-m-d\TH:i:s\Z', $since - self::SCAN_TOLERANCE);
         // The folders still being read, where the next page of each begins, and the states of its first page
         // (a change while reading is unclear).
@@ -340,8 +390,11 @@ final class JmapClient
                 if (! is_array($ids) || ! array_is_list($ids) || array_filter($ids, fn ($id) => ! is_string($id)) !== []
                     || ! is_array($fetched['list'] ?? null)
                     || ! self::sameIds($ids, $fetched['list'])
-                    || ! self::unchanged($seen, $role, $query['queryState'] ?? null, $fetched['state'] ?? null)) {
+                    || ! is_string($query['queryState'] ?? null) || ! is_string($fetched['state'] ?? null)) {
                     throw new SubmissionUnknown(false, 'the look into the folders');
+                }
+                if (! self::unchanged($seen, $role, $query['queryState'], $fetched['state'])) {
+                    return null;
                 }
                 [$id, $isDraft] = self::matching($fetched, $messageId);
                 if ($id !== null) {
@@ -393,11 +446,8 @@ final class JmapClient
      *
      * @param  array<string, array{string, string}>  $seen  role => query state and Email state of the first page
      */
-    private static function unchanged(array &$seen, string $role, mixed $queryState, mixed $state): bool
+    private static function unchanged(array &$seen, string $role, string $queryState, string $state): bool
     {
-        if (! is_string($queryState) || ! is_string($state)) {
-            return false;
-        }
         $seen[$role] ??= [$queryState, $state];
 
         return $seen[$role] === [$queryState, $state];

@@ -25,7 +25,7 @@ final class FailWithoutRetry
     public function handle(SendQueuedMailable $job, Closure $next): void
     {
         try {
-            $next($job);
+            SendAttempt::during($job->attempts(), fn () => $next($job));
         } catch (MailDeliveryFailed $failed) {
             if ($failed->retry) {
                 throw $failed;

@@ -13,13 +13,17 @@ use App\Mail\HeaderBootstrapMail;
 use App\Mail\InvitationMail;
 use App\Mail\MailAccountTokenStore;
 use App\Mail\MailDeliveryFailed;
+use App\Mail\MailSendLedger;
 use App\Mail\PlexBootstrapMail;
 use App\Mail\RecoveryInvitationMail;
+use App\Mail\SendAttempt;
 use App\Mail\TestMail;
 use App\Mail\Transport\AccountTransport;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Mail\Mailable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -30,6 +34,7 @@ use Strausmann\JmapClient\JmapClient;
 use Strausmann\JmapClient\JmapTransportException;
 use Strausmann\JmapClient\Tests\Support as Jmap;
 use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mime\Email;
 use Tests\Support\Mail\FlakyTransport;
 
 use function Tests\Support\fakeMailDns;
@@ -179,8 +184,19 @@ it('keeps the reason and the retry decision of a JMAP failure in MailDeliveryFai
 });
 
 // The whole chain over JMAP: the first attempt loses the answer to the submission, the account holds the message.
-it('sends nothing a second time when the answer of the first attempt was lost', function () {
-    $server = ['uploads' => [], 'imported' => null, 'submissions' => 0, 'lost' => true];
+/**
+ * A JMAP server that does what it is asked, with the failures a test asks for, and a record of what it was asked. The
+ * mail is "there" once it was imported; a look finds it by its Message-ID.
+ *
+ * @param  array<string, mixed>  $server  the record: uploads (Message-IDs), imported, submissions, lookups (calls of the
+ *                                        look), scanAfter, and the switches: lost (the connection drops after the next
+ *                                        submission), refuseUpload (the next upload fails before anything is sent),
+ *                                        lookupFails (every look answers serverFail), busy (the look into the folders is unclear), headerBlind (the search index
+ *                                        does not know the mail: the header search finds nothing, the folders show it)
+ */
+function fakeDeliveryServer(array &$server): void
+{
+    $server += ['uploads' => [], 'imported' => null, 'submissions' => 0, 'lookups' => 0, 'scanAfter' => null, 'lost' => false, 'refuseUpload' => false, 'lookupFails' => false, 'busy' => false, 'headerBlind' => false];
     $session = Jmap::json('session.json');
     $session['apiUrl'] = MAIL_HOST.'/jmap/';
     $session['uploadUrl'] = MAIL_HOST.'/jmap/upload/{accountId}/';
@@ -191,12 +207,16 @@ it('sends nothing a second time when the answer of the first attempt was lost', 
     Http::fake([
         MAIL_HOST.'/jmap/session' => Http::response($session),
         MAIL_HOST.'/jmap/upload/*' => function (Request $r) use (&$server) {
+            if ($server['refuseUpload']) {
+                $server['refuseUpload'] = false;
+
+                throw new ConnectionException('cURL error 7: Failed to connect');
+            }
             preg_match('/^Message-ID: <([^>\r\n]+)>/mi', $r->body(), $id);
             $server['uploads'][] = $id[1] ?? '';
 
             return Http::response(Jmap::fixture('upload.json'), 201);
         },
-        // A JMAP server that does what it is asked, and whose connection drops once after the submission.
         MAIL_HOST.'/jmap/' => function (Request $r) use (&$server) {
             $calls = json_decode($r->body(), true)['methodCalls'];
             $answer = fn (string $fixture) => json_decode(Jmap::fixture($fixture), true);
@@ -206,13 +226,25 @@ it('sends nothing a second time when the answer of the first attempt was lost', 
                 case 'Identity/get':
                     return Http::response(Jmap::fixture('identities.json'));
                 case 'Email/query':
+                    $server['lookups']++;
+                    if ($server['lookupFails']) {
+                        return Http::response(Jmap::fixture('lookup-server-fail.json'));
+                    }
                     if (isset($calls[0][1]['filter']['inMailbox'])) {
-                        // The look into the folders (without the search index): the mail is there once it was imported.
-                        return Http::response(Jmap::fixture('scan-none.json'));
+                        $server['scanAfter'] ??= $calls[0][1]['filter']['after'];
+                        if ($server['busy']) {
+                            return Http::response(Jmap::fixture('scan-error.json'));
+                        }
+                        $body = $answer($server['imported'] !== null ? 'scan-found-sent.json' : 'scan-none.json');
+                        if ($server['imported'] !== null) {
+                            $body['methodResponses'][1][1]['list'][0]['messageId'] = [$server['imported']];
+                        }
+
+                        return Http::response($body);
                     }
                     $wanted = trim($calls[0][1]['filter']['header'][1], '<>');
-                    $found = $server['imported'] === $wanted;
-                    $body = $answer($found ? 'lookup-found.json' : 'lookup-none.json');
+                    $found = $server['imported'] === $wanted && ! $server['headerBlind'];
+                    $body = $answer($found ? 'lookup-found-sent.json' : 'lookup-none.json');
                     if ($found) {
                         $body['methodResponses'][1][1]['list'][0]['messageId'] = [$wanted];
                     }
@@ -234,20 +266,139 @@ it('sends nothing a second time when the answer of the first attempt was lost', 
             throw new LogicException('unexpected call '.$calls[0][0]);
         },
     ]);
+}
 
+function workOnce(int $tries = 3): void
+{
+    test()->artisan('queue:work', ['connection' => 'database', '--once' => true, '--sleep' => 0, '--tries' => $tries]);
+}
+
+function queueInvitation(): void
+{
     Mail::to('sam@example.invalid')->queue(new InvitationMail(DELIVERY_LINK, '2026-12-31 10:00 UTC', 'Tesserarr'));
-    $this->artisan('queue:work', ['connection' => 'database', '--once' => true, '--sleep' => 0, '--tries' => 3]);
+}
+
+it('sends the first attempt at once, even when every look at the account would fail', function () {
+    // Review N1: nothing can be there twice yet, and a busy or failing account must not keep a normal mail from going out.
+    $server = ['lookupFails' => true];
+    fakeDeliveryServer($server);
+
+    queueInvitation();
+    workOnce();
+
+    expect($server['submissions'])->toBe(1)->and($server['lookups'])->toBe(0)
+        ->and(DB::table('jobs')->count())->toBe(0)->and(DB::table('failed_jobs')->count())->toBe(0);
+});
+
+it('sends nothing a second time when the answer of the first attempt was lost', function () {
+    $server = ['lost' => true];
+    fakeDeliveryServer($server);
+
+    queueInvitation();
+    workOnce();
     // The server has the mail; the worker got no answer and keeps the job.
     expect($server['submissions'])->toBe(1)->and(DB::table('jobs')->count())->toBe(1)->and(DB::table('failed_jobs')->count())->toBe(0);
 
     releaseJobs();
-    $this->artisan('queue:work', ['connection' => 'database', '--once' => true, '--sleep' => 0, '--tries' => 3]);
+    workOnce();
 
     expect($server['submissions'])->toBe(1)
         ->and($server['uploads'])->toHaveCount(1)
         ->and($server['uploads'][0])->toMatch('/^[0-9a-f]{32}@/')
         ->and(DB::table('jobs')->count())->toBe(0)
         ->and(DB::table('failed_jobs')->count())->toBe(0);
+});
+
+it('finds the mail in the Sent folder when the search index does not know it yet, and sends nothing a second time', function () {
+    $server = ['lost' => true, 'headerBlind' => true];
+    fakeDeliveryServer($server);
+
+    queueInvitation();
+    workOnce();
+    releaseJobs();
+    workOnce();
+
+    expect($server['submissions'])->toBe(1)->and($server['uploads'])->toHaveCount(1)
+        ->and(DB::table('jobs')->count())->toBe(0)->and(DB::table('failed_jobs')->count())->toBe(0);
+});
+
+it('sends the second attempt when the first one stopped before anything was sent', function () {
+    $server = ['refuseUpload' => true];
+    fakeDeliveryServer($server);
+
+    queueInvitation();
+    workOnce();
+    expect($server['submissions'])->toBe(0)->and(DB::table('jobs')->count())->toBe(1);
+
+    releaseJobs();
+    workOnce();
+
+    // It looked first (an attempt had begun), found nothing, and sent.
+    expect($server['lookups'])->toBeGreaterThan(0)->and($server['submissions'])->toBe(1)
+        ->and(DB::table('jobs')->count())->toBe(0)->and(DB::table('failed_jobs')->count())->toBe(0);
+});
+
+it('does not send a second time after queue:retry of a mail whose outcome was unknown', function () {
+    // queue:retry starts the count of the queue again: the record of the first attempt is what says "look first".
+    $server = ['lost' => true];
+    fakeDeliveryServer($server);
+
+    queueInvitation();
+    workOnce(1);
+    expect($server['submissions'])->toBe(1)->and(DB::table('jobs')->count())->toBe(0)->and(DB::table('failed_jobs')->count())->toBe(1);
+
+    $this->artisan('queue:retry', ['id' => ['all']]);
+    workOnce(1);
+
+    expect($server['submissions'])->toBe(1)->and($server['uploads'])->toHaveCount(1)
+        ->and($server['lookups'])->toBeGreaterThan(0)
+        ->and(DB::table('jobs')->count())->toBe(0)->and(DB::table('failed_jobs')->count())->toBe(0);
+});
+
+it('looks first when the queue says it is the second attempt, whatever the record says', function () {
+    $server = ['lost' => true];
+    fakeDeliveryServer($server);
+    queueInvitation();
+    workOnce();
+    // The record of the first attempt is gone (the cache was cleared).
+    Cache::flush();
+    releaseJobs();
+    workOnce();
+
+    expect($server['submissions'])->toBe(1)->and($server['uploads'])->toHaveCount(1);
+});
+
+it('tries the look again while attempts are left, and says unknown only at the last one', function () {
+    $server = ['lost' => true, 'busy' => true, 'headerBlind' => true];
+    fakeDeliveryServer($server);
+
+    queueInvitation();
+    workOnce();
+    foreach ([2, 3] as $attempt) {
+        releaseJobs();
+        workOnce();
+        // Nothing is sent again; the look is tried again until the last attempt.
+        expect($server['submissions'])->toBe(1);
+    }
+
+    $failed = DB::table('failed_jobs')->first(['exception']);
+    expect($failed)->not->toBeNull()
+        ->and((string) $failed->exception)->toContain(MailDeliveryFailed::class)->toContain('submission_unknown')->not->toContain('lookup_unclear')->not->toContain('sam@');
+});
+
+it('hands the time the mail was queued to the client, so that the look into the folders reaches back that far', function () {
+    $this->travelTo('2026-12-23 10:00:00');
+    $server = ['lost' => true, 'headerBlind' => true];
+    fakeDeliveryServer($server);
+
+    // Queued at 10:00:00 (the id carries it); the second attempt looks, from five minutes before.
+    queueInvitation();
+    $this->travel(20)->seconds();
+    workOnce();
+    releaseJobs();
+    workOnce();
+
+    expect($server['scanAfter'])->toBe('2026-12-23T09:55:00Z');
 });
 
 it('gives every mailable of the application the delivery rules', function () {
@@ -268,42 +419,6 @@ it('names the reason of a refusal whose draft stayed in the failure, and nothing
         ->and($failure->getMessage())->not->toContain('@');
     // A refusal text that is no error type is not carried along.
     expect(MailDeliveryFailed::from(JmapTransportException::from(new DraftNotRemoved(true, 'no good: sam@example.invalid')))->failure)->toEndWith(':draft_not_removed:unknown');
-});
-
-it('hands the time the mail was queued to the client, so that the look into the folders reaches back that far', function () {
-    $this->travelTo('2026-12-23 10:00:00');
-    readyJmapAccount();
-    fakeMailDns();
-    config(['mail.default' => 'tesserarr']);
-    Http::preventStrayRequests();
-    $session = Jmap::json('session.json');
-    $session['apiUrl'] = MAIL_HOST.'/jmap/';
-    $session['uploadUrl'] = MAIL_HOST.'/jmap/upload/{accountId}/';
-    $after = null;
-    Http::fake([
-        MAIL_HOST.'/jmap/session' => Http::response($session),
-        MAIL_HOST.'/jmap/upload/*' => Http::response(Jmap::fixture('upload.json'), 201),
-        MAIL_HOST.'/jmap/' => function (Request $r) use (&$after) {
-            $calls = json_decode($r->body(), true)['methodCalls'];
-            $filter = $calls[0][1]['filter'] ?? [];
-            $after ??= $filter['after'] ?? null;
-
-            return Http::response(Jmap::fixture(match (true) {
-                $calls[0][0] === 'Mailbox/query' => 'mailboxes.json',
-                $calls[0][0] === 'Identity/get' => 'identities.json',
-                isset($filter['inMailbox']) => 'scan-none.json',
-                $calls[0][0] === 'Email/query' => 'lookup-none.json',
-                default => 'import-and-submit.json',
-            }));
-        },
-    ]);
-
-    // Queued at 10:00:00 (the id carries it); the look into the folders begins five minutes before.
-    Mail::to('sam@example.invalid')->queue(new InvitationMail(DELIVERY_LINK, '2026-12-31 10:00 UTC', 'Tesserarr'));
-    $this->travel(20)->seconds();
-    $this->artisan('queue:work', ['connection' => 'database', '--once' => true, '--sleep' => 0, '--tries' => 3]);
-
-    expect($after)->toBe('2026-12-23T09:55:00Z');
 });
 
 it('counts the time of the token refresh against the time of one send', function () {
@@ -346,4 +461,61 @@ it('turns a refused token refresh into the classified failure, without what the 
     expect($failed)->not->toBeNull()
         ->and((string) $failed->exception)->toStartWith(MailDeliveryFailed::class)->toContain('http_503')
         ->not->toContain('sam@')->not->toContain('EXAMPLE_server_text')->not->toContain('refresh refused');
+});
+
+it('gives the emergency mailer the same ledger, so that it follows the same rules as far as it can without a queue', function () {
+    config(['mail.mailers.jmap' => ['transport' => 'jmap', 'session_url' => MAIL_HOST.'/jmap/session', 'token' => 'EXAMPLE_token']]);
+    $transport = Mail::mailer('jmap')->getSymfonyTransport();
+    $client = (new ReflectionProperty($transport, 'client'))->getValue($transport)();
+
+    expect((new ReflectionProperty($client, 'ledger'))->getValue($client))->toBeInstanceOf(MailSendLedger::class);
+});
+
+it('counts the sends of a mail in the ledger, never keeps an address, and prunes what expired', function () {
+    $ledger = app(MailSendLedger::class);
+    $id = '6955b900aabbccddeeff00112233@example.org';
+
+    expect($ledger->begin($id))->toBe(0)->and($ledger->begin($id))->toBe(1)->and($ledger->begin($id))->toBe(2)
+        ->and($ledger->begin('other@example.org'))->toBe(0);
+    // The queue's own count is a second witness.
+    expect(SendAttempt::during(3, fn () => $ledger->begin('third@example.org')))->toBe(2)->and(SendAttempt::current())->toBe(1);
+    expect($ledger->prune())->toBe(0);
+});
+
+it('names a lock timeout of the token refresh as such, and any other database failure without its text', function (string $sqlstate, string $reason) {
+    $before = fn (string $code) => (function () use ($code) {
+        $pdo = new PDOException('SQLSTATE: select * from mail_accounts where secret = EXAMPLE_sql_text');
+        (new ReflectionProperty(PDOException::class, 'code'))->setValue($pdo, $code);
+
+        return new QueryException('pgsql', 'select * from mail_accounts where secret = ?', ['EXAMPLE_sql_text'], $pdo);
+    })();
+    readyJmapAccount('oauth', [
+        'oauth_metadata' => Tests\Support\authorizationServerFixture()->toArray(), 'oauth_client_id' => 'c', 'oauth_access_token' => 'EXAMPLE_access_one',
+        'oauth_refresh_token' => 'EXAMPLE_refresh_one', 'oauth_expires_at' => now()->subMinute(),
+    ]);
+    fakeMailDns();
+    Http::preventStrayRequests();
+    Http::fake(['https://mail.example.org/auth/token' => fn () => throw $before($sqlstate)]);
+
+    $send = fn () => app(AccountTransport::class)->send((new Email)->from('tesserarr@example.org')->to('sam@example.invalid')->subject('x')->text('y'));
+
+    expect($send)->toThrow(function (TransportException $e) use ($reason) {
+        expect($e->getMessage())->toContain($reason)->not->toContain('EXAMPLE_sql_text')->not->toContain('select');
+    });
+})->with([
+    'the lock wait ran out' => ['55P03', 'token_lock_timeout'],
+    'another database failure' => ['23505', 'token_store_failed'],
+]);
+
+it('removes the expired records of the ledger from the database cache, and nothing else', function () {
+    config(['cache.default' => 'database']);
+    $prefix = (string) config('cache.prefix');
+    DB::table('cache')->insert([
+        ['key' => $prefix.'mail-send:expired', 'value' => 'i:2;', 'expiration' => time() - 10],
+        ['key' => $prefix.'mail-send:current', 'value' => 'i:1;', 'expiration' => time() + 1000],
+        ['key' => $prefix.'other:expired', 'value' => 'i:1;', 'expiration' => time() - 10],
+    ]);
+
+    expect(app(MailSendLedger::class)->prune())->toBe(1)
+        ->and(DB::table('cache')->orderBy('key')->pluck('key')->all())->toBe([$prefix.'mail-send:current', $prefix.'other:expired']);
 });

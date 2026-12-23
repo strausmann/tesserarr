@@ -24,6 +24,7 @@ use Strausmann\JmapClient\JmapClient;
 use Strausmann\JmapClient\JmapClientServiceProvider;
 use Strausmann\JmapClient\JmapTransport;
 use Strausmann\JmapClient\JmapTransportException;
+use Strausmann\JmapClient\SendLedger;
 use Strausmann\JmapClient\Tests\FakeDns;
 use Strausmann\JmapClient\Tests\Support;
 use Symfony\Component\Mailer\Envelope;
@@ -61,6 +62,30 @@ function jmapFakeHttp(array $api, string $session = 'session.json'): Factory
         'jmap.example.com/upload/*' => Factory::response(Support::fixture('upload.json'), 201),
         'jmap.example.com/api/' => $answers,
     ]);
+}
+
+/** A ledger that says how many sends of any message began before: what the queue and its retries add up to. */
+function jmapLedger(int $earlier, ?int $queuedAt = null): SendLedger
+{
+    return new class($earlier, $queuedAt) implements SendLedger
+    {
+        /** @var list<string> */
+        public array $begun = [];
+
+        public function __construct(private readonly int $earlier, private readonly ?int $queuedAt) {}
+
+        public function begin(string $messageId): int
+        {
+            $this->begun[] = $messageId;
+
+            return $this->earlier;
+        }
+
+        public function queuedAt(string $rfc5322): ?int
+        {
+            return $this->queuedAt;
+        }
+    };
 }
 
 function jmapEnvelope(): Envelope
@@ -381,10 +406,10 @@ it('finds the message on a later page', function () {
     expect((new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token')))->sendMessage(jmapMessage(), jmapEnvelope()))->toBe('Msent9');
 });
 
-it('does not send when the folders cannot be read to the end', function (array $scan, int $requests) {
+it('does not send when the folders cannot be read to the end, and says unknown at the last attempt', function (array $scan, int $requests) {
     // Not sure it is not there: sending could send it twice. Nothing is imported or submitted.
     $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-none.json', ...$scan]);
-    $client = new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
+    $client = new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'), null, 15, 45, jmapLedger(JmapClient::ATTEMPTS - 1));
 
     expect(fn () => $client->sendMessage(jmapMessage(), jmapEnvelope()))->toThrow(function (SubmissionUnknown $e) {
         expect($e->reason)->toBe('submission_unknown')->and($e->retrySafe)->toBeFalse()->and($e->getMessage())->not->toContain('sam@');
@@ -398,7 +423,7 @@ it('does not send when the folders cannot be read to the end', function (array $
 it('takes an incomplete page of the folders for unclear, never for "not sent"', function (array $scan, int $requests) {
     // Review S2: a page that is short, has no list of ids, loses an Email, or changes while it is read proves nothing.
     $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-none.json', ...$scan]);
-    $client = new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
+    $client = new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'), null, 15, 45, jmapLedger(JmapClient::ATTEMPTS - 1));
 
     expect(fn () => $client->sendMessage(jmapMessage(), jmapEnvelope()))->toThrow(function (SubmissionUnknown $e) {
         expect($e->retrySafe)->toBeFalse();
@@ -409,8 +434,9 @@ it('takes an incomplete page of the folders for unclear, never for "not sent"', 
     'ids that are no list' => [['scan-ids-not-a-list.json'], 4],
     'Email/get returns fewer Emails than asked for' => [['scan-get-short.json'], 4],
     'Email/get lost an Email' => [['scan-get-not-found.json'], 4],
-    'the query state changed between two pages' => [['scan-cut-page.json', 'scan-changed-page.json'], 5],
-    'the Email state changed between two pages' => [['scan-cut-page.json', 'scan-state-changed-page.json'], 5],
+    // A change starts the read once more; a second change is unclear.
+    'the query state changed between two pages' => [['scan-cut-page.json', 'scan-changed-page.json', 'scan-cut-page.json', 'scan-changed-page.json'], 7],
+    'the Email state changed between two pages' => [['scan-cut-page.json', 'scan-state-changed-page.json', 'scan-cut-page.json', 'scan-state-changed-page.json'], 7],
 ]);
 
 it('goes on after what a server returned when it cuts a page short, and is done when the total is read', function () {
@@ -431,6 +457,67 @@ it('does not read on when the total says everything was read', function () {
 
     expect(jmapMethods($http))->toHaveCount(5);
 });
+
+it('reads the folders once more when the account changed while the pages were read', function () {
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-none.json', 'scan-cut-page.json', 'scan-changed-page.json', 'scan-cut-page.json', 'scan-rest-page.json', 'import-and-submit.json']);
+
+    expect((new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'), null, 15, 45, jmapLedger(1)))->sendMessage(jmapMessage(), jmapEnvelope()))
+        ->toBe('ES-3bab7f9a-623e-4acf-99a5-2e67facb02a0');
+});
+
+// Review N1: the care must not keep a normal mail from going out.
+it('sends the first attempt at once, without looking, whatever the server would answer to a look', function () {
+    $ledger = jmapLedger(0);
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'import-and-submit.json']);
+
+    expect((new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'), null, 15, 45, $ledger))->sendMessage(jmapMessage(), jmapEnvelope()))
+        ->toBe('ES-3bab7f9a-623e-4acf-99a5-2e67facb02a0');
+    expect(jmapMethods($http))->toBe([['Mailbox/query', 'Mailbox/query'], ['Identity/get'], ['Email/import', 'EmailSubmission/set']])
+        ->and($ledger->begun)->toBe([STABLE_ID]);
+});
+
+it('looks first from the second attempt on, and does not send what the first one sent', function () {
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-found-sent.json']);
+
+    expect((new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'), null, 15, 45, jmapLedger(1)))->sendMessage(jmapMessage(), jmapEnvelope()))->toBe('Mf40b5f831efa7233b9eb1c7f');
+    expect(jmapUploads($http))->toBe(0);
+});
+
+it('sends from the second attempt on when the look finds nothing, as the first one did not get as far', function () {
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-none.json', 'scan-none.json', 'import-and-submit.json']);
+
+    expect((new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'), null, 15, 45, jmapLedger(1)))->sendMessage(jmapMessage(), jmapEnvelope()))
+        ->toBe('ES-3bab7f9a-623e-4acf-99a5-2e67facb02a0');
+});
+
+it('asks the ledger for the time the mail was queued', function () {
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-none.json', 'scan-none.json', 'import-and-submit.json']);
+
+    (new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'), null, 15, 45, jmapLedger(1, 1_767_225_600)))->sendMessage(jmapMessage(), jmapEnvelope());
+
+    expect(jmapApiCalls($http)[3]['methodCalls'][0][1]['filter']['after'])->toBe('2025-12-31T23:55:00Z');
+});
+
+it('does not send when the look fails, tries the look again until the attempts are used, then says unknown', function (array $answers, int $earlier, ?string $thrown) {
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', ...$answers]);
+    $client = new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'), null, 15, 45, jmapLedger($earlier));
+
+    expect(fn () => $client->sendMessage(jmapMessage(), jmapEnvelope()))->toThrow(function (JmapException $e) use ($thrown) {
+        expect($e->reason)->toBe($thrown)->and($e->getMessage())->not->toContain('sam@');
+        if ($e instanceof SubmissionUnknown) {
+            expect($e->retrySafe)->toBeFalse();
+        }
+    });
+    expect(jmapUploads($http))->toBe(0);
+})->with([
+    'the header search fails, second attempt' => [['lookup-server-fail.json'], 1, 'serverFail'],
+    'the header search fails, last attempt' => [['lookup-server-fail.json'], 2, 'submission_unknown'],
+    'the folders cannot be read, second attempt' => [['lookup-none.json', 'scan-error.json'], 1, 'lookup_unclear'],
+    'the folders cannot be read, last attempt' => [['lookup-none.json', 'scan-error.json'], 2, 'submission_unknown'],
+    'the connection fails, second attempt' => [['connection'], 1, 'connection'],
+    'the connection fails, last attempt' => [['connection'], 2, 'submission_unknown'],
+    'a hand retry after the last attempt is unclear at once' => [['lookup-server-fail.json'], 5, 'submission_unknown'],
+]);
 
 it('retries a connection that never stood like any other failure before the send', function (string $answer, string $class) {
     $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-none.json', 'scan-none.json', $answer]);
@@ -584,7 +671,7 @@ it('tells the mailer whether a failed delivery may be tried again', function (ar
 })->with([
     'unknown, the next attempt looks into the folders' => [['scan-none.json', 'connection'], 'submission_unknown', true],
     'a gateway error is unknown as well' => [['scan-none.json', 'http-503'], 'submission_unknown', true],
-    'the folders cannot be read to the end' => [['scan-error.json'], 'submission_unknown', false],
+    'the folders cannot be read to the end, the next attempt looks again' => [['scan-error.json'], 'lookup_unclear', true],
     'a refused address' => [['scan-none.json', 'submit-not-created.json', 'destroy-draft.json'], 'forbiddenToSend', true],
 ]);
 

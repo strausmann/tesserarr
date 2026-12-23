@@ -338,6 +338,7 @@ path = [
     "packages/laravel-jmap-client/tests/Fixtures/jmap/lookup-found-other-message.json",
     "packages/laravel-jmap-client/tests/Fixtures/jmap/lookup-found-sent.json",
     "packages/laravel-jmap-client/tests/Fixtures/jmap/lookup-none.json",
+    "packages/laravel-jmap-client/tests/Fixtures/jmap/lookup-server-fail.json",
     "packages/laravel-jmap-client/tests/Fixtures/jmap/lookup-unsupported-filter.json",
     "packages/laravel-jmap-client/tests/Fixtures/jmap/submissions-found.json",
     "packages/laravel-jmap-client/tests/Fixtures/jmap/submissions-none.json",

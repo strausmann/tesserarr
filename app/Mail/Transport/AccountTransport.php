@@ -9,7 +9,6 @@ namespace App\Mail\Transport;
 
 use App\Mail\MailAccount;
 use App\Mail\MailAccountTokenStore;
-use App\Mail\MessageIds;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\Factory;
@@ -22,6 +21,7 @@ use Strausmann\JmapClient\Discovery\HostGuard;
 use Strausmann\JmapClient\Exceptions\JmapException;
 use Strausmann\JmapClient\JmapClient;
 use Strausmann\JmapClient\JmapTransportException;
+use Strausmann\JmapClient\SendLedger;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\SentMessage;
@@ -47,6 +47,7 @@ final class AccountTransport extends AbstractTransport
         private readonly Factory $http,
         private readonly MailAccountTokenStore $tokens,
         private readonly Container $container,
+        private readonly SendLedger $ledger,
     ) {
         parent::__construct();
     }
@@ -66,12 +67,16 @@ final class AccountTransport extends AbstractTransport
             // leaves as the classified exception and nothing else.
             $started = microtime(true);
             try {
-                $id = $this->jmapClient($account, $started)->sendMessage($raw = $message->toString(), $message->getEnvelope(), MessageIds::queuedAt($raw));
+                $id = $this->jmapClient($account, $started)->sendMessage($message->toString(), $message->getEnvelope());
             } catch (JmapException $failed) {
                 throw JmapTransportException::from($failed);
-            } catch (QueryException) {
-                // Another worker held the lock of the refresh for too long (MailAccountTokenStore::LOCK_WAIT). Nothing was sent.
-                throw new TransportException('The token refresh waited too long for another refresh (token_lock_timeout).');
+            } catch (QueryException $failed) {
+                // Nothing was sent. The text of the database (it holds the statement) is never passed on.
+                throw new TransportException(match ($failed->getCode()) {
+                    // Another worker held the lock of the refresh for too long (MailAccountTokenStore::LOCK_WAIT).
+                    '55P03' => 'The token refresh waited too long for another refresh (token_lock_timeout).',
+                    default => 'The database failed while the token was refreshed (token_store_failed).',
+                });
             }
             $message->setMessageId($id);
 
@@ -122,6 +127,7 @@ final class AccountTransport extends AbstractTransport
             $this->guard(),
             JmapClient::TIMEOUT,
             $started === null ? JmapClient::SEND_BUDGET : max(0.0, JmapClient::SEND_BUDGET - (microtime(true) - $started)),
+            $this->ledger,
         );
     }
 
