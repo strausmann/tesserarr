@@ -31,6 +31,12 @@ final class MailSendLedger implements SendLedger
 {
     public const TTL_DAYS = 30;
 
+    /**
+     * Hours a failed job is kept (queue:prune-failed): a day less than the note of the ledger. A job fails after its note was
+     * made, so one that is kept this long still has its note, and queue:retry looks before it sends.
+     */
+    public const FAILED_JOBS_KEPT_HOURS = (self::TTL_DAYS - 1) * 24;
+
     private const PREFIX = 'mail-send:';
 
     public function __construct(private readonly Repository $cache) {}

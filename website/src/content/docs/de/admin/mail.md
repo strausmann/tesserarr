@@ -80,13 +80,21 @@ nichts vom Empfänger. Auf der Konsole:
   entfernt alle.
 - `artisan queue:retry <id>` reiht einen mit frischer Versuchszählung wieder ein. Das ist nach einem unbekannten Ausgang
   sicher: Tesserarr merkt sich 30 Tage lang, dass für diese Mail ein Senden begonnen hat (siehe unten), und sieht zuerst
-  nach der Mail. Fehlgeschlagene Aufträge, die älter als 30 Tage sind, werden jede Nacht entfernt; ein Wiederholen danach
-  sendet ohne die Erinnerung an den ersten Versuch.
+  nach der Mail. Fehlgeschlagene Aufträge, die älter als 29 Tage sind, werden jede Nacht entfernt, einen Tag bevor die Erinnerung an den
+  ersten Versuch verfällt; ein Wiederholen eines noch vorhandenen Auftrags sieht deshalb immer zuerst nach. **Sieh vor einem
+  `queue:retry` einer Mail mit unbekanntem Ausgang selbst in den Ordnern Gesendet und Entwürfe des Sendekontos nach**: Die
+  Erinnerung kann fehlen (siehe den nächsten Abschnitt).
 
 ### JMAP: keine Doppelzustellung, kein Entwurf bleibt zurück
 
 - **Eine Message-ID für alle Versuche.** Jede Mail bekommt ihre Message-ID beim Einreihen, und jeder Versuch trägt sie. Sie
   enthält die Zeit des Einreihens und Zufallsbits, nie den Empfänger oder etwas vom Inhalt.
+- **Die Erinnerung braucht einen Cache, der seine Daten behält.** Der Vermerk liegt im Cache der Anwendung (`CACHE_STORE`).
+  `database` (die Voreinstellung) und `redis` ohne Verdrängung halten ihn die 30 Tage. Bei `array`, bei `file` in einem eigenen
+  Container, nach `artisan cache:clear` oder wenn Redis Schlüssel verdrängt, ist er weg. Dann sagt die Zählung der Queue nach
+  einem beendeten Worker weiterhin „zweiter Versuch“, aber **ein `queue:retry` wird nicht erkannt**: Sieh zuerst in Gesendet und
+  Entwürfen nach. Lässt sich der Cache nicht schreiben oder lesen, wird nichts gesendet, und der fehlgeschlagene Auftrag sagt
+  `ledger_unavailable` (nichts wurde gesendet).
 - **Der erste Versuch sendet sofort.** Es kann noch nichts doppelt sein, und ein belegtes oder fehlerhaftes Konto soll keine
   normale Mail aufhalten. Vor dem Senden vermerkt Tesserarr, dass für diese Message-ID ein Senden beginnt (ein Zähler im Cache
   der Anwendung, `CACHE_STORE`, mit einem Hash der Message-ID, ohne Adresse, ohne Link; er verfällt nach 30 Tagen).

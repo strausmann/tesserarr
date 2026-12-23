@@ -36,7 +36,7 @@ trait ComposesAppMail
     /** Seconds the worker lets one attempt run: more than JmapClient::SEND_BUDGET, less than retry_after. */
     public int $timeout = 60;
 
-    /** The part of the Message-ID before the @; made once, when the mail is queued, and the same on every attempt. */
+    /** The part of the Message-ID before the @; made each time the mail is queued, and the same on every attempt of that job. */
     public ?string $stableMessageId = null;
 
     /** The armored public key of the recipient, or null. */
@@ -51,7 +51,9 @@ trait ComposesAppMail
     /** The id is fixed before the job is made, so that every attempt of the job carries it. */
     protected function newQueuedJob()
     {
-        $this->stableMessageId ??= MessageIds::newLocalPart();
+        // A new job is a new mail: the same instance queued twice is two mails, and the second must not be taken for
+        // the first one that was sent already. A job that the queue tries again carries its id in the payload instead.
+        $this->stableMessageId = MessageIds::newLocalPart();
 
         return parent::newQueuedJob();
     }

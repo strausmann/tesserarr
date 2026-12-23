@@ -19,12 +19,15 @@ use App\Mail\RecoveryInvitationMail;
 use App\Mail\SendAttempt;
 use App\Mail\TestMail;
 use App\Mail\Transport\AccountTransport;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Mail\Mailable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -32,6 +35,7 @@ use Strausmann\JmapClient\Exceptions\DraftNotRemoved;
 use Strausmann\JmapClient\Exceptions\SubmissionUnknown;
 use Strausmann\JmapClient\JmapClient;
 use Strausmann\JmapClient\JmapTransportException;
+use Strausmann\JmapClient\SendLedger;
 use Strausmann\JmapClient\Tests\Support as Jmap;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mime\Email;
@@ -126,6 +130,9 @@ it('keeps the tries at the worker of the image, where the backoff above counts t
     foreach ($lines as $number) {
         expect(str_contains($entrypoint[$number], '--tries=3'))->toBeTrue('docker/entrypoint.sh:'.($number + 1).' starts a worker without --tries=3');
     }
+    // The last attempt of the client (the one that says "unknown") is the last attempt of the worker.
+    preg_match('/--tries=(\d+)/', $entrypoint[$lines[0]], $tries);
+    expect((int) ($tries[1] ?? 0))->toBe(JmapClient::ATTEMPTS, 'JmapClient::ATTEMPTS and the --tries= of docker/entrypoint.sh must be the same number');
     // retry_after of the connection the worker uses: the one this test reads, and the timeout of a mail stays below it.
     expect((int) config('queue.connections.'.config('queue.default').'.retry_after'))->toBeGreaterThan((new InvitationMail(DELIVERY_LINK, 'x', 'T'))->timeout);
 });
@@ -504,7 +511,7 @@ it('names a lock timeout of the token refresh as such, and any other database fa
     });
 })->with([
     'the lock wait ran out' => ['55P03', 'token_lock_timeout'],
-    'another database failure' => ['23505', 'token_store_failed'],
+    'another database failure' => ['23505', 'database_failed'],
 ]);
 
 it('removes the expired records of the ledger from the database cache, and nothing else', function () {
@@ -518,4 +525,70 @@ it('removes the expired records of the ledger from the database cache, and nothi
 
     expect(app(MailSendLedger::class)->prune())->toBe(1)
         ->and(DB::table('cache')->orderBy('key')->pluck('key')->all())->toBe([$prefix.'mail-send:current', $prefix.'other:expired']);
+});
+
+it('keeps a failed job for a shorter time than the note of its mail, so that queue:retry still looks first', function () {
+    expect(MailSendLedger::FAILED_JOBS_KEPT_HOURS)->toBeLessThan(MailSendLedger::TTL_DAYS * 24);
+
+    $command = collect(app(Schedule::class)->events())->first(fn ($event) => str_contains((string) $event->command, 'queue:prune-failed'));
+    expect($command)->not->toBeNull()->and((string) $command->command)->toContain('--hours='.MailSendLedger::FAILED_JOBS_KEPT_HOURS);
+});
+
+it('plans no pruning of failed jobs where none are kept', function () {
+    $schedule = (function (): array {
+        config(['queue.failed.driver' => 'null']);
+        $fresh = new Schedule;
+        $kept = app(Schedule::class);
+        app()->instance(Schedule::class, $fresh);
+        Facade::clearResolvedInstance(Kernel::class);
+        $events = [];
+        // routes/console.php registers on the Schedule facade: load it against the empty schedule.
+        Illuminate\Support\Facades\Schedule::swap($fresh);
+        require base_path('routes/console.php');
+        foreach ($fresh->events() as $event) {
+            $events[] = (string) $event->command;
+        }
+        app()->instance(Schedule::class, $kept);
+
+        return $events;
+    })();
+
+    expect(implode("\n", $schedule))->not->toContain('queue:prune-failed');
+});
+
+it('gives every mail an id of its own when it is queued, also when the same instance is queued twice', function () {
+    $mail = new InvitationMail(DELIVERY_LINK, '2026-12-31 10:00 UTC', 'Tesserarr');
+    Mail::to('sam@example.invalid')->queue($mail);
+    Mail::to('sam@example.invalid')->queue($mail);
+    foreach ([1, 2] as $round) {
+        $this->artisan('queue:work', ['connection' => 'database', '--once' => true, '--sleep' => 0, '--tries' => 3]);
+    }
+
+    // Two mails, two Message-IDs: the second is no repeat of the first, and nothing treats it as sent already.
+    expect(FlakyTransport::$seen)->toHaveCount(2)->and(array_unique(FlakyTransport::$seen))->toHaveCount(2);
+});
+
+it('stops before it sends when the record of the sends cannot be made, and says only that', function () {
+    $server = [];
+    fakeDeliveryServer($server);
+    app()->instance(SendLedger::class, new class implements SendLedger
+    {
+        public function begin(string $messageId): int
+        {
+            throw new RuntimeException('cache table broke: select * from cache where key = EXAMPLE_sql_text');
+        }
+
+        public function queuedAt(string $rfc5322): ?int
+        {
+            return null;
+        }
+    });
+
+    queueInvitation();
+    workOnce(1);
+
+    $failed = DB::table('failed_jobs')->first(['exception']);
+    expect($server['submissions'])->toBe(0)->and($server['uploads'])->toBe([])
+        ->and($failed)->not->toBeNull()
+        ->and((string) $failed->exception)->toContain('ledger_unavailable')->not->toContain('EXAMPLE_sql_text')->not->toContain('select');
 });

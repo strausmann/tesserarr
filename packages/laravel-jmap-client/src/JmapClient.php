@@ -17,6 +17,7 @@ use Strausmann\JmapClient\Exceptions\DraftNotRemoved;
 use Strausmann\JmapClient\Exceptions\HostNotAllowed;
 use Strausmann\JmapClient\Exceptions\JmapConnectionFailed;
 use Strausmann\JmapClient\Exceptions\JmapException;
+use Strausmann\JmapClient\Exceptions\JmapLedgerUnavailable;
 use Strausmann\JmapClient\Exceptions\JmapLookupUnclear;
 use Strausmann\JmapClient\Exceptions\JmapMethodFailed;
 use Strausmann\JmapClient\Exceptions\JmapProtocolError;
@@ -24,6 +25,7 @@ use Strausmann\JmapClient\Exceptions\JmapRequestFailed;
 use Strausmann\JmapClient\Exceptions\MissingMailScope;
 use Strausmann\JmapClient\Exceptions\SubmissionUnknown;
 use Symfony\Component\Mailer\Envelope;
+use Throwable;
 
 /**
  * Sends one message over JMAP: read the session (RFC 8620 §2), upload the
@@ -227,8 +229,14 @@ final class JmapClient
 
             $messageId = self::messageIdOf($rfc5322);
             $verifiable = $messageId !== null;
-            $attempt = $messageId !== null && $this->ledger !== null ? $this->ledger->begin($messageId) + 1 : null;
-            $since ??= $this->ledger?->queuedAt($rfc5322);
+            try {
+                $attempt = $messageId !== null && $this->ledger !== null ? $this->ledger->begin($messageId) + 1 : null;
+                $since ??= $this->ledger?->queuedAt($rfc5322);
+            } catch (Throwable) {
+                // The note could not be made or read (a database, a cache server): nothing is sent, and the text of the failure
+                // (it may hold a statement) is dropped. Another attempt tries again.
+                throw new JmapLedgerUnavailable;
+            }
             $found = null;
             $isDraft = false;
             if ($messageId !== null && $attempt !== 1) {

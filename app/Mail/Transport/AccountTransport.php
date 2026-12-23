@@ -75,7 +75,7 @@ final class AccountTransport extends AbstractTransport
                 throw new TransportException(match ($failed->getCode()) {
                     // Another worker held the lock of the refresh for too long (MailAccountTokenStore::LOCK_WAIT).
                     '55P03' => 'The token refresh waited too long for another refresh (token_lock_timeout).',
-                    default => 'The database failed while the token was refreshed (token_store_failed).',
+                    default => 'A database error stopped the mail before it was sent (database_failed).',
                 });
             }
             $message->setMessageId($id);

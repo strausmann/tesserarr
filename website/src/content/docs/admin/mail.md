@@ -74,12 +74,19 @@ address or a link. The entry names the reason and nothing of the recipient. On t
 - `artisan queue:forget <id>` removes one after you looked at it (the warning goes with it), `artisan queue:flush` removes all.
 - `artisan queue:retry <id>` queues one again with a fresh count of attempts. That is safe after an unknown outcome:
   Tesserarr remembers for 30 days that a send for this mail began (see below) and looks for the mail first. Failed jobs
-  older than 30 days are removed every night; a retry after that sends without the memory of the first attempt.
+  older than 29 days are removed every night, a day before the memory of the first attempt expires; a retry of a job that
+  was kept is therefore always looked at first. **Before you retry a mail whose outcome was unknown, look in the Sent and
+  the Drafts folder of the sending account yourself**: the memory may be gone (see the next section).
 
 ### JMAP: no double delivery, no draft left behind
 
 - **One Message-ID for all attempts.** Each mail gets its Message-ID when it is queued, and every attempt carries it. It holds
   the time of queueing and random bits, never the recipient or anything of the content.
+- **The memory needs a cache that keeps its data.** The note lives in the cache of the application (`CACHE_STORE`). `database`
+  (the default) and `redis` without eviction keep it for the 30 days. With `array`, with `file` in a container of its own,
+  after `artisan cache:clear` or when Redis evicts keys it is gone. Then the count of the queue still says "second attempt"
+  after a worker was stopped, but **a `queue:retry` is not recognised**: look in Sent and Drafts first. When the cache cannot
+  be written or read, nothing is sent and the failed job says `ledger_unavailable` (nothing was sent).
 - **The first attempt sends at once.** Nothing can be there twice yet, and a busy or failing account must not keep a normal
   mail from going out. Before it sends, Tesserarr notes that a send for this Message-ID begins (a counter in the cache of
   the application, `CACHE_STORE`, with a hash of the Message-ID, no address, no link; it expires after 30 days).

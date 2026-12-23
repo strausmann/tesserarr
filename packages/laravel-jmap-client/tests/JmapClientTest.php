@@ -15,6 +15,7 @@ use Strausmann\JmapClient\Exceptions\DraftNotRemoved;
 use Strausmann\JmapClient\Exceptions\HostNotAllowed;
 use Strausmann\JmapClient\Exceptions\JmapConnectionFailed;
 use Strausmann\JmapClient\Exceptions\JmapException;
+use Strausmann\JmapClient\Exceptions\JmapLedgerUnavailable;
 use Strausmann\JmapClient\Exceptions\JmapMethodFailed;
 use Strausmann\JmapClient\Exceptions\JmapProtocolError;
 use Strausmann\JmapClient\Exceptions\JmapRequestFailed;
@@ -518,6 +519,28 @@ it('does not send when the look fails, tries the look again until the attempts a
     'the connection fails, last attempt' => [['connection'], 2, 'submission_unknown'],
     'a hand retry after the last attempt is unclear at once' => [['lookup-server-fail.json'], 5, 'submission_unknown'],
 ]);
+
+it('sends nothing when the record of the sends cannot be made, and keeps the text of the failure out', function () {
+    $ledger = new class implements SendLedger
+    {
+        public function begin(string $messageId): int
+        {
+            throw new RuntimeException('connection to the cache refused for sam@example.net: select * from cache');
+        }
+
+        public function queuedAt(string $rfc5322): ?int
+        {
+            return null;
+        }
+    };
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json']);
+    $client = new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'), null, 15, 45, $ledger);
+
+    expect(fn () => $client->sendMessage(jmapMessage(), jmapEnvelope()))->toThrow(function (JmapLedgerUnavailable $e) {
+        expect($e->reason)->toBe('ledger_unavailable')->and($e->getMessage())->not->toContain('sam@')->not->toContain('select');
+    });
+    expect(jmapMethods($http))->toHaveCount(2)->and(jmapUploads($http))->toBe(0);
+});
 
 it('retries a connection that never stood like any other failure before the send', function (string $answer, string $class) {
     $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-none.json', 'scan-none.json', $answer]);
