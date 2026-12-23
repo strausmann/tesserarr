@@ -356,7 +356,8 @@ fixture in `tests/PHPStan/Fixtures/`. It reports:
 - `Event::listen()`, `Event::subscribe()` and `listen()`/`subscribe()` on the dispatcher outside `register()` and
   `boot()` of a class in `App\Providers`, and inside a closure there that is stored for later (a listener, a binding,
   a callback kept in a variable). A closure that runs at once counts as part of the method: one handed to `booted()`,
-  `booting()`, `array_map()`, a collection's `each()`, or called on the spot;
+  `booting()`, `array_map()`, `each()`, `tap()`, `when()`, `map()` or `filter()` on a chain that starts at
+  `collect()` (a lazy collection runs them later), or called on the spot;
 - `exit`/`die`, the process-wide calls listed above, `session_start()`, configuration writes, `View::share()`,
   `App::setLocale()` outside a middleware, `$_ENV` and `$GLOBALS`.
 
@@ -382,7 +383,10 @@ and in `.env.example`.
   and `app(X::class)` are followed, directly or through a local variable.
 - Entries of `$singletons` that are not class names, and `$singletons` set anywhere but in the property default.
 - A closure that a function or method calls at once but that is not on the list of the event listener rule (a helper of
-  its own that runs the closure): a listener registered in it is reported, and needs a `@phpstan-ignore` with a reason.
+  its own that runs the closure, `map()` on a collection held in a variable): a listener registered in it is
+  reported, and needs a `@phpstan-ignore` with a reason.
+- Assignments in a branch, a loop body or a `try` block are merged: a variable holds every class any path assigned, so a
+  binding closure that replaces a request-holding object only on some paths is still reported.
 - A production `.env` that sets `CACHE_STORE=array`.
 
 **Exceptions.** An exception needs a reason in the code. For the static, global, public-property and singleton-binding

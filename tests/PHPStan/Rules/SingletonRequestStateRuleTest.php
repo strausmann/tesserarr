@@ -46,6 +46,9 @@ final class SingletonRequestStateRuleTest extends WorkerRuleTestCase
             [sprintf(self::MESSAGE, 'App\Fixtures\Singletons\GreetsTheRequest', 'constructor parameter $request: Illuminate\Http\Request'), 163],
             [sprintf(self::MESSAGE, 'greeter', 'constructor parameter $guard: Illuminate\Contracts\Auth\Guard'), 164],
             [sprintf(self::MESSAGE, 'App\Fixtures\Singletons\GreetsTheRequest', 'constructor parameter $request: Illuminate\Http\Request'), 171],
+            // The assignments are followed per return statement and merged over branches.
+            [sprintf(self::MESSAGE, 'early-return', 'the closure returns App\Fixtures\Singletons\GreetsTheRequest, constructor parameter $request: Illuminate\Http\Request'), 177],
+            [sprintf(self::MESSAGE, 'one-branch', 'the closure returns App\Fixtures\Singletons\GreetsTheRequest, constructor parameter $request: Illuminate\Http\Request'), 186],
         ]);
     }
 }

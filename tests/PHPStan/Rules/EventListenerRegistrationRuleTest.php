@@ -60,4 +60,24 @@ final class EventListenerRegistrationRuleTest extends WorkerRuleTestCase
             [sprintf(self::MESSAGE, 'Illuminate\Support\Facades\Event::listen()', self::DEFERRED), 66],
         ]);
     }
+
+    /**
+     * #133 (L3, review): map() and filter() run the callback at once on an
+     * eager collection and later on a LazyCollection, so only a chain that
+     * starts at collect() or Collection counts. each() runs at once on both.
+     * Lines 26 to 29 and 34 of the fixture are fine (each() runs
+     * at once on every collection); lines 31 to 33, 35 and 36 are not.
+     */
+    public function test_it_treats_a_lazy_or_unknown_collection_callback_as_running_later(): void
+    {
+        $where = 'App\Providers\Fixture\CollectionListenerProvider::boot() in a closure that runs later';
+
+        $this->analyse([__DIR__.'/../Fixtures/Providers/CollectionListeners.php'], [
+            [sprintf(self::MESSAGE, 'Illuminate\Support\Facades\Event::listen()', $where), 31],
+            [sprintf(self::MESSAGE, 'Illuminate\Support\Facades\Event::listen()', $where), 32],
+            [sprintf(self::MESSAGE, 'Illuminate\Support\Facades\Event::listen()', $where), 33],
+            [sprintf(self::MESSAGE, 'Illuminate\Support\Facades\Event::listen()', $where), 35],
+            [sprintf(self::MESSAGE, 'Illuminate\Support\Facades\Event::listen()', $where), 36],
+        ]);
+    }
 }

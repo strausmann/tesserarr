@@ -137,62 +137,142 @@ final class RequestState
      * from one of them in the closure. Their constructors take the request
      * state the closure itself never names.
      *
+     * The assignments are followed in source order, per return statement: after
+     * `if (...) { return $service; } $service = new Other;` the first return
+     * still hands out the first class. A branch, a loop body and a `try` may or
+     * may not have run, so a variable holds every class any of them assigned.
+     *
      * @return list<string>
      */
     public function returnedClasses(Node\Expr\Closure|Node\Expr\ArrowFunction $closure, Scope $scope): array
     {
-        $assigned = [];
         $returned = [];
         if ($closure instanceof Node\Expr\ArrowFunction) {
-            $returned[] = $closure->expr;
+            $this->recordReturn($closure->expr, [], $scope, $returned);
         } else {
-            $this->collectAssignmentsAndReturns($closure->stmts, $scope, $assigned, $returned);
+            $this->followStatements($closure->stmts, [], $scope, $returned);
         }
 
-        $classes = [];
-        foreach ($returned as $expr) {
-            $class = $expr instanceof Node\Expr\Variable && is_string($expr->name)
-                ? ($assigned[$expr->name] ?? null)
-                : $this->builtClass($expr, $scope);
-            if ($class !== null && ! in_array($class, $classes, true)) {
-                $classes[] = $class;
-            }
-        }
-
-        return $classes;
+        return array_values(array_unique($returned));
     }
 
     /**
-     * @param  array<mixed>  $nodes
-     * @param  array<string, string>  $assigned  variable name => class it was built as, the last assignment wins
-     * @param  list<Node\Expr>  $returned
+     * @param  array<mixed>  $statements
+     * @param  array<string, list<string>>  $state  variable name => classes it may hold here
+     * @param  list<string>  $returned
+     * @return array<string, list<string>> the state after the statements
      */
-    private function collectAssignmentsAndReturns(array $nodes, Scope $scope, array &$assigned, array &$returned): void
+    private function followStatements(array $statements, array $state, Scope $scope, array &$returned): array
     {
-        foreach ($nodes as $node) {
-            if (is_array($node)) {
-                $this->collectAssignmentsAndReturns($node, $scope, $assigned, $returned);
+        foreach ($statements as $statement) {
+            if (! $statement instanceof Node\Stmt) {
+                continue;
+            }
+            $state = $this->followStatement($statement, $state, $scope, $returned);
+        }
 
-                continue;
+        return $state;
+    }
+
+    /**
+     * @param  array<string, list<string>>  $state
+     * @param  list<string>  $returned
+     * @return array<string, list<string>>
+     */
+    private function followStatement(Node\Stmt $statement, array $state, Scope $scope, array &$returned): array
+    {
+        if ($statement instanceof Node\Stmt\Return_) {
+            if ($statement->expr !== null) {
+                $this->recordReturn($statement->expr, $state, $scope, $returned);
             }
-            if (! $node instanceof Node || $node instanceof Node\Expr\Closure || $node instanceof Node\Expr\ArrowFunction
-                || $node instanceof Node\Stmt\ClassLike || $node instanceof Node\Stmt\Function_) {
-                continue;
+
+            return $state;
+        }
+
+        if ($statement instanceof Node\Stmt\Expression && $statement->expr instanceof Node\Expr\Assign
+            && $statement->expr->var instanceof Node\Expr\Variable && is_string($statement->expr->var->name)) {
+            $class = $this->builtClass($statement->expr->expr, $scope);
+            if ($class === null) {
+                unset($state[$statement->expr->var->name]);
+            } else {
+                $state[$statement->expr->var->name] = [$class];
             }
-            if ($node instanceof Node\Stmt\Return_ && $node->expr !== null) {
-                $returned[] = $node->expr;
+
+            return $state;
+        }
+
+        if ($statement instanceof Node\Stmt\If_) {
+            $branches = [$this->followStatements($statement->stmts, $state, $scope, $returned)];
+            foreach ($statement->elseifs as $elseif) {
+                $branches[] = $this->followStatements($elseif->stmts, $state, $scope, $returned);
             }
-            if ($node instanceof Node\Expr\Assign && $node->var instanceof Node\Expr\Variable && is_string($node->var->name)) {
-                $class = $this->builtClass($node->expr, $scope);
-                if ($class === null) {
-                    unset($assigned[$node->var->name]);
-                } else {
-                    $assigned[$node->var->name] = $class;
-                }
+            $branches[] = $statement->else === null ? $state : $this->followStatements($statement->else->stmts, $state, $scope, $returned);
+
+            return self::merge($branches);
+        }
+
+        if ($statement instanceof Node\Stmt\Switch_) {
+            $branches = [$state];
+            foreach ($statement->cases as $case) {
+                $branches[] = $this->followStatements($case->stmts, $state, $scope, $returned);
             }
-            foreach ($node->getSubNodeNames() as $name) {
-                $this->collectAssignmentsAndReturns([$node->{$name}], $scope, $assigned, $returned);
+
+            return self::merge($branches);
+        }
+
+        if ($statement instanceof Node\Stmt\TryCatch) {
+            $afterTry = $this->followStatements($statement->stmts, $state, $scope, $returned);
+            $branches = [$state, $afterTry];
+            foreach ($statement->catches as $catch) {
+                $branches[] = $this->followStatements($catch->stmts, self::merge([$state, $afterTry]), $scope, $returned);
             }
+            $merged = self::merge($branches);
+
+            return $statement->finally === null ? $merged : $this->followStatements($statement->finally->stmts, $merged, $scope, $returned);
+        }
+
+        if ($statement instanceof Node\Stmt\Foreach_ || $statement instanceof Node\Stmt\While_
+            || $statement instanceof Node\Stmt\For_ || $statement instanceof Node\Stmt\Do_) {
+            return self::merge([$state, $this->followStatements($statement->stmts, $state, $scope, $returned)]);
+        }
+
+        if ($statement instanceof Node\Stmt\Block) {
+            return $this->followStatements($statement->stmts, $state, $scope, $returned);
+        }
+
+        return $state;
+    }
+
+    /**
+     * @param  list<array<string, list<string>>>  $states
+     * @return array<string, list<string>>
+     */
+    private static function merge(array $states): array
+    {
+        $merged = [];
+        foreach ($states as $state) {
+            foreach ($state as $name => $classes) {
+                $merged[$name] = array_values(array_unique([...($merged[$name] ?? []), ...$classes]));
+            }
+        }
+
+        return $merged;
+    }
+
+    /**
+     * @param  array<string, list<string>>  $state
+     * @param  list<string>  $returned
+     */
+    private function recordReturn(Node\Expr $expr, array $state, Scope $scope, array &$returned): void
+    {
+        if ($expr instanceof Node\Expr\Variable && is_string($expr->name)) {
+            array_push($returned, ...($state[$expr->name] ?? []));
+
+            return;
+        }
+        $class = $this->builtClass($expr, $scope);
+        if ($class !== null) {
+            $returned[] = $class;
         }
     }
 

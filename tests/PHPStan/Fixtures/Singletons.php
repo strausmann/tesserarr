@@ -171,6 +171,47 @@ final class ReturnedClasses extends ServiceProvider
         \App::singleton(GreetsTheRequest::class);
         \App::scoped(GreetsTheRequest::class);
     }
+
+    public function branches(): void
+    {
+        $this->app->singleton('early-return', function () {
+            $service = new GreetsTheRequest(Request::createFromGlobals());
+            if (random_int(0, 1) === 1) {
+                return $service;
+            }
+            $service = new Pure(3);
+
+            return $service;
+        });
+        $this->app->singleton('one-branch', function () {
+            if (random_int(0, 1) === 1) {
+                $service = new GreetsTheRequest(Request::createFromGlobals());
+            } else {
+                $service = new Pure(3);
+            }
+
+            return $service;
+        });
+        $this->app->singleton('replaced-in-every-branch', function () {
+            $service = new GreetsTheRequest(Request::createFromGlobals());
+            if (random_int(0, 1) === 1) {
+                $service = new Pure(3);
+            } else {
+                $service = new Pure(4);
+            }
+
+            return $service;
+        });
+        $this->app->singleton('replaced-before-the-branch', function () {
+            $service = new GreetsTheRequest(Request::createFromGlobals());
+            $service = new Pure(3);
+            if (random_int(0, 1) === 1) {
+                $service = new Pure(4);
+            }
+
+            return $service;
+        });
+    }
 }
 
 final class NotAContainer
