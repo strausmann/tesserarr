@@ -210,7 +210,5 @@ test('the status page shows how it stays current, on a phone as well, with the k
     ).toBe(true);
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await expect(
-        page.getByRole('heading', { name: 'Verbindungen' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Dienste' })).toBeVisible();
 });

@@ -167,3 +167,16 @@ approval.
 | `Instance-Link-Phone.dc.html` | `Tesserarr verknüpfen (Handy)` | 0.4.0 |
 | `Instance-Consent.dc.html` | `Freigabe bei der anderen Instanz` | 0.4.0 |
 | `Instance-Consent-Phone.dc.html` | `Freigabe bei der anderen Instanz (Handy)` | 0.4.0 |
+
+## Left out of the start page and the status page
+
+The artboards `Dashboard`, `Dashboard-Phone`, `Status` and `Status-Phone` show parts that belong to a later version.
+The pages of 0.1.0 do not draw them; each is named here with the version that adds it.
+
+| Part | Artboard | Version | Why not earlier |
+| --- | --- | --- | --- |
+| `Braucht Aufmerksamkeit` (a list of what needs a decision, with a collapsible) | Dashboard, Dashboard-Phone | 0.2.0 | It lists version warnings and linked instances; both come later. |
+| The banner `N Dienste veraltet` and the version column against the latest release | Dashboard, Status | 0.2.0 | Version warnings (16c, 16d) need the check against the releases of the services. |
+| `Verknüpfte Instanzen` and its entries in `Braucht Aufmerksamkeit` | Dashboard | 0.4.0 | Linking instances is the work of 0.4.0. |
+| The summary of the last self-test on the status page | Status | 0.2.0 | A run is not stored, so there is no last result to summarise; the page shows the command and the link to the self-test. |
+| The magnifier `Suche öffnen` in the app bar of the phone | Status-Phone | 0.1.0, #285 | It belongs to the search, not to this page. |

@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const inertia = vi.hoisted(() => ({
     page: { props: {} as Record<string, unknown>, url: '/status' },
-    router: { reload: vi.fn(), get: vi.fn() },
+    router: { reload: vi.fn(), get: vi.fn(), on: vi.fn(() => () => {}) },
 }));
 const live = vi.hoisted(() => ({
     useLive: vi.fn((..._args: unknown[]) => ({
@@ -25,6 +25,12 @@ vi.mock('@/lib/live.svelte', async (original) => ({
     ...(await original<Record<string, unknown>>()),
     useLive: live.useLive,
     reloadSoon: live.reloadSoon,
+}));
+
+const api = vi.hoisted(() => ({ testAll: vi.fn() }));
+vi.mock('@/lib/status', async (original) => ({
+    ...(await original<Record<string, unknown>>()),
+    testAll: api.testAll,
 }));
 
 const { default: Status } = await import('./Status.svelte');
@@ -76,6 +82,7 @@ async function render(
                     via_satellite: null,
                 },
             ],
+            satellites: over.satellites ?? [],
             backups: over.backups ?? noBackups,
         },
     });
@@ -93,20 +100,28 @@ afterEach(() => {
 });
 
 describe('the status page, live', () => {
-    it('listens for the state of a connection and reloads only the connections', async () => {
+    it('listens for connections, satellites and the progress of "Test all", and reloads what it shows', async () => {
         await render();
 
-        const [channel, event, onEvent] = live.useLive.mock.calls[0] as [
+        const [channel, event, onEvent, only] = live.useLive.mock.calls[0] as [
             string,
-            string,
+            string[],
             () => void,
+            string[],
         ];
-        expect([channel, event]).toEqual([
-            'status',
+        expect(channel).toBe('status');
+        expect(event).toEqual([
             '.connection.status.changed',
+            '.satellite.status.changed',
+            '.connection.test.progress',
         ]);
+        expect(only).toEqual(['satellites', 'connections', 'test_run']);
         onEvent();
-        expect(live.reloadSoon).toHaveBeenCalledWith(['connections']);
+        expect(live.reloadSoon).toHaveBeenCalledWith([
+            'satellites',
+            'connections',
+            'test_run',
+        ]);
     });
 
     it.each([
@@ -134,9 +149,9 @@ describe('the status page, live', () => {
         await render('connected', { connections: [] });
 
         expect(
-            document.querySelector('table[aria-label="status.connections"]'),
+            document.querySelector('table[aria-label="status.services"]'),
         ).toBeNull();
-        expect(document.body.textContent).toContain('status.connections_empty');
+        expect(document.body.textContent).toContain('status.services_empty');
     });
 
     it('names the failure of a connection that did not answer, and nothing for one that did', async () => {
@@ -168,7 +183,7 @@ describe('the status page, live', () => {
             ],
         });
 
-        expect(document.querySelectorAll('thead th')).toHaveLength(4);
+        expect(document.querySelectorAll('thead th')).toHaveLength(6);
         const rows = document.querySelectorAll('tbody tr');
         expect(rows[0].querySelector('a.tr-open')?.getAttribute('href')).toBe(
             'https://sonarr.example.org/',
@@ -182,7 +197,7 @@ describe('the status page, live', () => {
             connections: [{ ...row, open_url: 'https://leak.example.org/' }],
         });
 
-        expect(document.querySelectorAll('thead th')).toHaveLength(3);
+        expect(document.querySelectorAll('thead th')).toHaveLength(5);
         expect(document.querySelector('a.tr-open')).toBeNull();
     });
 
@@ -211,5 +226,100 @@ describe('the status page, live', () => {
         expect(document.body.textContent).toContain('0.1.0');
         expect(document.body.textContent).toContain('status.backups_total');
         expect(document.body.textContent).toContain('status.backups_free');
+    });
+
+    it('lists the satellites with state, last report, version and shares, and links them only with the right', async () => {
+        const satellite = {
+            id: 1,
+            name: 'Keller',
+            state: 'online',
+            version: '0.1.0',
+            last_seen_at: new Date().toISOString(),
+            shares: ['Serien'],
+        };
+        await render('connected', { satellites: [satellite] });
+
+        const table = document.querySelector(
+            'table[aria-label="status.satellites"]',
+        );
+        expect(table?.textContent).toContain('Keller');
+        expect(table?.textContent).toContain('satellites.state.online');
+        expect(table?.textContent).toContain('Serien');
+        expect(table?.querySelector('a')).toBeNull();
+        expect(
+            document.querySelectorAll('ul[aria-label="status.satellites"] a'),
+        ).toHaveLength(0);
+
+        document.body.innerHTML = '';
+        await render('connected', {
+            satellites: [satellite],
+            can_open_satellites: true,
+        });
+        expect(
+            document
+                .querySelector('table[aria-label="status.satellites"] a')
+                ?.getAttribute('href'),
+        ).toMatch(/\/satellites$/);
+    });
+
+    it('says so when there is no satellite', async () => {
+        await render();
+
+        expect(document.body.textContent).toContain('status.satellites_empty');
+    });
+
+    it('draws "Test all" only for an account that may test, and never twice at once', async () => {
+        await render();
+        expect(document.body.textContent).not.toContain('status.test_all');
+
+        document.body.innerHTML = '';
+        await render('connected', { can_test: true });
+        const buttons = [...document.querySelectorAll('button')].filter((b) =>
+            b.textContent?.includes('status.test_all'),
+        );
+        expect(buttons).toHaveLength(2);
+
+        api.testAll.mockResolvedValue('started');
+        buttons[0].click();
+        buttons[0].click();
+        await tick();
+        expect(api.testAll).toHaveBeenCalledTimes(1);
+        await tick();
+        expect(inertia.router.reload).toHaveBeenCalledWith({
+            only: ['satellites', 'connections', 'test_run'],
+        });
+    });
+
+    it.each([
+        ['running', 'status.test_all.running'],
+        ['nothing', 'status.test_all.none'],
+        ['denied', 'status.test_all.denied'],
+        ['failed', 'status.test_all.failed'],
+    ])('names why "Test all" did not start: %s', async (result, text) => {
+        api.testAll.mockResolvedValue(result);
+        await render('connected', { can_test: true });
+
+        (
+            document.querySelector('button.tr-button') as HTMLButtonElement
+        ).click();
+        await tick();
+        await tick();
+
+        expect(document.body.textContent).toContain(text);
+    });
+
+    it('shows the progress of a run, disables the button and marks the row that is being tested', async () => {
+        await render('connected', {
+            can_test: true,
+            test_run: { total: 3, done: 1, current: 'sonarr-1' },
+        });
+
+        expect(document.body.textContent).toContain('status.test_all.busy');
+        for (const b of document.querySelectorAll('button.tr-button')) {
+            expect((b as HTMLButtonElement).disabled).toBe(true);
+        }
+        expect(document.querySelector('[data-testing]')?.textContent).toContain(
+            'status.row.testing',
+        );
     });
 });

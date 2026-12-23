@@ -3,17 +3,39 @@ title: Status page
 description: How the connections answered, how the page stays current, and what to do when it falls back to polling.
 ---
 
-The status page (**Status** in the navigation, needs the permission `status.view`) lists every
-[connection](/tesserarr/admin/connections/) with the answer of its last test, and the database backups taken before
-migrations. The [satellites page](/tesserarr/install/satellite/) lists the satellites and their jobs.
+The status page (**Status** in the navigation, needs the permission `status.view`) shows how this instance is doing: the
+[satellites](/tesserarr/install/satellite/) and the services ([connections](/tesserarr/admin/connections/)) with their
+state, a button to test all services, the self-test, and the database backups taken before migrations. On a phone the
+tables are lists of rows; every row opens its page.
+
+## Satellites and services
+
+| Section | What each row says |
+| --- | --- |
+| **Satellites** | Name, state (**Online**, **Delayed**, **Offline**, or **Waiting for first report**), when it last reported, its version and the media shares that read through it. A satellite is delayed after 90 seconds without a sign of life and offline after 10 minutes. Someone who may manage satellites also gets the link **Open**; the page itself shows no token, no root and no job. |
+| **Services** | Name and kind, the state of the last test (a shape and a word, never colour alone), the version the service reported, which satellite checked it (**Central** when the instance itself did), when it was last checked, and the link **Open** for an account that may also see connections. |
+
+### Test all
+
+**Test all** (**Test all services** on a phone) tests every connection one after the other, in the background. It is
+for an account with the permission `connections.manage`; others do not see the button.
+
+- One run at a time: while one is queued or running, the button is shut for everybody and a second request is refused
+  (HTTP 409). The page says that a run is on and how far it is (**Testing 2 of 5 …**); the row being tested says
+  **Testing …**.
+- A service that cannot be tested does not stop the others; its row shows the failure like after a single test.
+- A run ends within 9 minutes at the latest. It takes no new service after that, and its lock is released however it
+  ends.
+- Every test is stored and audited like a single test (`connection.test`); the request that starts the run is one more
+  audit entry with the number of services.
 
 ## Live updates
 
-Both pages follow changes without a reload. When a connection test changes a state, a satellite reports in after being
+The start page and the status page follow changes without a reload. When a connection test changes a state, a satellite reports in after being
 silent, goes silent, or finishes a job, the central instance announces it, and an open page asks the server for the rows
 it shows.
 
-Next to the title the page says how it stays current:
+Next to the title the page says how it stays current. When the last update fails (no network, a server error), the page keeps what it shows and says so, with the time of that data, until an update succeeds:
 
 | Indicator | Meaning |
 | --- | --- |
@@ -24,7 +46,7 @@ Next to the title the page says how it stays current:
 Only ids and states travel over the socket, never an address, a folder name, a path or a key. Each page reads its rows
 from the server again, so what it shows is what the server lists for the signed-in account.
 
-The channels are private. `private-status` needs `status.view`, `private-satellites` needs `satellites.manage`; the
+The channels are private. `private-status` needs `status.view` (it carries changes of connections, of satellites and the steps of "Test all"), `private-satellites` needs `satellites.manage`; the
 instance checks the signed-in session on every subscription. A satellite never talks to the WebSocket server: it calls
 the API, and the central instance announces the result.
 
@@ -39,6 +61,20 @@ the API, and the central instance announces the result.
 | `APP_URL` (or `REVERB_ALLOWED_ORIGINS`) names the address the page is opened at | Reverb accepts a socket only from these hosts. |
 
 The page keeps working without the socket; only the delay grows.
+
+## The start page
+
+The start page (**Home**) shows three sections, each only to an account that may see it; the server decides, and a
+section the account may not see is not sent at all, so no name and no count of it leaves the server.
+
+| Section | Needs | Shows |
+| --- | --- | --- |
+| **Health** | `status.view` | The satellites and the connections with their state, live like the status page. On a phone: counts (online, delayed, offline; OK, failed, open) and the first failure. Link to the status page. |
+| **Open invitations** | `invitations.create` or `invitations.revoke` | The five newest open invitations with who made them and how long they last, and the number of the rest. The link to the users page appears with `users.view`. |
+| **Recently in the log** | `audit.view` | The five newest entries, worded like the [audit log](/tesserarr/admin/audit-log/), without any detail of the entry. Link to the whole log. |
+
+A section with nothing to show says what is missing instead of staying empty. An account with none of these permissions
+sees a note that there is nothing to show for its role.
 
 ## Self-test
 

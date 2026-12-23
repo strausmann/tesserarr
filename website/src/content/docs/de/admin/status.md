@@ -3,17 +3,40 @@ title: Statusseite
 description: Wie die Verbindungen geantwortet haben, wie die Seite aktuell bleibt und was zu tun ist, wenn sie auf Abfragen zurückfällt.
 ---
 
-Die Statusseite (**Status** in der Navigation, braucht das Recht `status.view`) listet jede
-[Verbindung](/tesserarr/de/admin/connections/) mit der Antwort ihres letzten Tests und die Datenbanksicherungen vor
-Migrationen. Die [Satellitenseite](/tesserarr/de/install/satellite/) listet die Satelliten und ihre Aufträge.
+Die Statusseite (**Status** in der Navigation, braucht das Recht `status.view`) zeigt, wie es dieser Instanz geht: die
+[Satelliten](/tesserarr/de/install/satellite/) und die Dienste ([Verbindungen](/tesserarr/de/admin/connections/)) mit
+ihrem Zustand, einen Knopf, der alle Dienste testet, den Selbsttest und die Datenbanksicherungen vor Migrationen. Auf
+dem Handy sind die Tabellen Listen aus Zeilen; jede Zeile öffnet ihre Seite.
+
+## Satelliten und Dienste
+
+| Abschnitt | Was jede Zeile sagt |
+| --- | --- |
+| **Satelliten** | Name, Zustand (**Online**, **Verzögert**, **Offline** oder **Wartet auf erste Meldung**), wann er sich zuletzt meldete, seine Version und die Medienfreigaben, die über ihn lesen. Ein Satellit ist nach 90 Sekunden ohne Lebenszeichen verzögert und nach 10 Minuten offline. Wer Satelliten verwalten darf, bekommt zusätzlich den Link **Öffnen**; die Seite selbst zeigt kein Token, keine Wurzel und keinen Auftrag. |
+| **Dienste** | Name und Art, der Zustand des letzten Tests (eine Form und ein Wort, nie nur Farbe), die gemeldete Version, welcher Satellit geprüft hat (**Zentrale**, wenn die Instanz selbst prüfte), wann zuletzt geprüft wurde, und der Link **Öffnen** für ein Konto, das auch Verbindungen sehen darf. |
+
+### Alle testen
+
+**Alle testen** (auf dem Handy **Alle Dienste testen**) testet jede Verbindung nacheinander im Hintergrund. Der Knopf ist
+für ein Konto mit dem Recht `connections.manage`; andere sehen ihn nicht.
+
+- Ein Lauf zur Zeit: Solange einer wartet oder läuft, ist der Knopf für alle zu, und eine zweite Anfrage wird abgelehnt
+  (HTTP 409). Die Seite sagt, dass ein Lauf läuft und wie weit er ist (**2 von 5 werden geprüft …**); die Zeile, die
+  gerade geprüft wird, sagt **Wird geprüft …**.
+- Ein Dienst, der sich nicht testen lässt, hält die anderen nicht auf; seine Zeile zeigt den Fehler wie nach einem
+  einzelnen Test.
+- Ein Lauf endet spätestens nach 9 Minuten. Danach nimmt er keinen neuen Dienst mehr, und seine Sperre wird freigegeben,
+  wie auch immer er endet.
+- Jeder Test wird gespeichert und protokolliert wie ein einzelner Test (`connection.test`); die Anfrage, die den Lauf
+  startet, ist ein weiterer Protokolleintrag mit der Zahl der Dienste.
 
 ## Live-Aktualisierung
 
-Beide Seiten folgen Änderungen ohne Neuladen. Ändert ein Verbindungstest einen Zustand, meldet sich ein Satellit nach
+Die Startseite und die Statusseite folgen Änderungen ohne Neuladen. Ändert ein Verbindungstest einen Zustand, meldet sich ein Satellit nach
 einer Pause, wird still oder beendet einen Auftrag, kündigt die Zentrale das an, und eine offene Seite fragt den Server
 nach den Zeilen, die sie zeigt.
 
-Neben dem Titel steht, wie die Seite aktuell bleibt:
+Neben dem Titel steht, wie die Seite aktuell bleibt. Schlägt die letzte Aktualisierung fehl (kein Netz, ein Serverfehler), behält die Seite, was sie zeigt, und sagt es mit der Zeit dieser Daten, bis eine Aktualisierung gelingt:
 
 | Anzeige | Bedeutung |
 | --- | --- |
@@ -24,7 +47,7 @@ Neben dem Titel steht, wie die Seite aktuell bleibt:
 Über den Socket laufen nur Kennungen und Zustände, nie eine Adresse, ein Ordnername, ein Pfad oder ein Schlüssel. Jede
 Seite liest ihre Zeilen neu vom Server, sie zeigt also, was der Server für das angemeldete Konto listet.
 
-Die Kanäle sind privat. `private-status` braucht `status.view`, `private-satellites` braucht `satellites.manage`; die
+Die Kanäle sind privat. `private-status` braucht `status.view` (er trägt Änderungen von Verbindungen und Satelliten und die Schritte von „Alle testen“), `private-satellites` braucht `satellites.manage`; die
 Instanz prüft bei jedem Abonnieren die angemeldete Sitzung. Ein Satellit spricht nie mit dem WebSocket-Server: Er ruft
 die API, und die Zentrale kündigt das Ergebnis an.
 
@@ -39,6 +62,21 @@ die API, und die Zentrale kündigt das Ergebnis an.
 | `APP_URL` (oder `REVERB_ALLOWED_ORIGINS`) nennt die Adresse, unter der die Seite geöffnet ist | Reverb nimmt einen Socket nur von diesen Hosts an. |
 
 Die Seite arbeitet auch ohne Socket weiter; nur die Verzögerung wächst.
+
+## Die Startseite
+
+Die Startseite zeigt drei Abschnitte, jeden nur einem Konto, das ihn sehen darf; der Server entscheidet, und ein
+Abschnitt, den das Konto nicht sehen darf, wird gar nicht gesendet, es verlässt also kein Name und keine Zahl davon den
+Server.
+
+| Abschnitt | Braucht | Zeigt |
+| --- | --- | --- |
+| **Zustand** | `status.view` | Die Satelliten und die Verbindungen mit ihrem Zustand, live wie die Statusseite. Auf dem Handy: Zahlen (online, verzögert, offline; OK, Fehler, offen) und der erste Fehler. Link zur Statusseite. |
+| **Offene Einladungen** | `invitations.create` oder `invitations.revoke` | Die fünf neuesten offenen Einladungen mit Absender und Restdauer und die Zahl der übrigen. Der Link zur Benutzerseite erscheint mit `users.view`. |
+| **Zuletzt im Protokoll** | `audit.view` | Die fünf neuesten Einträge, formuliert wie im [Protokoll](/tesserarr/de/admin/audit-log/), ohne Einzelheiten des Eintrags. Link zum ganzen Protokoll. |
+
+Ein Abschnitt ohne Inhalt sagt, was fehlt, statt leer zu bleiben. Ein Konto ohne eines dieser Rechte sieht einen Hinweis,
+dass es für seine Rolle nichts zu zeigen gibt.
 
 ## Selbsttest
 

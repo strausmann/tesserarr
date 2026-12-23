@@ -54,6 +54,30 @@ export async function createSonarrHd(page: Page): Promise<void> {
     ).toBeVisible();
 }
 
+let invitationMade = false;
+
+/**
+ * Gives the start page and the status page something to show, as the artboards do: the satellite "Keller" that has
+ * just reported (a test route of the e2e image, no token), the connection "Sonarr HD" whose address never answers (so
+ * the page has a failure to name), and one open invitation. Idempotent; comes back to the page it was called on.
+ */
+export async function seedStartPage(page: Page): Promise<void> {
+    const back = page.url();
+    expect(
+        (await page.request.get('/_testing/satellite')).ok(),
+        'the e2e image makes the satellite Keller',
+    ).toBe(true);
+    if (!invitationMade) {
+        expect(
+            (await page.request.get('/_testing/invitation/access')).ok(),
+            'the e2e image issues an invitation',
+        ).toBe(true);
+        invitationMade = true;
+    }
+    await createSonarrHd(page);
+    await page.goto(back);
+}
+
 export const stateFixtures: Record<
     string,
     Partial<Record<ArtboardState, StateFixture>>
@@ -87,11 +111,43 @@ export const stateFixtures: Record<
             ).toBeVisible();
         },
     },
-    // A fresh instance: nothing to watch, invite or log yet.
+    // Task P12: the start page with a satellite, a failing service, an open invitation and the log of all that. The
+    // empty and the "no permission" states are tested with real records in tests/Feature/StartPageSectionsTest.php and
+    // resources/js/pages/dashboard.test.ts: this view needs the data of the artboard in every check.
     Dashboard: {
-        empty: async (page) => {
+        filled: async (page) => {
+            await seedStartPage(page);
             await expect(
-                page.getByRole('heading', { name: 'Startseite', level: 1 }),
+                page.getByRole('heading', { name: 'Zustand', level: 2 }),
+            ).toBeVisible();
+            await expect(page.getByText('Keller').first()).toBeVisible();
+            await expect(page.getByText('Sonarr HD').first()).toBeVisible();
+        },
+    },
+    'Dashboard (phone)': {
+        filled: async (page) => {
+            await seedStartPage(page);
+            await expect(page.locator('.tr-tile-count').first()).toBeVisible();
+        },
+    },
+    Status: {
+        filled: async (page) => {
+            await seedStartPage(page);
+            await expect(
+                page.getByRole('row', { name: /Keller/ }),
+            ).toBeVisible();
+            await expect(
+                page.getByRole('row', { name: /Sonarr HD/ }),
+            ).toBeVisible();
+        },
+    },
+    'Status (phone)': {
+        filled: async (page) => {
+            await seedStartPage(page);
+            await expect(
+                page
+                    .getByRole('list', { name: 'Dienste' })
+                    .getByText('Sonarr HD'),
             ).toBeVisible();
         },
     },

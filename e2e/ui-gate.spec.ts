@@ -9,7 +9,7 @@ import {
 } from './support/artboard';
 import { serveFixtures } from './support/fixtures';
 import { assertUiGate, signInAs } from './support/gate';
-import { gatedViews, gateViewports, themes } from './support/views';
+import { gatedViews, themes, viewportsFor } from './support/views';
 import type { GatedView } from './support/views';
 
 // The UI gate (ADR-0006): every view of gatedViews at every viewport in both
@@ -214,14 +214,24 @@ test.describe('the gate itself', () => {
 
 for (const view of gatedViews) {
     test.describe(`${view.name} (${view.artboard})`, () => {
-        test.use({ locale: view.locale ?? 'en-US' });
+        test.use({
+            locale: view.locale ?? 'en-US',
+            // The phone artboards are 390 × 844 on a touch screen.
+            ...(view.viewport === 'phone'
+                ? {
+                      hasTouch: true,
+                      isMobile: true,
+                      viewport: { width: 390, height: 844 },
+                  }
+                : {}),
+        });
 
         test('shows each state of its artboard', async ({ page }) => {
             await signInAs(page, view.as);
             await assertArtboardStates(page, view);
         });
 
-        for (const viewport of gateViewports) {
+        for (const viewport of viewportsFor(view)) {
             for (const theme of themes) {
                 test(`passes the gate at ${viewport.name}, ${theme}`, async ({
                     page,

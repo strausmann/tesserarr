@@ -7,58 +7,195 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 <script lang="ts">
-    import { Link } from '@inertiajs/svelte';
+    import { Link, router } from '@inertiajs/svelte';
     import AppHead from '@/components/AppHead.svelte';
     import ConnectionState from '@/components/ConnectionState.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
     import LiveIndicator from '@/components/LiveIndicator.svelte';
-    import type { ConnectionRow } from '@/lib/connections';
     import OpenLink from '@/components/OpenLink.svelte';
-    import { errorKey } from '@/lib/connections';
+    import RowCard from '@/components/RowCard.svelte';
+    import SatelliteMark from '@/components/SatelliteMark.svelte';
     import { bytesText, type BackupInventory } from '@/lib/backups';
+    import { errorKey, type ConnectionRow } from '@/lib/connections';
     import { locale, t } from '@/lib/i18n';
-    import { reloadSoon, useLive } from '@/lib/live.svelte';
+    import { needsPolling, reloadSoon, useLive } from '@/lib/live.svelte';
+    import { useReloadFailure } from '@/lib/reload-failure.svelte';
+    import { ago } from '@/lib/satellites';
+    import { testAll, type StatusSatellite, type TestAllResult, type TestRun } from '@/lib/status';
 
-    // The status page (Status.dc.html), as far as task 19 goes: the last test
-    // of every connection and the backups taken before migrations; the self-test (task 23) has its own page. The files are
-    // listed, never offered: a dump holds every table.
-    let { connections, backups, can_open = false }: { connections: ConnectionRow[]; backups: BackupInventory; can_open?: boolean } = $props();
+    // The status page (Status.dc.html): the satellites and the services of this instance, with the way each one is
+    // doing, "Test all", the self-test and the backups taken before migrations. The files are listed, never offered:
+    // a dump holds every table.
+    let {
+        connections,
+        satellites,
+        backups,
+        test_run = null,
+        can_open = false,
+        can_open_satellites = false,
+        can_test = false,
+    }: {
+        connections: ConnectionRow[];
+        satellites: StatusSatellite[];
+        backups: BackupInventory;
+        test_run?: TestRun | null;
+        can_open?: boolean;
+        can_open_satellites?: boolean;
+        can_test?: boolean;
+    } = $props();
 
-    // A connection changed its state (task 22): the rows are asked again, nothing travelled but the id and the state.
-    const live = useLive('status', '.connection.status.changed', () => reloadSoon(['connections']));
+    const SHOWN = ['satellites', 'connections', 'test_run'];
+
+    // A satellite or a connection changed its state, or "Test all" took a step: the rows are asked again, nothing
+    // travelled but ids, a state and two numbers.
+    const live = useLive(
+        'status',
+        ['.connection.status.changed', '.satellite.status.changed', '.connection.test.progress'],
+        () => reloadSoon(SHOWN),
+        SHOWN,
+    );
+    const failure = useReloadFailure();
+
+    let now = $state(new Date());
+    $effect(() => {
+        const timer = setInterval(() => (now = new Date()), 5000);
+
+        return () => clearInterval(timer);
+    });
 
     const dateFormat = $derived(new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }));
+    const timeFormat = $derived(new Intl.DateTimeFormat(locale(), { timeStyle: 'short' }));
+    const when = (iso: string | null) => (iso ? ago(iso, now, locale()) : t('status.never'));
+
+    let starting = $state(false);
+    let notice = $state<TestAllResult | null>(null);
+    const busy = $derived(starting || test_run !== null);
+
+    async function runAll(): Promise<void> {
+        if (busy) {
+            return;
+        }
+        starting = true;
+        notice = null;
+        const result = await testAll();
+        starting = false;
+        notice = result;
+        // The run is on the server now (or another one is): ask for where it is instead of waiting for the poll.
+        router.reload({ only: SHOWN });
+    }
+
+    const noticeKey = $derived(
+        notice === null || notice === 'started'
+            ? null
+            : { running: 'status.test_all.running', nothing: 'status.test_all.none', denied: 'status.test_all.denied', failed: 'status.test_all.failed' }[notice],
+    );
+    const progress = $derived(test_run ? t('status.test_all.busy', { done: test_run.done, total: test_run.total }) : '');
+
+    const connectionSub = (c: ConnectionRow) =>
+        [t(`connections.kind.${c.kind}`), c.version, c.via_satellite ? t('status.via.satellite', { name: c.via_satellite }) : null]
+            .filter(Boolean)
+            .join(' · ');
 </script>
 
 <AppHead title={t('status.title')} />
 
+{#snippet testButton()}
+    <button type="button" class="tr-button tr-only-wide" disabled={busy} onclick={runAll}>{t('status.test_all')}</button>
+    <button type="button" class="tr-button tr-only-narrow" disabled={busy} onclick={runAll}>{t('status.test_all.phone')}</button>
+{/snippet}
+
 <div class="tr-page">
     <header class="tr-page-header">
         <div>
-            <h1 class="tr-page-title">{t('status.title')}</h1>
+            <h1 class="tr-page-title tr-only-wide">{t('status.heading')}</h1>
+            <!-- Status-Phone.dc.html calls the page "Status" (its app bar); the bar of the frame shows that, so this one is for the outline. -->
+            <h1 class="sr-only tr-only-narrow">{t('status.title')}</h1>
             <p class="tr-lead">{t('status.lead')}</p>
         </div>
-        <LiveIndicator status={live.status()} />
+        <span class="tr-actions">
+            <LiveIndicator status={live.status()} />
+            {#if needsPolling(live.status())}
+                <button type="button" class="tr-button" onclick={() => router.reload({ only: SHOWN })}>{t('live.ask_now')}</button>
+            {/if}
+        </span>
     </header>
 
-    <section aria-labelledby="h-status-selftest" class="flex flex-col gap-1">
-        <h2 id="h-status-selftest" class="tr-panel-title">{t('status.selftest')}</h2>
-        <p class="tr-sub">{t('status.selftest_lead')}</p>
-        <p><Link href="/admin/selftest" class="tr-row-link font-bold">{t('selftest.title')}</Link></p>
+    {#if failure.since()}
+        <p class="tr-error" role="alert">{t('live.failed', { time: timeFormat.format(failure.since() as Date) })}</p>
+    {/if}
+
+    <section aria-labelledby="h-status-satellites" class="flex flex-col gap-3">
+        <div>
+            <h2 id="h-status-satellites" class="tr-panel-title">{t('status.satellites')}</h2>
+        </div>
+        {#if satellites.length === 0}
+            <EmptyState title={t('status.satellites_empty')} body={t('status.satellites_empty_body')} />
+        {:else}
+            <div class="tr-table-wrap tr-only-wide">
+                <table class="tr-table" aria-label={t('status.satellites')}>
+                    <thead>
+                        <tr>
+                            <th scope="col">{t('status.col.satellite')}</th>
+                            <th scope="col">{t('status.col.state')}</th>
+                            <th scope="col">{t('status.col.last_seen')}</th>
+                            <th scope="col">{t('status.col.version')}</th>
+                            <th scope="col">{t('status.col.shares')}</th>
+                            {#if can_open_satellites}<th scope="col">{t('status.col.open')}</th>{/if}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {#each satellites as s (s.id)}
+                            <tr>
+                                <th scope="row">{s.name}</th>
+                                <td><SatelliteMark state={s.state} /></td>
+                                <td>{when(s.last_seen_at)}</td>
+                                <td>{s.version ?? '–'}</td>
+                                <td>{s.shares.length ? s.shares.join(', ') : t('status.shares_none')}</td>
+                                {#if can_open_satellites}
+                                    <td><Link href="/satellites" class="tr-row-link font-bold" aria-label={t('status.satellite.open', { name: s.name })}>{t('status.col.open')}</Link></td>
+                                {/if}
+                            </tr>
+                        {/each}
+                    </tbody>
+                </table>
+            </div>
+            <ul class="tr-cardlist tr-only-narrow" aria-label={t('status.satellites')}>
+                {#each satellites as s (s.id)}
+                    <RowCard
+                        title={s.name}
+                        sub={[s.version, s.shares.length ? s.shares.join(', ') : null].filter(Boolean).join(' · ')}
+                        href={can_open_satellites ? '/satellites' : null}
+                    >
+                        {#snippet end()}<SatelliteMark state={s.state} detail={s.last_seen_at ? when(s.last_seen_at) : ''} />{/snippet}
+                    </RowCard>
+                {/each}
+            </ul>
+            <p class="tr-sub">{t('status.satellites_note')}</p>
+        {/if}
     </section>
 
     <section aria-labelledby="h-status-conn" class="flex flex-col gap-3">
-        <h2 id="h-status-conn" class="tr-panel-title">{t('status.connections')}</h2>
+        <div class="tr-section-links">
+            <h2 id="h-status-conn" class="tr-panel-title">{t('status.services')}</h2>
+            {#if can_test}{@render testButton()}{/if}
+        </div>
+        {#if progress}
+            <p class="tr-note" role="status">{progress}</p>
+        {:else if noticeKey}
+            <p class={notice === 'running' || notice === 'nothing' ? 'tr-note' : 'tr-error'} role={notice === 'running' || notice === 'nothing' ? 'status' : 'alert'}>{t(noticeKey)}</p>
+        {/if}
         {#if connections.length === 0}
-            <EmptyState title={t('status.connections_empty')} body={t('connections.lead')} />
+            <EmptyState title={t('status.services_empty')} body={t('connections.lead')} />
         {:else}
-            <div class="tr-table-wrap">
-                <table class="tr-table" aria-label={t('status.connections')}>
+            <div class="tr-table-wrap tr-only-wide">
+                <table class="tr-table" aria-label={t('status.services')}>
                     <thead>
                         <tr>
-                            <th scope="col">{t('status.col.connection')}</th>
+                            <th scope="col">{t('status.col.service')}</th>
                             <th scope="col">{t('status.col.state')}</th>
                             <th scope="col">{t('status.col.version')}</th>
+                            <th scope="col">{t('status.col.via')}</th>
+                            <th scope="col">{t('status.col.checked')}</th>
                             {#if can_open}<th scope="col">{t('status.col.open')}</th>{/if}
                         </tr>
                     </thead>
@@ -70,14 +207,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                     <span class="tr-sub">{t(`connections.kind.${c.kind}`)}</span>
                                 </th>
                                 <td>
-                                    <span class="tr-sub-block">
-                                        <ConnectionState state={c.state} />
-                                        {#if c.state !== 'ok' && c.state !== 'unchecked'}
-                                            <span class="tr-sub">{t(errorKey(c))}</span>
-                                        {/if}
-                                    </span>
+                                    {#if test_run?.current === c.slug}
+                                        <span class="tr-test-row" data-testing>{t('status.row.testing')}</span>
+                                    {:else}
+                                        <span class="tr-sub-block">
+                                            <ConnectionState state={c.state} />
+                                            {#if c.state !== 'ok' && c.state !== 'unchecked'}
+                                                <span class="tr-sub">{t(errorKey(c))}</span>
+                                            {/if}
+                                        </span>
+                                    {/if}
                                 </td>
                                 <td>{c.version ?? '–'}</td>
+                                <td>{c.via_satellite ?? t('status.via.central')}</td>
+                                <td>{when(c.checked_at)}</td>
                                 {#if can_open}
                                     <td><OpenLink href={c.open_url ?? null} label={t('connections.open.named', { name: c.name })} hint={t('status.open.none')} /></td>
                                 {/if}
@@ -86,7 +229,27 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     </tbody>
                 </table>
             </div>
+            <ul class="tr-cardlist tr-only-narrow" aria-label={t('status.services')}>
+                {#each connections as c (c.slug)}
+                    <RowCard title={c.name} sub={connectionSub(c)} href="/admin/connections/{c.slug}">
+                        {#snippet end()}
+                            {#if test_run?.current === c.slug}
+                                <span class="tr-test-row" data-testing>{t('status.row.testing')}</span>
+                            {:else}
+                                <ConnectionState state={c.state} />
+                            {/if}
+                        {/snippet}
+                    </RowCard>
+                {/each}
+            </ul>
         {/if}
+    </section>
+
+    <section aria-labelledby="h-status-selftest" class="flex flex-col gap-1">
+        <h2 id="h-status-selftest" class="tr-panel-title">{t('status.selftest')}</h2>
+        <p class="tr-sub">{t('status.selftest_lead')}</p>
+        <p class="tr-sub">{t('status.selftest_command')} <code class="tr-code">php artisan tesserarr:selftest</code></p>
+        <p><Link href="/admin/selftest" class="tr-row-link font-bold">{t('status.selftest_open')}</Link></p>
     </section>
 
     <section aria-labelledby="h-status-backups" class="flex flex-col gap-3">
