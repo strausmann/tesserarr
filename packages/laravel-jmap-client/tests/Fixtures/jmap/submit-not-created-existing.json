@@ -1,0 +1,19 @@
+{
+    "methodResponses": [
+        [
+            "EmailSubmission/set",
+            {
+                "accountId": "A13824",
+                "created": null,
+                "notCreated": {
+                    "s": {
+                        "type": "forbiddenToSend",
+                        "description": "Recipient bob@example.net rejected"
+                    }
+                }
+            },
+            "submit"
+        ]
+    ],
+    "sessionState": "75128aab4b1b"
+}

@@ -27,6 +27,7 @@ use Strausmann\JmapClient\Auth\MetadataClient;
 use Strausmann\JmapClient\Auth\TokenSet;
 use Strausmann\JmapClient\Discovery\SessionLocator;
 use Strausmann\JmapClient\Exceptions\JmapException;
+use Strausmann\JmapClient\Exceptions\OAuthFailed;
 use Throwable;
 
 /**
@@ -51,6 +52,16 @@ final class MailSetup
     public const ALLOW_PRIVATE_HOSTS = 'mail.allow_private_hosts';
 
     public const CLIENT_NAME = 'Tesserarr';
+
+    /**
+     * Reasons of a registration the mail server refused (issue 215): the page
+     * answers them at the field for a client id the server's administrator
+     * made, and leaves the other ways of signing in open.
+     */
+    public const REGISTRATION_REFUSED = ['registration_rejected', 'registration_unavailable', 'registration_not_supported', 'invalid_client_metadata', 'invalid_redirect_uri'];
+
+    /** What the test mail names beyond "it failed": a mail that may have gone out, a draft that stays. */
+    private const DELIVERY_OUTCOMES = ['submission_unknown', 'draft_not_removed'];
 
     public function __construct(
         private readonly AuditLogger $audit,
@@ -185,7 +196,7 @@ final class MailSetup
     {
         [$account, $pending, $server] = $this->pendingDiscovery();
         try {
-            $clientId = $clientId !== null && $clientId !== '' ? $clientId : $this->registrar->register($server, self::CLIENT_NAME);
+            $clientId = $clientId !== null && $clientId !== '' ? $clientId : $this->register($server);
             $device = $this->device->start($server, $clientId);
         } catch (JmapException $failed) {
             $this->audit->record(AuditAction::MailSignInStarted, $by, $account, ['step' => 'device', 'reason' => $failed->reason], AuditOutcome::Denied);
@@ -197,6 +208,22 @@ final class MailSetup
         $this->audit->record(AuditAction::MailSignInStarted, $by, $account, ['step' => 'device']);
 
         return self::deviceView($device);
+    }
+
+    /**
+     * Registers the client. Whatever the server answers that is a refusal comes out as one of
+     * REGISTRATION_REFUSED, so that the page can answer it with a next step; a failure of the
+     * connection stays what it is.
+     *
+     * @throws JmapException
+     */
+    private function register(AuthorizationServer $server): string
+    {
+        try {
+            return $this->registrar->register($server, self::CLIENT_NAME);
+        } catch (OAuthFailed $failed) {
+            throw in_array($failed->reason, self::REGISTRATION_REFUSED, true) ? $failed : new OAuthFailed('registration_rejected', 'the registration');
+        }
     }
 
     /**
@@ -381,7 +408,11 @@ final class MailSetup
         } catch (MailDeliveryFailed $failed) {
             $this->audit->record(AuditAction::MailTested, $by, $account, ['transport' => $account->transport], AuditOutcome::Denied);
 
-            throw new MailSetupFailed(MailAccount::current()->state === MailAccount::REAUTH_REQUIRED ? 'reauth_required' : 'delivery_failed');
+            throw new MailSetupFailed(match (true) {
+                MailAccount::current()->state === MailAccount::REAUTH_REQUIRED => 'reauth_required',
+                in_array($failed->reason, self::DELIVERY_OUTCOMES, true) => (string) $failed->reason,
+                default => 'delivery_failed',
+            });
         }
 
         $this->audit->record(AuditAction::MailTested, $by, $account, ['transport' => $account->transport]);

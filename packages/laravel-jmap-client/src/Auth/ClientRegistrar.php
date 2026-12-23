@@ -42,9 +42,32 @@ final class ClientRegistrar
         [$status, $json] = $this->endpoint->postJson($server->registrationEndpoint, $body, 'the registration');
         $clientId = $json['client_id'] ?? null;
         if (! in_array($status, [200, 201], true) || ! is_string($clientId) || $clientId === '') {
-            throw new OAuthFailed($status >= 400 ? TokenEndpoint::error($json) : 'invalid_registration', 'the registration');
+            throw new OAuthFailed(self::refusal($status, $json), 'the registration');
         }
 
         return $clientId;
+    }
+
+    /**
+     * Why the registration failed, as one of a few words the page can answer
+     * with a next step. Only the error codes of RFC 7591 §3.2.2
+     * (`invalid_client_metadata`, `invalid_redirect_uri`) are kept; any other
+     * code, and a refusal without one (Stalwart answers a problem document,
+     * RFC 9457), is `registration_rejected`: the server does not register this
+     * client, and the operator has to enter a client id the server's
+     * administrator made. A 5xx, and an answer that is no registration at all,
+     * is `registration_unavailable`.
+     *
+     * @param  array<mixed>  $json
+     */
+    private static function refusal(int $status, array $json): string
+    {
+        if ($status >= 400 && $status < 500) {
+            $code = $json['error'] ?? null;
+
+            return in_array($code, ['invalid_client_metadata', 'invalid_redirect_uri'], true) ? $code : 'registration_rejected';
+        }
+
+        return 'registration_unavailable';
     }
 }

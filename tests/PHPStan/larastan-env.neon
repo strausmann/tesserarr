@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Listed before Larastan in phpstan.neon, so that this file runs first.
+parameters:
+    bootstrapFiles:
+        - larastan-env.php

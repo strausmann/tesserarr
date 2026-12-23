@@ -1,0 +1,33 @@
+{
+    "methodResponses": [
+        [
+            "Email/import",
+            {
+                "accountId": "A13824",
+                "created": null,
+                "notCreated": {
+                    "m": {
+                        "type": "overQuota",
+                        "description": "quota of alice@example.com"
+                    }
+                }
+            },
+            "import"
+        ],
+        [
+            "EmailSubmission/set",
+            {
+                "accountId": "A13824",
+                "created": null,
+                "notCreated": {
+                    "s": {
+                        "type": "invalidProperties",
+                        "properties": ["emailId"]
+                    }
+                }
+            },
+            "submit"
+        ]
+    ],
+    "sessionState": "75128aab4b1b"
+}

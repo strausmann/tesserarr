@@ -9,7 +9,6 @@ namespace Strausmann\JmapClient;
 
 use Closure;
 use Strausmann\JmapClient\Exceptions\JmapException;
-use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
 
@@ -19,8 +18,8 @@ use Symfony\Component\Mailer\Transport\AbstractTransport;
  * client is made for each message (the closure), so a long-running worker
  * never keeps credentials or a session of an earlier message.
  *
- * A failure of the client becomes a TransportException with the client's
- * classified message: never the text the JMAP server sent.
+ * A failure of the client becomes a JmapTransportException (a TransportException)
+ * with the client's classified message: never the text the JMAP server sent.
  */
 final class JmapTransport extends AbstractTransport
 {
@@ -37,7 +36,7 @@ final class JmapTransport extends AbstractTransport
         try {
             $submission = ($this->client)()->sendMessage($message->toString(), $message->getEnvelope());
         } catch (JmapException $failed) {
-            throw new TransportException($failed->getMessage(), $failed->getCode());
+            throw JmapTransportException::from($failed);
         }
 
         $message->setMessageId($submission);

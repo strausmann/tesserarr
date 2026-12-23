@@ -13,9 +13,8 @@ protokolliert.
 
 Tesserarr bewahrt keine Kopie einer verschickten Mail auf, wohl aber **das Mailkonto**: Über JMAP landet jede Mail im
 Ordner „Gesendet“ des Sendekontos, mit der Adresse des Empfängers und, bei einem Empfänger ohne PGP-Schlüssel, dem Link
-im Klartext. Regle die Aufbewahrung dieses Ordners im Mailserver. Eine Zustellung, die nach der Übergabe scheitert, kann
-die Mail zusätzlich im Ordner „Entwürfe“ zurücklassen, und eine Zustellung, die die Warteschlange nach einer
-Zeitüberschreitung wiederholt, kann doppelt ankommen.
+im Klartext. Regle die Aufbewahrung dieses Ordners im Mailserver. Was bei einer gescheiterten Zustellung geschieht,
+steht unter [Zustellung und Wiederholungen](#zustellung-und-wiederholungen).
 
 ## JMAP (empfohlen)
 
@@ -30,8 +29,9 @@ Zeitüberschreitung wiederholt, kann doppelt ankommen.
    VPN, Carrier-Grade-NAT …) lehnt Tesserarr ab, bis du **Mailserver in privaten Netzen erlauben**
    einschaltest. Nichts gefunden? Setze den Haken bei **Session-Adresse selbst eingeben** und trage sie ein, zum
    Beispiel `https://mail.example.org/jmap/session`.
-2. **Mit dem Mailkonto anmelden.** Bietet der Server es an, registriert sich Tesserarr als Client und zeigt einen
-   **Code**. Öffne die Anmeldeseite des Mailservers, melde dich als Absenderkonto an und gib den Code ein; Tesserarr
+2. **Mit dem Mailkonto anmelden.** Bietet der Server es an, versucht Tesserarr, sich als Client zu registrieren, und
+   zeigt einen **Code**. Ein Server kann diese Registrierung ablehnen (siehe Beispiel Stalwart); die Seite sagt es dann,
+   öffnet das Feld **Client-ID** und lässt die anderen Wege darunter offen. Öffne die Anmeldeseite des Mailservers, melde dich als Absenderkonto an und gib den Code ein; Tesserarr
    bemerkt das im Abstand, den der Server vorgibt. Dafür muss der Mailserver Tesserarr nicht erreichen können, es
    funktioniert also hinter jedem Reverse Proxy und Tunnel.
 
@@ -52,9 +52,95 @@ Tesserarr weicht nie auf einen anderen Versandweg aus.
 
 ### Beispiel: Stalwart
 
-Stalwart bietet je nach Konfiguration und DNS alle drei Suchwege, registriert Clients selbst und kennt die Anmeldung
-per Code. Gib die Absenderadresse ein, wähle **Mit Mailkonto anmelden**, öffne die angezeigte Seite und bestätige. Der
-Code gilt einige Minuten.
+Stalwart bietet je nach Konfiguration und DNS alle drei Suchwege und die Anmeldung per Code, lässt Tesserarr aber **keinen**
+Client für die Anmeldung per Code selbst registrieren: Die Registrierung eines Geräte-Clients, der spontan angelegt
+wird, lehnt es ab. Die Seite sagt dann, dass der Server Tesserarr keinen Client registrieren lässt. Wähle eines davon:
+
+- Bitte den Admin des Mailservers, einen Client für die Anmeldung per Code zu registrieren (Grant-Typ
+  `urn:ietf:params:oauth:grant-type:device_code`), und gib seine **Client-ID** ein. Wähle dann **Mit Mailkonto anmelden**,
+  öffne die angezeigte Seite und bestätige. Der Code gilt einige Minuten.
+- Nimm stattdessen ein **Token** oder ein **App-Passwort** des Absenderkontos (unter den Anmeldewegen).
+
+## Zustellung und Wiederholungen
+
+Jede Mail geht über die Warteschlange und wird bis zu dreimal versucht, im Abstand von 30 s und 120 s (der Worker des
+Images läuft mit `--tries=3`). Was ein fehlgeschlagener Versuch zurücklässt und worauf du dich verlassen kannst, hängt
+davon ab, wie das Konto sendet.
+
+### Wo du eine gestoppte Mail siehst
+
+Eine Mail, die endgültig scheiterte, ist ein **fehlgeschlagener Auftrag**. Die Zeile **Queue-Worker** im
+[Selbsttest](/tesserarr/de/admin/status/#selbsttest) warnt, wenn es welche aus den **letzten 7 Tagen** gibt: Sie nennt ihre
+Zahl und die Gründe (`submission_unknown`, `draft_not_removed`, `max_attempts` für einen Auftrag, den die Warteschlange
+beendete, weil er zu oft versucht wurde, `delivery`), nie eine Adresse oder einen Link. Der Eintrag nennt den Grund und
+nichts vom Empfänger. Auf der Konsole:
+
+- `artisan queue:failed` listet sie.
+- `artisan queue:forget <id>` entfernt einen, nachdem du ihn angesehen hast (die Warnung geht mit ihm), `artisan queue:flush`
+  entfernt alle.
+- `artisan queue:retry <id>` reiht einen mit frischer Versuchszählung wieder ein. Das ist nach einem unbekannten Ausgang
+  sicher: Tesserarr merkt sich 30 Tage lang, dass für diese Mail ein Senden begonnen hat (siehe unten), und sieht zuerst
+  nach der Mail. Fehlgeschlagene Aufträge, die älter als 29 Tage sind, werden jede Nacht entfernt, einen Tag bevor die Erinnerung an den
+  ersten Versuch verfällt; ein Wiederholen eines noch vorhandenen Auftrags sieht deshalb immer zuerst nach. **Sieh vor einem
+  `queue:retry` einer Mail mit unbekanntem Ausgang selbst in den Ordnern Gesendet und Entwürfe des Sendekontos nach**: Die
+  Erinnerung kann fehlen (siehe den nächsten Abschnitt).
+
+### JMAP: keine Doppelzustellung, kein Entwurf bleibt zurück
+
+- **Eine Message-ID für alle Versuche.** Jede Mail bekommt ihre Message-ID beim Einreihen, und jeder Versuch trägt sie. Sie
+  enthält die Zeit des Einreihens und Zufallsbits, nie den Empfänger oder etwas vom Inhalt.
+- **Die Erinnerung braucht einen Cache, der seine Daten behält.** Der Vermerk liegt im Cache der Anwendung (`CACHE_STORE`).
+  `database` (die Voreinstellung) und `redis` ohne Verdrängung halten ihn die 30 Tage. Bei `array`, bei `file` in einem eigenen
+  Container, nach `artisan cache:clear` oder wenn Redis Schlüssel verdrängt, ist er weg. Dann sagt die Zählung der Queue nach
+  einem beendeten Worker weiterhin „zweiter Versuch“, aber **ein `queue:retry` wird nicht erkannt**: Sieh zuerst in Gesendet und
+  Entwürfen nach. Lässt sich der Cache nicht schreiben oder lesen, wird nichts gesendet, und der fehlgeschlagene Auftrag sagt
+  `ledger_unavailable` (nichts wurde gesendet).
+- **Der erste Versuch sendet sofort.** Es kann noch nichts doppelt sein, und ein belegtes oder fehlerhaftes Konto soll keine
+  normale Mail aufhalten. Vor dem Senden vermerkt Tesserarr, dass für diese Message-ID ein Senden beginnt (ein Zähler im Cache
+  der Anwendung, `CACHE_STORE`, mit einem Hash der Message-ID, ohne Adresse, ohne Link; er verfällt nach 30 Tagen).
+- **Nachsehen vor dem Senden, ab dem zweiten Versuch.** Ein Versuch sieht zuerst nach, wenn der Vermerk sagt, dass ein früherer
+  begann (das deckt einen Worker, der nach dem Hinausgehen der Anfrage beendet wurde, und `queue:retry`), oder wenn die
+  Warteschlange sagt, dass es der zweite Versuch ist. Er fragt das Sendekonto, ob die Mail schon da ist: nach ihrer
+  Message-ID (der `header`-Filter von `Email/query`, RFC 8621 §4.4.1), und wenn das nichts findet, in den Ordnern
+  **Gesendet und Entwürfe ohne den Suchindex** (`Email/query` mit `inMailbox` und `after`, neueste zuerst, ab fünf Minuten
+  vor dem Einreihen der Mail, höchstens 150 Nachrichten). Die leere Antwort der Suche ist kein Beweis: Der Index kann
+  hinterherhinken oder auf dem Server abgeschaltet sein. Nur wenn beides leer ist, ist die Mail neu.
+  - Gefunden, und kein Entwurf mehr: Sie ging hinaus. Sie wird **nicht noch einmal gesendet**.
+  - Gefunden als Entwurf: Er wird übermittelt, eine zweite Kopie wird nicht importiert.
+- **Lässt sich das Nachsehen nicht zu Ende führen** (der Server antwortet mit einem Fehler, eine Antwort ist unvollständig, die
+  Verbindung scheitert, oder im Zeitfenster liegen mehr Nachrichten, als gelesen werden; eine vom Server verkürzte Seite wird
+  dort weitergelesen, wo sie endete, und eine Änderung des Kontos während des Lesens oder zwei Ordner, die verschiedene Zustände des Kontos melden, oder ein Zustand, der vom vor den Ordnern erfragten abweicht, beginnen das Lesen noch einmal), wurde
+  in diesem Versuch nichts gesendet, also sieht der nächste Versuch erneut nach. **Erst der letzte Versuch** sagt
+  `submission_unknown` und hört auf: Die früheren können die Mail gesendet haben.
+- **Eine abgelehnte Übermittlung** zerstört den Entwurf, den Tesserarr importiert hatte (`Email/set` destroy,
+  RFC 8621 §4.6). Der Auftrag scheitert mit dem Typ der Ablehnung (zum Beispiel `forbiddenToSend`). Im Ordner „Entwürfe“
+  bleibt nichts von der Mail.
+- **Eine Verbindung, die nie stand** (der Host löst nicht auf, die Verbindung wird abgelehnt, der TLS-Aufbau scheitert),
+  hat nichts gesendet und wird wie jeder andere Fehler wiederholt. Eine Zeitüberschreitung oder eine abgebrochene
+  Verbindung, nachdem die Anfrage hinausging, gehört nicht dazu: siehe `submission_unknown`.
+- **Zeit.** Alle Anfragen für eine Mail, **einschließlich einer Token-Erneuerung und des Wartens auf deren Sperre** (höchstens
+  10 s), brauchen zusammen höchstens 45 s. Der Worker beendet einen Auftrag nach 60 s, und die Warteschlange gibt ihn nach
+  `retry_after` (standardmäßig 90 s, `DB_QUEUE_RETRY_AFTER`) an einen zweiten Worker. Halte `retry_after` über 60 s.
+- **Der Notfall-Mailer** (`MAIL_MAILER=jmap`) nutzt denselben Vermerk und dieselben Regeln: Das erste Senden geht sofort hinaus,
+  ein Senden für eine Message-ID, die schon vermerkt war, sieht zuerst nach, mit der Zeit des Einreihens aus der Message-ID.
+  Er unterscheidet sich dort, wo es keine Warteschlange gibt: Er hat keine Versuchszählung, die er hinzunehmen könnte (nur den
+  Vermerk), er erneuert kein Token (festes Token oder App-Passwort), und seine 45 s beginnen mit seiner ersten Anfrage.
+
+| Grund im fehlgeschlagenen Auftrag | Was geschah | Was Tesserarr tut | Was du tust |
+|---|---|---|---|
+| `submission_unknown` | Die Anfrage, die die Mail übermittelt, ging hinaus, und ihre Antwort kam nie (Zeitüberschreitung, abgebrochene Verbindung, 5xx eines Gateways), oder das Nachsehen in den Ordnern ließ sich nicht zu Ende führen. Der Server kann die Mail gesendet haben und einen Entwurf davon halten. | Versucht es nach der Wartezeit erneut, und der nächste Versuch sieht zuerst nach der Mail. Lässt sich das Nachsehen im letzten Versuch nicht zu Ende führen, **hört es auf** (und nach einem `queue:retry` sieht schon der erste Versuch nach). | Sieh in den Ordnern **Gesendet und Entwürfe** des Sendekontos nach. Lösche dort einen Entwurf davon (er kann den Link im Klartext enthalten). Ging die Mail hinaus, oder du kannst es nicht erkennen, **widerrufe die Einladung und stelle eine neue aus**: Der alte Link kann in einem Postfach liegen. |
+| `draft_not_removed:<Ablehnung>` | Der Server lehnte die Mail ab (`<Ablehnung>`, zum Beispiel `forbiddenToSend`), und der Entwurf ließ sich nicht zerstören. | Versucht es erneut; der nächste Versuch findet den Entwurf, übermittelt ihn noch einmal und zerstört ihn wieder, wenn das abgelehnt wird. | Lösche den Entwurf im Ordner „Entwürfe“ des Sendekontos, wenn die Versuche aufgebraucht sind. |
+| `max_attempts` | Der Worker wurde im letzten Versuch beendet, nach einer Ablehnung und vor dem Zerstören des Entwurfs. Es bleibt kein Versuch, der aufräumt. | Nichts. | Sieh in den Ordner „Entwürfe“ des Sendekontos und lösche einen Entwurf der Mail. |
+
+Die Testmail auf der Einstellungsseite nennt `submission_unknown` und `draft_not_removed` ebenfalls.
+
+### SMTP: die Mail kann doppelt ankommen
+
+Bei einem SMTP-Konto bekommt die Mail dieselbe Message-ID und dieselben Versuche, aber **nichts wird geprüft**: SMTP hat
+keinen Weg, den Server zu fragen. Eine Zeitüberschreitung, nachdem der Server die Nachricht angenommen hat, oder ein
+Worker, der während der Zustellung endet, lässt den nächsten Versuch **die Mail ein zweites Mal senden**. Es gibt keinen
+Entwurf, und der gescheiterte Auftrag nennt nur die Klasse des Fehlers (`delivery`). Führt das Konto einen Ordner „Gesendet“,
+sieh dort nach, bevor du die Mail erneut einreihst; das Protokoll des Mailservers sagt den Rest.
 
 ## SMTP
 

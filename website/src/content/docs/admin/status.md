@@ -50,7 +50,7 @@ found. **Check again** asks the server once more. Looking changes nothing.
 | --- | --- | --- |
 | Database | a trivial query is answered | it is not: check that the database runs and `DB_*` names it |
 | Migrations | every migration of this release has run | some are pending: run `artisan tesserarr:migrate` |
-| Queue worker | a worker looped in the last two minutes | none did (fails); the queue is `sync`, so there is no worker to ask (warns) |
+| Queue worker | a worker looped in the last two minutes | none did (fails); the queue is `sync`, so there is no worker to ask (warns); a mail delivery stopped for good in the last 7 days, with its number and reasons (warns, see [Mail](/tesserarr/admin/mail/#where-you-see-a-mail-that-was-stopped)) |
 | Scheduler | it ran in the last two minutes | it did not, or never reported (fails) |
 | Live updates (Reverb) | the WebSocket server answers on `REVERB_HOST` and `REVERB_PORT` | it does not (fails); no `REVERB_APP_KEY` or `REVERB_HOST` is set, so the pages poll (warns) |
 | Storage directories | `storage/app`, `storage/framework`, `storage/logs` and `bootstrap/cache` can be written | one cannot (fails) |

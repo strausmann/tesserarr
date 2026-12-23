@@ -1,0 +1,46 @@
+{
+    "methodResponses": [
+        [
+            "Email/get",
+            {
+                "accountId": "A13824",
+                "state": "s1",
+                "list": [],
+                "notFound": []
+            },
+            "base"
+        ],
+        [
+            "Email/query",
+            {
+                "accountId": "A13824",
+                "queryState": "q1",
+                "canCalculateChanges": false,
+                "position": 50,
+                "ids": ["Msent9"]
+            },
+            "q-sent"
+        ],
+        [
+            "Email/get",
+            {
+                "accountId": "A13824",
+                "state": "s1",
+                "list": [
+                    {
+                        "id": "Msent9",
+                        "messageId": [
+                            "0123456789abcdef0123456789abcdef@example.com"
+                        ],
+                        "keywords": {
+                            "$seen": true
+                        }
+                    }
+                ],
+                "notFound": []
+            },
+            "g-sent"
+        ]
+    ],
+    "sessionState": "75128aab4b1b"
+}

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Broadcasting\SatelliteStatusAnnouncer;
 use App\Indexing\IndexSchedule;
+use App\Mail\MailSendLedger;
 use App\Runtime\InstanceRole;
 use App\Satellites\SatelliteJobs;
 use App\Support\SelfTest\Heartbeat;
@@ -28,6 +29,14 @@ if (app(InstanceRole::class) === InstanceRole::Central) {
     // The audit entries older than audit.retention_days (App\Audit\AuditPruner, ADR-0021), once a day in the night;
     // an unclear period deletes nothing. The lock is released after 60 minutes, so a crashed run does not block the next day.
     Schedule::command('tesserarr:audit:prune')->dailyAt('03:17')->withoutOverlapping(60);
+    // The records of the mails a send began for (App\Mail\MailSendLedger) expire after 30 days; the database cache keeps an
+    // expired row until it is read, so they are removed here. Failed jobs go with them: a mail that failed is looked at within
+    // that time (the self-test warns for 7 days), and `queue:retry` after it would send without the record of the first attempt.
+    Schedule::call(fn () => app(MailSendLedger::class)->prune())->name('mail-send-ledger-prune')->dailyAt('03:41')->withoutOverlapping(10);
+    // Only where failed jobs are kept: the null driver cannot prune and the command would fail every night.
+    if (! in_array(config('queue.failed.driver'), [null, 'null'], true)) {
+        Schedule::command('queue:prune-failed', ['--hours' => MailSendLedger::FAILED_JOBS_KEPT_HOURS])->dailyAt('03:47')->withoutOverlapping(10);
+    }
     // A job a satellite claimed and never answered expires after 5 minutes
     // (App\Satellites\SatelliteJobs::expireStale); a silent satellite cannot do it itself.
     Schedule::call(fn () => app(SatelliteJobs::class)->expireStale())->name('satellite-jobs-expire')->everyMinute()->withoutOverlapping(10);

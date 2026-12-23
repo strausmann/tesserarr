@@ -50,7 +50,7 @@ Die Seite **Selbsttest** (von der Statusseite verlinkt, dasselbe Recht `status.v
 | --- | --- | --- |
 | Datenbank | eine einfache Abfrage beantwortet wird | nicht: prüfen, ob die Datenbank läuft und `DB_*` sie benennt |
 | Migrationen | alle Migrationen dieser Version gelaufen sind | welche ausstehen: `artisan tesserarr:migrate` ausführen |
-| Queue-Worker | ein Worker in den letzten zwei Minuten geschleift hat | keiner (schlägt fehl); die Queue ist `sync`, es gibt keinen Worker zu fragen (warnt) |
+| Queue-Worker | ein Worker in den letzten zwei Minuten geschleift hat | keiner (schlägt fehl); die Queue ist `sync`, es gibt keinen Worker zu fragen (warnt); eine Mailzustellung endgültig gestoppt in den letzten 7 Tagen, mit Zahl und Gründen (warnt, siehe [Mail](/tesserarr/de/admin/mail/#wo-du-eine-gestoppte-mail-siehst)) |
 | Scheduler | er in den letzten zwei Minuten lief | er nicht lief oder sich nie meldete (schlägt fehl) |
 | Live-Updates (Reverb) | der WebSocket-Server unter `REVERB_HOST` und `REVERB_PORT` antwortet | er nicht antwortet (schlägt fehl); kein `REVERB_APP_KEY` oder `REVERB_HOST` gesetzt, die Seiten fragen nach (warnt) |
 | Speicherverzeichnisse | `storage/app`, `storage/framework`, `storage/logs` und `bootstrap/cache` beschreibbar sind | eines nicht ist (schlägt fehl) |

@@ -1,0 +1,20 @@
+{
+    "methodResponses": [
+        [
+            "error",
+            {
+                "type": "serverFail",
+                "description": "index down for sam@example.net"
+            },
+            "found"
+        ],
+        [
+            "error",
+            {
+                "type": "invalidResultReference"
+            },
+            "fetched"
+        ]
+    ],
+    "sessionState": "75128aab4b1b"
+}

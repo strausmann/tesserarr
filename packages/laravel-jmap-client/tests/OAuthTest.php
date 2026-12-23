@@ -317,3 +317,47 @@ it('never logs access or refresh tokens', function () {
     expect($sources)->not->toContain('Log::')->not->toContain('logger(')->not->toContain('LoggerInterface')
         ->not->toContain('error_log(')->not->toContain('echo ');
 });
+
+// A mail server may refuse the dynamic registration of a client for the device flow. What it sends is a
+// problem document (RFC 9457) without an OAuth error code, or an RFC 7591 §3.2.2 error code.
+it('names a refused registration instead of "unknown"', function (int $status, string $contentType, string $body, string $reason) {
+    $http = Support::http(['https://mail.example.org/auth/register' => Factory::response($body, $status, ['Content-Type' => $contentType])]);
+    $registrar = new ClientRegistrar(new TokenEndpoint($http, oauthGuard()));
+
+    expect(fn () => $registrar->register(oauthServer(), 'Tesserarr'))->toThrow(function (OAuthFailed $e) use ($reason) {
+        expect($e->reason)->toBe($reason)
+            ->and($e->getMessage())->not->toContain('sam@example.invalid')->not->toContain('deserialization');
+    });
+})->with([
+    'problem document without an error code' => [400, 'application/problem+json', '{"type":"about:blank","title":"Bad Request","status":400,"detail":"JSON deserialization failed for sam@example.invalid"}', 'registration_rejected'],
+    'an error code of RFC 7591' => [400, 'application/json', '{"error":"invalid_client_metadata","error_description":"The device_code grant is not available to dynamically registered clients."}', 'invalid_client_metadata'],
+    'a body that is not json' => [403, 'text/html', '<html>Forbidden</html>', 'registration_rejected'],
+    'a server error' => [503, 'application/problem+json', '{"status":503,"title":"Unavailable"}', 'registration_unavailable'],
+    'an answer without a client id' => [201, 'application/json', '{"client_name":"Tesserarr"}', 'registration_unavailable'],
+    // Any other code of the server is a refusal with the same next step, not a word the page has no text for.
+    'a code the page has no text for' => [400, 'application/json', '{"error":"invalid_software_statement"}', 'registration_rejected'],
+    'an unauthorized registration' => [401, 'application/json', '{"error":"invalid_token"}', 'registration_rejected'],
+    'an error text that is no code' => [400, 'application/json', '{"error":"Invalid Software Statement for sam@example.invalid!"}', 'registration_rejected'],
+]);
+
+it('names the status of a token endpoint answer that has no error code', function () {
+    CarbonImmutable::setTestNow('2026-12-01 10:00:00');
+    $http = Support::http([
+        'https://mail.example.org/auth/device' => Factory::response(Support::fixture('device-authorization.json')),
+        'https://mail.example.org/auth/token' => Factory::response('{"status":502,"detail":"bad gateway for sam@example.invalid"}', 502, ['Content-Type' => 'application/problem+json']),
+    ]);
+    $flow = new DeviceFlow(new TokenEndpoint($http, oauthGuard()));
+    $device = $flow->start(oauthServer(), 'swc1.EXAMPLE_client');
+    CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(5));
+
+    expect(fn () => $flow->poll(oauthServer(), 'swc1.EXAMPLE_client', $device))
+        ->toThrow(fn (OAuthFailed $e) => expect($e->reason)->toBe('http_502')->and($e->getMessage())->not->toContain('sam@'));
+});
+
+it('keeps "unknown" only for an answer that says nothing', function () {
+    expect(TokenEndpoint::error([]))->toBe('unknown')
+        ->and(TokenEndpoint::error([], 0))->toBe('unknown')
+        ->and(TokenEndpoint::error([], 418))->toBe('http_418')
+        ->and(TokenEndpoint::error(['error' => 'access_denied'], 400))->toBe('access_denied')
+        ->and(TokenEndpoint::error(['error' => ['x']], 400))->toBe('unknown');
+});

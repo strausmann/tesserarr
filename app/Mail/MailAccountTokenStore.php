@@ -26,6 +26,9 @@ use Strausmann\JmapClient\Exceptions\ReauthRequired;
  */
 final class MailAccountTokenStore implements TokenStore
 {
+    /** Seconds a refresh waits for the lock of the token. */
+    public const LOCK_WAIT = 10;
+
     private ?string $grant = null;
 
     public function __construct(private readonly ConnectionInterface $db) {}
@@ -82,6 +85,9 @@ final class MailAccountTokenStore implements TokenStore
     {
         $refused = null;
         $result = $this->db->transaction(function () use ($account, $critical, &$refused) {
+            // A refresh that waits longer than this for another one fails the attempt (nothing was sent yet): the time
+            // of one send is bounded (JmapClient::SEND_BUDGET), the wait for this lock counts against it.
+            $this->db->select("select set_config('lock_timeout', ?, true)", [(string) (self::LOCK_WAIT * 1000)]);
             $this->db->select('select pg_advisory_xact_lock(hashtext(?))', ['mail_account:'.$account]);
 
             try {

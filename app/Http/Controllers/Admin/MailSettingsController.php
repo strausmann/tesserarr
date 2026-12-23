@@ -145,7 +145,17 @@ final class MailSettingsController extends Controller
     {
         $input = $request->validate(['client_id' => ['nullable', 'string', 'max:512']]);
 
-        return $this->step('device', fn () => $this->setup->startDeviceSignIn(isset($input['client_id']) ? (string) $input['client_id'] : null, Actor::user($user)));
+        try {
+            $this->setup->startDeviceSignIn(isset($input['client_id']) ? (string) $input['client_id'] : null, Actor::user($user));
+        } catch (MailSetupFailed $failed) {
+            // A server that refuses to register a client is answered at the field for the client id its
+            // administrator made: that is where the page asks for the next step.
+            $field = in_array($failed->reason, MailSetup::REGISTRATION_REFUSED, true) ? 'client_id' : 'device';
+
+            throw ValidationException::withMessages([$field => self::message($failed)]);
+        }
+
+        return back();
     }
 
     public function pollDevice(#[CurrentUser] User $user): RedirectResponse

@@ -37,6 +37,7 @@ use Strausmann\JmapClient\Tests\Support as Jmap;
 use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
+use Tests\Support\Mail\FlakyTransport;
 use Tests\Support\Mail\SmtpSink;
 use Tests\Support\Mail\TestKeys;
 
@@ -570,3 +571,68 @@ it('uses the client id the operator typed for a device sign-in when the server r
     Http::assertSent(fn (Request $r) => $r->url() === 'https://mail.example.org/auth/device' && $r['client_id'] === 'tesserarr-device');
     Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/auth/register'));
 });
+
+// Issue 215: Stalwart refuses the registration of a client for the device flow. The page said "(unknown)".
+it('says what to do when the mail server refuses to register a client for the device sign-in', function (int $status, string $body, string $contentType, string $reason) {
+    fakeMailDns();
+    Http::fake(['https://mail.example.org/auth/register' => Http::response($body, $status, ['Content-Type' => $contentType])]);
+    pendingDiscovery();
+
+    ($this->as)()->post('/settings/mail/device', [])
+        ->assertSessionHasErrors(['client_id' => __("mail.error.{$reason}")])
+        ->assertSessionDoesntHaveErrors(['device']);
+
+    $message = __("mail.error.{$reason}");
+    expect($message)->not->toContain('unknown')->not->toBe("mail.error.{$reason}")
+        // The follow-up: a client id of the server's administrator, a token, an app password.
+        ->and($message)->toContain(__('mail_settings.field.client_id'))
+        ->and(mailEntries($this->base, AuditAction::MailSignInStarted)->where('outcome', AuditOutcome::Denied)->first()->context)->toBe(['step' => 'device', 'reason' => $reason]);
+    // Nothing of what the server said is shown.
+    expect(session('errors')->first('client_id'))->not->toContain('deserialization')->not->toContain('sam@');
+})->with([
+    'a problem document without an error code' => [400, '{"type":"about:blank","title":"Bad Request","status":400,"detail":"JSON deserialization failed for sam@example.invalid"}', 'application/problem+json', 'registration_rejected'],
+    'invalid_client_metadata' => [400, '{"error":"invalid_client_metadata","error_description":"The device_code grant is not available to dynamically registered clients."}', 'application/json', 'invalid_client_metadata'],
+    // Every refusal ends at the field with a next step, not at "The step failed (...)" under the device button.
+    'an error code the page has no text for' => [400, '{"error":"invalid_software_statement"}', 'application/json', 'registration_rejected'],
+    'an unauthorized registration' => [401, '{"error":"access_denied"}', 'application/json', 'registration_rejected'],
+    'an error text that is no code' => [400, '{"error":"Invalid statement for sam@example.invalid!"}', 'application/json', 'registration_rejected'],
+    'an answer that is no registration' => [200, '{"hello":"world"}', 'application/json', 'registration_unavailable'],
+]);
+
+it('offers the client id field after a refused registration, and keeps the sign-in options', function () {
+    fakeMailDns();
+    Http::fake(['https://mail.example.org/auth/register' => Http::response('{"status":400}', 400, ['Content-Type' => 'application/problem+json'])]);
+    pendingDiscovery();
+
+    ($this->as)()->from('/settings/mail')->followingRedirects()->post('/settings/mail/device', [])->assertInertia(fn (Assert $page) => $page
+        ->where('pending.registers', true)
+        ->where('errors.client_id', __('mail.error.registration_rejected'))
+        ->has('pending.methods'));
+});
+
+it('does not let a refused registration take away the typed client id', function () {
+    fakeMailDns();
+    Http::fake([
+        'https://mail.example.org/auth/register' => Http::response('{"status":400}', 400, ['Content-Type' => 'application/problem+json']),
+        'https://mail.example.org/auth/device' => Http::response(Jmap::fixture('device-authorization.json')),
+    ]);
+    pendingDiscovery();
+
+    ($this->as)()->post('/settings/mail/device', [])->assertSessionHasErrors('client_id');
+    ($this->as)()->post('/settings/mail/device', ['client_id' => 'tesserarr-device'])->assertSessionHasNoErrors();
+
+    Http::assertSent(fn (Request $r) => $r->url() === 'https://mail.example.org/auth/device' && $r['client_id'] === 'tesserarr-device');
+});
+
+it('names an unknown delivery in the test mail instead of a failure of the server', function (string $reason, string $expected) {
+    readyJmapAccount('token');
+    Mail::extend('tesserarr', fn () => new FlakyTransport);
+    config(['mail.default' => 'tesserarr']);
+    FlakyTransport::reset($reason);
+
+    ($this->as)()->post('/settings/mail/test')->assertSessionHasErrors(['test' => __("mail.error.{$expected}")]);
+})->with([
+    'a delivery that may have gone out' => ['unknown_unverifiable', 'submission_unknown'],
+    'a draft that stays' => ['draft', 'draft_not_removed'],
+    'a connection that failed' => ['connection', 'delivery_failed'],
+]);

@@ -1,0 +1,14 @@
+{
+    "methodResponses": [
+        [
+            "error",
+            {
+                "type": "unsupportedFilter",
+                "description": "no header filter for sam@example.net"
+            },
+            "found"
+        ],
+        ["error", { "type": "invalidResultReference" }, "fetched"]
+    ],
+    "sessionState": "75128aab4b1b"
+}

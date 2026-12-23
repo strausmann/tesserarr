@@ -33,3 +33,14 @@ final class RemembersTheRequest
         return $next($request);
     }
 }
+
+// Gap from #133 (L2): the global alias of the facade.
+final class UsesTheAlias
+{
+    public function handle(): void
+    {
+        \Event::listen('shares.changed', fn () => null);
+        \Event::subscribe(self::class);
+        \Event::dispatch('shares.changed');
+    }
+}

@@ -6,7 +6,10 @@ import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const inertia = vi.hoisted(() => ({
-    page: { props: {} as Record<string, unknown>, url: '/' },
+    page: { props: {} as Record<string, unknown>, url: '/' } as {
+        props: Record<string, unknown>;
+        url: string;
+    },
     router: { post: vi.fn(), put: vi.fn(), delete: vi.fn() },
 }));
 
@@ -17,9 +20,11 @@ vi.mock('@/lib/confirmation.svelte', () => ({
 }));
 vi.mock('@inertiajs/svelte', async (original) => ({
     ...(await original<Record<string, unknown>>()),
-    page: inertia.page,
+    page: (await import('./mail-page.test-support.svelte')).page,
     router: inertia.router,
 }));
+const { page: reactivePage } = await import('./mail-page.test-support.svelte');
+inertia.page = reactivePage;
 
 const { default: Mail } = await import('./Mail.svelte');
 
@@ -82,8 +87,11 @@ const props = (verification: string | null, complete: string | null) => ({
     own_address: true,
 });
 
-async function render(p: Record<string, unknown>) {
-    inertia.page.props = { translations: {}, errors: {} };
+async function render(
+    p: Record<string, unknown>,
+    errors: Record<string, string> = {},
+) {
+    inertia.page.props = { translations: {}, errors };
     app = mount(Mail as Component<Record<string, unknown>>, {
         target: document.body,
         props: p,
@@ -247,5 +255,86 @@ describe('Mail settings page', () => {
                 ),
             ),
         ).toBe(false);
+    });
+
+    it('opens the client id field when the server refused to register a client, and sends the typed id', async () => {
+        inertia.router.post.mockReset();
+        await render(discovered(true), {
+            client_id:
+                'The mail server does not let Tesserarr register a client.',
+        });
+        const field = [...document.querySelectorAll('input')].find((i) =>
+            i.labels?.[0]?.textContent?.includes(
+                'mail_settings.field.client_id',
+            ),
+        ) as HTMLInputElement;
+        const start = [...document.querySelectorAll('button')].find(
+            (b) => b.textContent?.trim() === 'mail_settings.device.start',
+        ) as HTMLButtonElement;
+
+        expect(field).toBeDefined();
+        expect(document.body.textContent).toContain(
+            'The mail server does not let Tesserarr register a client.',
+        );
+        expect(start.disabled).toBe(true);
+        field.value = 'tesserarr-device';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        await tick();
+        start.click();
+
+        await vi.waitFor(() => expect(inertia.router.post).toHaveBeenCalled());
+        expect(inertia.router.post).toHaveBeenCalledWith(
+            '/settings/mail/device',
+            { client_id: 'tesserarr-device' },
+            expect.anything(),
+        );
+    });
+
+    it('keeps the client id field open when the typed id fails at the device sign-in', async () => {
+        inertia.router.post.mockReset();
+        await render(discovered(true), {
+            client_id:
+                'The mail server does not let Tesserarr register a client.',
+        });
+        // The next answer carries another error key: the field must not disappear.
+        inertia.page.props = {
+            translations: {},
+            errors: { device: 'The server did not accept the client.' },
+        };
+        await tick();
+        await tick();
+
+        expect(
+            [...document.querySelectorAll('input')].some((i) =>
+                i.labels?.[0]?.textContent?.includes(
+                    'mail_settings.field.client_id',
+                ),
+            ),
+        ).toBe(true);
+    });
+
+    it('forgets a refused registration when another mail server is discovered', async () => {
+        inertia.router.post.mockReset();
+        await render(discovered(true), {
+            client_id:
+                'The mail server does not let Tesserarr register a client.',
+        });
+        const hasField = () =>
+            [...document.querySelectorAll('input')].some((i) =>
+                i.labels?.[0]?.textContent?.includes(
+                    'mail_settings.field.client_id',
+                ),
+            );
+        expect(hasField()).toBe(true);
+
+        document
+            .querySelector('form')!
+            .dispatchEvent(
+                new Event('submit', { cancelable: true, bubbles: true }),
+            );
+        await vi.waitFor(() => expect(inertia.router.post).toHaveBeenCalled());
+        await tick();
+
+        expect(hasField()).toBe(false);
     });
 });

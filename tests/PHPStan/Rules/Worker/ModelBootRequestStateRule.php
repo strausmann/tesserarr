@@ -9,6 +9,7 @@ namespace Tests\PHPStan\Rules\Worker;
 
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
+use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
@@ -24,21 +25,17 @@ use PHPStan\Rules\RuleErrorBuilder;
  * The same holds for a scope class that reads request state in its
  * constructor: booted() builds it once.
  *
- * Request state here: auth(), request(), session() and the Auth, Request and
- * Session facades.
+ * Request state here: what RequestState::readOf() finds, the same ways as in the
+ * singleton rules: auth(), request(), session(), the cookie and the locale
+ * (helpers, facades also by their global alias, `\Auth::id()`), and the same
+ * looked up by name or class in the container (`app('auth')`,
+ * `app()->make(Guard::class)`, `app()['request']`). The configuration is left
+ * out: a model may read it once at boot.
  *
- * @implements Rule<Node\Expr\CallLike>
+ * @implements Rule<Node\Expr>
  */
 final class ModelBootRequestStateRule implements Rule
 {
-    private const HELPERS = ['auth', 'request', 'session'];
-
-    private const FACADES = [
-        'Illuminate\Support\Facades\Auth',
-        'Illuminate\Support\Facades\Request',
-        'Illuminate\Support\Facades\Session',
-    ];
-
     private const MODEL = 'Illuminate\Database\Eloquent\Model';
 
     private const SCOPE = 'Illuminate\Database\Eloquent\Scope';
@@ -47,9 +44,16 @@ final class ModelBootRequestStateRule implements Rule
 
     private const SCOPE_CONSTRUCTOR = 'Scope %s reads request state (%s) in its constructor, and a scope is built once in booted(). Read it in apply(), or justify it with a @phpstan-ignore and a reason.';
 
+    private readonly RequestState $requestState;
+
+    public function __construct(ReflectionProvider $reflectionProvider)
+    {
+        $this->requestState = new RequestState($reflectionProvider);
+    }
+
     public function getNodeType(): string
     {
-        return Node\Expr\CallLike::class;
+        return Node\Expr::class;
     }
 
     /**
@@ -81,18 +85,7 @@ final class ModelBootRequestStateRule implements Rule
 
     private function requestRead(Node $node, Scope $scope): ?string
     {
-        if ($node instanceof Node\Expr\FuncCall && $node->name instanceof Node\Name) {
-            $function = strtolower($node->name->toString());
-
-            return in_array($function, self::HELPERS, true) ? $function.'()' : null;
-        }
-
-        if ($node instanceof Node\Expr\StaticCall && $node->class instanceof Node\Name && $node->name instanceof Node\Identifier) {
-            $class = $scope->resolveName($node->class);
-
-            return in_array($class, self::FACADES, true) ? $class.'::'.$node->name->toString().'()' : null;
-        }
-
-        return null;
+        // The configuration is left out: a model may read it once at boot.
+        return $this->requestState->readOf($node, $scope, withConfiguration: false);
     }
 }
