@@ -36,14 +36,31 @@ final class TotpSecrets
     /** Revokes the app of $user; true when its row had a confirmed one. */
     public static function revoke(User $user): bool
     {
+        return self::clearRow($user)['confirmed'];
+    }
+
+    /**
+     * Clears the confirmed app and a pending secret of $user from the locked row; true when the row held anything of
+     * either. What a caller does afterwards (event, audit, codes) follows this answer, never the loaded model.
+     */
+    public static function clear(User $user): bool
+    {
+        return self::clearRow($user)['any'];
+    }
+
+    /** @return array{confirmed: bool, any: bool} what the locked row held before it was cleared */
+    private static function clearRow(User $user): array
+    {
         $row = self::lockedRow($user);
-        $had = $row !== null && $row['two_factor_secret'] !== null && $row['two_factor_confirmed_at'] !== null;
-        if ($row !== null && array_filter($row, fn ($value) => $value !== null) !== []) {
+        $held = $row !== null && array_filter($row, fn ($value) => $value !== null) !== [];
+        $confirmed = $row !== null && $row['two_factor_secret'] !== null && $row['two_factor_confirmed_at'] !== null;
+        $any = $row !== null && ($row['two_factor_secret'] !== null || $row['two_factor_pending_secret'] !== null || $row['two_factor_confirmed_at'] !== null);
+        if ($held) {
             DB::table('users')->where('id', $user->getKey())->update(array_fill_keys(self::ALL, null));
         }
         self::line($user, self::ALL);
 
-        return $had;
+        return ['confirmed' => $confirmed, 'any' => $any];
     }
 
     /** Drops only a secret waiting to be confirmed (the confirmed app stays). */
