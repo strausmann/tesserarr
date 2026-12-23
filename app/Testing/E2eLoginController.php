@@ -19,6 +19,7 @@ use App\Runtime\E2eImage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 
@@ -65,6 +66,12 @@ final class E2eLoginController extends Controller
 
         Auth::login($user);
         $request->session()->regenerate();
+        // The specs share one account per role and one address, and the throttle counters of `throttle:N,M` are
+        // kept per person (the framework keys them by a SHA-1 of the id, shared by all such routes) for a minute:
+        // what an earlier spec used up must not make this one answer 429 (PR 281, live-status: a registration
+        // refused with `X-RateLimit-Remaining: 0`, though nothing was registered for a minute). Each sign-in
+        // starts with an empty counter. Only in the e2e image; production keeps its limits unchanged.
+        RateLimiter::clear(sha1((string) $user->getAuthIdentifier())); // nosemgrep: php.lang.security.weak-crypto.weak-crypto (the key of the framework, not a secret)
         if ($role === 'operator' || $role === 'colleague') {
             SessionAuthContext::proveSecondFactor($request->session(), $user);
         }

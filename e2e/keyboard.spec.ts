@@ -88,8 +88,8 @@ async function check(
 ): Promise<void> {
     // Leave the page of the mode before: its late requests (the catalogue asks for its level after the page has
     // loaded) would answer with the cookie of the session the sign-in below replaces, and the browser would keep
-    // that one: the next page then redirects to the sign-in (seen in the run of PR 281: /api/v1/app/catalog/
-    // shares/1/level started 23 ms after the sign-in request and set the old session again).
+    // that one: the next page then redirects to the sign-in (trace of the red run 51417535037: GET /api/v1/app/
+    // catalog/shares/1/level started 23 ms after the sign-in request and set the old session cookie again).
     await step(mode, 'leave the page of the mode before', () =>
         page.goto('about:blank'),
     );

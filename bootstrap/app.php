@@ -17,7 +17,6 @@ use App\Http\Middleware\RequireConfirmation;
 use App\Http\Middleware\ReturnToSetup;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\SignOutLockedAccount;
-use App\Http\Middleware\ThrottlePerRoute;
 use App\Http\PersonalInput;
 use App\Http\TrustedHosts;
 use App\Mfa\EnsureMfaSatisfied;
@@ -82,8 +81,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             LimitRequestBody::ALIAS => LimitRequestBody::class,
             RequireConfirmation::ALIAS => RequireConfirmation::class,
-            // `throttle:N,M` with a counter of its own per route for a signed-in person (the framework's shares one).
-            'throttle' => ThrottlePerRoute::class,
         ]);
 
         // ADR-0007: two paths, each with exactly one sign-in check.
