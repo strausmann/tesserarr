@@ -197,9 +197,14 @@ is never replaced.
 | `area:` labels | From the changed paths, see `.github/labeler.yml`. Sync pull requests get none |
 | `dependencies` | Pull requests from Renovate |
 
-The area labels are read from `.github/labeler.yml` of the branch the pull request targets. A milestone branch gets the
-file with the next `main` into milestone sync; until then its pull requests get a milestone and a type label, but no area
-labels.
+The workflow runs on `pull_request`, not `pull_request_target` (GitHub blocks that trigger in public repositories by
+default since 2 December 2026), and it never checks out or runs code of the pull request. For a pull request from this
+repository it sets the milestone and the labels as described. The token of a pull request from a fork (or from
+Dependabot) is read-only, so for those the workflow writes nothing: its job summary lists what the maintainer has to set,
+and the check stays red until the milestone and the `type:` label exist; setting them starts the check again.
+
+The area labels are read from `.github/labeler.yml` of the pull request. A branch gets the file with the next `main`
+into milestone sync; until then its pull requests get a milestone and a type label, but no area labels.
 
 Which `type:` label a feature carries decides nothing about the release; the release type comes from the title (see
 [Milestones, branches and releases](#milestones-branches-and-releases)).
