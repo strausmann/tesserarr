@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace App\Fixtures\SingletonGaps;
 
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Guard;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
@@ -124,6 +125,12 @@ final class Bindings extends ServiceProvider
         $service = $app->make(NullableRequest::class);
         $app->instance('instance-variable', $service);
         $app->instance('instance-variable-plain', $app->make(Plain::class));
+    }
+
+    public function typed(Application $app, Authenticatable $user, Plain $plain): void
+    {
+        $app->instance('current-user', $user);
+        $app->instance('typed-plain', $plain);
     }
 
     public function callable(): void

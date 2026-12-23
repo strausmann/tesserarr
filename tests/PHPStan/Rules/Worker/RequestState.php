@@ -386,6 +386,10 @@ final class RequestState
             // object held in a variable or returned by a call.
             $classes = [...$this->builtClasses($expr, [], $scope), ...$scope->getType($expr)->getObjectClassNames()];
             foreach (array_unique($classes) as $class) {
+                // The object may be request state itself (a user, a session), not only hold it.
+                if (self::matches($class, self::TYPES, $this->reflectionProvider)) {
+                    $findings[] = 'the instance is of the request-state type '.$class;
+                }
                 array_push($findings, ...$this->inConstructorOf($class));
             }
         }

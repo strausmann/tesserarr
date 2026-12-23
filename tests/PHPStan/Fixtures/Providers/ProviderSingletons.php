@@ -52,3 +52,12 @@ final class NotAProvider
 {
     public $singletons = [GreetsTheRequest::class];
 }
+
+final class SharedDeclaration extends ServiceProvider
+{
+    public $singletons = [];
+
+    public $bindings = [
+        GreetsTheRequest::class => GreetsTheRequest::class,
+    ];
+}

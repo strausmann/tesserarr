@@ -56,7 +56,8 @@ final class ProviderSingletonsRule implements Rule
 
         $errors = [];
         foreach ($property->props as $item) {
-            if (! $item->default instanceof Node\Expr\Array_) {
+            // `public $singletons = [], $bindings = [...]` is one declaration with two items.
+            if ($item->name->toString() !== 'singletons' || ! $item->default instanceof Node\Expr\Array_) {
                 continue;
             }
             foreach ($item->default->items as $entry) {
