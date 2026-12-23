@@ -125,6 +125,20 @@ it('reuses the fixture account on a second sign-in', function () {
     expect(User::query()->count())->toBe(1);
 });
 
+it('starts each sign-in with an empty throttle counter, so what an earlier spec used up cannot refuse the next', function () {
+    bootE2eImage($this->root);
+    Route::middleware('web')->get('/_probe/throttled', fn () => 'ok')->middleware('throttle:2,1');
+
+    $this->get('/_testing/login/operator');
+    $this->get('/_probe/throttled')->assertOk();
+    $this->get('/_probe/throttled')->assertOk();
+    $this->get('/_probe/throttled')->assertStatus(429);
+
+    // The next spec signs in as the same account: its counter is empty again.
+    $this->get('/_testing/login/operator');
+    $this->get('/_probe/throttled')->assertOk();
+});
+
 it('looks up the marker in the application root again once the override is cleared', function () {
     touch($this->root.'/'.E2eImage::MARKER);
     expect(E2eImage::enabled())->toBeTrue();

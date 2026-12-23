@@ -140,7 +140,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         if (result.reason === 'validation') {
             fieldError = result.errors.name ?? t('satellites.register_failed');
         } else {
-            registerError = t(result.reason === 'signed_out' ? 'tokens.signed_out' : 'satellites.register_failed');
+            registerError = t(
+                result.reason === 'signed_out'
+                    ? 'tokens.signed_out'
+                    : result.reason === 'throttled'
+                      ? 'satellites.register_throttled'
+                      : 'satellites.register_failed',
+            );
         }
     }
 
