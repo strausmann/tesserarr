@@ -219,6 +219,7 @@ The CI jobs run the same commands. All of them are hard gates; none is warn-only
 composer validate --strict
 ./vendor/bin/pint --test                       # formatting (Laravel preset, strict types)
 ./vendor/bin/phpstan analyse                   # Larastan, level 8, no baseline, worker-safe code
+# without a .env, tests/PHPStan/larastan-env.php sets a throwaway APP_KEY for the analysis, so the result matches CI
 composer audit --locked --abandoned=fail
 ./vendor/bin/pest --coverage --min=80 --coverage-clover=clover.xml
 php scripts/coverage_gate.php clover.xml       # per-directory minimums, as listed in .github/workflows/ci.yml
@@ -343,17 +344,29 @@ $this->app->scoped(ShareList::class);
 fixture in `tests/PHPStan/Fixtures/`. It reports:
 
 - static properties, `static` variables and `global` statements;
-- public properties that are not `readonly`, outside models, queued jobs, mailables and notifications;
-- `singleton()`, `singletonIf()`, `App::singleton()` and `#[Singleton]` bindings whose class takes request state, the
-  configuration or the container in its constructor, or whose closure reads request state;
+- public properties that are not `readonly`, outside models, queued jobs, mailables and notifications, and except
+  `$singletons` and `$bindings` of a service provider, which Laravel requires to be public;
+- `singleton()`, `singletonIf()` and `instance()` (also on an untyped `$app`, and inside an arrow function),
+  `App::singleton()`, `#[Singleton]` bindings and the entries of a provider's `$singletons` whose class takes request
+  state, the configuration or the container in its constructor (also as `?Request`, `Request|null` or a union), or whose
+  closure reads request state or returns a class that takes it (`new X`, `make(X::class)` or `app(X::class)`, also
+  through a local variable, a ternary, `?:`, `??`, `match`, `tap()` or `with()`);
 - singletons, bound with `singleton()` or `#[Singleton]`, that write `$this->property` outside the constructor (also
   `$this->list[] = …` and `++`);
 - request state read in a model's `boot()`, `booted()` or `boot<Trait>()` outside a closure, and in the constructor of
-  a scope class;
+  a scope class. It reads the same ways as the singleton rules (one shared list in `RequestState`: helpers, facades,
+  the container by name, class or as an array, the locale and the cookie), except the configuration, which a model may
+  read once at boot;
 - `Event::listen()`, `Event::subscribe()` and `listen()`/`subscribe()` on the dispatcher outside `register()` and
-  `boot()` of a class in `App\Providers`;
+  `boot()` of a class in `App\Providers`, and inside a closure there that is stored for later (a listener, a binding,
+  a callback kept in a variable). A closure that runs at once counts as part of the method: one handed to `booted()`,
+  `booting()`, `array_map()`, `usort()` and the other sort and walk functions, `Arr::...`, `Collection::times()`,
+  `each()`, `tap()`, `when()`, `map()` or `filter()` on a chain that starts at
+  `collect()` (a lazy collection runs them later), or called on the spot;
 - `exit`/`die`, the process-wide calls listed above, `session_start()`, configuration writes, `View::share()`,
   `App::setLocale()` outside a middleware, `$_ENV` and `$GLOBALS`.
+
+The facades are also recognised by their global alias (`\Auth::id()`, `\Event::listen()`).
 
 `tests/Feature/Runtime/RateLimiterStoreTest.php` checks that the rate limiter is not on the `array` store by default
 and in `.env.example`.
@@ -367,7 +380,25 @@ and in `.env.example`.
 - Static state of the framework or of libraries changed in request code (`static::$wrap = …` on a vendor parent,
   `Model::preventLazyLoading()`, `Str::createUuidsUsing()`, `Carbon::setLocale()`).
 - Closures that capture by reference (`use (&$seen)`) in a boot method or a route file.
-- Request state reached through another name than the ones the rules know (a custom helper, a container alias).
+- Request state reached through another name than the ones the rules know (a custom helper, a container alias other
+  than the names of the request, the guard, the session, the configuration, the translator and the cookies, a facade
+  alias that an application adds to `config/app.php` itself).
+- A binding closure that gets its object from a place the rule cannot follow: a factory method, a property, a variable
+  it captures with `use ($service)`, or `make($name)` with a name held in a variable. Only `new X`, `make(X::class)`
+  and `app(X::class)` are followed, directly or through a local variable.
+- Entries of `$singletons` that are not class names, and `$singletons` set anywhere but in the property default.
+- A closure that a function or method calls at once but that is not on the list of the event listener rule (a helper of
+  its own that runs the closure, `map()` on a collection held in a variable): a listener registered in it is
+  reported, and needs a `@phpstan-ignore` with a reason.
+- The variable tracking in a binding closure is an approximation, not a full data-flow analysis. It follows assignments in
+  source order, both sides of an `if`, the cases of a `switch` (with fall-through), a loop body twice, and every state in a
+  `try` body for the `catch`; it does not follow references, `list()` unpacking, property or array element assignments,
+  or values returned by methods it cannot resolve.
+- Assignments in a branch, a loop body or a `try` block are merged: a variable holds every class any path assigned, so a
+  binding closure that replaces a request-holding object only on some paths is still reported.
+- Request state captured before the binding and used inside it (`$req = request(); singleton('x', fn () => new Plain($req->path()))`).
+- A listener registered on a dispatcher held in an untyped variable (`$events = $this->app['events']; … use ($events)`).
+- `singleton()` and `instance()` on an object whose type is not known to be a container.
 - A production `.env` that sets `CACHE_STORE=array`.
 
 **Exceptions.** An exception needs a reason in the code. For the static, global, public-property and singleton-binding

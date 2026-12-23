@@ -12,6 +12,7 @@ namespace App\Fixtures\PublicState;
 
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\ServiceProvider;
 
 final class InvitationService
 {
@@ -53,4 +54,23 @@ final class Comment extends Model
 final class SendDigest implements ShouldQueue
 {
     public function __construct(public int $userId) {}
+}
+
+// Gap from #133 (L4): Laravel declares these two properties public in
+// ServiceProvider, so a provider has to keep them writable.
+final class RegistersServices extends ServiceProvider
+{
+    public $singletons = [Settings::class => Settings::class];
+
+    public $bindings = [];
+
+    public ?string $current = null;
+}
+
+// Not a provider: the same names are an ordinary writable property.
+final class NotAProvider
+{
+    public array $singletons = [];
+
+    public array $bindings = [];
 }

@@ -1,0 +1,21 @@
+{
+    "methodResponses": [
+        [
+            "Email/set",
+            {
+                "accountId": "A13824",
+                "oldState": "780824",
+                "newState": "780824",
+                "destroyed": null,
+                "notDestroyed": {
+                    "Mf40b5f831efa7233b9eb1c7f": {
+                        "type": "forbidden",
+                        "description": "mailbox of alice@example.com is read-only"
+                    }
+                }
+            },
+            "destroy"
+        ]
+    ],
+    "sessionState": "75128aab4b1b"
+}

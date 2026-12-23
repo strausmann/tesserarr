@@ -1,0 +1,51 @@
+{
+    "methodResponses": [
+        [
+            "Email/get",
+            {
+                "accountId": "A13824",
+                "state": "s1",
+                "list": [],
+                "notFound": []
+            },
+            "base"
+        ],
+        [
+            "error",
+            {
+                "type": "serverFail",
+                "description": "index broken for sam@example.net"
+            },
+            "q-sent"
+        ],
+        [
+            "error",
+            {
+                "type": "invalidResultReference"
+            },
+            "g-sent"
+        ],
+        [
+            "Email/query",
+            {
+                "accountId": "A13824",
+                "queryState": "q1",
+                "canCalculateChanges": false,
+                "position": 0,
+                "ids": []
+            },
+            "q-drafts"
+        ],
+        [
+            "Email/get",
+            {
+                "accountId": "A13824",
+                "state": "s1",
+                "list": [],
+                "notFound": []
+            },
+            "g-drafts"
+        ]
+    ],
+    "sessionState": "75128aab4b1b"
+}

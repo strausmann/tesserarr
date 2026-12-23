@@ -21,7 +21,7 @@ final class ModelBootRequestStateRuleTest extends WorkerRuleTestCase
 
     protected function getRule(): Rule
     {
-        return new ModelBootRequestStateRule;
+        return new ModelBootRequestStateRule($this->createReflectionProvider());
     }
 
     public function test_it_reports_request_state_read_while_a_model_boots(): void
@@ -35,6 +35,51 @@ final class ModelBootRequestStateRuleTest extends WorkerRuleTestCase
             [sprintf(self::BOOT, 'Model '.$share, 'Illuminate\Support\Facades\Request::ip()', 'boot'), 47],
             [sprintf(self::BOOT, 'Model '.$share, 'Illuminate\Support\Facades\Session::get()', 'boot'), 48],
             [sprintf(self::SCOPE, 'App\Fixtures\Models\OwnerScope', 'auth()'), 63],
+        ]);
+    }
+
+    /**
+     * #133 (L2): the global alias of a facade and a container lookup by name
+     * read the same request state as `auth()` does. The lookups of `config`,
+     * of an unrelated class and of `events` do not.
+     */
+    public function test_it_reports_global_aliases_and_container_lookups_of_request_state(): void
+    {
+        $aliased = 'App\Fixtures\Models\Aliases\Aliased';
+        $facade = 'Illuminate\Support\Facades\\';
+
+        $this->analyse([__DIR__.'/../Fixtures/Models/Aliases.php'], [
+            [sprintf(self::BOOT, 'Model '.$aliased, $facade.'Auth::id()', 'booted'), 22],
+            [sprintf(self::BOOT, 'Model '.$aliased, $facade.'Request::ip()', 'booted'), 23],
+            [sprintf(self::BOOT, 'Model '.$aliased, $facade.'Session::get()', 'booted'), 24],
+            [sprintf(self::BOOT, 'Model '.$aliased, "app('auth')", 'booted'), 25],
+            [sprintf(self::BOOT, 'Model '.$aliased, "resolve('request')", 'booted'), 26],
+            [sprintf(self::BOOT, 'Model '.$aliased, 'app(Illuminate\Contracts\Auth\Guard)', 'booted'), 27],
+            [sprintf(self::BOOT, 'Model '.$aliased, "make('session')", 'booted'), 28],
+            [sprintf(self::BOOT, 'Model '.$aliased, $facade."App::make('auth.driver')", 'booted'), 29],
+            [sprintf(self::SCOPE, 'App\Fixtures\Models\Aliases\AliasedScope', "app('auth')"), 42],
+        ]);
+    }
+
+    /**
+     * The first review: the model rule reads the same ways as the singleton
+     * rules (the locale, the cookie, the container by class or as an array).
+     * The configuration, `app('log')` and a closure are fine.
+     */
+    public function test_it_reads_the_same_ways_as_the_singleton_rules(): void
+    {
+        $leaky = 'App\Fixtures\Models\MoreReads\Leaky';
+        $facade = 'Illuminate\Support\Facades\\';
+
+        $this->analyse([__DIR__.'/../Fixtures/Models/MoreReads.php'], [
+            [sprintf(self::BOOT, 'Model '.$leaky, "make('request')", 'booted'), 27],
+            [sprintf(self::BOOT, 'Model '.$leaky, "container['request']", 'booted'), 28],
+            [sprintf(self::BOOT, 'Model '.$leaky, 'app(Illuminate\Contracts\Auth\Authenticatable)', 'booted'), 29],
+            [sprintf(self::BOOT, 'Model '.$leaky, $facade.'App::getLocale()', 'booted'), 30],
+            [sprintf(self::BOOT, 'Model '.$leaky, $facade.'Lang::getLocale()', 'booted'), 31],
+            [sprintf(self::BOOT, 'Model '.$leaky, 'getLocale()', 'booted'), 32],
+            [sprintf(self::BOOT, 'Model '.$leaky, $facade.'Cookie::get()', 'booted'), 33],
+            [sprintf(self::BOOT, 'Model '.$leaky, 'trans()', 'booted'), 34],
         ]);
     }
 }

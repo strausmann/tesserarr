@@ -19,6 +19,7 @@ use App\Identity\Oidc\DnsHostResolver;
 use App\Identity\Oidc\GuardedOidcClient;
 use App\Identity\Oidc\HostResolver;
 use App\Identity\Oidc\OidcHttpClient;
+use App\Mail\MailSendLedger;
 use App\Mail\MailSetup;
 use App\Mail\Transport\AccountTransport;
 use App\Privacy\PiiEncrypter;
@@ -54,6 +55,7 @@ use Laravel\Sanctum\Sanctum;
 use Strausmann\JmapClient\Discovery\DnsResolver;
 use Strausmann\JmapClient\Discovery\HostGuard;
 use Strausmann\JmapClient\Discovery\SystemDnsResolver;
+use Strausmann\JmapClient\SendLedger;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -64,6 +66,8 @@ class AppServiceProvider extends ServiceProvider
     {
         RoleBoot::apply($this->app, InstanceRole::fromEnv());
 
+        // What the mail sender remembers of the sends it began (issue 202): the first attempt sends at once, later ones look first.
+        $this->app->singleton(SendLedger::class, MailSendLedger::class);
         $this->app->singleton(ConcurrencyBarrier::class, fn (Application $app) => self::barrier($app));
 
         // The parsed configuration of the live connection (DB_URL included).
@@ -105,6 +109,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(OidcHttpClient::class, GuardedOidcClient::class);
 
         // No address reaches a log, not even through the emergency logger.
+        // worker-safe: applies to worker/Octane operation. The image runs classically today (`frankenphp run`, `php_server` without `worker`), so the container is rebuilt per request anyway. In worker mode it keeps the container like Laravel's own LogManager does, and Octane hands every request's application to it (GiveNewApplicationInstanceToLogManager calls setApplication()).
         $this->app->singleton('log', fn (Application $app) => new RedactingLogManager($app));
     }
 

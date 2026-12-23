@@ -33,13 +33,13 @@ final class JmapClientServiceProvider extends ServiceProvider
     {
         $this->callAfterResolving('mail.manager', function (MailManager $manager): void {
             $manager->extend('jmap', fn (array $config) => new JmapTransport(
-                fn () => self::clientFor($config, $this->app->make(Factory::class)),
+                fn () => self::clientFor($config, $this->app->make(Factory::class), $this->app->bound(SendLedger::class) ? $this->app->make(SendLedger::class) : null),
             ));
         });
     }
 
     /** @param array<string, mixed> $config */
-    public static function clientFor(array $config, Factory $http): JmapClient
+    public static function clientFor(array $config, Factory $http, ?SendLedger $ledger = null): JmapClient
     {
         $url = $config['session_url'] ?? null;
         if (! is_string($url) || $url === '') {
@@ -52,6 +52,8 @@ final class JmapClientServiceProvider extends ServiceProvider
             self::credentials($config),
             new HostGuard(new SystemDnsResolver, (bool) ($config['allow_private_hosts'] ?? false)),
             is_numeric($config['timeout'] ?? null) ? (int) $config['timeout'] : JmapClient::TIMEOUT,
+            JmapClient::SEND_BUDGET,
+            $ledger,
         );
     }
 

@@ -62,6 +62,7 @@ it('requires ShouldBeEncrypted on every mailable and notification', function () 
     sort($others);
     expect($others)->toBe([
         'App\\Mail\\ComposesAppMail',
+        'App\\Mail\\FailWithoutRetry',
         'App\\Mail\\InvalidRecipientKey',
         'App\\Mail\\InvitationMailer',
         'App\\Mail\\MailAccount',
@@ -69,11 +70,14 @@ it('requires ShouldBeEncrypted on every mailable and notification', function () 
         'App\\Mail\\MailAccountTokenStore',
         'App\\Mail\\MailDelivery',
         MailDeliveryFailed::class,
+        'App\\Mail\\MailSendLedger',
         'App\\Mail\\MailSetup',
         'App\\Mail\\MailSetupFailed',
+        'App\\Mail\\MessageIds',
         'App\\Mail\\PgpMimeEncrypter',
         'App\\Mail\\PgpMimePart',
         'App\\Mail\\RecipientKey',
+        'App\\Mail\\SendAttempt',
         'App\\Mail\\TranslatesDeliveryFailures',
         'App\\Mail\\Transport\\AccountTransport',
         'App\\Mail\\WithoutKeyPolicy',

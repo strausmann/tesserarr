@@ -19,14 +19,73 @@ use Symfony\Component\Mime\Email;
  * - with a recipient key, the body is encrypted to it (PGP/MIME, RFC 3156).
  *   A key that no longer encrypts (expired or revoked since) fails the mail
  *   instead of sending it in plain text.
+ *
+ * The queue may try a delivery again (the worker of docker/entrypoint.sh
+ * runs with --tries=3). Each mail has one Message-ID for the
+ * life of its job (made when it is queued, kept in the encrypted payload),
+ * so that the JMAP client can ask the account whether an earlier attempt went
+ * out (issue 202). A failure that cannot be checked is not tried again
+ * (FailWithoutRetry), and one attempt may take less than the worker allows
+ * ($timeout above JmapClient::SEND_BUDGET, below the queue's retry_after).
  */
 trait ComposesAppMail
 {
+    /** @var list<int> seconds before the second and the third attempt: time for a server that is still busy with the first */
+    public array $backoff = [30, 120];
+
+    /** Seconds the worker lets one attempt run: more than JmapClient::SEND_BUDGET, less than retry_after. */
+    public int $timeout = 60;
+
+    /** The whole Message-ID without angle brackets; made each time the mail is queued, and the same on every attempt of that job. */
+    public ?string $stableMessageId = null;
+
     /** The armored public key of the recipient, or null. */
     abstract protected function recipientKey(): ?string;
 
+    /** @return list<FailWithoutRetry> */
+    public function middleware(): array
+    {
+        return [new FailWithoutRetry];
+    }
+
+    /** The id is fixed before the job is made, so that every attempt of the job carries it. */
+    protected function newQueuedJob()
+    {
+        // A new job is a new mail: the same instance queued twice is two mails, and the second must not be taken for
+        // the first one that was sent already. A job that the queue tries again carries its id in the payload instead.
+        $this->stableMessageId = MessageIds::make(MessageIds::newLocalPart(), $this->senderAddress());
+
+        return parent::newQueuedJob();
+    }
+
+    /** The address the mail goes out from, as build() will set it: what the domain of its Message-ID is taken from. */
+    private function senderAddress(): ?string
+    {
+        /** @var string|null $mailer null until a mailer is chosen: then the default sends */
+        $mailer = $this->mailer;
+        if (($mailer ?? config('mail.default')) === 'tesserarr') {
+            $address = MailAccount::current()->from_address;
+            if ($address !== null) {
+                return $address;
+            }
+        }
+
+        $configured = config('mail.from.address');
+
+        return is_string($configured) ? $configured : null;
+    }
+
     public function build(): void
     {
+        // The id says nothing about the recipient or the content (MessageIds).
+        // The whole id, domain included, is fixed when the mail is queued: a sender that changes between two attempts
+        // must not change what the retry looks for.
+        $id = $this->stableMessageId ??= MessageIds::make(MessageIds::newLocalPart(), $this->senderAddress());
+        $this->withSymfonyMessage(function (Email $email) use ($id): void {
+            $email->getHeaders()->remove('Message-ID');
+            $email->getHeaders()->addIdHeader('Message-ID', $id);
+        });
+
         /** @var string|null $mailer null until a mailer is chosen: then the default sends */
         $mailer = $this->mailer;
         if (($mailer ?? config('mail.default')) === 'tesserarr') {

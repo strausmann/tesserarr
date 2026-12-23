@@ -13,6 +13,7 @@
 
 includes:
     - ../../vendor/spaze/phpstan-disallowed-calls/extension.neon
+    - closure-context.neon
 
 parametersSchema:
     workerSafety: structure([
@@ -170,6 +171,10 @@ services:
             - phpstan.rules.rule
     -
         class: Tests\PHPStan\Rules\Worker\SingletonRequestStateRule
+        tags:
+            - phpstan.rules.rule
+    -
+        class: Tests\PHPStan\Rules\Worker\ProviderSingletonsRule
         tags:
             - phpstan.rules.rule
     -

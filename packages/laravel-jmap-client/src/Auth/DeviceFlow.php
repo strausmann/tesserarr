@@ -40,7 +40,7 @@ final class DeviceFlow
 
         [$status, $json] = $this->endpoint->post($server->deviceAuthorizationEndpoint, ['client_id' => $clientId, 'scope' => $scope], 'the device sign-in');
         if ($status !== 200) {
-            throw new OAuthFailed(TokenEndpoint::error($json), 'the device sign-in');
+            throw new OAuthFailed(TokenEndpoint::error($json, $status), 'the device sign-in');
         }
 
         foreach (['device_code', 'user_code', 'verification_uri'] as $field) {
@@ -92,12 +92,12 @@ final class DeviceFlow
             return DevicePoll::complete($authorization, TokenSet::fromResponse($json));
         }
 
-        return match (TokenEndpoint::error($json)) {
+        return match (TokenEndpoint::error($json, $status)) {
             'authorization_pending' => DevicePoll::pending($authorization->withNextPoll($authorization->interval)),
             'slow_down' => DevicePoll::pending($authorization->withNextPoll($authorization->interval + 5)),
             'expired_token' => throw new DeviceCodeExpired,
             'access_denied' => throw new AuthorizationDenied,
-            default => throw new OAuthFailed(TokenEndpoint::error($json), 'the device sign-in'),
+            default => throw new OAuthFailed(TokenEndpoint::error($json, $status), 'the device sign-in'),
         };
     }
 
