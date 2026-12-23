@@ -18,6 +18,32 @@ Jeder Weg meldet ein bestehendes Konto an; keiner legt eines an (Entscheidung 00
 „Wenn belegt“ liest nur den Claim `amr` des aktuellen ID-Tokens und prüft `auth_time` gegen `max_age`; fehlt der Claim,
 gilt es als nicht belegt.
 
+## Einen Weg Konten wegnehmen
+
+Manche deiner Änderungen nehmen Konten einen Anmeldeweg weg: **einen OIDC-Anbieter entfernen**, **einen OIDC-Anbieter
+abschalten** und **Plex oder die Kopfzeilen-Anmeldung abschalten** (Entscheidung 0022). Jede wird **abgelehnt, solange
+ein Konto ohne jeden Anmeldeweg bliebe, der jetzt funktioniert**, und die Ablehnung nennt, wie viele Konten es sind:
+„Konten, die ohne Anmeldeweg blieben: 3“. Es ändert sich nichts, und die Ablehnung steht als abgelehnt mit dieser
+Zahl im Protokoll (nie mit den Konten).
+
+- **Was als Anmeldeweg zählt**, ist, was die Seite des Kontos zählt, wenn seine Person einen Passkey löscht oder eine
+  Identität trennt: ein gesetztes Passwort, ein Passkey, eine Identität bei einem eingeschalteten Anbieter, bei Plex
+  oder der Kopfzeilen-Anmeldung, jeweils nur solange der Weg an ist. Ein Passkey, während du Passkeys abgeschaltet
+  hast, ist kein Weg. Ein Konto, das schon keinen funktionierenden Weg hat, zählt nicht: Die Änderung nimmt ihm nichts.
+- **Gesperrte Konten zählen nicht.** Ein gesperrtes Konto kann sich ohnehin nicht anmelden, und es zu entsperren ist
+  deine eigene Handlung: Stelle einem entsperrten Konto ohne Weg danach eine
+  [Wiederherstellungs-Einladung](/tesserarr/de/admin/invitations/) aus.
+- **Was tun, wenn abgelehnt wird:** Lass die Konten einen weiteren Weg verbinden (Passkey, Passwort, anderer Anbieter)
+  oder stelle jedem eine Wiederherstellungs-Einladung aus (auf der Detailseite unter *Nutzer*, Abschnitt „Anmeldewege“,
+  oder mit `tesserarr:invite:recovery`), dann versuche es noch einmal.
+  Einschalten wird nie abgelehnt.
+- Zwei Administratoren, die im selben Moment handeln, heben das nicht untereinander auf: Von zwei Änderungen, die
+  zusammen ein Konto ohne Weg ließen, gilt die eine und wird die andere abgelehnt.
+- Es gibt **keinen Kommandozeilen-Weg**, der einen Anmeldeweg entfernt; dort braucht es also keine Ausnahme. Die
+  letzte Möglichkeit des Betreibers, das [Zurücksetzen eines Faktors](/tesserarr/de/admin/mfa-and-recovery/#wenn-jemand-sein-gerät-verloren-hat),
+  ist mit Absicht ausgenommen: Es stellt dem Konto im selben Schritt eine Wiederherstellungs-Einladung aus, das Konto hat
+  also immer einen Weg zurück.
+
 ## Passwort und Passkey
 
 Beide sind an, bis du sie abschaltest. Ein abgeschalteter Weg antwortet für jeden Namen gleich mit 403, so erfährt
@@ -43,7 +69,8 @@ Unter **Einstellungen → Anmeldung → OIDC-Anbieter** legst du beliebig viele 
 bekommt auf der Anmeldeseite und auf der Einladungsseite einen eigenen Knopf mit seinem Anzeigenamen und, wenn du eines
 hochlädst, seinem Logo, in der von dir festgelegten Reihenfolge. Ein abgeschalteter Anbieter zeigt keinen Knopf, seine
 Anmeldungen werden abgelehnt; die Konten behalten ihre Identitäten, ein erneutes Einschalten wirkt sofort. Wer einen
-Anbieter entfernt, entfernt auch seine Identitäten.
+Anbieter entfernt, entfernt auch seine Identitäten. Beides wird
+[abgelehnt, solange ein Konto ohne Anmeldeweg bliebe](#einen-weg-konten-wegnehmen).
 
 **Das Logo** lädst du im Formular des Anbieters hoch, sobald er gespeichert ist: ein PNG-, JPEG- oder WebP-Bild mit
 höchstens 256 KiB und 1024 × 1024 Pixeln. Tesserarr erkennt die Art am Inhalt der Datei, nicht an ihrem Namen; SVG wird
@@ -152,7 +179,8 @@ angezeigt.
   vertrauen**. „Vertrauen, wenn belegt“ wird nicht angeboten. Konten mit Verwaltungsrechten verlangen immer einen
   eigenen zweiten Faktor, egal was du wählst: Das Vertrauen gilt nur für normale Konten, für jede vorgeschaltete Methode
   (OIDC, Plex, Header).
-- Plex einzuschalten und das Vertrauen zu ändern verlangt einen frischen zweiten Faktor; Ausschalten nicht.
+- Plex einzuschalten und das Vertrauen zu ändern verlangt einen frischen zweiten Faktor; Ausschalten nicht, es wird aber
+  [abgelehnt, solange ein Konto davon abhängt](#einen-weg-konten-wegnehmen).
 - **Konten ohne Passwort.** Ein Konto, das sich nur mit Plex anmeldet, hat kein Passwort, mit dem es die Einrichtung
   seines ersten zweiten Faktors bestätigen könnte. Stattdessen zählt eine frische Plex-Freigabe, einmal („Mit dieser
   Anmeldung bestätigen“): Die PIN wurde in dieser Sitzung gestartet, die Freigabe kam höchstens zehn Minuten später, und

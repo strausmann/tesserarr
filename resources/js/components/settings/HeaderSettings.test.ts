@@ -186,4 +186,26 @@ describe('Header settings', () => {
         flushSync();
         expect(save().disabled).toBe(false);
     });
+
+    it('shows the refusal next to the switch and puts the switch back (ADR-0022)', async () => {
+        inertia.page.props.errors = {
+            enabled: 'Accounts that would be left without a way to sign in: 2.',
+        };
+        await render({ ...off, enabled: true });
+        switchBox().click();
+        flushSync();
+        await submit();
+        expect(switchBox().checked).toBe(false);
+
+        (
+            inertia.router.put.mock.calls[0][2] as { onError: () => void }
+        ).onError();
+        flushSync();
+
+        expect(switchBox().checked).toBe(true);
+        expect(
+            document.querySelector('#header-enabled-error')?.textContent,
+        ).toContain('left without a way to sign in: 2');
+        delete inertia.page.props.errors;
+    });
 });

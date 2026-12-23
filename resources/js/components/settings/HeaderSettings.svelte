@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script lang="ts">
-    import { router } from '@inertiajs/svelte';
+    import { page, router } from '@inertiajs/svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { headerNeedsProof } from '@/lib/header';
     import type { HeaderSettings } from '@/lib/header';
@@ -25,6 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let enabled = $state(false);
     let trust = $state('require_own');
     let busy = $state(false);
+    const errors = $derived((page.props as { errors?: Record<string, string> }).errors ?? {});
     $effect.pre(() => {
         enabled = header.enabled;
         trust = header.mfa_trust;
@@ -37,7 +38,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         busy = true;
-        router.put('/settings/sign-in/header', next, { preserveScroll: true, onFinish: () => (busy = false) });
+        router.put('/settings/sign-in/header', next, {
+            preserveScroll: true,
+            // Refused (ADR-0022: accounts would be left without a way in): the switch shows the stored state again.
+            onError: () => (enabled = header.enabled),
+            onFinish: () => (busy = false),
+        });
     }
 </script>
 
@@ -67,12 +73,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <p class="tr-note" role="note" data-test="header-unstable">{t('header.unstable')}</p>
     {/if}
     <label class="tr-choice">
-        <input type="checkbox" role="switch" bind:checked={enabled} disabled={!header.configured && !header.enabled} aria-describedby="header-enabled-desc" />
+        <input type="checkbox" role="switch" bind:checked={enabled} disabled={!header.configured && !header.enabled} aria-describedby="header-enabled-desc{errors.enabled ? ' header-enabled-error' : ''}" />
         <span class="flex flex-col">
             <span class="font-bold">{t('header.enabled')}</span>
             <span class="tr-sub" id="header-enabled-desc">{t('header.enabled_desc')}</span>
         </span>
     </label>
+    {#if errors.enabled}
+        <p id="header-enabled-error" class="tr-field-error" role="alert">{errors.enabled}</p>
+    {/if}
     <fieldset class="flex flex-col gap-2">
         <legend class="font-bold">{t('header.trust')}</legend>
         {#each header.options as option (option)}

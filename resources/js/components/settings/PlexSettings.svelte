@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script lang="ts">
-    import { router } from '@inertiajs/svelte';
+    import { page, router } from '@inertiajs/svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
     import { plexNeedsProof } from '@/lib/plex';
@@ -21,6 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let enabled = $state(false);
     let trust = $state('require_own');
     let busy = $state(false);
+    const errors = $derived((page.props as { errors?: Record<string, string> }).errors ?? {});
     $effect.pre(() => {
         enabled = plex.enabled;
         trust = plex.mfa_trust;
@@ -33,7 +34,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         busy = true;
-        router.put('/settings/sign-in/plex', next, { preserveScroll: true, onFinish: () => (busy = false) });
+        router.put('/settings/sign-in/plex', next, {
+            preserveScroll: true,
+            // Refused (ADR-0022: accounts would be left without a way in): the switch shows the stored state again.
+            onError: () => (enabled = plex.enabled),
+            onFinish: () => (busy = false),
+        });
     }
 </script>
 
@@ -43,12 +49,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <p class="tr-sub">{t('plex.lead')}</p>
     </div>
     <label class="tr-choice">
-        <input type="checkbox" role="switch" bind:checked={enabled} aria-describedby="plex-enabled-desc" />
+        <input type="checkbox" role="switch" bind:checked={enabled} aria-describedby="plex-enabled-desc{errors.enabled ? ' plex-enabled-error' : ''}" />
         <span class="flex flex-col">
             <span class="font-bold">{t('plex.enabled')}</span>
             <span class="tr-sub" id="plex-enabled-desc">{t('plex.enabled_desc')}</span>
         </span>
     </label>
+    {#if errors.enabled}
+        <p id="plex-enabled-error" class="tr-field-error" role="alert">{errors.enabled}</p>
+    {/if}
     <fieldset class="flex flex-col gap-2">
         <legend class="font-bold">{t('plex.trust')}</legend>
         {#each plex.options as option (option)}

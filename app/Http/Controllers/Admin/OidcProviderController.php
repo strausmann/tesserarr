@@ -10,20 +10,24 @@ namespace App\Http\Controllers\Admin;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
+use App\Audit\AuditOutcome;
 use App\Http\Controllers\Controller;
 use App\Identity\Identity;
 use App\Identity\LoginMethod;
+use App\Identity\LoginMethodGuard;
 use App\Identity\Oidc\OidcEndpointPolicy;
 use App\Identity\Oidc\OidcLoginController;
 use App\Identity\Oidc\OidcProvider;
 use App\Identity\Oidc\OidcProviderLogos;
 use App\Identity\Oidc\ProviderAddressRefused;
+use App\Identity\SignInMethodsInUse;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\SecurityAction;
 use App\Mfa\UpstreamMfaTrust;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -44,9 +48,10 @@ use Inertia\Inertia;
  * - "Trust if proven" exists for OIDC only (UpstreamMfaTrust::availableFor).
  * - The logo is an uploaded PNG, JPEG or WebP, set and removed on its own
  *   (uploadLogo, removeLogo; OidcProviderLogos, operator ruling 08.12.2026).
- * - Removing a provider removes its identities (their accounts keep every
- *   other way to sign in) and needs a fresh second factor, as adding one.
- *   Switching it off keeps them.
+ * - Removing a provider removes its identities and needs a fresh second
+ *   factor, as adding one. Switching it off keeps them. Both are refused while
+ *   an account would be left without a usable way to sign in, and the answer
+ *   names how many (LoginMethodGuard::assertNoneLockedOut, ADR-0022, #222).
  *
  * - Adding a provider, and changing its issuer, client ID, trust, max_age or
  *   auto-link, needs a fresh second factor (SecurityAction::OidcProvider);
@@ -59,6 +64,8 @@ use Inertia\Inertia;
  */
 final class OidcProviderController extends Controller
 {
+    use RefusesGuardedChanges;
+
     /** The slug in the provider's sign-in and callback addresses. */
     public const SLUG_PATTERN = '[a-z0-9][a-z0-9-]{0,62}';
 
@@ -76,6 +83,7 @@ final class OidcProviderController extends Controller
         private readonly ConnectionInterface $db,
         private readonly ConfirmationProofs $proofs,
         private readonly OidcProviderLogos $logos,
+        private readonly LoginMethodGuard $loginMethods,
     ) {}
 
     public function store(Request $request, #[CurrentUser] User $user): RedirectResponse
@@ -92,7 +100,7 @@ final class OidcProviderController extends Controller
         return back();
     }
 
-    public function update(Request $request, int $provider, #[CurrentUser] User $user): RedirectResponse
+    public function update(Request $request, int $provider, #[CurrentUser] User $user): RedirectResponse|JsonResponse
     {
         // Looked up here, after `can:`: an account without the permission learns nothing about ids.
         $oidcProvider = OidcProvider::query()->findOrFail($provider);
@@ -114,13 +122,25 @@ final class OidcProviderController extends Controller
         // Again under the row lock: an OIDC sign-in that binds an identity holds
         // the row FOR SHARE (OidcSignIn::whileProviderUnchanged), so an identity
         // made meanwhile is seen here, or the sign-in sees the new issuer.
-        $this->db->transaction(function () use ($oidcProvider, $changed): void {
-            $this->db->table('oidc_providers')->where('id', $oidcProvider->getKey())->lockForUpdate()->first(['id']);
-            if (array_intersect($changed, self::IDENTITY_FIELDS) !== [] && $this->hasIdentities($oidcProvider)) {
-                throw ValidationException::withMessages(['issuer' => __('oidc.identity_fields_locked')]);
-            }
-            $oidcProvider->save();
-        });
+        // Switching a provider off takes its way in from every account that has no other one (ADR-0022).
+        $switchingOff = in_array('enabled', $changed, true) && ! $oidcProvider->enabled;
+        try {
+            $this->db->transaction(function () use ($oidcProvider, $changed, $switchingOff): void {
+                $this->db->table('oidc_providers')->where('id', $oidcProvider->getKey())->lockForUpdate()->first(['id']);
+                if (array_intersect($changed, self::IDENTITY_FIELDS) !== [] && $this->hasIdentities($oidcProvider)) {
+                    throw ValidationException::withMessages(['issuer' => __('oidc.identity_fields_locked')]);
+                }
+                if ($switchingOff) {
+                    $this->loginMethods->assertNoneLockedOut(LoginMethod::Oidc->value, $oidcProvider->key(), fn () => $oidcProvider->save());
+                } else {
+                    $oidcProvider->save();
+                }
+            });
+        } catch (SignInMethodsInUse $inUse) {
+            $this->audit->record(AuditAction::OidcProviderChanged, Actor::user($user), $oidcProvider, ['changed' => $changed, 'affected' => $inUse->affected], AuditOutcome::Denied);
+
+            return $this->refuseInUse($request, $inUse, 'enabled');
+        }
         if ($changed !== []) {
             $this->audit->record(AuditAction::OidcProviderChanged, Actor::user($user), $oidcProvider, ['changed' => $changed]);
             $this->recordSecurityChanges($oidcProvider, $user, $before);
@@ -130,27 +150,43 @@ final class OidcProviderController extends Controller
         return back();
     }
 
-    public function destroy(Request $request, int $provider, #[CurrentUser] User $user): RedirectResponse
+    public function destroy(Request $request, int $provider, #[CurrentUser] User $user): RedirectResponse|JsonResponse
     {
         $oidcProvider = OidcProvider::query()->findOrFail($provider);
         // It takes every account's way in through this provider (task review M6).
         if (! $this->confirmed($request, $user)) {
             return back()->withErrors(['confirmation' => __('confirmation.required')]);
         }
-        $removed = $this->db->transaction(function () use ($oidcProvider): int {
-            // First the row: a sign-in that binds an identity holds it FOR SHARE
-            // (OidcSignIn::whileProviderUnchanged), so no identity is made after
-            // the delete below and left without its provider.
-            $this->db->table('oidc_providers')->where('id', $oidcProvider->getKey())->lockForUpdate()->first(['id']);
-            $count = Identity::query()->where('method', LoginMethod::Oidc->value)->where('provider_key', $oidcProvider->key())->delete();
-            $oidcProvider->delete();
+        try {
+            $removed = $this->db->transaction(function () use ($oidcProvider): int {
+                // First the row: a sign-in that binds an identity holds it FOR SHARE
+                // (OidcSignIn::whileProviderUnchanged), so no identity is made after
+                // the delete below and left without its provider.
+                $this->db->table('oidc_providers')->where('id', $oidcProvider->getKey())->lockForUpdate()->first(['id']);
+                $count = 0;
+                // Refused while an account would be left without a usable way in (ADR-0022).
+                $this->loginMethods->assertNoneLockedOut(LoginMethod::Oidc->value, $oidcProvider->key(), function () use ($oidcProvider, &$count): void {
+                    $count = Identity::query()->where('method', LoginMethod::Oidc->value)->where('provider_key', $oidcProvider->key())->delete();
+                    $oidcProvider->delete();
+                });
 
-            return $count;
-        });
+                return $count;
+            });
+        } catch (SignInMethodsInUse $inUse) {
+            $this->audit->record(AuditAction::OidcProviderDeleted, Actor::user($user), null, ['provider' => (int) $oidcProvider->getKey(), 'affected' => $inUse->affected], AuditOutcome::Denied);
+
+            return $this->refuseInUse($request, $inUse, 'provider');
+        }
         $this->audit->record(AuditAction::OidcProviderDeleted, Actor::user($user), null, ['provider' => (int) $oidcProvider->getKey(), 'identities' => $removed]);
         Inertia::flash('toast', ['type' => 'success', 'message' => __('oidc.removed')]);
 
         return back();
+    }
+
+    /** The refusal of ADR-0022: 422 `login_method_in_use` with the number of accounts, on the field of the change. */
+    private function refuseInUse(Request $request, SignInMethodsInUse $inUse, string $field): RedirectResponse|JsonResponse
+    {
+        return $this->refuse($request, 'login_method_in_use', 422, $field, __('signin_settings.in_use', ['count' => $inUse->affected]), extra: ['affected' => $inUse->affected]);
     }
 
     /** Sets or replaces the logo of a provider (operator ruling 08.12.2026); checked on its content. */

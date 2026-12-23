@@ -93,7 +93,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
             return;
         }
-        router.put(`/settings/sign-in/oidc/${row.id}`, payload(next), { preserveScroll: true });
+        router.put(`/settings/sign-in/oidc/${row.id}`, payload(next), {
+            preserveScroll: true,
+            // Refused (ADR-0022: accounts would be left without a way in): the switch shows the stored state again.
+            onError: () => {
+                const stored = document.querySelector<HTMLInputElement>(`input[data-switch="${row.id}"]`);
+                if (stored) {
+                    stored.checked = row.enabled;
+                }
+            },
+        });
     }
 
     /** Uploads the chosen image as the provider's logo at once; the server checks its content. */
@@ -169,7 +178,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                 type="checkbox"
                                 role="switch"
                                 checked={row.enabled}
+                                data-switch={row.id}
                                 aria-labelledby="oidc-{row.id}"
+                                aria-describedby={errors.enabled && current?.id === row.id ? 'oidc-enabled-error' : undefined}
                                 onchange={(e) => change(row, { enabled: (e.currentTarget as HTMLInputElement).checked })}
                             />
                             <span class="tr-sub">{row.enabled ? t('oidc.list.shown') : t('oidc.list.hidden')}</span>
@@ -196,6 +207,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 </li>
             {/each}
         </ul>
+        {#if errors.enabled}
+            <p id="oidc-enabled-error" class="tr-field-error" role="alert">{errors.enabled}</p>
+        {/if}
         <p class="tr-sub">{t('oidc.trust.note')}</p>
     {/if}
 
@@ -284,6 +298,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <Dialog open={removing} title={t('oidc.remove_confirm.title', { name: current?.display_name ?? '' })} onclose={() => (removing = false)}>
     <p>{current && current.users > 0 ? t('oidc.danger.body_users', { count: String(current.users) }) : t('oidc.danger.body_none')}</p>
+    {#if errors.provider}
+        <p id="oidc-provider-error" class="tr-field-error" role="alert">{errors.provider}</p>
+    {/if}
     {#snippet footer()}
         <button type="button" class="tr-button" onclick={() => (removing = false)}>{t('common.cancel')}</button>
         <button type="button" class="tr-button tr-button--danger" onclick={remove}>{t('oidc.remove', { name: current?.display_name ?? '' })}</button>

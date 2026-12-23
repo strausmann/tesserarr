@@ -21,7 +21,8 @@ use Illuminate\Support\Env;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Unlinks the identity of the account named in the first argument through
+ * Unlinks the identity of the account named in the first argument (the one at the provider key of the optional
+ * second argument, else the first it finds) through
  * IdentityLinker::unlink (what the controller calls), which runs
  * LoginMethodGuard::assertKeepsOne and stops at the barrier point
  * `login-methods.check` after the change and before it counts the ways in.
@@ -45,7 +46,7 @@ final class UnlinkIdentity implements RaceScenario
         DB::beginTransaction();
 
         try {
-            $this->linker->unlink($user, new ConfirmationProof(ProofKind::Passkey, (int) $user->getKey(), SecurityAction::LinkIdentity, CarbonImmutable::now(), 'race'), Identity::query()->where('user_id', $user->getKey())->firstOrFail());
+            $this->linker->unlink($user, new ConfirmationProof(ProofKind::Passkey, (int) $user->getKey(), SecurityAction::LinkIdentity, CarbonImmutable::now(), 'race'), Identity::query()->where('user_id', $user->getKey())->when(isset($arguments[1]), fn ($query) => $query->where('provider_key', $arguments[1]))->firstOrFail());
         } catch (LastLoginMethodProtected) {
             DB::rollBack();
 

@@ -64,6 +64,46 @@ final class LoginMethodGuard
         );
     }
 
+    /**
+     * Runs an operator's $change, which turns off or removes the identities of $method (at $providerKey, or at any
+     * provider of the method when null), and refuses it when an account would be left without a usable way to sign in
+     * (#222, ADR-0022). Rolled back and SignInMethodsInUse thrown, naming how many accounts.
+     *
+     * Which accounts count: those that hold such an identity, are not locked and have a usable way in now. The count is
+     * methods(), the one definition the account's own removals use. An account that has none now loses nothing by
+     * the change, and a locked account cannot sign in anyway (its unlocking is the operator's act, ADR-0022).
+     *
+     * Lock order, as in assertKeepsOne(): the change first (row locks), then the advisory lock of each account in id
+     * order, then the count. The accounts of two operators are locked in the same order and a self-service removal
+     * holds one lock after its row lock, so none of them waits in a circle. The race barrier is the same
+     * `login-methods.check` as in assertKeepsOne(): after the change, before the locks.
+     *
+     * @param  callable(): mixed  $change
+     *
+     * @throws SignInMethodsInUse
+     */
+    public function assertNoneLockedOut(string $method, ?string $providerKey, callable $change): void
+    {
+        $this->db->transaction(function () use ($method, $providerKey, $change): void {
+            $candidates = $this->db->table('identities')->join('users', 'users.id', '=', 'identities.user_id')
+                ->where('identities.method', $method)->whereNull('users.locked_at')
+                ->when($providerKey !== null, fn ($query) => $query->where('identities.provider_key', $providerKey))
+                ->distinct()->orderBy('identities.user_id')->pluck('identities.user_id')->map(fn ($id) => (int) $id)->all();
+            $usable = array_values(array_filter($candidates, fn (int $id) => $this->methodsOf($id) >= 1));
+
+            $change();
+            $this->barrier->reached('login-methods.check');
+
+            foreach ($usable as $id) {
+                $this->db->select('select pg_advisory_xact_lock(hashtext(?))', [self::lockKey($id)]);
+            }
+            $lost = count(array_filter($usable, fn (int $id) => $this->methodsOf($id) === 0));
+            if ($lost > 0) {
+                throw new SignInMethodsInUse($lost);
+            }
+        });
+    }
+
     /** The key of the advisory lock of one account (hashtext of it is the lock). */
     public static function lockKey(int $userId): string
     {
@@ -78,7 +118,11 @@ final class LoginMethodGuard
      */
     public function methods(User $user): int
     {
-        $id = (int) $user->getKey();
+        return $this->methodsOf((int) $user->getKey());
+    }
+
+    private function methodsOf(int $id): int
+    {
         $count = 0;
         if ($this->settings->enabled(LoginMethod::Password) && $this->db->table('users')->where('id', $id)->whereNotNull('password')->exists()) {
             $count++;
