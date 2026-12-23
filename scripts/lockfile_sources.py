@@ -850,7 +850,7 @@ def flat_overrides(manifest: dict[str, Any], name: str) -> tuple[dict[str, str],
             spec = spec["."]
         if isinstance(spec, str) and re.fullmatch(r"(?:@[^/@]+/)?[^/@]+", key):
             value = declared.get(spec[1:], spec) if spec.startswith("$") else spec
-            if value != "*":  # npm leaves the original range alone for an override of `*` (Arborist, Codex on #274)
+            if spec != "*":  # a literal `*` leaves the original range alone (Arborist); `$name` resolving to `*` is a real range (Codex on #274)
                 flat[key] = value
         else:
             errors.append(f"{name}: the override {key!r} in package.json is a selector or a scope; only flat overrides are checked")
