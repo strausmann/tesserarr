@@ -18,9 +18,13 @@ final class WorkerSafeComment
 {
     public const MARKER = 'worker-safe:';
 
+    /** Attribute that ClosureContextVisitor sets on an expression: the comments of its statement. */
+    public const STATEMENT_COMMENTS = 'tesserarr.statementComments';
+
     public static function justifies(Node $node): bool
     {
-        foreach ($node->getComments() as $comment) {
+        $comments = [...$node->getComments(), ...(array) $node->getAttribute(self::STATEMENT_COMMENTS, [])];
+        foreach ($comments as $comment) {
             if (preg_match('/'.preg_quote(self::MARKER, '/').'[ \t]*\S.{2,}/', $comment->getText()) === 1) {
                 return true;
             }

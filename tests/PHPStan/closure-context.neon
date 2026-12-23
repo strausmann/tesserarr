@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Marks every call with "sits in a closure that runs later"; the event listener
+# rule reads it (Tests\PHPStan\Rules\Worker\ClosureContextVisitor).
+services:
+    -
+        class: Tests\PHPStan\Rules\Worker\ClosureContextVisitor
+        tags:
+            - phpstan.parser.richParserNodeVisitor

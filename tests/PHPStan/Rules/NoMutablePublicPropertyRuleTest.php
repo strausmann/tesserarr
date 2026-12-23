@@ -25,8 +25,11 @@ final class NoMutablePublicPropertyRuleTest extends WorkerRuleTestCase
     public function test_it_reports_public_properties_that_anyone_can_write(): void
     {
         $this->analyse([__DIR__.'/../Fixtures/PublicState.php'], [
-            ['Public property App\Fixtures\PublicState\InvitationService::$currentUser can be written by any caller and outlives the request when the object is shared. Make it readonly or private, or justify it with a "worker-safe: <reason>" comment.', 18],
-            ['Public property App\Fixtures\PublicState\InvitationService::$tenant can be written by any caller and outlives the request when the object is shared. Make it readonly or private, or justify it with a "worker-safe: <reason>" comment.', 20],
+            ['Public property App\Fixtures\PublicState\InvitationService::$currentUser can be written by any caller and outlives the request when the object is shared. Make it readonly or private, or justify it with a "worker-safe: <reason>" comment.', 19],
+            ['Public property App\Fixtures\PublicState\InvitationService::$tenant can be written by any caller and outlives the request when the object is shared. Make it readonly or private, or justify it with a "worker-safe: <reason>" comment.', 21],
+            ['Public property App\Fixtures\PublicState\RegistersServices::$current can be written by any caller and outlives the request when the object is shared. Make it readonly or private, or justify it with a "worker-safe: <reason>" comment.', 67],
+            ['Public property App\Fixtures\PublicState\NotAProvider::$singletons can be written by any caller and outlives the request when the object is shared. Make it readonly or private, or justify it with a "worker-safe: <reason>" comment.', 73],
+            ['Public property App\Fixtures\PublicState\NotAProvider::$bindings can be written by any caller and outlives the request when the object is shared. Make it readonly or private, or justify it with a "worker-safe: <reason>" comment.', 75],
         ]);
     }
 

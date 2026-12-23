@@ -109,6 +109,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(OidcHttpClient::class, GuardedOidcClient::class);
 
         // No address reaches a log, not even through the emergency logger.
+        // worker-safe: applies to worker/Octane operation. The image runs classically today (`frankenphp run`, `php_server` without `worker`), so the container is rebuilt per request anyway. In worker mode it keeps the container like Laravel's own LogManager does, and Octane hands every request's application to it (GiveNewApplicationInstanceToLogManager calls setApplication()).
         $this->app->singleton('log', fn (Application $app) => new RedactingLogManager($app));
     }
 

@@ -13,6 +13,7 @@ use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\Type\MixedType;
 use PHPStan\Type\ObjectType;
 
 /**
@@ -22,18 +23,20 @@ use PHPStan\Type\ObjectType;
  * (CONTRIBUTING.md, "Worker-safe code"). Such a binding uses scoped(), or the
  * service reads the value per call.
  *
- * Checked: `singleton()` and `singletonIf()` on a container and on the App
- * facade. A class binding is checked by its constructor parameters, a
- * closure by its parameters and by what it reads (RequestState). A
+ * Checked: `singleton()`, `singletonIf()` and `instance()` on a container (also an untyped
+ * `$app`) and on the App facade. A class binding is checked by its constructor parameters, a
+ * closure by its parameters, by what it reads and by the constructor of the
+ * class it returns (RequestState). The `$singletons` property of a provider
+ * is checked by ProviderSingletonsRule. A
  * "worker-safe: <reason>" comment on the statement allows one binding.
  *
- * @implements Rule<Node\Stmt\Expression>
+ * @implements Rule<Node\Expr\CallLike>
  */
 final class SingletonRequestStateRule implements Rule
 {
-    private const METHODS = ['singleton', 'singletonif'];
+    private const METHODS = ['singleton', 'singletonif', 'instance'];
 
-    private const MESSAGE = 'Singleton %s is built from request state (%s). The value of the first request stays for every later request in worker mode. Bind it with scoped() or read the value per call, or justify it with a "worker-safe: <reason>" comment.';
+    public const MESSAGE = 'Singleton %s is built from request state (%s). The value of the first request stays for every later request in worker mode. Bind it with scoped() or read the value per call, or justify it with a "worker-safe: <reason>" comment.';
 
     private readonly RequestState $requestState;
 
@@ -44,7 +47,7 @@ final class SingletonRequestStateRule implements Rule
 
     public function getNodeType(): string
     {
-        return Node\Stmt\Expression::class;
+        return Node\Expr\CallLike::class;
     }
 
     /**
@@ -52,13 +55,13 @@ final class SingletonRequestStateRule implements Rule
      */
     public function processNode(Node $node, Scope $scope): array
     {
-        $call = $node->expr;
+        $call = $node;
         if (! $this->isSingletonBinding($call, $scope) || WorkerSafeComment::justifies($node)) {
             return [];
         }
         /** @var Node\Expr\MethodCall|Node\Expr\StaticCall $call */
-        $args = $call->getArgs();
-        if ($args === []) {
+        // `singleton(...)` as a first-class callable has no arguments to read.
+        if ($call->isFirstClassCallable() || ($args = $call->getArgs()) === []) {
             return [];
         }
 
@@ -66,8 +69,20 @@ final class SingletonRequestStateRule implements Rule
         $concrete = $args[1]->value ?? null;
         $name = $abstract ?? ($args[0]->value instanceof Node\Scalar\String_ ? $args[0]->value->value : '?');
 
-        if ($concrete instanceof Node\Expr\Closure || $concrete instanceof Node\Expr\ArrowFunction) {
+        if ($call->name instanceof Node\Identifier && $call->name->toLowerString() === 'instance') {
+            // An object that exists already: what it was built from, not a binding.
+            $findings = $concrete === null ? [] : $this->requestState->inExpression($concrete, $scope);
+        } elseif ($concrete instanceof Node\Expr\Closure || $concrete instanceof Node\Expr\ArrowFunction) {
             $findings = $this->requestState->inClosure($concrete, $scope);
+            // One finding per binding is enough: the returned class is looked at
+            // only when the closure itself reads no request state.
+            if ($findings === []) {
+                foreach ($this->requestState->returnedClasses($concrete, $scope) as $returned) {
+                    foreach ($this->requestState->inConstructorOf($returned) as $finding) {
+                        $findings[] = sprintf('the closure returns %s, %s', $returned, $finding);
+                    }
+                }
+            }
         } else {
             $class = $concrete === null ? $abstract : $this->className($concrete, $scope);
             $findings = $class === null ? [] : $this->requestState->inConstructorOf($class);
@@ -84,7 +99,7 @@ final class SingletonRequestStateRule implements Rule
         return $errors;
     }
 
-    private function isSingletonBinding(Node\Expr $call, Scope $scope): bool
+    private function isSingletonBinding(Node $call, Scope $scope): bool
     {
         if (! ($call instanceof Node\Expr\MethodCall || $call instanceof Node\Expr\StaticCall)
             || ! $call->name instanceof Node\Identifier
@@ -94,12 +109,16 @@ final class SingletonRequestStateRule implements Rule
 
         if ($call instanceof Node\Expr\StaticCall) {
             return $call->class instanceof Node\Name
-                && $scope->resolveName($call->class) === 'Illuminate\Support\Facades\App';
+                && FacadeAlias::resolve($scope->resolveName($call->class)) === 'Illuminate\Support\Facades\App';
         }
 
-        return (new ObjectType('Illuminate\Contracts\Container\Container'))
-            ->isSuperTypeOf($scope->getType($call->var))
-            ->yes();
+        // An untyped `$app` (a closure parameter without a type) may be the
+        // container. An object of another type is not, even when it could be a
+        // subclass that is one.
+        $type = $scope->getType($call->var);
+
+        return $type instanceof MixedType
+            || (new ObjectType('Illuminate\Contracts\Container\Container'))->isSuperTypeOf($type)->yes();
     }
 
     /**
