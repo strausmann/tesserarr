@@ -16,8 +16,11 @@ ANOTHER package on the same host, with the matching integrity. So the URL must
 also name the package and version of its entry.
 
 Every package-lock.json and composer.lock of the repository is checked, found
-by walking the tree (the root, .github/release-tools/, website/ and any later
-one), without the copies inside installed packages (node_modules/, vendor/).
+with `git ls-files` (the root, .github/release-tools/, website/ and any later
+one; a committed lockfile under vendor/, node_modules/ or .dev/ counts, an
+installed copy that git ignores does not). A yarn.lock, pnpm-lock.yaml,
+npm-shrinkwrap.json, bun.lock or bun.lockb is refused: nothing here would
+check what it installs.
 
 npm (package-lock.json, lockfile version 2 or 3): every package resolves to exactly
 https://registry.npmjs.org/<name>/-/<basename>-<version>.tgz (for a scoped
@@ -56,6 +59,15 @@ dependency fields compared with the registry, so the lockfile cannot invent
 one; it also derives which packages the runtime needs, which must not be
 flagged `dev` (`npm ci --omit=dev` would drop them, also from the licence
 gate) or, when required, `optional`.
+
+Every dependency must also resolve to a copy that satisfies the range its
+consumer declares, by Node's lookup (range_errors; what `npm ls` calls
+"invalid"): for package.json and for each entry, over dependencies,
+optionalDependencies and peerDependencies, with npm's semver rules (^, ~,
+||, x-ranges, hyphen ranges, prereleases only with a comparator of their own
+major.minor.patch), `npm:` aliases and the overrides of package.json. A
+consumer moved in the tree, or a lock that places an older copy under it,
+fails here even when the per-name comparison against the base sees nothing.
 
 Composer (composer.lock): GitHub URLs alone prove nothing about which package
 they hold, so every package that is not a `path` package is compared with
@@ -107,7 +119,8 @@ an npm alias that only a dependency (not package.json) declares, a Composer
 metapackage without dist or source, a dev-* version whose reference moved on
 Packagist, a path repository declared with a glob, and an npm dedupe that
 lets a package load an older copy already in the tree (within its range, but
-below what it loaded on the base).
+below what it loaded on the base), and a dependency range that is a dist tag
+(`latest`), a URL or `workspace:`, which no version check can read.
 
 A lockfile that does not exist on the branch is skipped; none at all fails, and
 so does a lockfile without packages.
@@ -133,8 +146,9 @@ from urllib.parse import quote, unquote, urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 NPM_LOCKFILE = "package-lock.json"
 COMPOSER_LOCKFILE = "composer.lock"
-# Installed packages carry lockfiles of their own; the repository's are elsewhere.
-SKIP_DIRS = frozenset({".git", "node_modules", "vendor", ".dev"})
+# Lockfiles of other package managers. Nothing here reads them, so one that
+# appears would be installed from without any of these checks.
+FOREIGN_LOCKFILES = frozenset({"yarn.lock", "pnpm-lock.yaml", "npm-shrinkwrap.json", "bun.lock", "bun.lockb"})
 NPM_HOSTS = frozenset({"registry.npmjs.org"})
 COMPOSER_HOSTS = frozenset({"github.com", "api.github.com", "codeload.github.com", "repo.packagist.org"})
 
@@ -592,6 +606,294 @@ def orphan_errors(lock: dict[str, Any], name: str, manifest: dict[str, Any]) -> 
     return errors
 
 
+# --- npm semver ranges ------------------------------------------------------
+# What node-semver (the library npm uses) accepts, with its default options
+# (not loose, no includePrerelease): comparators < <= > >= =, ^ ~ ~>, x-ranges
+# and partial versions, hyphen ranges, `||`, and the rule that a prerelease
+# version only satisfies a comparator set that names a prerelease of the same
+# major.minor.patch. Ported from semver/classes/range.js; scripts/test_lockfile_sources.py
+# holds a table whose expected results come from node-semver itself.
+_NUM = r"0|[1-9][0-9]*"
+_XID = rf"(?:{_NUM}|[xX*])"
+_PRE_ID = r"(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+_PRE = rf"(?:-{_PRE_ID}(?:\.{_PRE_ID})*)"
+_BUILD = r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)"
+_PARTIAL = rf"[v=\s]*({_XID})(?:\.({_XID})(?:\.({_XID})(?:({_PRE}))?(?:{_BUILD})?)?)?"
+_PARTIAL_RE = re.compile(rf"\A{_PARTIAL}\Z")
+_XRANGE_RE = re.compile(rf"\A(<=|>=|<|>|=)?\s*{_PARTIAL}\Z")
+_CARET_RE = re.compile(rf"\A\^{_PARTIAL}\Z")
+_TILDE_RE = re.compile(rf"\A~>?{_PARTIAL}\Z")
+_HYPHEN_RE = re.compile(rf"\A\s*({_PARTIAL})\s+-\s+({_PARTIAL})\s*\Z")
+_COMPARATOR_RE = re.compile(rf"\A(<=|>=|<|>|=)?[v=\s]*({_NUM})\.({_NUM})\.({_NUM})({_PRE})?(?:{_BUILD})?\Z")
+Precedence = tuple[Any, ...]
+Comparator = tuple[str, tuple[int, int, int, tuple[Any, ...]]]
+
+
+def _precedence(major: int, minor: int, patch: int, pre: tuple[Any, ...]) -> Precedence:
+    # No prerelease ranks above any prerelease; numeric identifiers rank below
+    # alphanumeric ones and compare as numbers, the others as ASCII text.
+    return (major, minor, patch, 0 if pre else 1, pre)
+
+
+def _pre_parts(pre: str | None) -> tuple[Any, ...]:
+    if not pre:
+        return ()
+    return tuple((0, int(x), "") if x.isdigit() else (1, 0, x) for x in pre.lstrip("-").split("."))
+
+
+def parse_version(version: str) -> tuple[int, int, int, tuple[Any, ...]] | None:
+    """A strict semantic version as (major, minor, patch, prerelease parts), else None."""
+    match = SEMVER_RE.match(version)
+    if not match:
+        return None
+    pre = re.match(r"[^-+]+-([^+]+)", version)
+    return int(match.group(1)), int(match.group(2)), int(match.group(3)), _pre_parts(pre.group(1) if pre else None)
+
+
+def _is_x(value: str | None) -> bool:
+    return value is None or value in ("x", "X", "*")
+
+
+def _desugar(comp: str) -> list[str] | None:
+    """One whitespace-free comparator as primitive comparator strings, None when it is no range syntax."""
+    caret = _CARET_RE.match(comp)
+    tilde = _TILDE_RE.match(comp)
+    if caret or tilde:
+        match = caret or tilde
+        assert match is not None
+        major, minor, patch, pre = match.group(1), match.group(2), match.group(3), match.group(4) or ""
+        if _is_x(major):
+            return [""]
+        if _is_x(minor):
+            return [f">={major}.0.0", f"<{int(major) + 1}.0.0-0"]
+        if _is_x(patch):
+            if caret and int(major) != 0:
+                return [f">={major}.{minor}.0", f"<{int(major) + 1}.0.0-0"]
+            return [f">={major}.{minor}.0", f"<{major}.{int(minor) + 1}.0-0"]
+        low = f">={major}.{minor}.{patch}{pre}"
+        if tilde:
+            high = f"<{major}.{int(minor) + 1}.0-0"
+        elif int(major) != 0:
+            high = f"<{int(major) + 1}.0.0-0"
+        elif int(minor) == 0:
+            high = f"<{major}.{minor}.{int(patch) + 1}-0"
+        else:
+            high = f"<{major}.{int(minor) + 1}.0-0"
+        return [low, high]
+    match = _XRANGE_RE.match(comp)
+    if not match:
+        return None
+    gtlt, major, minor, patch = match.group(1), match.group(2), match.group(3), match.group(4)
+    pre = match.group(5) or ""
+    any_x = _is_x(major) or _is_x(minor) or _is_x(patch)
+    if gtlt == "=" and any_x:
+        gtlt = None
+    if _is_x(major):
+        return ["<0.0.0-0"] if gtlt in (">", "<") else [""]
+    if gtlt and any_x:
+        low_minor = 0 if _is_x(minor) else int(minor)
+        number = [int(major), low_minor, 0]
+        if gtlt == ">":
+            gtlt = ">="
+            if _is_x(minor):
+                number = [int(major) + 1, 0, 0]
+            else:
+                number = [int(major), int(minor) + 1, 0]
+        elif gtlt == "<=":
+            gtlt = "<"
+            number = [int(major) + 1, 0, 0] if _is_x(minor) else [int(major), int(minor) + 1, 0]
+        end = "-0" if gtlt == "<" else ""
+        return [f"{gtlt}{number[0]}.{number[1]}.{number[2]}{end}"]
+    if _is_x(minor):
+        return [f">={major}.0.0", f"<{int(major) + 1}.0.0-0"]
+    if _is_x(patch):
+        return [f">={major}.{minor}.0", f"<{major}.{int(minor) + 1}.0-0"]
+    return [f"{gtlt or ''}{major}.{minor}.{patch}{pre}"]
+
+
+def _hyphen(text: str) -> list[str] | None:
+    match = _HYPHEN_RE.match(text)
+    if not match:
+        return None
+    # groups: 1 from, 2-5 its parts, 6 to, 7-10 its parts
+    low_major, low_minor, low_patch, low_pre = match.group(2), match.group(3), match.group(4), match.group(5) or ""
+    high_major, high_minor, high_patch, high_pre = match.group(7), match.group(8), match.group(9), match.group(10) or ""
+    if _is_x(low_major):
+        low = ""
+    elif _is_x(low_minor):
+        low = f">={low_major}.0.0"
+    elif _is_x(low_patch):
+        low = f">={low_major}.{low_minor}.0"
+    else:
+        low = f">={low_major}.{low_minor}.{low_patch}{low_pre}"
+    if _is_x(high_major):
+        high = ""
+    elif _is_x(high_minor):
+        high = f"<{int(high_major) + 1}.0.0-0"
+    elif _is_x(high_patch):
+        high = f"<{high_major}.{int(high_minor) + 1}.0-0"
+    elif high_pre:
+        high = f"<={high_major}.{high_minor}.{high_patch}{high_pre}"
+    else:
+        high = f"<={high_major}.{high_minor}.{high_patch}"
+    return [low, high]
+
+
+def parse_range(spec: str) -> list[list[Comparator]] | None:
+    """An npm version range as comparator sets (OR of ANDs), or None when it is not a range."""
+    if len(spec) > 256:
+        return None
+    sets: list[list[Comparator]] = []
+    for alternative in spec.split("||"):
+        text = re.sub(r"(<=|>=|<|>|=|~>|~|\^)\s+", r"\1", alternative.strip())
+        primitives = _hyphen(alternative)
+        if primitives is None:
+            primitives = []
+            for comp in text.split():
+                part = _desugar(comp)
+                if part is None:
+                    return None
+                primitives.extend(part)
+        comparators: list[Comparator] = []
+        for primitive in primitives:
+            if primitive == "":
+                continue  # matches everything, but not a prerelease (see satisfies)
+            match = _COMPARATOR_RE.match(primitive)
+            if not match:
+                return None
+            major, minor, patch = int(match.group(2)), int(match.group(3)), int(match.group(4))
+            comparators.append((match.group(1) or "=", (major, minor, patch, _pre_parts(match.group(5)))))
+        sets.append(comparators)
+    return sets
+
+
+def satisfies(version: str, spec: str) -> bool | None:
+    """Whether `version` satisfies the npm range `spec`; None when either is not valid syntax."""
+    parsed = parse_version(version)
+    sets = parse_range(spec)
+    if parsed is None or sets is None:
+        return None
+    key = _precedence(*parsed)
+    for comparators in sets:
+        if not all(
+            {
+                "=": key == _precedence(*bound),
+                "<": key < _precedence(*bound),
+                "<=": key <= _precedence(*bound),
+                ">": key > _precedence(*bound),
+                ">=": key >= _precedence(*bound),
+            }[operator]
+            for operator, bound in comparators
+        ):
+            continue
+        if parsed[3] and not any(bound[3] and bound[:3] == parsed[:3] for _, bound in comparators):
+            continue  # a prerelease needs a comparator that names a prerelease of its own major.minor.patch
+        return True
+    return False
+
+
+def _override_specs(manifest: dict[str, Any]) -> tuple[dict[str, str], dict[str, list[str]]]:
+    """Overrides of package.json: the ones that replace a range everywhere, and the scoped ones.
+
+    {"pkg": "spec"} and {"pkg": {".": "spec"}} replace the range of every
+    dependency on pkg. Any other form (a selector `pkg@range`, a nested scope)
+    applies to some consumers only; its specs are accepted in addition to the
+    declared range. `$name` stands for the range package.json declares for name.
+    """
+    declared: dict[str, str] = {}
+    for kind in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
+        declared.update({k: v for k, v in (manifest.get(kind) or {}).items() if isinstance(v, str)})
+    forced: dict[str, str] = {}
+    scoped: dict[str, list[str]] = {}
+
+    def value(spec: str) -> str:
+        return declared.get(spec[1:], spec) if spec.startswith("$") else spec
+
+    def walk(tree: dict[str, Any], top: bool) -> None:
+        for key, spec in tree.items():
+            if key == ".":
+                continue
+            package = re.sub(r"(?<=.)@.*\Z", "", key)  # a `pkg@selector` key; the @ of a scope stays
+            leaf = spec if isinstance(spec, str) else spec.get(".") if isinstance(spec, dict) else None
+            if isinstance(leaf, str):
+                if top and package == key:
+                    forced[package] = value(leaf)
+                else:
+                    scoped.setdefault(package, []).append(value(leaf))
+            if isinstance(spec, dict):
+                walk(spec, False)
+
+    overrides = manifest.get("overrides")
+    if isinstance(overrides, dict):
+        walk(overrides, True)
+    return forced, scoped
+
+
+_NPM_ALIAS_SPEC = re.compile(r"\Anpm:((?:@[^/@]+/)?[^/@]+)@(.*)\Z")
+
+
+def range_errors(lock: dict[str, Any], name: str, manifest: dict[str, Any]) -> list[str]:
+    """Every dependency resolves to a copy that satisfies the range its consumer declares.
+
+    This is what `npm ls` reports as "invalid", checked for package.json (the
+    owned root) and for every entry of the lock by Node's lookup (_resolve),
+    so a consumer moved in the tree, or a lock that places an older copy
+    under it, cannot load a version its own range excludes. The ranges of the
+    entries are compared with the registry by npm_metadata_errors. A range
+    that is a dist tag, a URL or `workspace:` cannot be checked and is an error
+    (npm has no workspace: ranges; the project has no workspaces). A
+    dependency that is missing is an error unless it is optional (a required
+    peer included).
+    """
+    packages = {k: v for k, v in (lock.get("packages") or {}).items() if k and isinstance(v, dict)}
+    forced, scoped = _override_specs(manifest)
+    errors: list[str] = []
+
+    def check(location: str, consumer: str, dependency: str, spec: Any, optional: bool) -> None:
+        target = _resolve(packages, location, dependency)
+        if target is None:
+            if not optional:
+                errors.append(f"{name}: {consumer} depends on {dependency}, which the lock does not hold")
+            return
+        entry = packages[target]
+        version = str(entry.get("version"))
+        real = str(entry.get("name") or target.rsplit("node_modules/", 1)[-1])
+        accepted = [forced[dependency]] if dependency in forced else [spec, *scoped.get(dependency, [])]
+        reasons: list[str] = []
+        for candidate in accepted:
+            if not isinstance(candidate, str):
+                reasons.append(f"the range {candidate!r}")
+                continue
+            alias = _NPM_ALIAS_SPEC.match(candidate)
+            wanted, requirement = (alias.group(1), alias.group(2)) if alias else (dependency, candidate)
+            result = satisfies(version, requirement.strip())
+            if result is None:
+                reasons.append(f"{candidate!r}, which cannot be checked")
+            elif real != wanted:
+                reasons.append(f"{candidate!r}, but {target} is the package {real}")
+            elif result:
+                return
+            else:
+                reasons.append(f"{candidate!r}")
+        errors.append(f"{name}: {consumer} loads {dependency} {version} ({target}), which does not satisfy {' or '.join(reasons)}")
+
+    roots = (
+        ("dependencies", False), ("devDependencies", False), ("optionalDependencies", True), ("peerDependencies", False),
+    )  # fmt: skip
+    for kind, optional in roots:
+        for dependency, spec in (manifest.get(kind) or {}).items():
+            check("", "package.json", dependency, spec, optional)
+    for key, entry in sorted(packages.items()):
+        meta = entry.get("peerDependenciesMeta") or {}
+        for dependency, spec in (entry.get("dependencies") or {}).items():
+            check(key, key, dependency, spec, False)
+        for dependency, spec in (entry.get("optionalDependencies") or {}).items():
+            check(key, key, dependency, spec, True)
+        for dependency, spec in (entry.get("peerDependencies") or {}).items():
+            check(key, key, dependency, spec, isinstance(meta.get(dependency), dict) and bool(meta[dependency].get("optional")))
+    return errors
+
+
 PACKAGIST = "https://repo.packagist.org/p2/"
 COMPOSER_NAME_RE = re.compile(r"\A[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*\Z")
 Fetch = Callable[[str], Any]
@@ -988,17 +1290,40 @@ def composer_errors(
     return errors
 
 
-def discover_lockfiles(root: Path) -> tuple[list[str], list[str]]:
-    """The npm and Composer lockfiles under root, as sorted POSIX paths relative to it."""
+def _tracked_files(root: Path) -> list[str] | None:
+    """The files git knows in `root` (tracked, plus new ones that are not ignored), or None outside a repository."""
+    import subprocess
+
+    done = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        capture_output=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        return None
+    return sorted({f for f in done.stdout.decode("utf-8", "surrogateescape").split("\0") if f})
+
+
+def discover_lockfiles(root: Path) -> tuple[list[str], list[str], list[str]]:
+    """The npm, Composer and foreign lockfiles of the repository, as sorted POSIX paths relative to root.
+
+    Found with `git ls-files`, not by walking the tree: a lockfile that is
+    committed under vendor/, node_modules/ or .dev/ is part of the repository
+    and is checked like any other, while an installed copy that git ignores is
+    not. Outside a git repository the lists are empty; main() refuses that.
+    """
     npm: list[str] = []
     composer: list[str] = []
-    for directory, subdirs, files in os.walk(root):
-        subdirs[:] = sorted(d for d in subdirs if d not in SKIP_DIRS)
-        rel_dir = PurePosixPath(Path(directory).relative_to(root).as_posix())
-        for name, found in ((NPM_LOCKFILE, npm), (COMPOSER_LOCKFILE, composer)):
-            if name in files:
-                found.append(str(rel_dir / name) if str(rel_dir) != "." else name)
-    return sorted(npm), sorted(composer)
+    foreign: list[str] = []
+    for rel in _tracked_files(root) or []:
+        base = PurePosixPath(rel).name
+        if base == NPM_LOCKFILE:
+            npm.append(rel)
+        elif base == COMPOSER_LOCKFILE:
+            composer.append(rel)
+        elif base in FOREIGN_LOCKFILES:
+            foreign.append(rel)
+    return npm, composer, foreign
 
 
 def main(argv: list[str] | None = None, fetch: Fetch = fetch_json) -> int:
@@ -1021,7 +1346,14 @@ def main(argv: list[str] | None = None, fetch: Fetch = fetch_json) -> int:
         return 1
     errors: list[str] = []
     checked: list[str] = []
-    npm_files, composer_files = discover_lockfiles(args.root)
+    if _tracked_files(args.root) is None:
+        print(f"::error::{args.root} is not a git repository; the lockfiles cannot be listed with git ls-files", file=sys.stderr)
+        return 1
+    npm_files, composer_files, foreign_files = discover_lockfiles(args.root)
+    errors.extend(
+        f"{rel}: a lockfile of another package manager; this project installs with npm and Composer only"
+        for rel in foreign_files
+    )
     for files, npm in ((npm_files, True), (composer_files, False)):
         for rel in files:
             path = args.root / rel
@@ -1054,6 +1386,8 @@ def main(argv: list[str] | None = None, fetch: Fetch = fetch_json) -> int:
                 found = npm_errors(lock, rel, manifest)
                 if not found:
                     found = orphan_errors(lock, rel, manifest)
+                if not found:
+                    found = range_errors(lock, rel, manifest)
                 errors.extend(found)
                 if not found and not args.offline:
                     errors.extend(npm_metadata_errors(lock, rel, fetch))
