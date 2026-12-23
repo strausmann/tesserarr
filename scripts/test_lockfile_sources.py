@@ -725,6 +725,15 @@ class RangeTest(unittest.TestCase):
             with self.subTest(manifest=manifest):
                 self.assertEqual(len(ls.range_errors(lock, "x", manifest)), expected)
 
+    def test_a_direct_declaration_replaces_a_peer_range_of_the_same_name(self) -> None:
+        # Measured with npm 11.21: dependencies ^7 with peerDependencies ^6 locks 7.x (Codex on #274).
+        v2 = self.lock(**{"node_modules/a": self.entry("2.0.0")})
+        self.assertEqual(ls.range_errors(v2, "x", {"dependencies": {"a": "^2"}, "peerDependencies": {"a": "^1"}}), [])
+        self.assertEqual(len(ls.range_errors(v2, "x", {"peerDependencies": {"a": "^1"}})), 1)
+        self.assertEqual(len(ls.range_errors(v2, "x", {"dependencies": {"a": "^1"}, "peerDependencies": {"a": "^2"}})), 1)
+        entry = self.lock(**{"node_modules/z": self.entry("1.0.0", dependencies={"a": "^2"}, peerDependencies={"a": "^1"}), "node_modules/a": self.entry("2.0.0")})
+        self.assertEqual(ls.range_errors(entry, "x", {"dependencies": {"z": "^1", "a": "^2"}}), [])
+
     def test_a_name_in_optional_dependencies_of_a_lock_entry_overrides_the_required_one(self) -> None:
         lock = self.lock(**{"node_modules/z": self.entry("1.0.0", dependencies={"y": "^1"}, optionalDependencies={"y": "^1"})})
         self.assertEqual(ls.range_errors(lock, "x", {"dependencies": {"z": "^1"}}), [])
