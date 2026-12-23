@@ -248,5 +248,109 @@ class PrMetadataWorkflowTest(unittest.TestCase):
             self.assertIn(f'name: "{name}"', labels)
 
 
+
+def code_lines(text: str) -> list[str]:
+    """The lines of a workflow without comments, stripped."""
+    return [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith("#")]
+
+
+def steps_of(text: str, job: str) -> list[str]:
+    """The steps of one job as text blocks (a step starts with `      - ` at the indent of the steps)."""
+    body = text[text.index(f"\n  {job}:\n") + 1 :]
+    following = re.search(r"\n  [a-z][a-z-]*:\n", body[len(job) + 4 :])
+    if following:
+        body = body[: len(job) + 4 + following.start()]
+    return [b for b in re.split(r"\n      - ", body)[1:]]
+
+
+# The inputs of actions/create-github-app-token at the pinned commit (its action.yml, read for #129):
+# `app-id` is deprecated in favour of `client-id`; main.js reads `client-id` first and falls back to `app-id`.
+# `owner`, `repositories` and `enterprise` are declared too but must stay unused here (test_no_token_step_names_an_owner_or_repositories).
+APP_TOKEN_INPUTS = {"client-id", "app-id", "private-key", "owner", "repositories", "enterprise", "skip-token-revoke", "github-api-url"}
+APP_TOKEN_PIN = "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc"
+
+
+def with_keys(step: str) -> set[str]:
+    block = step.split("\n        with:\n", 1)
+    if len(block) < 2:
+        return set()
+    return set(re.findall(r"^          ([a-z][a-z-]*):", block[1].split("\n        env:")[0], re.M))
+
+
+class RenovateAppCredentialsTest(unittest.TestCase):
+    """#129: the client ID is a repository variable; the app ID keeps working while the variable is empty."""
+
+    WORKFLOW_FILES = ("renovate.yml",)
+
+    def token_steps(self, name: str) -> dict[str, str]:
+        text = (WORKFLOWS / name).read_text()
+        found: dict[str, str] = {}
+        for job in re.findall(r"^  ([a-z][a-z-]*):$", text.split("\njobs:\n", 1)[1], re.M):
+            for step in steps_of(text, job):
+                if APP_TOKEN_PIN in step:
+                    found["client" if "client-id:" in step else "legacy"] = step
+        return found
+
+    def test_there_is_one_step_per_way_and_each_runs_only_in_its_mode(self) -> None:
+        for name in self.WORKFLOW_FILES:
+            with self.subTest(workflow=name):
+                steps = self.token_steps(name)
+                self.assertEqual(sorted(steps), ["client", "legacy"])
+                self.assertIn("if: steps.app.outputs.mode == 'client'", steps["client"])
+                self.assertIn("if: steps.app.outputs.mode == 'legacy'", steps["legacy"])
+                self.assertIn("client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}", steps["client"])
+                self.assertNotIn("app-id:", steps["client"].replace("client-id:", ""))
+                self.assertIn("app-id: ${{ secrets.RENOVATE_APP_ID }}", steps["legacy"])
+                self.assertNotIn("client-id:", steps["legacy"])
+
+    def test_every_input_is_one_the_pinned_action_declares(self) -> None:
+        for name in self.WORKFLOW_FILES:
+            for way, step in self.token_steps(name).items():
+                with self.subTest(workflow=name, way=way):
+                    unknown = {k for k in with_keys(step) if k not in APP_TOKEN_INPUTS and not k.startswith("permission-")}
+                    self.assertEqual(unknown, set())
+                    self.assertIn("private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}", step)
+
+    def test_no_token_step_names_an_owner_or_repositories(self) -> None:
+        # With `owner` and no (or an empty) `repositories` the pinned action creates a token for ALL repositories of
+        # the owner (lib/main.js, "Creating token for all repositories owned by ..."), and the event object of a
+        # `schedule` run is not reliably filled, so `repositories: ${{ github.event.repository.name }}` can be empty
+        # (N8). Without both inputs the action takes GITHUB_REPOSITORY, which is always set.
+        seen = 0
+        for path in sorted(WORKFLOWS.glob("*.yml")):
+            text = path.read_text()
+            for step in re.split(r"\n      - ", text):
+                if "actions/create-github-app-token@" not in step:
+                    continue
+                seen += 1
+                with self.subTest(workflow=path.name):
+                    self.assertTrue({"owner", "repositories", "enterprise"}.isdisjoint(with_keys(step)), step)
+                    self.assertNotIn("github.event.repository", step)
+        self.assertGreaterEqual(seen, 2)
+
+    def test_the_mode_prefers_the_client_id_and_needs_the_key(self) -> None:
+        for name in self.WORKFLOW_FILES:
+            blocks = [b for b in run_blocks((WORKFLOWS / name).read_text()) if "mode=" in b]
+            with self.subTest(workflow=name):
+                self.assertEqual(len(blocks), 1)
+                self.assertIn('if [ -n "$APP_KEY" ]; then', blocks[0])
+                self.assertIn('if [ -n "$CLIENT_ID" ]; then mode=client; elif [ -n "$APP_ID" ]; then mode=legacy; fi', blocks[0])
+                self.assertIn('echo "mode=$mode" >> "$GITHUB_OUTPUT"', blocks[0])
+
+    def test_renovate_takes_the_token_of_whichever_step_ran(self) -> None:
+        text = (WORKFLOWS / "renovate.yml").read_text()
+        self.assertIn("token: ${{ steps.token.outputs.token || steps.token-legacy.outputs.token }}", text)
+        self.assertIn("CLIENT_ID: ${{ vars.RENOVATE_APP_CLIENT_ID }}", text)
+
+    def test_renovate_does_not_open_npm_to_remote_tarballs(self) -> None:
+        # `npm_config_allow_remote=all` made npm 12 write a lockfile for #227, and that lockfile lacks a required
+        # dependency of semantic-release (review on #274, I2). The npm 12 error EALLOWREMOTE for the release tools
+        # is a hand step instead (CONTRIBUTING.md, "The release tools lockfile").
+        text = (WORKFLOWS / "renovate.yml").read_text()
+        self.assertNotIn("allow_remote", "\n".join(code_lines(text)))
+        self.assertNotIn("allow-remote", "\n".join(code_lines(text)))
+        self.assertNotIn("RENOVATE_CUSTOM_ENV_VARIABLES", "\n".join(code_lines(text)))
+
+
 if __name__ == "__main__":
     unittest.main()
