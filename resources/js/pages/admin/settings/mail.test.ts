@@ -6,7 +6,10 @@ import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const inertia = vi.hoisted(() => ({
-    page: { props: {} as Record<string, unknown>, url: '/' },
+    page: { props: {} as Record<string, unknown>, url: '/' } as {
+        props: Record<string, unknown>;
+        url: string;
+    },
     router: { post: vi.fn(), put: vi.fn(), delete: vi.fn() },
 }));
 
@@ -17,9 +20,11 @@ vi.mock('@/lib/confirmation.svelte', () => ({
 }));
 vi.mock('@inertiajs/svelte', async (original) => ({
     ...(await original<Record<string, unknown>>()),
-    page: inertia.page,
+    page: (await import('./mail-page.test-support.svelte')).page,
     router: inertia.router,
 }));
+const { page: reactivePage } = await import('./mail-page.test-support.svelte');
+inertia.page = reactivePage;
 
 const { default: Mail } = await import('./Mail.svelte');
 
@@ -283,5 +288,28 @@ describe('Mail settings page', () => {
             { client_id: 'tesserarr-device' },
             expect.anything(),
         );
+    });
+
+    it('keeps the client id field open when the typed id fails at the device sign-in', async () => {
+        inertia.router.post.mockReset();
+        await render(discovered(true), {
+            client_id:
+                'The mail server does not let Tesserarr register a client.',
+        });
+        // The next answer carries another error key: the field must not disappear.
+        inertia.page.props = {
+            translations: {},
+            errors: { device: 'The server did not accept the client.' },
+        };
+        await tick();
+        await tick();
+
+        expect(
+            [...document.querySelectorAll('input')].some((i) =>
+                i.labels?.[0]?.textContent?.includes(
+                    'mail_settings.field.client_id',
+                ),
+            ),
+        ).toBe(true);
     });
 });

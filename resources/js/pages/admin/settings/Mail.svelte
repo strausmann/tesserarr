@@ -141,8 +141,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     // The verification page of the mail server, only when it is an absolute https URL.
     // A server that refused to register a client is answered at the client id field (issue 215): it stays open,
-    // with the reason beside it, and the button then starts the sign-in with the id that was typed.
-    const askClientId = $derived(errors.client_id !== undefined);
+    // with the reason beside it, and the button then starts the sign-in with the id that was typed. It stays open
+    // once it was asked for: a later failure of the sign-in (another error key) does not close it again.
+    let refused = $state(false);
+    $effect(() => {
+        if (errors.client_id !== undefined) refused = true;
+    });
+    const askClientId = $derived(refused);
     const deviceLink = $derived(safeHttpsUrl(pending?.device?.verification_uri_complete) ?? safeHttpsUrl(pending?.device?.verification_uri));
 
     let confirmDisconnect = $state(false);
