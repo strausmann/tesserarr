@@ -457,6 +457,19 @@ fails there with its URI. Do not call `hasRole()`, `hasPermissionTo()` or `Gate:
 shared Inertia prop `permissions` to show or hide controls. Static analysis refuses spatie's checks outside the
 Authorizer and the RoleGuard, and any lookup of an account by its e-mail address (`tests/PHPStan/authorization.neon`).
 
+### Rate limits on routes
+
+A limited route names its counter: `throttle:N,M,<route name>` (ADR-0024). Without the third parameter the framework keys
+a signed-in person by the account only, and every such route would share one counter, so polling one route could use up
+the limit of another. Routes that share a budget on purpose (issuing a token, guesses at the password, redeeming an
+invitation, the proof for a sensitive action, the mail connection) use one counter name and are listed with a reason in
+`App\Http\Throttle\RouteCounters::SHARED`. `tests/Feature/Security/RouteCountersTest.php` fails for a route without a
+counter name and for a counter name used by several routes that is not listed. A named limiter (`throttle:login`) has its
+own counter by its name. In the browser tests the e2e sign-in empties all counters of the account.
+
+A page that sends a request tells a 429 from a fault: `appFetch` and the Inertia `http` client show
+`request.throttled` (`resources/js/lib/throttled.ts`); a call site may add a better message of its own.
+
 ### Web UI: the on-screen keyboard and inputs
 
 Tesserarr is used on phones. When a field has the focus and the on-screen keyboard is open, the field, its list and the

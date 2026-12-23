@@ -1350,6 +1350,7 @@
     "redeem.password_again": "Passwort wiederholen",
     "redeem.username": "Benutzername",
     "redeem.username_hint": "Keine E-Mail-Adresse – der Benutzername ist für andere sichtbar. 3 bis 64 Zeichen: Buchstaben, Ziffern, Punkt, Bindestrich. Groß und klein zählt gleich.",
+    "request.throttled": "Zu viele Anfragen in kurzer Zeit. Warten Sie einen Moment und versuchen Sie es dann erneut.",
     "roles.box": ":permission für :role",
     "roles.built_in": "vorgegeben, fest",
     "roles.col.permission": "Recht",

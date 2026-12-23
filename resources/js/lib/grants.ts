@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { appRequest } from './app-api';
+import { appFetch } from './updates.svelte';
 import type { Rule } from './catalog';
 
 /**
@@ -203,7 +204,7 @@ export async function searchFolders(
         `/api/v1/app/shares/${shareId}/folders/search?q=${encodeURIComponent(text)}`,
         'GET',
         undefined,
-        (input, init) => fetch(input, { ...init, signal }),
+        (input, init) => appFetch(input, { ...init, signal }),
     );
     if (!response.ok) throw await codeOf(response);
 

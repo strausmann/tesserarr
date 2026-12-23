@@ -51,7 +51,7 @@ Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])->middl
 
 Route::get('user/confirm-password', [ConfirmablePasswordController::class, 'show'])->middleware('auth:web')->name('password.confirm');
 Route::get('user/confirmed-password-status', [ConfirmedPasswordStatusController::class, 'show'])->middleware('auth:web')->name('password.confirmation');
-Route::post('user/confirm-password', [ConfirmablePasswordController::class, 'store'])->middleware(['auth:web', 'throttle:6,1'])->name('password.confirm.store');
+Route::post('user/confirm-password', [ConfirmablePasswordController::class, 'store'])->middleware(['auth:web', 'throttle:6,1,password-guess'])->name('password.confirm.store');
 
 Route::get('two-factor-challenge', [TwoFactorAuthenticatedSessionController::class, 'create'])->middleware('guest:web')->name('two-factor.login');
 Route::post('two-factor-challenge', TwoFactorChallengeController::class)->middleware(['guest:web', 'throttle:two-factor'])->name('two-factor.login.store');

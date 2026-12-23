@@ -25,6 +25,8 @@
  * learns it too.
  */
 
+import { isThrottled, notifyThrottled } from './throttled';
+
 declare const __TESSERARR_BUILD_VERSION__: string | undefined;
 
 export const BUILD_VERSION: string =
@@ -207,7 +209,10 @@ export function watchInertia(
     };
 }
 
-/** `fetch` for the session API that reads the version of every answer, errors included. */
+/**
+ * `fetch` for the session API that reads the version of every answer, errors included, and tells a 429 (the
+ * rate limit) from a fault (lib/throttled.ts). The answer goes on to the caller unchanged.
+ */
 export async function appFetch(
     input: RequestInfo | URL,
     init?: RequestInit,
@@ -215,6 +220,9 @@ export async function appFetch(
 ): Promise<Response> {
     const response = await fetch(input, init);
     target.note(readVersion(response.headers));
+    if (isThrottled(response.status)) {
+        notifyThrottled();
+    }
 
     return response;
 }

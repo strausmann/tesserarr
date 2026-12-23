@@ -1350,6 +1350,7 @@
     "redeem.password_again": "Password again",
     "redeem.username": "Username",
     "redeem.username_hint": "No email address – others can see the username. 3 to 64 characters: letters, digits, dot, hyphen. Upper and lower case count the same.",
+    "request.throttled": "Too many requests in a short time. Wait a moment, then try again.",
     "roles.box": ":permission for :role",
     "roles.built_in": "built in, fixed",
     "roles.col.permission": "Permission",

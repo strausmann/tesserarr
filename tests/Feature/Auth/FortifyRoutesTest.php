@@ -23,7 +23,11 @@ function routeShape(iterable $routes): array
     $shape = [];
     foreach ($routes as $route) {
         /** @var Route $route */
-        $middleware = array_values(array_filter((array) $route->middleware(), fn ($m) => is_string($m)));
+        // The counter name of a limit (`throttle:6,1,password-guess`, ADR-0024) is ours; the limit itself must stay Fortify's.
+        $middleware = array_values(array_map(
+            fn (string $m) => preg_replace('/^(throttle:\d+,\d+),[^,]+$/', '$1', $m),
+            array_filter((array) $route->middleware(), fn ($m) => is_string($m)),
+        ));
         sort($middleware);
         $shape[(string) $route->getName()] = ['uri' => $route->uri(), 'methods' => $route->methods(), 'middleware' => $middleware];
     }
