@@ -35,6 +35,10 @@ async function connectPlex(
         // A server that does not answer fails the test of the values; the token is kept on request only.
         await page.getByRole('button', { name: 'Trotzdem speichern' }).click();
     }
+    // The save is done when the page says the token is stored. Without this the next navigation cancels a save
+    // that is still on its way: the connection stays without a token, and the import page then (rightly) asks
+    // for a new sign-in instead of naming an unreachable server.
+    await expect(page.getByText('Angemeldet seit')).toBeVisible();
 }
 
 async function removeConnection(page: Page, name: string) {
@@ -131,6 +135,13 @@ test('a Plex server that does not answer shows its own error and the way to the 
     page,
 }) => {
     await signInAs(page, 'operator');
+    // A slow save: whether the token is stored must not depend on the speed of the machine.
+    await page.route(/\/admin\/connections\/[a-z0-9-]+$/, async (route) => {
+        if (route.request().method() === 'PUT') {
+            await new Promise((resolve) => setTimeout(resolve, 1500));
+        }
+        await route.continue();
+    });
     await connectPlex(
         page,
         'Plex Down E2E',
