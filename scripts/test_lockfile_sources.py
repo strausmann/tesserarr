@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -508,6 +509,364 @@ class NpmGraphTest(unittest.TestCase):
         self.assertEqual(ls.orphan_errors(lock, "x", {"devDependencies": {"a": "^1"}}), [])
 
 
+class SemverTest(unittest.TestCase):
+    # Expected results come from node-semver itself (semver.satisfies, None where
+    # semver.validRange rejects the range), taken from node-semver 7.8.6, the copy npm 12.2.3 ships.
+    CASES: list[tuple[str, str, bool | None]] = [
+        # review on #274, N3: node-semver 7.8.6 (the copy npm 12.2.3 ships) refuses a wildcard followed by a number
+        # and a number above 2^53-1; 7.7 accepted the first.
+        ('x.2', '1.0.0', None),
+        ('*.0', '1.0.0', None),
+        ('1.x.3', '1.2.3', None),
+        ('>=x.10', '1.0.0', None),
+        ('x.x.2', '1.0.0', None),
+        ('1.x.x', '1.2.3', True),
+        ('1.x', '1.2.3', True),
+        ('^1.x.2', '1.5.0', True),
+        ('~x.1', '1.0.0', True),
+        ('>=9007199254740992', '1.0.0', None),
+        ('^9007199254740991', '1.0.0', None),
+        ('*', '9007199254740992.0.0', False),
+        ('9007199254740991.0.0', '9007199254740991.0.0', True),
+        ('>=1.0.0+b', '1.0.0', True),
+        # review on #274, M3: a hyphen inside a prerelease identifier, `*` next to a prerelease range, `==`.
+        ('>=3.1.10--x', '3.1.10-rc.1', True),
+        ('>=3.1.10-rc.0', '3.1.10-rc.1', True),
+        ('^2.0.0-rc.0 || *', '2.0.0-rc.1', False),
+        ('* || ^2.0.0-rc.0', '2.0.0-rc.1', False),
+        ('==1.2.3', '1.2.3', None),
+        ('>=0.0.0 || ^1.0.0-0', '1.0.0-1', False),
+        ('1.0.0--x', '1.0.0--x', True),
+        ('== 1.2.3', '1.2.3', None),
+        ('^1.0.0-rc.0 ||', '1.0.0-rc.1', False),
+        ('||', '1.0.0', True),
+        ('2 - 2.2.0--x', '2.2.0-01', False),
+        ('*', '1.0.0-a.01', False),
+        ('>=0.0.0 * || ^1.0.0-beta', '1.0.0-beta', False),
+        ('* * || ^1.0.0-beta', '1.0.0-beta', False),
+        ('* >=1.0.0-beta', '1.0.0-beta', True),
+        ('||', '1.0.0-rc.1', False),
+        ('>=1.0.0 ||', '1.0.0-rc.1', False),
+        ('== 2.0', '2.0.5', None),
+        ('<==1.2.3', '1.2.3', None),
+        ('> =1.2.3', '1.2.4', True),
+        ('==2.0', '2.0.5', True),
+        ('>==2.0', '2.0.5', True),
+        ('^ 1.2.3', '1.4.0', True),
+        ('~> 1.2.3', '1.2.9', True),
+        ('^1.2.3', '1.2.3', True),
+        ('^1.2.3', '1.9.9', True),
+        ('^1.2.3', '2.0.0', False),
+        ('^1.2.3', '1.2.2', False),
+        ('^0.2.3', '0.2.9', True),
+        ('^0.2.3', '0.3.0', False),
+        ('^0.0.3', '0.0.3', True),
+        ('^0.0.3', '0.0.4', False),
+        ('^1.2.3-beta.2', '1.2.3-beta.4', True),
+        ('^1.2.3-beta.2', '1.2.4-beta.2', False),
+        ('^1.2.3-beta.2', '1.3.0', True),
+        ('^1.0.0', '1.2.0-beta.1', False),
+        ('^1.0.0-next.24', '1.0.0-next.30', True),
+        ('~1.2.3', '1.2.9', True),
+        ('~1.2.3', '1.3.0', False),
+        ('~1.2', '1.2.7', True),
+        ('~1', '1.9.0', True),
+        ('~>1.2.3', '1.2.4', True),
+        ('1.x', '1.7.2', True),
+        ('1.x', '2.0.0', False),
+        ('1.2.x', '1.2.0', True),
+        ('1.2.x', '1.3.0', False),
+        ('*', '3.4.5', True),
+        ('*', '3.4.5-rc.1', False),
+        ('', '1.0.0', True),
+        ('x', '0.0.0', True),
+        ('>=1.2.3', '1.2.3', True),
+        ('>1.2.3', '1.2.3', False),
+        ('<1.2.3', '1.2.2', True),
+        ('<=1.2.3', '1.2.3', True),
+        ('<1.2.3', '1.2.3-rc.1', False),
+        ('>1.2', '1.2.9', False),
+        ('>1.2', '1.3.0', True),
+        ('<=1.2', '1.2.9', True),
+        ('<=1.2', '1.3.0', False),
+        ('<1', '0.9.9', True),
+        ('<1', '1.0.0-rc.1', False),
+        ('=1.2.3', '1.2.3', True),
+        ('1.2.3', '1.2.4', False),
+        ('v1.2.3', '1.2.3', True),
+        ('>= 1.2.3', '1.5.0', True),
+        ('^ 1.2.3', '1.5.0', True),
+        ('~ 1.2.3', '1.2.5', True),
+        ('1.2.3 - 2.3.4', '2.3.4', True),
+        ('1.2.3 - 2.3.4', '2.3.5', False),
+        ('1.2 - 2.3', '2.3.9', True),
+        ('1.2 - 2.3', '2.4.0', False),
+        ('1 - 2', '2.9.9', True),
+        ('1.2.3 - 2', '2.9.9', True),
+        ('>=1.0.0 <2.0.0', '1.5.0', True),
+        ('>=1.0.0 <2.0.0', '2.0.0', False),
+        ('^1.0.0 || ^2.0.0', '2.5.0', True),
+        ('^1.0.0 || ^2.0.0', '3.0.0', False),
+        ('^4.0.0 || ^5.0.0-next.0', '5.0.0-next.3', True),
+        ('^4.0.0 || ^5.0.0-next.0', '5.0.0', True),
+        ('^4.0.0 || ^5.0.0-next.0', '5.1.0-next.3', False),
+        ('>=1.2.3-alpha <1.2.3', '1.2.3-beta', True),
+        ('>1.0.0-alpha.1', '1.0.0-alpha.beta', True),
+        ('>1.0.0-alpha.1', '1.0.0-alpha.1', False),
+        ('>1.0.0-1', '1.0.0-alpha', True),
+        ('8.3.8000', '8.3.8000', True),
+        ('8.3.8000', '8.3.8001', False),
+        ('^7.0.0 || ^8.0.0 || ^9.0.0', '9.1.2', True),
+        ('latest', '1.0.0', None),
+        ('github:a/b', '1.0.0', None),
+        ('workspace:*', '1.0.0', None),
+        ('file:../x', '1.0.0', None),
+        ('1.2.3.4', '1.2.3', None),
+        ('^1.2.3 -', '1.2.3', None),
+    ]  # fmt: skip
+
+    def test_ranges_match_what_node_semver_says(self) -> None:
+        for spec, version, expected in self.CASES:
+            with self.subTest(spec=spec, version=version):
+                self.assertIs(ls.satisfies(version, spec), expected)
+
+    def test_a_version_that_is_not_strict_semver_is_not_a_match(self) -> None:
+        for version in ("1.2", "v1.2.3", "01.2.3", "1.2.3.4", ""):
+            with self.subTest(version=version):
+                self.assertIs(ls.satisfies(version, "*"), False)  # as node-semver: false, not an error
+
+
+class RangeTest(unittest.TestCase):
+    @staticmethod
+    def entry(version: str, **fields: Any) -> dict[str, Any]:
+        return {**npm_pkg(f"https://registry.npmjs.org/x/-/x-{version}.tgz"), "version": version, **fields}
+
+    def lock(self, **packages: dict[str, Any]) -> dict[str, Any]:
+        return npm_lock(**packages)
+
+    def test_every_dependency_inside_its_range_passes(self) -> None:
+        lock = self.lock(**{
+            "node_modules/c": self.entry("2.1.0", dependencies={"d": "^2"}),
+            "node_modules/d": self.entry("2.4.0"),
+        })
+        self.assertEqual(ls.range_errors(lock, "x", {"dependencies": {"c": "^2"}}), [])
+
+    def test_a_moved_consumer_that_resolves_below_its_range_is_refused(self) -> None:
+        # M2c of #106: c@2.1.0 moved to a new place resolves d@1.0.0 although it declares d@^2.
+        base = self.lock(**{
+            "node_modules/b": self.entry("1.0.0", dependencies={"d": "^1"}),
+            "node_modules/c": self.entry("1.5.0", dependencies={"d": "^1"}),  # an older major of c, loading d 1.0.0
+            "node_modules/d": self.entry("1.0.0"),
+        })
+        head = self.lock(**{
+            "node_modules/b": self.entry("1.0.0", dependencies={"d": "^1"}),
+            "node_modules/b/node_modules/c": self.entry("2.1.0", dependencies={"d": "^2"}),
+            "node_modules/d": self.entry("1.0.0"),
+        })
+        manifest = {"dependencies": {"b": "^1"}}
+        # The comparison with the base copies of c passes it (the fallback takes the lowest d any copy of c loaded) ...
+        self.assertEqual(ls.consumer_errors(base, head, "x", manifest), [])
+        # ... the range check does not.
+        self.assertEqual(
+            ls.range_errors(head, "x", manifest),
+            ["x: node_modules/b/node_modules/c loads d 1.0.0 (node_modules/d), which does not satisfy '^2'"],
+        )
+
+    def test_the_nearest_copy_is_the_one_that_counts(self) -> None:
+        lock = self.lock(**{
+            "node_modules/a": self.entry("1.0.0", dependencies={"b": "^2"}),
+            "node_modules/a/node_modules/b": self.entry("1.0.0"),
+            "node_modules/b": self.entry("2.0.0"),
+        })
+        self.assertEqual(len(ls.range_errors(lock, "x", {"dependencies": {"a": "^1", "b": "^2"}})), 1)
+
+    def test_package_json_is_a_consumer_too(self) -> None:
+        lock = self.lock(**{"node_modules/a": self.entry("1.0.0")})
+        for field in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
+            with self.subTest(field=field):
+                self.assertEqual(len(ls.range_errors(lock, "x", {field: {"a": "^2"}})), 1)
+
+    def test_prereleases_follow_npm(self) -> None:
+        pre = self.lock(**{"node_modules/a": self.entry("1.2.0-beta.1")})
+        self.assertEqual(len(ls.range_errors(pre, "x", {"dependencies": {"a": "^1.0.0"}})), 1)
+        self.assertEqual(ls.range_errors(pre, "x", {"dependencies": {"a": "^1.2.0-alpha.1"}}), [])
+        self.assertEqual(ls.range_errors(pre, "x", {"dependencies": {"a": "^1.0.0 || >=1.2.0-0 <1.3.0"}}), [])
+
+    def test_a_missing_dependency_is_refused_unless_it_is_optional(self) -> None:
+        lock = self.lock(**{"node_modules/a": self.entry("1.0.0", dependencies={"gone": "^1"}, optionalDependencies={"fsevents": "^2"}, peerDependencies={"p": "^1", "q": "^1"}, peerDependenciesMeta={"q": {"optional": True}})})
+        self.assertEqual(
+            ls.range_errors(lock, "x", {"dependencies": {"a": "^1"}}),
+            [
+                "x: node_modules/a depends on gone, which the lock does not hold",
+                "x: node_modules/a depends on p, which the lock does not hold",
+            ],
+        )
+
+    def test_an_optional_peer_of_the_root_manifest_may_be_missing(self) -> None:
+        # Codex on #274: peerDependenciesMeta of package.json counts like the one of a lock entry.
+        lock = self.lock()
+        manifest = {"peerDependencies": {"p": "^1", "q": "^1"}, "peerDependenciesMeta": {"q": {"optional": True}}}
+        self.assertEqual(ls.range_errors(lock, "x", manifest), ["x: package.json depends on p, which the lock does not hold"])
+
+    def test_the_root_declares_a_name_once_dev_beats_optional_beats_required(self) -> None:
+        # Measured with npm 11.21 (the lock holds the version of the winning range) and reported by Codex on #274.
+        v2 = self.lock(**{"node_modules/a": self.entry("2.0.0")})
+        absent = self.lock()
+        cases = (
+            ({"dependencies": {"a": "^1"}, "devDependencies": {"a": "^2"}}, v2, 0),
+            ({"dependencies": {"a": "^1"}, "optionalDependencies": {"a": "^2"}}, v2, 0),
+            ({"optionalDependencies": {"a": "^1"}, "devDependencies": {"a": "^2"}}, v2, 0),
+            ({"dependencies": {"a": "^2"}, "devDependencies": {"a": "^1"}}, v2, 1),
+            ({"optionalDependencies": {"a": "^2"}, "devDependencies": {"a": "^1"}}, v2, 1),
+            ({"dependencies": {"a": "^1"}, "optionalDependencies": {"a": "^1"}}, absent, 0),  # optional wins: may be missing
+            ({"dependencies": {"a": "^1"}, "devDependencies": {"a": "^1"}}, absent, 1),  # dev wins and is required
+        )
+        for manifest, lock, expected in cases:
+            with self.subTest(manifest=manifest):
+                self.assertEqual(len(ls.range_errors(lock, "x", manifest)), expected)
+
+    def test_a_reference_override_follows_the_same_precedence(self) -> None:
+        # Codex on #274: `$a` stands for the range that wins for a, here the direct ^2, not the peer ^1.
+        lock = self.lock(**{"node_modules/a": self.entry("2.0.0"), "node_modules/t": self.entry("1.0.0", dependencies={"a": "^1"})})
+        manifest = {"dependencies": {"a": "^2", "t": "^1"}, "peerDependencies": {"a": "^1"}, "overrides": {"a": "$a"}}
+        self.assertEqual(ls.range_errors(lock, "x", manifest), [])
+        self.assertNotEqual(ls.range_errors(lock, "x", {**manifest, "dependencies": {"a": "^1", "t": "^1"}, "peerDependencies": {"a": "^2"}}), [])
+
+    def test_the_length_limit_applies_to_a_version_not_to_a_range(self) -> None:
+        # node-semver 7.8.6: MAX_LENGTH (256) is checked in SemVer, the Range parser has none (Codex on #274).
+        long_range = " || ".join(f"^1.{i}.0" for i in range(30))
+        self.assertGreater(len(long_range), 256)
+        self.assertTrue(ls.satisfies("1.29.0", long_range))
+        self.assertIsNone(ls.parse_version("1.0.0-" + "a" * 260))
+        self.assertIsNotNone(ls.parse_version("1.0.0-" + "a" * 240))
+
+    def test_an_override_does_not_reach_a_copy_bundled_inside_another_package(self) -> None:
+        # Codex on #274: npm validates a bundled copy against the original declaration.
+        lock = self.lock(**{
+            "node_modules/a": self.entry("1.0.0", dependencies={"b": "^1"}, bundleDependencies=["b"]),
+            "node_modules/a/node_modules/b": {**self.entry("1.0.0"), "inBundle": True},
+        })
+        manifest = {"dependencies": {"a": "^1"}, "overrides": {"b": "^2"}}
+        self.assertEqual(ls.range_errors(lock, "x", manifest), [])
+        wrong = self.lock(**{
+            "node_modules/a": self.entry("1.0.0", dependencies={"b": "^1"}, bundleDependencies=["b"]),
+            "node_modules/a/node_modules/b": {**self.entry("2.0.0"), "inBundle": True},
+        })
+        self.assertEqual(len(ls.range_errors(wrong, "x", manifest)), 1)
+
+    def test_a_reference_that_resolves_to_a_star_is_a_real_override(self) -> None:
+        # Codex on #274: only the literal `*` leaves the range alone; `$b` with b declared as `*` makes c accept anything.
+        lock = self.lock(**{"node_modules/a": self.entry("1.0.0", dependencies={"c": "^1"}), "node_modules/b": self.entry("1.0.0"), "node_modules/c": self.entry("2.0.0")})
+        manifest = {"dependencies": {"a": "^1", "b": "*"}, "overrides": {"c": "$b"}}
+        self.assertEqual(ls.range_errors(lock, "x", manifest), [])
+        self.assertEqual(len(ls.range_errors(lock, "x", {**manifest, "overrides": {"c": "*"}})), 1)
+
+    def test_an_override_of_a_star_leaves_the_original_range_alone(self) -> None:
+        # Codex on #274: npm's Arborist keeps the edge's own range for the value `*`.
+        lock = self.lock(**{"node_modules/a": self.entry("1.0.0", dependencies={"b": "^1"}), "node_modules/b": self.entry("2.0.0")})
+        manifest = {"dependencies": {"a": "^1"}, "overrides": {"b": "*"}}
+        self.assertEqual(len(ls.range_errors(lock, "x", manifest)), 1)
+        self.assertEqual(ls.range_errors(lock, "x", {**manifest, "overrides": {"b": ">=1"}}), [])
+
+    def test_a_direct_declaration_replaces_a_peer_range_of_the_same_name(self) -> None:
+        # Measured with npm 11.21: dependencies ^7 with peerDependencies ^6 locks 7.x (Codex on #274).
+        v2 = self.lock(**{"node_modules/a": self.entry("2.0.0")})
+        self.assertEqual(ls.range_errors(v2, "x", {"dependencies": {"a": "^2"}, "peerDependencies": {"a": "^1"}}), [])
+        self.assertEqual(len(ls.range_errors(v2, "x", {"peerDependencies": {"a": "^1"}})), 1)
+        self.assertEqual(len(ls.range_errors(v2, "x", {"dependencies": {"a": "^1"}, "peerDependencies": {"a": "^2"}})), 1)
+        entry = self.lock(**{"node_modules/z": self.entry("1.0.0", dependencies={"a": "^2"}, peerDependencies={"a": "^1"}), "node_modules/a": self.entry("2.0.0")})
+        self.assertEqual(ls.range_errors(entry, "x", {"dependencies": {"z": "^1", "a": "^2"}}), [])
+
+    def test_a_name_in_optional_dependencies_of_a_lock_entry_overrides_the_required_one(self) -> None:
+        lock = self.lock(**{"node_modules/z": self.entry("1.0.0", dependencies={"y": "^1"}, optionalDependencies={"y": "^1"})})
+        self.assertEqual(ls.range_errors(lock, "x", {"dependencies": {"z": "^1"}}), [])
+        lock = self.lock(**{"node_modules/z": self.entry("1.0.0", dependencies={"y": "^1"})})
+        self.assertEqual(len(ls.range_errors(lock, "x", {"dependencies": {"z": "^1"}})), 1)
+
+    def test_a_peer_dependency_is_checked_like_any_other(self) -> None:
+        lock = self.lock(**{"node_modules/a": self.entry("1.0.0", peerDependencies={"p": "^2"}), "node_modules/p": self.entry("1.9.0")})
+        self.assertEqual(len(ls.range_errors(lock, "x", {"dependencies": {"a": "^1", "p": "^1"}})), 1)
+
+    def test_an_alias_must_resolve_to_the_package_it_names(self) -> None:
+        aliased = self.lock(**{"node_modules/vite": {**self.entry("8.3.8000"), "name": "@v/core"}})
+        manifest = {"devDependencies": {"vite": "npm:@v/core@8.3.8000"}}
+        self.assertEqual(ls.range_errors(aliased, "x", manifest), [])
+        wrong_version = self.lock(**{"node_modules/vite": {**self.entry("8.3.8001"), "name": "@v/core"}})
+        self.assertEqual(len(ls.range_errors(wrong_version, "x", manifest)), 1)
+        other_package = self.lock(**{"node_modules/vite": {**self.entry("8.3.8000"), "name": "@evil/core"}})
+        self.assertIn("is the package @evil/core", ls.range_errors(other_package, "x", manifest)[0])
+        plain = self.lock(**{"node_modules/vite": self.entry("8.3.8000")})
+        self.assertIn("is the package vite", ls.range_errors(plain, "x", manifest)[0])
+
+    def test_an_override_replaces_the_range_of_every_consumer(self) -> None:
+        manifest = {"devDependencies": {"vite": "npm:@v/core@8.3.8000"}, "overrides": {"vite": "npm:@v/core@8.3.8000"}}
+        lock = self.lock(**{
+            "node_modules/vite": {**self.entry("8.3.8000"), "name": "@v/core"},
+            "node_modules/t": self.entry("1.0.0", dependencies={"vite": "^5.0.0"}),
+        })
+        self.assertEqual(ls.range_errors(lock, "x", manifest), [])
+        # Without the override the same lock is invalid: vite 8.3.8000 does not satisfy ^5.
+        without = ls.range_errors(lock, "x", {"devDependencies": manifest["devDependencies"]})
+        self.assertEqual(len(without), 1)
+        self.assertIn("node_modules/t loads vite 8.3.8000", without[0])
+
+    def test_a_flat_override_by_reference_or_with_a_dot_key_is_read(self) -> None:
+        lock = self.lock(**{"node_modules/a": self.entry("1.0.0", dependencies={"b": "^1"}), "node_modules/b": self.entry("2.0.0")})
+        for overrides in ({"b": "$b"}, {"b": "^2"}, {"b": {".": "^2"}}):
+            with self.subTest(overrides=overrides):
+                self.assertEqual(ls.range_errors(lock, "x", {"dependencies": {"a": "^1", "b": "^2"}, "overrides": overrides}), [])
+
+    def test_a_selector_or_a_scope_in_overrides_is_refused_by_name(self) -> None:
+        # npm picks the override per consumer (override-set.js); this check does not copy those rules and says so
+        # instead of judging wrongly (review on #274, M2): a false alarm for `b@^1.2.0`, a lock that ignores a scope.
+        lock = self.lock(**{"node_modules/a": self.entry("1.0.0", dependencies={"b": "^2"}), "node_modules/b": self.entry("2.0.0")})
+        for key, value in (("b@^1", "^2"), ("b@^1.2.0", "^2"), ("a", {"b": "^2"}), ("a@^1", {"b": "^2"}), ("a", {"m": {"b": "^2"}})):
+            with self.subTest(key=key):
+                errors = ls.range_errors(lock, "x", {"dependencies": {"a": "^1"}, "overrides": {key: value}})
+                self.assertEqual(len(errors), 1)
+                self.assertIn(f"the override {key!r} in package.json is a selector or a scope", errors[0])
+
+    def test_a_locked_version_that_is_not_valid_semver_is_refused(self) -> None:
+        lock = self.lock(**{"node_modules/a": self.entry("1.0.0-01")})
+        self.assertEqual(
+            ls.range_errors(lock, "x", {"dependencies": {"a": "*"}}),
+            ["x: node_modules/a holds a '1.0.0-01', which is not a valid version"],
+        )
+
+    def test_the_missing_required_dependency_of_a_semantic_release_bump_is_refused(self) -> None:
+        # The lock `npm install --allow-remote=all` wrote for #227: semantic-release and @semantic-release/core
+        # depend on @semantic-release/commit-analyzer, the lock does not hold it, and `npm ci` still passes.
+        lock = self.lock(**{
+            "node_modules/semantic-release": self.entry("26.0.3", dependencies={"@semantic-release/commit-analyzer": "^13.0.0", "@semantic-release/core": "^1.0.0"}),
+            "node_modules/@semantic-release/core": self.entry("1.0.0", dependencies={"@semantic-release/commit-analyzer": "^13.0.0"}),
+        })
+        self.assertEqual(
+            ls.range_errors(lock, "x", {"devDependencies": {"semantic-release": "26.0.3"}}),
+            [
+                "x: node_modules/@semantic-release/core depends on @semantic-release/commit-analyzer, which the lock does not hold",
+                "x: node_modules/semantic-release depends on @semantic-release/commit-analyzer, which the lock does not hold",
+            ],
+        )
+
+    def test_a_range_that_cannot_be_read_is_refused(self) -> None:
+        for spec in ("latest", "workspace:*", "file:../a", "github:o/r", "https://example.invalid/a.tgz", "1.2.3.4"):
+            with self.subTest(spec=spec):
+                lock = self.lock(**{"node_modules/a": self.entry("1.0.0")})
+                errors = ls.range_errors(lock, "x", {"dependencies": {"a": spec}})
+                self.assertEqual(len(errors), 1)
+                self.assertIn("cannot be checked", errors[0])
+
+    def test_the_repository_lockfiles_have_no_dependency_outside_its_range(self) -> None:
+        # The lockfiles come from discover_lockfiles, not from a fixed list: main has no package-lock.json in
+        # its root, so a list would turn this test red there (review on #274, M4).
+        found, _, _ = ls.discover_lockfiles(ROOT)
+        for rel in found:
+            with self.subTest(lockfile=rel):
+                lock = json.loads((ROOT / rel).read_text(encoding="utf-8"))
+                manifest = json.loads((ROOT / rel).with_name("package.json").read_text(encoding="utf-8"))
+                self.assertEqual(ls.range_errors(lock, rel, manifest), [])
+
+
 class ComposerGraphTest(unittest.TestCase):
     def pkg(self, name: str, **fields: Any) -> dict[str, Any]:
         return {"name": name, "version": "1.0.0", **fields}
@@ -831,6 +1190,8 @@ class VersionTest(unittest.TestCase):
 
 class CliTest(unittest.TestCase):
     def run_main(self, root: Path) -> tuple[int, str, str]:
+        if root != ROOT and not (root / ".git").exists():
+            subprocess.run(["git", "-C", str(root), "init", "-q"], check=True)
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             code = ls.main(["--root", str(root), "--offline"])
@@ -847,6 +1208,7 @@ class CliTest(unittest.TestCase):
     def test_without_offline_the_composer_lock_is_compared_with_packagist(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
+            subprocess.run(["git", "-C", tmp, "init", "-q"], check=True)
             (root / "composer.lock").write_text(json.dumps({"packages": [PackagistTest.PKG]}))
             (root / "composer.json").write_text(json.dumps({"require": {"a/b": "^1.2"}}))
             out, err = io.StringIO(), io.StringIO()
@@ -868,19 +1230,62 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("::error::website/package-lock.json: node_modules/a", err)
 
-    def test_lockfiles_of_installed_packages_are_not_checked(self) -> None:
+    def test_lockfiles_that_git_ignores_are_not_checked_but_committed_ones_are(self) -> None:
+        bad = json.dumps(npm_lock(**{"node_modules/a": npm_pkg("https://evil.example/a.tgz")}))
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "package-lock.json").write_text(json.dumps(npm_lock(**{"node_modules/a": npm_pkg()})))
             (root / "package.json").write_text(json.dumps({"dependencies": {"a": "^1"}}))
+            (root / ".gitignore").write_text("node_modules/\nvendor/\n")
             for installed in ("node_modules/a", "vendor/b/c", "website/node_modules/d"):
                 (root / installed).mkdir(parents=True)
-                (root / installed / "package-lock.json").write_text(
-                    json.dumps(npm_lock(**{"node_modules/a": npm_pkg("https://evil.example/a.tgz")}))
-                )
+                (root / installed / "package-lock.json").write_text(bad)
             code, out, err = self.run_main(root)
-        self.assertEqual(code, 0, err)
-        self.assertIn("lockfile sources ok: package-lock.json", out)
+            self.assertEqual(code, 0, err)
+            self.assertIn("lockfile sources ok: package-lock.json", out)
+            # The same lockfile, committed under .dev/ (or any skipped-by-name directory), is checked.
+            for committed in (".dev/x", "vendor/kept", "node_modules/kept"):
+                (root / committed).mkdir(parents=True)
+                (root / committed / "package-lock.json").write_text(bad)
+                (root / committed / "package.json").write_text("{}")
+            subprocess.run(["git", "-C", tmp, "add", "-f", ".dev", "vendor/kept", "node_modules/kept"], check=True)
+            code, _, err = self.run_main(root)
+        self.assertEqual(code, 1)
+        for committed in (".dev/x", "vendor/kept", "node_modules/kept"):
+            self.assertIn(f"::error::{committed}/package-lock.json: node_modules/a", err)
+        self.assertNotIn("vendor/b/c", err)
+        self.assertNotIn("website/node_modules/d", err)
+
+    def test_the_lockfile_of_another_package_manager_is_refused_at_any_depth(self) -> None:
+        for foreign in ("yarn.lock", "pnpm-lock.yaml", "npm-shrinkwrap.json", "bun.lock", "bun.lockb"):
+            for directory in ("", "website", ".dev/tool"):
+                with self.subTest(foreign=foreign, directory=directory), tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    (root / "package-lock.json").write_text(json.dumps(npm_lock(**{"node_modules/a": npm_pkg()})))
+                    (root / "package.json").write_text(json.dumps({"dependencies": {"a": "^1"}}))
+                    (root / directory).mkdir(parents=True, exist_ok=True)
+                    (root / directory / foreign).write_text("")
+                    code, _, err = self.run_main(root)
+                    self.assertEqual(code, 1)
+                    self.assertIn(f"::error::{(Path(directory) / foreign).as_posix()}: a lockfile of another package manager", err)
+
+    def test_a_root_that_is_not_a_git_repository_fails_instead_of_finding_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "package-lock.json").write_text(json.dumps(npm_lock(**{"node_modules/a": npm_pkg()})))
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                code = ls.main(["--root", tmp, "--offline"])
+        self.assertEqual(code, 1)
+        self.assertIn("is not a git repository", err.getvalue())
+
+    def test_a_dependency_outside_its_range_fails_the_run(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "package-lock.json").write_text(json.dumps(npm_lock(**{"node_modules/a": npm_pkg()})))
+            (root / "package.json").write_text(json.dumps({"dependencies": {"a": "^2"}}))
+            code, _, err = self.run_main(root)
+        self.assertEqual(code, 1)
+        self.assertIn("package.json loads a 1.0.0 (node_modules/a), which does not satisfy '^2'", err)
 
     def test_no_lockfile_at_all_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

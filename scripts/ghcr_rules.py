@@ -338,7 +338,7 @@ def _hub_env() -> tuple[str, str, str]:
 
 
 def _read_tags(stream: Any) -> list[str]:
-    return [line.strip() for line in stream.read().splitlines() if line.strip()]
+    return [line.strip() for line in stream.read().split("\n") if line.strip()]
 
 
 def main(argv: list[str], stdin: Any = None, stdout: Any = None) -> int:
