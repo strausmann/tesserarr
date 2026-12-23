@@ -22,9 +22,11 @@ use PHPStan\Type\ObjectType;
  * (CONTRIBUTING.md, "Worker-safe code"). Such a binding uses scoped(), or the
  * service reads the value per call.
  *
- * Checked: `singleton()` and `singletonIf()` on a container and on the App
- * facade. A class binding is checked by its constructor parameters, a
- * closure by its parameters and by what it reads (RequestState). A
+ * Checked: `singleton()` and `singletonIf()` on a container (also an untyped
+ * `$app`) and on the App facade. A class binding is checked by its constructor parameters, a
+ * closure by its parameters, by what it reads and by the constructor of the
+ * class it returns (RequestState). The `$singletons` property of a provider
+ * is checked by ProviderSingletonsRule. A
  * "worker-safe: <reason>" comment on the statement allows one binding.
  *
  * @implements Rule<Node\Stmt\Expression>
@@ -33,7 +35,7 @@ final class SingletonRequestStateRule implements Rule
 {
     private const METHODS = ['singleton', 'singletonif'];
 
-    private const MESSAGE = 'Singleton %s is built from request state (%s). The value of the first request stays for every later request in worker mode. Bind it with scoped() or read the value per call, or justify it with a "worker-safe: <reason>" comment.';
+    public const MESSAGE = 'Singleton %s is built from request state (%s). The value of the first request stays for every later request in worker mode. Bind it with scoped() or read the value per call, or justify it with a "worker-safe: <reason>" comment.';
 
     private readonly RequestState $requestState;
 
@@ -68,6 +70,15 @@ final class SingletonRequestStateRule implements Rule
 
         if ($concrete instanceof Node\Expr\Closure || $concrete instanceof Node\Expr\ArrowFunction) {
             $findings = $this->requestState->inClosure($concrete, $scope);
+            // One finding per binding is enough: the returned class is looked at
+            // only when the closure itself reads no request state.
+            if ($findings === []) {
+                foreach ($this->requestState->returnedClasses($concrete, $scope) as $returned) {
+                    foreach ($this->requestState->inConstructorOf($returned) as $finding) {
+                        $findings[] = sprintf('the closure returns %s, %s', $returned, $finding);
+                    }
+                }
+            }
         } else {
             $class = $concrete === null ? $abstract : $this->className($concrete, $scope);
             $findings = $class === null ? [] : $this->requestState->inConstructorOf($class);
@@ -94,12 +105,14 @@ final class SingletonRequestStateRule implements Rule
 
         if ($call instanceof Node\Expr\StaticCall) {
             return $call->class instanceof Node\Name
-                && $scope->resolveName($call->class) === 'Illuminate\Support\Facades\App';
+                && FacadeAlias::resolve($scope->resolveName($call->class)) === 'Illuminate\Support\Facades\App';
         }
 
-        return (new ObjectType('Illuminate\Contracts\Container\Container'))
+        // An untyped `$app` (a closure parameter without a type) may be the
+        // container; only a value that is certainly something else is skipped.
+        return ! (new ObjectType('Illuminate\Contracts\Container\Container'))
             ->isSuperTypeOf($scope->getType($call->var))
-            ->yes();
+            ->no();
     }
 
     /**

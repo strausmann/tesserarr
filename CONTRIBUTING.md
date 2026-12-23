@@ -343,17 +343,24 @@ $this->app->scoped(ShareList::class);
 fixture in `tests/PHPStan/Fixtures/`. It reports:
 
 - static properties, `static` variables and `global` statements;
-- public properties that are not `readonly`, outside models, queued jobs, mailables and notifications;
-- `singleton()`, `singletonIf()`, `App::singleton()` and `#[Singleton]` bindings whose class takes request state, the
-  configuration or the container in its constructor, or whose closure reads request state;
+- public properties that are not `readonly`, outside models, queued jobs, mailables and notifications, and except
+  `$singletons` and `$bindings` of a service provider, which Laravel requires to be public;
+- `singleton()`, `singletonIf()` (also on an untyped `$app`), `App::singleton()`, `#[Singleton]` bindings and the
+  entries of a provider's `$singletons` whose class takes request state, the configuration or the container in its
+  constructor, or whose closure reads request state or returns a class that takes it (`new X`, `make(X::class)` or
+  `app(X::class)`, also through a local variable);
 - singletons, bound with `singleton()` or `#[Singleton]`, that write `$this->property` outside the constructor (also
   `$this->list[] = …` and `++`);
 - request state read in a model's `boot()`, `booted()` or `boot<Trait>()` outside a closure, and in the constructor of
-  a scope class;
+  a scope class, also looked up by name: `app('auth')`, `resolve('request')`, `app()->make(Guard::class)`;
 - `Event::listen()`, `Event::subscribe()` and `listen()`/`subscribe()` on the dispatcher outside `register()` and
-  `boot()` of a class in `App\Providers`;
+  `boot()` of a class in `App\Providers`, and inside a closure there that is stored for later (a listener, a binding,
+  a callback kept in a variable). A closure that runs at once counts as part of the method: one handed to `booted()`,
+  `booting()`, `array_map()`, a collection's `each()`, or called on the spot;
 - `exit`/`die`, the process-wide calls listed above, `session_start()`, configuration writes, `View::share()`,
   `App::setLocale()` outside a middleware, `$_ENV` and `$GLOBALS`.
+
+The facades are also recognised by their global alias (`\Auth::id()`, `\Event::listen()`).
 
 `tests/Feature/Runtime/RateLimiterStoreTest.php` checks that the rate limiter is not on the `array` store by default
 and in `.env.example`.
@@ -367,7 +374,15 @@ and in `.env.example`.
 - Static state of the framework or of libraries changed in request code (`static::$wrap = …` on a vendor parent,
   `Model::preventLazyLoading()`, `Str::createUuidsUsing()`, `Carbon::setLocale()`).
 - Closures that capture by reference (`use (&$seen)`) in a boot method or a route file.
-- Request state reached through another name than the ones the rules know (a custom helper, a container alias).
+- Request state reached through another name than the ones the rules know (a custom helper, a container alias other
+  than the names of the request, the guard, the session, the configuration, the translator and the cookies, a facade
+  alias that an application adds to `config/app.php` itself).
+- A binding closure that gets its object from a place the rule cannot follow: a factory method, a property, a variable
+  it captures with `use ($service)`, or `make($name)` with a name held in a variable. Only `new X`, `make(X::class)`
+  and `app(X::class)` are followed, directly or through a local variable.
+- Entries of `$singletons` that are not class names, and `$singletons` set anywhere but in the property default.
+- A closure that a function or method calls at once but that is not on the list of the event listener rule (a helper of
+  its own that runs the closure): a listener registered in it is reported, and needs a `@phpstan-ignore` with a reason.
 - A production `.env` that sets `CACHE_STORE=array`.
 
 **Exceptions.** An exception needs a reason in the code. For the static, global, public-property and singleton-binding

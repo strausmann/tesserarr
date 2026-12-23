@@ -11,6 +11,7 @@ use PhpParser\Modifiers;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\Node\InClassNode;
+use PHPStan\Reflection\ClassReflection;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
@@ -22,13 +23,20 @@ use PHPStan\Rules\RuleErrorBuilder;
  * the next request of another user (CONTRIBUTING.md, "Worker-safe code").
  *
  * Declared and promoted properties are both checked. Static properties are
- * left to NoStaticPropertyRule. Classes that are one object per row, job or
+ * left to NoStaticPropertyRule. A service provider's `$singletons` and
+ * `$bindings` are skipped: Laravel declares them public in ServiceProvider and
+ * reads them at boot, so a subclass cannot make them private or readonly
+ * (what a provider lists in `$singletons` is checked by ProviderSingletonsRule). Classes that are one object per row, job or
  * message by design (Eloquent models, queued jobs) are listed in $exempt.
  *
  * @implements Rule<InClassNode>
  */
 final class NoMutablePublicPropertyRule implements Rule
 {
+    private const PROVIDER = 'Illuminate\Support\ServiceProvider';
+
+    private const PROVIDER_REGISTRIES = ['singletons', 'bindings'];
+
     /**
      * @param  list<string>  $namespaces  namespace prefixes to check, e.g. "App\\"
      * @param  list<class-string>  $exempt  classes and interfaces whose subtypes are not checked
@@ -63,6 +71,9 @@ final class NoMutablePublicPropertyRule implements Rule
 
         $errors = [];
         foreach ($this->writablePublicProperties($node->getOriginalNode()) as $name => $declaration) {
+            if ($this->isProviderRegistry($class, $name)) {
+                continue;
+            }
             $errors[] = RuleErrorBuilder::message(sprintf(
                 'Public property %s::$%s can be written by any caller and outlives the request when the object is shared. Make it readonly or private, or justify it with a "worker-safe: <reason>" comment.',
                 $class->getDisplayName(),
@@ -71,6 +82,15 @@ final class NoMutablePublicPropertyRule implements Rule
         }
 
         return $errors;
+    }
+
+    /**
+     * `$singletons` and `$bindings` of a service provider: the container reads
+     * them as public properties, and ServiceProvider declares them public.
+     */
+    private function isProviderRegistry(ClassReflection $class, string $name): bool
+    {
+        return in_array($name, self::PROVIDER_REGISTRIES, true) && $class->is(self::PROVIDER);
     }
 
     /**

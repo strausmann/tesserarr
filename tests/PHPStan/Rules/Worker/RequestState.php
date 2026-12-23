@@ -132,6 +132,98 @@ final class RequestState
     }
 
     /**
+     * The classes a binding closure hands out: `new X(...)`, `$app->make(X::class)`
+     * and `app(X::class)`, returned directly or through a variable assigned
+     * from one of them in the closure. Their constructors take the request
+     * state the closure itself never names.
+     *
+     * @return list<string>
+     */
+    public function returnedClasses(Node\Expr\Closure|Node\Expr\ArrowFunction $closure, Scope $scope): array
+    {
+        $assigned = [];
+        $returned = [];
+        if ($closure instanceof Node\Expr\ArrowFunction) {
+            $returned[] = $closure->expr;
+        } else {
+            $this->collectAssignmentsAndReturns($closure->stmts, $scope, $assigned, $returned);
+        }
+
+        $classes = [];
+        foreach ($returned as $expr) {
+            $class = $expr instanceof Node\Expr\Variable && is_string($expr->name)
+                ? ($assigned[$expr->name] ?? null)
+                : $this->builtClass($expr, $scope);
+            if ($class !== null && ! in_array($class, $classes, true)) {
+                $classes[] = $class;
+            }
+        }
+
+        return $classes;
+    }
+
+    /**
+     * @param  array<mixed>  $nodes
+     * @param  array<string, string>  $assigned  variable name => class it was built as, the last assignment wins
+     * @param  list<Node\Expr>  $returned
+     */
+    private function collectAssignmentsAndReturns(array $nodes, Scope $scope, array &$assigned, array &$returned): void
+    {
+        foreach ($nodes as $node) {
+            if (is_array($node)) {
+                $this->collectAssignmentsAndReturns($node, $scope, $assigned, $returned);
+
+                continue;
+            }
+            if (! $node instanceof Node || $node instanceof Node\Expr\Closure || $node instanceof Node\Expr\ArrowFunction
+                || $node instanceof Node\Stmt\ClassLike || $node instanceof Node\Stmt\Function_) {
+                continue;
+            }
+            if ($node instanceof Node\Stmt\Return_ && $node->expr !== null) {
+                $returned[] = $node->expr;
+            }
+            if ($node instanceof Node\Expr\Assign && $node->var instanceof Node\Expr\Variable && is_string($node->var->name)) {
+                $class = $this->builtClass($node->expr, $scope);
+                if ($class === null) {
+                    unset($assigned[$node->var->name]);
+                } else {
+                    $assigned[$node->var->name] = $class;
+                }
+            }
+            foreach ($node->getSubNodeNames() as $name) {
+                $this->collectAssignmentsAndReturns([$node->{$name}], $scope, $assigned, $returned);
+            }
+        }
+    }
+
+    /**
+     * The class an expression builds: `new X`, or a container lookup of
+     * `X::class` (`make`, `makeWith`, `get`, `build`, `app()`, `resolve()`).
+     */
+    private function builtClass(Node\Expr $expr, Scope $scope): ?string
+    {
+        if ($expr instanceof Node\Expr\New_ && $expr->class instanceof Node\Name) {
+            return $scope->resolveName($expr->class);
+        }
+
+        $isLookup = ($expr instanceof Node\Expr\FuncCall && $expr->name instanceof Node\Name
+                && in_array(strtolower($expr->name->toString()), self::RESOLVERS, true))
+            || ($expr instanceof Node\Expr\MethodCall && $expr->name instanceof Node\Identifier
+                && in_array($expr->name->toString(), self::MAKE_METHODS, true) && $this->mayBeContainer($expr->var, $scope));
+        if (! $isLookup) {
+            return null;
+        }
+
+        $arg = $expr->getArgs()[0]->value ?? null;
+        if ($arg instanceof Node\Expr\ClassConstFetch && $arg->class instanceof Node\Name
+            && $arg->name instanceof Node\Identifier && $arg->name->toLowerString() === 'class') {
+            return $scope->resolveName($arg->class);
+        }
+
+        return null;
+    }
+
+    /**
      * Walks what runs while the binding is built. A closure inside the body is
      * deferred (the service may call it per use) and is skipped, unless it is
      * invoked right there: `(fn () => request()->ip())()` runs at construction.
@@ -194,7 +286,7 @@ final class RequestState
         }
 
         if ($node instanceof Node\Expr\StaticCall && $node->class instanceof Node\Name && $node->name instanceof Node\Identifier) {
-            $class = $scope->resolveName($node->class);
+            $class = FacadeAlias::resolve($scope->resolveName($node->class));
             $method = $node->name->toString();
             if (in_array($class, self::FACADES, true)
                 || ($class === 'Illuminate\Support\Facades\App' && in_array($method, self::LOCALE_METHODS, true))) {

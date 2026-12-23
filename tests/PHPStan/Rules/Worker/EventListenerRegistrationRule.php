@@ -25,8 +25,14 @@ use PHPStan\Type\ObjectType;
  * later user.
  *
  * Listeners are registered in register() or boot() of a class in
- * App\Providers, which run once per worker. Checked: Event::listen() and
- * Event::subscribe(), and listen()/subscribe() on a dispatcher, also on
+ * App\Providers, which run once per worker. A closure in there counts as part
+ * of that set-up only while it runs at boot: one given to `booted()` or
+ * `booting()`, to array_map() and the like, or called on the spot. A closure
+ * that is stored for later (a listener, a binding, a gate callback) runs on
+ * every event or resolution, and a listener registered in it is added each time.
+ *
+ * Checked: Event::listen() and Event::subscribe() (also by the global alias
+ * `\Event::listen()`), and listen()/subscribe() on a dispatcher, also on
  * app('events'), resolve('events') and $app['events'].
  *
  * @implements Rule<Node\Expr\CallLike>
@@ -65,13 +71,16 @@ final class EventListenerRegistrationRule implements Rule
     public function processNode(Node $node, Scope $scope): array
     {
         $call = $this->registration($node, $scope);
-        if ($call === null || ! WorkerSafeComment::inChecked($scope, $this->namespaces, $this->paths)
-            || $this->inProviderSetUp($scope)) {
+        if ($call === null || ! WorkerSafeComment::inChecked($scope, $this->namespaces, $this->paths)) {
+            return [];
+        }
+        $deferred = $this->inProviderSetUp($scope) && $node->getAttribute(ClosureContextVisitor::ATTRIBUTE) === true;
+        if ($this->inProviderSetUp($scope) && ! $deferred) {
             return [];
         }
 
         return [
-            RuleErrorBuilder::message(sprintf(self::MESSAGE, $call, $this->where($scope)))
+            RuleErrorBuilder::message(sprintf(self::MESSAGE, $call, $this->where($scope).($deferred ? ' in a closure that runs later' : '')))
                 ->identifier('tesserarr.worker.eventListener')
                 ->build(),
         ];
@@ -82,7 +91,7 @@ final class EventListenerRegistrationRule implements Rule
         if ($node instanceof Node\Expr\StaticCall && $node->class instanceof Node\Name
             && $node->name instanceof Node\Identifier
             && in_array($node->name->toLowerString(), self::METHODS, true)
-            && $scope->resolveName($node->class) === self::FACADE) {
+            && FacadeAlias::resolve($scope->resolveName($node->class)) === self::FACADE) {
             return self::FACADE.'::'.$node->name->toString().'()';
         }
 
@@ -115,7 +124,7 @@ final class EventListenerRegistrationRule implements Rule
 
     /**
      * register() or boot() of a class in App\Providers, closures inside them
-     * included (they run while the provider boots).
+     * included (ClosureContextVisitor tells the ones that run later).
      */
     private function inProviderSetUp(Scope $scope): bool
     {

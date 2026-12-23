@@ -116,3 +116,69 @@ final class FixedValues
         return $key;
     }
 }
+
+// Gaps from #133 (L1): a closure that hands out a class whose constructor takes
+// request state, and a container that is an untyped `$app`.
+final class ReturnedClasses extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->app->singleton('built', function () {
+            $greeter = new GreetsTheRequest(Request::createFromGlobals());
+
+            return $greeter;
+        });
+        $this->app->singleton('resolved', fn (Application $app) => $app->make(GreetsTheRequest::class));
+        $this->app->singleton('looked-up', function (Application $app) {
+            $user = $app->make(KnowsTheUser::class);
+
+            return $user;
+        });
+        $this->app->singleton('pure', function () {
+            $pure = new Pure(3);
+
+            return $pure;
+        });
+        $this->app->singleton('reassigned', function () {
+            $service = new GreetsTheRequest(Request::createFromGlobals());
+            $service = new Pure(3);
+
+            return $service;
+        });
+        $this->app->singleton('not-returned', function () {
+            $unused = new GreetsTheRequest(Request::createFromGlobals());
+
+            return new Pure(3);
+        });
+        // worker-safe: the guard is the stateless factory of this fixture
+        $this->app->singleton('justified', function () {
+            $user = new KnowsTheUser(app(Guard::class));
+
+            return $user;
+        });
+    }
+
+    public function untyped($app): void
+    {
+        $app->singleton(GreetsTheRequest::class);
+        $app->singletonIf('greeter', KnowsTheUser::class);
+        $app->singleton(Pure::class);
+        $app->scoped(GreetsTheRequest::class);
+    }
+
+    public function aliased(): void
+    {
+        \App::singleton(GreetsTheRequest::class);
+        \App::scoped(GreetsTheRequest::class);
+    }
+}
+
+final class NotAContainer
+{
+    public function singleton(string $name): void {}
+
+    public function use(): void
+    {
+        $this->singleton(GreetsTheRequest::class);
+    }
+}

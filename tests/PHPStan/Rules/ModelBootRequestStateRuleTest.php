@@ -37,4 +37,27 @@ final class ModelBootRequestStateRuleTest extends WorkerRuleTestCase
             [sprintf(self::SCOPE, 'App\Fixtures\Models\OwnerScope', 'auth()'), 63],
         ]);
     }
+
+    /**
+     * #133 (L2): the global alias of a facade and a container lookup by name
+     * read the same request state as `auth()` does. The lookups of `config`,
+     * of an unrelated class and of `events` do not.
+     */
+    public function test_it_reports_global_aliases_and_container_lookups_of_request_state(): void
+    {
+        $aliased = 'App\Fixtures\Models\Aliases\Aliased';
+        $facade = 'Illuminate\Support\Facades\\';
+
+        $this->analyse([__DIR__.'/../Fixtures/Models/Aliases.php'], [
+            [sprintf(self::BOOT, 'Model '.$aliased, $facade.'Auth::id()', 'booted'), 22],
+            [sprintf(self::BOOT, 'Model '.$aliased, $facade.'Request::ip()', 'booted'), 23],
+            [sprintf(self::BOOT, 'Model '.$aliased, $facade.'Session::get()', 'booted'), 24],
+            [sprintf(self::BOOT, 'Model '.$aliased, "app('auth')", 'booted'), 25],
+            [sprintf(self::BOOT, 'Model '.$aliased, "resolve('request')", 'booted'), 26],
+            [sprintf(self::BOOT, 'Model '.$aliased, 'app(Illuminate\Contracts\Auth\Guard)', 'booted'), 27],
+            [sprintf(self::BOOT, 'Model '.$aliased, "app()->make('session')", 'booted'), 28],
+            [sprintf(self::BOOT, 'Model '.$aliased, $facade."App::make('auth.driver')", 'booted'), 29],
+            [sprintf(self::SCOPE, 'App\Fixtures\Models\Aliases\AliasedScope', "app('auth')"), 42],
+        ]);
+    }
 }
