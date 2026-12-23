@@ -43,18 +43,20 @@ it('hands the database of the connection to the children of a test', function ()
 });
 
 it('lets the race children of a parallel worker work on the database of that worker', function () {
-    // The real thing, in a run of its own: a pest process that Laravel takes for worker 7 of `pest --parallel`
-    // (LARAVEL_PARALLEL_TESTING, TEST_TOKEN) switches its connection to "<database>_test_7" and starts a race child
+    // The real thing, in a run of its own: a pest process that Laravel takes for a worker of `pest --parallel`
+    // (LARAVEL_PARALLEL_TESTING, TEST_TOKEN) switches its connection to "<database>_test_<token>" and starts a race child
     // (ConfirmLockOrderTest). The child only blocks behind the test's lock when it meets that same database; on the
     // base database it ends at once and the test says so. This is what a call that is missing or in the wrong place
     // in TestCase::setUp() breaks, and a serial run cannot see it in any other way: there the connection and the
     // environment name the same database whether or not setUp() exported it.
-    $workerDatabase = ((string) config('database.connections.'.config('database.default').'.database')).'_test_7';
+    // A token no real worker has (workers count up from 1), so a parallel run of this suite never meets this database.
+    $token = 'child'.bin2hex(random_bytes(3));
+    $workerDatabase = ((string) config('database.connections.'.config('database.default').'.database')).'_test_'.$token;
 
     try {
         $result = Process::path(base_path())->timeout(240)->env([
             'LARAVEL_PARALLEL_TESTING' => '1',
-            'TEST_TOKEN' => '7',
+            'TEST_TOKEN' => $token,
         ])->run([PHP_BINARY, 'vendor/bin/pest', 'tests/Concurrency/ConfirmLockOrderTest.php', '--colors=never']);
     } finally {
         DB::statement('drop database if exists "'.str_replace('"', '', $workerDatabase).'" with (force)');
