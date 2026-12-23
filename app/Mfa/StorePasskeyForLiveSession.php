@@ -1,0 +1,33 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+namespace App\Mfa;
+
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Laravel\Passkeys\Actions\StorePasskey;
+use Laravel\Passkeys\Contracts\PasskeyUser;
+use Laravel\Passkeys\Passkey;
+use Webauthn\CredentialRecord;
+
+/**
+ * The package's StorePasskey, with the account row locked and the session checked when the passkey is written
+ * (LiveSession, S1/I3): a request that a reset overtook cannot leave the new passkey behind, and that passkey would
+ * carry the second factor with it. The package action is bound to this class (FortifyServiceProvider). The redemption of
+ * an invitation uses it too: there the account is not signed in, so LiveSession lets it pass.
+ */
+class StorePasskeyForLiveSession extends StorePasskey
+{
+    public function createPasskey(PasskeyUser $user, string $name, CredentialRecord $source): Passkey
+    {
+        return DB::transaction(function () use ($user, $name, $source): Passkey {
+            LiveSession::lockAccount($user instanceof User && $user->exists ? $user : null);
+
+            return parent::createPasskey($user, $name, $source);
+        });
+    }
+}

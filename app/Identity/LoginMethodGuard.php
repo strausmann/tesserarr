@@ -21,19 +21,29 @@ use Illuminate\Database\ConnectionInterface;
  * identities, the passkeys and a set password together are never fewer than
  * one after a change. Everything that removes one of them runs through
  * assertKeepsOne(): unlinking an identity, deleting a passkey, removing the
- * password.
+ * password. What an operator does to a method as a whole runs through
+ * assertNoneLockedOut() (#222, ADR-0022).
  *
- * The check is serialised per account: the change is made, then the
- * transaction-level advisory lock `tesserarr.login-methods.<user id>` is
- * taken, then the methods are counted (InvariantGuard). Two removals at
- * once (a passkey and an identity, each leaving "the other one") cannot both
- * count the other still there: the second waits at the lock, counts after
- * the first committed and is refused. Race barrier `login-methods.check`
- * after the change, before the count.
+ * Two kinds of lock, always taken in this order: the transaction lock of the
+ * whole guard (`GLOBAL_LOCK`, shared by the accounts' own changes and by what
+ * creates an identity of Plex or the header sign-in, exclusive for an
+ * operator's change) and, for a self-service removal, the advisory lock
+ * `tesserarr.login-methods.<user id>`. The change is made first, then the
+ * locks are taken, then the methods are counted (InvariantGuard). Two removals
+ * at once (a passkey and an identity, each leaving "the other one") cannot
+ * both count the other still there: the second waits at the lock of the
+ * account, counts after the first committed and is refused. Race barrier
+ * `login-methods.check` after the change, before the locks.
  */
 final class LoginMethodGuard
 {
     public const LOCK_PREFIX = 'tesserarr.login-methods.';
+
+    /** The lock of the guard as a whole; its key is no account lock (those end in a number after the dot). */
+    public const GLOBAL_LOCK = 'tesserarr.login-methods-all';
+
+    /** Accounts counted in one query. */
+    private const CHUNK = 1000;
 
     public function __construct(
         private readonly InvariantGuard $invariants,
@@ -45,7 +55,9 @@ final class LoginMethodGuard
 
     /**
      * Runs $change in a transaction and keeps at least one sign-in method of
-     * $user; the change is rolled back when none would be left.
+     * $user; the change is rolled back when none would be left. Once the dead
+     * entries of an account are all that is left, removing one of them is
+     * allowed: the count of usable ways does not fall (ADR-0022).
      *
      * @param  callable(): mixed  $change
      *
@@ -53,15 +65,163 @@ final class LoginMethodGuard
      */
     public function assertKeepsOne(User $user, callable $change): void
     {
+        $id = (int) $user->getKey();
+        // What the account had before: a removal that does not lower the count of usable ways (a dead entry, or an
+        // account with none already) takes nothing from it and is allowed (M1, ADR-0022).
+        $before = $this->methods($user);
         $this->invariants->underLock(
-            self::lockKey((int) $user->getKey()),
+            self::lockKey($id),
             function () use ($change): void {
                 $change();
                 $this->barrier->reached('login-methods.check');
+                // After the change, before the account lock: an operator's change and this one never wait in a circle.
+                $this->lockAll(exclusive: false);
             },
-            fn (): bool => $this->methods($user) >= 1,
+            fn (): bool => ($left = $this->methods($user)) >= 1 || $left >= $before,
             new LastLoginMethodProtected,
         );
+    }
+
+    /**
+     * Runs an operator's $change, which turns off or removes the identities of $method (at $providerKey, or at any
+     * provider of the method when null), and refuses it when an account would be left without a usable way to sign in
+     * (#222, ADR-0022). Rolled back and SignInMethodsInUse thrown, naming how many accounts.
+     *
+     * Which accounts count: those that hold such a usable identity, are not locked, and have no usable way in after the
+     * change. An account that had none before loses nothing, and a locked account cannot sign in anyway (its unlocking
+     * is the operator's act, ADR-0022). The count is set-based (lostAmong()) and equals methods() == 0 for each account.
+     *
+     * Order: the change first (row locks), then the exclusive lock of the guard, then the accounts are read and counted.
+     * A self-service removal, the creation of a Plex or header identity and a link hold the lock shared, so each of them
+     * is either counted here or waits and sees the result. For a provider of OIDC the accounts are read before the
+     * change (the caller holds the row of the provider: nothing binds to it meanwhile), because the change deletes them.
+     *
+     * @param  callable(): mixed  $change
+     *
+     * @throws SignInMethodsInUse
+     */
+    public function assertNoneLockedOut(string $method, ?string $providerKey, callable $change): void
+    {
+        $this->db->transaction(function () use ($method, $providerKey, $change): void {
+            $keys = $this->usableKeys($method, $providerKey);
+            $before = $providerKey !== null ? $this->holders($method, $keys) : null;
+
+            $change();
+            $this->barrier->reached('login-methods.check');
+            $this->lockAll(exclusive: true);
+
+            $lost = $this->lostAmong($before ?? $this->holders($method, $keys));
+            if ($lost > 0) {
+                throw new SignInMethodsInUse($lost);
+            }
+        });
+    }
+
+    /**
+     * The transaction lock of the guard as a whole, see the class comment. Nothing that holds the lock of an account
+     * waits for it, and it is taken after the change of its holder, so it closes no circle.
+     */
+    public function lockAll(bool $exclusive = false): void
+    {
+        $this->db->select($exclusive ? 'select pg_advisory_xact_lock(hashtext(?))' : 'select pg_advisory_xact_lock_shared(hashtext(?))', [self::GLOBAL_LOCK]);
+    }
+
+    /**
+     * For what creates an identity of $method (a redemption, a link): the shared lock, then the answer whether the
+     * method is on. False when an operator switched it off meanwhile; then nothing may be created through it.
+     * OIDC is serialised by the row of its provider and needs none of this.
+     */
+    public function enterMethod(LoginMethod $method): bool
+    {
+        $this->lockAll(exclusive: false);
+
+        return $this->settings->enabled($method);
+    }
+
+    /**
+     * The provider keys of $method that can sign in right now (see identityUsable()), read before the change.
+     *
+     * @return list<string>
+     */
+    private function usableKeys(string $method, ?string $providerKey): array
+    {
+        $login = LoginMethod::from($method);
+        $key = match (true) {
+            $providerKey !== null => $providerKey,
+            $login === LoginMethod::Plex => 'plex',
+            $login === LoginMethod::Header => $this->headerKey(),
+            default => null,
+        };
+
+        return $key !== null && $this->identityUsable($method, $key) ? [$key] : [];
+    }
+
+    private function headerKey(): ?string
+    {
+        try {
+            return HeaderAuthConfig::fromConfig((array) config('tesserarr.header_auth'))->providerKey();
+        } catch (HeaderAuthMisconfigured) {
+            return null;
+        }
+    }
+
+    /**
+     * The accounts that hold an identity of $method at one of $keys and are not locked.
+     *
+     * @param  list<string>  $keys
+     * @return list<int>
+     */
+    private function holders(string $method, array $keys): array
+    {
+        if ($keys === []) {
+            return [];
+        }
+
+        $ids = $this->db->table('identities')->join('users', 'users.id', '=', 'identities.user_id')
+            ->where('identities.method', $method)->whereIn('identities.provider_key', $keys)->whereNull('users.locked_at')
+            ->distinct()->pluck('identities.user_id')->map(fn ($id) => (int) $id)->all();
+
+        return array_values($ids);
+    }
+
+    /**
+     * How many of the accounts $ids have no usable way to sign in now: the set-based form of methods() == 0, in a
+     * query per thousand accounts. The two must agree (a test holds them against each other).
+     *
+     * @param  list<int>  $ids
+     */
+    private function lostAmong(array $ids): int
+    {
+        $oidc = array_map(fn (int $id) => OidcProvider::KEY_PREFIX.$id, $this->providers->enabledIds());
+        $plex = $this->settings->enabled(LoginMethod::Plex);
+        $header = $this->settings->enabled(LoginMethod::Header) ? $this->headerKey() : null;
+        $header = $header !== null && $this->identityUsable('header', $header) ? $header : null;
+        $password = $this->settings->enabled(LoginMethod::Password);
+        $passkey = $this->settings->enabled(LoginMethod::Passkey);
+
+        $lost = 0;
+        foreach (array_chunk($ids, self::CHUNK) as $chunk) {
+            $lost += $this->db->table('users')->whereIn('id', $chunk)
+                ->when($password, fn ($query) => $query->whereNull('password'))
+                ->when($passkey, fn ($query) => $query->whereNotExists(fn ($sub) => $sub->selectRaw('1')->from('passkeys')->whereColumn('passkeys.user_id', 'users.id')))
+                ->whereNotExists(function ($sub) use ($oidc, $plex, $header): void {
+                    $sub->selectRaw('1')->from('identities')->whereColumn('identities.user_id', 'users.id')->where(function ($any) use ($oidc, $plex, $header): void {
+                        $any->whereRaw('false');
+                        if ($oidc !== []) {
+                            $any->orWhere(fn ($q) => $q->where('identities.method', LoginMethod::Oidc->value)->whereIn('identities.provider_key', $oidc));
+                        }
+                        if ($plex) {
+                            $any->orWhere(fn ($q) => $q->where('identities.method', LoginMethod::Plex->value));
+                        }
+                        if ($header !== null) {
+                            $any->orWhere(fn ($q) => $q->where('identities.method', LoginMethod::Header->value)->where('identities.provider_key', $header));
+                        }
+                    });
+                })
+                ->count();
+        }
+
+        return $lost;
     }
 
     /** The key of the advisory lock of one account (hashtext of it is the lock). */
@@ -78,7 +238,11 @@ final class LoginMethodGuard
      */
     public function methods(User $user): int
     {
-        $id = (int) $user->getKey();
+        return $this->methodsOf((int) $user->getKey());
+    }
+
+    private function methodsOf(int $id): int
+    {
         $count = 0;
         if ($this->settings->enabled(LoginMethod::Password) && $this->db->table('users')->where('id', $id)->whereNotNull('password')->exists()) {
             $count++;
@@ -103,7 +267,9 @@ final class LoginMethodGuard
     public function identityUsable(string $method, string $providerKey): bool
     {
         $login = LoginMethod::tryFrom($method);
-        if ($login === null) {
+        // The rows of `password` and `passkey` (provider `local`, made when an invitation is redeemed with one of them)
+        // only record how the account began; the password and the passkeys themselves are counted, once (I1).
+        if ($login === null || $login === LoginMethod::Password || $login === LoginMethod::Passkey) {
             return false;
         }
         if ($login === LoginMethod::Oidc) {

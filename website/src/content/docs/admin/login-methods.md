@@ -3,9 +3,9 @@ title: Sign-in methods
 description: Which sign-in methods exist, how they bind to accounts and how far an upstream second factor is trusted.
 ---
 
-You switch each method on or off: passkey, user name and password, OpenID Connect (several providers in parallel), Plex
-and the header sign-in of a forward-auth proxy (Authelia, oauth2-proxy and similar, decision record 0010). Every method
-signs in an existing account; none creates one (decision record 0004).
+You switch OpenID Connect (several providers in parallel), Plex and the header sign-in of a forward-auth proxy (Authelia,
+oauth2-proxy and similar, decision record 0010) on or off; passkey and user name with password are always on, this
+version has no switch for them. Every method signs in an existing account; none creates one (decision record 0004).
 
 **Second factor of an upstream provider.** Per method you choose (decision record 0015):
 
@@ -18,10 +18,39 @@ signs in an existing account; none creates one (decision record 0004).
 "When proven" reads only the `amr` claim of the current ID token and checks `auth_time` against `max_age`; a missing
 claim counts as not proven.
 
+## Taking a method away from accounts
+
+Some of your changes take a way to sign in from accounts that hold it: **removing an OIDC provider**, **switching an
+OIDC provider off** and **switching Plex or the header sign-in off** (decision record 0022). Each is **refused while an
+account would be left without any way to sign in that works now**, and the refusal says how many accounts: "Accounts
+that would be left without a way to sign in: 3". Nothing is changed and the refusal is logged as denied with that
+number (never the accounts).
+
+- **What counts as a way in** is what the account's own page counts when its holder removes a passkey or unlinks an
+  identity: a set password, a passkey, an identity at an enabled provider, Plex or the header sign-in (an identity
+  only while its method is on). An account that has no working way
+  in already is not counted: the change takes nothing from it.
+- **Locked accounts are not counted.** A locked account cannot sign in whatever you do, and unlocking it is your own
+  act: after unlocking an account that has no way left, issue it a [recovery invitation](/tesserarr/admin/invitations/).
+- **What to do when it is refused:** let the accounts connect another way (a passkey, a password, another provider),
+  or issue each a recovery invitation (on its detail page under *Users*, section "Sign-in methods", or with
+  `tesserarr:invite:recovery`), then try again. Switching things on is never refused.
+- Two administrators acting at the same moment cannot undo this between them: of two changes that together would leave
+  an account without a way in, one is applied and the other refused.
+- **What is not checked,** because Tesserarr cannot see it from the settings: a wrong client secret, scopes or issuer of a
+  provider (the issuer and client ID are locked while identities exist), the environment variables of the header
+  sign-in (secret, proxy addresses, the subject header: a new one starts a new namespace, nobody signed in before is known
+  any more), `TESSERARR_PASSKEY_RP_ID` and a changed `APP_URL` (passkeys are bound to the host). Check them against the
+  [configuration](/tesserarr/install/configuration/) before you change them, and keep a second way in for your own account.
+- There is **no command-line path** that removes a method, so nothing needs an exception there. The operator's
+  last resort, [resetting a factor](/tesserarr/admin/mfa-and-recovery/#when-someone-lost-their-device), is exempt on
+  purpose: it issues the account a recovery invitation in the same step, so the account always has a way back.
+
 ## Password and passkey
 
-Both are on until you switch them off. A switched-off method answers 403 for every name alike, so nobody learns which
-accounts exist; the sign-in page and the invitation show only the methods that are on.
+Both are always on: there is no switch for them in the interface or on the command line. A switched-off method (Plex,
+the header sign-in, a provider) answers 403 for every name alike, so nobody learns which accounts exist; the sign-in page
+and the invitation show only the methods that are on.
 
 - **Password:** the sign-in name is the user name or a **confirmed** account address. Every attempt checks one password
   hash (a placeholder of the same cost when no account matches) and takes at least the sign-in timebox
@@ -41,7 +70,8 @@ accounts exist; the sign-in page and the invitation show only the methods that a
 Under **Settings → Sign-in → OIDC providers** you add any number of providers in parallel. Each enabled provider gets
 its own button on the sign-in page and on the invitation page, with its display name and, if you upload one, its logo,
 in the order you set. A switched-off provider shows no button and its sign-ins are refused; the accounts keep their
-identities, so switching it on again works at once. Removing a provider removes its identities too.
+identities, so switching it on again works at once. Removing a provider removes its identities too. Both are
+[refused while an account would be left without a way to sign in](#taking-a-method-away-from-accounts).
 
 **The logo** is uploaded on the provider's form once it is saved: a PNG, JPEG or WebP image of at most 256 KiB and
 1024 × 1024 pixels. Tesserarr recognises the type by the content of the file, not by its name; SVG is not accepted (an
@@ -142,7 +172,8 @@ dropped; it is not stored, not logged and not shown anywhere.
   for Tesserarr's own second factor** (the default) and **trust the Plex sign-in**. "Trust if proven" is not offered.
   Accounts with administrative rights always need a second factor of their own, whatever you choose: the trust
   applies to ordinary accounts only, for every upstream method (OIDC, Plex, header).
-- Switching Plex on and changing the trust ask for a fresh second factor; switching it off does not.
+- Switching Plex on and changing the trust ask for a fresh second factor; switching it off does not, but it is
+  [refused while an account depends on it](#taking-a-method-away-from-accounts).
 - **Accounts without a password.** An account that signs in with Plex only has no password to confirm setting up its
   first second factor. A fresh Plex approval counts instead, once ("Confirm with this sign-in"): the PIN was started
   in this session, the approval came at most ten minutes later, and the confirmation is made within five minutes of the

@@ -46,6 +46,46 @@ other first.
 - Each code works once, in place of the second factor, at the sign-in or at the door. Every use is logged.
 - They go with the last second factor of the account.
 
+## When an old key may leave `APP_PREVIOUS_KEYS`
+
+Changing `APP_KEY` is gentle only while the old key stays in `APP_PREVIOUS_KEYS`. Tesserarr reads with the new key and
+then with each old one, and always writes with the new one. Some values are **not moved by themselves**:
+
+| What | Why it stays under the old key | When it is under the new key |
+| --- | --- | --- |
+| Recovery codes | Stored as a keyed hash; the code itself is unknown once it was shown, so nobody can re-key it | The account makes new codes (*Make new codes* on *My account*) |
+| Authenticator app (TOTP), also one being set up | The secret is stored encrypted | The account sets the app up again (a new secret), or removes it; a set-up that was begun and not finished counts too |
+| Client secret of an OIDC provider | Stored encrypted | You save the provider again with the secret field filled. Until then sign-in at that provider fails once the old key is gone |
+| API key of a connection | Stored encrypted | You save the connection again with the key; the column `connections.api_key_set_at` says when each was written |
+| Mails and other jobs waiting in the queue (`jobs`, `failed_jobs`) | They are encrypted when queued | They are sent or deleted; a job that cannot be read fails. Let the queue run empty and clear `failed_jobs` before the old key goes |
+
+**There is no command that re-encrypts these.** `tesserarr:pii:rotate` handles only the personal data keys
+(`TESSERARR_PII_KEY`, `TESSERARR_BLIND_INDEX_KEY`, the mail account too), not `APP_KEY`. Passkeys are not affected by a
+change of `APP_KEY`: they are checked against the handle stored with them.
+
+**The old key may leave `APP_PREVIOUS_KEYS` only when nothing depends on it any more.** Removed earlier, the recovery
+codes of those accounts stop working, their app secrets cannot be read, the provider and the connection stop working, and
+queued mails fail. A person without a working factor then needs an operator to [reset the factor](#when-someone-lost-their-device).
+
+**How to check.** There is no report, but the tables carry the dates. `<t>` is the time you started with the new key.
+Confirming an authenticator app encrypts its secret again with the current key, so the date of the confirmation says which
+key holds it; a set-up that was begun and not confirmed still holds the old one and is found separately:
+
+```sql
+-- accounts with recovery codes made before <t>
+select count(distinct user_id) from recovery_codes where created_at < '<t>';
+-- accounts whose authenticator app was confirmed before <t>, or whose set-up was begun and not confirmed
+select count(*) from users where two_factor_confirmed_at < '<t>'
+   or (two_factor_secret is not null and two_factor_confirmed_at is null)
+   or two_factor_pending_secret is not null;
+-- connections whose key was written before <t>
+select count(*) from connections where api_key_set_at < '<t>';
+-- queued and failed jobs
+select (select count(*) from jobs) + (select count(*) from failed_jobs);
+```
+
+All of them must be 0. OIDC client secrets have no such date: save each provider once, or keep the old key.
+
 ## When someone lost their device
 
 On the user's detail page, under *Second factor (MFA)*: **Remove factor and issue recovery invitation**. You choose the
@@ -55,11 +95,27 @@ authenticator app, one passkey or all of them. In one step:
 2. a [recovery invitation](/tesserarr/admin/invitations/) for the account is issued (shown once, mailed on request),
 3. the account is signed out everywhere, its "remember me" sign-ins end,
 4. its recovery codes go with its last second factor,
-5. the reset is logged as `user.factor_reset`, naming the factor and the invitation.
+5. what the person had begun and not finished goes too: a set-up of the authenticator app waiting for its first code, an open
+   link of a sign-in identity, and an address change waiting for its link (the link is refused afterwards),
+6. the reset is logged as `user.factor_reset`, naming the factor and the invitation.
 
 Never one without the other: a factor is only removed together with a recovery invitation. You need `users.manage`,
 `invitations.create` and every permission the account holds; a refused reset is logged as denied and changes nothing.
 Your own factors you change on *My account*.
+
+**What a reset does not remove.** The password, the linked sign-in identities (OIDC, Plex, header), the API tokens and the
+confirmed address of the account stay. If the account was taken over and not just a device lost, a reset alone is not
+enough. After it:
+
+1. Revoke the account's API tokens (the *API tokens* page lists every account's tokens with `tokens.manage_all`; they
+   stop working while the account is locked, see step 4).
+2. Remove the identities you do not trust and, if the person agrees, have them set a new password (the recovery
+   invitation lets them choose new ways to sign in).
+3. Check the confirmed address and change it if it is not theirs.
+4. Lock the account while you do this (`tesserarr:user:lock`) and unlock it when it is done.
+
+The recovery invitation is valid for a limited time and can be revoked: until it is used, the account has no way
+back in other than the ones listed above.
 
 ## In the log
 

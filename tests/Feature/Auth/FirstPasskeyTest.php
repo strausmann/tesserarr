@@ -8,6 +8,7 @@ declare(strict_types=1);
 use App\Audit\Actor;
 use App\Identity\IdentityClaim;
 use App\Identity\LoginMethod;
+use App\Identity\LoginMethodGuard;
 use App\Identity\LoginMethodSettings;
 use App\Invitations\FirstFactor;
 use App\Invitations\Invitation;
@@ -16,6 +17,7 @@ use App\Invitations\InvitationNotRedeemable;
 use App\Invitations\InvitationService;
 use App\Invitations\InvitationStore;
 use App\Mfa\RecoveryCodes;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Settings\Settings;
 use Illuminate\Support\Facades\DB;
@@ -74,6 +76,44 @@ it('creates a passkey-only account during redemption without a password', functi
         ->and($user->hasRole('user'))->toBeTrue()
         ->and(Invitation::query()->find($invitation)->redeemed_at)->not->toBeNull();
     $this->assertAuthenticatedAs($user);
+});
+
+// #208 on the passkey path: the name is taken between the options and the credential; 422 on `username`, the
+// invitation stays redeemable, and a second name works on the same reservation.
+it('answers 422 on username when the name is taken between the options and the passkey, and keeps the invitation', function () {
+    $invitation = reserveInvitation(newInvitation());
+    $authenticator = new VirtualAuthenticator;
+    $options = $this->getJson("/invite/{$invitation}/passkey/options?username=sam")->assertOk()->json('options');
+    User::factory()->create(['username' => 'sam']);
+
+    $this->postJson("/invite/{$invitation}/passkey", ['name' => 'Phone', 'credential' => $authenticator->register($options)])
+        ->assertUnprocessable()->assertJsonValidationErrors(['username']);
+
+    expect(Invitation::query()->find($invitation)->redeemed_at)->toBeNull();
+    [, $second] = redeemWithPasskey($invitation, 'sam-2');
+    $second->assertOk();
+    expect(User::query()->where('username', 'sam-2')->exists())->toBeTrue();
+});
+
+// I1: the row `passkey/local` or `password/local` made at redemption is no way in of its own.
+it('counts an account made by a passkey invitation as one way in, and keeps its last passkey', function () {
+    $invitation = reserveInvitation(newInvitation());
+    redeemWithPasskey($invitation);
+    $user = User::query()->where('username', 'sam')->sole();
+
+    expect($user->identities()->sole()->method)->toBe(LoginMethod::Passkey->value)
+        ->and(app(LoginMethodGuard::class)->methods($user))->toBe(1);
+
+    $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::RemovePasskey))->deleteJson(route('passkey.destroy', $user->passkeys()->sole()))->assertStatus(422);
+    expect($user->passkeys()->count())->toBe(1);
+});
+
+it('counts an account made by a password invitation as one way in', function () {
+    $invitation = reserveInvitation(newInvitation());
+    $this->post("/invite/{$invitation}/password", ['username' => 'Kim', 'password' => 'a-long-password-1', 'password_confirmation' => 'a-long-password-1']);
+    $user = User::query()->where('username', 'kim')->sole();
+
+    expect(app(LoginMethodGuard::class)->methods($user))->toBe(1);
 });
 
 // Review round 1, M8: the passkey is the account's first factor, its recovery codes are shown once.

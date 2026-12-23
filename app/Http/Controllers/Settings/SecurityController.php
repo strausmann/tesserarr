@@ -10,6 +10,7 @@ use App\Audit\AuditLogger;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\SelfService;
+use App\Mfa\LiveSession;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -60,6 +61,7 @@ class SecurityController extends Controller
     public function update(PasswordUpdateRequest $request, #[CurrentUser] User $user): RedirectResponse
     {
         DB::transaction(function () use ($request, $user): void {
+            LiveSession::lockAccount($user);
             $user->update([
                 'password' => $request->password,
             ]);

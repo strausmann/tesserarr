@@ -267,13 +267,26 @@ final class InvitationService
      * when one step fails.
      *
      * @throws InvitationNotRedeemable
+     * @throws UsernameTaken the name the person chose is taken now: nothing was made, the invitation stays redeemable (#208)
      */
     public function complete(Reservation $reservation, IdentityClaim $claim, FirstFactor $factor, string $ip): RedeemedInvitation
     {
-        $result = $this->db->transaction(
-            fn (): RedeemedInvitation|string => $this->consumeAndAttach($reservation->tokenHash, $reservation->hash(), $claim, $ip, $factor),
-            3,
-        );
+        try {
+            $result = $this->db->transaction(
+                fn (): RedeemedInvitation|string => $this->consumeAndAttach($reservation->tokenHash, $reservation->hash(), $claim, $ip, $factor),
+                3,
+            );
+        } catch (UsernameTaken $taken) {
+            // The transaction is gone, and with it the use of the invitation; the log names the reason, never the name.
+            $this->audit->record(AuditAction::InvitationRedeemed, Actor::guest(), null, [
+                'step' => 'complete',
+                'reason' => UsernameTaken::REASON,
+                'method' => $claim->method->value,
+                'ip' => $ip,
+            ], AuditOutcome::Denied);
+
+            throw $taken;
+        }
 
         if (is_string($result)) {
             $this->audit->record(AuditAction::InvitationRedeemed, Actor::guest(), null, [
@@ -344,12 +357,23 @@ final class InvitationService
                 if ($existing !== null) {
                     return $this->adopt($existing, $tokenHash, $claim, $ip);
                 }
-                // Not the identity: two new accounts derived the same username.
+                // Not the identity. A name the person chose is theirs to change: they get to pick another (#208);
+                // the same name would only collide again, so it is not retried.
+                if ($claim->usernameChosen && $claim->username !== null && $this->usernameTaken($claim->username)) {
+                    throw new UsernameTaken;
+                }
+                // Two new accounts derived the same username.
                 if ($attempt >= self::USERNAME_ATTEMPTS) {
                     throw $collision;
                 }
             }
         }
+    }
+
+    /** Is there an account with this name (in its stored form) now? Read after the failed insert, outside its savepoint. */
+    private function usernameTaken(string $username): bool
+    {
+        return $this->db->table('users')->where('username', Username::normalise($username))->exists();
     }
 
     /** The identity already belongs to an account: sign that one in, leave the invitation unused. */

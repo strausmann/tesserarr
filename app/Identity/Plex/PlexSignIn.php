@@ -9,6 +9,8 @@ namespace App\Identity\Plex;
 
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
+use App\Identity\LoginMethod;
+use App\Identity\LoginMethodGuard;
 use App\Invitations\InvitationNotRedeemable;
 use App\Invitations\InvitationService;
 use App\Models\User;
@@ -38,6 +40,7 @@ final class PlexSignIn
         private readonly IdentityLinker $linker,
         private readonly InvitationService $invitations,
         private readonly ConnectionInterface $db,
+        private readonly LoginMethodGuard $guard,
     ) {}
 
     /** @throws PlexSignInFailed */
@@ -46,6 +49,10 @@ final class PlexSignIn
         if ($intent === PlexPinFlow::REDEEM) {
             try {
                 return $this->db->transaction(function () use ($invitation, $claim, $ip): User {
+                    // The shared lock of the guard, then the switch (LoginMethodGuard::enterMethod, #222).
+                    if (! $this->guard->enterMethod(LoginMethod::Plex)) {
+                        throw new PlexSignInFailed(PlexSignInFailed::UNAVAILABLE);
+                    }
                     $redeemed = $this->invitations->redeem((string) $invitation, $claim, $ip);
 
                     return $this->unlocked($redeemed->user);

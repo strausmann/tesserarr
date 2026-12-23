@@ -16,6 +16,7 @@ use App\Invitations\InvitationKind;
 use App\Invitations\InvitationService;
 use App\Invitations\IssuedInvitation;
 use App\Models\User;
+use App\Privacy\EmailConfirmation;
 use Illuminate\Database\ConnectionInterface;
 
 /**
@@ -32,6 +33,16 @@ use Illuminate\Database\ConnectionInterface;
  * held the lost device may hold a session too. Its recovery codes go with
  * its last second factor. Every reset is logged (`user.factor_reset`), a
  * refused one as denied.
+ *
+ * Exempt from the lockout rule of ADR-0022 (LoginMethodGuard::assertNoneLockedOut) on purpose, and the reason is the
+ * recovery invitation: a reset of `passkey` or `all` does delete passkeys, which are a way to sign in, but it issues the
+ * account a recovery invitation in the same transaction, so the account has a way back for as long as that invitation
+ * is valid (it runs out, and an operator can revoke it). Refusing the reset would take away the operator's last resort
+ * for someone who lost the device. What the reset leaves, and how to deal with it after a takeover: the operator guide.
+ *
+ * It also ends what the owner (or somebody who took the account over) had begun and not finished: a secret waiting for
+ * its first code, an open link of an identity, and an address change waiting for its link (a link in the mail would
+ * confirm the address of whoever asked, after the reset: I4).
  */
 final class FactorReset
 {
@@ -43,6 +54,7 @@ final class FactorReset
         private readonly RecoveryCodes $codes,
         private readonly MfaPolicy $policy,
         private readonly AuditLogger $audit,
+        private readonly EmailConfirmation $email,
     ) {}
 
     /**
@@ -66,6 +78,8 @@ final class FactorReset
                 $issued = $this->invitations->issue(Actor::user($actor), InvitationKind::Recovery, $user);
                 $context['invitation'] = (int) $issued->invitation->getKey();
 
+                // The route loaded $user before the lock above (#210): what the owner's set-up committed since is not on
+                // that model. TotpSecrets therefore reads and writes the locked row, never the model.
                 $removed = match ($factor) {
                     'totp' => $this->removeTotp($user),
                     'passkey' => $user->passkeys()->whereKey($passkeyId)->delete() === 1,
@@ -76,6 +90,9 @@ final class FactorReset
                 }
                 // A set-up the owner abandoned must not be confirmable after the reset.
                 TotpSecrets::dropPending($user);
+                // A link the owner began in a session that is ending now is not finished by anyone else.
+                $this->email->release($user, Actor::user($actor));
+                $this->db->table('link_intents')->where('user_id', $user->getKey())->whereNull('used_at')->update(['used_at' => now()]);
                 if (! $this->policy->hasSecondFactor($user->refresh())) {
                     $this->codes->forget($user);
                 }

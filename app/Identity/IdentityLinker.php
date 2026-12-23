@@ -13,6 +13,7 @@ use App\Audit\AuditLogger;
 use App\Concurrency\ConcurrencyBarrier;
 use App\Identity\Oidc\OidcProvider;
 use App\Mfa\ConfirmationProof;
+use App\Mfa\LiveSession;
 use App\Models\User;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -113,8 +114,17 @@ final class IdentityLinker
 
         try {
             return $this->db->transaction(function () use ($user, $claim): Identity {
-                // The account row serialises two links of one account: one identity per provider.
+                // The account row serialises two links of one account: one identity per provider. It comes BEFORE the lock
+                // of the guard: an operator who writes a setting holds a key-share lock on his own row (the foreign key
+                // updated_by) and then waits for the guard exclusively, so a link of his own account must not hold the
+                // guard shared while it waits for that row (Codex, #276).
                 User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
+                LiveSession::lockAccount($user);
+                // Plex and the header sign-in have no provider row to serialise with an operator who switches them off:
+                // the shared lock of the guard does, and the switch is read again under it (#222).
+                if (in_array($claim->method, [LoginMethod::Plex, LoginMethod::Header], true) && ! $this->guard->enterMethod($claim->method)) {
+                    throw new LinkRefused(LinkRefused::UNAVAILABLE);
+                }
                 if ($this->find($claim) !== null) {
                     throw new LinkRefused(LinkRefused::TAKEN);
                 }

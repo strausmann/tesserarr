@@ -8,16 +8,22 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Audit\Actor;
+use App\Audit\AuditAction;
+use App\Audit\AuditLogger;
+use App\Audit\AuditOutcome;
 use App\Http\Controllers\Controller;
 use App\Identity\Header\HeaderAuthConfig;
 use App\Identity\LoginMethod;
+use App\Identity\LoginMethodGuard;
 use App\Identity\LoginMethodSettings;
+use App\Identity\SignInMethodsInUse;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\SecurityAction;
 use App\Mfa\UpstreamMfaTrust;
 use App\Models\User;
 use App\Settings\Settings;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -37,11 +43,16 @@ use Inertia\Inertia;
  *   "trust" never covers an account with administrative rights (MfaPolicy).
  * - The method cannot be switched on while no secret is set.
  * - Switching on, and any change of the trust, needs a fresh second factor
- *   (SecurityAction::HeaderSignIn); switching off does not: it only narrows.
+ *   (SecurityAction::HeaderSignIn); switching off asks for none, but is refused while an account would be
+ *   left without a usable way to sign in (ADR-0022).
  */
 final class HeaderSettingsController extends Controller
 {
+    use RefusesGuardedChanges;
+
     public function __construct(
+        private readonly LoginMethodGuard $guard,
+        private readonly AuditLogger $audit,
         private readonly Settings $settings,
         private readonly ConfirmationProofs $proofs,
     ) {}
@@ -69,7 +80,7 @@ final class HeaderSettingsController extends Controller
         ];
     }
 
-    public function update(Request $request, #[CurrentUser] User $user): RedirectResponse
+    public function update(Request $request, #[CurrentUser] User $user): RedirectResponse|JsonResponse
     {
         $before = self::state();
         $valid = $request->validate([
@@ -90,7 +101,19 @@ final class HeaderSettingsController extends Controller
 
         $actor = Actor::user($user);
         if ($enabled !== $before['enabled']) {
-            $this->settings->set(LoginMethodSettings::key(LoginMethod::Header), $enabled, $actor);
+            $set = fn () => $this->settings->set(LoginMethodSettings::key(LoginMethod::Header), $enabled, $actor);
+            if ($enabled) {
+                $set();
+            } else {
+                // Switching off takes the way in from every account that has no other one (ADR-0022, #222).
+                try {
+                    $this->guard->assertNoneLockedOut(LoginMethod::Header->value, null, $set);
+                } catch (SignInMethodsInUse $inUse) {
+                    $this->audit->record(AuditAction::SettingChanged, $actor, null, ['key' => LoginMethodSettings::key(LoginMethod::Header), 'value' => false, 'affected' => $inUse->affected], AuditOutcome::Denied);
+
+                    return $this->refuse($request, 'login_method_in_use', 422, 'enabled', __('signin_settings.in_use', ['count' => $inUse->affected]), extra: ['affected' => $inUse->affected]);
+                }
+            }
         }
         if ($loosening) {
             $this->settings->set('login.header.mfa_trust', $trust, $actor);

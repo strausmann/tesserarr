@@ -668,3 +668,21 @@ it('never puts an address into the shared props of a page', function () {
         ->assertDontSee('alice@example.org')->assertDontSee('next@example.org')
         ->assertInertia(fn (Assert $page) => $page->missing('auth.user.email')->missing('auth.user.pending_email')->missing('auth.user.email_bidx'));
 });
+
+it('takes the rows of the operator and of the account for update first when it enters an address for the account', function () {
+    // A share lock on the row of the actor that is raised to an update lock later (LiveSession) lets two requests of one
+    // account wait for each other (review of #276). The race test of the token issue shows the deadlock itself.
+    $operator = User::factory()->operator()->create();
+    $alice = User::factory()->create();
+    $locks = [];
+    DB::listen(function ($query) use (&$locks): void {
+        if (str_contains($query->sql, 'from "users"') && preg_match('/for (share|update)/i', $query->sql, $m) === 1) {
+            $locks[] = strtolower($m[1]);
+        }
+    });
+
+    $this->actingAs($operator)->put("/users/{$alice->id}/email", ['email' => 'alice-new@example.invalid'])->assertRedirect();
+
+    // The later share locks (the permissions) fall on rows this request already holds for update.
+    expect(array_slice($locks, 0, 2))->toBe(['update', 'update']);
+});
