@@ -169,6 +169,21 @@ export async function expectFrameInSight(
     frame: Locator,
     name = 'the dialog',
 ): Promise<void> {
+    // A dialog slides or scales in (160 to 240 ms): measured on the way, its frame is somewhere else. Wait until two
+    // measurements one frame apart agree.
+    let before = '';
+    await expect
+        .poll(
+            async () => {
+                const now = JSON.stringify(await frame.boundingBox());
+                const settled = now === before;
+                before = now;
+
+                return settled;
+            },
+            { message: `${name} stands still`, intervals: [50, 100, 250] },
+        )
+        .toBe(true);
     await expectInSight(frame, name);
     const box = await frame.boundingBox();
     const width = await frame.page().evaluate(() => window.innerWidth);
