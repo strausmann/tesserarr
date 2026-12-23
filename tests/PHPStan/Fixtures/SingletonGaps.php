@@ -73,6 +73,8 @@ final class Bindings extends ServiceProvider
             true => new Plain,
             default => new OtherPlain,
         });
+        $this->app->singleton('with-callback', fn () => with(new Plain, fn () => new NullableRequest(null)));
+        $this->app->singleton('harmless-with-callback', fn () => with(new NullableRequest(null), fn () => new Plain));
         $this->app->singleton('harmless-tap', fn () => tap(new Plain, fn () => null));
     }
 

@@ -36,6 +36,12 @@ use PhpParser\NodeVisitorAbstract;
  */
 final class ClosureContextVisitor extends NodeVisitorAbstract
 {
+    /** Static methods of Arr and Collection that call their closure before they return (not macro(), mixin() or the like). */
+    private const EAGER_STATIC_METHODS = [
+        'first', 'last', 'map', 'mapwithkeys', 'where', 'wherenotnull', 'sortby', 'sort', 'sortdesc', 'sortbydesc', 'times',
+        'flatmap', 'filter', 'reject', 'partition', 'every', 'some', 'groupby', 'keyby', 'reduce', 'unique', 'pluck',
+    ];
+
     public const ATTRIBUTE = 'tesserarr.inDeferredClosure';
 
     /** Functions that call the closure they get at once. */
@@ -144,7 +150,8 @@ final class ClosureContextVisitor extends NodeVisitorAbstract
         }
         // Arr::map(), Arr::first(), Collection::times(): eager helpers.
         if ($call instanceof Node\Expr\StaticCall && $call->class instanceof Node\Name
-            && in_array($call->class->getLast(), ['Arr', 'Collection'], true)) {
+            && in_array($call->class->getLast(), ['Arr', 'Collection'], true)
+            && in_array($name, self::EAGER_STATIC_METHODS, true)) {
             return true;
         }
 

@@ -333,8 +333,13 @@ final class RequestState
         }
 
         $first = $expr->getArgs()[0]->value ?? null;
-        if ($expr instanceof Node\Expr\FuncCall && $expr->name instanceof Node\Name
-            && in_array(strtolower($expr->name->toString()), ['tap', 'with'], true) && $first !== null) {
+        $function = $expr instanceof Node\Expr\FuncCall && $expr->name instanceof Node\Name ? strtolower($expr->name->toString()) : null;
+        $callback = $expr->getArgs()[1]->value ?? null;
+        // with($value, $callback) returns what the callback returns; with($value) and tap() return $value.
+        if ($function === 'with' && ($callback instanceof Node\Expr\Closure || $callback instanceof Node\Expr\ArrowFunction)) {
+            return $this->returnedClasses($callback, $scope);
+        }
+        if (in_array($function, ['tap', 'with'], true) && $first !== null) {
             return $this->builtClasses($first, $state, $scope);
         }
 

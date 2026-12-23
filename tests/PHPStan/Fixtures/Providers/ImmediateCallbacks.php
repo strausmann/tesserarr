@@ -29,5 +29,6 @@ final class ImmediateCallbackProvider extends ServiceProvider
         Arr::first($events, fn (string $event) => Event::listen($event, fn () => null));
         Collection::times(2, fn () => Event::listen('a', fn () => null));
         $this->app->resolving('x', fn () => Event::listen('a', fn () => null));
+        Collection::macro('registerListener', fn () => Event::listen('a', fn () => null));
     }
 }
