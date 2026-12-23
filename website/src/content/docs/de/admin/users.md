@@ -24,6 +24,15 @@ Jede Person, die Tesserarr nutzt, hat ein Konto. Neue Konten entstehen nur über
 Schickt ein Anbieter einen Namen in Form einer E-Mail-Adresse (etwa den User Principal Name von Entra ID), schlägt
 Tesserarr den Teil vor dem `@` als Benutzernamen vor und nummeriert ihn, wenn er vergeben ist: `bob`, `bob2`.
 
+## Die Liste am Handy
+
+Die Nutzerliste, die Rollenmatrix, das Protokoll, die Medienfreigaben, die Satelliten, die API-Token und die offenen
+Einladungen sind eine Art Liste. Auf einem breiten Bildschirm ist sie eine Tabelle. Am Handy ist sie ein Stapel Karten:
+oben der Name, darunter die übrigen Spalten als beschriftete Zeilen und am Ende ein Pfeil, der den Eintrag öffnet.
+Mehrere Aktionen einer Zeile fassen sich zu einem Knopf **Weitere Aktionen** zusammen, der ein kurzes Menü mit
+ausgeschriebenen Aktionen öffnet; eine einzelne Aktion bleibt ein eigener Knopf. Nichts scrollt zur Seite, und kein Wort
+wird in der Mitte getrennt.
+
 ## Rollen
 
 Ein Konto hat eine Rolle. Du änderst sie in der Nutzerliste oder auf der Befehlszeile:
