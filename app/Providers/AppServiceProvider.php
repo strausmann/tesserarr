@@ -14,6 +14,7 @@ use App\Database\Backup\DatabaseDumper;
 use App\Database\Backup\PgDump;
 use App\Database\MigrationLock;
 use App\Database\PostgresMigrationLock;
+use App\Http\Security\HstsMaxAge;
 use App\Identity\Header\HeaderAuthConfig;
 use App\Identity\Oidc\DnsHostResolver;
 use App\Identity\Oidc\GuardedOidcClient;
@@ -46,6 +47,7 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -122,6 +124,7 @@ class AppServiceProvider extends ServiceProvider
 
         $this->refuseToServeWithoutPiiKeys();
         $this->refuseToServeWithBadHeaderAuthSettings();
+        $this->warnAboutBadHstsSetting();
 
         TrustProxies::at(config('tesserarr.trusted_proxies'));
 
@@ -190,6 +193,18 @@ class AppServiceProvider extends ServiceProvider
 
         if ($this->servesOrMigrates()) {
             HeaderAuthConfig::fromConfig((array) $this->app->make('config')->get('tesserarr.header_auth'));
+        }
+    }
+
+    /**
+     * TESSERARR_HSTS_MAX_AGE that is no whole number of seconds sends no HSTS (HstsMaxAge), and whoever typed it
+     * believes it is on: said once at every start, in the migration run that `up` makes first, and by the
+     * self-test check "hsts". The value is not logged.
+     */
+    private function warnAboutBadHstsSetting(): void
+    {
+        if ($this->app->runningInConsole() && $this->app->runningConsoleCommand('tesserarr:migrate')) {
+            HstsMaxAge::warn(Log::channel(), config('tesserarr.hsts_max_age_setting'));
         }
     }
 

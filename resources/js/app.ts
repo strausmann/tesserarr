@@ -3,6 +3,7 @@ import AppLayout from '@/layouts/AppLayout.svelte';
 import AuthLayout from '@/layouts/AuthLayout.svelte';
 import FocusLayout from '@/layouts/FocusLayout.svelte';
 import SettingsLayout from '@/layouts/settings/Layout.svelte';
+import { pageNonce } from '@/lib/csp';
 import { initializeFlashToast } from '@/lib/flash-toast';
 import { applyDocumentLanguage } from '@/lib/i18n';
 import { initializeTheme, setDefaultAppearance } from '@/lib/theme.svelte';
@@ -13,6 +14,8 @@ import { trackVisibleViewport } from '@/lib/viewport';
 const appName = import.meta.env.VITE_APP_NAME || 'Tesserarr';
 
 void createInertiaApp({
+    // Inertia writes a style element for its progress bar; the policy accepts it with the nonce of the page only (ADR-0023).
+    nonce: pageNonce(),
     title: (title) => (title ? `${title} - ${appName}` : appName),
     layout: (name) => {
         switch (true) {

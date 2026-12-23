@@ -6,6 +6,8 @@
              shrink the layout for the on-screen keyboard (lib/viewport.ts covers
              Safari). Zoom stays allowed. --}}
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+        {{-- The nonce of this answer for the style elements Vite writes at run time (its dev server, ADR-0023); the browser hides the value from scripts reading the markup. --}}
+        <meta property="csp-nonce" nonce="{{ App\Http\Security\SecurityHeaders::nonce(request()) }}">
         <meta name="color-scheme" content="light dark">
         <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fdfcf9">
         <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#201e1b">

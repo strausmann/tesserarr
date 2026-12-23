@@ -595,6 +595,11 @@ error when the two differ.
       -f docker/Dockerfile --target e2e -t tesserarr:e2e-next .
   E2E_NEXT_IMAGE=tesserarr:e2e-next scripts/e2e/run.sh tesserarr:e2e
   ```
+- **Content Security Policy** (`e2e/security-headers.spec.ts`, ADR-0023). A spec takes `test` from `./support/test`,
+  never from `@playwright/test`: that `test` fails every test in which the browser reports a policy violation on a
+  page it visits (`securitypolicyviolation` and the console). A source the page needs is added at one place, the
+  table in `app/Http/Security/SecurityHeaders.php`, with the pinned text in `tests/Feature/Security/SecurityHeadersTest.php`;
+  a spec that opens a foreign host on purpose does it from a page of another origin, not from one of the instance.
 - **On-screen keyboard** (`e2e/keyboard.spec.ts`). Every dialog, search and combobox adds a case to `keyboardCases` in
   `e2e/support/keyboard-cases.ts` (with `covers`, and `prepare`/`open`/`cleanup` for data it makes and the state it
   starts from); each case runs once, in all four modes one after the other, and uses `expectInSight` from

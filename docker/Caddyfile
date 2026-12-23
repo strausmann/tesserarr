@@ -31,6 +31,16 @@
 
 {$CADDY_EXTRA_CONFIG}
 
+(security_headers) {
+	header {
+		?X-Content-Type-Options nosniff
+		?X-Frame-Options DENY
+		?Referrer-Policy same-origin
+		?Content-Security-Policy "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox"
+		?Permissions-Policy "accelerometer=(), autoplay=(), camera=(), clipboard-write=(self), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), publickey-credentials-create=(self), publickey-credentials-get=(self), usb=()"
+	}
+}
+
 {$SERVER_NAME::8080} {
 	root /app/public
 
@@ -53,6 +63,23 @@
 	# that read and close the connection after the response.
 	@has_body not method GET HEAD OPTIONS
 	header @has_body Connection close
+
+	# Security headers for what Caddy answers itself: the files of public/, a 304, a 404 of a
+	# missing file, the 413 above (ADR-0023). Everything PHP answers gets the full set, with the
+	# page policy and the nonce, from App\Http\Middleware\AddSecurityHeaders. Every field is
+	# written with "?": only as a default, when the answer has not set it, so the policy of a
+	# page is never replaced by this one. Without "?" even nosniff would be added next to the
+	# one PHP sends ("nosniff, nosniff"). The values are those of App\Http\Security\SecurityHeaders
+	# (a test compares). A proxy in front must not add these again, see the page "Security headers".
+	import security_headers
+
+	# An error Caddy raises itself (the 413 of request_body above, a 502 when Reverb is down) is
+	# answered here, not by the route above: it gets the same set, and a short plain text.
+	handle_errors {
+		import security_headers
+		header Content-Type "text/plain; charset=utf-8"
+		respond "{err.status_code} {err.status_text}"
+	}
 
 	encode zstd br gzip
 
