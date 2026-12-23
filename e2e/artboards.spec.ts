@@ -43,7 +43,9 @@ test.describe('additions to the approved artboards', () => {
         .filter((line) => line.startsWith('| `'))
         .map((line) => line.split('|').map((cell) => cell.trim()));
     const labels = rows.map((cells) => /`([^`]+)`/.exec(cells[2])![1]);
-    const named = rows.map((cells) => [...cells[1].matchAll(/`([^`]+\.dc\.html)`/g)].map((m) => m[1]));
+    const named = rows.map((cells) =>
+        [...cells[1].matchAll(/`([^`]+\.dc\.html)`/g)].map((m) => m[1]),
+    );
     const added = artboards.flatMap((spec) =>
         (spec.additions ?? []).map((control) => ({
             spec,
@@ -58,18 +60,31 @@ test.describe('additions to the approved artboards', () => {
     test('every addition of a spec is in the README table, under its artboard', () => {
         for (const { spec, label } of added) {
             const row = labels.indexOf(label);
-            expect(row, `${label} of ${spec.artboard} is not in the README table`).toBeGreaterThanOrEqual(0);
-            expect(named[row], `${label} is not listed under ${spec.artboard}`).toContain(spec.artboard);
+            expect(
+                row,
+                `${label} of ${spec.artboard} is not in the README table`,
+            ).toBeGreaterThanOrEqual(0);
+            expect(
+                named[row],
+                `${label} is not listed under ${spec.artboard}`,
+            ).toContain(spec.artboard);
         }
     });
 
     test('every row of the README table is an addition of a spec', () => {
         labels.forEach((label, row) => {
             for (const artboard of named[row]) {
-                const spec = artboards.find((candidate) => candidate.artboard === artboard);
-                expect(spec, `${artboard} of the README table is no artboard`).toBeDefined();
+                const spec = artboards.find(
+                    (candidate) => candidate.artboard === artboard,
+                );
                 expect(
-                    spec!.additions?.map((control) => control.slice(control.indexOf(':') + 1)),
+                    spec,
+                    `${artboard} of the README table is no artboard`,
+                ).toBeDefined();
+                expect(
+                    spec!.additions?.map((control) =>
+                        control.slice(control.indexOf(':') + 1),
+                    ),
                     `${artboard} does not list ${label} in additions`,
                 ).toContain(label);
             }
