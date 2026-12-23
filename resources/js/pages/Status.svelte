@@ -12,6 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import ConnectionState from '@/components/ConnectionState.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
     import LiveIndicator from '@/components/LiveIndicator.svelte';
+    import LiveLostNote from '@/components/LiveLostNote.svelte';
     import OpenLink from '@/components/OpenLink.svelte';
     import RowCard from '@/components/RowCard.svelte';
     import SatelliteMark from '@/components/SatelliteMark.svelte';
@@ -148,6 +149,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {/if}
         </span>
     </header>
+
+    <LiveLostNote status={live.status()} since={failure.shown()} {now} />
 
     {#if failure.since()}
         <p class="tr-error" role="alert">{t('live.failed', { time: timeFormat.format(failure.since() as Date) })}</p>

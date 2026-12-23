@@ -1564,7 +1564,7 @@
     "status.via.satellite": "Satellite :name",
     "status.checked_ago": "checked :when",
     "status.test_all.cancelled": "The test was stopped: :done of :total services are tested.",
-    "status.test_all.finished": "All :total services tested.",
+    "status.test_all.finished": "Test finished. Services checked: :total.",
     "status.test_all.not_started": "The test did not start. Start it again.",
     "status.test_all.starting": "Starting the test …",
     "status.test_all.waiting": "The test of all services waits for its start …",

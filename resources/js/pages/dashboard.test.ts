@@ -228,6 +228,15 @@ describe('the start page', () => {
         );
     });
 
+    it('says in a sentence that the live connection is lost, while the page polls', async () => {
+        live.useLive.mockReturnValueOnce({ status: () => 'disconnected' });
+        await render({ health: { satellites: [], connections: [] } });
+
+        expect(
+            document.querySelector('[data-live-lost]')?.textContent,
+        ).toContain('live.last_ask');
+    });
+
     it('says what is missing when the instance has nothing to watch yet', async () => {
         await render({ health: { satellites: [], connections: [] } });
 

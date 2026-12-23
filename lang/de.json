@@ -1564,7 +1564,7 @@
     "status.via.satellite": "Satellit :name",
     "status.checked_ago": ":when geprüft",
     "status.test_all.cancelled": "Der Test wurde abgebrochen: :done von :total Diensten sind geprüft.",
-    "status.test_all.finished": "Alle :total Dienste geprüft.",
+    "status.test_all.finished": "Test beendet. Geprüfte Dienste: :total.",
     "status.test_all.not_started": "Der Test ist nicht gestartet. Starte ihn noch einmal.",
     "status.test_all.starting": "Der Test wird gestartet …",
     "status.test_all.waiting": "Der Test aller Dienste wartet auf seinen Start …",

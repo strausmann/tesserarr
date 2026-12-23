@@ -144,6 +144,17 @@ describe('the status page, live', () => {
         expect(indicator?.textContent).toContain(`live.${mode}`);
     });
 
+    it('says in a sentence that the live connection is lost and when it last asked, only while it polls', async () => {
+        await render('disconnected');
+        expect(
+            document.querySelector('[data-live-lost]')?.textContent,
+        ).toContain('live.last_ask');
+
+        document.body.innerHTML = '';
+        await render('connected');
+        expect(document.querySelector('[data-live-lost]')).toBeNull();
+    });
+
     it('keeps the rows it was given', async () => {
         await render();
 
