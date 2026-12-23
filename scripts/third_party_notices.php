@@ -366,6 +366,27 @@ function notices_unlisted_composer(array $installed, string $notice): array
     return $missing;
 }
 
+/** The first place two texts differ, with a few lines around it, for the log of a failed check. */
+function notices_first_difference(string $current, string $expected): string
+{
+    $have = explode("\n", $current);
+    $want = explode("\n", $expected);
+    $line = 0;
+    while ($line < count($have) && $line < count($want) && $have[$line] === $want[$line]) {
+        $line++;
+    }
+
+    $out = 'First difference at line '.($line + 1).":\n";
+    foreach (array_slice($have, $line, 6) as $text) {
+        $out .= '- '.$text."\n";
+    }
+    foreach (array_slice($want, $line, 6) as $text) {
+        $out .= '+ '.$text."\n";
+    }
+
+    return $out;
+}
+
 /**
  * @return array{0: string, 1: list<string>}
  */
@@ -437,6 +458,7 @@ function notices_self_test(): int
     $expect('identical texts are printed once', substr_count($rendered, 'Copyright A'), 1);
     $expect('every package is listed', notices_listed_names($rendered), ['x/a', 'x/b', 'x/c']);
     $expect('a bullet inside a licence text is no package', notices_listed_names("Package: x/a (MIT)\n* x/fake (MIT)\n"), ['x/a']);
+    $expect('the first difference is named by line', explode("\n", notices_first_difference("a\nb\nc\n", "a\nX\nc\n"))[0], 'First difference at line 2:');
     $expect('render is stable', notices_render([$a, $b, $c]), $rendered);
 
     $installed = ['packages' => [['name' => 'x/a', 'dist' => ['type' => 'zip']], ['name' => 'own/pkg', 'dist' => ['type' => 'path']], ['name' => 'x/gone', 'dist' => ['type' => 'zip']]]];
@@ -483,10 +505,7 @@ function notices_main(array $argv): int
                 return 0;
             }
             fwrite(STDERR, "THIRD_PARTY_NOTICES is out of date. Regenerate it (see the header of scripts/third_party_notices.php) and commit it.\n");
-            $new = tempnam(sys_get_temp_dir(), 'notices-new-');
-            file_put_contents($new, $notice);
-            passthru('diff -u '.escapeshellarg($argv[5]).' '.escapeshellarg($new).' | head -n 40');
-            unlink($new);
+            echo notices_first_difference((string) $current, $notice);
 
             return 1;
         }
