@@ -36,7 +36,7 @@ trait ComposesAppMail
     /** Seconds the worker lets one attempt run: more than JmapClient::SEND_BUDGET, less than retry_after. */
     public int $timeout = 60;
 
-    /** The part of the Message-ID before the @; made each time the mail is queued, and the same on every attempt of that job. */
+    /** The whole Message-ID without angle brackets; made each time the mail is queued, and the same on every attempt of that job. */
     public ?string $stableMessageId = null;
 
     /** The armored public key of the recipient, or null. */
@@ -53,18 +53,37 @@ trait ComposesAppMail
     {
         // A new job is a new mail: the same instance queued twice is two mails, and the second must not be taken for
         // the first one that was sent already. A job that the queue tries again carries its id in the payload instead.
-        $this->stableMessageId = MessageIds::newLocalPart();
+        $this->stableMessageId = MessageIds::make(MessageIds::newLocalPart(), $this->senderAddress());
 
         return parent::newQueuedJob();
+    }
+
+    /** The address the mail goes out from, as build() will set it: what the domain of its Message-ID is taken from. */
+    private function senderAddress(): ?string
+    {
+        /** @var string|null $mailer null until a mailer is chosen: then the default sends */
+        $mailer = $this->mailer;
+        if (($mailer ?? config('mail.default')) === 'tesserarr') {
+            $address = MailAccount::current()->from_address;
+            if ($address !== null) {
+                return $address;
+            }
+        }
+
+        $configured = config('mail.from.address');
+
+        return is_string($configured) ? $configured : null;
     }
 
     public function build(): void
     {
         // The id says nothing about the recipient or the content (MessageIds).
-        $local = $this->stableMessageId ??= MessageIds::newLocalPart();
-        $this->withSymfonyMessage(function (Email $email) use ($local): void {
+        // The whole id, domain included, is fixed when the mail is queued: a sender that changes between two attempts
+        // must not change what the retry looks for.
+        $id = $this->stableMessageId ??= MessageIds::make(MessageIds::newLocalPart(), $this->senderAddress());
+        $this->withSymfonyMessage(function (Email $email) use ($id): void {
             $email->getHeaders()->remove('Message-ID');
-            $email->getHeaders()->addIdHeader('Message-ID', MessageIds::make($local, ($email->getFrom()[0] ?? null)?->getAddress()));
+            $email->getHeaders()->addIdHeader('Message-ID', $id);
         });
 
         /** @var string|null $mailer null until a mailer is chosen: then the default sends */

@@ -11,6 +11,7 @@ use App\Mail\ComposesAppMail;
 use App\Mail\ConfirmEmailMail;
 use App\Mail\HeaderBootstrapMail;
 use App\Mail\InvitationMail;
+use App\Mail\MailAccount;
 use App\Mail\MailAccountTokenStore;
 use App\Mail\MailDeliveryFailed;
 use App\Mail\MailSendLedger;
@@ -591,4 +592,21 @@ it('stops before it sends when the record of the sends cannot be made, and says 
     expect($server['submissions'])->toBe(0)->and($server['uploads'])->toBe([])
         ->and($failed)->not->toBeNull()
         ->and((string) $failed->exception)->toContain('ledger_unavailable')->not->toContain('EXAMPLE_sql_text')->not->toContain('select');
+});
+
+it('keeps the whole Message-ID of a queued mail when the sender changes before a retry', function () {
+    // Review (Codex): the domain is part of the id; an alias set between two attempts must not change what the retry looks for.
+    $server = ['lost' => true, 'headerBlind' => true];
+    fakeDeliveryServer($server);
+    MailAccount::current()->forceFill(['from_address' => 'tesserarr@example.org'])->save();
+
+    queueInvitation();
+    workOnce();
+    MailAccount::current()->forceFill(['from_address' => 'alias@other.example.net'])->save();
+    releaseJobs();
+    workOnce();
+
+    expect($server['submissions'])->toBe(1)->and($server['uploads'])->toHaveCount(1)
+        ->and($server['uploads'][0])->toEndWith('@example.org')
+        ->and(DB::table('jobs')->count())->toBe(0)->and(DB::table('failed_jobs')->count())->toBe(0);
 });
