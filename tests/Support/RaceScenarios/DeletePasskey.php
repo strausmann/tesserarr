@@ -72,8 +72,8 @@ final class DeletePasskey implements RaceScenario
             [$key],
         );
         $waiting = (int) $signal->scalar(
-            "select count(*) from pg_locks where locktype = 'advisory' and not granted and objsubid = 1 and ((classid::bigint << 32) | objid::bigint) = hashtext(?)::bigint",
-            [LoginMethodGuard::lockKey($userId)],
+            "select count(*) from pg_locks where locktype = 'advisory' and not granted and objsubid = 1 and ((classid::bigint << 32) | objid::bigint) in (hashtext(?)::bigint, hashtext(?)::bigint)",
+            [LoginMethodGuard::lockKey($userId), LoginMethodGuard::GLOBAL_LOCK],
         );
 
         return $counted >= 2 || $waiting >= 1;

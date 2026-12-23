@@ -28,13 +28,25 @@ name: PR metadata
 #              whole diff of main, which says nothing about the pull request itself.
 #   Renovate   pull requests from Renovate get the label `dependencies`.
 #
-# Security: `pull_request_target` runs this file from the base branch with a
-# write token, so the workflow never checks out or runs code of the pull
-# request. The title, branch names and description only reach the shell through
-# `env`, never through `${{ }}` inside `run:`. actions/labeler reads
-# .github/labeler.yml from the base branch of the pull request and the changed
-# file list from the API; a milestone branch that does not have the file yet
-# (before the next main -> milestone sync) logs a warning and skips the area labels.
+# Trigger and token: `pull_request`, never `pull_request_target`. GitHub blocks
+# `pull_request_target` in public repositories by default since 2 December 2026
+# (the check then ended in `startup_failure` on every pull request), and the
+# repository does not switch that policy back on. The workflow runs from the
+# state of the pull request, so it never checks out or runs code of the pull
+# request, and the title, branch names and description only reach the shell
+# through `env`, never through `${{ }}` inside `run:`.
+#
+# The token of a pull request from this repository may write (milestone and
+# labels, as the `permissions` below ask). The token of a pull request from a
+# fork, and the one of a Dependabot pull request, is read-only whatever the
+# `permissions` say. For those the job writes nothing: it works out what the
+# maintainer has to set, says so in the log and the job summary, and the check
+# stays red until the milestone and the `type:` label exist (setting them by
+# hand starts the check again). A pull request of the Renovate app is from this
+# repository and is handled like any other.
+#
+# actions/labeler reads .github/labeler.yml of the pull request and the changed
+# file list from the API.
 #
 # Whether the check is required is a repository ruleset setting, see
 # CONTRIBUTING.md, "Pull request metadata".
@@ -43,7 +55,7 @@ name: PR metadata
 # up to 1.7.7 rejects them. Without them, setting the milestone by hand after a red check
 # would not rerun it.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, edited, synchronize, ready_for_review, converted_to_draft, labeled, unlabeled, milestoned, demilestoned]
 
 permissions: {}
@@ -66,7 +78,8 @@ jobs:
         # The area labels are a convenience; a missing labeler.yml on an old
         # milestone branch must not hide the real check below.
         continue-on-error: true
-        if: "!startsWith(github.event.pull_request.title, 'chore: sync main into ')"
+        # A read-only token (fork, Dependabot) cannot add labels.
+        if: "!startsWith(github.event.pull_request.title, 'chore: sync main into ') && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'"
         uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
         with:
           sync-labels: false
@@ -81,6 +94,8 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
+          # true only when the token may write: not for a fork, not for Dependabot (read-only tokens).
+          WRITABLE: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
         run: |
           set -euo pipefail
 
@@ -89,6 +104,7 @@ jobs:
           labels=$(jq -r '.labels[].name' <<<"$current")
 
           add_labels=()
+          todo=()
 
           # --- type label ---------------------------------------------------
           cc_type=$(sed -nE 's/^([a-z]+)(\([^)]*\))?!?: .*/\1/p' <<<"$TITLE" | head -n1)
@@ -135,9 +151,13 @@ jobs:
               fi
             fi
             if [ -n "$wanted" ] && [ -n "$(number_of "$wanted")" ]; then
-              gh api -X PATCH "repos/$REPO/issues/$PR" -F "milestone=$(number_of "$wanted")" --silent
-              milestone="$wanted"
-              echo "Milestone set to $wanted."
+              if [ "$WRITABLE" = true ]; then
+                gh api -X PATCH "repos/$REPO/issues/$PR" -F "milestone=$(number_of "$wanted")" --silent
+                milestone="$wanted"
+                echo "Milestone set to $wanted."
+              else
+                todo+=("set the milestone $wanted")
+              fi
             else
               [ -n "$wanted" ] && echo "::warning::Milestone $wanted is not open."
               grep -qx 'status:needs-triage' <<<"$labels" || add_labels+=("status:needs-triage")
@@ -145,20 +165,36 @@ jobs:
           fi
 
           if [ "${#add_labels[@]}" -gt 0 ]; then
-            printf '%s\n' "${add_labels[@]}" | jq -R . | jq -s '{labels: .}' \
-              | gh api -X POST "repos/$REPO/issues/$PR/labels" --input - --silent
-            echo "Labels added: ${add_labels[*]}"
+            if [ "$WRITABLE" = true ]; then
+              printf '%s\n' "${add_labels[@]}" | jq -R . | jq -s '{labels: .}' \
+                | gh api -X POST "repos/$REPO/issues/$PR/labels" --input - --silent
+              echo "Labels added: ${add_labels[*]}"
+            else
+              todo+=("add the labels ${add_labels[*]}")
+            fi
+          fi
+
+          if [ "${#todo[@]}" -gt 0 ]; then
+            # The token of this pull request cannot write (a fork or Dependabot): say what the maintainer sets.
+            {
+              echo "### PR metadata: the maintainer has to set this by hand"
+              echo
+              printf -- '- %s\n' "${todo[@]}"
+              echo
+              echo "The token of a pull request from a fork is read-only, so this workflow cannot set them. Setting them starts the check again."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=PR metadata::The maintainer has to: ${todo[*]}. The token of this pull request is read-only."
           fi
 
           # --- the check -----------------------------------------------------
           final=$(gh api "repos/$REPO/issues/$PR")
           failed=0
           if [ -z "$(jq -r '.milestone.title // ""' <<<"$final")" ]; then
-            echo "::error::The pull request has no milestone. Set one, or name an issue with a milestone as 'Closes #n' or 'Refs #n' in the description."
+            echo "::error::The pull request has no milestone. Set one, or name an issue with a milestone as 'Closes #n' or 'Refs #n' in the description.${wanted:+ The milestone for this pull request is $wanted.}"
             failed=1
           fi
           if ! jq -e '[.labels[].name | select(startswith("type:"))] | length > 0' <<<"$final" >/dev/null; then
-            echo "::error::The pull request has no type:* label. Use a Conventional Commit title or set the label by hand."
+            echo "::error::The pull request has no type:* label. Use a Conventional Commit title or set the label by hand.${add_labels[*]:+ Missing: ${add_labels[*]}.}"
             failed=1
           fi
           exit "$failed"

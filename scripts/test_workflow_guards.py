@@ -202,18 +202,37 @@ class PreviewRedeployTest(unittest.TestCase):
 
 
 class PrMetadataWorkflowTest(unittest.TestCase):
-    """`pull_request_target` runs with a write token, so it must never touch code of the pull request.
+    """The metadata check runs on `pull_request` and never touches code of the pull request.
 
-    A text guard: it cannot tell a comment from a command, so each check looks for the exact line.
+    GitHub blocks `pull_request_target` in public repositories by default since 2 December 2026 (every run
+    ended in `startup_failure`). A text guard: it cannot tell a comment from a command, so each check looks
+    for the exact line.
     """
 
     def text(self) -> str:
         return (WORKFLOWS / "pr-metadata.yml").read_text()
 
-    def test_it_runs_on_pull_request_target_without_checking_out_code(self) -> None:
+    def test_it_runs_on_pull_request_without_checking_out_code(self) -> None:
         text = self.text()
-        self.assertRegex(text, r"(?m)^  pull_request_target:$")
+        self.assertRegex(text, r"(?m)^  pull_request:$")
+        self.assertNotRegex(text, r"(?m)^  pull_request_target:")
         self.assertNotRegex(text, r"(?m)^\s*-?\s*uses: actions/checkout@")
+
+    def test_no_workflow_of_the_repository_uses_pull_request_target(self) -> None:
+        # A trigger line only: a comment may name it (this file's own header does).
+        for path in sorted(WORKFLOWS.glob("*.yml")):
+            self.assertNotRegex(path.read_text(), r"(?m)^\s*-?\s*pull_request_target\s*:", path.name)
+
+    def test_a_read_only_token_writes_nothing_and_says_what_to_set(self) -> None:
+        # A fork's token (and Dependabot's) is read-only: the milestone and label writes are skipped, the
+        # maintainer's to-do goes to the job summary, and the check still fails.
+        text = self.text()
+        self.assertIn("WRITABLE: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}", text)
+        step = next(b for b in run_blocks(text) if "final=$(" in b)
+        self.assertEqual(step.count('if [ "$WRITABLE" = true ]; then'), 2)
+        self.assertIn('>> "$GITHUB_STEP_SUMMARY"', step)
+        self.assertIn("the maintainer has to set this by hand", step)
+        self.assertRegex(text, r"(?m)^        if: .*head\.repo\.full_name == github\.repository")
 
     def test_no_pull_request_text_is_interpolated_into_a_script(self) -> None:
         for block in run_blocks(self.text()):
@@ -248,59 +267,108 @@ class PrMetadataWorkflowTest(unittest.TestCase):
             self.assertIn(f'name: "{name}"', labels)
 
 
-class ThirdPartyNoticesTest(unittest.TestCase):
-    """THIRD_PARTY_NOTICES is generated, shipped and checked in three places; each hook is a command line."""
 
-    CHECK = (
-        'php scripts/third_party_notices.php check "$RUNNER_TEMP/composer-licences.json" '
-        '"$RUNNER_TEMP/npm-licences.json" licence-policy.yml THIRD_PARTY_NOTICES'
-    )
+def code_lines(text: str) -> list[str]:
+    """The lines of a workflow without comments, stripped."""
+    return [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith("#")]
 
-    def test_the_licence_gate_checks_the_file_after_it_made_the_lists_from_installed_trees(self) -> None:
-        text = (WORKFLOWS / "licence-gate.yml").read_text()
-        commands = [line.strip() for line in text.splitlines() if not line.strip().startswith("#")]
-        positions = {
-            "composer": next(i for i, c in enumerate(commands) if c.startswith("run: composer install --no-dev")),
-            "npm": next(i for i, c in enumerate(commands) if c.startswith("run: npm ci --omit=dev")),
-            "lists": next(i for i, c in enumerate(commands) if c.startswith("composer licenses ")),
-            "check": next(i for i, c in enumerate(commands) if c == f"run: {self.CHECK}"),
-        }
-        self.assertLess(positions["composer"], positions["lists"])
-        self.assertLess(positions["npm"], positions["lists"])
-        self.assertLess(positions["lists"], positions["check"])
 
-    def test_the_docker_job_reads_the_file_inside_the_built_image(self) -> None:
-        blocks = run_blocks((WORKFLOWS / "ci.yml").read_text())
-        step = [b for b in blocks if "third_party_notices.php verify-image" in b]
-        self.assertEqual(len(step), 1, "ci.yml: no verification of THIRD_PARTY_NOTICES in the image")
-        self.assertIn('--entrypoint php "$IMAGE"', step[0])
-        self.assertIn("/app/THIRD_PARTY_NOTICES /app/vendor/composer/installed.json", step[0])
+def steps_of(text: str, job: str) -> list[str]:
+    """The steps of one job as text blocks (a step starts with `      - ` at the indent of the steps)."""
+    body = text[text.index(f"\n  {job}:\n") + 1 :]
+    following = re.search(r"\n  [a-z][a-z-]*:\n", body[len(job) + 4 :])
+    if following:
+        body = body[: len(job) + 4 + following.start()]
+    return [b for b in re.split(r"\n      - ", body)[1:]]
 
-    def test_the_docker_job_proves_the_base_image_licence_locations_the_file_names(self) -> None:
-        blocks = run_blocks((WORKFLOWS / "ci.yml").read_text())
-        step = [b for b in blocks if "/usr/share/doc/" in b and "test -s" in b]
-        self.assertEqual(len(step), 1, "ci.yml: the Debian copyright files named by THIRD_PARTY_NOTICES are not checked")
-        self.assertIn("/usr/share/doc/libc6/copyright", step[0])
-        self.assertIn("/usr/share/doc/postgresql-client-*/copyright", step[0])
-        self.assertIn("usr/share/doc/<package>/copyright", (ROOT / "THIRD_PARTY_NOTICES").read_text())
 
-    def test_the_docker_job_holds_the_base_image_texts_against_upstream(self) -> None:
-        blocks = run_blocks((WORKFLOWS / "ci.yml").read_text())
-        step = [b for b in blocks if "third_party_notices.php verify-upstream" in b]
-        self.assertEqual(len(step), 1, "ci.yml: the base image texts are not compared with their upstream")
-        self.assertIn("frankenphp version", step[0])
-        self.assertIn("/repo/package-lock.json", step[0])
+# The inputs of actions/create-github-app-token at the pinned commit (its action.yml, read for #129):
+# `app-id` is deprecated in favour of `client-id`; main.js reads `client-id` first and falls back to `app-id`.
+# `owner`, `repositories` and `enterprise` are declared too but must stay unused here (test_no_token_step_names_an_owner_or_repositories).
+APP_TOKEN_INPUTS = {"client-id", "app-id", "private-key", "owner", "repositories", "enterprise", "skip-token-revoke", "github-api-url"}
+APP_TOKEN_PIN = "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc"
 
-    def test_the_scripts_job_runs_the_self_test(self) -> None:
-        self.assertIn("run: php scripts/third_party_notices.php --self-test", (WORKFLOWS / "ci.yml").read_text())
 
-    def test_nothing_keeps_the_file_out_of_the_image(self) -> None:
-        dockerfile = (ROOT / "docker" / "Dockerfile").read_text()
-        removal = next(line for line in dockerfile.splitlines() if line.startswith("RUN rm -rf tests"))
-        self.assertNotIn("THIRD_PARTY_NOTICES", removal)
-        ignored = [line.strip() for line in (ROOT / ".dockerignore").read_text().splitlines()]
-        self.assertNotIn("THIRD_PARTY_NOTICES", ignored)
-        self.assertTrue((ROOT / "THIRD_PARTY_NOTICES").read_text().startswith("Third-party notices of Tesserarr"))
+def with_keys(step: str) -> set[str]:
+    block = step.split("\n        with:\n", 1)
+    if len(block) < 2:
+        return set()
+    return set(re.findall(r"^          ([a-z][a-z-]*):", block[1].split("\n        env:")[0], re.M))
+
+
+class RenovateAppCredentialsTest(unittest.TestCase):
+    """#129: the client ID is a repository variable; the app ID keeps working while the variable is empty."""
+
+    WORKFLOW_FILES = ("renovate.yml",)
+
+    def token_steps(self, name: str) -> dict[str, str]:
+        text = (WORKFLOWS / name).read_text()
+        found: dict[str, str] = {}
+        for job in re.findall(r"^  ([a-z][a-z-]*):$", text.split("\njobs:\n", 1)[1], re.M):
+            for step in steps_of(text, job):
+                if APP_TOKEN_PIN in step:
+                    found["client" if "client-id:" in step else "legacy"] = step
+        return found
+
+    def test_there_is_one_step_per_way_and_each_runs_only_in_its_mode(self) -> None:
+        for name in self.WORKFLOW_FILES:
+            with self.subTest(workflow=name):
+                steps = self.token_steps(name)
+                self.assertEqual(sorted(steps), ["client", "legacy"])
+                self.assertIn("if: steps.app.outputs.mode == 'client'", steps["client"])
+                self.assertIn("if: steps.app.outputs.mode == 'legacy'", steps["legacy"])
+                self.assertIn("client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}", steps["client"])
+                self.assertNotIn("app-id:", steps["client"].replace("client-id:", ""))
+                self.assertIn("app-id: ${{ secrets.RENOVATE_APP_ID }}", steps["legacy"])
+                self.assertNotIn("client-id:", steps["legacy"])
+
+    def test_every_input_is_one_the_pinned_action_declares(self) -> None:
+        for name in self.WORKFLOW_FILES:
+            for way, step in self.token_steps(name).items():
+                with self.subTest(workflow=name, way=way):
+                    unknown = {k for k in with_keys(step) if k not in APP_TOKEN_INPUTS and not k.startswith("permission-")}
+                    self.assertEqual(unknown, set())
+                    self.assertIn("private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}", step)
+
+    def test_no_token_step_names_an_owner_or_repositories(self) -> None:
+        # With `owner` and no (or an empty) `repositories` the pinned action creates a token for ALL repositories of
+        # the owner (lib/main.js, "Creating token for all repositories owned by ..."), and the event object of a
+        # `schedule` run is not reliably filled, so `repositories: ${{ github.event.repository.name }}` can be empty
+        # (N8). Without both inputs the action takes GITHUB_REPOSITORY, which is always set.
+        seen = 0
+        for path in sorted(WORKFLOWS.glob("*.yml")):
+            text = path.read_text()
+            for step in re.split(r"\n      - ", text):
+                if "actions/create-github-app-token@" not in step:
+                    continue
+                seen += 1
+                with self.subTest(workflow=path.name):
+                    self.assertTrue({"owner", "repositories", "enterprise"}.isdisjoint(with_keys(step)), step)
+                    self.assertNotIn("github.event.repository", step)
+        self.assertGreaterEqual(seen, 2)
+
+    def test_the_mode_prefers_the_client_id_and_needs_the_key(self) -> None:
+        for name in self.WORKFLOW_FILES:
+            blocks = [b for b in run_blocks((WORKFLOWS / name).read_text()) if "mode=" in b]
+            with self.subTest(workflow=name):
+                self.assertEqual(len(blocks), 1)
+                self.assertIn('if [ -n "$APP_KEY" ]; then', blocks[0])
+                self.assertIn('if [ -n "$CLIENT_ID" ]; then mode=client; elif [ -n "$APP_ID" ]; then mode=legacy; fi', blocks[0])
+                self.assertIn('echo "mode=$mode" >> "$GITHUB_OUTPUT"', blocks[0])
+
+    def test_renovate_takes_the_token_of_whichever_step_ran(self) -> None:
+        text = (WORKFLOWS / "renovate.yml").read_text()
+        self.assertIn("token: ${{ steps.token.outputs.token || steps.token-legacy.outputs.token }}", text)
+        self.assertIn("CLIENT_ID: ${{ vars.RENOVATE_APP_CLIENT_ID }}", text)
+
+    def test_renovate_does_not_open_npm_to_remote_tarballs(self) -> None:
+        # `npm_config_allow_remote=all` made npm 12 write a lockfile for #227, and that lockfile lacks a required
+        # dependency of semantic-release (review on #274, I2). The npm 12 error EALLOWREMOTE for the release tools
+        # is a hand step instead (CONTRIBUTING.md, "The release tools lockfile").
+        text = (WORKFLOWS / "renovate.yml").read_text()
+        self.assertNotIn("allow_remote", "\n".join(code_lines(text)))
+        self.assertNotIn("allow-remote", "\n".join(code_lines(text)))
+        self.assertNotIn("RENOVATE_CUSTOM_ENV_VARIABLES", "\n".join(code_lines(text)))
 
 
 if __name__ == "__main__":

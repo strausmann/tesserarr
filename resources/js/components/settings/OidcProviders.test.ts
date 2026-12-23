@@ -294,4 +294,53 @@ describe('OIDC providers of the sign-in settings', () => {
         await render([]);
         expect(document.body.textContent).toContain('not https');
     });
+
+    it('keeps the dialog open and shows the refusal when accounts would be left without a way in (ADR-0022)', async () => {
+        inertia.page.props.errors = {
+            provider:
+                'Accounts that would be left without a way to sign in: 3.',
+        };
+        await render([home]);
+        (document.getElementById('oidc-7') as HTMLAnchorElement).click();
+        flushSync();
+        await tick();
+        buttonNamed('oidc.remove').click();
+        flushSync();
+        await tick();
+
+        expect(
+            document.querySelector('#oidc-provider-error')?.textContent,
+        ).toContain('left without a way to sign in: 3');
+        expect(
+            document
+                .querySelector('#oidc-provider-error')
+                ?.getAttribute('role'),
+        ).toBe('alert');
+    });
+
+    it('shows the refusal of a switch-off under the list and sets the switch back', async () => {
+        inertia.page.props.errors = {
+            enabled: 'Accounts that would be left without a way to sign in: 1.',
+        };
+        await render([home]);
+        const toggle = document.querySelector<HTMLInputElement>(
+            'input[role="switch"]',
+        )!;
+        toggle.click();
+        await vi.waitFor(() => expect(inertia.router.put).toHaveBeenCalled());
+        expect(toggle.checked).toBe(false);
+
+        (
+            inertia.router.put.mock.calls[0][2] as { onError: () => void }
+        ).onError();
+
+        expect(toggle.checked).toBe(true);
+        expect(
+            document.querySelector('#oidc-enabled-error')?.textContent,
+        ).toContain('without a way to sign in: 1');
+        // The refusal describes the switch that was used, not the provider open in the form below.
+        expect(toggle.getAttribute('aria-describedby')).toBe(
+            'oidc-enabled-error',
+        );
+    });
 });

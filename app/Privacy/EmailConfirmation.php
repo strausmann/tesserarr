@@ -17,6 +17,7 @@ use App\Mail\EmailChangeRequestedMail;
 use App\Mail\InvalidRecipientKey;
 use App\Mail\RecipientKey;
 use App\Mfa\ConfirmationProof;
+use App\Mfa\LiveSession;
 use App\Mfa\SecurityAction;
 use App\Models\User;
 use Illuminate\Cache\RateLimiter;
@@ -121,6 +122,7 @@ final class EmailConfirmation
                     $authorise();
                 }
 
+                LiveSession::lockAccount($by->user);
                 $row = $this->db->table('users')->where('id', $user->id)->lockForUpdate()
                     ->first(['email_bidx', 'email_confirmed_at', 'pending_email_bidx', 'pending_email_reserved_until']);
                 if ($row === null) {

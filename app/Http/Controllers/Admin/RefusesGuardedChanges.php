@@ -21,11 +21,12 @@ trait RefusesGuardedChanges
 {
     /**
      * @param  list<Permission>  $permissions
+     * @param  array<string, int|string>  $extra  more fields of the JSON answer, such as how many accounts a refusal concerns
      */
-    private function refuse(Request $request, string $error, int $status, string $field, string $message, array $permissions = []): JsonResponse|RedirectResponse
+    private function refuse(Request $request, string $error, int $status, string $field, string $message, array $permissions = [], array $extra = []): JsonResponse|RedirectResponse
     {
         if ($request->expectsJson() && ! $request->header('X-Inertia')) {
-            $body = ['error' => $error, 'message' => $message];
+            $body = ['error' => $error, 'message' => $message, ...$extra];
             if ($permissions !== []) {
                 $body['permissions'] = Permission::values($permissions);
             }

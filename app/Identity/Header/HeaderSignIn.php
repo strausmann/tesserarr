@@ -10,6 +10,8 @@ namespace App\Identity\Header;
 use App\Identity\Identity;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
+use App\Identity\LoginMethod;
+use App\Identity\LoginMethodGuard;
 use App\Invitations\InvitationNotRedeemable;
 use App\Invitations\InvitationService;
 use App\Models\User;
@@ -41,6 +43,7 @@ final class HeaderSignIn
         private readonly IdentityLinker $linker,
         private readonly InvitationService $invitations,
         private readonly ConnectionInterface $db,
+        private readonly LoginMethodGuard $guard,
     ) {}
 
     /** @throws HeaderSignInFailed */
@@ -49,6 +52,10 @@ final class HeaderSignIn
         if ($invitation !== null) {
             try {
                 $user = $this->db->transaction(function () use ($invitation, $claim, $ip): User {
+                    // The shared lock of the guard, then the switch (LoginMethodGuard::enterMethod, #222).
+                    if (! $this->guard->enterMethod(LoginMethod::Header)) {
+                        throw new HeaderSignInFailed(HeaderSignInFailed::NOT_CONFIGURED);
+                    }
                     $redeemed = $this->invitations->redeem($invitation, $claim, $ip);
 
                     return $this->unlocked($redeemed->user);

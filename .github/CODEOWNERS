@@ -4,8 +4,10 @@
 # CODEOWNERS: who must approve a change
 # https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
 #
-# The ruleset on main and milestone/** requires a code owner's approval. The last
-# matching pattern wins.
+# The ruleset on main requires a code owner's approval; the ruleset on milestone/**
+# asks for no review, so there only the required checks and the automerge rules of
+# renovate.json decide what merges without the maintainer. The last matching
+# pattern wins.
 
 # Default: the maintainer owns everything.
 *                       @strausmann
@@ -31,8 +33,9 @@
 /docs/dockerhub/        @strausmann
 
 # Files that hold nothing but dependency versions have no code owner, so a
-# Renovate update that changes only them merges after green CI (renovate.json,
-# automerge). The manifests composer.json and package.json stay owned: they
+# Renovate update that changes only them needs no approval on main either and
+# merges after green CI where renovate.json says automerge. The manifests
+# composer.json and package.json stay owned: they
 # also carry scripts. renovate.json stays owned too: it decides what merges
 # without review. An update that changes a manifest, a workflow, a GitHub
 # Action or docker/Dockerfile waits for the maintainer. docker/base-images.env

@@ -8,15 +8,21 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Audit\Actor;
+use App\Audit\AuditAction;
+use App\Audit\AuditLogger;
+use App\Audit\AuditOutcome;
 use App\Http\Controllers\Controller;
 use App\Identity\LoginMethod;
+use App\Identity\LoginMethodGuard;
 use App\Identity\LoginMethodSettings;
+use App\Identity\SignInMethodsInUse;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\SecurityAction;
 use App\Mfa\UpstreamMfaTrust;
 use App\Models\User;
 use App\Settings\Settings;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -32,13 +38,18 @@ use Inertia\Inertia;
  *   until trial V3 has measured what Plex can say).
  * - Switching Plex on, and any change of the trust, needs a fresh second
  *   factor (SecurityAction::PlexSignIn): both decide who can enter and what
- *   they still have to prove. Switching it off does not: it only narrows.
+ *   they still have to prove. Switching it off asks for none, but is refused while an account
+ *   would be left without a usable way to sign in (ADR-0022).
  * - Each stored setting is logged by the settings store (`setting.update`)
  *   with its key and, for the switch, its new state.
  */
 final class PlexSettingsController extends Controller
 {
+    use RefusesGuardedChanges;
+
     public function __construct(
+        private readonly LoginMethodGuard $guard,
+        private readonly AuditLogger $audit,
         private readonly Settings $settings,
         private readonly ConfirmationProofs $proofs,
     ) {}
@@ -55,7 +66,7 @@ final class PlexSettingsController extends Controller
         ];
     }
 
-    public function update(Request $request, #[CurrentUser] User $user): RedirectResponse
+    public function update(Request $request, #[CurrentUser] User $user): RedirectResponse|JsonResponse
     {
         $options = self::state()['options'];
         $valid = $request->validate([
@@ -74,7 +85,19 @@ final class PlexSettingsController extends Controller
 
         $actor = Actor::user($user);
         if ($enabled !== $before['enabled']) {
-            $this->settings->set(LoginMethodSettings::key(LoginMethod::Plex), $enabled, $actor);
+            $set = fn () => $this->settings->set(LoginMethodSettings::key(LoginMethod::Plex), $enabled, $actor);
+            if ($enabled) {
+                $set();
+            } else {
+                // Switching off takes the way in from every account that has no other one (ADR-0022, #222).
+                try {
+                    $this->guard->assertNoneLockedOut(LoginMethod::Plex->value, null, $set);
+                } catch (SignInMethodsInUse $inUse) {
+                    $this->audit->record(AuditAction::SettingChanged, $actor, null, ['key' => LoginMethodSettings::key(LoginMethod::Plex), 'value' => false, 'affected' => $inUse->affected], AuditOutcome::Denied);
+
+                    return $this->refuse($request, 'login_method_in_use', 422, 'enabled', __('signin_settings.in_use', ['count' => $inUse->affected]), extra: ['affected' => $inUse->affected]);
+                }
+            }
         }
         if ($loosening) {
             $this->settings->set('login.plex.mfa_trust', $trust, $actor);

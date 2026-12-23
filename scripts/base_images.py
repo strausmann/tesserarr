@@ -89,7 +89,10 @@ class PinError(ValueError):
 def parse_pins(text: str) -> dict[str, str]:
     """The pins in file order. Comments (#) and blank lines are skipped."""
     pins: dict[str, str] = {}
-    for number, line in enumerate(text.splitlines(), start=1):
+    # Cut at "\n" only: splitlines() also cuts at U+000B, U+000C, U+001C to U+001E, U+0085, U+2028 and U+2029, and a
+    # comment holding one of them would become a second line that is no pin (review of #274, N12).
+    for number, line in enumerate(text.split("\n"), start=1):
+        line = line.removesuffix("\r")
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         match = PIN_RE.match(line)

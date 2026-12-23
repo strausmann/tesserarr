@@ -18,6 +18,7 @@ use App\Invitations\InvitationNotRedeemable;
 use App\Invitations\InvitationService;
 use App\Invitations\RedeemedInvitation;
 use App\Invitations\Reservation;
+use App\Invitations\UsernameTaken;
 use App\Mfa\RecoveryCodes;
 use App\Mfa\RecoveryCodeView;
 use App\Mfa\SessionAuthContext;
@@ -132,6 +133,10 @@ final class FirstFactorController extends Controller
 
         try {
             $redeemed = $this->invitations->complete($reservation, $claim, $factor, (string) $request->ip());
+        } catch (UsernameTaken) {
+            // Taken between the check and the account (#208): the person's to fix. The reservation is kept (nothing
+            // was used up), the passkey options are gone with this request, so the page asks for new ones.
+            throw ValidationException::withMessages(['username' => __('invitations.redeem.username_taken')]);
         } catch (InvitationNotRedeemable) {
             Reservation::forget($request->session(), $reservation->invitationId);
             abort(403, __('invitations.redeem.reservation_gone'));
