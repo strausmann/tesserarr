@@ -237,9 +237,18 @@ final class RequestState
         }
 
         if ($statement instanceof Node\Stmt\Switch_) {
+            // A case without break, return or throw falls into the next one, which then starts
+            // from the state the previous case ended in as well as from the state at the switch.
             $branches = [$state];
+            $fallThrough = null;
             foreach ($statement->cases as $case) {
-                $branches[] = $this->followStatements($case->stmts, $state, $scope, $returned);
+                $start = $fallThrough === null ? $state : self::merge([$state, $fallThrough]);
+                $end = $this->followStatements($case->stmts, $start, $scope, $returned);
+                $branches[] = $end;
+                $last = $case->stmts === [] ? null : $case->stmts[array_key_last($case->stmts)];
+                $leaves = $last instanceof Node\Stmt\Break_ || $last instanceof Node\Stmt\Return_
+                    || $last instanceof Node\Stmt\Continue_ || ($last instanceof Node\Stmt\Expression && $last->expr instanceof Node\Expr\Throw_);
+                $fallThrough = $leaves ? null : $end;
             }
 
             return self::merge($branches);

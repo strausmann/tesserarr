@@ -89,9 +89,10 @@ final class SingletonRequestStateRuleTest extends WorkerRuleTestCase
             [sprintf(self::MESSAGE, 'tap', $returns('NullableRequest', $request)), 69],
             [sprintf(self::MESSAGE, 'with', $returns('NullableRequest', $request)), 70],
             [sprintf(self::MESSAGE, 'with-callback', $returns('NullableRequest', $request)), 76],
-            [sprintf(self::MESSAGE, 'in-arrow', $returns('NullableRequest', $request)), 83],
-            [sprintf(self::MESSAGE, 'instance-class', $request), 93],
-            [sprintf(self::MESSAGE, 'instance-read', 'request()'), 94],
+            [sprintf(self::MESSAGE, 'fall-through', $returns('NullableRequest', $request)), 83],
+            [sprintf(self::MESSAGE, 'in-arrow', $returns('NullableRequest', $request)), 110],
+            [sprintf(self::MESSAGE, 'instance-class', $request), 120],
+            [sprintf(self::MESSAGE, 'instance-read', 'request()'), 121],
         ]);
     }
 }

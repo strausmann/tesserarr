@@ -78,6 +78,33 @@ final class Bindings extends ServiceProvider
         $this->app->singleton('harmless-tap', fn () => tap(new Plain, fn () => null));
     }
 
+    public function switches(int $kind): void
+    {
+        $this->app->singleton('fall-through', function (Application $app) use ($kind) {
+            $service = new Plain;
+            switch ($kind) {
+                case 0:
+                    $service = new NullableRequest(null);
+                case 1:
+                    return $service;
+                default:
+                    return new Plain;
+            }
+        });
+        $this->app->singleton('break-stops', function (Application $app) use ($kind) {
+            $service = new Plain;
+            switch ($kind) {
+                case 0:
+                    $service = new Plain;
+                    break;
+                case 1:
+                    return $service;
+            }
+
+            return $service;
+        });
+    }
+
     public function nested(): void
     {
         $this->app->booted(fn () => $this->app->singleton('in-arrow', fn () => new NullableRequest(null)));
