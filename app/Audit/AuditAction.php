@@ -142,6 +142,9 @@ enum AuditAction: string
     // counts and the name of the backup file, never a value of a row.
     case DatabaseMigrated = 'database.migrate';
     case PiiRotated = 'pii.rotate';
+    // The scheduled prune of the audit log (ADR-0021, audit.retention_days): how many entries went, and the edge.
+    // Never an entry's content. Written only when something was deleted.
+    case AuditPruned = 'audit.prune';
     // The setup checklist (task 22a): an optional step skipped, the card on the start page hidden and shown
     // again. The context names the step, nothing else.
     case SetupStepSkipped = 'setup.skip';

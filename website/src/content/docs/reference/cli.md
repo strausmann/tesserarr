@@ -7,6 +7,22 @@ description: Every tesserarr command of artisan, with its arguments and options.
 
 Run a command with the image's `artisan` entry point, for example `docker compose run --rm --no-deps web artisan list tesserarr`.
 
+## `tesserarr:audit:prune`
+
+Delete audit log entries older than the retention period (audit.retention_days)
+
+### Usage
+
+```text
+tesserarr:audit:prune [--dry-run]
+```
+
+### Options
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--dry-run` | count what would be deleted, delete nothing |  |
+
 ## `tesserarr:connection:test`
 
 Test one connection by its slug, all of a kind, or all of them; exit 0 only when every one is ok

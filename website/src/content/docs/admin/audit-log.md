@@ -25,14 +25,44 @@ the entry is not written at all. Settings are logged by their name, never by the
 Every `artisan` command that changes something writes an entry with the origin *CLI* and the operating-system user: the
 invitation commands, `user:lock` and `user:unlock`, `role:assign`, `grant:set`, `token:issue` and `token:revoke`,
 `satellite:register` and `satellite:revoke`, `connection:test`, `settings:set`, `index:rebuild` for a named share,
-`setup-code`, `email:release-expired` (one entry per released reservation), `pii:rotate` (without `--dry-run`; counts
-only) and `migrate` (`database.migrate`, written once the migrations ran, with the number and the name of the backup
+`setup-code`, `email:release-expired` (one entry per released reservation), `audit:prune` (without `--dry-run`, and only
+when it deleted something; see below), `pii:rotate` (without `--dry-run`; counts only) and `migrate` (`database.migrate`, written once the migrations ran, with the number and the name of the backup
 file). Commands that only read (`grant:list`, `settings:get`, `selftest`, `health`) write nothing. A test in the
 repository (`CliAuditTest`) fails when a new command is in none of these groups.
 
 ## Append-only
 
-The database itself refuses to change or delete an entry: a trigger on the table rejects every `UPDATE` and `DELETE`.
+The database itself refuses to change or delete an entry: a trigger on the table rejects every `UPDATE`, every
+`TRUNCATE` and every `DELETE`, with one exception: the retention prune below.
+
+## Retention
+
+Entries older than the setting *Audit log retention* (`audit.retention_days`, 30 to 3650 days, default 365; see
+[general settings](/tesserarr/admin/settings/)) are deleted once a day, at 03:17 server time, by the scheduler of the
+central instance. You can run it yourself:
+
+```bash
+php artisan tesserarr:audit:prune --dry-run   # how many entries would go; deletes nothing
+php artisan tesserarr:audit:prune
+```
+
+- **What counts as old.** An entry is deleted when it is older than the period, counted back from now. An entry exactly
+  at the edge stays.
+- **The period.** The environment variable `TESSERARR_AUDIT_RETENTION_DAYS` wins over the stored value; an empty one counts as not
+  set. There is no value for "keep forever" and none for "delete all": the longest period is 3650 days, and `0` is not a
+  valid value. When the variable or the stored value is set but invalid, the run deletes **nothing**, says why, and ends
+  with an error. Fix the value; the next run works again.
+- **The exception is in the database.** The trigger lets a `DELETE` through only while the prune names a cutoff, only for
+  entries older than that cutoff, and only when the cutoff is at least 30 days in the past. `UPDATE` and `TRUNCATE`
+  stay refused, and so does an ordinary `DELETE` (decision record 0021).
+- **The run is logged.** A run that deleted something writes one entry, *Old audit entries deleted*
+  (`audit.prune`), with the number deleted, the edge and the period, never the content of an entry. A run that deleted
+  nothing writes nothing.
+- **Large amounts** are deleted in blocks of 1000 entries, at most 500 blocks per run; what is left waits for the next
+  night.
+- **Limit.** Whoever holds the database connection of Tesserarr can run the same function and delete entries older
+  than the cutoff it names (never younger than 30 days, never an `UPDATE`). The table's owner can remove the trigger
+  altogether. Keep the database login as secret as the other keys.
 
 ## Reading the log
 
