@@ -33,6 +33,7 @@ final class AuditPrune extends Command
         if ($result->refusal !== null) {
             $this->error(match ($result->refusal) {
                 PruneRefusal::EnvironmentInvalid => SettingKey::AuditRetentionDays->env().' is set to something other than a whole number of days from '.SettingKey::RETENTION_DAYS_MIN.' to '.SettingKey::RETENTION_DAYS_MAX.'. Nothing was deleted. Fix or remove it.',
+                PruneRefusal::CutoffTooClose => 'The database refused the cutoff as too recent: its clock and the clock of this server differ by about a day or more. Check the time of both. Nothing more was deleted.',
                 PruneRefusal::StoredInvalid => 'The stored audit retention is not a whole number of days from '.SettingKey::RETENTION_DAYS_MIN.' to '.SettingKey::RETENTION_DAYS_MAX.'. Nothing was deleted. Set it again with tesserarr:settings:set audit.retention_days.',
             });
             Log::warning('tesserarr:audit:prune refused', ['reason' => $result->refusal->value]);
