@@ -101,7 +101,7 @@ address or a link. The entry names the reason and nothing of the recipient. On t
   - Found as a draft: it is submitted, no second copy is imported.
 - **When the look cannot be finished** (the server answers an error, an answer is incomplete, the connection fails, or there
   are more messages in the window than are read; a page the server cuts short is read on from where it ended, and a
-  change of the account while the pages are read starts the read once more), nothing was sent in this attempt, so the
+  change of the account while the pages are read, or two folders that report different states of the account, starts the read once more), nothing was sent in this attempt, so the
   next attempt looks again. **Only the last attempt** says `submission_unknown` and stops: the earlier ones may have sent the mail.
 - **A refused submission** destroys the draft Tesserarr had imported (`Email/set` destroy, RFC 8621 §4.6). The job fails with the
   type of the refusal (for example `forbiddenToSend`). Nothing of the mail stays in Drafts.

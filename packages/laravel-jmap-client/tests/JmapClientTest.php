@@ -437,6 +437,7 @@ it('takes an incomplete page of the folders for unclear, never for "not sent"', 
     'Email/get lost an Email' => [['scan-get-not-found.json'], 4],
     // A change starts the read once more; a second change is unclear.
     'the query state changed between two pages' => [['scan-cut-page.json', 'scan-changed-page.json', 'scan-cut-page.json', 'scan-changed-page.json'], 7],
+    'Sent and Drafts say different Email states in one answer, so a mail may have moved between them' => [['scan-roles-differ.json', 'scan-roles-differ.json'], 5],
     'the Email state changed between two pages' => [['scan-cut-page.json', 'scan-state-changed-page.json', 'scan-cut-page.json', 'scan-state-changed-page.json'], 7],
 ]);
 
@@ -461,6 +462,13 @@ it('does not read on when the total says everything was read', function () {
 
 it('reads the folders once more when the account changed while the pages were read', function () {
     $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-none.json', 'scan-cut-page.json', 'scan-changed-page.json', 'scan-cut-page.json', 'scan-rest-page.json', 'import-and-submit.json']);
+
+    expect((new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'), null, 15, 45, jmapLedger(1)))->sendMessage(jmapMessage(), jmapEnvelope()))
+        ->toBe('ES-3bab7f9a-623e-4acf-99a5-2e67facb02a0');
+});
+
+it('reads again when Sent and Drafts disagree about the state of the account, and sends when the second read agrees', function () {
+    $http = jmapFakeHttp(['mailboxes.json', 'identities.json', 'lookup-none.json', 'scan-roles-differ.json', 'scan-none.json', 'import-and-submit.json']);
 
     expect((new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'), null, 15, 45, jmapLedger(1)))->sendMessage(jmapMessage(), jmapEnvelope()))
         ->toBe('ES-3bab7f9a-623e-4acf-99a5-2e67facb02a0');

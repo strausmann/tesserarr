@@ -450,15 +450,19 @@ final class JmapClient
     }
 
     /**
-     * Keeps the states of the first page of a folder and compares the later ones with them.
+     * Compares what a page says about the account with what the first page said. The Email state belongs to the whole
+     * account, so it must be the same in every answer of the read, the Sent and the Drafts alike: a mail that moves
+     * from Drafts to Sent between the two queries of one request would otherwise be in neither answer. The query state
+     * belongs to a folder.
      *
-     * @param  array<string, array{string, string}>  $seen  role => query state and Email state of the first page
+     * @param  array<string, string>  $seen  what the first answers said: `account` the Email state, a role its query state
      */
     private static function unchanged(array &$seen, string $role, string $queryState, string $state): bool
     {
-        $seen[$role] ??= [$queryState, $state];
+        $seen['account'] ??= $state;
+        $seen[$role] ??= $queryState;
 
-        return $seen[$role] === [$queryState, $state];
+        return $seen['account'] === $state && $seen[$role] === $queryState;
     }
 
     /**
