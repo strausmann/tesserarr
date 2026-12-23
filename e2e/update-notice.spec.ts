@@ -111,9 +111,12 @@ test.describe('update notice', () => {
         expect(b, 'the second build runs another version').not.toBe(a);
     });
 
-    // A request the page started last (the About dialog reloads `release`)
-    // may still be forwarded to B when a test ends; wait for the handler
-    // instead of failing the run with "route.fetch: Test ended".
+    // Backstop: a request the page started last may still be forwarded to B
+    // when a test ends. Closing the context disposes the answer that
+    // route.fetch holds ("route.fulfill: Fetch response has been disposed")
+    // or ends the fetch itself ("route.fetch: Test ended"); waiting for the
+    // running handlers lets them finish first. A test that opens the About
+    // dialog also waits for its own reload, so this is not what it leans on.
     test.afterEach(async ({ page }) => {
         await page.unrouteAll({ behavior: 'wait' });
     });
@@ -268,12 +271,24 @@ test.describe('update notice', () => {
         ).toBeVisible();
 
         // "About" from the drawer: the drawer closes, the focus goes back to
-        // the menu button afterwards.
+        // the menu button afterwards. Opening it starts the release reload
+        // (partial reload of `release`, which the route of restartAsB hands to
+        // B). The test waits for its answer, so no handler is still between
+        // route.fetch and route.fulfill when the test ends and the context
+        // closes (issue 151: "route.fulfill: Fetch response has been disposed").
+        const release = page.waitForResponse(
+            (r) =>
+                r.url().endsWith('/dashboard') &&
+                (
+                    r.request().headers()['x-inertia-partial-data'] ?? ''
+                ).includes('release'),
+        );
         await drawer.getByRole('button', { name: /Über und Lizenzen/ }).click();
         await expect(drawer).toHaveCount(0);
         await expect(
             page.getByRole('dialog', { name: 'Über Tesserarr' }),
         ).toBeVisible();
+        await release;
         await page.keyboard.press('Escape');
         await expect(
             page.getByRole('button', { name: 'Menü öffnen' }),
