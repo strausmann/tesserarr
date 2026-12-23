@@ -431,6 +431,9 @@ it('lets the second of two concurrent device polls finish quietly when the first
 });
 
 it('sends a test mail to the own address and reports a failure by its reason', function () {
+    // Both entries get the very same timestamp, on purpose: the order of the two outcomes below must come from
+    // the id, not from a clock that happens to tick between the requests.
+    CarbonImmutable::setTestNow('2026-12-01 10:00:00');
     $sink = new SmtpSink;
     readySmtpAccount($sink->port);
 
@@ -440,7 +443,10 @@ it('sends a test mail to the own address and reports a failure by its reason', f
 
     readySmtpAccount(Tests\Support\closedPort());
     ($this->as)()->post('/settings/mail/test')->assertSessionHasErrors(['test' => __('mail.error.delivery_failed')]);
-    expect(mailEntries($this->base, AuditAction::MailTested)->pluck('outcome')->all())->toBe([AuditOutcome::Done, AuditOutcome::Denied]);
+    $tested = mailEntries($this->base, AuditAction::MailTested);
+    expect($tested->map(fn ($entry) => $entry->occurred_at->toIso8601String())->unique()->all())->toHaveCount(1)
+        ->and($tested->pluck('outcome')->all())->toBe([AuditOutcome::Done, AuditOutcome::Denied]);
+    CarbonImmutable::setTestNow();
 
     $friendless = User::factory()->operator()->create();
     ($this->as)($friendless)->post('/settings/mail/test')->assertSessionHasErrors(['test' => __('mail.error.no_own_address')]);
