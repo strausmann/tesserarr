@@ -127,7 +127,33 @@ export async function measurePhone(
                     : 0;
                 // A word is a run of letters and digits: a browser may break a line at a hyphen, a slash, a bar, an
                 // equals sign and so on, and a break there is no break in the middle of a word ("Token-Seite.").
+                // A whole token (up to a space) that is longer than the line has to be broken somewhere: nothing in it
+                // is a defect.
+                const widthOf = (from: number, to: number): number => {
+                    const whole = document.createRange();
+                    whole.setStart(node, from);
+                    whole.setEnd(node, to);
+
+                    return [...whole.getClientRects()].reduce(
+                        (sum, r) => sum + r.width,
+                        0,
+                    );
+                };
                 for (const word of text.matchAll(/[\p{L}\p{N}]+/gu)) {
+                    const token = [...text.matchAll(/\S+/g)].find(
+                        (t) =>
+                            (t.index ?? 0) <= (word.index ?? 0) &&
+                            (t.index ?? 0) + t[0].length > (word.index ?? 0),
+                    );
+                    if (
+                        token &&
+                        widthOf(
+                            token.index ?? 0,
+                            (token.index ?? 0) + token[0].length,
+                        ) > room
+                    ) {
+                        continue;
+                    }
                     const range = document.createRange();
                     range.setStart(node, word.index ?? 0);
                     range.setEnd(node, (word.index ?? 0) + word[0].length);
