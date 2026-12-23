@@ -31,12 +31,14 @@ export { xsrfToken };
  * Stores the state of one section. Resolves true when the server took it,
  * false when it refused or could not be reached; the caller keeps showing
  * what the user chose either way, and the next page load shows what is
- * stored.
+ * stored. `keepalive` is for the page being left (reload, closed tab, an
+ * external link, the back/forward cache): the request outlives the page.
  */
 export async function saveCollapsed(
     key: string,
     collapsed: boolean,
     send: typeof fetch = (input, init) => appFetch(input, init),
+    keepalive = false,
 ): Promise<boolean> {
     try {
         const response = await appRequest(
@@ -44,6 +46,8 @@ export async function saveCollapsed(
             'PUT',
             { section: key, collapsed },
             send,
+            // The page is being left (pagehide): the browser finishes the request after it is gone.
+            keepalive ? { keepalive: true } : {},
         );
 
         return response.ok;
@@ -59,13 +63,17 @@ export const COLLAPSED_SAVE_DELAY_MS = 300;
  * Sends only the last of quick changes, and one request at a time: a change
  * that comes while a request is on its way is sent after it. So two requests
  * can never arrive in the wrong order and leave the server with a state the
- * user no longer sees. `flush` sends a waiting change at once (the page is
- * left).
+ * user no longer sees. `flush` sends a waiting change at once; it is called
+ * when the section goes away (Inertia navigation, a normal request) and, with
+ * `keepalive`, when the page is hidden (`pagehide`: reload, closed tab, an
+ * external link, the back/forward cache). A hidden page cannot wait for the
+ * request on its way, so the keepalive flush sends the waiting change at once,
+ * and `send` gets `true` as its second argument to make it outlive the page.
  */
 export function latestWins<T>(
-    send: (value: T) => Promise<unknown>,
+    send: (value: T, keepalive?: boolean) => Promise<unknown>,
     delay: number,
-): { set: (value: T) => void; flush: () => void } {
+): { set: (value: T) => void; flush: (keepalive?: boolean) => void } {
     let wanted: { value: T } | null = null;
     let sending = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -89,8 +97,15 @@ export function latestWins<T>(
             clearTimeout(timer);
             timer = setTimeout(() => void drain(), delay);
         },
-        flush() {
+        flush(keepalive = false) {
             clearTimeout(timer);
+            if (keepalive && wanted) {
+                const { value } = wanted;
+                wanted = null;
+                void send(value, true).catch(() => undefined);
+
+                return;
+            }
             void drain();
         },
     };

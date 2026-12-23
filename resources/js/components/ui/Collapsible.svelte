@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { page } from '@inertiajs/svelte';
     import ChevronDown from '@lucide/svelte/icons/chevron-down';
     import type { Snippet } from 'svelte';
-    import { onDestroy } from 'svelte';
+    import { onDestroy, onMount } from 'svelte';
     import { COLLAPSED_SAVE_DELAY_MS, isCollapsed, latestWins, saveCollapsed } from '@/lib/collapsed';
 
     /**
@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         collapsedByDefault = false,
         level = 2,
         stored = undefined,
-        save = saveCollapsed,
+        save = (key, value, keepalive) => saveCollapsed(key, value, undefined, keepalive),
         children,
     }: {
         section: string;
@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         level?: 2 | 3;
         /** The stored map; the page prop `ui.collapsed` when not given. */
         stored?: Record<string, boolean>;
-        save?: (section: string, collapsed: boolean) => Promise<boolean>;
+        save?: (section: string, collapsed: boolean, keepalive?: boolean) => Promise<boolean>;
         children?: Snippet;
     } = $props();
 
@@ -51,8 +51,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const bodyId = $derived(`tr-collapsible-${section.replaceAll('.', '-')}`);
 
     // svelte-ignore state_referenced_locally
-    const store = latestWins((value: boolean) => save(section, value), COLLAPSED_SAVE_DELAY_MS);
+    const store = latestWins(
+        (value: boolean, keepalive?: boolean) => (keepalive ? save(section, value, true) : save(section, value)),
+        COLLAPSED_SAVE_DELAY_MS,
+    );
     onDestroy(() => store.flush());
+    // Reload, closed tab, an external link, the back/forward cache: no component is destroyed then, but `pagehide`
+    // fires (also with `persisted` set, where `unload` would not). The request outlives the page (`keepalive`).
+    onMount(() => {
+        const hide = () => store.flush(true);
+        window.addEventListener('pagehide', hide);
+
+        return () => window.removeEventListener('pagehide', hide);
+    });
 
     function toggle(): void {
         collapsed = !collapsed;

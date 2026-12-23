@@ -71,6 +71,20 @@ describe('saveCollapsed', () => {
         expect(init.headers).not.toHaveProperty('X-XSRF-TOKEN');
     });
 
+    it('asks the browser to finish the request after the page is gone when told to', async () => {
+        const send = vi.fn(async () => new Response(null, { status: 204 }));
+        await saveCollapsed('a', true, send, true);
+        const init = (
+            send.mock.calls[0] as unknown as [string, RequestInit]
+        )[1];
+        expect(init.keepalive).toBe(true);
+        // Not by default: a request that outlives its page is only for the page being left.
+        await saveCollapsed('a', true, send);
+        expect(
+            (send.mock.calls[1] as unknown as [string, RequestInit])[1],
+        ).not.toHaveProperty('keepalive');
+    });
+
     it('reports a refused value (422) and a server error (500)', async () => {
         for (const status of [422, 500]) {
             const send = vi.fn(async () => new Response('{}', { status }));
@@ -139,5 +153,30 @@ describe('latestWins', () => {
         store.set(true);
         await vi.advanceTimersByTimeAsync(300);
         expect(send).toHaveBeenCalledTimes(2);
+    });
+
+    it('flushes a waiting change with keepalive when the page is hidden', async () => {
+        vi.useFakeTimers();
+        const send = vi.fn(async () => true);
+        const store = latestWins(send, 300);
+        store.set(false);
+        store.flush(true);
+        await vi.runAllTimersAsync();
+        expect(send).toHaveBeenCalledOnce();
+        expect(send).toHaveBeenCalledWith(false, true);
+    });
+
+    it('sends the waiting change on a hidden page even while a request is still on its way', async () => {
+        vi.useFakeTimers();
+        const send = vi.fn((value: boolean, _keepalive?: boolean) =>
+            value ? new Promise<void>(() => {}) : Promise.resolve(),
+        );
+        const store = latestWins(send, 300);
+        store.set(true);
+        await vi.advanceTimersByTimeAsync(300);
+        store.set(false);
+        store.flush(true);
+        // The first request never finishes; waiting for it would lose the change on a page that is going away.
+        expect(send).toHaveBeenLastCalledWith(false, true);
     });
 });
