@@ -10,7 +10,9 @@ declare(strict_types=1);
 
 use App\Testing\E2eInvitationController;
 use App\Testing\E2eLoginController;
+use App\Testing\E2ePortalAccountsController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('_testing/login/{role}', E2eLoginController::class)->name('testing.login');
 Route::get('_testing/invitation/{kind}', E2eInvitationController::class)->name('testing.invitation');
+Route::get('_testing/portal-accounts/remove', E2ePortalAccountsController::class)->name('testing.portal-accounts');

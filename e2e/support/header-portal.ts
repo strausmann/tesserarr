@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { randomBytes } from 'node:crypto';
 import { expect } from '@playwright/test';
 import type {
     APIRequestContext,
@@ -74,7 +75,20 @@ export async function newInvitation(
 
 /** A subject nobody has used: the portal makes it the person's identity. */
 export function newSubject(): string {
-    return `e2e-${Math.random().toString(16).slice(2, 12)}`;
+    return `e2e-${randomBytes(5).toString('hex')}`;
+}
+
+/**
+ * Removes the accounts the specs made through the portal (E2ePortalAccountsController):
+ * left in place they would count against the tab stops of the users page in its UI gate.
+ */
+export async function removePortalAccounts(
+    request: APIRequestContext,
+): Promise<void> {
+    const response = await request.get(
+        `${instance}/_testing/portal-accounts/remove`,
+    );
+    expect(response.status()).toBe(200);
 }
 
 /** A browser of its own, signed in at the test portal as `subject` (no session at the instance yet). */

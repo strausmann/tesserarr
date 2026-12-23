@@ -9,6 +9,7 @@ import {
     newSubject,
     personAtPortal,
     pickPortal,
+    removePortalAccounts,
     setHeaderSignIn,
 } from './support/header-portal';
 
@@ -36,9 +37,16 @@ test.beforeAll(async ({ browser }) => {
     await setHeaderSignIn(browser, true);
 });
 
-test.afterAll(async ({ browser }) => {
+test.afterAll(async ({ browser, playwright }) => {
     // Switched off again: the other specs expect the sign-in page as it is.
     await setHeaderSignIn(browser, false);
+    // And the accounts of these persons gone: the users page of the UI gate lists every account.
+    const request = await playwright.request.newContext();
+    try {
+        await removePortalAccounts(request);
+    } finally {
+        await request.dispose();
+    }
 });
 
 /** Opens the link of an invitation at the portal and presses the portal button, as the invited person does. */

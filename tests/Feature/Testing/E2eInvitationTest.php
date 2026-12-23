@@ -5,6 +5,7 @@
 
 declare(strict_types=1);
 
+use App\Identity\Identity;
 use App\Invitations\Invitation;
 use App\Invitations\InvitationKind;
 use App\Invitations\InvitationService;
@@ -117,4 +118,30 @@ it('uses the fixture account again for a second recovery invitation', function (
 
     expect(User::query()->where('username', 'e2e-friend')->count())->toBe(1)
         ->and(Invitation::query()->count())->toBe(2);
+});
+
+it('removes the accounts of the portal specs and leaves every other account', function () {
+    bootE2eInvitationImage($this->root);
+    $portal = User::factory()->create();
+    Identity::query()->create(['user_id' => $portal->getKey(), 'method' => 'header', 'provider_key' => '', 'subject' => 'e2e-0123456789']);
+    $other = User::factory()->create();
+    Identity::query()->create(['user_id' => $other->getKey(), 'method' => 'header', 'provider_key' => '', 'subject' => 'somebody']);
+    $plain = User::factory()->create();
+
+    $this->getJson('/_testing/portal-accounts/remove')->assertOk()->assertJson(['removed' => 1]);
+
+    expect(User::query()->whereKey($portal->getKey())->exists())->toBeFalse()
+        ->and(User::query()->whereKey($other->getKey())->exists())->toBeTrue()
+        ->and(User::query()->whereKey($plain->getKey())->exists())->toBeTrue();
+});
+
+it('answers 404 on /_testing/portal-accounts/remove without the marker and removes nothing', function () {
+    bootE2eInvitationImage($this->root);
+    $portal = User::factory()->create();
+    Identity::query()->create(['user_id' => $portal->getKey(), 'method' => 'header', 'provider_key' => '', 'subject' => 'e2e-0123456789']);
+    unlink($this->root.'/'.E2eImage::MARKER);
+
+    $this->getJson('/_testing/portal-accounts/remove')->assertNotFound();
+
+    expect(User::query()->whereKey($portal->getKey())->exists())->toBeTrue();
 });

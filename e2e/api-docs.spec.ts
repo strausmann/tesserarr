@@ -106,7 +106,7 @@ test('records a request to a foreign host (the recorder can fail)', async ({
 
     // Not reachable from the test network; the request is recorded when it is made.
     await page.evaluate(() =>
-        fetch('http://foreign.example.invalid/beacon', {
+        fetch('https://foreign.example.invalid/beacon', {
             mode: 'no-cors',
         }).catch(() => undefined),
     );
