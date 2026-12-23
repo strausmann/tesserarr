@@ -55,7 +55,7 @@ final class ProxyNotice
 
         $peer = (string) $request->server->get('REMOTE_ADDR', '');
 
-        // FILTER_FLAG_GLOBAL_RANGE fails for loopback, private, link-local, shared (100.64.0.0/10) and documentation ranges.
+        // FILTER_FLAG_GLOBAL_RANGE fails for loopback, private, link-local, carrier-grade NAT (shared address space) and documentation ranges.
         return filter_var($peer, FILTER_VALIDATE_IP) !== false
             && filter_var($peer, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE) === false;
     }
