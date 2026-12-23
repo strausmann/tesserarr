@@ -161,8 +161,9 @@ describe('the status page, live', () => {
         expect(document.body.textContent).toContain('Sonarr');
     });
 
-    it('says so when there is no connection yet', async () => {
-        await render('connected', { connections: [] });
+    it('says so when there is no connection yet, and offers no test of nothing', async () => {
+        await render('connected', { connections: [], can_test: true });
+        expect(document.body.textContent).not.toContain('status.test_all');
 
         expect(
             document.querySelector('table[aria-label="status.services"]'),

@@ -209,7 +209,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <section aria-labelledby="h-status-conn" class="flex flex-col gap-3">
         <div class="tr-section-links">
             <h2 id="h-status-conn" class="tr-panel-title">{t('status.services')}</h2>
-            {#if can_test}{@render testButton()}{/if}
+            {#if can_test && connections.length > 0}{@render testButton()}{/if}
         </div>
         {#if progress}
             <p class="tr-note" role="status" data-test-all-progress>{progress}</p>
