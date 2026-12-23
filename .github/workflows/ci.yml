@@ -918,75 +918,13 @@ jobs:
           persist-credentials: false
 
       # Real data of an installation never belongs in the repository
-      # (CONTRIBUTING.md, "No environment details, ever"). IP patterns use PCRE
-      # lookarounds so that version strings do not match; an address that ends a
-      # sentence still does (scripts/privacy_scan.py, the website's copy of these
-      # patterns, uses the same). Tests use the
-      # documentation ranges 192.0.2.0/24, 198.51.100.0/24 and 203.0.113.0/24.
+      # (CONTRIBUTING.md, "No environment details, ever"). One scan serves the website
+      # and the whole repository: scripts/privacy_scan.py with --git-files reads every
+      # versioned file as bytes, so a NUL byte or invalid UTF-8 hides nothing, except the
+      # files it lists in REPO_EXCLUDES. Tests use the documentation ranges 192.0.2.0/24,
+      # 198.51.100.0/24 and 203.0.113.0/24.
       - name: Scan for private network artefacts
-        run: |
-          set +e
-          # git grep exits 0 on a match, 1 on none and 2 or more on an error (for
-          # example a git without PCRE for -P). An error must not look like "no match".
-          scan() { # mode pattern
-            hits=$(git grep -nI"$1" "$2" -- "${exempt[@]}")
-            rc=$?
-            if [ "$rc" -gt 1 ]; then
-              echo "::error title=Scan failed::git grep exited $rc for pattern '$2'"
-              exit 2
-            fi
-          }
-          ip_patterns=(
-            '(?<![0-9.])10\.[0-9]+\.[0-9]+\.[0-9]+(?![0-9]|\.[0-9])'
-            '(?<![0-9.])172\.(?:1[6-9]|2[0-9]|3[01])\.[0-9]+\.[0-9]+(?![0-9]|\.[0-9])'
-            '(?<![0-9.])192\.168\.[0-9]+\.[0-9]+(?![0-9]|\.[0-9])'
-            '(?<![0-9.])100\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+(?![0-9]|\.[0-9])'
-          )
-          str_patterns=(
-            'hhdocker'
-            'hhplex'
-            'strausmann\.(cloud|de|net)'
-          )
-          # This file and the website's scan list the patterns (its tests build their
-          # examples at run time, so they are scanned like any other file);
-          # lockfiles, THIRD_PARTY_NOTICES and its base image texts (the licence texts of the packages) carry the e-mail addresses of package authors.
-          exempt=(
-            ':!.github/workflows/ci.yml'
-            ':!scripts/privacy_scan.py'
-            ':!composer.lock'
-            ':!package-lock.json'
-            ':!THIRD_PARTY_NOTICES'
-            ':!resources/licenses/base-image'
-          )
-          fail=0
-          for p in "${ip_patterns[@]}"; do
-            scan P "$p"
-            if [ -n "$hits" ]; then
-              echo "::error title=Private IP address::Pattern '$p' matched:"
-              printf '%s\n' "$hits"
-              fail=1
-            fi
-          done
-          for p in "${str_patterns[@]}"; do
-            scan E "$p"
-            if [ -n "$hits" ]; then
-              echo "::error title=Private artefact::Pattern '$p' matched:"
-              printf '%s\n' "$hits"
-              fail=1
-            fi
-          done
-          # E-mail addresses: only the project addresses and reserved example domains.
-          scan E '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
-          hits=$(printf '%s\n' "$hits" \
-            | grep -vE '(projects|security)@strausmann\.ch' \
-            | grep -viE '@([A-Za-z0-9-]+\.)*(example\.(com|org|net)|invalid|test)\b' \
-            | grep -vE 'git@github\.com|noreply@github\.com|dependabot\[bot\]')
-          if [ -n "$hits" ]; then
-            echo "::error title=E-mail address::Only the project addresses and example domains may appear:"
-            printf '%s\n' "$hits"
-            fail=1
-          fi
-          exit $fail
+        run: python3 scripts/privacy_scan.py --git-files
 
       # gitleaks over the history of this branch only (HEAD), not every ref:
       # the archived tags of the former Go code carry test fixtures.

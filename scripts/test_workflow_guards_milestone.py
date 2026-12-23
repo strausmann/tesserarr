@@ -289,16 +289,5 @@ class LicenceGateApprovalTest(unittest.TestCase):
         self.assertNotIn("has a code owner, so the maintainer's approval", contributing)
 
 
-class CiPrivacyScanTest(unittest.TestCase):
-    """#136 L8: the scan reads the tests of the privacy scan too (their examples are built at run time)."""
-
-    def test_no_test_file_is_exempt_from_the_repository_scan(self) -> None:
-        text = (WORKFLOWS / "ci.yml").read_text()
-        exempt = text[text.index("          exempt=(") :].split(")\n", 1)[0]
-        self.assertNotIn("scripts/test_", exempt)
-        self.assertIn(":!scripts/privacy_scan.py", exempt)
-
-
-
 if __name__ == "__main__":
     unittest.main()

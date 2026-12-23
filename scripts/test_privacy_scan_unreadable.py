@@ -17,6 +17,8 @@ from __future__ import annotations
 import hashlib
 import io
 import os
+import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -137,6 +139,82 @@ class ExemptionTest(unittest.TestCase):
         self.assertEqual(ps.EXEMPT_FILES, {})
         self.assertFalse(hasattr(ps, "BINARY_FORMATS"))
         self.assertEqual(scan_file("logo.png", self.DATA)[0], 1)
+
+
+class RepositoryScanTest(unittest.TestCase):
+    """`--git-files`: the repository-wide job reads every versioned file, the same way (review of #274, N11)."""
+
+    def scan_repo(self, files: dict[str, bytes], untracked: dict[str, bytes] | None = None) -> tuple[int, str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            for name, content in {**files, **(untracked or {})}.items():
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+            subprocess.run(["git", "add", "--", *files], cwd=root, check=True)
+            err = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                code = ps.main(["--git-files", "--root", str(root)])
+            return code, err.getvalue()
+
+    def test_a_versioned_file_with_a_nul_byte_and_an_invalid_byte_is_read(self) -> None:
+        # What `git grep -I` skipped: address, NUL and 0xFF in one file.
+        code, err = self.scan_repo({"docs/x.txt": f"see {ADDRESS}\x00\n".encode() + b"\xff"})
+        self.assertEqual(code, 1)
+        self.assertIn(f"x.txt:1: private address {ADDRESS}", err)
+
+    def test_utf16_text_in_a_versioned_file_is_read(self) -> None:
+        self.assertEqual(self.scan_repo({"a.txt": LINE.encode("utf-16")})[0], 1)
+
+    def test_a_test_file_is_scanned_like_any_other(self) -> None:
+        self.assertEqual(self.scan_repo({"scripts/test_x.py": LINE.encode()})[0], 1)
+
+    def test_only_the_listed_files_and_directories_are_left_out(self) -> None:
+        listed = {"composer.lock": LINE.encode(), "THIRD_PARTY_NOTICES": LINE.encode(), "resources/licenses/base-image/a.txt": LINE.encode()}
+        self.assertEqual(self.scan_repo(listed)[0], 0)
+        self.assertEqual(self.scan_repo({"resources/licenses/base-image-other/a.txt": LINE.encode()})[0], 1)
+
+    def test_a_file_that_is_not_versioned_is_not_scanned(self) -> None:
+        self.assertEqual(self.scan_repo({"ok.txt": b"fine\n"}, untracked={"ignored.txt": LINE.encode()})[0], 0)
+
+    def test_the_addresses_the_old_job_let_through_still_pass(self) -> None:
+        # git@github.com and noreply@github.com; a reserved example name, also with a reserved top-level domain.
+        ok = f"git@github.com noreply@github.com projects@strausmann.ch a@example.com.evil.example b@x.invalid\n".encode()
+        self.assertEqual(self.scan_repo({"ok.txt": ok})[0], 0)
+
+    def test_the_names_are_found_even_when_a_word_character_follows(self) -> None:
+        # The old job had no word boundary after the domain.
+        self.assertEqual(self.scan_repo({"n.txt": ("media." + "strausmann" + ".networks\n").encode()})[0], 1)
+
+    def test_a_directory_that_is_not_a_repository_is_an_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            err = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                code = ps.main(["--git-files", "--root", tmp])
+        self.assertEqual(code, 1)
+        self.assertIn("git ls-files failed", err.getvalue())
+
+
+class JobAndLeftoversTest(unittest.TestCase):
+    ROOT = Path(__file__).resolve().parent.parent
+
+    def test_the_repository_wide_job_runs_this_scan_and_nothing_else(self) -> None:
+        text = (self.ROOT / ".github" / "workflows" / "ci.yml").read_text()
+        step = text[text.index("      - name: Scan for private network artefacts") :].split("\n\n", 1)[0]
+        self.assertIn("run: python3 scripts/privacy_scan.py --git-files", step)
+        self.assertNotIn("git grep", step)
+
+    def test_no_workflow_or_script_skips_binary_files_in_a_search(self) -> None:
+        # `grep -I` and `git grep -I` treat a file with a NUL byte as binary and do not search it.
+        skipping = re.compile(r"\bgit grep\b[^\n]*\s-[A-Za-z]*I|\bgrep\s+-[A-Za-z]*I\b|--binary-files=without-match")
+        for path in [*sorted((self.ROOT / ".github" / "workflows").glob("*.yml")), *sorted((self.ROOT / "scripts").glob("*.sh"))]:
+            self.assertIsNone(skipping.search(path.read_text()), path.name)
+
+    def test_no_test_file_or_suffix_is_left_out_of_the_repository_scan(self) -> None:
+        for entry in ps.REPO_EXCLUDES:
+            self.assertNotIn("test_", entry)
+            self.assertNotIn("*", entry)
 
 
 if __name__ == "__main__":
