@@ -23,7 +23,7 @@ import { settingsGeneral } from './artboards/settings-general';
 import { tokens } from './artboards/tokens';
 import { users } from './artboards/users';
 
-export type Role = 'guest' | 'friend' | 'operator';
+export type Role = 'guest' | 'friend' | 'operator' | 'colleague';
 
 export type ArtboardState = 'empty' | 'error' | 'loading' | 'filled';
 
@@ -173,7 +173,9 @@ export const gatedViews: GatedView[] = [
     // Task 8b. Without the sections of later tasks: "Versionswarnungen" and
     // its "Je Dienst abweichend" (version checks, 16c/16d) and the fields
     // marked "ab 0.2.0" or "Vorschau 0.2.0". The page adds "Sicherungen vor
-    // einer Migration behalten", which the artboard lacks (see PR).
+    // einer Migration behalten", which the artboard lacks: a deliberate
+    // addition (`additions` of the spec, docs/designs/0.1.0/README.md), checked
+    // in `inState`.
     {
         name: 'General settings',
         path: '/settings/general',
@@ -188,6 +190,9 @@ export const gatedViews: GatedView[] = [
                 'button:Je Dienst abweichend',
             ]),
             states: ['filled'],
+        },
+        inState: {
+            filled: { controls: settingsGeneral.additions ?? [] },
         },
     },
     // Task 8a. My account as the frame page: the address, the sign-in methods
