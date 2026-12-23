@@ -10,6 +10,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LimitRequestBody;
 use App\Http\Middleware\LimitSatelliteAuthFailures;
 use App\Http\Middleware\LimitTokenPathByAddress;
+use App\Http\Middleware\NoteUntrustedProxy;
 use App\Http\Middleware\RequireAppHeader;
 use App\Http\Middleware\RequireConfirmation;
 use App\Http\Middleware\ReturnToSetup;
@@ -72,6 +73,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // On every answer of the application: pages, Inertia, /api/v1/app and
         // /api/v1 (lib/updates.svelte.ts compares it with the bundle).
         $middleware->append(AddVersionHeader::class);
+        // Counts the requests of a reverse proxy that TESSERARR_TRUSTED_PROXIES does not name (self-test check "proxy").
+        $middleware->append(NoteUntrustedProxy::class);
 
         $middleware->alias([
             LimitRequestBody::ALIAS => LimitRequestBody::class,

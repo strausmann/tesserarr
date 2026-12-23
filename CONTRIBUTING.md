@@ -646,6 +646,56 @@ A licence that is **not** on the list is not an exception to add quietly: it is 
 redistribute. Open an issue first. `GPL-2.0-only`, `LGPL-2.0-only` and SSPL are left out on purpose (incompatible with
 AGPL-3.0), as is anything non-free.
 
+### THIRD_PARTY_NOTICES
+
+[`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES) carries the licence texts of the third-party packages that ship in the image: the
+Composer production tree (without the project's own path package) and the npm production tree, reduced to what the bundle
+can contain. It is **generated** from the same two lists the gate judges, and it ships in the image as `/app/THIRD_PARTY_NOTICES`.
+It names no versions, so a plain version bump leaves it as it is; a package that comes or goes, or a changed licence text,
+makes the `Licence gate (composer, npm)` check fail with a diff until you regenerate it:
+
+```bash
+composer install --no-dev --no-scripts --no-autoloader --ignore-platform-reqs
+npm ci --omit=dev --ignore-scripts
+composer licenses --format=json --no-dev --locked > composer-licences.json
+npx --yes license-checker-rseidelsohn@5.0.1 --production --excludePrivatePackages --json > npm-licences.json
+php scripts/third_party_notices.php generate composer-licences.json npm-licences.json licence-policy.yml > THIRD_PARTY_NOTICES
+```
+
+(That replaces `vendor/` and `node_modules/` with the production trees; run it in a throw-away copy of the repository or
+reinstall the development trees afterwards.)
+
+**Scope.** The file covers the Composer and npm packages that ship, plus the texts in `resources/licenses/base-image/`
+(FrankenPHP, Caddy, PHP, and the helper code of the build tool that sits in the browser bundle: the module preload
+helper of Vite, whose licence is the one of Vite-Plus, Rolldown and Vite). The operating system packages of the base
+image (Debian) are not in it, and neither are the Go modules compiled into the Caddy and FrankenPHP binary or the
+libraries linked into PHP (their sources and licences are those of the upstream projects at the versions in
+`docker/base-images.env`); the licence texts of the Debian packages are in the image under `/usr/share/doc/<package>/copyright`, and the
+`Docker` job of CI checks with `test -s` that the ones it names exist. The four texts in
+`resources/licenses/base-image/` are held against their upstream files by the same job (`verify-upstream`): it reads the
+versions from `frankenphp version` in the built image, fetches `LICENSE` of `php/frankenphp`, `caddyserver/caddy` and
+`php/php-src` at that tag, and cuts the build tool text from the `LICENSE` inside the npm package that `package-lock.json`
+names for `vite`. A new version with the same text passes; a changed text fails and asks you to update the file and
+regenerate; an upstream that cannot be read fails with its own message. Evidence for the build tool: the browser bundle
+contains the module preload helper of Vite and no other runtime of Rolldown. Repeat it on a built bundle
+(`npm run build`, or `/app/public/build` in the image) with
+`grep -l 'vite:preloadError' public/build/assets/*.js` (finds the helper) and
+`grep -liE 'rolldown' public/build/assets/*.js` (finds nothing).
+
+**What is taken over.** From the root of each shipped package: `LICENSE`, `LICENCE`, `COPYING`, `UNLICENSE`, `NOTICE`
+and the third-party notice files (`THIRD_PARTY_NOTICES`, `THIRD-PARTY-NOTICES`, `ThirdPartyNotices`,
+`ThirdPartyNoticeText`, `CopyrightNotice`), which carry the licences of code a package bundles (on the real tree
+`@scalar/api-reference` with pbkit, `@scalar/use-codemirror` with `@replit/codemirror-css-color-picker` and `unhead`
+with html5lib). No shipped package keeps such a file in a subfolder. The generator stops when a package that asks for its
+licence text has none, except for MIT: a package whose metadata names MIT but which ships no licence file gets an entry
+that says so, names the authors and the source its `composer.json`/`package.json` gives, and carries the terms of the
+MIT licence without a year or holder of its own. A package without a licence file and without an author or source
+stops the run. Two lists in `licence-policy.yml` steer the generator: `x-notice-build-only` names the roots of
+`package.json` that run at build time only (they and what only they need are left out; the run stops when a root named
+there is not in `dependencies` any more or when a shipped package needs it), and `x-notice-borrowed-text` names a
+package that takes the licence file of a sibling from the same repository. The `Docker` job of CI reads the file inside
+the built image and checks that it names every Composer package of the image and carries the base image texts.
+
 ### Dependency updates (Renovate)
 
 [Renovate](https://docs.renovatebot.com/) keeps the dependencies current: Composer, npm (also the release toolchain in
