@@ -26,6 +26,16 @@ bilingual; the expectations below hold the German labels.
 
 With the catalogue approved, no artboard of 0.1.0 has a reservation left; the catalogue part of task 21 may start.
 
+## Additions to the approved artboards
+
+The pages hold a few controls the approved artboards do not draw. Each is a deliberate addition decided by the
+maintainer; the artboards stay as approved. The expectation file of the artboard lists it under `additions`
+(`e2e/support/artboards/spec.ts`), and the view checks that the control is on the page.
+
+| Artboard | Added control (German label of the page) | Setting | Decided | Issue |
+| --- | --- | --- | --- | --- |
+| `Settings-General.dc.html`, `Settings-General-Phone.dc.html` | `Sicherungen vor einer Migration behalten` (English: "Backups to keep before a migration"), a number field in the section `Darstellung und Vorgaben`, styled like the other number fields | `backups.keep`: how many database backups `tesserarr:migrate` keeps, 1 to 50, default 5 | 23 December 2026 | [#174](https://github.com/strausmann/tesserarr/issues/174) |
+
 ## Style, logo and tokens
 
 The artboard `Main.dc.html` ("Stil & Logo") sets the type, colours, radii and spacing. They are the Labelyard tokens,

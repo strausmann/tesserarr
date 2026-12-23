@@ -24,4 +24,9 @@ export const settingsGeneralPhone: ArtboardSpec = {
         ],
         states: ['filled'],
     },
+    // A deliberate addition of the page (decision of 23 December 2026, issue
+    // #174; docs/designs/0.1.0/README.md): `backups.keep`, how many database
+    // backups `tesserarr:migrate` keeps. The artboard does not draw it; the page
+    // has it in "Darstellung und Vorgaben", styled like the other number fields.
+    additions: ['textbox:Sicherungen vor einer Migration behalten'],
 };
