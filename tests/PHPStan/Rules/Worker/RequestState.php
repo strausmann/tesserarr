@@ -167,6 +167,7 @@ final class RequestState
      * still hands out the first class. A branch, a loop body and a `try` may or
      * may not have run, so a variable holds every class any of them assigned.
      *
+     * @param  array<string, list<string>>  $state  classes the variables hold when the closure starts (a with() parameter)
      * @return list<string>
      */
     public function returnedClasses(Node\Expr\Closure|Node\Expr\ArrowFunction $closure, Scope $scope, array $state = []): array
