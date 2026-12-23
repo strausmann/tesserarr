@@ -654,6 +654,8 @@ def _pre_parts(pre: str | None) -> tuple[Any, ...]:
 
 def parse_version(version: str) -> tuple[int, int, int, tuple[Any, ...]] | None:
     """A strict semantic version as (major, minor, patch, prerelease parts), else None."""
+    if len(version) > 256:  # node-semver MAX_LENGTH applies to a version, not to a range
+        return None
     match = SEMVER_RE.match(version)
     if not match:
         return None
@@ -759,8 +761,6 @@ def _hyphen(text: str) -> list[str] | None:
 
 def parse_range(spec: str) -> list[list[Comparator]] | None:
     """An npm version range as comparator sets (OR of ANDs), or None when it is not a range."""
-    if len(spec) > 256:
-        return None
     spec = re.sub(_BUILD, "", spec)  # node-semver 7.8 strips build metadata from the whole range first
     sets: list[list[Comparator]] = []
     for alternative in spec.split("||"):
