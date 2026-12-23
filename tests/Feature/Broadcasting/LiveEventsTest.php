@@ -243,11 +243,11 @@ it('announces on private channels only, after the commit, through the queue', fu
     }
 });
 
-it('announces the progress of "Test all" at once, on the private status channel, with two numbers', function () {
+it('announces the progress of "Test all" through the queue, on the private status channel, with two numbers', function () {
     $event = new ConnectionTestProgress(1, 4);
     $channels = $event->broadcastOn();
 
-    expect($event)->toBeInstanceOf(ShouldBroadcastNow::class)
+    expect($event)->toBeInstanceOf(ShouldBroadcast::class)->not->toBeInstanceOf(ShouldBroadcastNow::class)
         ->and($channels)->toHaveCount(1)->and($channels[0])->toBeInstanceOf(PrivateChannel::class)->and($channels[0]->name)->toBe('private-status')
         ->and($event->broadcastAs())->toBe('connection.test.progress')
         ->and($event->broadcastWith())->toBe(['done' => 1, 'total' => 4]);

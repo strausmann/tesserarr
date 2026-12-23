@@ -8,14 +8,17 @@ declare(strict_types=1);
 namespace App\Broadcasting;
 
 use Illuminate\Broadcasting\PrivateChannel;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 
 /**
  * "Test all" moved on: one connection is being tested, or the run has ended. On `private-status` (`status.view`).
- * Sent at once, not through the queue: the worker that runs the test is busy until the run ends, and a queued
- * announcement would arrive only then. The payload is two numbers; the page reloads the progress and the rows.
+ * Sent through the queue, never from the click or from a step itself: a step is one short job, the worker serves the
+ * other jobs between two of them, and the announcement is one more short job. Sending it in the request or in the step
+ * would make both wait for Reverb, and a Reverb that does not answer would hold the click and every step until the
+ * client gives up (config/broadcasting.php limits that to a second). The payload is two numbers; the page reloads the
+ * progress and the rows.
  */
-final class ConnectionTestProgress implements ShouldBroadcastNow
+final class ConnectionTestProgress implements ShouldBroadcast
 {
     public function __construct(
         public readonly int $done,

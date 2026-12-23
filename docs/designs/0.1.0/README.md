@@ -181,15 +181,21 @@ approval.
 ## Left out of the start page and the status page
 
 The artboards `Dashboard`, `Dashboard-Phone`, `Status` and `Status-Phone` show parts that belong to a later version.
-The pages of 0.1.0 do not draw them; each is named here with the version that adds it.
+The pages of 0.1.0 do not draw them; each is named here with the version that adds it and where that version is set.
 
-| Part | Artboard | Version | Why not earlier |
+| Part | Artboard | Version | Source of the version, why not earlier |
 | --- | --- | --- | --- |
-| `Braucht Aufmerksamkeit` (a list of what needs a decision, with a collapsible) | Dashboard, Dashboard-Phone | 0.2.0 | It lists version warnings and linked instances; both come later. |
-| The banner `N Dienste veraltet` and the version column against the latest release | Dashboard, Status | 0.2.0 | Version warnings (16c, 16d) need the check against the releases of the services. |
-| `Verknüpfte Instanzen` and its entries in `Braucht Aufmerksamkeit` | Dashboard | 0.4.0 | Linking instances is the work of 0.4.0. |
-| The summary of the last self-test on the status page | Status | 0.2.0 | A run is not stored, so there is no last result to summarise; the page shows the command and the link to the self-test. |
+| `Braucht Aufmerksamkeit` (a list of what needs a decision, with a collapsible) | Dashboard, Dashboard-Phone | 0.4.0 | The artboard itself is marked `Vorschau 0.4.0`. It lists version warnings (0.2.0) and linked instances (0.4.0), so it needs the later of the two. |
+| The banner `N Dienste veraltet` and the version column against the latest release | Dashboard, Status | 0.2.0 | `README.md`, roadmap: "Version check for all connections, with a notice when one is outdated (0.2.0)". |
+| `Verknüpfte Instanzen` and its entries in `Braucht Aufmerksamkeit` | Dashboard | 0.4.0 | The artboard is marked `Vorschau 0.4.0`; linking instances is the work of 0.4.0 (list of artboards above). |
 | The magnifier `Suche öffnen` in the app bar of the phone | Status-Phone | 0.1.0, #285 | It belongs to the search, not to this page. |
-| The role of an invitation in its row on the start page | Dashboard, Dashboard-Phone | 0.2.0 | An invitation carries no role in 0.1.0 (it grants access or recovery); the row names the maker, the time left and the origin. |
-| The address of a service and the column `Aktion` with a button per row on the status page | Status | 0.2.0 | The address stays on the page of the connection (it is a secret-adjacent detail); the status page lists the link `Öffnen`. A button per row would test one service, which the page of the connection does. |
-| A row-by-row `Ausstehend` state while `Alle testen` runs | Status | 0.2.0 | The run shows its progress and the service being tested; marking every later row needs the run to publish its plan, which costs a larger payload on each step. |
+
+## Deliberately different on the start page and the status page
+
+These differ from the artboards on purpose and no later version is planned for them.
+
+| Part | Artboard | What the page does instead, and why |
+| --- | --- | --- |
+| The summary of the last self-test | Status | The page shows the command and the link to the self-test. A run is not stored, so there is no last result to summarise; storing it is a change of the self-test, not of this page. |
+| The role of an invitation in its row | Dashboard, Dashboard-Phone | The row names the maker, the time left and the origin. An invitation carries no role in the data model (it grants access or recovery). |
+| The address of a service and the column `Aktion` with a button per row | Status | The page lists the link `Öffnen` and no address: the address stays on the page of the connection, where it is edited. A button per row would test one service, which that page does. |

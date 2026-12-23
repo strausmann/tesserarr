@@ -453,6 +453,37 @@ describe('the status page, live', () => {
         );
     });
 
+    it('marks the rows whose test has not begun as pending, in the table and on the phone', async () => {
+        await render('connected', {
+            can_test: true,
+            connections: [
+                { ...row, slug: 'a', name: 'Alpha' },
+                { ...row, slug: 'b', name: 'Beta' },
+                { ...row, slug: 'c', name: 'Gamma' },
+            ],
+            test_run: {
+                state: 'running',
+                total: 3,
+                done: 0,
+                current: 'a',
+                pending: ['b', 'c'],
+            },
+        });
+
+        expect(document.querySelectorAll('[data-testing]')).toHaveLength(2);
+        expect(document.querySelectorAll('[data-pending]')).toHaveLength(4);
+        const betaRow = [...document.querySelectorAll('tbody tr')].find((r) =>
+            r.textContent?.includes('Beta'),
+        );
+        expect(betaRow?.querySelector('[data-pending]')?.textContent).toContain(
+            'status.row.pending',
+        );
+        const alphaRow = [...document.querySelectorAll('tbody tr')].find((r) =>
+            r.textContent?.includes('Alpha'),
+        );
+        expect(alphaRow?.querySelector('[data-pending]')).toBeNull();
+    });
+
     it('links a service to its page only for an account that may see connections', async () => {
         await render();
         expect(

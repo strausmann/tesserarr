@@ -23,11 +23,15 @@ für ein Konto mit dem Recht `connections.manage`; andere sehen ihn nicht.
 - Ein Lauf zur Zeit, vom Klick bis zu seinem Ende: Der Knopf ist sofort für alle zu, und eine zweite Anfrage wird
   abgelehnt (HTTP 409). Die Seite antwortet gleich auf den Klick (**Der Test wird gestartet …**), sagt dann, dass der Lauf
   auf seinen Start wartet oder wie weit er ist (**Prüfe Dienst 2 von 5 …**); die Zeile, die gerade geprüft wird, sagt
-  **Wird geprüft …**. Erlaubt sind 6 Anfragen pro Minute.
+  **Wird geprüft …**, die folgenden Zeilen sagen **Ausstehend**. Erlaubt sind 6 Anfragen pro Minute.
 - Jeder Dienst ist ein kurzer Auftrag auf der Warteschlange des `worker`-Containers, der auch die Mails verschickt; ein
-  Lauf wartet also nicht hinter dem Scan eines Ordners, der eine Stunde dauert. Nimmt kein Worker den Lauf binnen
-  30 Minuten auf, sagt die Seite **Der Test ist nicht gestartet. Starte ihn noch einmal.** und der Knopf ist frei; ein
-  Lauf, dessen Worker mittendrin starb, endet als **Der Test wurde abgebrochen: 2 von 5 Diensten sind geprüft.**
+  Lauf wartet also nicht hinter dem Scan eines Ordners, der eine Stunde dauert. Der Fortschritt geht als ein weiterer
+  kurzer Auftrag an die offenen Seiten; ein Live-Server, der nicht antwortet, hält einen Worker höchstens eine Sekunde.
+  Ein Lauf, dessen erster Schritt nach 30 Minuten nicht begonnen hat oder dessen letzter Schritt älter als 3 Minuten
+  ist, wird aufgegeben, **wenn sein nächster Schritt nicht mehr in der Warteschlange steht**: Ein Schritt, der hinter
+  einem großen Mailversand wartet, wird abgewartet, höchstens 50 Minuten. Die Seite sagt dann **Der Test ist nicht
+  gestartet. Starte ihn noch einmal.** oder **Der Test wurde abgebrochen: 2 von 5 Diensten sind geprüft.**, und der
+  Knopf ist frei. Auch eine neue Anfrage räumt einen aufgegebenen Lauf ab.
 - Ein Dienst, der sich nicht testen lässt, hält die anderen nicht auf; seine Zeile zeigt den Fehler wie nach einem
   einzelnen Test.
 - Jeder Test wird gespeichert und protokolliert wie ein einzelner Test (`connection.test`); die Anfrage, die den Lauf

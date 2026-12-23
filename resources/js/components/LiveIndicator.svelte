@@ -20,7 +20,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         reportLive(owner, status);
     });
     $effect(() => () => clearLive(owner));
-    
 
     const mode = $derived(status === 'connected' ? 'live' : needsPolling(status) ? 'polling' : 'connecting');
     const shape = $derived(mode === 'live' ? 'ok' : mode === 'polling' ? 'warn' : 'none');

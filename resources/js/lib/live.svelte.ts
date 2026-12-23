@@ -130,11 +130,12 @@ export function useLive<T>(
     useEcho<T>(channel, event as never, onEvent);
     const status = useConnectionStatus();
 
-    let waiting = false;
+    let waitingSince: number | null = null;
+    let everConnected = false;
     $effect(() => {
         const now = status() as LiveStatus;
         if (needsPolling(now)) {
-            waiting = true;
+            waitingSince ??= Date.now();
             poll.start();
 
             return;
@@ -142,11 +143,18 @@ export function useLive<T>(
         poll.stop();
         if (now === 'connected') {
             // What was announced while the socket was down is lost: fetch it once. Also when the very first
-            // connection failed and a later one worked: the page polled, and has still missed what came between.
-            if (waiting) {
+            // connection failed and a later one worked, if the page waited long enough to have missed something
+            // (a poll interval): the socket of a page that has just opened is often "unavailable" for a moment
+            // before it connects, and the page was loaded a moment ago. A reload then would only be aborted
+            // when the page is left right away.
+            if (
+                waitingSince !== null &&
+                (everConnected || Date.now() - waitingSince >= POLL_INTERVAL_MS)
+            ) {
                 router.reload({ only });
             }
-            waiting = false;
+            waitingSince = null;
+            everConnected = true;
 
             const timer = setInterval(
                 () => router.reload({ only }),

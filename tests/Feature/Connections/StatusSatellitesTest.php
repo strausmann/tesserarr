@@ -75,10 +75,10 @@ it('tells every viewer where a run of "Test all" is, and how the last one ended'
     $this->actingAs($viewer)->get('/status')->assertInertia(fn (Assert $page) => $page->where('test_run', null)->where('test_result', null));
 
     $run = ConnectionTestRun::begin([1, 2, 3, 4, 5]);
-    $this->actingAs($viewer)->get('/status')->assertInertia(fn (Assert $page) => $page->where('test_run', ['state' => 'waiting', 'total' => 5, 'done' => 0, 'current' => null]));
+    $this->actingAs($viewer)->get('/status')->assertInertia(fn (Assert $page) => $page->where('test_run', ['state' => 'waiting', 'total' => 5, 'done' => 0, 'current' => null, 'pending' => []]));
 
     ConnectionTestRun::step($run, 2, 'sonarr-hd');
-    $this->actingAs($viewer)->get('/status')->assertInertia(fn (Assert $page) => $page->where('test_run', ['state' => 'running', 'total' => 5, 'done' => 2, 'current' => 'sonarr-hd']));
+    $this->actingAs($viewer)->get('/status')->assertInertia(fn (Assert $page) => $page->where('test_run', ['state' => 'running', 'total' => 5, 'done' => 2, 'current' => 'sonarr-hd', 'pending' => []]));
 
     ConnectionTestRun::finish($run, 'cancelled');
     $this->actingAs($viewer)->get('/status')->assertInertia(fn (Assert $page) => $page->where('test_run', null)->where('test_result', ['outcome' => 'cancelled', 'total' => 5, 'done' => 2]));

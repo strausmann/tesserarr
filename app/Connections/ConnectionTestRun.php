@@ -9,6 +9,7 @@ namespace App\Connections;
 
 use App\Broadcasting\ConnectionTestProgress;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
@@ -42,10 +43,14 @@ final class ConnectionTestRun
     /** After this long without a step the queue is taken to be gone, and the run did not start. */
     public const NOT_STARTED_AFTER = 1800;
 
-    /** How long the entry of a running run lives without a step renewing it. */
-    public const STEP_SECONDS = 600;
+    /** How long the entry lives without a step renewing it: the longest a run is waited for in a queue that is behind. */
+    public const STEP_SECONDS = 3000;
 
-    /** A running run whose last step is older than this has lost its worker. */
+    /**
+     * A running run whose last step is older than this, and whose next step is no longer in the queue, has lost its
+     * worker. A step that is still queued is waited for (a big mail dispatch can hold the queue for minutes), up to
+     * STEP_SECONDS.
+     */
     public const STALE_SECONDS = 180;
 
     /** How long the page is told how the last run ended. */
@@ -58,6 +63,10 @@ final class ConnectionTestRun
      */
     public static function begin(array $ids): ?string
     {
+        // A run that was given up (the page would show it as over) must not keep the next one out: end it first, by the
+        // rule the page uses.
+        self::record();
+
         $id = Str::lower(Str::random(16));
         $record = ['id' => $id, 'ids' => $ids, 'total' => count($ids), 'done' => 0, 'current' => null, 'state' => 'waiting', 'at' => now()->getTimestamp()];
         Cache::forget(self::RESULT_KEY);
@@ -80,7 +89,8 @@ final class ConnectionTestRun
         $at = is_int($record['at'] ?? null) ? $record['at'] : 0;
         $state = ($record['state'] ?? null) === 'running' ? 'running' : 'waiting';
         $age = now()->getTimestamp() - $at;
-        if (($state === 'running' && $age > self::STALE_SECONDS) || ($state === 'waiting' && $age > self::NOT_STARTED_AFTER)) {
+        $limit = $state === 'running' ? self::STALE_SECONDS : self::NOT_STARTED_AFTER;
+        if ($age > self::STEP_SECONDS || ($age > $limit && ! self::queued($record['id']))) {
             self::finish($record['id'], $state === 'running' ? 'cancelled' : 'not_started');
 
             return null;
@@ -98,15 +108,47 @@ final class ConnectionTestRun
     }
 
     /**
+     * Whether a step of the run `$id` is still in the queue (not yet done, not failed). Only the database queue can be
+     * asked; for any other driver the answer is no, and the time limits alone decide.
+     */
+    private static function queued(string $id): bool
+    {
+        if (config('queue.default') !== 'database') {
+            return false;
+        }
+
+        try {
+            return DB::table((string) config('queue.connections.database.table', 'jobs'))->where('payload', 'like', '%'.$id.'%')->exists();
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /**
      * What the page shows of the run: whether it waits or runs, how far, and which connection is being tested.
      *
-     * @return array{state: string, total: int, done: int, current: string|null}|null
+     * `pending` names (by slug) the connections whose test has not begun: the rows the page marks "Pending". The run
+     * knows its order, so this is the rest of the list, a few bytes.
+     *
+     * @return array{state: string, total: int, done: int, current: string|null, pending: list<string>}|null
      */
     public static function progress(): ?array
     {
         $record = self::record();
+        if ($record === null) {
+            return null;
+        }
 
-        return $record === null ? null : ['state' => $record['state'], 'total' => $record['total'], 'done' => $record['done'], 'current' => $record['current']];
+        $rest = array_slice($record['ids'], $record['current'] === null ? $record['done'] : $record['done'] + 1);
+        $slugs = $rest === [] ? collect() : Connection::query()->whereIn('id', $rest)->pluck('slug', 'id');
+
+        return [
+            'state' => $record['state'],
+            'total' => $record['total'],
+            'done' => $record['done'],
+            'current' => $record['current'],
+            'pending' => array_values(array_filter(array_map(fn (int $id): ?string => $slugs[$id] ?? null, $rest))),
+        ];
     }
 
     /**

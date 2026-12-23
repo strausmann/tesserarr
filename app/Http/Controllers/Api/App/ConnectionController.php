@@ -80,8 +80,8 @@ final class ConnectionController extends Controller
 
             throw $notQueued;
         }
-        ConnectionTestRun::announce(0, count($ids));
         $this->audit->record(AuditAction::ConnectionsTestedAll, Actor::user($user), null, ['connections' => count($ids)]);
+        ConnectionTestRun::announce(0, count($ids));
 
         return response()->json(['started' => true, 'total' => count($ids)], 202);
     }

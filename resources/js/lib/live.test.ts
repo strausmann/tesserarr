@@ -247,17 +247,32 @@ describe('useLive', () => {
         });
     });
 
-    it('reloads when the very first connection failed and a later one worked', () => {
-        mountLive();
-        setStatus('failed');
-        expect(inertia.router.reload).not.toHaveBeenCalled();
+    it('reloads when the very first connection failed for a poll interval and a later one worked', () => {
+        vi.useFakeTimers();
+        try {
+            mountLive();
+            setStatus('failed');
+            expect(inertia.router.reload).not.toHaveBeenCalled();
 
+            vi.advanceTimersByTime(POLL_INTERVAL_MS);
+            setStatus('connected');
+
+            expect(inertia.router.reload).toHaveBeenCalledOnce();
+            expect(inertia.router.reload).toHaveBeenCalledWith({
+                only: LIVE_POLL_ONLY,
+            });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('does not reload a page that has just opened when its socket was "unavailable" for a moment before it connected', () => {
+        mountLive();
+        setStatus('unavailable');
         setStatus('connected');
 
-        expect(inertia.router.reload).toHaveBeenCalledOnce();
-        expect(inertia.router.reload).toHaveBeenCalledWith({
-            only: LIVE_POLL_ONLY,
-        });
+        // Nothing to catch up on: the page was loaded a moment ago, and a reload would be aborted when the page is left.
+        expect(inertia.router.reload).not.toHaveBeenCalled();
     });
 
     it('polls from the start when the server offers no live connection', () => {

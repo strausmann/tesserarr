@@ -34,6 +34,8 @@ export type TestRun = {
     total: number;
     done: number;
     current: string | null;
+    /** The slugs whose test has not begun: their rows say "Pending". */
+    pending: string[];
 };
 
 /** How the last run ended, for a while after it. */

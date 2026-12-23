@@ -247,6 +247,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                 <td>
                                     {#if test_run?.current === c.slug}
                                         <span class="tr-test-row" data-testing>{t('status.row.testing')}</span>
+                                    {:else if test_run?.pending?.includes(c.slug)}
+                                        <span class="tr-test-row" data-pending>{t('status.row.pending')}</span>
                                     {:else}
                                         <span class="tr-sub-block">
                                             <ConnectionState state={c.state} />
@@ -273,6 +275,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         {#snippet end()}
                             {#if test_run?.current === c.slug}
                                 <span class="tr-test-row" data-testing>{t('status.row.testing')}</span>
+                            {:else if test_run?.pending?.includes(c.slug)}
+                                <span class="tr-test-row" data-pending>{t('status.row.pending')}</span>
                             {:else}
                                 <ConnectionState state={c.state} />
                             {/if}

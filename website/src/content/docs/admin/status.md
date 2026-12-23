@@ -22,12 +22,15 @@ for an account with the permission `connections.manage`; others do not see the b
 
 - One run at a time, from the click until it ends: the button is shut for everybody at once and a second request is
   refused (HTTP 409). The page answers the click immediately (**Starting the test …**), then says that the run waits
-  for its start or how far it is (**Testing service 2 of 5 …**); the row being tested says **Testing …**. The limit is
-  6 requests a minute.
+  for its start or how far it is (**Testing service 2 of 5 …**); the row being tested says **Testing …**, the rows that
+  follow say **Pending**. The limit is 6 requests a minute.
 - Each service is one short job on the queue of the `worker` container that also sends mail, so a run does not wait
-  behind a rescan of a folder that takes an hour. If no worker picks the run up within 30 minutes, the page says **The
-  test did not start. Start it again.** and the button is free; a run whose worker died part-way ends as **The test was
-  stopped: 2 of 5 services are tested.**
+  behind a rescan of a folder that takes an hour. The progress goes to open pages as one more short job; a live server
+  that does not answer holds a worker for a second at most. A run whose first step has not begun after 30 minutes, or
+  whose last step is older than 3 minutes, is given up **if its next step is no longer in the queue**: a step that waits
+  behind a large mail dispatch is waited for, for 50 minutes at most. The page then says **The test did not start.
+  Start it again.** or **The test was stopped: 2 of 5 services are tested.**, and the button is free. A new request also
+  clears a run that was given up.
 - A service that cannot be tested does not stop the others; its row shows the failure like after a single test.
 - Every test is stored and audited like a single test (`connection.test`); the request that starts the run is one more
   audit entry (**Test of all services started**) with the number of services.

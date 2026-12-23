@@ -15,8 +15,12 @@ use App\Connections\ConnectionTester;
 use App\Connections\ConnectionTestRun;
 use App\Connections\TestNextConnection;
 use App\Models\User;
+use Illuminate\Broadcasting\BroadcastEvent;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -63,7 +67,7 @@ it('starts one run at the click, shows it waiting at once, and queues its first 
     $this->actingAs($operator)->postJson(TEST_ALL_URL, [], testAllHeaders())->assertStatus(202)->assertJson(['started' => true, 'total' => 2]);
 
     Queue::assertPushed(TestNextConnection::class, fn (TestNextConnection $job) => $job->userId === $operator->id && $job->index === 0 && $job->connection === null && $job->queue === null);
-    expect(ConnectionTestRun::progress())->toBe(['state' => 'waiting', 'total' => 2, 'done' => 0, 'current' => null])
+    expect(ConnectionTestRun::progress())->toBe(['state' => 'waiting', 'total' => 2, 'done' => 0, 'current' => null, 'pending' => ['sonarr-a', 'radarr-a']])
         ->and(AuditEntry::query()->where('action', AuditAction::ConnectionsTestedAll->value)->count())->toBe(1);
 });
 
@@ -119,7 +123,7 @@ it('tests every connection in turn, one job each, announces each step and ends a
     [$run] = startedRun();
 
     runStep($run, $operator->id, 0);
-    expect(ConnectionTestRun::progress())->toBe(['state' => 'running', 'total' => 2, 'done' => 1, 'current' => null]);
+    expect(ConnectionTestRun::progress())->toBe(['state' => 'running', 'total' => 2, 'done' => 1, 'current' => null, 'pending' => ['sonarr-2']]);
     Queue::assertPushed(TestNextConnection::class, fn (TestNextConnection $job) => $job->index === 1);
 
     runStep($run, $operator->id, 1);
@@ -218,6 +222,17 @@ it('ends a run as cancelled when the next step cannot be queued', function () {
     expect(ConnectionTestRun::progress())->toBeNull()->and(ConnectionTestRun::result())->toBe(['outcome' => 'cancelled', 'total' => 2, 'done' => 1]);
 });
 
+it('names the connections whose test has not begun, in the order of the run', function () {
+    Queue::fake();
+    [$run] = startedRun(4);
+
+    ConnectionTestRun::step($run, 1, 'sonarr-2');
+
+    expect(ConnectionTestRun::progress()['pending'])->toBe(['sonarr-3', 'sonarr-4']);
+    ConnectionTestRun::step($run, 3, null);
+    expect(ConnectionTestRun::progress()['pending'])->toBe(['sonarr-4']);
+});
+
 it('forgets the end of the last run when a new one starts', function () {
     Queue::fake();
     [$run] = startedRun();
@@ -227,4 +242,63 @@ it('forgets the end of the last run when a new one starts', function () {
     ConnectionTestRun::begin([1]);
 
     expect(ConnectionTestRun::result())->toBeNull();
+});
+
+it('announces the progress through the queue, so neither the click nor a step waits for Reverb', function () {
+    Queue::fake();
+    $operator = User::factory()->operator()->create();
+    connectionOf(ConnectionKind::Sonarr, ['slug' => 'sonarr-a', 'name' => 'Sonarr A']);
+
+    $this->actingAs($operator)->postJson(TEST_ALL_URL, [], testAllHeaders())->assertStatus(202);
+
+    expect(new ConnectionTestProgress(0, 1))->toBeInstanceOf(ShouldBroadcast::class)->not->toBeInstanceOf(ShouldBroadcastNow::class);
+    Queue::assertPushed(BroadcastEvent::class, fn (BroadcastEvent $job) => $job->event instanceof ConnectionTestProgress);
+});
+
+it('lets a Reverb that does not answer hold a worker for a second at most', function () {
+    // The Pusher client sets the timeout of every request from `options.timeout` (default 30 s): the Guzzle option alone
+    // does not limit it (measured against a listener that never answers).
+    expect(config('broadcasting.connections.reverb.options.timeout'))->toBeLessThanOrEqual(1)
+        ->and(config('broadcasting.connections.reverb.client_options.connect_timeout'))->toBeLessThanOrEqual(1);
+});
+
+it('lets a run that was given up make room for the next one, also without a page that asks', function () {
+    Queue::fake();
+    $operator = User::factory()->operator()->create();
+    [$run] = startedRun();
+    expect($run)->not->toBeNull();
+
+    $this->actingAs($operator)->postJson(TEST_ALL_URL, [], testAllHeaders())->assertStatus(409);
+
+    Carbon::setTestNow(now()->addSeconds(ConnectionTestRun::NOT_STARTED_AFTER + 1));
+    $this->actingAs($operator)->postJson(TEST_ALL_URL, [], testAllHeaders())->assertStatus(202);
+    Carbon::setTestNow();
+});
+
+it('does not give up a run whose next step is still in the queue, and does once the queue has lost it', function () {
+    config(['queue.default' => 'database']);
+    Queue::fake();
+    $operator = User::factory()->operator()->create();
+    [$run] = startedRun();
+    runStep($run, $operator->id, 0);
+    DB::table('jobs')->insert(['queue' => 'default', 'payload' => 'step of '.$run, 'attempts' => 0, 'reserved_at' => null, 'available_at' => now()->getTimestamp(), 'created_at' => now()->getTimestamp()]);
+
+    Carbon::setTestNow(now()->addSeconds(ConnectionTestRun::STALE_SECONDS + 60));
+    expect(ConnectionTestRun::progress()['state'])->toBe('running');
+
+    DB::table('jobs')->delete();
+    expect(ConnectionTestRun::progress())->toBeNull()->and(ConnectionTestRun::result()['outcome'])->toBe('cancelled');
+    Carbon::setTestNow();
+});
+
+it('gives up a run after the longest wait even when the queue still holds a step', function () {
+    config(['queue.default' => 'database']);
+    Queue::fake();
+    [$run] = startedRun();
+    DB::table('jobs')->insert(['queue' => 'default', 'payload' => 'x '.$run, 'attempts' => 0, 'reserved_at' => null, 'available_at' => now()->getTimestamp(), 'created_at' => now()->getTimestamp()]);
+
+    Carbon::setTestNow(now()->addSeconds(ConnectionTestRun::STEP_SECONDS + 1));
+
+    expect(ConnectionTestRun::progress())->toBeNull()->and(ConnectionTestRun::result()['outcome'])->toBe('not_started');
+    Carbon::setTestNow();
 });

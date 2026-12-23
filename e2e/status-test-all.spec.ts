@@ -76,8 +76,33 @@ test('a second run is refused while one is on, and the page says so', async ({
             return r.status;
         });
 
-    // An earlier run (of the test before, or of the suite) may still hold the lock: the first request that is taken
-    // starts the run we look at, and the one right behind it is refused.
-    await expect.poll(post, { timeout: 120_000 }).toBe(202);
+    // Whether a run is on, asked of the page (a partial reload, no POST): the POSTs of this account share one request
+    // counter with every other rate-limited route (6 a minute here), so waiting by posting again and again would use
+    // it up. An earlier run (of the test before) may still hold the lock; wait for it to end without sending.
+    const running = () =>
+        page.evaluate(async () => {
+            // The version of the page as the server gave it: without it the server answers 409 (a new version).
+            const version = JSON.parse(
+                document.querySelector('script[data-page]')?.textContent ??
+                    '{}',
+            ).version;
+            const r = await fetch('/status', {
+                credentials: 'same-origin',
+                headers: {
+                    'X-Inertia-Version': version ?? '',
+                    'X-Inertia': 'true',
+                    'X-Inertia-Partial-Component': 'Status',
+                    'X-Inertia-Partial-Data': 'test_run',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    Accept: 'text/html, application/xhtml+xml',
+                },
+            });
+
+            return ((await r.json()).props.test_run ?? null) !== null;
+        });
+    await expect.poll(running, { timeout: 120_000 }).toBe(false);
+
+    // Two requests in all: the first starts the run we look at, and the one right behind it is refused.
+    expect(await post()).toBe(202);
     expect(await post()).toBe(409);
 });
