@@ -42,6 +42,8 @@ would have the run of the page. The interface has no inline script, so a policy 
 5. **HSTS** only when the request is recognised as https: directly, or through `X-Forwarded-Proto` from a proxy named in
    `TESSERARR_TRUSTED_PROXIES`. `max-age` one year, never `includeSubDomains` or `preload` (those decide for a domain
    the instance does not own). `TESSERARR_HSTS_MAX_AGE=0` sends none.
+   The one conditional source is the origin of the Vite dev server, added only in the `local` environment while its hot
+   file exists.
 6. **A new source** is added in one place: the table of the policy in `SecurityHeaders`, with its reason, and the pinned
    text in `tests/Feature/Security/SecurityHeadersTest.php`; the test fails until both agree. Only the maintainer
    changes a policy, by a new ADR that supersedes this one. An operator can add a header at the proxy (two policies

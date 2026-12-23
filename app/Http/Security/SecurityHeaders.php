@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace App\Http\Security;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Vite;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -162,6 +163,27 @@ final class SecurityHeaders
         return ($secure ? 'wss://' : 'ws://').$httpHost;
     }
 
+    /**
+     * The origin of the Vite dev server (http and ws) while `npm run dev` runs in a local environment, else nothing.
+     * A production instance never reads it: the hot file only exists next to a dev server.
+     *
+     * @return list<string>
+     */
+    private static function devSources(): array
+    {
+        if (! app()->environment('local') || ! Vite::isRunningHot()) {
+            return [];
+        }
+
+        $parts = parse_url(trim((string) @file_get_contents(Vite::hotFile())));
+        if (! is_array($parts) || ! isset($parts['host']) || preg_match('/^[A-Za-z0-9.\\-\\[\\]:]+$/', $parts['host']) !== 1) {
+            return [];
+        }
+        $host = $parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '');
+
+        return ['http://'.$host, 'ws://'.$host];
+    }
+
     private static function policy(Request $request, Response $response, string $nonce): string
     {
         if (! self::isPage($response)) {
@@ -171,9 +193,14 @@ final class SecurityHeaders
         $live = self::liveSource($request->isSecure(), $request->getHttpHost());
         $table = $request->route()?->getName() === self::REFERENCE_ROUTE ? self::REFERENCE : self::PAGE;
 
+        $dev = self::devSources();
         $directives = [];
         foreach ($table as $directive => $sources) {
             $words = [];
+            // Local development only: the modules and the HMR socket come from the dev server of Vite.
+            if ($dev !== [] && in_array($directive, ['script-src', 'style-src', 'font-src', 'img-src', 'connect-src'], true)) {
+                $sources = [...$sources, ...$dev];
+            }
             foreach ($sources as $source) {
                 $word = match ($source) {
                     self::NONCE => "'nonce-".$nonce."'",

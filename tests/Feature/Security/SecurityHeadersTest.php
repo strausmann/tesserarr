@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Vite;
 
 // ADR-0023: every answer of the central instance carries the security headers,
 // and the pages carry an enforced Content Security Policy. The policy is built
@@ -249,4 +250,26 @@ it('keeps the headers of a page well under the 4 KiB buffer a default nginx in f
     // "upstream sent too big header" (ADR-0023). The page names its files in <link rel="modulepreload"> tags.
     expect($response->headers->has('Link'))->toBeFalse()
         ->and(strlen((string) $response->headers))->toBeLessThan(3072);
+});
+
+it('lets a local development server of Vite load its modules, and nobody else', function () {
+    $hot = tempnam(sys_get_temp_dir(), 'hot');
+    file_put_contents($hot, 'http://localhost:5173');
+    Vite::useHotFile($hot);
+
+    try {
+        // Not local (the test environment): the hot file is not even read.
+        $policy = (string) $this->get('/login')->headers->get('Content-Security-Policy');
+        expect($policy)->not->toContain('5173');
+
+        app()->detectEnvironment(fn () => 'local');
+        $policy = (string) $this->get('/login')->headers->get('Content-Security-Policy');
+        expect(sourcesOf($policy, 'script-src'))->toBe(["'self'", 'http://localhost:5173', 'ws://localhost:5173'])
+            ->and($policy)->not->toContain('unsafe-inline')
+            ->and(sourcesOf($policy, 'frame-ancestors'))->toBe(["'none'"]);
+    } finally {
+        app()->detectEnvironment(fn () => 'testing');
+        Vite::useHotFile(public_path('hot'));
+        @unlink($hot);
+    }
 });

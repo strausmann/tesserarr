@@ -84,7 +84,23 @@ async function restartAsB(page: Page): Promise<void> {
             },
             maxRedirects: 0,
         });
-        await route.fulfill({ response });
+        // B names itself by its own address (APP_URL, the assets in its pages, the live address in its
+        // policy). After a real restart that is A's address; here it is turned back, or its policy
+        // (script-src 'self', ADR-0023) would rightly refuse scripts from another origin.
+        const headers = Object.fromEntries(
+            Object.entries(response.headers()).map(([name, value]) => [
+                name,
+                value.replaceAll(to.host, from.host),
+            ]),
+        );
+        const type = response.headers()['content-type'] ?? '';
+        await route.fulfill({
+            response,
+            headers,
+            body: /text\/html/.test(type)
+                ? (await response.text()).replaceAll(to.host, from.host)
+                : undefined,
+        });
     });
 }
 
