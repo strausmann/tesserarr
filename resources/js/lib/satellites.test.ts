@@ -57,6 +57,7 @@ describe('registerSatellite', () => {
     it.each([
         [403, { error: 'confirmation_required' }, 'confirmation'],
         [401, {}, 'signed_out'],
+        [429, { message: 'Too Many Attempts.' }, 'throttled'],
         [500, {}, 'failed'],
     ])('maps %i to %s', async (status, body, reason) => {
         expect(await registerSatellite('x', reply(status, body))).toEqual({

@@ -87,6 +87,13 @@ async function check(
     memo: Memo,
     mode: (typeof keyboardModes)[number],
 ): Promise<void> {
+    // Leave the page of the mode before: its late requests (the catalogue asks for its level after the page has
+    // loaded) would answer with the cookie of the session the sign-in below replaces, and the browser would keep
+    // that one: the next page then redirects to the sign-in (trace of the red run 51417535037: GET /api/v1/app/
+    // catalog/shares/1/level started 23 ms after the sign-in request and set the old session cookie again).
+    await step(mode, 'leave the page of the mode before', () =>
+        page.goto('about:blank'),
+    );
     // A new sign-in per mode: the e2e account holds a fresh proof of its second factor for one use (the app set up
     // anew, the provider saved), and a mode must start as the only mode of its case did.
     await step(mode, 'sign in', () => signInAs(page, kase.as));
