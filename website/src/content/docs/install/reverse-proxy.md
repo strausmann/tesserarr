@@ -11,7 +11,7 @@ Caddy, Traefik or nginx.
 - Pass the client address in `X-Forwarded-For` and list the proxy in `TESSERARR_TRUSTED_PROXIES`, so the access log and
   the sign-in throttling see the real address ([configuration](/tesserarr/install/configuration/)).
 - Set `APP_URL` to the public `https://` address.
-- Do not set the security headers a second time: the instance sends them itself, see [Security headers](/tesserarr/install/security-headers/).
+- Do not set the security headers at the proxy: the instance sends them itself, see [Security headers](/tesserarr/install/security-headers/).
 
 ## When the proxy is not trusted
 

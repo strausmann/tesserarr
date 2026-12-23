@@ -46,12 +46,12 @@ Reiche die Header der Instanz unverändert durch und setze am Proxy keine gleich
 
 | Was der Proxy tut | Ergebnis |
 | --- | --- |
-| setzt einen Header gleichen Namens mit Namen (eine „setzen“- oder „ersetzen“-Regel, ein globaler Standard des Proxys) | er **ersetzt** unseren: Eine lockerere `Content-Security-Policy` oder `Referrer-Policy` am Proxy ist die, die der Browser bekommt |
+| setzt oder ersetzt einen Header gleichen Namens (gemessen mit Caddy: `header_down`) | er **ersetzt** unseren: Eine lockerere `Content-Security-Policy` oder `Referrer-Policy` am Proxy ist die, die der Browser bekommt |
 | entfernt ihn | der Browser bekommt keinen: der Schutz ist weg |
 | hängt eine zweite `Content-Security-Policy` an | der Browser setzt beide durch, es zählt also das Strengere; das ist der einzige Fall, der unsere nicht lockern kann, und er kann die Seite trotzdem brechen, wenn er verbietet, was die Oberfläche braucht (zum Beispiel `style-src` ohne die Nonce) |
 | hängt ein zweites `X-Content-Type-Options` oder `Strict-Transport-Security` an | der Wert steht doppelt (`nosniff, nosniff`); mancher Browser liest das als unbekannt |
 
-Setzt der Proxy von sich aus Header für jeden Host, schalte das für diesen Host ab. Bei HSTS setze
+Gemessen sind die erste Zeile (Caddy `header_down`, ersetzt) und die zweite (`header_down -Field`, entfernt). Die letzten zwei Zeilen folgen daraus, wie ein Browser einen doppelt gesendeten Header behandelt; für sie wurde kein bestimmter Proxy gemessen. Setzt der Proxy von sich aus Header für jeden Host, schalte das für diesen Host ab. Bei HSTS setze
 `TESSERARR_HSTS_MAX_AGE` hier und am Proxy keines. Muss ein Proxy wirklich für die Instanz sprechen (er beendet TLS, und
 die Instanz sieht kein https), trag ihn in `TESSERARR_TRUSTED_PROXIES` ein, statt HSTS dort zu setzen.
 

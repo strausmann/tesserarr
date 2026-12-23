@@ -5,6 +5,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Security\HstsMaxAge;
 use Illuminate\Support\Env;
 
 return [
@@ -24,11 +25,16 @@ return [
     | HSTS (Strict-Transport-Security, ADR-0023) is off: nothing is sent unless the operator sets
     | TESSERARR_HSTS_MAX_AGE, the max-age in seconds, and then only on a connection the application recognises as
     | https (behind a proxy that proxy must be in TESSERARR_TRUSTED_PROXIES). 0 sends `max-age=0`, which a browser
-    | takes as the withdrawal of what it remembers; empty or not set sends nothing. Never includeSubDomains, never
+    | takes as the withdrawal of what it remembers; empty or not set sends nothing, and so does anything that is not a
+    | whole number of seconds (HstsMaxAge: "300s", "-5", "abc"), which the self-test and the log report.
+    | Never includeSubDomains, never
     | preload: HSTS holds for the host name on every port and service, and those flags decide for the whole domain.
     */
 
-    'hsts_max_age' => is_numeric(env('TESSERARR_HSTS_MAX_AGE')) ? max(0, (int) env('TESSERARR_HSTS_MAX_AGE')) : null,
+    'hsts_max_age' => HstsMaxAge::parse(env('TESSERARR_HSTS_MAX_AGE')),
+
+    // What was written, for the warning about a value that is none (self-test check "hsts", the log at boot).
+    'hsts_max_age_setting' => env('TESSERARR_HSTS_MAX_AGE'),
 
     /*
     | Host names the instance answers to besides the host of APP_URL (and

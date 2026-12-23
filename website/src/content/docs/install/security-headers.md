@@ -44,12 +44,12 @@ Pass the headers of the instance on unchanged, and set none of the same name at 
 
 | What the proxy does | Result |
 | --- | --- |
-| sets a header of the same name by name (a "set" or "replace" rule, a global default of the proxy) | it **replaces** ours: a looser `Content-Security-Policy` or `Referrer-Policy` at the proxy is the one the browser gets |
+| sets or replaces a header of the same name (measured with Caddy: `header_down`) | it **replaces** ours: a looser `Content-Security-Policy` or `Referrer-Policy` at the proxy is the one the browser gets |
 | removes it | the browser gets none: the protection is gone |
 | appends a second `Content-Security-Policy` | the browser enforces both, so only the stricter result counts; this is the one case that cannot loosen ours, and it can still break the page if it forbids what the interface needs (for example `style-src` without the nonce) |
 | appends a second `X-Content-Type-Options` or `Strict-Transport-Security` | the value appears twice (`nosniff, nosniff`); some browsers read that as unknown |
 
-If the proxy adds headers to every host by default, switch that off for this host. For HSTS, set
+Measured is the first row (Caddy `header_down`, replaces) and the second (`header_down -Field`, removes). The last two rows follow from how a browser treats a header sent twice; no particular proxy was measured for them. If the proxy adds headers to every host by default, switch that off for this host. For HSTS, set
 `TESSERARR_HSTS_MAX_AGE` here and set none at the proxy. If a proxy truly has to speak for the instance (it ends TLS
 and the instance does not see https), name it in `TESSERARR_TRUSTED_PROXIES` instead of setting HSTS there.
 

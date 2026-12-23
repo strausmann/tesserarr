@@ -5,6 +5,9 @@
     the Content Security Policy (ADR-0023): the framework's own page carries two inline style elements without a
     nonce, which the policy refuses. This one styles itself with a file of this origin (public/error-page.css), which
     also works where Inertia shows an error answer in an iframe that inherits the policy of the page.
+    The address is root-relative on purpose: asset() builds it from the host of the request, and for the answer to an
+    untrusted host (the 400 of TrustedHosts) that root is empty and the link becomes "http:/error-page.css", which a
+    browser reads as another host on an https page.
 --}}
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
@@ -15,7 +18,7 @@
 
         <title>@yield('title')</title>
 
-        <link rel="stylesheet" href="{{ asset('error-page.css') }}">
+        <link rel="stylesheet" href="/error-page.css">
     </head>
     <body>
         <main role="main">

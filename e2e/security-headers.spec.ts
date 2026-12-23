@@ -215,7 +215,14 @@ test('another origin cannot show the interface in a frame, by frame-ancestors al
     await expect
         .poll(() => policyViolations.peek().join('\n'))
         .toContain("frame-ancestors 'none'");
-    policyViolations.take();
+    // Expected: the refusal by frame-ancestors, and nothing else. Anything the browser reported besides it is a
+    // defect and makes the test red (the violation guard of ./support/test).
+    const reported = policyViolations.take();
+    const others = reported.filter((line) => !line.includes('frame-ancestors'));
+    expect(
+        others,
+        'violations other than the expected frame-ancestors',
+    ).toEqual([]);
 });
 
 test('a link to another origin sends no Referer, from a page of the interface; without the header it would', async ({
@@ -413,6 +420,49 @@ test('an error answer to a visit is shown whole and styled, in the frame Inertia
     await expect
         .poll(() =>
             frame
+                .locator('h1')
+                .evaluate((h) => getComputedStyle(h).borderRightWidth),
+        )
+        .not.toBe('0px');
+});
+
+test('the 400 of a refused host is styled by the stylesheet of the origin it is shown from', async ({
+    page,
+    request,
+}) => {
+    // The page the instance writes for a host it does not know (TrustedHosts, 400): its stylesheet link has no
+    // host to build from. As "http:/error-page.css" an https page reads it as the host "error-page.css".
+    const refused = await request.get('/login', {
+        headers: { Host: 'refused.example.invalid' },
+    });
+    expect(refused.status()).toBe(400);
+    const html = await refused.text();
+    expect(html).toContain('<link rel="stylesheet" href="/error-page.css">');
+    const css = await (await request.get('/error-page.css')).text();
+    const policy = refused.headers()['content-security-policy'] ?? '';
+
+    // Shown as a browser sees it behind a proxy with the wrong APP_URL: an https origin of that host.
+    await page.route('https://refused.example.invalid/**', async (route) => {
+        const path = new URL(route.request().url()).pathname;
+        await (path === '/error-page.css'
+            ? route.fulfill({
+                  status: 200,
+                  contentType: 'text/css',
+                  body: css,
+              })
+            : route.fulfill({
+                  status: 400,
+                  contentType: 'text/html; charset=utf-8',
+                  headers: { 'content-security-policy': policy },
+                  body: html,
+              }));
+    });
+    await page.goto('https://refused.example.invalid/login');
+
+    await expect(page.locator('h1')).toHaveText('400');
+    await expect
+        .poll(() =>
+            page
                 .locator('h1')
                 .evaluate((h) => getComputedStyle(h).borderRightWidth),
         )

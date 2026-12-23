@@ -42,7 +42,8 @@ would have the run of the page. The interface has no inline script, so a policy 
 5. **HSTS is off as shipped.** It holds for the host name on every port and service, so the operator opts in with
    `TESSERARR_HSTS_MAX_AGE` (seconds). Then it is sent only when the request is recognised as https: directly, or
    through `X-Forwarded-Proto` from a proxy named in `TESSERARR_TRUSTED_PROXIES`. `0` sends `max-age=0`, the
-   withdrawal; empty or not set sends nothing. Never `includeSubDomains` or `preload` (those decide for a domain the
+   withdrawal; empty or not set sends nothing, and so does anything that is not a whole number of seconds (`300s`, `-5`,
+   a word), which the self-test check `hsts` and the log at start report; a negative number is never read as `0`. Never `includeSubDomains` or `preload` (those decide for a domain the
    instance does not own).
 6. **A new source** is added in one place: the table of the policy in `SecurityHeaders`, with its reason, and the pinned
    text in `tests/Feature/Security/SecurityHeadersTest.php`; the test fails until both agree. The one conditional
@@ -68,8 +69,11 @@ would have the run of the page. The interface has no inline script, so a policy 
 ## Consequences
 
 A library that writes an inline style or script without the nonce breaks and fails the e2e suite, which is the aim.
-Operators who put a second, different `Content-Security-Policy` or `Referrer-Policy` at their proxy get the stricter of
-the two (policies) or an unclear result (Referrer-Policy); the documentation says not to. In local debug mode, the
+What a proxy does to the headers decides what the browser gets (point 6, the documentation lists the four cases): a
+proxy that sets or replaces a header of the same name replaces ours, so a looser rule at the proxy wins; one that removes
+it leaves the page without it; one that appends a second `Content-Security-Policy` leaves ours standing, and the browser
+enforces both; a repeated `X-Content-Type-Options` or `Strict-Transport-Security` shows its value twice. The
+documentation says to pass the headers on unchanged and to set none at the proxy. In local debug mode, the
 framework's own exception page may not paint under the page policy.
 
 ## Enforced by

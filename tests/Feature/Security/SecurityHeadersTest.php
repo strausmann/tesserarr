@@ -311,7 +311,7 @@ it('styles the status pages with a file, which an Inertia error frame under the 
     $css = (string) file_get_contents(public_path('error-page.css'));
 
     expect($css)->toContain('main {')
-        ->and(view('errors.minimal')->render())->toContain('href="'.asset('error-page.css').'"');
+        ->and(view('errors.minimal')->render())->toContain('href="/error-page.css"');
 });
 
 it('replaces the nonce of Vite with a throwaway value when the request ends', function () {
