@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: Licence gate review
+
+# The licence gate (licence-gate.yml, a required check) is red for a bot's pull request that changes THIRD_PARTY_NOTICES
+# until a code owner has approved its head commit (scripts/notices_approval.py). This workflow makes the gate see a review
+# without anybody starting it: when a review is submitted as an approval or a request for changes, or is dismissed, on a
+# bot's pull request, it runs the gate's latest run for the head commit again.
+#
+# A re-run is a new attempt of the same run, not a second run: the check keeps its name and has one result, so a red or a
+# green from before cannot stay next to a newer one. A run that is still going is waited for first (a run cannot be re-run
+# while it goes). The gate reads the reviews itself when it runs, so this workflow decides nothing.
+#
+# Trigger: `pull_request_review`, never `pull_request_target`; it checks out nothing and runs no code of the pull request.
+# The only permission is `actions: write`, to re-run a run of this repository.
+
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+jobs:
+  rerun:
+    name: Run the licence gate again
+    if: >-
+      github.event.pull_request.user.type == 'Bot'
+      && (github.event.action == 'dismissed' || github.event.review.state == 'approved' || github.event.review.state == 'changes_requested')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      actions: write
+    concurrency:
+      group: licence-gate-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - name: Re-run the licence gate for the head commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          run=$(gh api "repos/$REPO/actions/workflows/licence-gate.yml/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=30" \
+            --jq '[.workflow_runs[]] | sort_by(.run_number) | last | .id // empty')
+          if [ -z "$run" ]; then
+            echo "::notice title=Licence gate review::No licence gate run for $HEAD_SHA; the run for the pull request reads the review itself."
+            exit 0
+          fi
+          gh run watch "$run" --repo "$REPO" > /dev/null || true
+          gh run rerun "$run" --repo "$REPO"
+          echo "Licence gate run $run started again."

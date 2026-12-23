@@ -604,7 +604,7 @@ The `Licence gate (composer, npm)` check judges the **whole** locked dependency 
 changes:
 
 ```bash
-composer licenses --format=json --no-dev --locked > composer-licences.json
+composer licenses --no-plugins --format=json --no-dev --locked > composer-licences.json
 npx --yes license-checker-rseidelsohn@5.0.1 --production --excludePrivatePackages --json > npm-licences.json
 php scripts/licence_gate.php composer-licences.json npm-licences.json licence-policy.yml
 ```
@@ -636,9 +636,9 @@ It names no versions, so a plain version bump leaves it as it is; a package that
 makes the `Licence gate (composer, npm)` check fail with a diff until you regenerate it:
 
 ```bash
-composer install --no-dev --no-scripts --no-autoloader --ignore-platform-reqs
+composer install --no-dev --no-scripts --no-plugins --no-autoloader --ignore-platform-reqs
 npm ci --omit=dev --ignore-scripts
-composer licenses --format=json --no-dev --locked > composer-licences.json
+composer licenses --no-plugins --format=json --no-dev --locked > composer-licences.json
 npx --yes license-checker-rseidelsohn@5.0.1 --production --excludePrivatePackages --json > npm-licences.json
 php scripts/third_party_notices.php generate composer-licences.json npm-licences.json licence-policy.yml > THIRD_PARTY_NOTICES
 ```
@@ -648,13 +648,24 @@ reinstall the development trees afterwards.)
 
 **Renovate pull requests.** A Renovate update that adds a package to the production tree or removes one makes the file stale. The
 workflow `Renovate notices` (`.github/workflows/renovate-notices.yml`) regenerates it for such a pull request and commits it
-to the `renovate/*` branch as the Renovate app (`chore(deps): regenerate THIRD_PARTY_NOTICES`); every check then runs again on
-the new head. It reacts to pull requests that change `composer.lock` or `package-lock.json`, come from this repository, from the
-Renovate app and from a branch `renovate/*`, and only runs `generate` with the installs of the licence gate (`npm ci --ignore-scripts`,
-`composer install --no-scripts`): the job that runs the repository's scripts has no secret, and the job that holds the app
-token checks out nothing and writes the one file it is handed. The file has a code owner, so the pull request still needs the
-maintainer's approval and does not merge by itself: a new package in the image is a decision to look at. Without the app
-credentials, or when the commit does not come (the check `Renovate notices` shows why), regenerate by hand with the commands
+to the `renovate/*` branch as the Renovate app (`chore(deps): regenerate THIRD_PARTY_NOTICES`, one commit that GitHub writes
+only if the branch still ends where the file was generated); every check then runs again on the new head. It reacts to pull
+requests that change `composer.lock` or `package-lock.json`, come from this repository, from the Renovate app and from a branch
+`renovate/*`, and only runs `generate` with the installs of the licence gate (`npm ci --ignore-scripts`,
+`composer install --no-scripts --no-plugins`): the job that runs the repository's scripts has no secret, and the job that holds the app
+token checks out nothing and writes the one file it is handed.
+
+**A new or removed package never merges without the maintainer.** The ruleset of `milestone/**` asks for no review and
+Renovate merges by itself once the checks are green, so a code owner on the file would stop nothing there. The required check
+`Licence gate (composer, npm)` does it instead: for a pull request of a bot (the user type GitHub sets) that changes
+`THIRD_PARTY_NOTICES`, it is red, with the message "a code owner has to approve the pull request", until a code owner of that
+file (read from `.github/CODEOWNERS` on the base branch) has approved exactly the head commit the check runs for
+(`scripts/notices_approval.py`). A new commit voids the approval, as does a later request for changes or a dismissal.
+Submitting or dismissing the review runs the gate again by itself (`.github/workflows/licence-gate-review.yml` re-runs the
+latest run for the head as a new attempt, so the check keeps its name and one result). A pull request of a person is not
+affected, and neither is a bot's pull request that leaves the file alone. The workflow files and the script are owned files:
+a bot's change to them does not merge by itself (`renovate.json` lets only lockfiles and `docker/base-images.env` automerge).
+Without the app credentials, or when the commit does not come (the check `Renovate notices` shows why), regenerate by hand with the commands
 above and push the file to the Renovate branch. Renovate stops updating a branch that carries a commit of somebody else, so
 after a hand-made commit the rebase of that branch is yours too.
 
@@ -734,13 +745,29 @@ and reach a milestone with its sync pull request. Dependabot opens no version up
   bundled follows from the tree (a package above it that bundles it), not from its `inBundle` flag, and the two must
   agree. Every dependency must also resolve, by Node's lookup, to a copy that satisfies the range its consumer declares
   (the "invalid" of `npm ls`, with npm's own range rules: `^`, `~`, `||`, hyphen and x-ranges, prereleases only next to a
-  comparator of the same `major.minor.patch`, `npm:` aliases, the `overrides` of `package.json`), so a package that moved
-  in the tree cannot load a version its own range excludes. The lockfiles are found with `git ls-files`: one committed
+  comparator of the same `major.minor.patch`, `npm:` aliases, flat `overrides` of `package.json`), so a package that moved
+  in the tree cannot load a version its own range excludes, and a dependency that the lock does not hold at all (a required
+  one; optional ones and optional peers may be missing) is refused too. An override that names a scope or a selector (`a@^1`,
+  `{"a": {"b": ...}}`) is refused by name: npm picks it per consumer by rules this check does not copy. The lockfiles are found with `git ls-files`: one committed
   under `vendor/`, `node_modules/` or `.dev/` is checked like the others, one that git ignores is not, and a `yarn.lock`,
   `pnpm-lock.yaml`, `npm-shrinkwrap.json`, `bun.lock` or `bun.lockb` anywhere is refused, because nothing here would check
   what it installs. A Composer package belongs in
   `packages` exactly when `require` needs it, and Composer prereleases are ordered like Composer orders them
   (`beta9` < `beta10` < `RC1`). A `--base` that is not a commit fails the check.
+- **The release tools lockfile (`.github/release-tools/package-lock.json`).** npm 12 fetches the tarball of every locked
+  package that bundles dependencies by its URL while it writes a lockfile, and its own default (`allow-remote=none`, and
+  `root` as well) refuses that fetch: the `npm` package, a dependency of `@semantic-release/npm`, is such a package
+  (`npm error code EALLOWREMOTE ... Refusing to fetch https://registry.npmjs.org/npm/-/npm-12.2.3.tgz`). Renovate therefore
+  opens a "release tools" pull request with the changed `package.json` and **no lockfile**, and `Lockfile sources` or `npm ci`
+  turns red. Opening npm to remote tarballs for Renovate (`allow-remote=all`) is no way out: on an existing lockfile it wrote a
+  lock without `@semantic-release/commit-analyzer`, which `semantic-release` 26.0.3 requires, and `npm ci` still passed (npm 10
+  does the same on an update; a lock built from scratch is complete). The lockfile check refuses exactly that shape (a dependency
+  the lock does not hold). So the lockfile of these pull requests is a hand step: on the Renovate branch, delete
+  `.github/release-tools/package-lock.json`, run `npm install --package-lock-only --ignore-scripts --allow-remote=all` in
+  `.github/release-tools/` with the npm of `engines`/CI (the flag is only for this local run; the committed lock keeps
+  every download on `registry.npmjs.org` with its integrity, which `Lockfile sources` checks), commit the lock and let
+  Renovate rebase. Check the diff for what `Lockfile sources` reads (new transitive majors are judged against the target
+  branch there).
 - **When `Lockfile sources` refuses a legitimate update.** The check fails closed on cases the project does not have
   today: an npm alias that only a dependency declares, a Composer metapackage, a `dev-*` version, a path repository
   declared with a glob, an npm dedupe that lets a package load an older copy that already sat in the tree (still

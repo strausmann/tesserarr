@@ -378,12 +378,14 @@ class RenovateAppCredentialsTest(unittest.TestCase):
         self.assertIn("token: ${{ steps.token.outputs.token || steps.token-legacy.outputs.token }}", text)
         self.assertIn("CLIENT_ID: ${{ vars.RENOVATE_APP_CLIENT_ID }}", text)
 
-    def test_the_lockfile_of_the_release_tools_can_be_written_by_the_npm_of_renovate(self) -> None:
-        # npm 12 refuses to fetch a tarball by URL (--allow-remote, default none): EALLOWREMOTE on npm-12.x.tgz.
-        self.assertIn(
-            """RENOVATE_CUSTOM_ENV_VARIABLES: '{"npm_config_allow_remote":"all"}'""",
-            code_lines((WORKFLOWS / "renovate.yml").read_text()),
-        )
+    def test_renovate_does_not_open_npm_to_remote_tarballs(self) -> None:
+        # `npm_config_allow_remote=all` made npm 12 write a lockfile for #227, and that lockfile lacks a required
+        # dependency of semantic-release (review on #274, I2). The npm 12 error EALLOWREMOTE for the release tools
+        # is a hand step instead (CONTRIBUTING.md, "The release tools lockfile").
+        text = (WORKFLOWS / "renovate.yml").read_text()
+        self.assertNotIn("allow_remote", "\n".join(code_lines(text)))
+        self.assertNotIn("allow-remote", "\n".join(code_lines(text)))
+        self.assertNotIn("RENOVATE_CUSTOM_ENV_VARIABLES", "\n".join(code_lines(text)))
 
 
 class RenovateNoticesWorkflowTest(unittest.TestCase):
@@ -429,7 +431,7 @@ class RenovateNoticesWorkflowTest(unittest.TestCase):
         generate, _ = self.jobs()
         lines = code_lines(generate)
         self.assertIn("run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund", lines)
-        self.assertIn("run: composer install --no-dev --no-scripts --no-autoloader --no-interaction --ignore-platform-reqs", lines)
+        self.assertIn("run: composer install --no-dev --no-scripts --no-plugins --no-autoloader --no-interaction --ignore-platform-reqs", lines)
         self.assertNotIn("npm install", generate.replace("npm ci", ""))
 
     def test_generation_is_the_gates_command_and_the_result_is_compared_with_the_branch(self) -> None:
@@ -440,7 +442,7 @@ class RenovateNoticesWorkflowTest(unittest.TestCase):
         )
         self.assertIn('cmp -s "$RUNNER_TEMP/THIRD_PARTY_NOTICES" THIRD_PARTY_NOTICES', generate)
         gate = (WORKFLOWS / "licence-gate.yml").read_text()
-        for command in ("composer licenses --format=json --no-dev --locked", "npx --yes license-checker-rseidelsohn@5.0.1 --production --excludePrivatePackages --json"):
+        for command in ("composer licenses --no-plugins --format=json --no-dev --locked", "npx --yes license-checker-rseidelsohn@5.0.1 --production --excludePrivatePackages --json"):
             self.assertIn(command, generate)
             self.assertIn(command, gate, "the lists must be made like the licence gate makes them")
 
@@ -453,10 +455,32 @@ class RenovateNoticesWorkflowTest(unittest.TestCase):
         self.assertEqual(push.count("permission-contents: write"), 2)
         self.assertNotIn("permission-workflows", push)
         self.assertIn("needs.generate.outputs.changed == 'true'", push)
-        self.assertIn('if [ "$tip" != "$HEAD_SHA" ]; then', push)
         self.assertIn("^renovate/[A-Za-z0-9._/-]+$", push)
-        self.assertEqual(len(re.findall(r"--method PUT", push)), 1)
-        self.assertIn('"repos/$REPO/contents/THIRD_PARTY_NOTICES"', push)
+        # One atomic commit, written only if the branch still ends at the commit the file was generated for (M5).
+        self.assertEqual(push.count("createCommitOnBranch"), 2)
+        self.assertIn("expectedHeadOid: $head", push)
+        self.assertIn('--arg head "$HEAD_SHA"', push)
+        self.assertIn("Expected branch to point to", push)
+        self.assertNotIn("--method PUT", push)
+        self.assertNotIn("contents/THIRD_PARTY_NOTICES", push)
+        self.assertIn('[ -L "$FILE" ]', push)  # a handed-over symlink is refused
+
+    def test_no_composer_plugin_runs_in_either_job_or_in_the_gate(self) -> None:
+        # --no-scripts does not stop a plugin; php-http/discovery is one and is allowed in composer.json (M1).
+        for name in ("renovate-notices.yml", "licence-gate.yml"):
+            with self.subTest(workflow=name):
+                composer = [line for line in code_lines((WORKFLOWS / name).read_text()) if re.search(r"\bcomposer (install|licenses|audit)\b", line) and not line.startswith("- name:")]
+                self.assertTrue(composer)
+                for line in composer:
+                    self.assertIn("--no-plugins", line)
+
+    def test_the_node_step_says_the_version_it_installs(self) -> None:
+        for name in ("renovate-notices.yml", "licence-gate.yml"):
+            text = (WORKFLOWS / name).read_text()
+            with self.subTest(workflow=name):
+                version = re.search(r"name: Set up Node (\d+)\n(?:.*\n)*?\s+node-version: '(\d+)'", text)
+                assert version is not None
+                self.assertEqual(version.group(1), version.group(2))
 
     def test_nothing_of_the_pull_request_is_interpolated_into_a_script(self) -> None:
         for block in run_blocks(self.TEXT):
@@ -466,13 +490,79 @@ class RenovateNoticesWorkflowTest(unittest.TestCase):
         self.assertIn("chore(deps): regenerate THIRD_PARTY_NOTICES", self.TEXT)
 
     def test_the_file_stays_owned(self) -> None:
-        # Renovate merges by itself only what changes files without a code owner (CODEOWNERS); the notices file is
-        # not on that list, so a pull request that changes it waits for the maintainer.
         lines = code_lines((ROOT / ".github" / "CODEOWNERS").read_text())
         unowned = [line for line in lines if "@" not in line]
         self.assertTrue(unowned)  # the lockfiles and docker/base-images.env
         self.assertNotIn("THIRD_PARTY_NOTICES", unowned)
         self.assertIn("*                       @strausmann", lines)
+
+    def test_the_approval_is_asked_for_by_the_licence_gate_not_by_the_ruleset(self) -> None:
+        # The ruleset of milestone/** asks for no review, and Renovate merges by itself: the file having an owner
+        # stops nothing there (review on #274, I1). So the required check itself is red until an owner approves.
+        text = (WORKFLOWS / "renovate-notices.yml").read_text()
+        self.assertNotIn("code owner, so", text)
+        self.assertNotIn("the update does not merge by itself", text)
+
+
+class LicenceGateApprovalTest(unittest.TestCase):
+    """I1: a bot's change to THIRD_PARTY_NOTICES needs a code owner's approval of the head, in the required check."""
+
+    GATE = (WORKFLOWS / "licence-gate.yml").read_text()
+    REVIEW = (WORKFLOWS / "licence-gate-review.yml").read_text()
+    STEP = "A bot's change to THIRD_PARTY_NOTICES needs a code owner's approval"
+
+    def test_the_required_job_keeps_its_name_and_its_one_job(self) -> None:
+        self.assertIn("    name: Licence gate (composer, npm)\n", self.GATE)
+        self.assertEqual(len(re.findall(r"^  [a-z][a-z-]*:$", self.GATE.split("\njobs:\n", 1)[1], re.M)), 1)
+        # No other workflow job carries the name: a second run of the same name could leave an old result standing.
+        for path in WORKFLOWS.glob("*.yml"):
+            if path.name != "licence-gate.yml":
+                self.assertNotIn("name: Licence gate (composer, npm)", path.read_text(), path.name)
+
+    def test_the_gate_asks_on_pull_requests_with_the_scripts_command_and_the_head_of_the_event(self) -> None:
+        step = next(s for s in steps_of(self.GATE, "licence-gate") if s.startswith(f"name: {self.STEP}"))
+        self.assertIn("if: github.event_name == 'pull_request'", step)
+        self.assertIn('run: python3 scripts/notices_approval.py --repo "$REPO" --pull "$PULL" --run-sha "$RUN_SHA"', step)
+        self.assertIn("RUN_SHA: ${{ github.event.pull_request.head.sha }}", step)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", step)
+
+    def test_the_gate_has_read_access_only_and_runs_no_pull_request_target(self) -> None:
+        job = self.GATE[self.GATE.index("\n  licence-gate:\n") :]
+        self.assertIn("    permissions:\n      contents: read\n      pull-requests: read\n", job)
+        self.assertNotIn("write", "\n".join(code_lines(self.GATE)))
+        self.assertNotIn("pull_request_target", "\n".join(code_lines(self.GATE)))
+        self.assertNotIn("pull_request_review", "\n".join(code_lines(self.GATE)))  # one run per head, re-run instead of a second run
+
+    def test_a_review_runs_the_gate_again_as_a_new_attempt_of_the_same_run(self) -> None:
+        lines = code_lines(self.REVIEW)
+        self.assertIn("pull_request_review:", lines)
+        self.assertIn("types: [submitted, dismissed]", lines)
+        for forbidden in ("pull_request_target:", "pull_request:", "workflow_run:", "workflow_dispatch:"):
+            self.assertNotIn(forbidden, lines)
+        self.assertIn('gh run rerun "$run" --repo "$REPO"', self.REVIEW)
+        self.assertIn('gh run watch "$run" --repo "$REPO"', self.REVIEW)  # a run that goes cannot be re-run
+        self.assertIn("workflows/licence-gate.yml/runs?head_sha=$HEAD_SHA&event=pull_request", self.REVIEW)
+
+    def test_the_review_workflow_has_one_permission_checks_out_nothing_and_is_for_bots_only(self) -> None:
+        self.assertIn("permissions: {}", code_lines(self.REVIEW))
+        job = self.REVIEW[self.REVIEW.index("\n  rerun:\n") :]
+        self.assertIn("    permissions:\n      actions: write\n", job)
+        self.assertEqual(len(re.findall(r"^\s+[a-z-]+: (read|write)$", job, re.M)), 1)
+        self.assertNotIn("actions/checkout", job)
+        self.assertNotIn("uses:", "\n".join(code_lines(job)))
+        self.assertIn("github.event.pull_request.user.type == 'Bot'", job)
+        for block in run_blocks(self.REVIEW):
+            self.assertNotIn("${{", block)
+
+    def test_the_review_workflow_acts_on_decisive_reviews_only(self) -> None:
+        self.assertIn("github.event.action == 'dismissed'", self.REVIEW)
+        self.assertIn("github.event.review.state == 'approved'", self.REVIEW)
+        self.assertIn("github.event.review.state == 'changes_requested'", self.REVIEW)
+
+    def test_the_texts_name_the_real_condition(self) -> None:
+        contributing = (ROOT / "CONTRIBUTING.md").read_text()
+        self.assertIn("scripts/notices_approval.py", contributing)
+        self.assertNotIn("has a code owner, so the maintainer's approval", contributing)
 
 
 class CiPrivacyScanTest(unittest.TestCase):

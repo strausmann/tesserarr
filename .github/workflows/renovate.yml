@@ -148,14 +148,4 @@ jobs:
           # GitHub App", gitAuthor).
           RENOVATE_USERNAME: strausmann-renovate[bot]
           RENOVATE_GIT_AUTHOR: strausmann-renovate[bot] <361120260+strausmann-renovate[bot]@users.noreply.github.com>
-          # npm 12 refuses a tarball it has to fetch by its URL (--allow-remote, default
-          # none) and with it the lockfile of the release tools: `npm error code
-          # EALLOWREMOTE ... Refusing to fetch https://registry.npmjs.org/npm/-/npm-12.2.3.tgz`
-          # (the `npm` package, a dependency of @semantic-release/npm, with
-          # its bundled dependencies), so "release tools" pull requests came without
-          # their lockfile. Only the npm that Renovate runs for the lockfile gets the
-          # setting. The result is judged afterwards: `Lockfile sources` keeps every locked
-          # download on registry.npmjs.org with its integrity, and --ignore-scripts
-          # stays on. #129.
-          RENOVATE_CUSTOM_ENV_VARIABLES: '{"npm_config_allow_remote":"all"}'
           LOG_LEVEL: ${{ inputs.log_level || 'info' }}

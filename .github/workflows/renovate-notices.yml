@@ -6,9 +6,10 @@ name: Renovate notices
 # A Renovate pull request that adds a package to the production tree, or removes one, makes THIRD_PARTY_NOTICES stale and
 # the check "Third-party notices are up to date" of the licence gate red (CONTRIBUTING.md, "THIRD_PARTY_NOTICES"). This
 # workflow regenerates the file for such a pull request and commits it to the Renovate branch, so the update does not
-# wait for a hand-made commit. Everything else about the pull request stays as it was: the file has a code owner, so the
-# maintainer's approval is still needed (the update does not merge by itself), and every required check runs again on the
-# new head.
+# wait for a hand-made commit. That does not make the change approved: the licence gate (a required check) stays red for a
+# bot's pull request that changes THIRD_PARTY_NOTICES until a code owner has approved exactly the new head
+# (scripts/notices_approval.py), so a package that comes or goes never merges without the maintainer, also on
+# milestone/**, whose ruleset asks for no review. Every required check runs again on the new head.
 #
 # Two jobs, so that no secret meets code of the pull request:
 #   generate   runs the repository's own scripts on the pull request, with a read-only token and no secret. It only
@@ -75,26 +76,27 @@ jobs:
           coverage: none
           tools: composer:v2
 
-      # license-checker-rseidelsohn 5.0.1 requires Node 24.
-      - name: Set up Node 24
+      # license-checker-rseidelsohn 5.0.1 requires Node 24 or newer.
+      - name: Set up Node 26
         if: steps.app.outputs.exists == 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '26'
 
-      # No install script runs: --ignore-scripts for npm, --no-scripts for Composer, the same commands as the licence gate.
+      # No install script and no Composer plugin runs: --ignore-scripts for npm, --no-scripts and --no-plugins for Composer
+      # (a plugin such as php-http/discovery would run code of the updated package), the same commands as the licence gate.
       - name: Install the npm production tree
         if: steps.app.outputs.exists == 'true'
         run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
       - name: Install the Composer production tree
         if: steps.app.outputs.exists == 'true'
-        run: composer install --no-dev --no-scripts --no-autoloader --no-interaction --ignore-platform-reqs
+        run: composer install --no-dev --no-scripts --no-plugins --no-autoloader --no-interaction --ignore-platform-reqs
 
       - name: Licence lists
         if: steps.app.outputs.exists == 'true'
         run: |
-          composer licenses --format=json --no-dev --locked > "$RUNNER_TEMP/composer-licences.json"
+          composer licenses --no-plugins --format=json --no-dev --locked > "$RUNNER_TEMP/composer-licences.json"
           npx --yes license-checker-rseidelsohn@5.0.1 --production --excludePrivatePackages --json > "$RUNNER_TEMP/npm-licences.json"
 
       - name: Generate the file and compare it with the branch
@@ -179,8 +181,9 @@ jobs:
           name: third-party-notices
           path: ${{ runner.temp }}/notices
 
-      # Only data goes in: the file as text, on the branch the event names, and only while that branch still ends at the
-      # commit the file was generated for (a newer push starts this workflow again).
+      # Only data goes in: the file as text, on the branch the event names. The commit is one GraphQL mutation with
+      # expectedHeadOid, so it is written only if the branch still ends at the commit the file was generated for; if
+      # Renovate moved the branch in between, GitHub refuses, and the run for that push regenerates the file.
       - name: Commit it
         if: steps.app.outputs.mode != 'none'
         env:
@@ -195,17 +198,24 @@ jobs:
             echo "::error::The branch name '$BRANCH' is not a Renovate branch."
             exit 1
           fi
-          if ! [ -s "$FILE" ] || [ "$(stat -c %s "$FILE")" -gt 20000000 ]; then
-            echo "::error::The handed-over file is empty or larger than 20 MB."
+          if [ -L "$FILE" ] || ! [ -f "$FILE" ] || ! [ -s "$FILE" ] || [ "$(stat -c %s "$FILE")" -gt 20000000 ]; then
+            echo "::error::The handed-over file is not a plain file, is empty or is larger than 20 MB."
             exit 1
           fi
-          tip=$(gh api "repos/$REPO/git/ref/heads/$BRANCH" --jq .object.sha)
-          if [ "$tip" != "$HEAD_SHA" ]; then
-            echo "::notice title=Renovate notices::The branch moved on (now $tip); the run for that push regenerates the file."
-            exit 0
-          fi
-          blob=$(gh api "repos/$REPO/contents/THIRD_PARTY_NOTICES?ref=$HEAD_SHA" --jq .sha)
           base64 -w0 "$FILE" > "$RUNNER_TEMP/notices.b64"
-          jq -n --arg branch "$BRANCH" --arg sha "$blob" --rawfile content "$RUNNER_TEMP/notices.b64" \
-            '{message: "chore(deps): regenerate THIRD_PARTY_NOTICES", branch: $branch, sha: $sha, content: $content}' \
-            | gh api --method PUT "repos/$REPO/contents/THIRD_PARTY_NOTICES" --input - --jq '.commit.sha'
+          jq -n --arg repo "$REPO" --arg branch "$BRANCH" --arg head "$HEAD_SHA" --rawfile content "$RUNNER_TEMP/notices.b64" '{
+            query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
+            variables: {input: {
+              branch: {repositoryNameWithOwner: $repo, branchName: $branch},
+              message: {headline: "chore(deps): regenerate THIRD_PARTY_NOTICES"},
+              expectedHeadOid: $head,
+              fileChanges: {additions: [{path: "THIRD_PARTY_NOTICES", contents: $content}]}
+            }}}' > "$RUNNER_TEMP/commit.json"
+          if ! gh api graphql --input "$RUNNER_TEMP/commit.json" --jq '.data.createCommitOnBranch.commit.oid' 2> "$RUNNER_TEMP/commit.err"; then
+            if grep -q "Expected branch to point to" "$RUNNER_TEMP/commit.err"; then
+              echo "::notice title=Renovate notices::The branch moved on since $HEAD_SHA; the run for that push regenerates the file."
+              exit 0
+            fi
+            cat "$RUNNER_TEMP/commit.err"
+            exit 1
+          fi
