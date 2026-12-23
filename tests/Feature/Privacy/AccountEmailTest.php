@@ -34,6 +34,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\Fluent\AssertableJson;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
+use Tests\Support\EnvSnapshot;
 
 /*
 | The account address (task 8a, Spec 16.16): optional, unique across accounts,
@@ -348,33 +349,20 @@ it('disables entering an account address when the operator switch is off or no t
 ]);
 
 it('defines no log mailer outside the local environment', function () {
-    // A parallel worker (`pest --parallel`) is started with APP_ENV in its real environment, so $_SERVER holds it,
-    // and env() reads $_SERVER before $_ENV and putenv(): setting only the last two changes nothing there. The test
-    // sets all three, and starts from the state of such a worker, so a serial run proves the same thing.
-    $config = fn (string $env) => (function () use ($env) {
-        $previous = ['process' => getenv('APP_ENV'), 'env' => $_ENV['APP_ENV'] ?? null, 'server' => $_SERVER['APP_ENV'] ?? null];
-        putenv("APP_ENV={$env}");
-        $_ENV['APP_ENV'] = $_SERVER['APP_ENV'] = $env;
+    // env() reads $_SERVER before $_ENV and putenv(), and a parallel worker (`pest --parallel`) has APP_ENV in its
+    // real environment, so $_SERVER holds it. EnvSnapshot writes all three places and puts every one back.
+    $config = function (string $env) {
+        $snapshot = (new EnvSnapshot)->set(['APP_ENV' => $env]);
         try {
             return require config_path('mail.php');
         } finally {
-            putenv($previous['process'] === false ? 'APP_ENV' : 'APP_ENV='.$previous['process']);
-            $previous['env'] === null ? $_ENV = array_diff_key($_ENV, ['APP_ENV' => 1]) : $_ENV['APP_ENV'] = $previous['env'];
-            $previous['server'] === null ? $_SERVER = array_diff_key($_SERVER, ['APP_ENV' => 1]) : $_SERVER['APP_ENV'] = $previous['server'];
+            $snapshot->restore();
         }
-    })();
+    };
 
-    // Process-wide state is bracketed: what $_SERVER held before is put back, also when an assertion fails.
-    $serverBefore = $_SERVER['APP_ENV'] ?? null;
-    $_SERVER['APP_ENV'] = 'testing';
-
-    try {
-        expect($config('production')['mailers'])->not->toHaveKey('log')
-            ->and($config('production')['mailers']['failover']['mailers'])->not->toContain('log')
-            ->and($config('local')['mailers'])->toHaveKey('log');
-    } finally {
-        $serverBefore === null ? $_SERVER = array_diff_key($_SERVER, ['APP_ENV' => 1]) : $_SERVER['APP_ENV'] = $serverBefore;
-    }
+    expect($config('production')['mailers'])->not->toHaveKey('log')
+        ->and($config('production')['mailers']['failover']['mailers'])->not->toContain('log')
+        ->and($config('local')['mailers'])->toHaveKey('log');
 });
 
 it('keeps the confirmed old address valid for sign-in and mail until the new one is confirmed', function () {
