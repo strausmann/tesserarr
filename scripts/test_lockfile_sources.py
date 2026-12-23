@@ -708,20 +708,28 @@ class RangeTest(unittest.TestCase):
         manifest = {"peerDependencies": {"p": "^1", "q": "^1"}, "peerDependenciesMeta": {"q": {"optional": True}}}
         self.assertEqual(ls.range_errors(lock, "x", manifest), ["x: package.json depends on p, which the lock does not hold"])
 
-    def test_a_name_in_optional_dependencies_overrides_the_required_declaration(self) -> None:
-        # Codex on #274: npm takes the optional declaration of a name; a lock may leave it out.
-        manifest = {"dependencies": {"a": "^1", "b": "^1"}, "devDependencies": {"c": "^1"}, "optionalDependencies": {"a": "^1", "c": "^1"}}
-        lock = self.lock(**{"node_modules/b": self.entry("1.0.0"), "node_modules/z": self.entry("1.0.0", dependencies={"y": "^1"}, optionalDependencies={"y": "^1"})})
-        self.assertEqual(ls.range_errors(lock, "x", {**manifest, "dependencies": {**manifest["dependencies"], "z": "^1"}}), [])
-        # Without the optional declaration the missing package is an error again.
-        self.assertEqual(
-            ls.range_errors(lock, "x", {"dependencies": {"a": "^1", "b": "^1"}}),
-            ["x: package.json depends on a, which the lock does not hold"],
+    def test_the_root_declares_a_name_once_dev_beats_optional_beats_required(self) -> None:
+        # Measured with npm 11.21 (the lock holds the version of the winning range) and reported by Codex on #274.
+        v2 = self.lock(**{"node_modules/a": self.entry("2.0.0")})
+        absent = self.lock()
+        cases = (
+            ({"dependencies": {"a": "^1"}, "devDependencies": {"a": "^2"}}, v2, 0),
+            ({"dependencies": {"a": "^1"}, "optionalDependencies": {"a": "^2"}}, v2, 0),
+            ({"optionalDependencies": {"a": "^1"}, "devDependencies": {"a": "^2"}}, v2, 0),
+            ({"dependencies": {"a": "^2"}, "devDependencies": {"a": "^1"}}, v2, 1),
+            ({"optionalDependencies": {"a": "^2"}, "devDependencies": {"a": "^1"}}, v2, 1),
+            ({"dependencies": {"a": "^1"}, "optionalDependencies": {"a": "^1"}}, absent, 0),  # optional wins: may be missing
+            ({"dependencies": {"a": "^1"}, "devDependencies": {"a": "^1"}}, absent, 1),  # dev wins and is required
         )
-        # A present package is still judged against the optional range.
-        present = self.lock(**{"node_modules/a": self.entry("2.0.0")})
-        self.assertEqual(len(ls.range_errors(present, "x", {"dependencies": {"a": "^1"}, "optionalDependencies": {"a": "^2"}})), 0)
-        self.assertEqual(len(ls.range_errors(present, "x", {"dependencies": {"a": "^2"}, "optionalDependencies": {"a": "^1"}})), 1)
+        for manifest, lock, expected in cases:
+            with self.subTest(manifest=manifest):
+                self.assertEqual(len(ls.range_errors(lock, "x", manifest)), expected)
+
+    def test_a_name_in_optional_dependencies_of_a_lock_entry_overrides_the_required_one(self) -> None:
+        lock = self.lock(**{"node_modules/z": self.entry("1.0.0", dependencies={"y": "^1"}, optionalDependencies={"y": "^1"})})
+        self.assertEqual(ls.range_errors(lock, "x", {"dependencies": {"z": "^1"}}), [])
+        lock = self.lock(**{"node_modules/z": self.entry("1.0.0", dependencies={"y": "^1"})})
+        self.assertEqual(len(ls.range_errors(lock, "x", {"dependencies": {"z": "^1"}})), 1)
 
     def test_a_peer_dependency_is_checked_like_any_other(self) -> None:
         lock = self.lock(**{"node_modules/a": self.entry("1.0.0", peerDependencies={"p": "^2"}), "node_modules/p": self.entry("1.9.0")})

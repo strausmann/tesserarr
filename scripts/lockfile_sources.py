@@ -906,17 +906,18 @@ def range_errors(lock: dict[str, Any], name: str, manifest: dict[str, Any]) -> l
                 reasons.append(f"{candidate!r}")
         errors.append(f"{name}: {consumer} loads {dependency} {version} ({target}), which does not satisfy {' or '.join(reasons)}")
 
-    roots = (
-        ("dependencies", False), ("devDependencies", False), ("optionalDependencies", True), ("peerDependencies", False),
-    )  # fmt: skip
-    root_meta = manifest.get("peerDependenciesMeta") or {}
-    root_optional = manifest.get("optionalDependencies") or {}
-    for kind, optional in roots:
+    # The root declares a name once for npm: devDependencies beat optionalDependencies, which beat dependencies
+    # (measured with npm 11.21: the lock holds the version the winning range selects; Codex on #274).
+    winners: dict[str, tuple[Any, bool]] = {}
+    for kind in ("dependencies", "optionalDependencies", "devDependencies"):
         for dependency, spec in (manifest.get(kind) or {}).items():
-            if kind in ("dependencies", "devDependencies") and dependency in root_optional:
-                continue  # npm: the optional declaration of a name overrides the required one (Codex on #274)
-            meta_optional = kind == "peerDependencies" and isinstance(root_meta.get(dependency), dict) and bool(root_meta[dependency].get("optional"))
-            check("", "package.json", dependency, spec, optional or meta_optional)
+            winners[dependency] = (spec, kind == "optionalDependencies")
+    for dependency, (spec, optional) in winners.items():
+        check("", "package.json", dependency, spec, optional)
+    root_meta = manifest.get("peerDependenciesMeta") or {}
+    for dependency, spec in (manifest.get("peerDependencies") or {}).items():
+        meta_optional = isinstance(root_meta.get(dependency), dict) and bool(root_meta[dependency].get("optional"))
+        check("", "package.json", dependency, spec, meta_optional)
     for key, entry in sorted(packages.items()):
         meta = entry.get("peerDependenciesMeta") or {}
         optional_specs = entry.get("optionalDependencies") or {}
