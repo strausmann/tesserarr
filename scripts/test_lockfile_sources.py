@@ -522,6 +522,10 @@ class SemverTest(unittest.TestCase):
         ('>=0.0.0 || ^1.0.0-0', '1.0.0-1', False),
         ('1.0.0--x', '1.0.0--x', True),
         ('== 1.2.3', '1.2.3', None),
+        ('^1.0.0-rc.0 ||', '1.0.0-rc.1', False),
+        ('||', '1.0.0', True),
+        ('||', '1.0.0-rc.1', False),
+        ('>=1.0.0 ||', '1.0.0-rc.1', False),
         ('== 2.0', '2.0.5', None),
         ('<==1.2.3', '1.2.3', None),
         ('> =1.2.3', '1.2.4', True),
@@ -676,6 +680,12 @@ class RangeTest(unittest.TestCase):
                 "x: node_modules/a depends on p, which the lock does not hold",
             ],
         )
+
+    def test_an_optional_peer_of_the_root_manifest_may_be_missing(self) -> None:
+        # Codex on #274: peerDependenciesMeta of package.json counts like the one of a lock entry.
+        lock = self.lock()
+        manifest = {"peerDependencies": {"p": "^1", "q": "^1"}, "peerDependenciesMeta": {"q": {"optional": True}}}
+        self.assertEqual(ls.range_errors(lock, "x", manifest), ["x: package.json depends on p, which the lock does not hold"])
 
     def test_a_peer_dependency_is_checked_like_any_other(self) -> None:
         lock = self.lock(**{"node_modules/a": self.entry("1.0.0", peerDependencies={"p": "^2"}), "node_modules/p": self.entry("1.9.0")})

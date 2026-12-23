@@ -774,7 +774,7 @@ def parse_range(spec: str) -> list[list[Comparator]] | None:
                 return None
             major, minor, patch = int(match.group(2)), int(match.group(3)), int(match.group(4))
             comparators.append((match.group(1) or "=", (major, minor, patch, _pre_parts(match.group(5)[1:] if match.group(5) else None))))
-        sets.append(comparators)
+        sets.append(comparators or [_ANY])  # an empty alternative is `*` (Codex on #274)
     if len(sets) > 1:
         # node-semver (Range.parseRange): drop the sets that match nothing (<0.0.0-0); then one set that is only `*`
         # makes the whole range `*`, which matches no prerelease.
@@ -890,9 +890,11 @@ def range_errors(lock: dict[str, Any], name: str, manifest: dict[str, Any]) -> l
     roots = (
         ("dependencies", False), ("devDependencies", False), ("optionalDependencies", True), ("peerDependencies", False),
     )  # fmt: skip
+    root_meta = manifest.get("peerDependenciesMeta") or {}
     for kind, optional in roots:
         for dependency, spec in (manifest.get(kind) or {}).items():
-            check("", "package.json", dependency, spec, optional)
+            meta_optional = kind == "peerDependencies" and isinstance(root_meta.get(dependency), dict) and bool(root_meta[dependency].get("optional"))
+            check("", "package.json", dependency, spec, optional or meta_optional)
     for key, entry in sorted(packages.items()):
         meta = entry.get("peerDependenciesMeta") or {}
         for dependency, spec in (entry.get("dependencies") or {}).items():
