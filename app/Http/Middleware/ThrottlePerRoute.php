@@ -37,6 +37,6 @@ final class ThrottlePerRoute extends ThrottleRequests
 
         $route = $request->route();
 
-        return sha1($signature.'|'.($route?->getName() ?? $route?->uri() ?? ''));
+        return hash('sha256', $signature.'|'.($route?->getName() ?? $route?->uri() ?? ''));
     }
 }
