@@ -348,17 +348,23 @@ it('disables entering an account address when the operator switch is off or no t
 ]);
 
 it('defines no log mailer outside the local environment', function () {
+    // A parallel worker (`pest --parallel`) is started with APP_ENV in its real environment, so $_SERVER holds it,
+    // and env() reads $_SERVER before $_ENV and putenv(): setting only the last two changes nothing there. The test
+    // sets all three, and starts from the state of such a worker, so a serial run proves the same thing.
     $config = fn (string $env) => (function () use ($env) {
-        $previous = getenv('APP_ENV');
+        $previous = ['process' => getenv('APP_ENV'), 'env' => $_ENV['APP_ENV'] ?? null, 'server' => $_SERVER['APP_ENV'] ?? null];
         putenv("APP_ENV={$env}");
-        $_ENV['APP_ENV'] = $env;
+        $_ENV['APP_ENV'] = $_SERVER['APP_ENV'] = $env;
         try {
             return require config_path('mail.php');
         } finally {
-            putenv('APP_ENV='.$previous);
-            $_ENV['APP_ENV'] = $previous;
+            putenv($previous['process'] === false ? 'APP_ENV' : 'APP_ENV='.$previous['process']);
+            $previous['env'] === null ? $_ENV = array_diff_key($_ENV, ['APP_ENV' => 1]) : $_ENV['APP_ENV'] = $previous['env'];
+            $previous['server'] === null ? $_SERVER = array_diff_key($_SERVER, ['APP_ENV' => 1]) : $_SERVER['APP_ENV'] = $previous['server'];
         }
     })();
+
+    $_SERVER['APP_ENV'] = 'testing';
 
     expect($config('production')['mailers'])->not->toHaveKey('log')
         ->and($config('production')['mailers']['failover']['mailers'])->not->toContain('log')
