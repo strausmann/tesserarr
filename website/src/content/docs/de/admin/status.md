@@ -102,6 +102,7 @@ Die Seite **Selbsttest** (von der Statusseite verlinkt, dasselbe Recht `status.v
 | App-Schlüssel | `APP_KEY` gesetzt ist und zur Verschlüsselung passt | er fehlt oder die falsche Länge hat (schlägt fehl) |
 | Passkey-Host | die Relying-Party-ID der Host von `APP_URL` oder eine übergeordnete Domain ist, ebenso der Host jedes erlaubten Ursprungs | nicht: Passkeys funktionieren dann nicht (schlägt fehl); `APP_URL` ist nicht https (warnt) |
 | Reverse Proxy | kein Hinweis auf einen Proxy, dem nicht vertraut wird | Anfragen mit `X-Forwarded-For` kommen weiter von einer privaten Adresse, die `TESSERARR_TRUSTED_PROXIES` nicht nennt (warnt): siehe [Reverse Proxy](/tesserarr/de/install/reverse-proxy/#wenn-dem-proxy-nicht-vertraut-wird) |
+| HSTS | `TESSERARR_HSTS_MAX_AGE` nicht gesetzt, leer oder eine ganze Zahl in Sekunden ist | es etwas anderes ist (`300s`, `-5`, ein Wort): dann wird kein `Strict-Transport-Security` gesendet, obwohl ein Wert gesetzt ist (warnt), siehe [Sicherheits-Header](/tesserarr/de/install/security-headers/) |
 | Zeitfenster der Anmeldung | `TESSERARR_SIGN_IN_TIMEBOX_MS` länger ist als ein Passwort-Hash auf dieser Maschine plus 50 ms | nicht: eine fehlgeschlagene Anmeldung lässt sich dann an der Zeit von einem falschen Passwort unterscheiden (warnt) |
 
 Das Ergebnis eines Laufs ist **Fehlgeschlagen**, wenn eine Prüfung fehlschlug, **Warnung**, wenn nur Warnungen bleiben,

@@ -9,6 +9,7 @@ namespace App\Support\SelfTest;
 
 use App\Support\SelfTest\Checks\AppKeyCheck;
 use App\Support\SelfTest\Checks\DatabaseCheck;
+use App\Support\SelfTest\Checks\HstsCheck;
 use App\Support\SelfTest\Checks\MigrationsCheck;
 use App\Support\SelfTest\Checks\ProxyCheck;
 use App\Support\SelfTest\Checks\RelyingPartyCheck;
@@ -39,6 +40,7 @@ final class SelfTest
         AppKeyCheck::class,
         RelyingPartyCheck::class,
         ProxyCheck::class,
+        HstsCheck::class,
         TimeboxCheck::class,
     ];
 

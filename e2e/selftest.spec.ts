@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './support/test';
 import { signInAs } from './support/gate';
 
 // The self-test (task 23, Status.dc.html): reached from the status page, one row per check with its state as a
@@ -21,7 +21,7 @@ test('an operator opens the self-test from the status page and asks again', asyn
     await expect(
         page.getByRole('heading', { name: 'Selbsttest' }),
     ).toBeVisible();
-    await expect(page.locator('tr[data-check]')).toHaveCount(10);
+    await expect(page.locator('tr[data-check]')).toHaveCount(11);
     await expect(
         page.locator('tr[data-check="database"]').getByText('In Ordnung'),
     ).toBeVisible();
@@ -38,7 +38,7 @@ test('an operator opens the self-test from the status page and asks again', asyn
     await expect(
         page.getByRole('button', { name: 'Erneut prüfen' }),
     ).toBeEnabled();
-    await expect(page.locator('tr[data-check]')).toHaveCount(10);
+    await expect(page.locator('tr[data-check]')).toHaveCount(11);
 });
 
 test('the self-test is reachable on a short phone with the keyboard open', async ({

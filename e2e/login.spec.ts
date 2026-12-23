@@ -3,7 +3,7 @@
 
 import { connect, createServer } from 'node:net';
 import type { Server } from 'node:net';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './support/test';
 import type { CDPSession, Page } from '@playwright/test';
 import { signInAs } from './support/gate';
 

@@ -132,10 +132,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {/if}
 
     <p class="tr-sub">{t('login.no_account')}</p>
-    <a class="self-start" style="color: var(--tr-link); min-height: 44px; display: inline-flex; align-items: center" href="/invite">{t('login.have_invitation')}</a>
+    <a class="tr-invite-link self-start" href="/invite">{t('login.have_invitation')}</a>
 </div>
 
 <style>
+    /* A class, not a style attribute: the Content Security Policy refuses inline styles (ADR-0023). */
+    .tr-invite-link {
+        color: var(--tr-link);
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+    }
     .tr-lang {
         display: flex;
         justify-content: center;

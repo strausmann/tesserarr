@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Runtime;
 
+use App\Http\Controllers\HealthController;
 use App\Http\Controllers\Ui\VersionController;
 use App\Identity\Oidc\OidcLogoController;
 use Illuminate\Contracts\Foundation\Application;
@@ -39,12 +40,13 @@ final class RoleBoot
     }
 
     /**
-     * Routes and broadcast channels per role. The health route /up is
-     * registered by the framework for both roles; a satellite has no other
-     * web route.
+     * Routes and broadcast channels per role. The health route /up is ours
+     * (HealthController) for both roles; a satellite has no other web route.
      */
     public static function routes(InstanceRole $role): void
     {
+        Route::get('up', HealthController::class);
+
         if ($role !== InstanceRole::Central) {
             return;
         }

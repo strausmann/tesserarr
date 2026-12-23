@@ -41,6 +41,17 @@ it('refuses a forged Host header', function (string $host) {
         ->toThrow(SuspiciousOperationException::class, 'Untrusted Host');
 })->with(['attacker.example.net', 'tesserarr.example.org.attacker.example.net', 'sub.tesserarr.example.org']);
 
+it('paints the answer to a forged Host with the stylesheet of this origin, not one built from that host', function () {
+    $html = $this->get('http://attacker.example.net/login')->assertStatus(400)->getContent();
+
+    // Root-relative: asset() builds the address from the host of the request, and for a refused host the root is
+    // empty ("http:/error-page.css"), which an https page reads as the host "error-page.css".
+    expect($html)->toContain('<link rel="stylesheet" href="/error-page.css">')
+        ->not->toContain('http:/error-page.css')
+        ->not->toContain('attacker.example.net')
+        ->not->toContain('<style');
+});
+
 it('lists the patterns anchored and escaped', function () {
     expect(TrustedHosts::patterns())->toBe([
         '^tesserarr\.example\.org$',
