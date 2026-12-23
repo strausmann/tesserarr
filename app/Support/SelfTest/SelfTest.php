@@ -10,6 +10,7 @@ namespace App\Support\SelfTest;
 use App\Support\SelfTest\Checks\AppKeyCheck;
 use App\Support\SelfTest\Checks\DatabaseCheck;
 use App\Support\SelfTest\Checks\MigrationsCheck;
+use App\Support\SelfTest\Checks\ProxyCheck;
 use App\Support\SelfTest\Checks\RelyingPartyCheck;
 use App\Support\SelfTest\Checks\ReverbCheck;
 use App\Support\SelfTest\Checks\SchedulerCheck;
@@ -37,6 +38,7 @@ final class SelfTest
         StorageCheck::class,
         AppKeyCheck::class,
         RelyingPartyCheck::class,
+        ProxyCheck::class,
         TimeboxCheck::class,
     ];
 

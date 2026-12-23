@@ -248,5 +248,60 @@ class PrMetadataWorkflowTest(unittest.TestCase):
             self.assertIn(f'name: "{name}"', labels)
 
 
+class ThirdPartyNoticesTest(unittest.TestCase):
+    """THIRD_PARTY_NOTICES is generated, shipped and checked in three places; each hook is a command line."""
+
+    CHECK = (
+        'php scripts/third_party_notices.php check "$RUNNER_TEMP/composer-licences.json" '
+        '"$RUNNER_TEMP/npm-licences.json" licence-policy.yml THIRD_PARTY_NOTICES'
+    )
+
+    def test_the_licence_gate_checks_the_file_after_it_made_the_lists_from_installed_trees(self) -> None:
+        text = (WORKFLOWS / "licence-gate.yml").read_text()
+        commands = [line.strip() for line in text.splitlines() if not line.strip().startswith("#")]
+        positions = {
+            "composer": next(i for i, c in enumerate(commands) if c.startswith("run: composer install --no-dev")),
+            "npm": next(i for i, c in enumerate(commands) if c.startswith("run: npm ci --omit=dev")),
+            "lists": next(i for i, c in enumerate(commands) if c.startswith("composer licenses ")),
+            "check": next(i for i, c in enumerate(commands) if c == f"run: {self.CHECK}"),
+        }
+        self.assertLess(positions["composer"], positions["lists"])
+        self.assertLess(positions["npm"], positions["lists"])
+        self.assertLess(positions["lists"], positions["check"])
+
+    def test_the_docker_job_reads_the_file_inside_the_built_image(self) -> None:
+        blocks = run_blocks((WORKFLOWS / "ci.yml").read_text())
+        step = [b for b in blocks if "third_party_notices.php verify-image" in b]
+        self.assertEqual(len(step), 1, "ci.yml: no verification of THIRD_PARTY_NOTICES in the image")
+        self.assertIn('--entrypoint php "$IMAGE"', step[0])
+        self.assertIn("/app/THIRD_PARTY_NOTICES /app/vendor/composer/installed.json", step[0])
+
+    def test_the_docker_job_proves_the_base_image_licence_locations_the_file_names(self) -> None:
+        blocks = run_blocks((WORKFLOWS / "ci.yml").read_text())
+        step = [b for b in blocks if "/usr/share/doc/" in b and "test -s" in b]
+        self.assertEqual(len(step), 1, "ci.yml: the Debian copyright files named by THIRD_PARTY_NOTICES are not checked")
+        self.assertIn("/usr/share/doc/libc6/copyright", step[0])
+        self.assertIn("/usr/share/doc/postgresql-client-*/copyright", step[0])
+        self.assertIn("usr/share/doc/<package>/copyright", (ROOT / "THIRD_PARTY_NOTICES").read_text())
+
+    def test_the_docker_job_holds_the_base_image_texts_against_upstream(self) -> None:
+        blocks = run_blocks((WORKFLOWS / "ci.yml").read_text())
+        step = [b for b in blocks if "third_party_notices.php verify-upstream" in b]
+        self.assertEqual(len(step), 1, "ci.yml: the base image texts are not compared with their upstream")
+        self.assertIn("frankenphp version", step[0])
+        self.assertIn("/repo/package-lock.json", step[0])
+
+    def test_the_scripts_job_runs_the_self_test(self) -> None:
+        self.assertIn("run: php scripts/third_party_notices.php --self-test", (WORKFLOWS / "ci.yml").read_text())
+
+    def test_nothing_keeps_the_file_out_of_the_image(self) -> None:
+        dockerfile = (ROOT / "docker" / "Dockerfile").read_text()
+        removal = next(line for line in dockerfile.splitlines() if line.startswith("RUN rm -rf tests"))
+        self.assertNotIn("THIRD_PARTY_NOTICES", removal)
+        ignored = [line.strip() for line in (ROOT / ".dockerignore").read_text().splitlines()]
+        self.assertNotIn("THIRD_PARTY_NOTICES", ignored)
+        self.assertTrue((ROOT / "THIRD_PARTY_NOTICES").read_text().startswith("Third-party notices of Tesserarr"))
+
+
 if __name__ == "__main__":
     unittest.main()

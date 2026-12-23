@@ -549,6 +549,9 @@ jobs:
       - name: Licence gate self-test
         run: php scripts/licence_gate.php --self-test
 
+      - name: Third-party notices self-test
+        run: php scripts/third_party_notices.php --self-test
+
       - name: Coverage gate self-test
         run: php scripts/coverage_gate.php --self-test
 
@@ -682,6 +685,35 @@ jobs:
         run: |
           docker run --rm --entrypoint sh "$IMAGE" -c \
             'test -s /app/LICENSE && grep -q "GNU AFFERO GENERAL PUBLIC LICENSE" /app/LICENSE && test -s /app/LICENSES/MIT.txt'
+
+      # THIRD_PARTY_NOTICES as the image has it (read inside the image, with its PHP):
+      # present, and naming every Composer package that is in the image's vendor/ (the
+      # production tree; the project's own path package is not a third party). The npm side cannot be read from the image
+      # (only the built bundle is in it); the `Licence gate` workflow keeps the file
+      # equal to what the lockfiles say.
+      - name: Third-party notices in the image
+        if: steps.app.outputs.exists == 'true'
+        run: |
+          docker run --rm -v "$PWD/scripts":/scripts:ro --entrypoint php "$IMAGE" \
+            /scripts/third_party_notices.php verify-image /app/THIRD_PARTY_NOTICES /app/vendor/composer/installed.json
+
+      # The base image texts in THIRD_PARTY_NOTICES (FrankenPHP, Caddy, PHP, the build tool) are held against their
+      # upstream files at the versions the built image reports: a new version with the same text passes, a changed text
+      # fails (exit 1), an upstream that cannot be read fails with its own message (exit 3).
+      - name: Base image texts against upstream
+        if: steps.app.outputs.exists == 'true'
+        run: |
+          docker run --rm -v "$PWD":/repo:ro --entrypoint sh "$IMAGE" -c \
+            'frankenphp version > /tmp/frankenphp-version.txt && php /repo/scripts/third_party_notices.php verify-upstream /tmp/frankenphp-version.txt /repo/package-lock.json /repo'
+
+      # THIRD_PARTY_NOTICES points to the licence texts of the Debian packages of the base image
+      # (/usr/share/doc/<package>/copyright): they have to be in the image, not only in the sentence.
+      # The texts of FrankenPHP, Caddy, PHP and the build tool are in the file itself (verify-image above).
+      - name: Base image licence texts in the image
+        if: steps.app.outputs.exists == 'true'
+        run: |
+          docker run --rm --entrypoint sh "$IMAGE" -c \
+            'for f in /usr/share/doc/libc6/copyright /usr/share/doc/tini/copyright /usr/share/doc/curl/copyright /usr/share/doc/openssl/copyright /usr/share/doc/postgresql-client-*/copyright; do test -s "$f" || { echo "missing: $f"; exit 1; }; done'
 
       # A report, not a gate: findings never fail the job (--exit-code 0). The
       # counts per severity and the critical and high findings go to the job
@@ -916,13 +948,15 @@ jobs:
             'strausmann\.(cloud|de|net)'
           )
           # This file and the website's scan (with its tests) list the patterns;
-          # lockfiles carry the e-mail addresses of package authors.
+          # lockfiles, THIRD_PARTY_NOTICES and its base image texts (the licence texts of the packages) carry the e-mail addresses of package authors.
           exempt=(
             ':!.github/workflows/ci.yml'
             ':!scripts/privacy_scan.py'
             ':!scripts/test_privacy_scan.py'
             ':!composer.lock'
             ':!package-lock.json'
+            ':!THIRD_PARTY_NOTICES'
+            ':!resources/licenses/base-image'
           )
           fail=0
           for p in "${ip_patterns[@]}"; do

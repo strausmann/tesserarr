@@ -60,6 +60,11 @@ jobs:
         if: steps.app.outputs.exists == 'true'
         run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
+      # The licence texts of the Composer packages are read from vendor/.
+      - name: Install the Composer production tree
+        if: steps.app.outputs.exists == 'true'
+        run: composer install --no-dev --no-scripts --no-autoloader --no-interaction --ignore-platform-reqs
+
       - name: Licence lists
         if: steps.app.outputs.exists == 'true'
         run: |
@@ -69,6 +74,14 @@ jobs:
       - name: Licence gate
         if: steps.app.outputs.exists == 'true'
         run: php scripts/licence_gate.php "$RUNNER_TEMP/composer-licences.json" "$RUNNER_TEMP/npm-licences.json" licence-policy.yml
+
+      # THIRD_PARTY_NOTICES is generated from the same two lists and ships in the image. A package that
+      # comes or goes, or a changed licence text, turns this red until the file is regenerated:
+      #   php scripts/third_party_notices.php generate composer-licences.json npm-licences.json licence-policy.yml > THIRD_PARTY_NOTICES
+      # A plain version bump does not (the file carries no versions).
+      - name: Third-party notices are up to date
+        if: steps.app.outputs.exists == 'true'
+        run: php scripts/third_party_notices.php check "$RUNNER_TEMP/composer-licences.json" "$RUNNER_TEMP/npm-licences.json" licence-policy.yml THIRD_PARTY_NOTICES
 
       - name: composer audit
         if: steps.app.outputs.exists == 'true'
