@@ -1456,6 +1456,7 @@
     "satellites.probe_sent": "Prüfauftrag an :name gesendet. Das Ergebnis erscheint in der Liste.",
     "satellites.register": "Satellit registrieren",
     "satellites.register_failed": "Der Satellit konnte nicht registriert werden. Versuchen Sie es erneut.",
+    "satellites.register_throttled": "Zu viele Versuche in einer Minute. Warten Sie einen Moment und versuchen Sie es dann erneut.",
     "satellites.registered_at": "registriert am :date",
     "satellites.revoke": "Satellit :name widerrufen",
     "satellites.revoke_confirm": "Das Token funktioniert sofort nicht mehr, offene Aufträge werden aufgegeben. Der Container des Satelliten läuft weiter, wird aber abgewiesen.",
