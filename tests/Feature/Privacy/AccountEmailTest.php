@@ -364,11 +364,17 @@ it('defines no log mailer outside the local environment', function () {
         }
     })();
 
+    // Process-wide state is bracketed: what $_SERVER held before is put back, also when an assertion fails.
+    $serverBefore = $_SERVER['APP_ENV'] ?? null;
     $_SERVER['APP_ENV'] = 'testing';
 
-    expect($config('production')['mailers'])->not->toHaveKey('log')
-        ->and($config('production')['mailers']['failover']['mailers'])->not->toContain('log')
-        ->and($config('local')['mailers'])->toHaveKey('log');
+    try {
+        expect($config('production')['mailers'])->not->toHaveKey('log')
+            ->and($config('production')['mailers']['failover']['mailers'])->not->toContain('log')
+            ->and($config('local')['mailers'])->toHaveKey('log');
+    } finally {
+        $serverBefore === null ? $_SERVER = array_diff_key($_SERVER, ['APP_ENV' => 1]) : $_SERVER['APP_ENV'] = $serverBefore;
+    }
 });
 
 it('keeps the confirmed old address valid for sign-in and mail until the new one is confirmed', function () {
