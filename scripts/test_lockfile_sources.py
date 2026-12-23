@@ -699,6 +699,53 @@ class RangeTest(unittest.TestCase):
         selector = {"dependencies": {"a": "^1", "b": "^2"}, "overrides": {"b@^1": "^2"}}
         self.assertEqual(ls.range_errors(lock, "x", selector), [])
 
+    def test_a_scoped_override_reaches_only_the_consumers_inside_its_scope(self) -> None:
+        # Codex on #274: {"a": {"b": "^2"}} must not excuse the b of a package outside a.
+        # c and a both declare b@^1; the lock holds one hoisted b@2.0.0.
+        lock = self.lock(**{
+            "node_modules/a": self.entry("1.0.0", dependencies={"b": "^1"}),
+            "node_modules/c": self.entry("1.0.0", dependencies={"b": "^1"}),
+            "node_modules/b": self.entry("2.0.0"),
+        })
+        manifest = {"dependencies": {"a": "^1", "c": "^1"}, "overrides": {"a": {"b": "^2"}}}
+        self.assertEqual(
+            ls.range_errors(lock, "x", manifest),
+            ["x: node_modules/c loads b 2.0.0 (node_modules/b), which does not satisfy '^1'"],
+        )
+        without_c = self.lock(**{k: v for k, v in lock["packages"].items() if k != "node_modules/c"})
+        self.assertEqual(ls.range_errors(without_c, "x", {**manifest, "dependencies": {"a": "^1"}}), [])
+
+    def test_a_scoped_override_follows_what_the_scope_depends_on(self) -> None:
+        lock = self.lock(**{
+            "node_modules/a": self.entry("1.0.0", dependencies={"m": "^1"}),
+            "node_modules/m": self.entry("1.0.0", dependencies={"b": "^1"}),
+            "node_modules/b": self.entry("2.0.0"),
+        })
+        self.assertEqual(ls.range_errors(lock, "x", {"dependencies": {"a": "^1"}, "overrides": {"a": {"b": "^2"}}}), [])
+        # Two levels: b of m of a; the b of the root is outside.
+        deep = {"dependencies": {"a": "^1"}, "overrides": {"a": {"m": {"b": "^2"}}}}
+        self.assertEqual(ls.range_errors(lock, "x", deep), [])
+        wrong_order = {"dependencies": {"a": "^1"}, "overrides": {"m": {"a": {"b": "^2"}}}}
+        self.assertEqual(len(ls.range_errors(lock, "x", wrong_order)), 1)
+
+    def test_a_scope_can_name_a_version(self) -> None:
+        lock = self.lock(**{"node_modules/a": self.entry("1.4.0", dependencies={"b": "^1"}), "node_modules/b": self.entry("2.0.0")})
+        manifest = {"dependencies": {"a": "^1"}, "overrides": {"a@^1": {"b": "^2"}}}
+        self.assertEqual(ls.range_errors(lock, "x", manifest), [])
+        self.assertEqual(len(ls.range_errors(lock, "x", {**manifest, "overrides": {"a@^2": {"b": "^2"}}})), 1)
+
+    def test_a_selector_override_applies_only_to_the_range_it_names(self) -> None:
+        lock = self.lock(**{
+            "node_modules/a": self.entry("1.0.0", dependencies={"b": "^1"}),
+            "node_modules/c": self.entry("1.0.0", dependencies={"b": "^3"}),
+            "node_modules/b": self.entry("2.0.0"),
+        })
+        manifest = {"dependencies": {"a": "^1", "c": "^1"}, "overrides": {"b@^1": "^2"}}
+        self.assertEqual(
+            ls.range_errors(lock, "x", manifest),
+            ["x: node_modules/c loads b 2.0.0 (node_modules/b), which does not satisfy '^3'"],
+        )
+
     def test_a_range_that_cannot_be_read_is_refused(self) -> None:
         for spec in ("latest", "workspace:*", "file:../a", "github:o/r", "https://example.invalid/a.tgz", "1.2.3.4"):
             with self.subTest(spec=spec):

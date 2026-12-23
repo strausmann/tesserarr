@@ -68,6 +68,8 @@ optionalDependencies and peerDependencies, with npm's semver rules (^, ~,
 major.minor.patch), `npm:` aliases and the overrides of package.json. A
 consumer moved in the tree, or a lock that places an older copy under it,
 fails here even when the per-name comparison against the base sees nothing.
+An override that names a scope (`{"a": {"b": ...}}`, `a@range`) reaches only a and what a
+(transitively) depends on; `b@range` only the dependencies that declare that range.
 
 Composer (composer.lock): GitHub URLs alone prove nothing about which package
 they hold, so every package that is not a `path` package is compared with
@@ -792,41 +794,79 @@ def satisfies(version: str, spec: str) -> bool | None:
     return False
 
 
-def _override_specs(manifest: dict[str, Any]) -> tuple[dict[str, str], dict[str, list[str]]]:
-    """Overrides of package.json: the ones that replace a range everywhere, and the scoped ones.
+Override = tuple[tuple[tuple[str, str | None], ...], str, str | None, str]  # scope, package, selector, spec
 
-    {"pkg": "spec"} and {"pkg": {".": "spec"}} replace the range of every
-    dependency on pkg. Any other form (a selector `pkg@range`, a nested scope)
-    applies to some consumers only; its specs are accepted in addition to the
-    declared range. `$name` stands for the range package.json declares for name.
+
+def _split_selector(key: str) -> tuple[str, str | None]:
+    """`pkg@range` -> (pkg, range); a scope's own @ stays part of the name."""
+    match = re.match(r"(?s)(.+?)@(.*)\Z", key[1:]) if key.startswith("@") else re.match(r"(?s)(.+?)@(.*)\Z", key)
+    if not match:
+        return key, None
+    name = f"@{match.group(1)}" if key.startswith("@") else match.group(1)
+    return name, match.group(2) or None
+
+
+def override_rules(manifest: dict[str, Any]) -> list[Override]:
+    """The overrides of package.json as (scope, package, selector, spec).
+
+    {"pkg": "spec"} and {"pkg": {".": "spec"}} give every dependency on pkg the
+    range `spec`; {"a": {"b": "spec"}} only the dependencies on b of a and of
+    what a (transitively) depends on; `pkg@range` only the dependencies on pkg
+    that declare exactly `range`. `$name` stands for the range package.json
+    declares for name.
     """
     declared: dict[str, str] = {}
     for kind in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
         declared.update({k: v for k, v in (manifest.get(kind) or {}).items() if isinstance(v, str)})
-    forced: dict[str, str] = {}
-    scoped: dict[str, list[str]] = {}
+    rules: list[Override] = []
 
     def value(spec: str) -> str:
         return declared.get(spec[1:], spec) if spec.startswith("$") else spec
 
-    def walk(tree: dict[str, Any], top: bool) -> None:
+    def walk(tree: dict[str, Any], scope: tuple[tuple[str, str | None], ...]) -> None:
         for key, spec in tree.items():
+            package, selector = _split_selector(key)
             if key == ".":
                 continue
-            package = re.sub(r"(?<=.)@.*\Z", "", key)  # a `pkg@selector` key; the @ of a scope stays
             leaf = spec if isinstance(spec, str) else spec.get(".") if isinstance(spec, dict) else None
             if isinstance(leaf, str):
-                if top and package == key:
-                    forced[package] = value(leaf)
-                else:
-                    scoped.setdefault(package, []).append(value(leaf))
+                rules.append((scope, package, selector, value(leaf)))
             if isinstance(spec, dict):
-                walk(spec, False)
+                walk(spec, (*scope, (package, selector)))
 
     overrides = manifest.get("overrides")
     if isinstance(overrides, dict):
-        walk(overrides, True)
-    return forced, scoped
+        walk(overrides, ())
+    return rules
+
+
+def _closure(packages: dict[str, Any], start: set[str]) -> set[str]:
+    """`start` and every entry that a member depends on, by Node's lookup."""
+    seen = set(start)
+    queue = list(start)
+    while queue:
+        key = queue.pop()
+        for dependency in _edges(packages[key], False):
+            target = _resolve(packages, key, dependency)
+            if target and target not in seen:
+                seen.add(target)
+                queue.append(target)
+    return seen
+
+
+def _scope_members(packages: dict[str, Any], scope: tuple[tuple[str, str | None], ...]) -> set[str]:
+    """The entries a scoped override reaches: inside a, then inside what a depends on that is named b, ..."""
+    members: set[str] | None = None
+    for name, selector in scope:
+        pool = set(packages) if members is None else members
+        named = {
+            k
+            for k in pool
+            if str(packages[k].get("name") or k.rsplit("node_modules/", 1)[-1]) == name
+            and (selector is None or satisfies(str(packages[k].get("version")), selector) is True)
+        }
+        members = _closure(packages, named)
+    return members or set()
 
 
 _NPM_ALIAS_SPEC = re.compile(r"\Anpm:((?:@[^/@]+/)?[^/@]+)@(.*)\Z")
@@ -846,7 +886,7 @@ def range_errors(lock: dict[str, Any], name: str, manifest: dict[str, Any]) -> l
     peer included).
     """
     packages = {k: v for k, v in (lock.get("packages") or {}).items() if k and isinstance(v, dict)}
-    forced, scoped = _override_specs(manifest)
+    rules = [(_scope_members(packages, scope) if scope else None, package, selector, spec) for scope, package, selector, spec in override_rules(manifest)]
     errors: list[str] = []
 
     def check(location: str, consumer: str, dependency: str, spec: Any, optional: bool) -> None:
@@ -858,7 +898,19 @@ def range_errors(lock: dict[str, Any], name: str, manifest: dict[str, Any]) -> l
         entry = packages[target]
         version = str(entry.get("version"))
         real = str(entry.get("name") or target.rsplit("node_modules/", 1)[-1])
-        accepted = [forced[dependency]] if dependency in forced else [spec, *scoped.get(dependency, [])]
+        applying = [
+            replacement
+            for members, package, selector, replacement in rules
+            if package == dependency and (members is None or location in members) and (selector is None or selector == spec)
+        ]
+        everywhere = [
+            replacement
+            for members, package, selector, replacement in rules
+            if package == dependency and members is None and selector is None
+        ]
+        # An override that applies to every consumer replaces the range; one that applies to some is one more
+        # range the copy may satisfy.
+        accepted = everywhere[-1:] if everywhere else [spec, *applying]
         reasons: list[str] = []
         for candidate in accepted:
             if not isinstance(candidate, str):
