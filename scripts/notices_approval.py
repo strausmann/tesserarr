@@ -106,9 +106,9 @@ class Api:
         return json.loads(self._run(path))
 
     def pages(self, path: str) -> list[Any]:
-        # --slurp wraps every page in one array
-        pages = json.loads(self._run("--paginate", "--slurp", path))
-        return [item for page in pages for item in page]
+        # One compact JSON object per line, whatever the page size: no `--slurp` (gh 2.48 and later only).
+        out = self._run("--paginate", "--jq", ".[] | tojson", path)
+        return [json.loads(line) for line in out.splitlines() if line.strip()]
 
     def raw(self, path: str) -> str:
         return self._run("-H", "Accept: application/vnd.github.raw", path)
@@ -137,7 +137,12 @@ def main(argv: list[str] | None = None, api: Any = None) -> int:
     reviews = api.pages(f"{base}/pulls/{args.pull}/reviews?per_page=100")
     try:
         codeowners = api.raw(f"{base}/contents/{CODEOWNERS}?ref={(pull.get('base') or {}).get('ref')}")
-    except subprocess.CalledProcessError:
+    except subprocess.CalledProcessError as error:
+        detail = str(error.stderr or "").strip().splitlines()
+        if "HTTP 404" not in " ".join(detail):
+            # Not "there is no file": the file could not be read (rate limit, server error, permission). Say so.
+            print(f"::error title=CODEOWNERS unreadable::Could not read {CODEOWNERS} on the base branch ({detail[-1] if detail else 'no message'}); the approval cannot be checked.")
+            return 1
         codeowners = ""  # no CODEOWNERS on the base branch: decide() says nobody can approve
     ok, why = decide(pull, files, reviews, codeowners, args.run_sha)
     print(f"notices approval: {why}")

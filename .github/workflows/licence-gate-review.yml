@@ -12,6 +12,10 @@ name: Licence gate review
 # green from before cannot stay next to a newer one. A run that is still going is waited for first (a run cannot be re-run
 # while it goes). The gate reads the reviews itself when it runs, so this workflow decides nothing.
 #
+# Only a review by the owner, a member or a collaborator of the repository starts it: anybody with an account can review a
+# public pull request, and the gate counts the reviews of code owners only. The run is found by pull request number and
+# head commit, not by the commit alone.
+#
 # Trigger: `pull_request_review`, never `pull_request_target`; it checks out nothing and runs no code of the pull request.
 # The only permission is `actions: write`, to re-run a run of this repository.
 
@@ -26,6 +30,7 @@ jobs:
     name: Run the licence gate again
     if: >-
       github.event.pull_request.user.type == 'Bot'
+      && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.review.author_association)
       && (github.event.action == 'dismissed' || github.event.review.state == 'approved' || github.event.review.state == 'changes_requested')
     runs-on: ubuntu-26.04
     timeout-minutes: 30
@@ -40,10 +45,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PULL: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          run=$(gh api "repos/$REPO/actions/workflows/licence-gate.yml/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=30" \
-            --jq '[.workflow_runs[]] | sort_by(.run_number) | last | .id // empty')
+          # The run of THIS pull request for this commit: the commit hash is public, so a pull request from a fork can
+          # carry the same head_sha; only a run that names this pull request counts, and one that waits for approval
+          # (conclusion action_required) is not the gate's run.
+          run=$(gh api "repos/$REPO/actions/workflows/licence-gate.yml/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100" \
+            | jq -r --argjson pull "$PULL" '[.workflow_runs[] | select(.conclusion != "action_required") | select(any(.pull_requests[]?; .number == $pull))] | sort_by(.run_number) | last | .id // empty')
           if [ -z "$run" ]; then
             echo "::notice title=Licence gate review::No licence gate run for $HEAD_SHA; the run for the pull request reads the review itself."
             exit 0

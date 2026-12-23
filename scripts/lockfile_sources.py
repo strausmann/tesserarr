@@ -613,9 +613,11 @@ def orphan_errors(lock: dict[str, Any], name: str, manifest: dict[str, Any]) -> 
 # (not loose, no includePrerelease): comparators < <= > >= =, ^ ~ ~>, x-ranges
 # and partial versions, hyphen ranges, `||`, and the rule that a prerelease
 # version only satisfies a comparator set that names a prerelease of the same
-# major.minor.patch. Ported from semver/classes/range.js; scripts/test_lockfile_sources.py
-# holds a table whose expected results come from node-semver itself.
-_NUM = r"0|[1-9][0-9]*"
+# major.minor.patch. Ported from semver/classes/range.js of node-semver 7.8.6, the version
+# npm 12.2.3 ships (7.7.x differs: it accepts a wildcard followed by a number, `x.2`);
+# scripts/test_lockfile_sources.py holds a table whose expected results come from node-semver 7.8.6 itself.
+MAX_SAFE_INTEGER = 2**53 - 1
+_NUM = r"0|[1-9][0-9]{0,15}"  # node-semver: at most 16 digits, and not above MAX_SAFE_INTEGER (checked where the number is read)
 _XID = rf"(?:{_NUM}|[xX*])"
 _PRE_ID = r"(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
 _PRE = rf"(?:-{_PRE_ID}(?:\.{_PRE_ID})*)"
@@ -658,7 +660,10 @@ def parse_version(version: str) -> tuple[int, int, int, tuple[Any, ...]] | None:
     pre = re.match(r"[^-+]+-([^+]+)", version)
     if pre and any(len(x) > 1 and x.isdigit() and x[0] == "0" for x in pre.group(1).split(".")):
         return None  # a numeric prerelease identifier has no leading zero (semver 2.0.0, node-semver)
-    return int(match.group(1)), int(match.group(2)), int(match.group(3)), _pre_parts(pre.group(1) if pre else None)
+    numbers = int(match.group(1)), int(match.group(2)), int(match.group(3))
+    if max(numbers) > MAX_SAFE_INTEGER:
+        return None
+    return (*numbers, _pre_parts(pre.group(1) if pre else None))
 
 
 def _is_x(value: str | None) -> bool:
@@ -696,6 +701,8 @@ def _desugar(comp: str) -> list[str] | None:
         return None
     gtlt, major, minor, patch = match.group(1), match.group(2), match.group(3), match.group(4)
     pre = match.group(5) or ""
+    if (_is_x(major) and not _is_x(minor)) or (_is_x(minor) and patch is not None and not _is_x(patch)):
+        return None  # node-semver 7.8 (invalidXRangeOrder): a wildcard may not be followed by a number
     any_x = _is_x(major) or _is_x(minor) or _is_x(patch)
     if gtlt == "=" and any_x:
         gtlt = None
@@ -754,6 +761,7 @@ def parse_range(spec: str) -> list[list[Comparator]] | None:
     """An npm version range as comparator sets (OR of ANDs), or None when it is not a range."""
     if len(spec) > 256:
         return None
+    spec = re.sub(_BUILD, "", spec)  # node-semver 7.8 strips build metadata from the whole range first
     sets: list[list[Comparator]] = []
     for alternative in spec.split("||"):
         text = _COMPARATOR_TRIM_RE.sub(r"\1\2\3", alternative.strip())
@@ -775,6 +783,8 @@ def parse_range(spec: str) -> list[list[Comparator]] | None:
             if not match:
                 return None
             major, minor, patch = int(match.group(2)), int(match.group(3)), int(match.group(4))
+            if max(major, minor, patch) > MAX_SAFE_INTEGER:
+                return None
             comparators.append((match.group(1) or "=", (major, minor, patch, _pre_parts(match.group(5)[1:] if match.group(5) else None))))
         # node-semver (parseRange): equal comparators count once, so `* *` is `*`; an empty alternative is `*`
         # (Codex on #274). A `*` next to another comparator matches what the other one matches (satisfies skips it).

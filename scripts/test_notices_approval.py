@@ -120,7 +120,7 @@ class DecisionTest(unittest.TestCase):
 
 
 class FakeApi:
-    def __init__(self, pr: dict[str, Any], files: list[dict[str, Any]], reviews: list[dict[str, Any]], codeowners: str = CODEOWNERS, fail_owners: bool = False) -> None:
+    def __init__(self, pr: dict[str, Any], files: list[dict[str, Any]], reviews: list[dict[str, Any]], codeowners: str = CODEOWNERS, fail_owners: bool | str = False) -> None:
         self.pr, self.files, self.reviews, self.codeowners, self.fail_owners = pr, files, reviews, codeowners, fail_owners
         self.paths: list[str] = []
 
@@ -135,7 +135,7 @@ class FakeApi:
     def raw(self, path: str) -> str:
         self.paths.append(path)
         if self.fail_owners:
-            raise subprocess.CalledProcessError(1, "gh")
+            raise subprocess.CalledProcessError(1, "gh", stderr=self.fail_owners if isinstance(self.fail_owners, str) else "gh: Not Found (HTTP 404)")
         return self.codeowners
 
 
@@ -170,10 +170,47 @@ class MainTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("nobody can approve", out)
 
+    def test_a_codeowners_file_that_cannot_be_read_is_its_own_message_and_red(self) -> None:
+        for detail in ("gh: Server Error (HTTP 502)", "gh: API rate limit exceeded (HTTP 403)", "gh: dial tcp: i/o timeout"):
+            with self.subTest(detail=detail):
+                code, out = run_main(FakeApi(pull(), self.NOTICES, [], fail_owners=detail))
+                self.assertEqual(code, 1)
+                self.assertIn("::error title=CODEOWNERS unreadable::", out)
+                self.assertIn(detail.split("gh: ")[1], out)
+                self.assertNotIn("nobody can approve", out)
+
     def test_a_listing_that_reaches_the_limit_counts_as_a_change(self) -> None:
         many = [{"filename": f"f{i}"} for i in range(na.FILES_LIMIT)]
         self.assertEqual(run_main(FakeApi(pull(), many, []))[0], 1)
         self.assertEqual(run_main(FakeApi(pull(), many[:-1], []))[0], 0)
+
+
+
+class ApiTest(unittest.TestCase):
+    """Api talks to gh: the call forms are what the runner's gh has to understand (no --slurp, which needs gh 2.48)."""
+
+    def run_api(self, stdout: str) -> tuple[list[Any], list[list[str]]]:
+        calls: list[list[str]] = []
+
+        def fake(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, stdout=stdout, stderr="")
+
+        original = subprocess.run
+        subprocess.run = fake  # type: ignore[assignment]
+        try:
+            return na.Api().pages("repos/o/r/pulls/7/files?per_page=100"), calls
+        finally:
+            subprocess.run = original
+
+    def test_pages_reads_one_json_object_per_line_across_pages(self) -> None:
+        items, calls = self.run_api('{"filename":"a"}\n{"filename":"b"}\n\n{"filename":"c"}\n')
+        self.assertEqual([i["filename"] for i in items], ["a", "b", "c"])
+        self.assertEqual(calls, [["gh", "api", "--paginate", "--jq", ".[] | tojson", "repos/o/r/pulls/7/files?per_page=100"]])
+        self.assertNotIn("--slurp", calls[0])
+
+    def test_an_empty_listing_is_an_empty_list(self) -> None:
+        self.assertEqual(self.run_api("")[0], [])
 
 
 if __name__ == "__main__":

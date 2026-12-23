@@ -727,10 +727,13 @@ and reach a milestone with its sync pull request. Dependabot opens no version up
   (Docker images); a security fix comes at once. A release without a timestamp is never treated as old enough. Docker Hub
   dates every tag by its last push, so a re-pushed tag starts the wait again for its digest update. GHCR and MCR give no
   timestamps; their updates are offered without a wait, but they only sit in owned files and never merge by themselves.
-- **Automerge.** Renovate merges an update by itself once every check of the pull request is green, but only when it
-  changes nothing but files without a code owner (`.github/CODEOWNERS`): `composer.lock`, the `package-lock.json` files
-  and `docker/base-images.env`. `renovate.json` stays owned, because it decides what merges without review. That covers
-  updates inside the declared range and patch, minor and digest updates of the base images. Lockfile maintenance
+- **Automerge.** Renovate merges an update by itself once every check of the pull request is green, but only for the
+  kinds `renovate.json` marks `automerge`: updates inside the declared range, which change only `composer.lock` or a
+  `package-lock.json`, and patch, minor and digest updates of the base images in `docker/base-images.env`. Those files
+  have no code owner (`.github/CODEOWNERS`), and `renovate.json` stays owned, because it decides what merges without
+  review. The ruleset of `main` asks for a code owner's approval, the one of `milestone/**` for no review at all, so on a
+  milestone only these `automerge` rules and the required checks stand between an update and the merge; anything else
+  waits for the maintainer. Lockfile maintenance
   (Mondays) refreshes the transitive versions and is merged by the maintainer: it has no release timestamps, so the
   waiting time cannot hold its new versions back. The required check `Lockfile sources` (`scripts/lockfile_sources.py`) keeps every locked download on its
   expected host: `https://registry.npmjs.org/` with a sha512 integrity for npm, GitHub or Packagist over https for
@@ -744,7 +747,7 @@ and reach a milestone with its sync pull request. Dependabot opens no version up
   branch); bundled copies inside another package's tarball are never an allowed version. Whether an entry is
   bundled follows from the tree (a package above it that bundles it), not from its `inBundle` flag, and the two must
   agree. Every dependency must also resolve, by Node's lookup, to a copy that satisfies the range its consumer declares
-  (the "invalid" of `npm ls`, with npm's own range rules: `^`, `~`, `||`, hyphen and x-ranges, prereleases only next to a
+  (the "invalid" of `npm ls`, with the range rules of node-semver 7.8.6, the version in npm 11.21 and 12.2: `^`, `~`, `||`, hyphen and x-ranges, prereleases only next to a
   comparator of the same `major.minor.patch`, `npm:` aliases, flat `overrides` of `package.json`), so a package that moved
   in the tree cannot load a version its own range excludes, and a dependency that the lock does not hold at all (a required
   one; optional ones and optional peers may be missing) is refused too. An override that names a scope or a selector (`a@^1`,
@@ -764,7 +767,7 @@ and reach a milestone with its sync pull request. Dependabot opens no version up
   does the same on an update; a lock built from scratch is complete). The lockfile check refuses exactly that shape (a dependency
   the lock does not hold). So the lockfile of these pull requests is a hand step: on the Renovate branch, delete
   `.github/release-tools/package-lock.json`, run `npm install --package-lock-only --ignore-scripts --allow-remote=all` in
-  `.github/release-tools/` with the npm of `engines`/CI (the flag is only for this local run; the committed lock keeps
+  `.github/release-tools/` with npm 12 (the flag is only for this local run; the committed lock keeps
   every download on `registry.npmjs.org` with its integrity, which `Lockfile sources` checks), commit the lock and let
   Renovate rebase. Check the diff for what `Lockfile sources` reads (new transitive majors are judged against the target
   branch there).
@@ -780,7 +783,7 @@ and reach a milestone with its sync pull request. Dependabot opens no version up
 - **Base images.** `docker/base-images.env` is the only place the base images are pinned (`NAME_IMAGE=repository:tag@sha256:<digest>`);
   `docker/Dockerfile` declares them as `ARG` without a default. The check `Base image pins` (`scripts/base_images.py
   check`, a required check) fails when the two differ, and when a pin names an image that is not on the allowlist in
-  `scripts/base_images.py`: without a code owner on the pin file, only a tag or a digest may change unreviewed. On a
+  `scripts/base_images.py`: the pin file is one of the two kinds of file Renovate may merge by itself (`renovate.json`), so only a tag or a digest may change unreviewed. On a
   pull request a pin may also not go down against the target branch or change its flavour (`-php8.5-trixie`), and
   every pin that changes must carry the digest Docker Hub serves for its tag at that moment.
 

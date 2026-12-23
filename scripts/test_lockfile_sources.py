@@ -511,8 +511,24 @@ class NpmGraphTest(unittest.TestCase):
 
 class SemverTest(unittest.TestCase):
     # Expected results come from node-semver itself (semver.satisfies, None where
-    # semver.validRange rejects the range), taken from the copy npm ships with.
+    # semver.validRange rejects the range), taken from node-semver 7.8.6, the copy npm 12.2.3 ships.
     CASES: list[tuple[str, str, bool | None]] = [
+        # review on #274, N3: node-semver 7.8.6 (the copy npm 12.2.3 ships) refuses a wildcard followed by a number
+        # and a number above 2^53-1; 7.7 accepted the first.
+        ('x.2', '1.0.0', None),
+        ('*.0', '1.0.0', None),
+        ('1.x.3', '1.2.3', None),
+        ('>=x.10', '1.0.0', None),
+        ('x.x.2', '1.0.0', None),
+        ('1.x.x', '1.2.3', True),
+        ('1.x', '1.2.3', True),
+        ('^1.x.2', '1.5.0', True),
+        ('~x.1', '1.0.0', True),
+        ('>=9007199254740992', '1.0.0', None),
+        ('^9007199254740991', '1.0.0', None),
+        ('*', '9007199254740992.0.0', False),
+        ('9007199254740991.0.0', '9007199254740991.0.0', True),
+        ('>=1.0.0+b', '1.0.0', True),
         # review on #274, M3: a hyphen inside a prerelease identifier, `*` next to a prerelease range, `==`.
         ('>=3.1.10--x', '3.1.10-rc.1', True),
         ('>=3.1.10-rc.0', '3.1.10-rc.1', True),

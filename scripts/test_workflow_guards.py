@@ -559,6 +559,27 @@ class LicenceGateApprovalTest(unittest.TestCase):
         self.assertIn("github.event.review.state == 'approved'", self.REVIEW)
         self.assertIn("github.event.review.state == 'changes_requested'", self.REVIEW)
 
+    def test_only_a_review_of_the_owner_a_member_or_a_collaborator_starts_the_rerun(self) -> None:
+        # Anybody with an account can review a public pull request (review on #274, N1).
+        job = self.REVIEW[self.REVIEW.index("\n  rerun:\n") :]
+        self.assertIn("""contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.review.author_association)""", job)
+
+    def test_the_run_is_found_by_pull_request_and_head_not_by_the_commit_alone(self) -> None:
+        # The commit hash is public: a pull request from a fork can carry it (N2).
+        self.assertIn('PULL: ${{ github.event.pull_request.number }}', self.REVIEW)
+        self.assertIn('jq -r --argjson pull "$PULL"', self.REVIEW)
+        self.assertIn("select(any(.pull_requests[]?; .number == $pull))", self.REVIEW)
+        self.assertIn('select(.conclusion != "action_required")', self.REVIEW)
+
+    def test_the_owner_texts_say_what_the_rulesets_ask_for(self) -> None:
+        # The ruleset of milestone/** asks for no review; the code owner rule is main's (N5).
+        owners = (ROOT / ".github" / "CODEOWNERS").read_text()
+        self.assertNotIn("main and milestone/** requires a code owner", owners)
+        self.assertIn("ruleset on milestone/**", owners)
+        contributing = (ROOT / "CONTRIBUTING.md").read_text()
+        self.assertNotIn("changes nothing but files without a code owner", contributing)
+        self.assertNotIn("without a code owner on the pin file", contributing)
+
     def test_the_texts_name_the_real_condition(self) -> None:
         contributing = (ROOT / "CONTRIBUTING.md").read_text()
         self.assertIn("scripts/notices_approval.py", contributing)
