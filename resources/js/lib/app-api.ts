@@ -42,8 +42,11 @@ export function appRequest(
     method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     body?: unknown,
     send: typeof fetch = (input, init) => appFetch(input, init),
+    /** Further fetch options, e.g. `keepalive` for a request sent while the page is being left. */
+    options: Pick<RequestInit, 'keepalive'> = {},
 ): Promise<Response> {
     return send(url, {
+        ...options,
         method,
         credentials: 'same-origin',
         headers: appHeaders(),

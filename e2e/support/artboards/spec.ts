@@ -41,4 +41,13 @@ export type ArtboardSpec = {
     expect: ArtboardExpectation;
     /** Headings, controls (`role:name`) and texts that only one state shows. */
     inState?: ArtboardStateElements;
+    /**
+     * Controls (`role:name`) the page has and the approved artboard does not
+     * draw. Each one is a deliberate addition decided by the maintainer and
+     * recorded in docs/designs/0.1.0/README.md ("Additions to the approved
+     * artboards"), so the page does not depart from the mockup unnoticed. A
+     * view that takes the spec checks them in its `inState`; they are not part
+     * of `expect`, which holds what the artboard shows.
+     */
+    additions?: string[];
 };

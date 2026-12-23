@@ -68,6 +68,53 @@ describe('Collapsible', () => {
         expect(save).toHaveBeenCalledWith('dashboard.attention', true);
     });
 
+    it('stores a waiting change when the page is hidden, also into the back/forward cache', () => {
+        const save = render();
+        button().click();
+        flushSync();
+        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+        expect(save).toHaveBeenCalledOnce();
+        expect(save).toHaveBeenCalledWith('dashboard.attention', true);
+    });
+
+    it('sends the real request of the page with keepalive, also when it is sent before the page is hidden', async () => {
+        const fetched = vi.fn(async () => new Response(null, { status: 204 }));
+        vi.stubGlobal('fetch', fetched);
+        render({ save: undefined });
+        button().click();
+        // No pagehide: the request of the usual delay carries keepalive as well.
+        await vi.waitFor(() => expect(fetched).toHaveBeenCalledOnce(), { timeout: 2000 });
+        await vi.waitFor(() => expect(fetched).toHaveBeenCalledOnce());
+        const [url, init] = fetched.mock.calls[0] as unknown as [string, RequestInit];
+        expect(url).toBe('/api/v1/app/me/ui/collapsed');
+        expect(init.keepalive).toBe(true);
+        expect(init.body).toBe(JSON.stringify({ section: 'dashboard.attention', collapsed: true }));
+        vi.unstubAllGlobals();
+    });
+
+    it('stores a waiting change only once when the page is hidden and then goes away', () => {
+        const save = render();
+        button().click();
+        window.dispatchEvent(new PageTransitionEvent('pagehide'));
+        void unmount(app!);
+        app = undefined;
+        expect(save).toHaveBeenCalledOnce();
+    });
+
+    it('stops listening for pagehide when the section goes away', () => {
+        // A listener left behind would keep a gone section (and its store) alive for the life of the page.
+        const added = vi.spyOn(window, 'addEventListener');
+        const removed = vi.spyOn(window, 'removeEventListener');
+        render();
+        const listener = added.mock.calls.find(([type]) => type === 'pagehide')?.[1];
+        expect(listener).toBeTypeOf('function');
+        void unmount(app!);
+        app = undefined;
+        expect(removed).toHaveBeenCalledWith('pagehide', listener);
+        added.mockRestore();
+        removed.mockRestore();
+    });
+
     it('starts from the stored value of the page props', () => {
         props.value = { ui: { collapsed: { 'dashboard.attention': true } } };
         render();

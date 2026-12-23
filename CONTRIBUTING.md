@@ -476,7 +476,9 @@ input:
   visible area, the frame sits at the top on a short screen and scrolls inside, the focus stays inside, Escape and a tap
   beside it close it (a child that handles Escape first calls `preventDefault`), and the focus goes back to the opener.
 - A search on a phone is `resources/js/components/ui/SearchDialog.svelte`: 250 ms after the last keystroke, stale answers
-  dropped, Escape closes the list first and then the dialog.
+  dropped, Escape closes the list first and then the dialog. No page uses it yet: the catalogue of task 7 opens it from
+  the magnifier on a phone (plan, task 7; artboard `Catalog-Phone`), so it is on the `PLANNED` list of
+  `e2e/support/unused-components.ts` until then, and the case for its dialog comes with that page.
 - Anything fixed or sized to the screen uses `var(--vvh)`, the visible height published by `resources/js/lib/viewport.ts`,
   never `vh`, `dvh` or `window.innerHeight`.
 - Text in fields is at least 16 px, so iOS does not zoom the page.
@@ -484,9 +486,30 @@ input:
   field.
 - A list next to a field (a combobox, a popover) measures its room with `listRoom()` from `lib/viewport.ts` each time
   it opens and flips above the field when the keyboard leaves too little below.
-- Every interface with an input gets a case in `e2e/keyboard.spec.ts`, in both modes: `resized` (layout viewport shrinks)
-  and `covered` (the keyboard only covers the visual viewport). The case asserts that the field, its first option and
-  the main buttons lie inside the visible area.
+- Every interface with an input gets a case in `e2e/support/keyboard-cases.ts` (run by `e2e/keyboard.spec.ts`), in both
+  modes: `resized` (layout viewport shrinks) and `covered` (the keyboard only covers the visual viewport). The case
+  asserts that the field, its first option and the main buttons lie inside the visible area, and that the frame of a
+  dialog lies inside the screen. Test data has long names (a word without a break opportunity at the length of the
+  field), so a title that cannot wrap or a dialog that does not scroll inside fails.
+- The first option is checked for a list the page draws itself (a `Segmented` radio group, a combobox of the page). The
+  popup of a native `<select>` or `<datalist>` is drawn by the browser outside the page, so no test can measure it: a
+  case for such a control checks the field and what the page offers around it, and the real device check covers the
+  popup.
+- A guard (`e2e/source-guards.spec.ts`, no browser) follows the imports the way the bundler does and fails for every
+  dialog, search field and combobox of a file the application reaches, when no case names that usage in `covers`
+  (`<file>#<kind>:<key>`, read from the source by `e2e/support/keyboard-surfaces.ts`). It counts per usage, not per file
+  and not per spelling of an import: an alias, a relative path, a barrel, a re-export (`export … from`, also through
+  further modules), a native `<select>`, `<datalist>`, `<input list>`, `<dialog>`, `role="dialog"` and `role="listbox"`
+  all count, and a second dialog in a file that already has one needs its own case. A dynamic `import('…')` of a dialog
+  source is reported as a usage named `dynamic` that a case has to cover, because the source does not say which tag
+  shows it. Each of these has a probe in the spec. It reads text, so a dialog built from a path assembled at run time,
+  or a component chosen by name (`<svelte:component this={…}>`), is not seen; a component of its own that wraps a dialog
+  is the usage of the file that holds the dialog. Add the case with the dialog, not afterwards.
+- A case's data goes away in `cleanup`, which the spec runs in a context of its own after the case, also after a
+  timeout. Names of test data start with `E2E keyboard`, so a cleanup finds what an interrupted run left.
+- `vh`, `dvh`, `svh`, `lvh` and Tailwind's `h-screen`, `h-dvh` need `var(--vvh, …)` instead; the vitest guard
+  `resources/js/lib/viewport-units.test.ts` fails on a fixed viewport height anywhere in `resources/js`, `resources/css`
+  and `resources/views`.
 
 ### Web UI: language, sections and empty views
 
@@ -552,8 +575,10 @@ error when the two differ.
       -f docker/Dockerfile --target e2e -t tesserarr:e2e-next .
   E2E_NEXT_IMAGE=tesserarr:e2e-next scripts/e2e/run.sh tesserarr:e2e
   ```
-- **On-screen keyboard** (`e2e/keyboard.spec.ts`). Every dialog, search and combobox adds a case to `keyboardCases`;
-  each case runs in all four modes and uses `expectInSight` from `e2e/support/keyboard.ts`. A check on a real Android
+- **On-screen keyboard** (`e2e/keyboard.spec.ts`). Every dialog, search and combobox adds a case to `keyboardCases` in
+  `e2e/support/keyboard-cases.ts` (with `covers`, and `prepare`/`open`/`cleanup` for data it makes and the state it
+  starts from); each case runs once, in all four modes one after the other, and uses `expectInSight` from
+  `e2e/support/keyboard.ts`. A check on a real Android
   phone with Chrome and an iPhone with Safari stays part of the release acceptance.
 
 ## Website

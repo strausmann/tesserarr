@@ -201,13 +201,8 @@ SPDX-License-Identifier = "MIT"
 # AGPL header inline; they are not covered here.
 [[annotations]]
 path = [
-  "resources/js/components/ui/alert/**",
   "resources/js/components/ui/button/**",
-  "resources/js/components/ui/card/**",
-  "resources/js/components/ui/checkbox/**",
-  "resources/js/components/ui/dialog/**",
   "resources/js/components/ui/input/**",
-  "resources/js/components/ui/input-otp/**",
   "resources/js/components/ui/label/**",
   "resources/js/components/ui/separator/**",
   "resources/js/components/ui/sonner/**",
