@@ -910,15 +910,20 @@ def range_errors(lock: dict[str, Any], name: str, manifest: dict[str, Any]) -> l
         ("dependencies", False), ("devDependencies", False), ("optionalDependencies", True), ("peerDependencies", False),
     )  # fmt: skip
     root_meta = manifest.get("peerDependenciesMeta") or {}
+    root_optional = manifest.get("optionalDependencies") or {}
     for kind, optional in roots:
         for dependency, spec in (manifest.get(kind) or {}).items():
+            if kind in ("dependencies", "devDependencies") and dependency in root_optional:
+                continue  # npm: the optional declaration of a name overrides the required one (Codex on #274)
             meta_optional = kind == "peerDependencies" and isinstance(root_meta.get(dependency), dict) and bool(root_meta[dependency].get("optional"))
             check("", "package.json", dependency, spec, optional or meta_optional)
     for key, entry in sorted(packages.items()):
         meta = entry.get("peerDependenciesMeta") or {}
+        optional_specs = entry.get("optionalDependencies") or {}
         for dependency, spec in (entry.get("dependencies") or {}).items():
-            check(key, key, dependency, spec, False)
-        for dependency, spec in (entry.get("optionalDependencies") or {}).items():
+            if dependency not in optional_specs:  # the optional declaration of a name overrides the required one
+                check(key, key, dependency, spec, False)
+        for dependency, spec in optional_specs.items():
             check(key, key, dependency, spec, True)
         for dependency, spec in (entry.get("peerDependencies") or {}).items():
             check(key, key, dependency, spec, isinstance(meta.get(dependency), dict) and bool(meta[dependency].get("optional")))
