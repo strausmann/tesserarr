@@ -14,6 +14,7 @@ use Database\Seeders\RolesSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Process;
+use Tests\Support\DeadlockCounter;
 
 /*
 | The hourly release of expired reservations runs while a request of the
@@ -43,6 +44,8 @@ it('lets the release of expired reservations and a request of the same account w
     // Run out an hour ago.
     DB::table('account_email_claims')->update(['reserved_until' => now()->subHour()]);
     DB::table('users')->where('id', $user->id)->update(['pending_email_reserved_until' => now()->subHour()]);
+
+    $deadlocksBefore = DeadlockCounter::read();
 
     // The request: holds the account row, as request() does.
     config(['database.connections.race_request' => config('database.connections.'.config('database.default'))]);
@@ -74,6 +77,9 @@ it('lets the release of expired reservations and a request of the same account w
 
     expect($waited)->toBeTrue('the release never waited, so the race did not happen')
         ->and($claims)->toBe(1)
+        // Waiting is not enough: in the other lock order the two deadlock, the release loses, runs again
+        // (EmailConfirmation::ATTEMPTS) and ends with the same output.
+        ->and(DeadlockCounter::read() - $deadlocksBefore)->toBe(0, 'PostgreSQL resolved a deadlock between the release and the request')
         ->and($result->successful())->toBeTrue($result->output().$result->errorOutput())
         ->and($result->output())->toContain('1 reservation(s) released')
         ->and(DB::table('account_email_claims')->count())->toBe(0);

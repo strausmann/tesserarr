@@ -431,6 +431,11 @@ it('lets the second of two concurrent device polls finish quietly when the first
 });
 
 it('sends a test mail to the own address and reports a failure by its reason', function () {
+    // The clock is frozen, so both entries carry the very same timestamp (compared to the microsecond below). The
+    // order of the two outcomes is then not decided by a clock that ticks between the requests; mailEntries() lists
+    // them by id. (This does not prove that the order comes from the id: PostgreSQL returns equal rows in insertion
+    // order, so the same list would come out of an unordered select.)
+    CarbonImmutable::setTestNow('2026-12-01 10:00:00');
     $sink = new SmtpSink;
     readySmtpAccount($sink->port);
 
@@ -440,7 +445,10 @@ it('sends a test mail to the own address and reports a failure by its reason', f
 
     readySmtpAccount(Tests\Support\closedPort());
     ($this->as)()->post('/settings/mail/test')->assertSessionHasErrors(['test' => __('mail.error.delivery_failed')]);
-    expect(mailEntries($this->base, AuditAction::MailTested)->pluck('outcome')->all())->toBe([AuditOutcome::Done, AuditOutcome::Denied]);
+    $tested = mailEntries($this->base, AuditAction::MailTested);
+    expect($tested->map(fn ($entry) => $entry->occurred_at->format('Y-m-d H:i:s.u'))->unique()->all())->toHaveCount(1)
+        ->and($tested->pluck('outcome')->all())->toBe([AuditOutcome::Done, AuditOutcome::Denied]);
+    CarbonImmutable::setTestNow();
 
     $friendless = User::factory()->operator()->create();
     ($this->as)($friendless)->post('/settings/mail/test')->assertSessionHasErrors(['test' => __('mail.error.no_own_address')]);

@@ -34,6 +34,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\Fluent\AssertableJson;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
+use Tests\Support\EnvSnapshot;
 
 /*
 | The account address (task 8a, Spec 16.16): optional, unique across accounts,
@@ -348,17 +349,16 @@ it('disables entering an account address when the operator switch is off or no t
 ]);
 
 it('defines no log mailer outside the local environment', function () {
-    $config = fn (string $env) => (function () use ($env) {
-        $previous = getenv('APP_ENV');
-        putenv("APP_ENV={$env}");
-        $_ENV['APP_ENV'] = $env;
+    // env() reads $_SERVER before $_ENV and putenv(), and a parallel worker (`pest --parallel`) has APP_ENV in its
+    // real environment, so $_SERVER holds it. EnvSnapshot writes all three places and puts every one back.
+    $config = function (string $env) {
+        $snapshot = (new EnvSnapshot)->set(['APP_ENV' => $env]);
         try {
             return require config_path('mail.php');
         } finally {
-            putenv('APP_ENV='.$previous);
-            $_ENV['APP_ENV'] = $previous;
+            $snapshot->restore();
         }
-    })();
+    };
 
     expect($config('production')['mailers'])->not->toHaveKey('log')
         ->and($config('production')['mailers']['failover']['mailers'])->not->toContain('log')

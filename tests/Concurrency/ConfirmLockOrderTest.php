@@ -15,6 +15,8 @@ use Database\Seeders\RolesSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Process;
+use Tests\Support\ChildLockWait;
+use Tests\Support\DeadlockCounter;
 
 /*
 | A resend (request()) holds the account row and then voids the older links;
@@ -48,27 +50,33 @@ it('lets a confirmation and a resend of the same account wait for each other ins
         return true;
     });
 
+    $deadlocksBefore = DeadlockCounter::read();
+
     // The resend: holds the account row, as request() does.
     config(['database.connections.race_resend' => config('database.connections.'.config('database.default'))]);
     $resend = DB::connection('race_resend');
     $resend->beginTransaction();
     $resend->table('users')->where('id', $user->id)->lockForUpdate()->first(['id']);
 
+    // The child names its database session, so the wait below looks for this child and nobody else
+    // (libpq reads PGAPPNAME at connect time).
+    $applicationName = 'confirm-lock-order-'.bin2hex(random_bytes(4));
+    // "--": a token that starts with "-" (base64url has one) is an argument, not an option of artisan.
     $confirm = Process::path(base_path())->timeout(60)->env([
         'APP_ENV' => 'testing',
+        'PGAPPNAME' => $applicationName,
         // The barrier is bound but never reached: confirm() has no barrier point.
         'TESSERARR_TEST_BARRIER' => 'advisory',
         'TESSERARR_TEST_BARRIER_POINT' => 'email.claim',
         'TESSERARR_TEST_BARRIER_KEY' => (string) crc32('confirm-lock-order'),
-    ])->start([PHP_BINARY, 'artisan', 'tesserarr:test:race', 'email.claim', 'ConfirmEmail', $token]);
+    ])->start([PHP_BINARY, 'artisan', 'tesserarr:test:race', '--', 'email.claim', 'ConfirmEmail', $token]);
 
-    $waited = false;
+    $blocked = null;
     $voided = null;
     try {
-        $deadline = microtime(true) + 15;
-        while (! ($waited = (int) $resend->scalar("select count(*) from pg_locks where locktype = 'transactionid' and not granted") > 0) && microtime(true) < $deadline) {
-            usleep(20_000);
-        }
+        // Only a failure waits this long: a child that boots normally is blocked within a second or two.
+        // The wait ends early when the child ends, so a broken child is not waited for either.
+        $blocked = ChildLockWait::until($resend, $applicationName, fn () => $confirm->running(), 45.0);
         // Then voids the older links, as request() does.
         $voided = $resend->table('email_confirmations')->where('user_id', $user->id)->whereNull('used_at')->update(['used_at' => now()]);
         $resend->commit();
@@ -83,9 +91,15 @@ it('lets a confirmation and a resend of the same account wait for each other ins
     $lines = array_values(array_filter(explode("\n", trim($result->output()))));
     $payload = json_decode((string) end($lines), true);
 
-    expect($waited)->toBeTrue('the confirmation never waited, so the race did not happen')
+    // The child's own words: its boot time is the first line of stderr (RaceCommand), then its result.
+    $childSays = sprintf('child exit %s, output: %s', var_export($result->exitCode(), true), trim($result->errorOutput()."\n".$result->output()));
+
+    expect($blocked)->toBeNull("the confirmation never blocked behind the resend ({$blocked}), so the race did not happen; {$childSays}")
         ->and($voided)->toBe(1)
-        ->and($result->successful())->toBeTrue($result->output().$result->errorOutput())
+        // Waiting for each other is not enough: with the locks in the other order the two deadlock, the child
+        // loses, runs again (EmailConfirmation::ATTEMPTS) and ends with the same result as a correct order.
+        ->and(DeadlockCounter::read() - $deadlocksBefore)->toBe(0, "PostgreSQL resolved a deadlock between the resend and the confirmation; {$childSays}")
+        ->and($result->successful())->toBeTrue($childSays)
         // The link was voided first, so it is refused cleanly, not with an error.
         ->and($payload['result']['confirmed'] ?? null)->toBeFalse();
 });

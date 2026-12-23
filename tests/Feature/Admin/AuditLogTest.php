@@ -47,6 +47,18 @@ it('lists the newest entries first, a page as long as ui.page_size, with links t
         ->where('newer', fn ($url) => is_string($url) && str_contains($url, 'after=')));
 });
 
+it('lists entries with the very same timestamp by id, newest first', function () {
+    $operator = User::factory()->operator()->create();
+    Date::setTestNow('2026-12-01 10:00:00');
+    logEntries(4, Actor::cli('ops'));
+
+    $this->actingAs($operator)->get('/audit?source=cli')->assertInertia(fn (Assert $page) => $page
+        ->where('total', 4)
+        // The precondition: one timestamp for all four, so only the id can decide the order.
+        ->where('entries', fn ($entries) => collect($entries)->pluck('at')->unique()->count() === 1)
+        ->where('entries', fn ($entries) => collect($entries)->pluck('context.n')->all() === [4, 3, 2, 1]));
+});
+
 it('filters by period, origin, actor and action', function () {
     $operator = User::factory()->operator()->create(['username' => 'alice']);
     logEntries(2, Actor::user($operator));
