@@ -12,6 +12,7 @@ Traefik oder nginx.
 - Reiche die Absenderadresse in `X-Forwarded-For` durch und trag den Proxy in `TESSERARR_TRUSTED_PROXIES` ein, damit das
   Zugriffsprotokoll und die Anmelde-Drosselung die echte Adresse sehen ([Konfiguration](/tesserarr/de/install/configuration/)).
 - Setze `APP_URL` auf die öffentliche `https://`-Adresse.
+- Setz die Sicherheits-Header nicht ein zweites Mal: Die Instanz sendet sie selbst, siehe [Sicherheits-Header](/tesserarr/de/install/security-headers/).
 
 ## Wenn dem Proxy nicht vertraut wird
 

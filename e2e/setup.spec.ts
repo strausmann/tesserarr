@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './support/test';
 import { assertUiGate, signInAs } from './support/gate';
 import { setup } from './support/artboards/setup';
 import { setupPhone } from './support/artboards/setup-phone';

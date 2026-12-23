@@ -54,3 +54,4 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0019](0019-friend-plex-link-opens-the-library.md) | A friend's Plex link opens the library | accepted | 2026-12-15 |
 | [0020](0020-media-shares-from-plex-closed-roots-and-path-pairs.md) | Media shares from Plex libraries, closed roots and path pairs | accepted | 2026-12-15 |
 | [0021](0021-audit-retention-prune-as-the-one-exception-to-append-only.md) | The audit retention prune, the one exception to the append-only log | accepted | 2026-12-23 |
+| [0023](0023-security-headers-and-an-enforced-content-security-policy.md) | Security headers and an enforced Content Security Policy | accepted | 2026-12-23 |

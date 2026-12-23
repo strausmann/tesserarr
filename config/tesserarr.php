@@ -21,6 +21,15 @@ return [
     ))),
 
     /*
+    | HSTS (Strict-Transport-Security, ADR-0023): the max-age in seconds the instance announces on a connection it
+    | recognises as https, which behind a proxy needs that proxy in TESSERARR_TRUSTED_PROXIES. 0 sends none, for an
+    | operator whose proxy sets its own policy. Never includeSubDomains, never preload: those decide for the whole
+    | domain, which the instance does not own.
+    */
+
+    'hsts_max_age' => max(0, (int) env('TESSERARR_HSTS_MAX_AGE', 31536000)),
+
+    /*
     | Host names the instance answers to besides the host of APP_URL (and
     | localhost / 127.0.0.1 / [::1] for the health check inside the container),
     | comma-separated. A request with any other Host header is refused

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './support/test';
 import type { BrowserContext, Page } from '@playwright/test';
 import { signInAs } from './support/gate';
 
@@ -88,7 +88,12 @@ test('records a request to a foreign host (the recorder can fail)', async ({
 }) => {
     const context = await browser.newContext({ locale: 'de-DE' });
     const page = await context.newPage();
-    await signInAs(page, 'friend');
+    // A page of another origin without a policy: a page of the instance may not reach a foreign
+    // host any more (connect-src, ADR-0023), so the recorder could not be shown to see one.
+    await page.route('http://recorder.example.invalid/', (route) =>
+        route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }),
+    );
+    await page.goto('http://recorder.example.invalid/');
     const seen = recordAddresses(context, page);
 
     // Not reachable from the test network; the request is recorded when it is made.
