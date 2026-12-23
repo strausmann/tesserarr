@@ -15,7 +15,18 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The per-address limit of the token path, before the token is looked up:
- * a flood of made-up bearers is cut off without a database query.
+ * a flood of made-up bearers is cut off before Sanctum reads the token table.
+ *
+ * It does touch the cache, though: the counter lives in the store of
+ * CACHE_STORE, and with the default `database` store every request costs one
+ * query on the cache table (and one write for the hit). The claim is only that
+ * the token lookup does not happen.
+ *
+ * The count is per client address. Behind a reverse proxy that
+ * TESSERARR_TRUSTED_PROXIES does not name, every client has the address of the
+ * proxy and they all share one bucket: 600 bad requests a minute from anyone
+ * lock out every token client. The self-test check `proxy` warns about it
+ * (App\Support\SelfTest\ProxyNotice).
  *
  * Its own middleware and not `throttle:`, on purpose: Laravel sorts
  * ThrottleRequests behind the authentication middleware (middleware

@@ -21,7 +21,7 @@ test('an operator opens the self-test from the status page and asks again', asyn
     await expect(
         page.getByRole('heading', { name: 'Selbsttest' }),
     ).toBeVisible();
-    await expect(page.locator('tr[data-check]')).toHaveCount(9);
+    await expect(page.locator('tr[data-check]')).toHaveCount(10);
     await expect(
         page.locator('tr[data-check="database"]').getByText('In Ordnung'),
     ).toBeVisible();
@@ -38,7 +38,7 @@ test('an operator opens the self-test from the status page and asks again', asyn
     await expect(
         page.getByRole('button', { name: 'Erneut prüfen' }),
     ).toBeEnabled();
-    await expect(page.locator('tr[data-check]')).toHaveCount(9);
+    await expect(page.locator('tr[data-check]')).toHaveCount(10);
 });
 
 test('the self-test is reachable on a short phone with the keyboard open', async ({
