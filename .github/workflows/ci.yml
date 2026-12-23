@@ -697,6 +697,15 @@ jobs:
           docker run --rm -v "$PWD/scripts":/scripts:ro --entrypoint php "$IMAGE" \
             /scripts/third_party_notices.php verify-image /app/THIRD_PARTY_NOTICES /app/vendor/composer/installed.json
 
+      # THIRD_PARTY_NOTICES points to the licence texts of the Debian packages of the base image
+      # (/usr/share/doc/<package>/copyright): they have to be in the image, not only in the sentence.
+      # The texts of FrankenPHP, Caddy, PHP and the build tool are in the file itself (verify-image above).
+      - name: Base image licence texts in the image
+        if: steps.app.outputs.exists == 'true'
+        run: |
+          docker run --rm --entrypoint sh "$IMAGE" -c \
+            'for f in /usr/share/doc/libc6/copyright /usr/share/doc/tini/copyright /usr/share/doc/curl/copyright /usr/share/doc/openssl/copyright /usr/share/doc/postgresql-client-*/copyright; do test -s "$f" || { echo "missing: $f"; exit 1; }; done'
+
       # A report, not a gate: findings never fail the job (--exit-code 0). The
       # counts per severity and the critical and high findings go to the job
       # summary. A hard gate for CRITICAL is a separate decision.
@@ -930,7 +939,7 @@ jobs:
             'strausmann\.(cloud|de|net)'
           )
           # This file and the website's scan (with its tests) list the patterns;
-          # lockfiles and THIRD_PARTY_NOTICES (the licence texts of the packages) carry the e-mail addresses of package authors.
+          # lockfiles, THIRD_PARTY_NOTICES and its base image texts (the licence texts of the packages) carry the e-mail addresses of package authors.
           exempt=(
             ':!.github/workflows/ci.yml'
             ':!scripts/privacy_scan.py'
@@ -938,6 +947,7 @@ jobs:
             ':!composer.lock'
             ':!package-lock.json'
             ':!THIRD_PARTY_NOTICES'
+            ':!resources/licenses/base-image'
           )
           fail=0
           for p in "${ip_patterns[@]}"; do

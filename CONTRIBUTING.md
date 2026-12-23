@@ -646,12 +646,27 @@ php scripts/third_party_notices.php generate composer-licences.json npm-licences
 (That replaces `vendor/` and `node_modules/` with the production trees; run it in a throw-away copy of the repository or
 reinstall the development trees afterwards.)
 
-The generator stops when a package that asks for its licence text has no licence file in its tree, except for MIT, where
-the standard text of `LICENSES/MIT.txt` is used and the file says so. Two lists in `licence-policy.yml` steer it:
-`x-notice-build-only` names the roots of `package.json` that run at build time only (they and what only they need are
-left out), and `x-notice-borrowed-text` names a package that takes the licence file of a sibling from the same
-repository. The `Docker` job of CI reads the file inside the built image and checks that it names every Composer package
-of the image.
+**Scope.** The file covers the Composer and npm packages that ship, plus the texts in `resources/licenses/base-image/`
+(FrankenPHP, Caddy, PHP, and the helper code of the build tool that sits in the browser bundle: the module preload
+helper of Vite, whose licence is the one of Vite-Plus, Rolldown and Vite). The operating system packages of the base
+image (Debian) are not in it; their licence texts are in the image under `/usr/share/doc/<package>/copyright`, and the
+`Docker` job of CI checks with `test -s` that the ones it names exist. Evidence for the build tool (checked on the built
+bundle): it contains the module preload helper (`vite:preloadError`, `modulepreload`) and no other runtime of
+Rolldown.
+
+**What is taken over.** From the root of each shipped package: `LICENSE`, `LICENCE`, `COPYING`, `UNLICENSE`, `NOTICE`
+and the third-party notice files (`THIRD_PARTY_NOTICES`, `THIRD-PARTY-NOTICES`, `ThirdPartyNotices`,
+`ThirdPartyNoticeText`, `CopyrightNotice`), which carry the licences of code a package bundles (on the real tree
+`@scalar/api-reference` with pbkit, `@scalar/use-codemirror` with `@replit/codemirror-css-color-picker` and `unhead`
+with html5lib). No shipped package keeps such a file in a subfolder. The generator stops when a package that asks for its
+licence text has none, except for MIT: a package whose metadata names MIT but which ships no licence file gets an entry
+that says so, names the authors and the source its `composer.json`/`package.json` gives, and carries the terms of the
+MIT licence without a year or holder of its own. A package without a licence file and without an author or source
+stops the run. Two lists in `licence-policy.yml` steer the generator: `x-notice-build-only` names the roots of
+`package.json` that run at build time only (they and what only they need are left out; the run stops when a root named
+there is not in `dependencies` any more or when a shipped package needs it), and `x-notice-borrowed-text` names a
+package that takes the licence file of a sibling from the same repository. The `Docker` job of CI reads the file inside
+the built image and checks that it names every Composer package of the image and carries the base image texts.
 
 ### Dependency updates (Renovate)
 

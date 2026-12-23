@@ -19,7 +19,9 @@ declare(strict_types=1);
  *   php scripts/third_party_notices.php verify-image THIRD_PARTY_NOTICES installed.json
  *   php scripts/third_party_notices.php --self-test
  *
- * What is listed:
+ * What is listed (scope: Composer and npm packages, plus the base image texts;
+ * the Debian packages of the image are not, their texts are under
+ * /usr/share/doc/<package>/copyright):
  * - Composer: every package of the production tree except the project's own
  *   (a path repository, packages/).
  * - npm: the production tree, reduced to what the bundle can contain: the
@@ -38,8 +40,12 @@ declare(strict_types=1);
  * What is printed for each: its name, its licence expression and the text of
  * its licence files (LICENSE, COPYING, NOTICE ...), identical texts once.
  * Licences that ask for nothing (0BSD, CC0-1.0, MIT-0, Unlicense) get no text.
- * A package without a licence file whose licence is MIT gets the standard MIT
- * text of LICENSES/MIT.txt and the line "no licence file in the package".
+ * A package without a licence file whose licence is MIT gets an entry that
+ * says so, names the author and the source of its composer.json/package.json
+ * and carries the terms of LICENSES/MIT.txt without year or holder; without
+ * author and source the run stops.
+ * The texts of components outside Composer and npm (FrankenPHP, Caddy, PHP, the
+ * helper code of the build tool) are read from resources/licenses/base-image/.
  * A package without a file that licence-policy.yml names under
  * "x-notice-borrowed-text" takes the file of that sibling (same repository).
  * Any other package without a licence file stops the run (exit 2): somebody
@@ -54,8 +60,17 @@ require_once __DIR__.'/licence_gate.php';
 /** Licences whose terms do not ask for the licence text to be passed on. */
 const NOTICE_NOT_REQUIRED = ['0BSD', 'CC0-1.0', 'MIT-0', 'Unlicense'];
 
-/** File names that hold a licence text or a NOTICE, in the order they are printed. */
-const NOTICE_FILE_PATTERN = '/^(licen[cs]e|licen[cs]ing|copying|unlicense|notice)([-._][^\/]*)?$/i';
+/**
+ * File names in the root of a package that hold a licence text or a notice, in the order they are printed: LICENSE,
+ * LICENCE, LICENSING, COPYING, UNLICENSE, NOTICE(S), and the third-party notice files some packages ship for the code
+ * they bundle (THIRD_PARTY_NOTICES, THIRD-PARTY-NOTICES, ThirdPartyNotices, ThirdPartyNoticeText, CopyrightNotice),
+ * each with any suffix after a dot, dash or underscore. Only the root of the package is read: no shipped package
+ * keeps such a file in a subfolder (checked on the real tree, see CONTRIBUTING.md).
+ */
+const NOTICE_FILE_PATTERN = '/^(licen[cs]e|licen[cs]ing|copying|unlicense|notices?|third[-_]?party[-_]?notices?(text)?|copyright[-_]?notices?)([-._][^\/]*)?$/i';
+
+/** Texts of components that are in the image but come with neither Composer nor npm. */
+const NOTICE_BASE_IMAGE_FILES = ['caddy-Apache-2.0.txt', 'frankenphp-MIT.txt', 'php-PHP-3.01.txt', 'vite-rolldown-MIT.txt'];
 
 /**
  * @param  array<string, mixed>  $policy
@@ -109,6 +124,12 @@ function notices_npm_closure(array $lock, array $manifest, array $buildOnly): ar
         }
     };
 
+    foreach ($buildOnly as $name) {
+        if (! isset(((array) ($manifest['dependencies'] ?? []))[$name])) {
+            throw new LicenceGateInputError("{$name} is listed under x-notice-build-only but is not in package.json \"dependencies\": the entry is stale, remove it");
+        }
+    }
+
     $queue = [];
     foreach (array_keys((array) ($manifest['dependencies'] ?? [])) as $root) {
         if (! in_array($root, $buildOnly, true)) {
@@ -146,6 +167,15 @@ function notices_npm_closure(array $lock, array $manifest, array $buildOnly): ar
         $names[] = $name.'@'.($package['version'] ?? '');
     }
     sort($names, SORT_STRING);
+
+    // A build-only root that something shipped needs is shipped after all: its text belongs in the file.
+    foreach ($buildOnly as $name) {
+        foreach ($names as $id) {
+            if (substr($id, 0, (int) strrpos($id, '@')) === $name) {
+                throw new LicenceGateInputError("{$name} is listed under x-notice-build-only but a shipped package needs it: it is not build-only, remove it from the list");
+            }
+        }
+    }
 
     return $names;
 }
@@ -205,14 +235,67 @@ function notices_licence_files(string $directory): array
 }
 
 /**
+ * What the metadata of a package says about who holds the rights and where the code lives.
+ *
+ * @param  array<string, mixed>  $manifest  composer.json / package.json, or the entry of installed.json
+ * @return array{holders: list<string>, source: string}
+ */
+function notices_package_metadata(array $manifest): array
+{
+    $holders = [];
+    foreach ((array) ($manifest['authors'] ?? []) as $author) {
+        $name = is_array($author) ? (string) ($author['name'] ?? '') : (string) $author;
+        if (trim($name) !== '') {
+            $holders[] = trim($name);
+        }
+    }
+    $single = $manifest['author'] ?? null;
+    $single = is_array($single) ? (string) ($single['name'] ?? '') : trim((string) $single);
+    // "Name <mail> (site)" keeps the name only: an address of a person is not needed to name the holder.
+    $single = trim((string) preg_replace('/\s*[<(].*$/', '', $single));
+    if ($single !== '') {
+        $holders[] = $single;
+    }
+
+    $source = '';
+    $repository = $manifest['repository'] ?? ($manifest['source']['url'] ?? ($manifest['support']['source'] ?? ''));
+    $repository = is_array($repository) ? (string) ($repository['url'] ?? '') : (string) $repository;
+    foreach ([$repository, (string) ($manifest['homepage'] ?? '')] as $candidate) {
+        $candidate = (string) preg_replace(['/^git\+/', '/\.git$/', '/^git:\/\//', '/^ssh:\/\/git@/'], ['', '', 'https://', 'https://'], trim($candidate));
+        if ($source === '' && preg_match('#^https?://#', $candidate) === 1) {
+            $source = $candidate;
+        }
+    }
+
+    return ['holders' => array_values(array_unique($holders)), 'source' => $source];
+}
+
+/**
+ * The text for an MIT package that ships no licence file: the licence the metadata names, the holder and the source
+ * the metadata names, and the terms. No year and no holder is invented.
+ *
+ * @param  array{holders: list<string>, source: string}  $metadata
+ */
+function notices_fallback_text(array $metadata, string $mitText): string
+{
+    $terms = (string) preg_replace('/^.*?\n\n(?:Copyright[^\n]*\n\n)?/s', '', $mitText, 1);
+    $out = 'This package carries no licence file. Its metadata names the MIT licence';
+    $out .= $metadata['holders'] !== [] ? ' and the author(s): '.implode(', ', $metadata['holders']).'.' : '.';
+    $out .= $metadata['source'] !== '' ? "\nSource named by the metadata: {$metadata['source']}\n" : "\n";
+
+    return $out."\nThe terms of the MIT licence:\n\n".$terms;
+}
+
+/**
  * @param  array<string, array{label: string, expression: string}>  $packages  from licence_packages()
  * @param  array<string, mixed>  $policy
  * @param  list<string>  $shippedNpm  "name@version" the bundle can contain
  * @param  list<string>  $ownComposer  names of the project's own Composer packages
  * @param  array<string, string>  $npmDirectories  "name@version" => directory of that installation, relative to the root
+ * @param  array<string, array<string, mixed>>  $composerMeta  Composer package name => entry of installed.json
  * @return list<array{ecosystem: string, name: string, expression: string, files: array<string, string>, fallback: bool}>
  */
-function notices_entries(array $packages, array $policy, string $root, array $shippedNpm, array $ownComposer, string $mitText, array $npmDirectories = []): array
+function notices_entries(array $packages, array $policy, string $root, array $shippedNpm, array $ownComposer, string $mitText, array $npmDirectories = [], array $composerMeta = []): array
 {
     $exceptions = [];
     foreach ((array) ($policy['x-licence-exceptions'] ?? []) as $exception) {
@@ -248,8 +331,13 @@ function notices_entries(array $packages, array $policy, string $root, array $sh
             $files = notices_licence_files(dirname($directory, substr_count($name, '/') + 1).'/'.$borrowed);
         }
         if ($files === [] && notices_text_required($expression)) {
-            if (notices_licence_ids($expression) === ['MIT']) {
-                $files = ['LICENSES/MIT.txt' => $mitText];
+            $manifestFile = $directory.'/'.($ecosystem === 'composer' ? 'composer.json' : 'package.json');
+            $own = is_file($manifestFile) ? (array) json_decode((string) file_get_contents($manifestFile), true) : [];
+            $metadata = notices_package_metadata($own);
+            $fromList = notices_package_metadata($composerMeta[$name] ?? []);
+            $metadata = ['holders' => $metadata['holders'] ?: $fromList['holders'], 'source' => $metadata['source'] ?: $fromList['source']];
+            if (notices_licence_ids($expression) === ['MIT'] && ($metadata['holders'] !== [] || $metadata['source'] !== '')) {
+                $files = ['no licence file' => notices_fallback_text($metadata, $mitText)];
                 $fallback = true;
             } else {
                 $missing[] = "{$package['label']} ({$expression})";
@@ -291,8 +379,9 @@ function notices_npm_directories(array $npm): array
  * The text of the file. Packages that share every text are printed as one group.
  *
  * @param  list<array{ecosystem: string, name: string, expression: string, files: array<string, string>, fallback: bool}>  $entries
+ * @param  array<string, string>  $baseImage  file name => text of the components outside Composer and npm
  */
-function notices_render(array $entries): string
+function notices_render(array $entries, array $baseImage = []): string
 {
     $groups = [];
     foreach ($entries as $entry) {
@@ -304,11 +393,15 @@ function notices_render(array $entries): string
 
     $out = "Third-party notices of Tesserarr\n"
         ."================================\n\n"
-        ."Tesserarr itself is licensed under the GNU Affero General Public License v3.0 or later (LICENSE).\n"
-        ."The image ships the third-party packages listed below. Each keeps its own licence; the texts follow\n"
-        ."as the packages carry them. This file is generated by scripts/third_party_notices.php from the\n"
-        ."Composer and npm licence lists (CONTRIBUTING.md, \"Dependencies and licences\"); do not edit it by hand.\n"
-        ."Versions are left out on purpose: the list names every package, the lockfiles name its version.\n";
+        ."Tesserarr itself is licensed under the GNU Affero General Public License v3.0 or later (LICENSE).\n\n"
+        ."What this file covers: the Composer packages (PHP) and the npm packages (browser bundle) that ship in the\n"
+        ."image, each with its licence text as the package carries it, and the texts of the components named under\n"
+        ."\"Components of the image outside Composer and npm\" at the end. Each keeps its own licence. This file is\n"
+        ."generated by scripts/third_party_notices.php from the Composer and npm licence lists (CONTRIBUTING.md,\n"
+        ."\"Dependencies and licences\"); do not edit it by hand. Versions are left out on purpose: the list names every\n"
+        ."package, the lockfiles name its version.\n\n"
+        ."What it does not cover: the operating system packages of the base image (Debian). Their licence texts are in the\n"
+        ."image under /usr/share/doc/<package>/copyright, and the Debian project publishes the sources.\n";
 
     foreach (['composer' => 'Composer packages (PHP)', 'npm' => 'npm packages (browser bundle)'] as $ecosystem => $title) {
         $out .= "\n\n{$title}\n".str_repeat('-', strlen($title))."\n";
@@ -320,11 +413,9 @@ function notices_render(array $entries): string
             foreach ($group['entries'] as $entry) {
                 $out .= "Package: {$entry['name']} (".notices_plain_expression($entry['expression']).")\n";
             }
-            if ($group['fallback']) {
-                $out .= "\nThese packages carry no licence file; their metadata names the licence above. Standard text:\n";
-            }
             foreach ($group['files'] as $file => $text) {
                 $out .= "\n".($group['fallback'] ? '' : "[{$file}]\n")."\n".$text;
+                unset($file);
             }
             if ($group['files'] === []) {
                 $out .= "\n(This licence asks for no text to be passed on.)\n";
@@ -333,7 +424,32 @@ function notices_render(array $entries): string
         }
     }
 
+    $out .= "\n\nComponents of the image outside Composer and npm\n".str_repeat('-', 48)."\n";
+    foreach ($baseImage as $file => $text) {
+        $out .= "\n[{$file}]\n\n".$text."\n".str_repeat('~', 40)."\n";
+    }
+
     return $out;
+}
+
+/**
+ * The texts of resources/licenses/base-image/ (FrankenPHP, Caddy, PHP, the helper code of the build tool).
+ *
+ * @return array<string, string>
+ */
+function notices_base_image(string $root): array
+{
+    $texts = [];
+    foreach (NOTICE_BASE_IMAGE_FILES as $file) {
+        $text = @file_get_contents("{$root}/resources/licenses/base-image/{$file}");
+        if ($text === false || trim($text) === '') {
+            throw new LicenceGateInputError("resources/licenses/base-image/{$file} is missing or empty");
+        }
+        $text = str_replace(["\r\n", "\r"], "\n", $text);
+        $texts[$file] = rtrim(implode("\n", array_map('rtrim', explode("\n", $text))))."\n";
+    }
+
+    return $texts;
 }
 
 /** Takes off parentheses that wrap the whole expression: "((MIT))" becomes "MIT", "(MIT) OR (ISC)" stays. */
@@ -438,9 +554,13 @@ function notices_build(string $composerList, string $npmList, string $policyFile
     }
     $mit = rtrim($mit)."\n";
 
-    $entries = notices_entries($packages, $policy, $root, $shipped, $own, $mit, notices_npm_directories($npmList));
+    $composerMeta = [];
+    foreach ((array) ($installed['packages'] ?? []) as $package) {
+        $composerMeta[(string) ($package['name'] ?? '')] = (array) $package;
+    }
+    $entries = notices_entries($packages, $policy, $root, $shipped, $own, $mit, notices_npm_directories($npmList), $composerMeta);
 
-    return [notices_render($entries), array_map(fn (array $e): string => $e['name'], $entries)];
+    return [notices_render($entries, notices_base_image($root)), array_map(fn (array $e): string => $e['name'], $entries)];
 }
 
 function notices_self_test(): int
@@ -521,6 +641,63 @@ function notices_self_test(): int
     array_map('unlink', glob("{$directory}/*") ?: []);
     rmdir($directory);
 
+    // I1: every spelling of a notice file is taken over, a README never is.
+    $directory = sys_get_temp_dir().'/notices-names-'.bin2hex(random_bytes(4));
+    mkdir($directory);
+    $names = ['THIRD_PARTY_NOTICES', 'THIRD-PARTY-NOTICES', 'ThirdPartyNotices.txt', 'ThirdPartyNoticeText.txt', 'CopyrightNotice.txt', 'NOTICE.md', 'NOTICES', 'LICENSE-MIT', 'COPYING'];
+    foreach ($names as $name) {
+        file_put_contents("{$directory}/{$name}", "text of {$name}\n");
+    }
+    file_put_contents("{$directory}/README.md", 'readme');
+    file_put_contents("{$directory}/changelog-notice-board.md", 'not a notice file');
+    foreach ($names as $name) {
+        $expect("notice file {$name} is taken over", isset(notices_licence_files($directory)[$name]), true);
+    }
+    $expect('a README and a file that only contains the word are not', array_diff(array_keys(notices_licence_files($directory)), $names), []);
+    array_map('unlink', glob("{$directory}/*") ?: []);
+    rmdir($directory);
+
+    // M1: the metadata of a package without a licence file, and no placeholder in the text.
+    $metadata = notices_package_metadata(['author' => 'Jane Doe <jane@example.invalid> (https://example.invalid)', 'repository' => ['url' => 'git+https://example.invalid/jane/pkg.git']]);
+    $expect('author and source come from the metadata', $metadata, ['holders' => ['Jane Doe'], 'source' => 'https://example.invalid/jane/pkg']);
+    $expect('authors of composer.json', notices_package_metadata(['authors' => [['name' => 'A'], ['name' => 'B']]])['holders'], ['A', 'B']);
+    $fallback = notices_fallback_text($metadata, "MIT License\n\nCopyright (c) <year> <copyright holders>\n\nPermission is hereby granted.\n");
+    $expect('the fallback names author and source', str_contains($fallback, 'Jane Doe') && str_contains($fallback, 'https://example.invalid/jane/pkg'), true);
+    $expect('the fallback has no placeholder and no invented copyright line', str_contains($fallback, '<year>') || str_contains($fallback, '<copyright holders>') || str_contains($fallback, 'Copyright (c)'), false);
+    $expect('the fallback keeps the terms', str_contains($fallback, 'Permission is hereby granted.'), true);
+
+    $tree = sys_get_temp_dir().'/notices-meta-'.bin2hex(random_bytes(4));
+    mkdir("{$tree}/node_modules/anon", 0777, true);
+    file_put_contents("{$tree}/node_modules/anon/package.json", '{"name":"anon","license":"MIT"}');
+    $listed = ['pkg:npm/anon@1.0.0' => ['label' => 'npm anon@1.0.0', 'expression' => 'MIT']];
+    $thrown = '';
+    try {
+        notices_entries($listed, [], $tree, ['anon@1.0.0'], [], "MIT License\n\nCopyright (c) <year> <copyright holders>\n\nTerms.\n");
+    } catch (LicenceGateInputError $e) {
+        $thrown = $e->getMessage();
+    }
+    $expect('a package without licence file, author and source stops the run', str_contains($thrown, 'anon@1.0.0'), true);
+    array_map('unlink', ["{$tree}/node_modules/anon/package.json"]);
+    rmdir("{$tree}/node_modules/anon");
+    rmdir("{$tree}/node_modules");
+    rmdir($tree);
+
+    // M3: a build-only entry that is stale, or that something shipped needs, stops the run.
+    $lock = ['lockfileVersion' => 3, 'packages' => ['' => [], 'node_modules/app' => ['version' => '1.0.0', 'dependencies' => ['plugin' => '^1']], 'node_modules/plugin' => ['version' => '1.0.0'], 'node_modules/tool' => ['version' => '1.0.0']]];
+    foreach ([
+        'stale entry' => [['dependencies' => ['app' => '^1']], ['gone'], 'gone'],
+        'needed by a shipped package' => [['dependencies' => ['app' => '^1', 'plugin' => '^1']], ['plugin'], 'plugin'],
+    ] as $what => [$manifest, $buildOnly, $needle]) {
+        $thrown = '';
+        try {
+            notices_npm_closure($lock, $manifest, $buildOnly);
+        } catch (LicenceGateInputError $e) {
+            $thrown = $e->getMessage();
+        }
+        $expect("build-only check stops on a {$what}", str_contains($thrown, $needle), true);
+    }
+    $expect('a true build-only root passes', in_array('tool@1.0.0', notices_npm_closure($lock, ['dependencies' => ['app' => '^1', 'tool' => '^1']], ['tool']), true), false);
+
     echo $failures === 0 ? "third-party notices self-test: passed\n" : "third-party notices self-test: {$failures} failed\n";
 
     return $failures === 0 ? 0 : 1;
@@ -561,6 +738,13 @@ function notices_main(array $argv): int
                 fwrite(STDERR, "THIRD_PARTY_NOTICES is missing or empty in the image.\n");
 
                 return 1;
+            }
+            foreach (NOTICE_BASE_IMAGE_FILES as $file) {
+                if (! str_contains($notice, "[{$file}]")) {
+                    fwrite(STDERR, "THIRD_PARTY_NOTICES in the image has no text [{$file}] of a component outside Composer and npm.\n");
+
+                    return 1;
+                }
             }
             $missing = notices_unlisted_composer(licence_read_json($argv[3]), $notice);
             if ($missing !== []) {

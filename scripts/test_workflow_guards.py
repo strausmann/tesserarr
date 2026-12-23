@@ -276,6 +276,14 @@ class ThirdPartyNoticesTest(unittest.TestCase):
         self.assertIn('--entrypoint php "$IMAGE"', step[0])
         self.assertIn("/app/THIRD_PARTY_NOTICES /app/vendor/composer/installed.json", step[0])
 
+    def test_the_docker_job_proves_the_base_image_licence_locations_the_file_names(self) -> None:
+        blocks = run_blocks((WORKFLOWS / "ci.yml").read_text())
+        step = [b for b in blocks if "/usr/share/doc/" in b and "test -s" in b]
+        self.assertEqual(len(step), 1, "ci.yml: the Debian copyright files named by THIRD_PARTY_NOTICES are not checked")
+        self.assertIn("/usr/share/doc/libc6/copyright", step[0])
+        self.assertIn("/usr/share/doc/postgresql-client-*/copyright", step[0])
+        self.assertIn("usr/share/doc/<package>/copyright", (ROOT / "THIRD_PARTY_NOTICES").read_text())
+
     def test_the_scripts_job_runs_the_self_test(self) -> None:
         self.assertIn("run: php scripts/third_party_notices.php --self-test", (WORKFLOWS / "ci.yml").read_text())
 
