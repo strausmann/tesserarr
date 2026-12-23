@@ -1,6 +1,16 @@
 {
     "methodResponses": [
         [
+            "Email/get",
+            {
+                "accountId": "A13824",
+                "state": "s1",
+                "list": [],
+                "notFound": []
+            },
+            "base"
+        ],
+        [
             "Email/query",
             {
                 "accountId": "A13824",

@@ -369,7 +369,9 @@ final class JmapClient
         $position = array_fill_keys(array_keys($folders), 0);
         $seen = [];
         for ($page = 0; $page < self::SCAN_PAGES && $open !== []; $page++) {
-            $calls = [];
+            // The state of the account before any folder is asked: a mail that moves between the two folders while
+            // they are read changes it, and a read that began before the move and ended after it is not trusted.
+            $calls = [['Email/get', ['accountId' => $accountId, 'ids' => [], 'properties' => ['messageId']], 'base']];
             foreach ($open as $role => $mailbox) {
                 $calls[] = ['Email/query', [
                     'accountId' => $accountId,
@@ -388,6 +390,14 @@ final class JmapClient
             }
             if ($errors !== []) {
                 throw new SubmissionUnknown(false, 'the look into the folders');
+            }
+            $base = $answers['base']['state'] ?? null;
+            if (! is_string($base)) {
+                throw new SubmissionUnknown(false, 'the look into the folders');
+            }
+            $seen['account'] ??= $base;
+            if ($seen['account'] !== $base) {
+                return null;
             }
             foreach (array_keys($open) as $role) {
                 $query = $answers["q-{$role}"] ?? [];

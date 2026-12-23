@@ -331,6 +331,7 @@ path = [
     "packages/laravel-jmap-client/tests/Fixtures/jmap/scan-full.json",
     "packages/laravel-jmap-client/tests/Fixtures/jmap/scan-full-sent-page.json",
     "packages/laravel-jmap-client/tests/Fixtures/jmap/scan-none.json",
+    "packages/laravel-jmap-client/tests/Fixtures/jmap/scan-base-moved.json",
     "packages/laravel-jmap-client/tests/Fixtures/jmap/scan-roles-differ.json",
     "packages/laravel-jmap-client/tests/Fixtures/jmap/scan-sent-page-empty.json",
     "packages/laravel-jmap-client/tests/Fixtures/jmap/scan-sent-page-found.json",

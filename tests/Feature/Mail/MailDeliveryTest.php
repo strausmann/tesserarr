@@ -226,7 +226,8 @@ function fakeDeliveryServer(array &$server): void
             return Http::response(Jmap::fixture('upload.json'), 201);
         },
         MAIL_HOST.'/jmap/' => function (Request $r) use (&$server) {
-            $calls = json_decode($r->body(), true)['methodCalls'];
+            // The read of the folders begins with a call that only asks for the state of the account: it has no part in what the fake answers.
+            $calls = array_values(array_filter(json_decode($r->body(), true)['methodCalls'], fn (array $call) => $call[2] !== 'base'));
             $answer = fn (string $fixture) => json_decode(Jmap::fixture($fixture), true);
             switch ($calls[0][0]) {
                 case 'Mailbox/query':
@@ -245,7 +246,7 @@ function fakeDeliveryServer(array &$server): void
                         }
                         $body = $answer($server['imported'] !== null ? 'scan-found-sent.json' : 'scan-none.json');
                         if ($server['imported'] !== null) {
-                            $body['methodResponses'][1][1]['list'][0]['messageId'] = [$server['imported']];
+                            $body['methodResponses'][2][1]['list'][0]['messageId'] = [$server['imported']];
                         }
 
                         return Http::response($body);

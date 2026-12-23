@@ -361,7 +361,7 @@ it('finds the message in the Sent folder when the search index does not know it 
     $client = new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
 
     expect($client->sendMessage(jmapMessage(), jmapEnvelope()))->toBe('Msent1')
-        ->and(jmapMethods($http))->toBe([['Mailbox/query', 'Mailbox/query'], ['Identity/get'], ['Email/query', 'Email/get'], ['Email/query', 'Email/get', 'Email/query', 'Email/get']])
+        ->and(jmapMethods($http))->toBe([['Mailbox/query', 'Mailbox/query'], ['Identity/get'], ['Email/query', 'Email/get'], ['Email/get', 'Email/query', 'Email/get', 'Email/query', 'Email/get']])
         ->and(jmapUploads($http))->toBe(0);
 })->with([
     'the index is behind' => ['lookup-none.json'],
@@ -385,10 +385,10 @@ it('looks into the folders from the first attempt on, newest first, with a limit
     $client->sendMessage(jmapMessage(), jmapEnvelope(), 1_767_225_600); // 2026-01-01T00:00:00Z
 
     $scan = jmapApiCalls($http)[3]['methodCalls'];
-    expect($scan[0][1]['filter'])->toBe(['inMailbox' => 'MB674cc24095db49ce', 'after' => '2025-12-31T23:55:00Z'])
-        ->and($scan[0][1]['sort'])->toBe([['property' => 'receivedAt', 'isAscending' => false]])
-        ->and($scan[0][1]['limit'])->toBe(JmapClient::SCAN_PAGE)
-        ->and($scan[2][1]['filter']['inMailbox'])->toBe('MB23cfa8094c0f41e6');
+    expect($scan[1][1]['filter'])->toBe(['inMailbox' => 'MB674cc24095db49ce', 'after' => '2025-12-31T23:55:00Z'])
+        ->and($scan[1][1]['sort'])->toBe([['property' => 'receivedAt', 'isAscending' => false]])
+        ->and($scan[1][1]['limit'])->toBe(JmapClient::SCAN_PAGE)
+        ->and($scan[3][1]['filter']['inMailbox'])->toBe('MB23cfa8094c0f41e6');
 });
 
 it('reads the next page of a folder that is full, and sends when the last page does not hold the message', function () {
@@ -397,8 +397,8 @@ it('reads the next page of a folder that is full, and sends when the last page d
 
     expect($client->sendMessage(jmapMessage(), jmapEnvelope()))->toBe('ES-3bab7f9a-623e-4acf-99a5-2e67facb02a0');
     $page2 = jmapApiCalls($http)[4]['methodCalls'];
-    expect($page2)->toHaveCount(2)
-        ->and($page2[0][1]['position'])->toBe(JmapClient::SCAN_PAGE);
+    expect($page2)->toHaveCount(3)
+        ->and($page2[1][1]['position'])->toBe(JmapClient::SCAN_PAGE);
 });
 
 it('finds the message on a later page', function () {
@@ -437,6 +437,7 @@ it('takes an incomplete page of the folders for unclear, never for "not sent"', 
     'Email/get lost an Email' => [['scan-get-not-found.json'], 4],
     // A change starts the read once more; a second change is unclear.
     'the query state changed between two pages' => [['scan-cut-page.json', 'scan-changed-page.json', 'scan-cut-page.json', 'scan-changed-page.json'], 7],
+    'the state of the account moved between its first reading and the folders' => [['scan-base-moved.json', 'scan-base-moved.json'], 5],
     'Sent and Drafts say different Email states in one answer, so a mail may have moved between them' => [['scan-roles-differ.json', 'scan-roles-differ.json'], 5],
     'the Email state changed between two pages' => [['scan-cut-page.json', 'scan-state-changed-page.json', 'scan-cut-page.json', 'scan-state-changed-page.json'], 7],
 ]);
@@ -448,7 +449,7 @@ it('goes on after what a server returned when it cuts a page short, and is done 
     expect($client->sendMessage(jmapMessage(), jmapEnvelope()))->toBe('ES-3bab7f9a-623e-4acf-99a5-2e67facb02a0');
     // 20 of the 50 asked for came back: the next page begins at 20, and only the Sent folder is still open.
     $second = jmapApiCalls($http)[4]['methodCalls'];
-    expect($second)->toHaveCount(2)->and($second[0][1]['position'])->toBe(20)->and($second[0][1]['calculateTotal'])->toBeTrue();
+    expect($second)->toHaveCount(3)->and($second[1][1]['position'])->toBe(20)->and($second[1][1]['calculateTotal'])->toBeTrue();
     expect(jmapMethods($http))->toHaveCount(6);
 });
 
@@ -504,7 +505,7 @@ it('asks the ledger for the time the mail was queued', function () {
 
     (new JmapClient($http, JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'), null, 15, 45, jmapLedger(1, 1_767_225_600)))->sendMessage(jmapMessage(), jmapEnvelope());
 
-    expect(jmapApiCalls($http)[3]['methodCalls'][0][1]['filter']['after'])->toBe('2025-12-31T23:55:00Z');
+    expect(jmapApiCalls($http)[3]['methodCalls'][1][1]['filter']['after'])->toBe('2025-12-31T23:55:00Z');
 });
 
 it('does not send when the look fails, tries the look again until the attempts are used, then says unknown', function (array $answers, int $earlier, ?string $thrown) {

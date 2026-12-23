@@ -109,7 +109,7 @@ nichts vom Empfänger. Auf der Konsole:
   - Gefunden als Entwurf: Er wird übermittelt, eine zweite Kopie wird nicht importiert.
 - **Lässt sich das Nachsehen nicht zu Ende führen** (der Server antwortet mit einem Fehler, eine Antwort ist unvollständig, die
   Verbindung scheitert, oder im Zeitfenster liegen mehr Nachrichten, als gelesen werden; eine vom Server verkürzte Seite wird
-  dort weitergelesen, wo sie endete, und eine Änderung des Kontos während des Lesens oder zwei Ordner, die verschiedene Zustände des Kontos melden, beginnen das Lesen noch einmal), wurde
+  dort weitergelesen, wo sie endete, und eine Änderung des Kontos während des Lesens oder zwei Ordner, die verschiedene Zustände des Kontos melden, oder ein Zustand, der vom vor den Ordnern erfragten abweicht, beginnen das Lesen noch einmal), wurde
   in diesem Versuch nichts gesendet, also sieht der nächste Versuch erneut nach. **Erst der letzte Versuch** sagt
   `submission_unknown` und hört auf: Die früheren können die Mail gesendet haben.
 - **Eine abgelehnte Übermittlung** zerstört den Entwurf, den Tesserarr importiert hatte (`Email/set` destroy,
