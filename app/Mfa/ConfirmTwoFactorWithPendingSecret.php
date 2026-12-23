@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Mfa;
 
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Actions\ConfirmTwoFactorAuthentication;
@@ -27,6 +28,13 @@ final class ConfirmTwoFactorWithPendingSecret extends ConfirmTwoFactorAuthentica
         DB::transaction(function () use ($user, $code): void {
             DB::table('users')->where('id', $user->getKey())->lockForUpdate()->value('id');
             $user->refresh();
+            // A session from before an operator reset (the sign-in epoch went up) must not finish a set-up it began (S2).
+            $request = app('request');
+            if ($user instanceof User && $request->hasSession() && SignInEpoch::outdated($request->session(), $user)) {
+                throw ValidationException::withMessages([
+                    'code' => [__('The provided two factor authentication code was invalid.')],
+                ])->errorBag('confirmTwoFactorAuthentication');
+            }
             $secret = EnableTwoFactorWithoutFortifyCodes::setupSecret($user);
             if ($secret === null || empty($code) || ! $this->provider->verify(Fortify::currentEncrypter()->decrypt($secret), (string) $code)) {
                 throw ValidationException::withMessages([

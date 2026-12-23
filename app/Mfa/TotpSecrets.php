@@ -63,14 +63,24 @@ final class TotpSecrets
         return ['confirmed' => $confirmed, 'any' => $any];
     }
 
-    /** Drops only a secret waiting to be confirmed (the confirmed app stays). */
+    /**
+     * Drops a set-up that is not confirmed yet, in both forms it has: the pending secret of a new app next to a
+     * confirmed one, and a first secret that waits in `two_factor_secret` with no confirmation (S2). A confirmed app stays.
+     */
     public static function dropPending(User $user): void
     {
         $row = self::lockedRow($user);
+        $columns = [];
         if ($row !== null && $row['two_factor_pending_secret'] !== null) {
-            DB::table('users')->where('id', $user->getKey())->update(['two_factor_pending_secret' => null]);
+            $columns[] = 'two_factor_pending_secret';
         }
-        self::line($user, ['two_factor_pending_secret']);
+        if ($row !== null && $row['two_factor_confirmed_at'] === null && ($row['two_factor_secret'] !== null || $row['two_factor_recovery_codes'] !== null)) {
+            array_push($columns, 'two_factor_secret', 'two_factor_recovery_codes');
+        }
+        if ($columns !== []) {
+            DB::table('users')->where('id', $user->getKey())->update(array_fill_keys($columns, null));
+        }
+        self::line($user, $columns === [] ? ['two_factor_pending_secret'] : $columns);
     }
 
     /**

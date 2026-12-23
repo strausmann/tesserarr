@@ -82,6 +82,8 @@ final class FactorReset
                 }
                 // A set-up the owner abandoned must not be confirmable after the reset.
                 TotpSecrets::dropPending($user);
+                // A link the owner began in a session that is ending now is not finished by anyone else.
+                $this->db->table('link_intents')->where('user_id', $user->getKey())->whereNull('used_at')->update(['used_at' => now()]);
                 if (! $this->policy->hasSecondFactor($user->refresh())) {
                     $this->codes->forget($user);
                 }
