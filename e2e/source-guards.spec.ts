@@ -81,6 +81,57 @@ test.describe('every dialog, search field and combobox is found', () => {
         ]);
     });
 
+    test('a dialog through a re-export outside the dialog directory, also through a second module', () => {
+        const dir = tree({
+            'resources/js/pages/Home.svelte': page(
+                `import { Modal as Box } from '@/lib/again';`,
+                `<Box title={t('home.modal')}></Box>`,
+            ),
+            'resources/js/lib/modal.ts': `export { default as Modal } from '@/components/ui/Dialog.svelte';`,
+            'resources/js/lib/again.ts': `export { Modal } from './modal';`,
+            'resources/js/components/ui/Dialog.svelte': '<div></div>',
+        });
+        expect(findUsages(dir).map((usage) => usage.id)).toEqual([
+            'resources/js/pages/Home.svelte#dialog:home.modal',
+        ]);
+    });
+
+    test('a dialog loaded with a dynamic import is named, with the reason', () => {
+        const dir = tree({
+            'resources/js/pages/Home.svelte': page(
+                `const Lazy = import('@/components/ui/Dialog.svelte');`,
+                `{#await Lazy then module}<module.default title="x"></module.default>{/await}`,
+            ),
+            'resources/js/components/ui/Dialog.svelte': '<div></div>',
+        });
+        const id = 'resources/js/pages/Home.svelte#dialog:dynamic';
+        expect(findUsages(dir).map((usage) => usage.id)).toEqual([id]);
+        expect(surfaceProblems(dir, [])).toEqual([
+            expect.stringContaining('loaded with a dynamic import'),
+        ]);
+        expect(surfaceProblems(dir, [id])).toEqual([]);
+    });
+
+    test('a native dialog, role="dialog" and an input with a list', () => {
+        const dir = tree({
+            'resources/js/pages/Home.svelte': page(
+                '',
+                [
+                    '<dialog aria-label={t("home.native")}></dialog>',
+                    '<div role="dialog" aria-label={t("home.role")}></div>',
+                    '<div role="alertdialog"></div>',
+                    '<input list="choices" aria-label={t("home.list")} />',
+                ].join('\n'),
+            ),
+        });
+        expect(findUsages(dir).map((usage) => usage.id)).toEqual([
+            'resources/js/pages/Home.svelte#dialog:home.native',
+            'resources/js/pages/Home.svelte#dialog:home.role',
+            'resources/js/pages/Home.svelte#dialog:n3',
+            'resources/js/pages/Home.svelte#combobox:home.list',
+        ]);
+    });
+
     test('a second dialog in a file that already has one is a usage of its own', () => {
         const dir = tree({
             'resources/js/pages/Home.svelte': page(

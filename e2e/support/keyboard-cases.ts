@@ -238,6 +238,28 @@ async function removeConnections(page: Page, name: string): Promise<void> {
 const longNote = (name: string) =>
     new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 
+/** Makes one invitation whose note is a long name, and closes the dialog that shows its link. */
+async function makeInvitee(page: Page, memo: Memo): Promise<void> {
+    memo.invitee = longName('guest', 100);
+    await page
+        .getByRole('button', { name: label('invitations.invite') })
+        .first()
+        .click();
+    const dialog = page.getByRole('dialog', {
+        name: label('invitations.create.title'),
+    });
+    await dialog
+        .getByRole('textbox', { name: labelStart('invitations.create.note') })
+        .fill(memo.invitee);
+    await footerButtons(dialog).then((buttons) => buttons[1].click());
+    await page
+        .getByRole('dialog', {
+            name: label('invitations.done.title', { name: memo.invitee }),
+        })
+        .getByRole('button', { name: label('invitations.done.close') })
+        .click();
+}
+
 export const keyboardCases: KeyboardCase[] = [
     {
         // The reference layout: shows that the cases fail when the visible-area
@@ -317,6 +339,46 @@ export const keyboardCases: KeyboardCase[] = [
             await field.focus();
 
             return { field, buttons, reachable: [error] };
+        },
+        // A note the server accepted after all would leave an invitation; the case must not.
+        cleanup: async (page) =>
+            revokeInvitations(page, new RegExp(`${PREFIX} N`)),
+    },
+    {
+        // Clearly longer than the case with one message: a note of 600 characters, an address and the key section open
+        // (a textarea of five rows), so the dialog has to scroll inside in the short modes with margin to spare. The
+        // server answers the note only; the extra height is the point.
+        name: 'new invitation with several error messages',
+        covers: [],
+        path: '/users',
+        as: 'operator',
+        focus: async (page) => {
+            await page
+                .getByRole('button', { name: label('invitations.invite') })
+                .first()
+                .click();
+            const dialog = page.getByRole('dialog', {
+                name: label('invitations.create.title'),
+            });
+            const field = dialog.getByRole('textbox', {
+                name: labelStart('invitations.create.note'),
+            });
+            await field.fill(`${PREFIX} ${'N'.repeat(600)}`);
+            await dialog
+                .getByRole('textbox', {
+                    name: /^(Send the link to \(optional\)|Link senden an \(optional\))$/,
+                })
+                .fill('sam@example.org');
+            // The key section opens with an email address; a text that is no key gets its own error.
+            await dialog.locator('summary').click();
+            await dialog.locator('#invitation-key').fill('this is no key');
+            const buttons = await footerButtons(dialog);
+            await buttons[1].click();
+            const errors = dialog.locator('.tr-field-error');
+            await expect(errors.first()).toBeVisible();
+            await field.focus();
+
+            return { field, buttons, reachable: [errors.last()] };
         },
         // A note the server accepted after all would leave an invitation; the case must not.
         cleanup: async (page) =>
@@ -839,8 +901,10 @@ export const keyboardCases: KeyboardCase[] = [
     },
     {
         name: 'time zone of the instance',
+        // The input with `list=` (n1) and the datalist that offers its options (n2) are one widget.
         covers: [
             'resources/js/pages/admin/settings/General.svelte#combobox:n1',
+            'resources/js/pages/admin/settings/General.svelte#combobox:n2',
         ],
         path: '/settings/general',
         as: 'operator',
@@ -1170,36 +1234,49 @@ export const keyboardCases: KeyboardCase[] = [
             revokeInvitations(page, new RegExp(`${PREFIX} guest`)),
     },
     {
+        // The detail with the revoke question open: the long name a second time in the question and one more button,
+        // clearly taller than the plain detail.
+        name: 'detail of an invitation with the revoke question open',
+        covers: [],
+        path: '/users',
+        as: 'operator',
+        prepare: makeInvitee,
+        focus: async (page, memo) => {
+            await page
+                .getByRole('button', { name: longNote(memo.invitee) })
+                .first()
+                .click();
+            const dialog = page.getByRole('dialog', {
+                name: label('invitations.detail.title', { name: memo.invitee }),
+            });
+            await expect(dialog).toBeVisible();
+            await dialog
+                .getByRole('button', {
+                    name: label('invitations.detail.revoke'),
+                })
+                .click();
+            const confirm = dialog.getByRole('button', {
+                name: label('invitations.detail.revoke_now'),
+            });
+            await expect(confirm).toBeVisible();
+
+            return {
+                field: dialog.getByRole('heading').first(),
+                buttons: [dialog.locator('[data-dialog-close]')],
+                reachable: [confirm],
+            };
+        },
+        cleanup: async (page) =>
+            revokeInvitations(page, new RegExp(`${PREFIX} guest`)),
+    },
+    {
         name: 'detail of an invitation',
         covers: [
             'resources/js/components/invitations/Invitations.svelte#dialog:invitations.detail.title',
         ],
         path: '/users',
         as: 'operator',
-        prepare: async (page, memo) => {
-            memo.invitee = longName('guest', 100);
-            await page
-                .getByRole('button', { name: label('invitations.invite') })
-                .first()
-                .click();
-            const dialog = page.getByRole('dialog', {
-                name: label('invitations.create.title'),
-            });
-            await dialog
-                .getByRole('textbox', {
-                    name: labelStart('invitations.create.note'),
-                })
-                .fill(memo.invitee);
-            await footerButtons(dialog).then((buttons) => buttons[1].click());
-            await page
-                .getByRole('dialog', {
-                    name: label('invitations.done.title', {
-                        name: memo.invitee,
-                    }),
-                })
-                .getByRole('button', { name: label('invitations.done.close') })
-                .click();
-        },
+        prepare: makeInvitee,
         focus: async (page, memo) => {
             await page
                 .getByRole('button', { name: longNote(memo.invitee) })

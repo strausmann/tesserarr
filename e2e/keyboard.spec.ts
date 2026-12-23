@@ -54,6 +54,31 @@ async function inOwnContext(
     }
 }
 
+/** The time one action of one mode may take (sign-in, opening the page, a check): a hang is named long before the case. */
+const STEP_TIMEOUT_MS = 30_000;
+
+/**
+ * One action of one mode, with a time limit of its own. A hang then ends with "mode X, step Y" in the message and not
+ * with the whole time of the case used up on one missing element: this is an earlier and clearer message, not a longer
+ * timeout.
+ */
+async function step<T>(
+    mode: (typeof keyboardModes)[number],
+    what: string,
+    work: () => Promise<T>,
+): Promise<T> {
+    try {
+        return await test.step(`${mode.name}: ${what}`, work, {
+            timeout: STEP_TIMEOUT_MS,
+        });
+    } catch (error) {
+        throw new Error(
+            `mode "${mode.name}", step "${what}" failed or hangs (limit ${STEP_TIMEOUT_MS / 1000} s): ${(error as Error).message}`,
+            { cause: error },
+        );
+    }
+}
+
 /** One case in one mode: the screen of the mode, the keyboard open, then everything the case promises in sight. */
 async function check(
     page: Parameters<KeyboardCase['focus']>[0],
@@ -63,36 +88,49 @@ async function check(
 ): Promise<void> {
     // A new sign-in per mode: the e2e account holds a fresh proof of its second factor for one use (the app set up
     // anew, the provider saved), and a mode must start as the only mode of its case did.
-    await signInAs(page, kase.as);
-    await page.goto(kase.path);
-    await kase.open?.(page, memo);
-    await prepareKeyboard(page, mode);
-    const seen = await kase.focus(page, memo);
-    await openKeyboard(page, mode);
+    await step(mode, 'sign in', () => signInAs(page, kase.as));
+    await step(mode, `open ${kase.path}`, async () => {
+        await page.goto(kase.path);
+        await kase.open?.(page, memo);
+    });
+    await step(mode, 'size the screen', () => prepareKeyboard(page, mode));
+    const seen = await step(mode, 'focus the field', () =>
+        kase.focus(page, memo),
+    );
+    await step(mode, 'open the keyboard', () => openKeyboard(page, mode));
 
-    if (seen.pan) {
-        await expectReachable(seen.field, 'the focused field', mode.kind);
-    } else {
-        await expectInSight(seen.field, 'the focused field');
-    }
+    await step(mode, 'the focused field is in sight', () =>
+        seen.pan
+            ? expectReachable(seen.field, 'the focused field', mode.kind)
+            : expectInSight(seen.field, 'the focused field'),
+    );
     if (seen.firstOption) {
-        await expectInSight(seen.firstOption, 'the first option');
+        const option = seen.firstOption;
+        await step(mode, 'the first option is in sight', () =>
+            expectInSight(option, 'the first option'),
+        );
     }
     for (const [i, button] of seen.buttons.entries()) {
-        await expectInSight(button, `main button ${i + 1}`);
+        await step(mode, `main button ${i + 1} is in sight`, () =>
+            expectInSight(button, `main button ${i + 1}`),
+        );
     }
     for (const [i, control] of (seen.reachable ?? []).entries()) {
-        await expectReachable(control, `control ${i + 1}`, mode.kind);
+        await step(mode, `control ${i + 1} is reachable`, () =>
+            expectReachable(control, `control ${i + 1}`, mode.kind),
+        );
     }
     // The frame of a dialog as a whole: long names must not push it out of the screen.
-    const dialog = page.getByRole('dialog').filter({ visible: true });
-    if ((await dialog.count()) === 1) {
-        await expectFrameInSight(dialog, 'the dialog');
-    }
+    await step(mode, 'the dialog frame is in sight', async () => {
+        const dialog = page.getByRole('dialog').filter({ visible: true });
+        if ((await dialog.count()) === 1) {
+            await expectFrameInSight(dialog, 'the dialog');
+        }
+    });
     await resetKeyboard(page);
 }
 
-/** Every mode of one case; a failing mode does not hide the others, and the first message names its mode. */
+/** Every mode of one case; a failing mode does not hide the others, and the message names its mode and step. */
 async function runModes(
     page: Parameters<KeyboardCase['focus']>[0],
     kase: KeyboardCase,
@@ -100,13 +138,11 @@ async function runModes(
 ): Promise<void> {
     const failed: string[] = [];
     for (const mode of keyboardModes) {
-        await test.step(mode.name, async () => {
-            try {
-                await check(page, kase, memo, mode);
-            } catch (error) {
-                failed.push(`${mode.name}: ${(error as Error).message}`);
-            }
-        });
+        try {
+            await check(page, kase, memo, mode);
+        } catch (error) {
+            failed.push(`${(error as Error).message} (page: ${page.url()})`);
+        }
     }
     expect(failed, `${kase.name} fails in ${failed.length} mode(s)`).toEqual(
         [],
@@ -162,8 +198,17 @@ test.describe('on-screen keyboard', () => {
                 );
             memo.share2 = `${PREFIX} share two ${Date.now().toString(36)}`;
             await inOwnContext(browser, baseURL, 'operator', async (page) => {
-                await createShare(page, memo.share, 'a');
-                await createShare(page, memo.share2, 'b');
+                await createShare(page, memo.share!, 'a');
+                await createShare(page, memo.share2!, 'b');
+                // Both shares must be on offer before the first case runs: a case that needs them would otherwise
+                // wait for its whole time for an element that is not there, with nothing to say why.
+                await page.goto('/media-shares');
+                for (const name of [memo.share!, memo.share2!]) {
+                    await expect(
+                        page.getByRole('row', { name: new RegExp(name) }),
+                        `the shared media share "${name}" is not listed on /media-shares`,
+                    ).toBeVisible({ timeout: 15_000 });
+                }
             });
         });
 

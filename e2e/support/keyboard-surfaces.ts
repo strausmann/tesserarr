@@ -9,10 +9,12 @@ import { buildGraph, reachable, type Graph } from './source-graph';
 //
 // It works on the import graph and per usage, not per file and not per spelling of an import:
 // - a dialog is a tag of a component that comes from `components/ui/Dialog.svelte`, `ui/SearchDialog.svelte`, the
-//   shadcn `components/ui/dialog/` directory or `bits-ui` (Dialog, Popover, Select, Combobox, Command, …), whichever
-//   way the import is written (alias, relative path, either quote, a barrel);
+//   shadcn `components/ui/dialog/` directory (or `bits-ui`, should it ever come back), whichever way the import is
+//   written (alias, relative path, either quote, a barrel, a re-export through any number of modules); a dynamic
+//   import of such a source is a usage named `dynamic`; a native `<dialog>` and `role="dialog"` are dialogs too;
 // - a search field is a tag with `type="search"`, `role="search…"` or a `Field` with `purpose="search"`;
-// - a combobox is a tag with `role="combobox"` or `role="listbox"`, a native `<select>` or `<datalist>`.
+// - a combobox is a tag with `role="combobox"` or `role="listbox"`, a native `<select>`, `<datalist>` or an
+//   `<input list=…>`.
 // A usage has the id `<file>#<kind>:<key>`; the key is the first translation key in its label, title or aria-label
 // (`title={t('roles.create')}` -> `roles.create`), or `n1`, `n2` … by order when it has none. Only files the
 // application can reach count (a file nobody imports is the business of the guard for unused components).
@@ -118,11 +120,15 @@ export function keyOf(attributes: string): string | null {
 function nativeKind(tag: Tag): string | null {
     const attributes = tag.attributes;
     const role = /\brole=["']([\w]+)["']/.exec(attributes)?.[1];
+    if (tag.name === 'dialog' || role === 'dialog' || role === 'alertdialog') {
+        return 'dialog';
+    }
     if (
         tag.name === 'select' ||
         tag.name === 'datalist' ||
         role === 'combobox' ||
-        role === 'listbox'
+        role === 'listbox' ||
+        (tag.name === 'input' && /(?:^|\s)list=/.test(attributes))
     ) {
         return 'combobox';
     }
@@ -157,31 +163,104 @@ function surfaceKind(local: string): string {
     return 'dialog';
 }
 
+/**
+ * What a module hands on of the dialog sources: the export names that are one component (`default` of a dialog source,
+ * or a name a re-export gave it), and whether it passes on a kit whose parts are used as `<Name.Root>`.
+ */
+type Surface = { singles: Set<string>; kit: boolean };
+
+/**
+ * Whether a file is a dialog source, or re-exports one (`export { default as Modal } from '…/Dialog.svelte'`, also
+ * through further modules), and what it hands on. null for any other file.
+ */
+function surfaceOf(
+    graph: Graph,
+    file: string,
+    trail: Set<string> = new Set(),
+): Surface | null {
+    if (DIALOG_SOURCES.includes(file)) {
+        return { singles: new Set(['default']), kit: false };
+    }
+    if (file.startsWith(DIALOG_DIR) || PACKAGE_SURFACES.has(file)) {
+        return { singles: new Set(), kit: true };
+    }
+    if (trail.has(file)) {
+        return null;
+    }
+    trail.add(file);
+    let result: Surface | null = null;
+    for (const { import: one, target } of graph.imports.get(file) ?? []) {
+        if (!one.reexport || target === null) {
+            continue;
+        }
+        const from = surfaceOf(graph, target, trail);
+        if (from === null) {
+            continue;
+        }
+        result ??= { singles: new Set(), kit: false };
+        result.kit ||= from.kit;
+        if (one.bindings.length === 0) {
+            // export * from '…': the names come along, a default does not.
+            for (const name of from.singles) {
+                if (name !== 'default') {
+                    result.singles.add(name);
+                }
+            }
+        }
+        for (const binding of one.bindings) {
+            if (
+                binding.kind === 'named' &&
+                from.singles.has(binding.imported)
+            ) {
+                result.singles.add(binding.local);
+            }
+        }
+    }
+
+    return result;
+}
+
 /** The usages of one file: its surface tags, with their ids. */
 export function usagesIn(graph: Graph, file: string): Usage[] {
     const source = graph.sources.get(file);
-    if (source === undefined) {
+    // The dialog sources are what the usages are made of, not usages.
+    if (
+        source === undefined ||
+        DIALOG_SOURCES.includes(file) ||
+        file.startsWith(DIALOG_DIR)
+    ) {
         return [];
     }
     const tags = tagsOf(markupOf(source));
-    // Component names this file got from a dialog source, and the kind each one is.
+    // Component names this file got from a dialog source (also through a re-export), and the kind each one is.
     const components = new Map<string, { kind: string; root: boolean }>();
+    const dynamic: string[] = [];
     for (const { import: one, target } of graph.imports.get(file) ?? []) {
-        const fromDialog =
-            target !== null &&
-            (DIALOG_SOURCES.includes(target) || target.startsWith(DIALOG_DIR));
-        const fromPackage = target !== null && PACKAGE_SURFACES.has(target);
-        if (!fromDialog && !fromPackage) {
+        if (target === null || one.reexport) {
+            continue;
+        }
+        const surface = surfaceOf(graph, target);
+        if (surface === null) {
+            continue;
+        }
+        if (one.dynamic) {
+            dynamic.push(one.from);
             continue;
         }
         for (const binding of one.bindings) {
             if (binding.local === '' || binding.kind === 'side-effect') {
                 continue;
             }
-            // A default import is the component; a namespace or a named part of a kit is used as `<Name.Root`.
+            // A default import of a dialog source is the component, and so is a name a re-export gave one; the
+            // part of a kit or a namespace is used as `<Name.Root`.
+            const single =
+                (binding.kind === 'default' &&
+                    surface.singles.has('default')) ||
+                (binding.kind === 'named' &&
+                    surface.singles.has(binding.imported));
             components.set(binding.local, {
                 kind: surfaceKind(binding.local),
-                root: binding.kind !== 'default',
+                root: !single,
             });
         }
     }
@@ -206,6 +285,11 @@ export function usagesIn(graph: Graph, file: string): Usage[] {
         if (kind) {
             found.push({ kind, key: keyOf(tag.attributes) });
         }
+    }
+    // A dynamic import is loaded when something asks for it; which tag then shows it is not in the source. The usage is
+    // the file's, named `dynamic`, and a case has to cover it.
+    for (const _ of dynamic) {
+        found.push({ kind: 'dialog', key: 'dynamic' });
     }
 
     const counts = new Map<string, number>();
@@ -242,7 +326,11 @@ export function problems(root: string, covered: string[]): string[] {
     for (const usage of usages) {
         if (!covered.includes(usage.id)) {
             found.push(
-                `${usage.id} is a ${usage.kind} and no keyboard case names it in \`covers\` (e2e/support/keyboard-cases.ts)`,
+                `${usage.id} is a ${usage.kind} and no keyboard case names it in \`covers\` (e2e/support/keyboard-cases.ts)${
+                    usage.id.includes(':dynamic')
+                        ? '; it is loaded with a dynamic import, so the guard cannot tell which tag shows it'
+                        : ''
+                }`,
             );
         }
     }

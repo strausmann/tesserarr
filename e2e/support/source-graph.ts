@@ -9,8 +9,8 @@ import { dirname, join } from 'node:path';
 // one that asks for a keyboard case for every dialog, search and combobox (keyboard-surfaces.ts) and the one that
 // fails for a component nobody uses (e2e/source-guards.spec.ts).
 //
-// What it reads is text, not meaning: an import that is built at run time, or a component that is chosen by name
-// (`<svelte:component this={…}>`), is not an edge. Pages are loaded by Inertia through `import.meta.glob`, so every
+// What it reads is text, not meaning: an import whose path is built at run time, or a component that is chosen by name
+// (`<svelte:component this={…}>`), is not an edge. A dynamic import with a plain path is an edge and is marked as one. Pages are loaded by Inertia through `import.meta.glob`, so every
 // file under resources/js/pages and every file of resources/js itself is an entry.
 
 export const JS_ROOT = 'resources/js';
@@ -51,18 +51,27 @@ export function readSources(root: string): SourceFile[] {
 /** One import: what is named, where from, and how (default, namespace or a named binding). */
 export type ImportBinding = {
     local: string;
+    /** The name the other module exports it under (`default` for a default export, `*` for a namespace). */
+    imported: string;
     kind: 'default' | 'namespace' | 'named' | 'side-effect';
 };
-export type Import = { from: string; bindings: ImportBinding[] };
+export type Import = {
+    from: string;
+    bindings: ImportBinding[];
+    /** `export … from`: the module passes what it takes on. */
+    reexport: boolean;
+    /** `import('…')`: loaded when it is needed, not when the file is. */
+    dynamic: boolean;
+};
 
 const IMPORT_RE =
-    /\b(?:import|export)\s+(?:type\s+)?(?:([\w$*{},\s]+?)\s+from\s+)?(['"])([^'"\n]+)\2/g;
+    /\b(import|export)\s+(?:type\s+)?(?:([\w$*{},\s]+?)\s+from\s+)?(['"])([^'"\n]+)\3/g;
 const DYNAMIC_RE =
     /\b(?:import|import\.meta\.glob)\s*\(\s*(['"`])([^'"`\n]+)\1/g;
 
 function parseBindings(clause: string | undefined): ImportBinding[] {
     if (clause === undefined) {
-        return [{ local: '', kind: 'side-effect' }];
+        return [{ local: '', imported: '', kind: 'side-effect' }];
     }
     const bindings: ImportBinding[] = [];
     const named = /\{([^}]*)\}/.exec(clause);
@@ -70,25 +79,30 @@ function parseBindings(clause: string | undefined): ImportBinding[] {
     for (const part of (named?.[1] ?? '').split(',')) {
         const piece = part.trim().replace(/^type\s+/, '');
         if (piece !== '') {
+            const [imported, local] = piece
+                .split(/\s+as\s+/)
+                .map((x) => x.trim());
             bindings.push({
-                local: piece
-                    .split(/\s+as\s+/)
-                    .pop()!
-                    .trim(),
+                local: local ?? imported,
+                imported,
                 kind: 'named',
             });
         }
     }
     const namespace = /\*\s*as\s+([\w$]+)/.exec(rest);
     if (namespace) {
-        bindings.push({ local: namespace[1], kind: 'namespace' });
+        bindings.push({
+            local: namespace[1],
+            imported: '*',
+            kind: 'namespace',
+        });
     }
     const first = rest
         .replace(/\*\s*as\s+[\w$]+/, '')
         .split(',')[0]
         ?.trim();
     if (first && /^[\w$]+$/.test(first)) {
-        bindings.push({ local: first, kind: 'default' });
+        bindings.push({ local: first, imported: 'default', kind: 'default' });
     }
 
     return bindings;
@@ -98,12 +112,19 @@ function parseBindings(clause: string | undefined): ImportBinding[] {
 export function parseImports(source: string): Import[] {
     const imports: Import[] = [];
     for (const match of source.matchAll(IMPORT_RE)) {
-        imports.push({ from: match[3], bindings: parseBindings(match[1]) });
+        imports.push({
+            from: match[4],
+            bindings: parseBindings(match[2]),
+            reexport: match[1] === 'export',
+            dynamic: false,
+        });
     }
     for (const match of source.matchAll(DYNAMIC_RE)) {
         imports.push({
             from: match[2],
-            bindings: [{ local: '', kind: 'side-effect' }],
+            bindings: [{ local: '', imported: '', kind: 'side-effect' }],
+            reexport: false,
+            dynamic: true,
         });
     }
 

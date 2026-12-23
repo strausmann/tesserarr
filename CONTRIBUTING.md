@@ -498,10 +498,13 @@ input:
 - A guard (`e2e/source-guards.spec.ts`, no browser) follows the imports the way the bundler does and fails for every
   dialog, search field and combobox of a file the application reaches, when no case names that usage in `covers`
   (`<file>#<kind>:<key>`, read from the source by `e2e/support/keyboard-surfaces.ts`). It counts per usage, not per file
-  and not per spelling of an import: an alias, a relative path, a barrel, `bits-ui`, a native `<select>`, `<datalist>`
-  or `role="listbox"` all count, and a second dialog in a file that already has one needs its own case. It reads text,
-  so a dialog built at run time or in a file of its own that wraps another one is the usage of that file. Add the case
-  with the dialog, not afterwards.
+  and not per spelling of an import: an alias, a relative path, a barrel, a re-export (`export … from`, also through
+  further modules), a native `<select>`, `<datalist>`, `<input list>`, `<dialog>`, `role="dialog"` and `role="listbox"`
+  all count, and a second dialog in a file that already has one needs its own case. A dynamic `import('…')` of a dialog
+  source is reported as a usage named `dynamic` that a case has to cover, because the source does not say which tag
+  shows it. Each of these has a probe in the spec. It reads text, so a dialog built from a path assembled at run time,
+  or a component chosen by name (`<svelte:component this={…}>`), is not seen; a component of its own that wraps a dialog
+  is the usage of the file that holds the dialog. Add the case with the dialog, not afterwards.
 - A case's data goes away in `cleanup`, which the spec runs in a context of its own after the case, also after a
   timeout. Names of test data start with `E2E keyboard`, so a cleanup finds what an interrupted run left.
 - `vh`, `dvh`, `svh`, `lvh` and Tailwind's `h-screen`, `h-dvh` need `var(--vvh, …)` instead; the vitest guard
