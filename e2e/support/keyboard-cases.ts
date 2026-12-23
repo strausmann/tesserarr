@@ -180,11 +180,7 @@ async function revokeInvitations(page: Page, name: RegExp): Promise<void> {
 }
 
 /** Removes what a list page offers through a button and a confirmation, until none is left. */
-async function removeEach(
-    page: Page,
-    open: Locator,
-    confirm: Locator,
-): Promise<void> {
+async function removeEach(open: Locator, confirm: Locator): Promise<void> {
     if (await appears(open)) {
         while ((await open.count()) > 0) {
             const before = await open.count();
@@ -593,7 +589,6 @@ export const keyboardCases: KeyboardCase[] = [
         cleanup: async (page) => {
             await page.goto('/roles');
             await removeEach(
-                page,
                 page.getByRole('button', {
                     name: labelStart('roles.delete', {
                         role: `${PREFIX} role`,
@@ -678,7 +673,6 @@ export const keyboardCases: KeyboardCase[] = [
             // A revoked satellite stays in the list, as the one of e2e/satellites.spec.ts does.
             await page.goto('/satellites');
             await removeEach(
-                page,
                 page.getByRole('button', {
                     name: labelStart('satellites.revoke', {
                         name: `${PREFIX} satellite`,
