@@ -448,9 +448,14 @@ input:
   field.
 - A list next to a field (a combobox, a popover) measures its room with `listRoom()` from `lib/viewport.ts` each time
   it opens and flips above the field when the keyboard leaves too little below.
-- Every interface with an input gets a case in `e2e/keyboard.spec.ts`, in both modes: `resized` (layout viewport shrinks)
-  and `covered` (the keyboard only covers the visual viewport). The case asserts that the field, its first option and
-  the main buttons lie inside the visible area.
+- Every interface with an input gets a case in `e2e/support/keyboard-cases.ts` (run by `e2e/keyboard.spec.ts`), in both
+  modes: `resized` (layout viewport shrinks) and `covered` (the keyboard only covers the visual viewport). The case
+  asserts that the field, its first option and the main buttons lie inside the visible area.
+- A guard in `e2e/keyboard.spec.ts` fails for a file that imports `ui/Dialog.svelte` or `ui/SearchDialog.svelte`, or that
+  holds a search field or a combobox, when no case names it in `covers`. Add the case with the dialog, not afterwards.
+- `vh`, `dvh`, `svh`, `lvh` and Tailwind's `h-screen`, `h-dvh` need `var(--vvh, …)` instead; the vitest guard
+  `resources/js/lib/viewport-units.test.ts` fails on a fixed viewport height anywhere in `resources/js`, `resources/css`
+  and `resources/views`.
 
 ### Web UI: language, sections and empty views
 
@@ -513,7 +518,8 @@ error when the two differ.
       -f docker/Dockerfile --target e2e -t tesserarr:e2e-next .
   E2E_NEXT_IMAGE=tesserarr:e2e-next scripts/e2e/run.sh tesserarr:e2e
   ```
-- **On-screen keyboard** (`e2e/keyboard.spec.ts`). Every dialog, search and combobox adds a case to `keyboardCases`;
+- **On-screen keyboard** (`e2e/keyboard.spec.ts`). Every dialog, search and combobox adds a case to `keyboardCases` in
+  `e2e/support/keyboard-cases.ts` (with `covers`, and `prepare`/`cleanup` for data it makes);
   each case runs in all four modes and uses `expectInSight` from `e2e/support/keyboard.ts`. A check on a real Android
   phone with Chrome and an iPhone with Safari stays part of the release acceptance.
 

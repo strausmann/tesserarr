@@ -159,3 +159,47 @@ export async function expectInSight(
         `${name} ends above the keyboard (${view.bottom})`,
     ).toBeLessThanOrEqual(view.bottom + 1);
 }
+
+/** Closes the simulated keyboard and gives the page its normal size back (before a case takes its data away). */
+export async function resetKeyboard(page: Page): Promise<void> {
+    await page.evaluate(() =>
+        (window as unknown as KeyboardApi).__keyboard?.(null),
+    );
+    await page.setViewportSize({ width: 1280, height: 720 });
+}
+
+/**
+ * Asserts that a control which need not fit above the keyboard can be reached by scrolling.
+ * - resized: the window itself is short, so after scrolling to the control it lies in the visible area.
+ * - covered: the layout viewport keeps its height and the person pans the visual viewport inside it (the browser does
+ *   so for a focused field), so after scrolling to the control it must lie inside the layout viewport and not
+ *   outside the screen; with the control scrolled to the top of the page area it must also not be cut off.
+ * A control that no scrolling brings that far (a footer that grows out of the dialog, a page that cannot scroll)
+ * fails.
+ */
+export async function expectReachable(
+    what: Locator,
+    name: string,
+    kind: KeyboardMode['kind'],
+): Promise<void> {
+    await expect(what, `${name} exists`).toHaveCount(1);
+    // Playwright leaves a control that is mostly in view where it is; a person scrolls it fully into the middle.
+    await what.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    if (kind === 'resized') {
+        await expectInSight(what, `${name} after scrolling to it`);
+
+        return;
+    }
+    await expect(what, `${name} is visible`).toBeVisible();
+    const page = what.page();
+    const box = await what.boundingBox();
+    const height = await page.evaluate(() => window.innerHeight);
+    expect(box, `${name} has a box`).not.toBeNull();
+    expect(box!.y, `${name} starts inside the screen`).toBeGreaterThanOrEqual(
+        -1,
+    );
+    expect(
+        box!.y + box!.height,
+        `${name} ends inside the screen (${height}), where the visual viewport can pan to it`,
+    ).toBeLessThanOrEqual(height + 1);
+}

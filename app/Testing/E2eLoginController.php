@@ -30,8 +30,12 @@ use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
  */
 final class E2eLoginController extends Controller
 {
-    /** The fixture accounts: the friend has the role "user", the operator "operator". */
-    public const ROLES = ['friend' => Roles::USER, 'operator' => Roles::OPERATOR];
+    /**
+     * The fixture accounts: the friend has the role "user", the operator "operator". The colleague is a second
+     * "user" with something to show: an authenticator app, a passkey and a connected way, for the dialogs of the
+     * keyboard cases that need them (the friend stays without any, other views count on that).
+     */
+    public const ROLES = ['friend' => Roles::USER, 'operator' => Roles::OPERATOR, 'colleague' => Roles::USER];
 
     public function __invoke(Request $request, string $role): RedirectResponse
     {
@@ -48,6 +52,9 @@ final class E2eLoginController extends Controller
         // The operator needs a second factor (task 12, MfaPolicy): the fixture
         // has an authenticator app nobody holds, a set of recovery codes, and
         // its session counts as having proved the app.
+        if ($role === 'colleague') {
+            $this->equipColleague($user);
+        }
         if ($role === 'operator' && $user->two_factor_confirmed_at === null) {
             $user->forceFill([
                 'two_factor_secret' => encrypt(app(TwoFactorAuthenticationProvider::class)->generateSecretKey()),
@@ -58,7 +65,7 @@ final class E2eLoginController extends Controller
 
         Auth::login($user);
         $request->session()->regenerate();
-        if ($role === 'operator') {
+        if ($role === 'operator' || $role === 'colleague') {
             SessionAuthContext::proveSecondFactor($request->session(), $user);
         }
         // The fixture accounts have no password anybody knows: their session
@@ -82,6 +89,25 @@ final class E2eLoginController extends Controller
             app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::HeaderSignIn, ProofKind::Totp);
         }
 
-        return redirect()->route($role === 'friend' ? 'friend.home' : 'dashboard');
+        return redirect()->route($role === 'operator' ? 'dashboard' : 'friend.home');
+    }
+
+    /** An authenticator app nobody holds, one passkey and one connected way: set once, never doubled. */
+    private function equipColleague(User $user): void
+    {
+        if ($user->two_factor_confirmed_at === null) {
+            $user->forceFill([
+                'two_factor_secret' => encrypt(app(TwoFactorAuthenticationProvider::class)->generateSecretKey()),
+                'two_factor_confirmed_at' => now(),
+            ])->save();
+        }
+        $user->passkeys()->firstOrCreate(
+            ['credential_id' => 'e2e-colleague-key'],
+            ['name' => 'E2E Key', 'credential' => ['aaguid' => '00000000-0000-0000-0000-000000000000']],
+        );
+        $user->identities()->firstOrCreate(
+            ['method' => 'plex', 'provider_key' => 'plex'],
+            ['subject' => 'e2e-colleague-plex', 'email' => null],
+        );
     }
 }
