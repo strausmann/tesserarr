@@ -63,28 +63,56 @@ wird, lehnt es ab. Die Seite sagt dann, dass der Server Tesserarr keinen Client 
 
 ## Zustellung und Wiederholungen
 
-Jede Mail geht über die Warteschlange und wird bis zu dreimal versucht, im Abstand von 30 s und 120 s. Über JMAP braucht
-eine Mail je Versuch insgesamt höchstens 45 s (der Worker beendet einen Auftrag nach 60 s und gibt ihn nach `retry_after`,
-90 s, an einen anderen Worker).
+Jede Mail geht über die Warteschlange und wird bis zu dreimal versucht, im Abstand von 30 s und 120 s (der Worker des
+Images läuft mit `--tries=3`). Was ein fehlgeschlagener Versuch zurücklässt und worauf du dich verlassen kannst, hängt
+davon ab, wie das Konto sendet.
 
-Jede Mail hat **eine Message-ID für alle ihre Versuche**. Bevor Tesserarr sendet, fragt es das Sendekonto nach dieser
-Message-ID und nach einer Übermittlung der Nachricht. Eine Mail, die das Konto schon übermittelt hat, wird **nicht noch
-einmal gesendet**; ein Entwurf, den ein früherer Versuch zurückließ, wird übermittelt, statt eine zweite Kopie zu
-importieren.
+### Wo du eine gestoppte Mail siehst
 
-Lehnt der Server eine Übermittlung **ab**, zerstört Tesserarr den Entwurf, den es importiert hatte (`Email/set` destroy,
-RFC 8621 §4.6). Der Auftrag scheitert mit dem Fehlertyp der Ablehnung (zum Beispiel `forbiddenToSend`); im Ordner
-„Entwürfe“ bleibt nichts von der Mail.
+Eine Mail, die endgültig scheiterte, ist ein **fehlgeschlagener Auftrag**. Die Zeile **Queue-Worker** im
+[Selbsttest](/tesserarr/de/admin/status/#selbsttest) warnt, wenn es welche gibt: Sie nennt ihre Zahl und die Gründe
+(`submission_unknown`, `draft_not_removed`, `delivery`), nie eine Adresse oder einen Link. Auf der Konsole listet sie
+`artisan queue:failed` (und `artisan queue:retry <id>` nach der Prüfung, siehe unten). Der Eintrag nennt den Grund und
+nichts vom Empfänger.
 
-Zwei Ausgänge sind besonders, und der gescheiterte Auftrag nennt sie (`MailDeliveryFailed … submission_unknown` oder
-`draft_not_removed`, nie den Empfänger oder den Link):
+### JMAP: keine Doppelzustellung, kein Entwurf bleibt zurück
 
-| Grund | Was geschah | Was Tesserarr tut | Was du tust |
+- **Eine Message-ID für alle Versuche.** Jede Mail bekommt ihre Message-ID beim Einreihen, und jeder Versuch trägt sie.
+- **Nachsehen vor dem Senden.** Bevor Tesserarr sendet, fragt es das Sendekonto, ob die Mail schon da ist: zuerst nach
+  ihrer Message-ID (der `header`-Filter von `Email/query`, RFC 8621 §4.4.1), und wenn das nichts findet, in den Ordnern
+  **Gesendet und Entwürfe ohne den Suchindex** (`Email/query` mit `inMailbox` und `after`, neueste zuerst, ab fünf Minuten
+  vor dem Einreihen der Mail, höchstens 150 Nachrichten). Die leere Antwort der Suche ist kein Beweis: Der Index kann
+  hinterherhinken oder auf dem Server abgeschaltet sein. Nur wenn beides leer ist, ist die Mail neu.
+  - Gefunden, und kein Entwurf mehr: Sie ging hinaus. Sie wird **nicht noch einmal gesendet**.
+  - Gefunden als Entwurf: Er wird übermittelt, eine zweite Kopie wird nicht importiert.
+- **Lässt sich das Nachsehen nicht zu Ende führen** (der Server antwortet mit einem Fehler, oder im Zeitfenster liegen
+  mehr Nachrichten, als gelesen werden), weiß Tesserarr nicht, ob die Mail hinausging, **sendet nichts und versucht es nicht
+  erneut**: Der gescheiterte Auftrag sagt `submission_unknown`.
+- **Eine abgelehnte Übermittlung** zerstört den Entwurf, den Tesserarr importiert hatte (`Email/set` destroy,
+  RFC 8621 §4.6). Der Auftrag scheitert mit dem Typ der Ablehnung (zum Beispiel `forbiddenToSend`). Im Ordner „Entwürfe“
+  bleibt nichts von der Mail.
+- **Eine Verbindung, die nie stand** (der Host löst nicht auf, die Verbindung wird abgelehnt, der TLS-Aufbau scheitert),
+  hat nichts gesendet und wird wie jeder andere Fehler wiederholt. Eine Zeitüberschreitung oder eine abgebrochene
+  Verbindung, nachdem die Anfrage hinausging, gehört nicht dazu: siehe `submission_unknown`.
+- **Zeit.** Alle Anfragen für eine Mail, **einschließlich einer Token-Erneuerung und des Wartens auf deren Sperre** (höchstens
+  10 s), brauchen zusammen höchstens 45 s. Der Worker beendet einen Auftrag nach 60 s, und die Warteschlange gibt ihn nach
+  `retry_after` (standardmäßig 90 s, `DB_QUEUE_RETRY_AFTER`) an einen zweiten Worker. Halte `retry_after` über 60 s.
+
+| Grund im fehlgeschlagenen Auftrag | Was geschah | Was Tesserarr tut | Was du tust |
 |---|---|---|---|
-| `submission_unknown` | Die Anfrage, die die Mail übermittelt, ging hinaus, ihre Antwort kam nie (Zeitüberschreitung, abgebrochene Verbindung, 5xx eines Gateways). Der Server kann die Mail gesendet haben. | Versucht es nach der Wartezeit erneut; der nächste Versuch erkennt es an der Message-ID. Kann der Server so nicht gefragt werden (kein `header`-Filter in `Email/query`, RFC 8621 §4.4.1), versucht es **nicht** erneut. | Sieh im Ordner „Gesendet“ des Sendekontos nach, bevor du erneut einlädst. |
-| `draft_not_removed` | Der Server lehnte die Mail ab, und der Entwurf ließ sich nicht zerstören. | Versucht es erneut, wenn das Konto nach der Message-ID gefragt werden kann: Es findet den Entwurf, übermittelt ihn noch einmal und zerstört ihn wieder, wenn das abgelehnt wird; sonst hört es auf. | Lösche den Entwurf im Ordner „Entwürfe“ des Sendekontos: Er kann den Link im Klartext enthalten. |
+| `submission_unknown` | Die Anfrage, die die Mail übermittelt, ging hinaus, und ihre Antwort kam nie (Zeitüberschreitung, abgebrochene Verbindung, 5xx eines Gateways), oder das Nachsehen in den Ordnern ließ sich nicht zu Ende führen. Der Server kann die Mail gesendet haben und einen Entwurf davon halten. | Versucht es nach der Wartezeit erneut, und der nächste Versuch sieht zuerst nach der Mail. Lässt sich das Nachsehen nicht zu Ende führen, versucht es **nicht** erneut. | Sieh in den Ordnern **Gesendet und Entwürfe** des Sendekontos nach. Lösche dort einen Entwurf davon (er kann den Link im Klartext enthalten). Ging die Mail hinaus, oder du kannst es nicht erkennen, **widerrufe die Einladung und stelle eine neue aus**: Der alte Link kann in einem Postfach liegen. |
+| `draft_not_removed:<Ablehnung>` | Der Server lehnte die Mail ab (`<Ablehnung>`, zum Beispiel `forbiddenToSend`), und der Entwurf ließ sich nicht zerstören. | Versucht es erneut; der nächste Versuch findet den Entwurf, übermittelt ihn noch einmal und zerstört ihn wieder, wenn das abgelehnt wird. | Lösche den Entwurf im Ordner „Entwürfe“ des Sendekontos, wenn die Versuche aufgebraucht sind. |
+| `MaxAttemptsExceeded` | Der Worker wurde im letzten Versuch beendet, nach einer Ablehnung und vor dem Zerstören des Entwurfs. Es bleibt kein Versuch, der aufräumt. | Nichts. | Sieh in den Ordner „Entwürfe“ des Sendekontos und lösche einen Entwurf der Mail. |
 
-Die Testmail auf der Einstellungsseite nennt dieselben zwei Gründe.
+Die Testmail auf der Einstellungsseite nennt `submission_unknown` und `draft_not_removed` ebenfalls.
+
+### SMTP: die Mail kann doppelt ankommen
+
+Bei einem SMTP-Konto bekommt die Mail dieselbe Message-ID und dieselben Versuche, aber **nichts wird geprüft**: SMTP hat
+keinen Weg, den Server zu fragen. Eine Zeitüberschreitung, nachdem der Server die Nachricht angenommen hat, oder ein
+Worker, der während der Zustellung endet, lässt den nächsten Versuch **die Mail ein zweites Mal senden**. Es gibt keinen
+Entwurf, und der gescheiterte Auftrag nennt nur die Klasse des Fehlers (`delivery`). Führt das Konto einen Ordner „Gesendet“,
+sieh dort nach, bevor du die Mail erneut einreihst; das Protokoll des Mailservers sagt den Rest.
 
 ## SMTP
 

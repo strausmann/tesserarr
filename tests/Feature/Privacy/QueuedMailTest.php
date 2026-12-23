@@ -72,6 +72,7 @@ it('requires ShouldBeEncrypted on every mailable and notification', function () 
         MailDeliveryFailed::class,
         'App\\Mail\\MailSetup',
         'App\\Mail\\MailSetupFailed',
+        'App\\Mail\\MessageIds',
         'App\\Mail\\PgpMimeEncrypter',
         'App\\Mail\\PgpMimePart',
         'App\\Mail\\RecipientKey',

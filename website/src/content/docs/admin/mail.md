@@ -60,25 +60,53 @@ these:
 
 ## Delivery and retries
 
-Every mail is queued and tried up to three times, 30 s and 120 s apart. Over JMAP a mail takes at most 45 s per attempt
-in all (the queue worker stops a job after 60 s, and hands it to another worker after `retry_after`, 90 s).
+Every mail is queued and tried up to three times, 30 s and 120 s apart (the worker of the image runs with `--tries=3`).
+What a failed attempt leaves behind, and what you can rely on, depends on how the account sends.
 
-Each mail has **one Message-ID for all its attempts**. Before it sends, Tesserarr asks the sending account for that
-Message-ID and for a submission of the message. A mail the account has submitted already is **not sent again**, and a
-draft an earlier attempt left behind is submitted instead of importing a second copy.
+### Where you see a mail that was stopped
 
-When the server **refuses** a submission, Tesserarr destroys the draft it had imported (`Email/set` destroy, RFC 8621
-§4.6). The job fails with the refusal's error type (for example `forbiddenToSend`); nothing of the mail stays in Drafts.
+A mail that failed for good is a **failed job**. The **Queue worker** line of the [self-test](/tesserarr/admin/status/#self-test)
+warns when there are any: it names their number and the reasons (`submission_unknown`, `draft_not_removed`, `delivery`),
+never an address or a link. The console lists them: `artisan queue:failed` (and `artisan queue:retry <id>` after you
+checked, see below). The entry names the reason and nothing of the recipient.
 
-Two outcomes are special, and the failed job names them (`MailDeliveryFailed … submission_unknown` or
-`draft_not_removed`, never the recipient or the link):
+### JMAP: no double delivery, no draft left behind
 
-| Reason | What happened | What Tesserarr does | What you do |
+- **One Message-ID for all attempts.** Each mail gets its Message-ID when it is queued, and every attempt carries it.
+- **Looking before sending.** Before it sends, Tesserarr asks the sending account whether the mail is there already:
+  first by its Message-ID (the `header` filter of `Email/query`, RFC 8621 §4.4.1), and when that finds nothing, in the
+  **Sent and Drafts folders without the search index** (`Email/query` with `inMailbox` and `after`, newest first, from five
+  minutes before the mail was queued, at most 150 messages). The empty answer of the search is no proof: the index may lag
+  behind or be switched off on the server. Only when both are empty is the mail new.
+  - Found, and no longer a draft: it went out. It is **not sent again**.
+  - Found as a draft: it is submitted, no second copy is imported.
+- **When the look cannot be finished** (the server answers an error, or there are more messages in the window than are
+  read), Tesserarr does not know whether the mail went out, **sends nothing and does not try again**: the failed job
+  says `submission_unknown`.
+- **A refused submission** destroys the draft Tesserarr had imported (`Email/set` destroy, RFC 8621 §4.6). The job fails with the
+  type of the refusal (for example `forbiddenToSend`). Nothing of the mail stays in Drafts.
+- **A connection that never stood** (the host does not resolve, the connection is refused, the TLS handshake fails) sent
+  nothing and is tried again like any other failure. A timeout or a dropped connection after the request went out is not
+  one of them: see `submission_unknown`.
+- **Time.** All requests for one mail, **including a token refresh and the wait for its lock** (at most 10 s), take at most 45 s
+  together. The worker stops a job after 60 s, and the queue hands it to a second worker after `retry_after` (90 s by
+  default, `DB_QUEUE_RETRY_AFTER`). Keep `retry_after` above 60 s.
+
+| Reason in the failed job | What happened | What Tesserarr does | What you do |
 |---|---|---|---|
-| `submission_unknown` | The request that submits the mail was sent, and its answer never came (timeout, dropped connection, 5xx of a gateway). The server may have sent the mail. | Tries again after the backoff, and the next attempt finds out by the Message-ID. When the server cannot be asked that way (no `header` filter in `Email/query`, RFC 8621 §4.4.1), it does **not** try again. | Look in the Sent folder of the sending account before you invite again. |
-| `draft_not_removed` | The server refused the mail and the draft could not be destroyed. | Tries again when the account can be asked by the Message-ID, which finds the draft and submits it again, and destroys it again if that is refused; else it stops. | Delete the draft in the Drafts folder of the sending account: it may hold the link in plain text. |
+| `submission_unknown` | The request that submits the mail went out and its answer never came (timeout, dropped connection, 5xx of a gateway), or the look into the folders could not be finished. The server may have sent the mail, and may hold a draft of it. | Tries again after the backoff, and the next attempt looks for the mail first. When the look cannot be finished it **does not** try again. | Look in the **Sent and the Drafts** folder of the sending account. Delete a draft of it there (it may hold the link in plain text). If the mail went out, or you cannot tell, **revoke the invitation and issue a new one**: the old link may be in a mailbox. |
+| `draft_not_removed:<refusal>` | The server refused the mail (`<refusal>`, for example `forbiddenToSend`) and the draft could not be destroyed. | Tries again, and the next attempt finds the draft, submits it again, and destroys it again if that is refused. | Delete the draft in the Drafts folder of the sending account when the retries are used up. |
+| `MaxAttemptsExceeded` | The worker was stopped in the last attempt, after a refusal and before the draft was destroyed. No attempt is left to clean up. | Nothing. | Look in the Drafts folder of the sending account and delete a draft of the mail. |
 
-The test mail on the settings page shows the same two reasons.
+The test mail on the settings page shows `submission_unknown` and `draft_not_removed` as well.
+
+### SMTP: the mail can arrive twice
+
+For an SMTP account the mail gets the same Message-ID and the same attempts, but **nothing is checked**: SMTP has no
+way to ask the server. A timeout after the server took the message, or a worker that stops during the delivery, makes the
+next attempt **send the mail a second time**. There is no draft, and the failed job names the class of the failure only
+(`delivery`). Where the account keeps a Sent folder, look there before you queue it again; the log of the mail server
+tells the rest.
 
 ## SMTP
 

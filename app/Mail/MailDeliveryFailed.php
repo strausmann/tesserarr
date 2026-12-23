@@ -35,7 +35,8 @@ final class MailDeliveryFailed extends RuntimeException
     public static function from(Throwable $e): self
     {
         if ($e instanceof JmapTransportException) {
-            return new self($e::class.':'.$e->reason, (int) $e->getCode(), $e->retry, $e->reason);
+            // The reason of a refusal that left its draft behind is part of it: the operator sees both.
+            return new self($e::class.':'.$e->reason.($e->detail !== null ? ':'.$e->detail : ''), (int) $e->getCode(), $e->retry, $e->reason);
         }
 
         return new self($e::class, (int) $e->getCode());

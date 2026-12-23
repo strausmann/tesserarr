@@ -22,7 +22,7 @@ use Symfony\Component\Mailer\Exception\TransportException;
  */
 final class JmapTransportException extends TransportException
 {
-    public function __construct(string $message, int $code, public readonly string $reason, public readonly bool $retry)
+    public function __construct(string $message, int $code, public readonly string $reason, public readonly bool $retry, public readonly ?string $detail = null)
     {
         parent::__construct($message, $code);
     }
@@ -31,6 +31,6 @@ final class JmapTransportException extends TransportException
     {
         $retry = ! ($failed instanceof SubmissionUnknown || $failed instanceof DraftNotRemoved) || $failed->retrySafe;
 
-        return new self($failed->getMessage(), $failed->getCode(), $failed->reason, $retry);
+        return new self($failed->getMessage(), $failed->getCode(), $failed->reason, $retry, $failed instanceof DraftNotRemoved ? $failed->refusal : null);
     }
 }

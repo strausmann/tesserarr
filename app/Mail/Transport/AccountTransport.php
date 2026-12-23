@@ -9,7 +9,9 @@ namespace App\Mail\Transport;
 
 use App\Mail\MailAccount;
 use App\Mail\MailAccountTokenStore;
+use App\Mail\MessageIds;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\Factory;
 use Strausmann\JmapClient\Auth\TokenEndpoint;
 use Strausmann\JmapClient\Auth\TokenRefresher;
@@ -59,8 +61,16 @@ final class AccountTransport extends AbstractTransport
         }
 
         if ($account->transport === MailAccount::JMAP) {
+            // The time of one send starts here: a token refresh and the wait for its lock count against it (JmapClient::SEND_BUDGET).
+            $started = microtime(true);
             try {
-                $id = $this->jmapClient($account)->sendMessage($message->toString(), $message->getEnvelope());
+                $client = $this->jmapClient($account, $started);
+            } catch (QueryException) {
+                // Another worker held the lock of the refresh for too long (MailAccountTokenStore::LOCK_WAIT). Nothing was sent.
+                throw new TransportException('The token refresh waited too long for another refresh (token_lock_timeout).');
+            }
+            try {
+                $id = $client->sendMessage($raw = $message->toString(), $message->getEnvelope(), MessageIds::queuedAt($raw));
             } catch (JmapException $failed) {
                 throw JmapTransportException::from($failed);
             }
@@ -101,13 +111,18 @@ final class AccountTransport extends AbstractTransport
         return $smtp;
     }
 
-    public function jmapClient(MailAccount $account): JmapClient
+    /** @param float|null $started when the send of the message began (microtime): what is left of the budget is the client's */
+    public function jmapClient(MailAccount $account, ?float $started = null): JmapClient
     {
+        $credentials = $this->credentials($account);
+
         return new JmapClient(
             $this->http,
             (string) $account->jmap_session_url,
-            $this->credentials($account),
+            $credentials,
             $this->guard(),
+            JmapClient::TIMEOUT,
+            $started === null ? JmapClient::SEND_BUDGET : max(0.0, JmapClient::SEND_BUDGET - (microtime(true) - $started)),
         );
     }
 

@@ -1,0 +1,47 @@
+{
+    "methodResponses": [
+        [
+            "Email/query",
+            {
+                "accountId": "A13824",
+                "queryState": "q1",
+                "canCalculateChanges": false,
+                "position": 0,
+                "ids": []
+            },
+            "q-sent"
+        ],
+        [
+            "Email/get",
+            {
+                "accountId": "A13824",
+                "state": "s1",
+                "list": [],
+                "notFound": []
+            },
+            "g-sent"
+        ],
+        [
+            "Email/query",
+            {
+                "accountId": "A13824",
+                "queryState": "q1",
+                "canCalculateChanges": false,
+                "position": 0,
+                "ids": []
+            },
+            "q-drafts"
+        ],
+        [
+            "Email/get",
+            {
+                "accountId": "A13824",
+                "state": "s1",
+                "list": [],
+                "notFound": []
+            },
+            "g-drafts"
+        ]
+    ],
+    "sessionState": "75128aab4b1b"
+}

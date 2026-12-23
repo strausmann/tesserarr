@@ -11,10 +11,12 @@ use App\Mail\ComposesAppMail;
 use App\Mail\ConfirmEmailMail;
 use App\Mail\HeaderBootstrapMail;
 use App\Mail\InvitationMail;
+use App\Mail\MailAccountTokenStore;
 use App\Mail\MailDeliveryFailed;
 use App\Mail\PlexBootstrapMail;
 use App\Mail\RecoveryInvitationMail;
 use App\Mail\TestMail;
+use App\Mail\Transport\AccountTransport;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Mail\Mailable;
@@ -22,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Strausmann\JmapClient\Exceptions\DraftNotRemoved;
 use Strausmann\JmapClient\Exceptions\SubmissionUnknown;
 use Strausmann\JmapClient\JmapClient;
 use Strausmann\JmapClient\JmapTransportException;
@@ -100,11 +103,27 @@ it('waits between the attempts, and lets one attempt run for longer than the cli
     expect($mail->backoff)->toBe([30, 120])
         ->and($mail->timeout)->toBeGreaterThan(JmapClient::SEND_BUDGET)
         // A job that runs longer than retry_after goes to a second worker while the first one still sends.
-        ->and((int) config('queue.connections.database.retry_after'))->toBeGreaterThan($mail->timeout)
-        ->and(file_get_contents(base_path('docker/entrypoint.sh')))->toContain('queue:work --sleep=3 --tries=3');
+        ->and((int) config('queue.connections.database.retry_after'))->toBeGreaterThan($mail->timeout);
     // The worker of the image tries three times; the backoff above is what lies between the attempts.
     expect(count($mail->backoff))->toBe(3 - 1);
 })->with(queuedMailables());
+
+// A guard over source text, and why it is no behaviour test: the number of tries is the flag of the worker process
+// (docker/entrypoint.sh, role worker), which no test of the application starts the way the image does. It reads the
+// text, so a comment that holds the same words would satisfy it, and it knows only the `database` connection (it does
+// not see another QUEUE_CONNECTION or another command line). It names the file and the line it looked at.
+it('keeps the tries at the worker of the image, where the backoff above counts them', function () {
+    $entrypoint = file(base_path('docker/entrypoint.sh'), FILE_IGNORE_NEW_LINES) ?: [];
+    // The worker of the default queue, where mail goes (the rescan worker has a queue of its own).
+    $lines = array_keys(array_filter($entrypoint, fn (string $line) => str_contains($line, 'queue:work') && ! str_contains($line, '--queue=') && ! str_starts_with(ltrim($line), '#')));
+
+    expect($lines)->not->toBeEmpty('docker/entrypoint.sh starts no queue:work (the worker role)');
+    foreach ($lines as $number) {
+        expect(str_contains($entrypoint[$number], '--tries=3'))->toBeTrue('docker/entrypoint.sh:'.($number + 1).' starts a worker without --tries=3');
+    }
+    // retry_after of the connection the worker uses: the one this test reads, and the timeout of a mail stays below it.
+    expect((int) config('queue.connections.'.config('queue.default').'.retry_after'))->toBeGreaterThan((new InvitationMail(DELIVERY_LINK, 'x', 'T'))->timeout);
+});
 
 it('releases a failed attempt with its backoff', function () {
     Mail::to('sam@example.invalid')->queue(new InvitationMail(DELIVERY_LINK, '2026-12-31 10:00 UTC', 'Tesserarr'));
@@ -187,6 +206,10 @@ it('sends nothing a second time when the answer of the first attempt was lost', 
                 case 'Identity/get':
                     return Http::response(Jmap::fixture('identities.json'));
                 case 'Email/query':
+                    if (isset($calls[0][1]['filter']['inMailbox'])) {
+                        // The look into the folders (without the search index): the mail is there once it was imported.
+                        return Http::response(Jmap::fixture('scan-none.json'));
+                    }
                     $wanted = trim($calls[0][1]['filter']['header'][1], '<>');
                     $found = $server['imported'] === $wanted;
                     $body = $answer($found ? 'lookup-found.json' : 'lookup-none.json');
@@ -235,4 +258,69 @@ it('gives every mailable of the application the delivery rules', function () {
     foreach ($mailables as $class) {
         expect(array_key_exists(ComposesAppMail::class, class_uses($class)))->toBeTrue("{$class} must use ComposesAppMail: tries, backoff, one Message-ID, no retry of what cannot be checked");
     }
+});
+
+it('names the reason of a refusal whose draft stayed in the failure, and nothing of the recipient', function () {
+    $failure = MailDeliveryFailed::from(JmapTransportException::from(new DraftNotRemoved(true, 'forbiddenToSend')));
+
+    expect($failure->failure)->toBe(JmapTransportException::class.':draft_not_removed:forbiddenToSend')
+        ->and($failure->reason)->toBe('draft_not_removed')
+        ->and($failure->getMessage())->not->toContain('@');
+    // A refusal text that is no error type is not carried along.
+    expect(MailDeliveryFailed::from(JmapTransportException::from(new DraftNotRemoved(true, 'no good: sam@example.invalid')))->failure)->toEndWith(':draft_not_removed:unknown');
+});
+
+it('hands the time the mail was queued to the client, so that the look into the folders reaches back that far', function () {
+    $this->travelTo('2026-12-23 10:00:00');
+    readyJmapAccount();
+    fakeMailDns();
+    config(['mail.default' => 'tesserarr']);
+    Http::preventStrayRequests();
+    $session = Jmap::json('session.json');
+    $session['apiUrl'] = MAIL_HOST.'/jmap/';
+    $session['uploadUrl'] = MAIL_HOST.'/jmap/upload/{accountId}/';
+    $after = null;
+    Http::fake([
+        MAIL_HOST.'/jmap/session' => Http::response($session),
+        MAIL_HOST.'/jmap/upload/*' => Http::response(Jmap::fixture('upload.json'), 201),
+        MAIL_HOST.'/jmap/' => function (Request $r) use (&$after) {
+            $calls = json_decode($r->body(), true)['methodCalls'];
+            $filter = $calls[0][1]['filter'] ?? [];
+            $after ??= $filter['after'] ?? null;
+
+            return Http::response(Jmap::fixture(match (true) {
+                $calls[0][0] === 'Mailbox/query' => 'mailboxes.json',
+                $calls[0][0] === 'Identity/get' => 'identities.json',
+                isset($filter['inMailbox']) => 'scan-none.json',
+                $calls[0][0] === 'Email/query' => 'lookup-none.json',
+                default => 'import-and-submit.json',
+            }));
+        },
+    ]);
+
+    // Queued at 10:00:00 (the id carries it); the look into the folders begins five minutes before.
+    Mail::to('sam@example.invalid')->queue(new InvitationMail(DELIVERY_LINK, '2026-12-31 10:00 UTC', 'Tesserarr'));
+    $this->travel(20)->seconds();
+    $this->artisan('queue:work', ['connection' => 'database', '--once' => true, '--sleep' => 0, '--tries' => 3]);
+
+    expect($after)->toBe('2026-12-23T09:55:00Z');
+});
+
+it('counts the time of the token refresh against the time of one send', function () {
+    $account = readyJmapAccount();
+    $transport = app(AccountTransport::class);
+    $client = $transport->jmapClient($account, microtime(true) - 40);
+
+    $budget = (new ReflectionProperty($client, 'budget'))->getValue($client);
+    expect($budget)->toBeLessThan(5.1)->toBeGreaterThan(0.0);
+    expect((new ReflectionProperty($transport->jmapClient($account, microtime(true) - 100), 'budget'))->getValue($transport->jmapClient($account, microtime(true) - 100)))->toBe(0.0);
+    expect((new ReflectionProperty($transport->jmapClient($account), 'budget'))->getValue($transport->jmapClient($account)))->toBe((float) JmapClient::SEND_BUDGET);
+});
+
+it('does not wait for the lock of a token refresh for longer than the send may take', function () {
+    $store = app(MailAccountTokenStore::class);
+    $seen = $store->lock('1', fn () => DB::selectOne("select current_setting('lock_timeout') as t")->t);
+
+    expect($seen)->toBe(MailAccountTokenStore::LOCK_WAIT.'s')
+        ->and(MailAccountTokenStore::LOCK_WAIT)->toBeLessThan(JmapClient::SEND_BUDGET);
 });

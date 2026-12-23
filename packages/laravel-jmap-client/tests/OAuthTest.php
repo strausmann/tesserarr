@@ -333,7 +333,11 @@ it('names a refused registration instead of "unknown"', function (int $status, s
     'an error code of RFC 7591' => [400, 'application/json', '{"error":"invalid_client_metadata","error_description":"The device_code grant is not available to dynamically registered clients."}', 'invalid_client_metadata'],
     'a body that is not json' => [403, 'text/html', '<html>Forbidden</html>', 'registration_rejected'],
     'a server error' => [503, 'application/problem+json', '{"status":503,"title":"Unavailable"}', 'registration_unavailable'],
-    'an answer without a client id' => [201, 'application/json', '{"client_name":"Tesserarr"}', 'invalid_registration'],
+    'an answer without a client id' => [201, 'application/json', '{"client_name":"Tesserarr"}', 'registration_unavailable'],
+    // Any other code of the server is a refusal with the same next step, not a word the page has no text for.
+    'a code the page has no text for' => [400, 'application/json', '{"error":"invalid_software_statement"}', 'registration_rejected'],
+    'an unauthorized registration' => [401, 'application/json', '{"error":"invalid_token"}', 'registration_rejected'],
+    'an error text that is no code' => [400, 'application/json', '{"error":"Invalid Software Statement for sam@example.invalid!"}', 'registration_rejected'],
 ]);
 
 it('names the status of a token endpoint answer that has no error code', function () {

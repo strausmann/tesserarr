@@ -584,6 +584,11 @@ it('says what to do when the mail server refuses to register a client for the de
 })->with([
     'a problem document without an error code' => [400, '{"type":"about:blank","title":"Bad Request","status":400,"detail":"JSON deserialization failed for sam@example.invalid"}', 'application/problem+json', 'registration_rejected'],
     'invalid_client_metadata' => [400, '{"error":"invalid_client_metadata","error_description":"The device_code grant is not available to dynamically registered clients."}', 'application/json', 'invalid_client_metadata'],
+    // Every refusal ends at the field with a next step, not at "The step failed (...)" under the device button.
+    'an error code the page has no text for' => [400, '{"error":"invalid_software_statement"}', 'application/json', 'registration_rejected'],
+    'an unauthorized registration' => [401, '{"error":"access_denied"}', 'application/json', 'registration_rejected'],
+    'an error text that is no code' => [400, '{"error":"Invalid statement for sam@example.invalid!"}', 'application/json', 'registration_rejected'],
+    'an answer that is no registration' => [200, '{"hello":"world"}', 'application/json', 'registration_unavailable'],
 ]);
 
 it('offers the client id field after a refused registration, and keeps the sign-in options', function () {

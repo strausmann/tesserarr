@@ -19,8 +19,12 @@ namespace Strausmann\JmapClient\Exceptions;
  */
 final class DraftNotRemoved extends JmapException
 {
-    public function __construct(public readonly bool $retrySafe)
+    /** The error type of the refusal (RFC 8621 §7.5), cleaned: the operator sees why the mail was refused as well. */
+    public readonly string $refusal;
+
+    public function __construct(public readonly bool $retrySafe, string $refusal = 'unknown')
     {
-        parent::__construct('draft_not_removed', 'The JMAP server refused the message and the imported draft could not be removed from the Drafts folder.');
+        $this->refusal = preg_match('/\A[A-Za-z]{1,40}\z/', $refusal) === 1 ? $refusal : 'unknown';
+        parent::__construct('draft_not_removed', sprintf('The JMAP server refused the message (%s) and the imported draft could not be removed from the Drafts folder.', $this->refusal));
     }
 }

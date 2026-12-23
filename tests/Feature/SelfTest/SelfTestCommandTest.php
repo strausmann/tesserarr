@@ -13,6 +13,7 @@ use App\Support\SelfTest\Heartbeat;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /*
 | tesserarr:selftest and tesserarr:health (task 23). The checks run for real
@@ -90,6 +91,33 @@ it('fails when the queue worker has not looped for 2 minutes', function () {
     app(Heartbeat::class)->beat('scheduler');
 
     expect(checkOf(selftestReport(), 'worker'))->toMatchArray(['status' => 'fail', 'code' => 'stale']);
+});
+
+it('warns about mail that stopped for good, with their number and reasons and nothing of the recipients', function () {
+    healthyHeartbeats();
+    foreach (['submission_unknown', 'submission_unknown', 'draft_not_removed:forbiddenToSend'] as $failure) {
+        DB::table('failed_jobs')->insert([
+            'uuid' => (string) Str::uuid(),
+            'connection' => 'database',
+            'queue' => 'default',
+            'payload' => '{}',
+            'exception' => 'App\\Mail\\MailDeliveryFailed: Mail delivery failed (Strausmann\\JmapClient\\JmapTransportException:'.$failure.', code 0); the transport message is withheld because it may name the recipient. in /app/x.php:1',
+        ]);
+    }
+    // A job of another kind, and a mail failure without a reason of the JMAP client, count as what they are.
+    DB::table('failed_jobs')->insert(['uuid' => (string) Str::uuid(), 'connection' => 'database', 'queue' => 'default', 'payload' => '{}', 'exception' => 'RuntimeException: boom']);
+    DB::table('failed_jobs')->insert(['uuid' => (string) Str::uuid(), 'connection' => 'database', 'queue' => 'default', 'payload' => '{}', 'exception' => 'App\\Mail\\MailDeliveryFailed: Mail delivery failed (Symfony\\Component\\Mailer\\Exception\\TransportException, code 0); x']);
+
+    $check = checkOf(selftestReport(), 'worker');
+
+    expect($check)->toMatchArray(['status' => 'warn', 'code' => 'mail_failed', 'params' => ['count' => 4, 'reasons' => 'delivery, draft_not_removed, submission_unknown']])
+        ->and($check['message'])->toContain('4')->toContain('submission_unknown')->not->toContain('@');
+});
+
+it('is in order when no mail stopped', function () {
+    healthyHeartbeats();
+
+    expect(checkOf(selftestReport(), 'worker'))->toMatchArray(['status' => 'ok', 'code' => 'ok']);
 });
 
 it('warns that a synchronous queue has no worker to check', function () {

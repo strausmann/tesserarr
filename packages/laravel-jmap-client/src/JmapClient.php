@@ -65,6 +65,17 @@ final class JmapClient
      */
     public const SEND_BUDGET = 45;
 
+    /** Messages one page of the look into a folder holds, and the pages looked at: 150 messages of the window. */
+    public const SCAN_PAGE = 50;
+
+    public const SCAN_PAGES = 3;
+
+    /** Seconds before the first attempt that the look into the folders still reaches (clocks of two machines differ). */
+    public const SCAN_TOLERANCE = 300;
+
+    /** The look into the folders reaches this far back when the caller does not know when the mail was queued. */
+    public const SCAN_DEFAULT_WINDOW = 86400;
+
     /** Redirects followed when reading the session (/.well-known/jmap redirects). */
     public const MAX_REDIRECTS = 3;
 
@@ -183,8 +194,19 @@ final class JmapClient
         return $this->deliver($session, $accountId, $blobId, null, $draftsId, $sentId, $identityId, $envelope, $verifiable);
     }
 
-    /** All steps for one message; returns the submission id. */
-    public function sendMessage(string $rfc5322, Envelope $envelope): string
+    /**
+     * All steps for one message; returns the submission id.
+     *
+     * Before it sends, the client looks for the message: by its Message-ID with
+     * the header filter, and when that finds nothing, in the Sent and Drafts
+     * folders without the search index (the index may lag behind, or be off).
+     * Only when both are empty is the message new. A look that cannot be
+     * finished (a server error, more messages in the window than are read)
+     * is an unknown outcome, and nothing is sent.
+     *
+     * @param  int|null  $since  unix time the first attempt for this message began, or null for the last 24 hours
+     */
+    public function sendMessage(string $rfc5322, Envelope $envelope, ?int $since = null): string
     {
         $this->deadline = microtime(true) + $this->budget;
         try {
@@ -194,7 +216,15 @@ final class JmapClient
             $identity = $this->identityId($session, $account, $envelope->getSender()->getAddress());
 
             $messageId = self::messageIdOf($rfc5322);
-            [$verifiable, $found, $isDraft] = $messageId === null ? [false, null, false] : $this->findEmail($session, $account, $messageId);
+            $verifiable = $messageId !== null;
+            $found = null;
+            $isDraft = false;
+            if ($messageId !== null) {
+                [$found, $isDraft] = $this->findEmail($session, $account, $messageId);
+                if ($found === null) {
+                    [$found, $isDraft] = $this->findInFolders($session, $account, $messageId, ['sent' => $mailboxes['sent'], 'drafts' => $mailboxes['drafts']], $since ?? time() - self::SCAN_DEFAULT_WINDOW);
+                }
+            }
             // A message that is no draft any more was submitted: onSuccessUpdateEmail took the $draft keyword off it
             // (the server may have dropped the EmailSubmission record since, RFC 8621 §7.5).
             if ($found !== null && ! $isDraft) {
@@ -236,9 +266,11 @@ final class JmapClient
     }
 
     /**
-     * Asks the account for the message with this Message-ID.
+     * Asks the account for the message with this Message-ID, with the header
+     * filter. An empty answer proves nothing: the filter runs on a search
+     * index that may lag behind or be off (findInFolders() looks next).
      *
-     * @return array{bool, ?string, bool} whether the account can be asked at all, the id of the Email it holds, and whether that is still a draft
+     * @return array{?string, bool} the id of the Email it holds, and whether that is still a draft
      */
     private function findEmail(JmapSession $session, string $accountId, string $messageId): array
     {
@@ -247,10 +279,9 @@ final class JmapClient
             ['Email/get', ['accountId' => $accountId, '#ids' => ['resultOf' => 'found', 'name' => 'Email/query', 'path' => '/ids'], 'properties' => ['messageId', 'keywords']], 'fetched'],
         ]);
         if (isset($errors['found'])) {
-            // The filter is optional to support in practice; RFC 8620 §5.5 names the error. Without it the account
-            // cannot be asked, and a failed send is not repeated (see SubmissionUnknown).
+            // The filter is optional to support in practice (RFC 8620 §5.5 names the error): the folders are looked at.
             if ($errors['found'] === 'unsupportedFilter') {
-                return [false, null, false];
+                return [null, false];
             }
 
             throw new JmapMethodFailed($errors['found'], 'Email/query');
@@ -259,14 +290,76 @@ final class JmapClient
             throw new JmapMethodFailed($errors['fetched'], 'Email/get');
         }
 
-        // The filter matches text inside the header: only an exact id counts.
-        foreach (is_array($answers['fetched']['list'] ?? null) ? $answers['fetched']['list'] : [] as $email) {
+        return self::matching($answers['fetched'] ?? [], $messageId);
+    }
+
+    /**
+     * The newest messages of the Sent and Drafts folders since the first attempt, read without the search index
+     * (Email/query with inMailbox and after, RFC 8621 §4.4.1), compared by their Message-ID. Paged, with a limit.
+     *
+     * @param  array<string, string>  $folders  role => mailbox id
+     * @return array{?string, bool} the id of the Email, and whether it is a draft
+     *
+     * @throws SubmissionUnknown when the folders could not be read to the end: the message may be there
+     */
+    private function findInFolders(JmapSession $session, string $accountId, string $messageId, array $folders, int $since): array
+    {
+        $after = gmdate('Y-m-d\TH:i:s\Z', $since - self::SCAN_TOLERANCE);
+        $open = $folders;
+        for ($page = 0; $page < self::SCAN_PAGES && $open !== []; $page++) {
+            $calls = [];
+            foreach ($open as $role => $mailbox) {
+                $calls[] = ['Email/query', [
+                    'accountId' => $accountId,
+                    'filter' => ['inMailbox' => $mailbox, 'after' => $after],
+                    'sort' => [['property' => 'receivedAt', 'isAscending' => false]],
+                    'position' => $page * self::SCAN_PAGE,
+                    'limit' => self::SCAN_PAGE,
+                ], "q-{$role}"];
+                $calls[] = ['Email/get', ['accountId' => $accountId, '#ids' => ['resultOf' => "q-{$role}", 'name' => 'Email/query', 'path' => '/ids'], 'properties' => ['messageId', 'keywords']], "g-{$role}"];
+            }
+            try {
+                [$answers, $errors] = $this->callRaw($session, $calls);
+            } catch (JmapProtocolError) {
+                throw new SubmissionUnknown(false, 'the look into the folders');
+            }
+            if ($errors !== []) {
+                throw new SubmissionUnknown(false, 'the look into the folders');
+            }
+            foreach ($open as $role => $mailbox) {
+                [$id, $isDraft] = self::matching($answers["g-{$role}"] ?? [], $messageId);
+                if ($id !== null) {
+                    return [$id, $isDraft];
+                }
+                // A page that is not full was the last one of this folder.
+                if (count(is_array($answers["q-{$role}"]['ids'] ?? null) ? $answers["q-{$role}"]['ids'] : []) < self::SCAN_PAGE) {
+                    unset($open[$role]);
+                }
+            }
+        }
+        if ($open !== []) {
+            throw new SubmissionUnknown(false, 'the look into the folders');
+        }
+
+        return [null, false];
+    }
+
+    /**
+     * The Email of an Email/get answer whose Message-ID is exactly this one: the filter matches text inside the
+     * header, a search index may match loosely.
+     *
+     * @param  array<mixed>  $answer
+     * @return array{?string, bool}
+     */
+    private static function matching(array $answer, string $messageId): array
+    {
+        foreach (is_array($answer['list'] ?? null) ? $answer['list'] : [] as $email) {
             if (is_array($email) && is_string($email['id'] ?? null) && is_array($email['messageId'] ?? null) && in_array($messageId, $email['messageId'], true)) {
-                return [true, $email['id'], is_array($email['keywords'] ?? null) && ($email['keywords']['$draft'] ?? false) === true];
+                return [$email['id'], is_array($email['keywords'] ?? null) && ($email['keywords']['$draft'] ?? false) === true];
             }
         }
 
-        return [true, null, false];
+        return [null, false];
     }
 
     /** The id of the EmailSubmission of this Email, or null when it was never submitted. */
@@ -340,25 +433,25 @@ final class JmapClient
         };
         $draft = $blobId !== null ? ($answers['import']['created']['m']['id'] ?? null) : $emailId;
         if (is_string($draft) && $draft !== '') {
-            $this->destroyDraft($session, $accountId, $draft, $verifiable);
+            $this->destroyDraft($session, $accountId, $draft, $verifiable, $type);
         }
 
         throw self::refusal($type, $method);
     }
 
     /** Email/set destroy of the draft of a refused submission (RFC 8621 §4.6). */
-    private function destroyDraft(JmapSession $session, string $accountId, string $draftId, bool $verifiable): void
+    private function destroyDraft(JmapSession $session, string $accountId, string $draftId, bool $verifiable, string $refusal): void
     {
         try {
             $answer = $this->call($session, [['Email/set', ['accountId' => $accountId, 'destroy' => [$draftId]], 'destroy']])['destroy'];
         } catch (JmapException) {
-            throw new DraftNotRemoved($verifiable);
+            throw new DraftNotRemoved($verifiable, $refusal);
         }
 
         $destroyed = is_array($answer['destroyed'] ?? null) && in_array($draftId, $answer['destroyed'], true);
         $gone = ($answer['notDestroyed'][$draftId]['type'] ?? null) === 'notFound';
         if (! $destroyed && ! $gone) {
-            throw new DraftNotRemoved($verifiable);
+            throw new DraftNotRemoved($verifiable, $refusal);
         }
     }
 
@@ -503,8 +596,9 @@ final class JmapClient
     {
         try {
             $response = $request();
-        } catch (ConnectionException) {
-            throw $verifiable === null ? new JmapConnectionFailed($step) : new SubmissionUnknown($verifiable, 'the submission');
+        } catch (ConnectionException $failed) {
+            // A connection that never stood sent nothing: it is tried again like any other, whatever the request was.
+            throw $verifiable === null || self::neverConnected($failed) ? new JmapConnectionFailed($step) : new SubmissionUnknown($verifiable, 'the submission');
         }
 
         if ($response->failed()) {
@@ -514,6 +608,17 @@ final class JmapClient
         }
 
         return $response;
+    }
+
+    /**
+     * Whether the connection was refused before a byte of the request went out: the host did not resolve, nothing
+     * listened, the TLS handshake failed (cURL errors 6, 7, 35, 51, 58, 60, 77). A timeout is not one of them: the
+     * server may have read the request.
+     */
+    private static function neverConnected(ConnectionException $failed): bool
+    {
+        return preg_match('/cURL error (\d+)/', $failed->getMessage(), $found) === 1
+            && in_array((int) $found[1], [6, 7, 35, 51, 58, 60, 77], true);
     }
 
     /** @return array<mixed> */

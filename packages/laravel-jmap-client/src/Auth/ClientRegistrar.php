@@ -49,24 +49,25 @@ final class ClientRegistrar
     }
 
     /**
-     * Why the registration failed. An error code of RFC 7591 §3.2.2
-     * (`invalid_client_metadata`, `invalid_redirect_uri`) is kept. A refusal
-     * without one (Stalwart answers a problem document, RFC 9457) is
-     * `registration_rejected`: the server does not register this client, and
-     * the operator has to enter a client id the server's administrator made.
-     * Anything else that is not a success is `registration_unavailable`.
+     * Why the registration failed, as one of a few words the page can answer
+     * with a next step. Only the error codes of RFC 7591 §3.2.2
+     * (`invalid_client_metadata`, `invalid_redirect_uri`) are kept; any other
+     * code, and a refusal without one (Stalwart answers a problem document,
+     * RFC 9457), is `registration_rejected`: the server does not register this
+     * client, and the operator has to enter a client id the server's
+     * administrator made. A 5xx, and an answer that is no registration at all,
+     * is `registration_unavailable`.
      *
      * @param  array<mixed>  $json
      */
     private static function refusal(int $status, array $json): string
     {
-        if ($status < 400 || $status > 599) {
-            return 'invalid_registration';
-        }
-        if (is_string($json['error'] ?? null)) {
-            return $json['error'];
+        if ($status >= 400 && $status < 500) {
+            $code = $json['error'] ?? null;
+
+            return in_array($code, ['invalid_client_metadata', 'invalid_redirect_uri'], true) ? $code : 'registration_rejected';
         }
 
-        return $status < 500 ? 'registration_rejected' : 'registration_unavailable';
+        return 'registration_unavailable';
     }
 }

@@ -51,19 +51,18 @@ trait ComposesAppMail
     /** The id is fixed before the job is made, so that every attempt of the job carries it. */
     protected function newQueuedJob()
     {
-        $this->stableMessageId ??= bin2hex(random_bytes(16));
+        $this->stableMessageId ??= MessageIds::newLocalPart();
 
         return parent::newQueuedJob();
     }
 
     public function build(): void
     {
-        // 128 random bits at the domain of the sender (RFC 5322 §3.6.4); the id says nothing about the recipient or the content.
-        $local = $this->stableMessageId ??= bin2hex(random_bytes(16));
+        // The id says nothing about the recipient or the content (MessageIds).
+        $local = $this->stableMessageId ??= MessageIds::newLocalPart();
         $this->withSymfonyMessage(function (Email $email) use ($local): void {
-            $domain = substr(strrchr(($email->getFrom()[0] ?? null)?->getAddress() ?? '', '@') ?: '@', 1);
             $email->getHeaders()->remove('Message-ID');
-            $email->getHeaders()->addIdHeader('Message-ID', $local.'@'.(preg_match('/\A[A-Za-z0-9.-]{1,253}\z/', $domain) === 1 ? $domain : 'tesserarr.invalid'));
+            $email->getHeaders()->addIdHeader('Message-ID', MessageIds::make($local, ($email->getFrom()[0] ?? null)?->getAddress()));
         });
 
         /** @var string|null $mailer null until a mailer is chosen: then the default sends */
