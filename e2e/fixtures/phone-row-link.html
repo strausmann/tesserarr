@@ -1,0 +1,70 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<!-- Self-test page of the phone rules (e2e/ui-gate.spec.ts): the same page as clean.html plus the card of a row: its name is a small link, beside it a chevron of 44 px for the same place. The gate must pass. -->
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Gate fixture</title>
+        <script>
+            document.documentElement.classList.toggle(
+                'dark',
+                matchMedia('(prefers-color-scheme: dark)').matches,
+            );
+        </script>
+        <style>
+            body {
+                margin: 0;
+                font: 16px/1.5 sans-serif;
+                color: #111;
+                background: #fff;
+            }
+            main {
+                padding: 1rem;
+            }
+            button {
+                font: inherit;
+                padding: 0.5rem 1rem;
+                min-height: 44px;
+            }
+            li {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+            }
+            .chevron {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                width: 44px;
+                height: 44px;
+            }
+            button:focus-visible,
+            a:focus-visible {
+                outline: 3px solid #1d4ed8;
+                outline-offset: 2px;
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <h1>Gate fixture</h1>
+            <button type="button">Continue</button>
+            <ul>
+                <li>
+                    <a href="/things/1">Series</a>
+                    <a
+                        class="chevron"
+                        href="/things/1"
+                        tabindex="-1"
+                        aria-label="Open Series"
+                        >&gt;</a
+                    >
+                </li>
+            </ul>
+        </main>
+    </body>
+</html>

@@ -9,6 +9,7 @@ import {
 } from './support/artboard';
 import { serveFixtures } from './support/fixtures';
 import { assertUiGate, signInAs } from './support/gate';
+import { dialogInsetFindings } from './support/phone-rules';
 import { gatedViews, gateViewports, themes } from './support/views';
 import type { GatedView } from './support/views';
 
@@ -32,6 +33,8 @@ const fixtureView = (
 const phone = { width: 360, height: 800 };
 
 test.describe('the gate itself', () => {
+    // The self-tests run at the width of a phone, so in a browser with touch emulation like a phone's.
+    test.use({ hasTouch: true, isMobile: true });
     test.beforeEach(async ({ page }) => serveFixtures(page));
 
     test('passes on a page without defects', async ({ page }) => {
@@ -113,6 +116,126 @@ test.describe('the gate itself', () => {
             ).rejects.toThrow(reason);
         });
     }
+
+    // The phone rules (issue #282): one page per rule that breaks only that rule.
+    const phoneBroken: Array<[string, string, RegExp]> = [
+        [
+            'has a table that scrolls sideways inside the page',
+            'phone-inner-scroll.html',
+            /no table or list scrolls sideways inside the page[\s\S]*scrolls sideways/,
+        ],
+        [
+            'breaks a word in the middle although it fits',
+            'phone-word-break.html',
+            /no word is broken in the middle when it would fit on a line[\s\S]*is broken over 2 lines/,
+        ],
+        [
+            'has an input with a font of 14 px',
+            'phone-small-input.html',
+            /every input, select and text area has a font of 16 px or more[\s\S]*font of 14px/,
+        ],
+        [
+            'has a link of 30 px that stands on its own',
+            'phone-small-target.html',
+            /every touch target is 44 px each way[\s\S]*a \\?"Details\\?" is \d+x30px/,
+        ],
+        [
+            'shows a translation key instead of its text',
+            'phone-raw-key.html',
+            /no raw translation key is shown[\s\S]*users\.lock/,
+        ],
+    ];
+    for (const [defect, file, reason] of phoneBroken) {
+        test(`fails on a page that ${defect}`, async ({ page }) => {
+            await expect(
+                assertUiGate(page, fixtureView(file), phone, 'light'),
+            ).rejects.toThrow(reason);
+        });
+    }
+
+    test('passes the name of a row beside a chevron of 44 px for the same place', async ({
+        page,
+    }) => {
+        await assertUiGate(
+            page,
+            fixtureView('phone-row-link.html'),
+            phone,
+            'light',
+        );
+    });
+
+    test('passes a small link inside running text: it is as big as its words', async ({
+        page,
+    }) => {
+        await assertUiGate(
+            page,
+            fixtureView('phone-running-link.html'),
+            phone,
+            'light',
+        );
+    });
+
+    test('fails the phone rules in a browser without touch emulation', async ({
+        browser,
+        baseURL,
+    }) => {
+        // A context made by hand takes the options of the group (touch) unless it says otherwise.
+        const context = await browser.newContext({
+            baseURL,
+            hasTouch: false,
+            isMobile: false,
+        });
+        const page = await context.newPage();
+        await serveFixtures(page);
+        try {
+            await expect(
+                assertUiGate(page, fixtureView('clean.html'), phone, 'light'),
+            ).rejects.toThrow(
+                /the phone rules run in a browser with touch emulation/,
+            );
+        } finally {
+            await context.close();
+        }
+    });
+
+    test('does not apply the phone rules at the width of a desktop', async ({
+        page,
+    }) => {
+        await assertUiGate(
+            page,
+            fixtureView('phone-small-input.html'),
+            { width: 1440, height: 900 },
+            'light',
+        );
+    });
+
+    test('the dialog rule finds a dialog whose content touches its frame, and only that one', async ({
+        page,
+    }) => {
+        await page.setViewportSize(phone);
+        await page.goto('/_fixtures/phone-dialog-flush.html');
+        const findings = await dialogInsetFindings(page);
+
+        expect(findings.length).toBeGreaterThan(0);
+        expect(findings.every((f) => f.includes('of Flush'))).toBe(true);
+        expect(findings.join('\n')).toMatch(/h2 "Remove the share\?"/);
+    });
+
+    test('puts the phone rules off only for a view that names an open issue', async ({
+        page,
+    }) => {
+        const view = {
+            ...fixtureView('phone-small-input.html'),
+            deferPhoneRules: '#283',
+        };
+        await assertUiGate(page, view, phone, 'light');
+
+        const deferred = gatedViews.filter((v) => v.deferPhoneRules);
+        expect(
+            deferred.map((v) => `${v.name} ${v.deferPhoneRules}`),
+            'a deferral names the issue that ends it',
+        ).toEqual(['Dashboard #283', 'Status #283']);
+    });
 
     test('fails when a state of the view loses an artboard control', async ({
         page,
@@ -221,14 +344,24 @@ for (const view of gatedViews) {
             await assertArtboardStates(page, view);
         });
 
-        for (const viewport of gateViewports) {
-            for (const theme of themes) {
-                test(`passes the gate at ${viewport.name}, ${theme}`, async ({
-                    page,
-                }) => {
-                    await assertUiGate(page, view, viewport, theme);
-                });
-            }
+        // A phone is a touch screen: its viewports run in a context with touch emulation (a mobile browser),
+        // the others in a plain one. Playwright sets this per context, so each kind has its own group.
+        for (const touch of [true, false]) {
+            test.describe(touch ? 'phone, touch' : 'tablet and desktop', () => {
+                test.use({ hasTouch: touch, isMobile: touch });
+
+                for (const viewport of gateViewports.filter(
+                    (v) => v.touch === touch,
+                )) {
+                    for (const theme of themes) {
+                        test(`passes the gate at ${viewport.name}, ${theme}`, async ({
+                            page,
+                        }) => {
+                            await assertUiGate(page, view, viewport, theme);
+                        });
+                    }
+                }
+            });
         }
     });
 }

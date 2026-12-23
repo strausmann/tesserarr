@@ -133,23 +133,24 @@ export async function createShare(
  */
 export async function removeShares(page: Page): Promise<void> {
     await page.goto('/media-shares');
-    const open = page.getByRole('button', {
-        name: labelWith('media_shares.remove', 'name', `${PREFIX} share`),
-    });
+    // The removal is in the danger zone of the page a row opens (issue #282): open the share, remove it there.
+    // Only the name of a row: the chevron beside it carries the same accessible name.
+    const open = page
+        .getByRole('link', {
+            name: labelWith('media_shares.rules', 'name', `${PREFIX} share`),
+        })
+        .and(page.locator('.tr-row-link'));
+    const remove = labelWith('media_shares.remove', 'name', `${PREFIX} share`);
     if (await appears(open)) {
         while ((await open.count()) > 0) {
             const before = await open.count();
             await open.first().click();
+            await page.getByRole('button', { name: remove }).click();
             await page
                 .getByRole('dialog')
-                .getByRole('button', {
-                    name: labelWith(
-                        'media_shares.remove',
-                        'name',
-                        `${PREFIX} share`,
-                    ),
-                })
+                .getByRole('button', { name: remove })
                 .click();
+            await expect(page).toHaveURL(/\/media-shares$/);
             await expect(open).toHaveCount(before - 1);
         }
     }
@@ -209,7 +210,8 @@ async function equipColleague(page: Page): Promise<void> {
 async function openColleague(page: Page): Promise<void> {
     await equipColleague(page);
     await page.goto('/users');
-    await page.getByRole('link', { name: 'E2E Colleague' }).click();
+    // The row has two links to the same place, the name and the chevron; the name is the first.
+    await page.getByRole('link', { name: 'E2E Colleague' }).first().click();
 }
 
 /** Removes the connection of the page it is on, through the confirmation. */
@@ -778,12 +780,26 @@ export const keyboardCases: KeyboardCase[] = [
     },
     {
         name: 'remove a media share',
+        // The removal is in the danger zone of the page a row opens (issue #282), not in the row.
         covers: [
-            'resources/js/pages/admin/MediaShares.svelte#dialog:media_shares.remove_confirm.title',
+            'resources/js/pages/admin/Grants.svelte#dialog:media_shares.remove_confirm.title',
         ],
         path: '/media-shares',
         as: 'operator',
         needs: 'shares',
+        open: async (page, memo) => {
+            await page
+                .getByRole('link', {
+                    name: label('media_shares.rules', { name: memo.share }),
+                })
+                .and(page.locator('.tr-row-link'))
+                .click();
+            await expect(
+                page.getByRole('button', {
+                    name: label('media_shares.remove', { name: memo.share }),
+                }),
+            ).toBeVisible();
+        },
         focus: async (page, memo) => {
             await page
                 .getByRole('button', {
@@ -870,6 +886,7 @@ export const keyboardCases: KeyboardCase[] = [
                 .getByRole('link', {
                     name: label('media_shares.rules', { name: memo.share }),
                 })
+                .and(page.locator('.tr-row-link'))
                 .click();
             await expect(
                 page.getByRole('combobox', { name: label('grants.for_user') }),
@@ -1074,11 +1091,11 @@ export const keyboardCases: KeyboardCase[] = [
                 .getByRole('button', { name: label('tokens.create') })
                 .click();
             await expect(
-                page.getByRole('link', { name: memo.token }),
+                page.getByRole('link', { name: memo.token }).first(),
             ).toBeVisible();
         },
         open: async (page, memo) => {
-            await page.getByRole('link', { name: memo.token }).click();
+            await page.getByRole('link', { name: memo.token }).first().click();
         },
         focus: async (page, memo) => {
             await page

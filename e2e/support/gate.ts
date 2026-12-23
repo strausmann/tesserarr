@@ -5,6 +5,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { assertArtboard } from './artboard';
+import { PHONE_MAX_WIDTH, assertPhoneRules } from './phone-rules';
 import type { GatedView, Role, Theme } from './views';
 
 export type Viewport = { width: number; height: number };
@@ -189,12 +190,17 @@ const PAGE_RESOURCES = new Set([
  * no serious or critical axe violation, no failed request (DNS, connection,
  * abort), no 5xx answer, no 4xx answer for the document or a stylesheet,
  * script, image, font or media file (4xx on fetch/XHR is allowed), and no
- * console error or uncaught exception. A screenshot is attached to the
+ * console error or uncaught exception. At the width of a phone (up to
+ * PHONE_MAX_WIDTH) the phone rules of e2e/support/phone-rules.ts apply as well.
+ * A screenshot is attached to the
  * report; it is not compared with anything.
  */
 export async function assertUiGate(
     page: Page,
-    view: Pick<GatedView, 'name' | 'path' | 'as' | 'expect' | 'prepare'>,
+    view: Pick<
+        GatedView,
+        'name' | 'path' | 'as' | 'expect' | 'prepare' | 'deferPhoneRules'
+    >,
     viewport: Viewport,
     theme: Theme,
 ): Promise<void> {
@@ -308,6 +314,19 @@ export async function assertUiGate(
         ).toEqual([]);
         expect(failedRequests, 'no failed request').toEqual([]);
         expect(consoleErrors, 'no console error').toEqual([]);
+
+        // At the width of a phone, with touch emulation: nothing scrolls sideways, no word breaks in the middle,
+        // inputs of 16 px, targets of 44 px, no raw translation key (issue #282).
+        if (viewport.width <= PHONE_MAX_WIDTH) {
+            if (view.deferPhoneRules) {
+                test.info().annotations.push({
+                    type: 'phone rules deferred',
+                    description: view.deferPhoneRules,
+                });
+            } else {
+                await assertPhoneRules(page);
+            }
+        }
     } finally {
         page.off('console', onConsole);
         page.off('pageerror', onPageError);

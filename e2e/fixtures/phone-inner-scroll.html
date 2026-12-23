@@ -1,0 +1,67 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<!-- Self-test page of the phone rules (e2e/ui-gate.spec.ts): the same page as clean.html plus a table in a box that scrolls sideways, so the page itself does not scroll but a column is out of reach. The gate must fail on that and on nothing else. -->
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Gate fixture</title>
+        <script>
+            document.documentElement.classList.toggle(
+                'dark',
+                matchMedia('(prefers-color-scheme: dark)').matches,
+            );
+        </script>
+        <style>
+            body {
+                margin: 0;
+                font: 16px/1.5 sans-serif;
+                color: #111;
+                background: #fff;
+            }
+            main {
+                padding: 1rem;
+            }
+            button {
+                font: inherit;
+                padding: 0.5rem 1rem;
+                min-height: 44px;
+            }
+            .wrap {
+                overflow-x: auto;
+            }
+            td {
+                min-width: 200px;
+            }
+            button:focus-visible,
+            .wrap:focus-visible {
+                outline: 3px solid #1d4ed8;
+                outline-offset: 2px;
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <h1>Gate fixture</h1>
+            <button type="button">Continue</button>
+            <div
+                class="wrap"
+                role="region"
+                aria-label="Wide table"
+                tabindex="0"
+            >
+                <table>
+                    <tr>
+                        <td>First</td>
+                        <td>Second</td>
+                        <td>Third</td>
+                        <td>Fourth</td>
+                    </tr>
+                </table>
+            </div>
+        </main>
+    </body>
+</html>

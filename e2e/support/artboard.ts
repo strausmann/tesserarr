@@ -358,11 +358,24 @@ export function control(page: Page, spec: string): Locator {
     const role = spec.slice(0, at);
     const name = spec.slice(at + 1);
 
-    return role === 'password' || role === 'masked'
-        ? page
-              .getByLabel(name, { exact: true })
-              .and(page.locator('input[type="password"]'))
-        : page.getByRole(role as AriaRole, { name, exact: true });
+    if (role === 'password' || role === 'masked') {
+        return page
+            .getByLabel(name, { exact: true })
+            .and(page.locator('input[type="password"]'));
+    }
+    // A list of rows is a table on a wide screen and a list of cards on a phone (DataList, issue #282): the artboard
+    // names the table, and either one is it.
+    if (role === 'table') {
+        return page
+            .getByRole('table', { name, exact: true })
+            .or(
+                page
+                    .locator('ul.tr-cards')
+                    .and(page.getByRole('list', { name, exact: true })),
+            );
+    }
+
+    return page.getByRole(role as AriaRole, { name, exact: true });
 }
 
 /**

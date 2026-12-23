@@ -552,7 +552,14 @@ host. The container must be the same version as `@playwright/test` in `package-l
 error when the two differ.
 
 - **UI gate** (`e2e/ui-gate.spec.ts`, ADR-0006). Every view in `gatedViews` (`e2e/support/views.ts`) is rendered at 360,
-  768 and 1440 px and at 360 × 420 (keyboard open). Each size runs in the light and the dark theme. It fails on a
+  390, 768 and 1440 px and at 360 × 420 (keyboard open); the phone sizes run in a browser with touch emulation
+  (`hasTouch`, `isMobile`). Each size runs in the light and the dark theme. At the width of a phone the **phone rules**
+  of `e2e/support/phone-rules.ts` apply as well: nothing scrolls sideways inside the page, no word is broken in the
+  middle when it would fit on a line, every input, select and text area has a font of 16 px or more, every touch target
+  is 44 px each way (a link inside running text is the one exception), and no translation key is shown instead of its
+  text. Every dialog keeps space between its frame and its content (checked in `e2e/keyboard.spec.ts`). A view that has
+  not landed for the phone yet carries `deferPhoneRules` with the issue that ends the deferral. Lists are drawn with
+  `DataList` (a table on a wide screen, cards on a phone) and row actions with `RowActions`; a new list uses them. It fails on a
   console error, an uncaught exception or a failed request (DNS, connection, abort). It fails on any 5xx answer, and on
   a 4xx answer for the page or one of its stylesheets, scripts, images, fonts or media. A 4xx answer to `fetch` or XHR
   is allowed. It also fails on horizontal scrolling and on any serious or critical axe violation. Tab walks every

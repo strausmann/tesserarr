@@ -67,6 +67,11 @@ export type GatedView = {
     locale?: string;
     /** Opens what the artboard shows open but the page folds (task 11: the password form on a phone). */
     prepare?: (page: Page) => Promise<void>;
+    /**
+     * The phone rules (e2e/support/phone-rules.ts) are put off for this view until the issue named here is done: the
+     * view belongs to another package that has not landed. Only the issue is a reason; the entry is removed with it.
+     */
+    deferPhoneRules?: string;
 };
 
 // Dashboard and the friend's home are the views of task 7: each takes the
@@ -100,6 +105,8 @@ export const gatedViews: GatedView[] = [
         as: 'operator',
         artboard: 'Dashboard.dc.html',
         locale: 'de-DE',
+        // The home page is rebuilt for the phone in issue #283 (package P12), which takes the shared list.
+        deferPhoneRules: '#283',
         // The artboard without "Status öffnen" / "Zur Statusseite" (status
         // page, task 23) and "Ganzes Protokoll" (audit log, task 8). The
         // setup card (task 22a) is there while a required step is open,
@@ -350,6 +357,8 @@ export const gatedViews: GatedView[] = [
         as: 'operator',
         artboard: 'Status.dc.html',
         locale: 'de-DE',
+        // The status page is rebuilt for the phone in issue #283 (package P12), which takes the shared list.
+        deferPhoneRules: '#283',
         expect: {
             headings: [
                 'Status',
@@ -389,12 +398,16 @@ function without(list: string[], drop: string[]): string[] {
     return list.filter((item) => !drop.includes(item));
 }
 
-/** The viewports of the gate: three widths, plus a phone with the keyboard open. */
+/**
+ * The viewports of the gate: the two phone widths of issue #282 (360 and 390, with touch emulation), a tablet, a
+ * desktop, plus a phone with the keyboard open.
+ */
 export const gateViewports = [
-    { name: '360', width: 360, height: 800 },
-    { name: '768', width: 768, height: 1024 },
-    { name: '1440', width: 1440, height: 900 },
-    { name: '360x420 (keyboard)', width: 360, height: 420 },
+    { name: '360', width: 360, height: 800, touch: true },
+    { name: '390', width: 390, height: 844, touch: true },
+    { name: '768', width: 768, height: 1024, touch: false },
+    { name: '1440', width: 1440, height: 900, touch: false },
+    { name: '360x420 (keyboard)', width: 360, height: 420, touch: true },
 ] as const;
 
 export const themes = ['light', 'dark'] as const;

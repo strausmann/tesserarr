@@ -4,6 +4,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { signInAs } from './support/gate';
+import { removeShareByName } from './support/share-removal';
 
 // Media shares from Plex libraries (task 22b, MediaShare-FromPlex.dc.html). The Plex server is a stub
 // (e2e/plex-stub/nginx.conf, E2E_PLEX_URL): two libraries with /data/media/a and /data/media/b, as Plex sees them.
@@ -112,15 +113,8 @@ test('an operator takes over two libraries, teaches one path pair and the second
     ).toHaveCount(2);
 
     for (const name of ['Serien', 'Filme']) {
-        await page.goto('/media-shares');
-        await page.getByRole('button', { name: `${name} entfernen` }).click();
-        await page
-            .getByRole('dialog', { name: `${name} entfernen?` })
-            .getByRole('button', { name: `${name} entfernen` })
-            .click();
-        await expect(
-            page.getByRole('row', { name: new RegExp(name) }),
-        ).toHaveCount(0);
+        // Removing is in the danger zone of the rules page of the share (issue #282).
+        await removeShareByName(page, name);
     }
     await page.goto('/media-shares/new');
     await page.getByText('Gemerkte Pfad-Zuordnungen (1)').click();
