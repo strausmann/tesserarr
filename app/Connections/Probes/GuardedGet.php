@@ -29,15 +29,22 @@ final class GuardedGet
 
     public const MAX_BODY = 1_048_576;
 
+    /** The time one request may take: what the caller has left, at least half a second and at most TIMEOUT. */
+    public static function boundedTimeout(float $left): float
+    {
+        return min((float) self::TIMEOUT, max(0.5, $left));
+    }
+
     /**
      * @param  array<string, string>  $headers  the key header (the Accept header is added)
+     * @param  float  $timeout  seconds for the whole request; never more than TIMEOUT
      */
-    public static function send(string $url, #[SensitiveParameter] array $headers): Response
+    public static function send(string $url, #[SensitiveParameter] array $headers, float $timeout = self::TIMEOUT): Response
     {
         return Http::withHeaders($headers + ['Accept' => 'application/json'])
             ->withoutRedirecting()
             ->connectTimeout(self::CONNECT_TIMEOUT)
-            ->timeout(self::TIMEOUT)
+            ->timeout(self::boundedTimeout($timeout))
             ->withOptions([
                 // An empty proxy switches off HTTP_PROXY and friends: the key goes to the address and nowhere else.
                 'proxy' => '',

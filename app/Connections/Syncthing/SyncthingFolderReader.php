@@ -36,6 +36,9 @@ final class SyncthingFolderReader
 {
     public const MAX_FOLDERS = 200;
 
+    /** What the folders may take as JSON: the satellite protocol takes 256 KiB of result, this leaves room. */
+    public const MAX_BYTES = 200_000;
+
     /** Seconds the per-folder status calls may take together; the list itself has the 10 s of GuardedGet. */
     public const BUDGET = 15;
 
@@ -78,6 +81,7 @@ final class SyncthingFolderReader
         $started = $this->now();
         $partial = false;
         $folders = [];
+        $bytes = 0;
         foreach (array_slice($list, 0, self::MAX_FOLDERS) as $entry) {
             $id = is_array($entry) ? $this->text($entry['id'] ?? null) : null;
             if ($id === null) {
@@ -87,13 +91,24 @@ final class SyncthingFolderReader
             $type = is_string($entry['type'] ?? null) && in_array($entry['type'], self::TYPES, true) ? $entry['type'] : 'sendreceive';
             $paused = ($entry['paused'] ?? false) === true;
 
+            // A request never runs past the budget: it gets what is left of it (at least half a second).
+            $left = self::BUDGET - ($this->now() - $started);
             $status = null;
-            if ($this->now() - $started < self::BUDGET) {
-                $status = $this->get($base.'/rest/db/status?folder='.rawurlencode((string) ($entry['id'])), $header);
-            } else {
+            if ($left > 0) {
+                $status = $this->get($base.'/rest/db/status?folder='.rawurlencode((string) ($entry['id'])), $header, $left);
+            }
+            // A state that is not known, whatever the reason (budget spent, the call failed), makes the list partial.
+            if (! is_array($status) && ! $paused) {
                 $partial = true;
             }
-            $folders[] = $this->folder($id, $label, $type, $paused, is_array($status) ? $status : null);
+            $folder = $this->folder($id, $label, $type, $paused, is_array($status) ? $status : null);
+            // The answer of a satellite is capped by the protocol (256 KiB as JSON): stay clear of it and say so.
+            $bytes += strlen((string) json_encode($folder));
+            if ($bytes > self::MAX_BYTES) {
+                $truncated = true;
+                break;
+            }
+            $folders[] = $folder;
         }
 
         return ['ok' => true, 'folders' => $folders, 'partial' => $partial, 'truncated' => $truncated];
@@ -135,10 +150,10 @@ final class SyncthingFolderReader
      * @param  array<string, string>  $header
      * @return array<mixed>|string the decoded JSON array, or the class of the failure
      */
-    private function get(string $url, #[SensitiveParameter] array $header): array|string
+    private function get(string $url, #[SensitiveParameter] array $header, float $timeout = GuardedGet::TIMEOUT): array|string
     {
         try {
-            $response = GuardedGet::send($url, $header);
+            $response = GuardedGet::send($url, $header, $timeout);
         } catch (ConnectionException $e) {
             return TransportFailure::classOf($e);
         } catch (Throwable) {

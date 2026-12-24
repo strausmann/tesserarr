@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 use App\Authorization\Permission;
 use App\Connections\ConnectionKind;
+use App\Connections\Probes\GuardedGet;
 use App\Connections\Syncthing\SyncthingFolderReader;
 use App\Models\User;
 use App\Satellites\Agent\JobRunner;
@@ -128,6 +129,39 @@ it('stops asking for the status of the folders when the time budget is spent and
         ->and(array_column($answer['folders'], 'state'))->toBe(['idle', 'unknown', 'paused']);
     // Only the list and the first folder were asked.
     Http::assertSentCount(2);
+});
+
+it('gives a status request what is left of the budget, never more than a request may take and never less than half a second', function (float $left, float $expected) {
+    expect(GuardedGet::boundedTimeout($left))->toBe($expected);
+})->with([
+    'plenty' => [15.0, 10.0],
+    'a little' => [3.2, 3.2],
+    'almost nothing' => [0.01, 0.5],
+]);
+
+it('says the list is partial when the status of a folder could not be read', function () {
+    Http::fake([
+        FOLDERS_URL.'/rest/config/folders' => Http::response([['id' => 'a', 'label' => 'A'], ['id' => 'b', 'label' => 'B']]),
+        FOLDERS_URL.'/rest/db/status*' => Http::sequence()->push(['state' => 'idle'])->push('', 500),
+    ]);
+
+    $answer = $this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->json();
+
+    expect($answer['partial'])->toBeTrue()->and(array_column($answer['folders'], 'state'))->toBe(['idle', 'unknown']);
+});
+
+it('keeps the answer inside what a satellite may send and says it is cut', function () {
+    $many = array_map(fn (int $i) => ['id' => "folder-$i", 'label' => str_repeat('ä', 200)], range(0, 199));
+    Http::fake([
+        FOLDERS_URL.'/rest/config/folders' => Http::response($many),
+        FOLDERS_URL.'/rest/db/status*' => Http::response(['state' => 'idle']),
+    ]);
+
+    $answer = (new SyncthingFolderReader)->read(FOLDERS_URL, 'k');
+
+    expect($answer['ok'])->toBeTrue()
+        ->and($answer['truncated'])->toBeTrue()
+        ->and(strlen((string) json_encode($answer)))->toBeLessThan(262_144);
 });
 
 it('lists at most 200 folders and says so', function () {

@@ -43,12 +43,12 @@ without a version is not planned: the data model does not allow it, and building
 
 | Artboard | Part the canvas draws | Why it is not on the page | Moves to |
 | --- | --- | --- | --- |
-| `Connection-Edit-Syncthing.dc.html` | "Instanz im Überblick" (counts, devices, version of the instance) | The canvas marks it for 0.2.0; 0.1.0 shows state, version and latency of the test | 0.2.0 |
-| `Connection-Edit-Syncthing.dc.html` | "Bereitstellung", "Gekoppelte Geräte", "Global", "Je Ordner", "Je Gerät", "Ignorieren" | Previews in the canvas ("Vorschau 0.2.0") | 0.2.0 |
-| `Connection-Edit-Syncthing.dc.html` | In "Ordner auf dieser Instanz": the filters by user and state, the sorting, the detail dialog of a folder | The list is read-only and has the one filter "Nur mit Problemen"; the data of a folder per user and the detail belong to the previews above | 0.2.0 |
-| `Connection-Edit.dc.html` (Sonarr, Radarr, Prowlarr) | "Ausführungsort" | A satellite runs a Syncthing check only (`ConnectionKind::viaSatellite()`); a Sonarr is always asked by the central instance | none |
-| `Settings-Auth.dc.html` | Switches for "Passkey" and "Benutzername und Passwort" | ADR-0022 point 9: neither has a switch in this version; the page shows them as always on | none |
-| `Settings-Auth.dc.html` | The choice "Einladungen gelten" in "Konten und Einladungen" | The setting `invitations.default_days` has one place already, the general settings; the page shows its value and links there | none |
+| `Connection-Edit-Syncthing.dc.html` | `Instanz im Überblick` (counts, devices, version of the instance) | The canvas marks it for 0.2.0; 0.1.0 shows state, version and latency of the test | 0.2.0 |
+| `Connection-Edit-Syncthing.dc.html` | `Bereitstellung`, `Gekoppelte Geräte`, `Global`, `Je Ordner`, `Je Gerät`, `Ignorieren` | Previews in the canvas (`Vorschau 0.2.0`) | 0.2.0 |
+| `Connection-Edit-Syncthing.dc.html` | In `Ordner auf dieser Instanz`: the filters by user and state, the sorting, the detail dialog of a folder | The list is read-only and has the one filter `Nur mit Problemen`; the data of a folder per user and the detail belong to the previews above | 0.2.0 |
+| `Connection-Edit.dc.html` (Sonarr, Radarr, Prowlarr) | `Ausführungsort` | A satellite runs a Syncthing check only (`ConnectionKind::viaSatellite()`); a Sonarr is always asked by the central instance | none |
+| `Settings-Auth.dc.html` | Switches for `Passkey` and `Benutzername und Passwort` | ADR-0022 point 9: neither has a switch in this version; the page shows them as always on | none |
+| `Settings-Auth.dc.html` | The choice `Einladungen gelten` in `Konten und Einladungen` | The setting `invitations.default_days` has one place already, the general settings; the page shows its value and names that place | none |
 
 ## Style, logo and tokens
 
