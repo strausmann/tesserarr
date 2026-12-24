@@ -503,9 +503,11 @@ input:
   visible area, the frame sits at the top on a short screen and scrolls inside, the focus stays inside, Escape and a tap
   beside it close it (a child that handles Escape first calls `preventDefault`), and the focus goes back to the opener.
 - A search on a phone is `resources/js/components/ui/SearchDialog.svelte`: 250 ms after the last keystroke, stale answers
-  dropped, Escape closes the list first and then the dialog. No page uses it yet: the catalogue of task 7 opens it from
-  the magnifier on a phone (plan, task 7; artboard `Catalog-Phone`), so it is on the `PLANNED` list of
-  `e2e/support/unused-components.ts` until then, and the case for its dialog comes with that page.
+  dropped, Escape closes the list first and then the dialog. A page does not mount it: it reports what it searches with
+  `useSearch` (`resources/js/lib/search-bar.svelte.ts`, the pattern of the live sign) and the top bar of
+  `AppSidebarLayout.svelte` shows the magnifier and the dialog. The catalogue and the status page report one; a page
+  without a search reports nothing and the bar shows no magnifier. The keyboard case `search from the top bar` covers
+  the dialog.
 - Anything fixed or sized to the screen uses `var(--vvh)`, the visible height published by `resources/js/lib/viewport.ts`,
   never `vh`, `dvh` or `window.innerHeight`.
 - Text in fields is at least 16 px, so iOS does not zoom the page.
@@ -601,6 +603,13 @@ database (`Web e2e (shard n of 4)`). The job `Web — typecheck, lint, test, bui
   `e2e/support/artboard.ts` that puts the view into it, and the artboard is checked again in every state. A task that
   builds or changes a view adds the view, its artboard and its states in the same pull request. A deliberate difference
   from the artboard is explained in the pull request.
+- **Every artboard is bound** (`e2e/artboard-binding.spec.ts`, table `e2e/support/bindings.ts`). Each artboard has one
+  entry: a view of `gatedViews` at its own size (a phone artboard runs at 390 × 844 with touch), a spec file that
+  imports the expectation, or a deferral with a version and a reference. An element the view does not check is named
+  in `omit` with its version and reference; a new artboard without an entry, a stale omission and an expired deferral
+  turn the test red. Do not shorten an expectation by hand.
+- **Media folder with content.** The e2e image holds `/srv/media-test/titles` with 75 titles (empty files made at build
+  time, in the e2e stage only), so the filled catalogue is checked (`e2e/catalog-filled.spec.ts`).
 - **Two versions** (`e2e/update-notice.spec.ts`). The update notice is checked against two real builds of the same
   commit. With `E2E_NEXT_IMAGE` set, `scripts/e2e/run.sh` starts a second instance of that image next to the first, on
   the same database and with the same `APP_KEY`, and passes its address as `E2E_NEXT_URL`; the spec sends the requests

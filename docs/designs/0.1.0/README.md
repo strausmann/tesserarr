@@ -144,6 +144,17 @@ When an artboard shows something only in one state (the list when there is conte
 expectation keeps it out of `expect` and lists it under `inState`, because the gate checks `expect` again in every
 state.
 
+**Every artboard is bound to a page.** `e2e/support/bindings.ts` has one entry for each artboard above: the view that is
+held against it (at 390 × 844 with touch for a phone artboard), a spec file that imports it, or a deferral with the
+version and the place where it is recorded. What a view leaves out of an expectation is named there too, with its
+version and reference. `e2e/artboard-binding.spec.ts` turns red for an artboard without an entry, an unnamed gap, a
+stale omission and an expired deferral, so the table above cannot drift from what the gate checks. The magnifier
+`Suche öffnen` of the phone top bar (`Catalog-Phone`, `Status-Phone`) is built (issue #285).
+
+The top bar of the phone puts the logo and the title in the middle, as the artboards draw it (menu left, logo and title
+centred, magnifier and live sign right); a width of 1fr on both sides keeps the middle in the middle whatever the right
+group holds.
+
 The plan used working names for some artboards; the canvas names are the ones above.
 
 | Working name in the plan | Artboard |
@@ -194,7 +205,6 @@ The pages of 0.1.0 do not draw them; each is named here with the version that ad
 | `Braucht Aufmerksamkeit` (a list of what needs a decision, with a collapsible) | Dashboard, Dashboard-Phone | 0.4.0 | The artboard itself is marked `Vorschau 0.4.0`. It lists version warnings (0.2.0) and linked instances (0.4.0), so it needs the later of the two. |
 | The banner `N Dienste veraltet` and the version column against the latest release | Dashboard, Status | 0.2.0 | `README.md`, roadmap: "Version check for all connections, with a notice when one is outdated (0.2.0)". |
 | `Verknüpfte Instanzen` and its entries in `Braucht Aufmerksamkeit` | Dashboard | 0.4.0 | The artboard is marked `Vorschau 0.4.0`; linking instances is the work of 0.4.0 (list of artboards above). |
-| The magnifier `Suche öffnen` in the app bar of the phone | Status-Phone | 0.1.0, #285 | It belongs to the search, not to this page. |
 
 ## Deliberately different on the start page and the status page
 

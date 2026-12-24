@@ -132,4 +132,31 @@ describe('SearchDialog', () => {
         await openWith(['Matrix']);
         expect($('[aria-live]')!.textContent?.trim()).toBe('One result');
     });
+
+    it('aborts the question in flight when the page goes away', async () => {
+        document.body.innerHTML = '';
+        let signal: AbortSignal | undefined;
+        const lookup = (_query: string, given: AbortSignal) => {
+            signal = given;
+
+            return new Promise<string[]>(() => {});
+        };
+        app = mount(SearchDialog, {
+            target: document.body,
+            props: { label: 'Search the shares', lookup, item, onpick: vi.fn() },
+        });
+        $('button[aria-label="Open search"]')!.click();
+        flushSync();
+        await vi.advanceTimersByTimeAsync(0);
+        const input = $('input[type=search]') as HTMLInputElement;
+        input.value = 'mat';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        await vi.advanceTimersByTimeAsync(250);
+        expect(signal?.aborted).toBe(false);
+
+        void unmount(app);
+        app = undefined;
+
+        expect(signal?.aborted).toBe(true);
+    });
 });
