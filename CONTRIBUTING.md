@@ -506,7 +506,7 @@ input:
   dropped, Escape closes the list first and then the dialog. A page does not mount it: it reports what it searches with
   `useSearch` (`resources/js/lib/search-bar.svelte.ts`, the pattern of the live sign) and the top bar of
   `AppSidebarLayout.svelte` shows the magnifier and the dialog. The catalogue and the status page report one; a page
-  without a search reports nothing and the bar shows no magnifier. The keyboard case `search from the top bar` covers
+  without a search reports nothing and the bar shows no magnifier. The keyboard case `search in the catalogue` covers
   the dialog.
 - Anything fixed or sized to the screen uses `var(--vvh)`, the visible height published by `resources/js/lib/viewport.ts`,
   never `vh`, `dvh` or `window.innerHeight`.

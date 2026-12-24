@@ -13,6 +13,8 @@ import { label, labelWith } from './support/lang';
 
 test.use({ locale: 'de-DE', viewport: { width: 1440, height: 900 } });
 
+test.describe.configure({ timeout: 150_000 });
+
 const share = `${PREFIX} share filled`;
 
 async function readTitles(page: import('@playwright/test').Page) {
@@ -23,12 +25,26 @@ async function readTitles(page: import('@playwright/test').Page) {
         })
         .and(page.locator('.tr-row-link'))
         .click();
-    await page.getByRole('link', { name: label('grants.rescan') }).click();
-    await page.goto('/catalog');
-    const shares = page.getByRole('combobox', { name: label('catalog.share') });
-    if ((await shares.count()) > 0) {
-        await shares.selectOption({ label: share });
-    }
+    await expect(page).toHaveURL(/\/media-shares\/\d+\/grants$/);
+    await page.getByRole('button', { name: label('grants.rescan') }).click();
+}
+
+/** Opens the catalogue on the share and reloads until the read index has its first titles (the read runs in the worker). */
+async function openFilledCatalogue(page: import('@playwright/test').Page) {
+    const first = page
+        .getByRole('list', { name: label('catalog.titles') })
+        .getByRole('listitem')
+        .first();
+    await expect(async () => {
+        await page.goto('/catalog');
+        const shares = page.getByRole('combobox', {
+            name: label('catalog.share'),
+        });
+        if ((await shares.count()) > 0) {
+            await shares.selectOption({ label: share });
+        }
+        await expect(first).toBeVisible({ timeout: 3_000 });
+    }).toPass({ timeout: 90_000 });
 }
 
 test.afterEach(async ({ page }) => {
@@ -42,6 +58,7 @@ test('the catalogue lists the titles, jumps to a letter and loads 50 more', asyn
     await signInAs(page, 'operator');
     await removeShares(page);
     await readTitles(page);
+    await openFilledCatalogue(page);
 
     const list = page.getByRole('list', { name: label('catalog.titles') });
     await expect(list.getByRole('listitem')).toHaveCount(50, {
@@ -70,7 +87,10 @@ test.describe('on a phone', () => {
     }) => {
         await signInAs(page, 'operator');
         await removeShares(page);
+        await page.setViewportSize({ width: 1440, height: 900 });
         await readTitles(page);
+        await page.setViewportSize({ width: 390, height: 844 });
+        await openFilledCatalogue(page);
         await expect(
             page
                 .getByRole('list', { name: label('catalog.titles') })
@@ -93,7 +113,9 @@ test.describe('on a phone', () => {
         await field.fill('Show');
         const hits = dialog.locator('.tr-search-hit');
         await expect(hits.first()).toBeVisible();
-        await expect(dialog.getByRole('status')).toContainText(/\d/);
+        await expect(dialog.locator('[aria-live]').first()).toContainText(
+            /Treffer/,
+        );
 
         // The first Escape clears the query, the second closes the dialog.
         await page.keyboard.press('Escape');

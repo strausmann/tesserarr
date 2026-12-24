@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { readFileSync } from 'node:fs';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './support/test';
 import { artboards } from './support/artboards';
 import { bindingProblems, bindings } from './support/bindings';
 import type { Binding } from './support/bindings';
