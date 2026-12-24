@@ -79,7 +79,7 @@ test.beforeAll(async ({ request }) => {
     });
     expect(
         answer.ok(),
-        'the worst-case data are seeded (/_testing/worst-case)',
+        `the worst-case data are seeded (/_testing/worst-case): ${answer.status()} ${(await answer.text()).slice(0, 300)}`,
     ).toBe(true);
     ids = (await answer.json()) as Ids;
 });
@@ -205,6 +205,14 @@ for (const locale of ['de-DE', 'en-US']) {
                             await expect(
                                 page.getByRole('dialog'),
                             ).toBeVisible();
+                            // The dialog opens with a short scale: measured while it grows, a 44 px button is 43.
+                            await page.evaluate(() =>
+                                Promise.all(
+                                    document
+                                        .getAnimations()
+                                        .map((a) => a.finished.catch(() => null)),
+                                ),
+                            );
                             expect(
                                 await dialogInsetFindings(page),
                                 'the dialog keeps space inside its frame',

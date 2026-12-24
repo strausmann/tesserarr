@@ -50,6 +50,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     );
 </script>
 
+{#snippet more(row: Item)}
+    <p class="more">More about {row.name}</p>
+{/snippet}
+{#snippet did(row: Item)}
+    <span class="what">{row.name} did something</span>
+{/snippet}
+
 <DataList
     label="Things"
     {rows}
@@ -66,12 +73,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     detail={withDetail ? more : undefined}
     detailOf={(row) => row.id === 2}
 >
-    {#snippet more(row)}
-        <p class="more">More about {row.name}</p>
-    {/snippet}
-    {#snippet did(row)}
-        <span class="what">{row.name} did something</span>
-    {/snippet}
     {#snippet title(row)}
         <span class="title">{row.name}</span>
     {/snippet}

@@ -132,7 +132,7 @@ test.describe('the gate itself', () => {
                 'light',
             ),
         ).rejects.toThrow(
-            /no horizontal scrolling: content \d+px wide in a 360px viewport \(select "Bartholomew/,
+            /no horizontal scrolling: content \d+px wide in a 360px viewport \(select "(All )?Bartholomew/,
         );
     });
 

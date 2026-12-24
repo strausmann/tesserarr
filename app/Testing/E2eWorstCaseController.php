@@ -19,6 +19,7 @@ use App\MediaShares\SiteType;
 use App\Models\User;
 use App\Runtime\E2eImage;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
@@ -72,13 +73,17 @@ final class E2eWorstCaseController extends Controller
         // Sixty accounts are sixty password hashes: more than the 30 seconds PHP allows a request.
         set_time_limit(0);
 
-        $roles = $this->roles();
-        $users = $this->accounts($roles);
-        $this->tokens($users);
-        $shares = $this->shares($index, $users);
-        $this->satellites();
-        $this->audit($users, $shares);
-        $this->invitations($users);
+        // All or nothing: the marker account is the first thing written, so a request that fails halfway must not
+        // leave a half-seeded instance that the next request takes for a finished one.
+        DB::transaction(function () use ($index): void {
+            $roles = $this->roles();
+            $users = $this->accounts($roles);
+            $this->tokens($users);
+            $shares = $this->shares($index, $users);
+            $this->satellites();
+            $this->audit($users, $shares);
+            $this->invitations($users);
+        });
 
         return response()->json(['seeded' => true] + $this->ids(), 201, $headers);
     }
@@ -134,7 +139,7 @@ final class E2eWorstCaseController extends Controller
                 'password' => Str::password(32),
             ]);
             if ($n % 9 === 0) {
-                $user->locked_at = now();
+                $user->locked_at = Carbon::now();
             }
             $user->save();
             $user->syncRoles([match (true) {
