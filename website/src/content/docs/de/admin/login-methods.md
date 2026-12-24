@@ -317,7 +317,9 @@ Die Seite führt von oben nach unten auf: **Zweiter Faktor** (der Schalter für 
 Kopfzeilen-Anmeldung mit ihren Schaltern), **OIDC-Anbieter** und **Konten und Einladungen**.
 
 - **Nutzer dürfen eine E-Mail-Adresse hinterlegen** ist die Einstellung `email.allowed`, aus bis zur ersten Änderung. Aus:
-  Konten melden sich nur mit dem Benutzernamen an. An: Eine Adresse zählt, sobald ihr Link geöffnet wurde. Der Schalter
+  Tesserarr nimmt keine neuen Adressen mehr an und fragt nie danach. Es löscht nichts: Bereits bestätigte Adressen
+  bleiben gespeichert und gelten weiter (zum Beispiel, wenn OIDC eine Anmeldung über die bestätigte Adresse zuordnet),
+  und schon verschickte Bestätigungslinks (60 Minuten) und Reservierungen (24 Stunden) funktionieren noch. An: Eine Adresse zählt, sobald ihr Link geöffnet wurde. Der Schalter
   allein lässt Adressen noch nicht funktionieren: Solange keine Mail hinausgehen kann (kein Versand eingerichtet oder das
   Mail-Konto braucht eine neue Anmeldung), sagt die Seite das unter dem Schalter.
 - **Einladungen gelten N Tage** zeigt nur die Einstellung `invitations.default_days`; du änderst sie in den allgemeinen

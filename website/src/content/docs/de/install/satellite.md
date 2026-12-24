@@ -105,8 +105,12 @@ sie ist nicht das, was das Token schützt.
 | `probe` | Antwortet mit seiner Version, dem Protokoll und den Namen seiner Wurzeln. Harmlos; der Knopf *Prüfauftrag senden* der Seite schickt ihn. |
 | `index_scan` | Liest den Ordnerbaum unterhalb eines Ordners in einer seiner Wurzeln und schickt die Ordner (Pfad, Zähler, Größe, Änderungszeit; nie ein Dateiname) in Stapeln von höchstens 500 an die Zentrale. Inkrementell oder vollständig, siehe [Medienfreigaben, Index](/tesserarr/de/admin/media-shares/#index). Verlässt die Wurzel nie: ein Pfad mit `..`, ein absoluter Pfad oder ein Link, der hinauszeigt, wird abgewiesen; symbolischen Links wird nicht gefolgt. |
 
-Schreiben, Hardlinks und der Syncthing-Test kommen mit 0.2.0. Der Satellit nennt in jedem Lebenszeichen, was er
-ausführen kann, und die Zentrale schickt nichts anderes.
+| `syncthing_check` | Fragt das Syncthing neben ihm, ob es antwortet (der Schlüssel gehört dem Satelliten und geht nur an dessen eigene Adresse). |
+| `syncthing_folders` | Liest die Ordner dieses Syncthing, nur lesend, für die Ordnerliste einer Verbindung: die Ordner mit ihrem Zustand, nie ein Pfad. |
+
+Schreiben und Hardlinks kommen mit 0.2.0. Der Satellit nennt in jedem Lebenszeichen, was er ausführen kann, und die
+Zentrale schickt nichts anderes. Ein Satellit, der zu alt ist, um `syncthing_folders` zu nennen, wird auf der
+Verbindungsseite so benannt („zu alt für diese Abfrage, bitte aktualisiere ihn“).
 
 ## Gesundheitsprüfung
 

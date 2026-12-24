@@ -125,6 +125,19 @@ it('issues an access invitation from the interface and lists it as open', functi
         ->and($response->json('invitation'))->not->toHaveKey('token_hash');
 });
 
+it('does not tell the name of the account to a role that may not see accounts', function () {
+    Role::create(['name' => 'bare', 'guard_name' => Roles::GUARD]);
+    $target = User::factory()->withRole('bare')->create(['username' => 'quiet-name']);
+    $managers = Role::create(['name' => 'managers', 'guard_name' => Roles::GUARD]);
+    $managers->givePermissionTo([Permission::InvitationsCreate->value, Permission::UsersManage->value]);
+    $manager = User::factory()->withRole('managers')->create();
+
+    $response = appAs($manager)->postJson('/api/v1/app/invitations', ['user' => $target->id])->assertCreated();
+
+    expect($response->json('invitation.kind'))->toBe('recovery')->and($response->json('invitation.for_user'))->toBeNull()
+        ->and($response->getContent())->not->toContain('quiet-name');
+});
+
 it('issues a recovery invitation from the interface only with users.manage and the account’s permissions', function () {
     $sam = User::factory()->withRole(Roles::USER)->create(['username' => 'sam']);
 

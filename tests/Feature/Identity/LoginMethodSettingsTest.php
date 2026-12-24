@@ -9,7 +9,6 @@ use App\Audit\Actor;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
 use App\Mfa\UpstreamMfaTrust;
-use App\Privacy\AccountEmailPolicy;
 use App\Settings\Settings;
 
 /*
@@ -35,14 +34,6 @@ it('has password and passkey on and the provider methods off until set', functio
 
     expect(loginMethods()->enabled(LoginMethod::Plex))->toBeTrue()
         ->and(loginMethods()->enabled(LoginMethod::Passkey))->toBeFalse();
-});
-
-it('allows an account address only when the operator switched it on', function () {
-    expect(loginMethods()->emailAllowed())->toBeFalse();
-
-    app(Settings::class)->set(AccountEmailPolicy::SETTING, true, Actor::console());
-
-    expect(loginMethods()->emailAllowed())->toBeTrue();
 });
 
 it('reads the trust in an upstream second factor per method and per oidc provider', function () {

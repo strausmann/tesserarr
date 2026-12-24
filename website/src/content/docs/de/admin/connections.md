@@ -94,7 +94,12 @@ Ordnertyp und Zustand je Ordner (aktuell, wird durchsucht, gleicht ab, wartet, p
 - Die Instanz wird in einer eigenen Anfrage gefragt, sobald du die Seite öffnest. Eine langsame oder nicht erreichbare
   Instanz hält die Seite also nie auf. Jede Anfrage wartet 5 s auf die Verbindung und 10 s auf die Antwort; alle
   Zustandsabfragen zusammen bekommen 15 s, ein bis dahin nicht beantworteter Ordner zeigt **Unbekannt** mit dem Hinweis,
-  dass die Liste unvollständig ist. Hinter einem Satelliten fragt der Satellit, die Zentrale wartet bis zu 40 s.
+  dass die Liste unvollständig ist. Hinter einem Satelliten fragt der Satellit bei seinem nächsten Abruf (alle 5 s): Der erste Blick stellt einen Auftrag ein (eine Zeile in
+  den Aufträgen des Satelliten und der Protokolleintrag `satellite_job.finish` mit Typ und Status, wie bei jedem Auftrag),
+  die Seite fragt alle 4 s erneut, und nichts wartet darauf. Die Ordner selbst bleiben nur 30 s im Zwischenspeicher und
+  werden sofort aus dem Auftrag entfernt; ein erneuter Blick binnen 30 s macht keinen neuen Auftrag. Ein Satellit, der
+  den Auftrag nicht kennt, wird so benannt („zu alt, bitte aktualisiere ihn“); `syncthing_folders` braucht den Satelliten
+  ab dieser Version. Wer Verbindungen sehen darf, kann die Abfrage auslösen.
 - Eine Instanz, die nicht antwortet, wird mit den festen Worten der Fehlerliste benannt (nicht erreichbar, Schlüssel
   abgelehnt, ...), nie mit den Worten der Instanz. Auf der Instanz wird nichts verändert.
 - Es werden höchstens 200 Ordner aufgeführt. Der Pfad eines Ordners auf der Instanz und der Schlüssel stehen nie in der

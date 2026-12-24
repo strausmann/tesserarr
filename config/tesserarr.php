@@ -203,7 +203,7 @@ return [
     | - syncthing_api_key / syncthing_api_key_file: the key of the Syncthing next to
     |   the satellite (task 19), TESSERARR_SATELLITE_SYNCTHING_API_KEY_FILE
     |   (recommended) or TESSERARR_SATELLITE_SYNCTHING_API_KEY. Used by the
-    |   `syncthing_check` job and never sent anywhere else.
+    |   `syncthing_check` and `syncthing_folders` jobs and never sent anywhere else.
     | - roots: TESSERARR_SATELLITE_ROOTS, `name=/path,name=/path`: the folders
     |   this satellite may read, the second barrier next to the central check.
     | - health_file: written after each answered heartbeat and removed when one
