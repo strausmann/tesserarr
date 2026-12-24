@@ -35,10 +35,16 @@ final class ConnectionLinks
     /** The link "Open" of a connection for this viewer: its external address, or Plex Web for a Plex without one. */
     public static function forViewer(User $viewer, Connection $connection): ?string
     {
-        if (! self::canOpen($viewer)) {
-            return null;
-        }
+        return self::canOpen($viewer) ? self::openUrl($connection) : null;
+    }
 
+    /**
+     * The same link without asking for the permission: for a list that has asked `canOpen()` once for the viewer, so
+     * the question is not repeated (and not answered with a query) for every row. Never call it for somebody
+     * who may not open.
+     */
+    public static function openUrl(Connection $connection): ?string
+    {
         return self::stored($connection) ?? ($connection->kind === ConnectionKind::Plex ? PlexWebLink::home() : null);
     }
 

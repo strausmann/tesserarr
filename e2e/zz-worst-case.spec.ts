@@ -31,6 +31,8 @@ type Ids = { user: number; longUser: number; share: number; longShare: number };
 type View = { name: string; path: (ids: Ids) => string };
 
 const views: View[] = [
+    { name: 'Start page', path: () => '/dashboard' },
+    { name: 'Status', path: () => '/status' },
     { name: 'Users', path: () => '/users' },
     { name: 'User, long name', path: (ids) => `/users/${ids.longUser}` },
     { name: 'User, name with a break', path: (ids) => `/users/${ids.user}` },

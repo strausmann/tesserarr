@@ -42,9 +42,14 @@ return [
                 'port' => env('REVERB_PORT', 443),
                 'scheme' => env('REVERB_SCHEME', 'https'),
                 'useTLS' => env('REVERB_SCHEME', 'https') === 'https',
+                // A Reverb that does not answer must not hold a worker (every announcement is a queued job) for the
+                // 30 seconds of the client's default: connection and answer together take a second at most. The
+                // client sets this per request (`options.timeout` of Pusher), so `client_options` alone cannot.
+                'timeout' => 1,
             ],
             'client_options' => [
                 // Guzzle client options: https://docs.guzzlephp.org/en/stable/request-options.html
+                'connect_timeout' => 1,
             ],
         ],
 

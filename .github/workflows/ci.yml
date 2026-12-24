@@ -147,9 +147,10 @@ jobs:
       #   app/Broadcasting:85 (what the live pages are told, and when; ids and states only; task 22)
       #   app/Support:85 (the checks of the self-test and the health command; a wrong "ok" hides an outage; task 23)
       #   app/Setup:85 (what the checklist calls done, and the way back from a step; task 22a)
+      #   app/Status:85 (what the start page and the status page show of the satellites and the connections; task P12)
       - name: Coverage gate per directory
         if: steps.app.outputs.exists == 'true'
-        run: php scripts/coverage_gate.php clover.xml app/Authorization:90 app/Identity:90 app/Invitations:90 app/Mfa:90 app/Privacy:90 app/Tokens:90 app/Mail:85 app/Satellites:85 app/Indexing:85 app/Catalog:85 app/Connections:85 app/Broadcasting:85 app/Support:85 app/Setup:85 packages/laravel-jmap-client/src:85
+        run: php scripts/coverage_gate.php clover.xml app/Authorization:90 app/Identity:90 app/Invitations:90 app/Mfa:90 app/Privacy:90 app/Tokens:90 app/Mail:85 app/Satellites:85 app/Indexing:85 app/Catalog:85 app/Connections:85 app/Broadcasting:85 app/Support:85 app/Setup:85 app/Status:85 packages/laravel-jmap-client/src:85
 
       # The OpenAPI document of the token API is committed
       # (website/openapi/openapi.json; the website and the API reference in the

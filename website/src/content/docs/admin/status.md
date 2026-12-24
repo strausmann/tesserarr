@@ -3,32 +3,69 @@ title: Status page
 description: How the connections answered, how the page stays current, and what to do when it falls back to polling.
 ---
 
-The status page (**Status** in the navigation, needs the permission `status.view`) lists every
-[connection](/tesserarr/admin/connections/) with the answer of its last test, and the database backups taken before
-migrations. The [satellites page](/tesserarr/install/satellite/) lists the satellites and their jobs.
+The status page (**Status** in the navigation, needs the permission `status.view`) shows how this instance is doing: the
+[satellites](/tesserarr/install/satellite/) and the services ([connections](/tesserarr/admin/connections/)) with their
+state, a button to test all services, the self-test, and the database backups taken before migrations. On a phone the
+tables are lists of rows; every row opens its page.
+
+## Satellites and services
+
+| Section | What each row says |
+| --- | --- |
+| **Satellites** | Name, state (**Online**, **Delayed**, **Offline**, or **Waiting for first report**), when it last reported, its version and, for an account with `shares.manage`, the media shares that read through it (the others get neither the names nor a count). A satellite is delayed after 90 seconds without a sign of life and offline after 10 minutes. Someone who may manage satellites also gets the link **Open**; the page itself shows no token, no root and no job. |
+| **Services** | Name and kind, the state of the last test (a shape and a word, never colour alone), the version the service reported, which satellite checked it (**Central** when the instance itself did), when it was last checked, and the link **Open** for an account that may also see connections. |
+
+### Test all
+
+**Test all** (**Test all services** on a phone) tests every connection one after the other, in the background. It is
+for an account with the permission `connections.manage`; others do not see the button.
+
+- One run at a time, from the click until it ends: the button is shut for everybody at once and a second request is
+  refused (HTTP 409). The page answers the click immediately (**Starting the test …**), then says that the run waits
+  for its start or how far it is (**Testing service 2 of 5 …**); the row being tested says **Testing …**, the rows that
+  follow say **Pending**. The limit is 6 requests a minute, counted for this button alone (`connections.test_all`); past
+  it the page says how long to wait (**Too many requests in a short time. Try again in about 40 seconds.**) next to the
+  button, as a note and not as a failed start.
+- Each service is one short job on the queue of the `worker` container that also sends mail, so a run does not wait
+  behind a rescan of a folder that takes an hour. The start of each step is announced to open pages from the step itself
+  (so the row says **Testing …** while it is being tested); the start of the run and its end go as one more short job. A
+  live server that does not answer holds a worker for a second at most, and once it failed to take an announcement the
+  run sends no more step announcements, so a silent server costs the run one second, not one second a step. A run whose first step has not begun after 30 minutes, or
+  whose last step is older than 3 minutes, is given up **if its next step is no longer in the queue**: a step that waits
+  behind a large mail dispatch is waited for, for 50 minutes at most. The page then says **The test did not start.
+  Start it again.** or **The test was stopped: 2 of 5 services are tested.**, and the button is free. A new request also
+  clears a run that was given up.
+- A service that cannot be tested does not stop the others; its row shows the failure like after a single test.
+- Every test is stored and audited like a single test (`connection.test`); the request that starts the run is one more
+  audit entry (**Test of all services started**) with the number of services.
 
 ## Live updates
 
-Both pages follow changes without a reload. When a connection test changes a state, a satellite reports in after being
+The start page and the status page follow changes without a reload. When a connection test changes a state, a satellite reports in after being
 silent, goes silent, or finishes a job, the central instance announces it, and an open page asks the server for the rows
 it shows.
 
-Next to the title the page says how it stays current:
+Next to the title (on a phone in the top bar, in short: **Live**, **Connecting …**, **Disconnected**) the page says how it stays current. When the last update fails (no network, a server error), the page keeps what it shows and says so, with the time of that data, until an update succeeds:
 
 | Indicator | Meaning |
 | --- | --- |
 | **Live** | The page holds a connection to the WebSocket server (Reverb). A change shows within a second or two. A heartbeat that changes no state moves "last seen" and the version; the page asks for those once a minute. |
 | **Connecting …** | The first connection is being made. |
-| **Refreshing every 15 seconds** | There is no connection, or the instance has no Reverb set up. The page asks the server every 15 seconds. When the connection is back, the page fetches once what it missed. |
+| **Live disconnected** | There is no connection, or the instance has no Reverb set up. The page asks the server every 30 seconds. When the connection is back, the page fetches once what it missed. |
+
+What is announced between the server reading a page and the page subscribing to its channel would otherwise be lost
+until the next message or the once-a-minute request. The server therefore counts its announcements: the page is read
+with the count, and the answer to the subscription (the channel authorisation) carries the count again. Only when the two
+differ the page asks once. Usually they are equal, and the page makes no extra request.
 
 Only ids and states travel over the socket, never an address, a folder name, a path or a key. Each page reads its rows
 from the server again, so what it shows is what the server lists for the signed-in account.
 
-The channels are private. `private-status` needs `status.view`, `private-satellites` needs `satellites.manage`; the
+The channels are private. `private-status` needs `status.view` (it carries changes of connections, of satellites and the steps of "Test all"), `private-satellites` needs `satellites.manage`; the
 instance checks the signed-in session on every subscription. A satellite never talks to the WebSocket server: it calls
 the API, and the central instance announces the result.
 
-## When the page says "Refreshing every 15 seconds"
+## When the page says "Live disconnected"
 
 | Check | Why |
 | --- | --- |
@@ -39,6 +76,20 @@ the API, and the central instance announces the result.
 | `APP_URL` (or `REVERB_ALLOWED_ORIGINS`) names the address the page is opened at | Reverb accepts a socket only from these hosts. |
 
 The page keeps working without the socket; only the delay grows.
+
+## The start page
+
+The start page (**Home**) shows three sections, each only to an account that may see it; the server decides, and a
+section the account may not see is not sent at all, so no name and no count of it leaves the server.
+
+| Section | Needs | Shows |
+| --- | --- | --- |
+| **Health** | `status.view` | The satellites and the connections with their state, live like the status page. On a phone: counts (online, delayed, offline; OK, failed, not yet tested), below them how many satellites have not reported yet (they are in none of the counts), and the failed connections by name, three at most and then **and n more** with the link to the status page. |
+| **Open invitations** | `invitations.create` or `invitations.revoke` | The five newest open invitations with who made them, how long they last and how they were made, and the number of the rest. The link to the users page appears with `users.view`. |
+| **Recently in the log** | `audit.view` | The five newest entries, worded like the [audit log](/tesserarr/admin/audit-log/), without any detail of the entry. Link to the whole log. |
+
+A section with nothing to show says what is missing instead of staying empty. An account with none of these permissions
+sees a note that there is nothing to show for its role.
 
 ## Self-test
 

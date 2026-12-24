@@ -177,3 +177,25 @@ approval.
 | `Instance-Link-Phone.dc.html` | `Tesserarr verknüpfen (Handy)` | 0.4.0 |
 | `Instance-Consent.dc.html` | `Freigabe bei der anderen Instanz` | 0.4.0 |
 | `Instance-Consent-Phone.dc.html` | `Freigabe bei der anderen Instanz (Handy)` | 0.4.0 |
+
+## Left out of the start page and the status page
+
+The artboards `Dashboard`, `Dashboard-Phone`, `Status` and `Status-Phone` show parts that belong to a later version.
+The pages of 0.1.0 do not draw them; each is named here with the version that adds it and where that version is set.
+
+| Part | Artboard | Version | Source of the version, why not earlier |
+| --- | --- | --- | --- |
+| `Braucht Aufmerksamkeit` (a list of what needs a decision, with a collapsible) | Dashboard, Dashboard-Phone | 0.4.0 | The artboard itself is marked `Vorschau 0.4.0`. It lists version warnings (0.2.0) and linked instances (0.4.0), so it needs the later of the two. |
+| The banner `N Dienste veraltet` and the version column against the latest release | Dashboard, Status | 0.2.0 | `README.md`, roadmap: "Version check for all connections, with a notice when one is outdated (0.2.0)". |
+| `Verknüpfte Instanzen` and its entries in `Braucht Aufmerksamkeit` | Dashboard | 0.4.0 | The artboard is marked `Vorschau 0.4.0`; linking instances is the work of 0.4.0 (list of artboards above). |
+| The magnifier `Suche öffnen` in the app bar of the phone | Status-Phone | 0.1.0, #285 | It belongs to the search, not to this page. |
+
+## Deliberately different on the start page and the status page
+
+These differ from the artboards on purpose and no later version is planned for them.
+
+| Part | Artboard | What the page does instead, and why |
+| --- | --- | --- |
+| The summary of the last self-test | Status | The page shows the command and the link to the self-test. A run is not stored, so there is no last result to summarise; storing it is a change of the self-test, not of this page. |
+| The role of an invitation in its row | Dashboard, Dashboard-Phone | The row names the maker, the time left and the origin. An invitation carries no role in the data model (it grants access or recovery). |
+| The address of a service and the column `Aktion` with a button per row | Status | The page lists the link `Öffnen` and no address: the address stays on the page of the connection, where it is edited. A button per row would test one service, which that page does. |

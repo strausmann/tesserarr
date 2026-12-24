@@ -10,7 +10,7 @@ import {
 import { serveFixtures } from './support/fixtures';
 import { assertUiGate, signInAs } from './support/gate';
 import { dialogInsetFindings } from './support/phone-rules';
-import { gatedViews, gateViewports, themes } from './support/views';
+import { gatedViews, themes, viewportsFor } from './support/views';
 import type { GatedView } from './support/views';
 
 // The UI gate (ADR-0006): every view of gatedViews at every viewport in both
@@ -290,22 +290,6 @@ test.describe('the gate itself', () => {
         expect(findings.join('\n')).toMatch(/h2 "Remove the share\?"/);
     });
 
-    test('puts the phone rules off only for a view that names an open issue', async ({
-        page,
-    }) => {
-        const view = {
-            ...fixtureView('phone-small-input.html'),
-            deferPhoneRules: '#283',
-        };
-        await assertUiGate(page, view, phone, 'light');
-
-        const deferred = gatedViews.filter((v) => v.deferPhoneRules);
-        expect(
-            deferred.map((v) => `${v.name} ${v.deferPhoneRules}`),
-            'a deferral names the issue that ends it',
-        ).toEqual(['Dashboard #283', 'Status #283']);
-    });
-
     test('fails when a state of the view loses an artboard control', async ({
         page,
     }) => {
@@ -406,7 +390,17 @@ test.describe('the gate itself', () => {
 
 for (const view of gatedViews) {
     test.describe(`${view.name} (${view.artboard})`, () => {
-        test.use({ locale: view.locale ?? 'en-US' });
+        test.use({
+            locale: view.locale ?? 'en-US',
+            // The phone artboards are 390 × 844 on a touch screen.
+            ...(view.viewport === 'phone'
+                ? {
+                      hasTouch: true,
+                      isMobile: true,
+                      viewport: { width: 390, height: 844 },
+                  }
+                : {}),
+        });
 
         test('shows each state of its artboard', async ({ page }) => {
             await signInAs(page, view.as);
@@ -419,7 +413,7 @@ for (const view of gatedViews) {
             test.describe(touch ? 'phone, touch' : 'tablet and desktop', () => {
                 test.use({ hasTouch: touch, isMobile: touch });
 
-                for (const viewport of gateViewports.filter(
+                for (const viewport of viewportsFor(view).filter(
                     (v) => v.touch === touch,
                 )) {
                     for (const theme of themes) {

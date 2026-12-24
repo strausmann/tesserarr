@@ -37,7 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // alive, what they did last. The token of a new satellite is held here, in
     // memory, and shown once; it is never a prop. The list follows the
     // announcements of the server (task 22), so "waiting for the first report"
-    // turns into "online" without a reload; without a socket it asks every 15
+    // turns into "online" without a reload; without a socket it asks every 30
     // seconds (lib/live.svelte.ts).
     let {
         satellites,

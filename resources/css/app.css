@@ -259,6 +259,14 @@
         font-weight: var(--tr-weight-bold);
     }
 
+    /* The live sign sits at the end of the bar and never pushes the title out. */
+    .tr-topbar-live {
+        flex-shrink: 0;
+        align-items: center;
+        margin-left: auto;
+        font-size: var(--tr-text-small);
+    }
+
     .tr-sidebar {
         display: none;
     }
@@ -933,6 +941,14 @@
         gap: var(--tr-space-4);
     }
 
+    /* A header that holds only the title for screen readers (the start page on a phone, where the app bar names the page):
+       it takes no room, so the first card sits at the same distance from the bar as on the other pages. */
+    @media (max-width: 719.98px) {
+        .tr-page-header--bare {
+            display: contents;
+        }
+    }
+
     .tr-page-title {
         margin: 0;
         font-size: var(--tr-text-title);
@@ -1358,25 +1374,14 @@
         overflow-wrap: anywhere;
     }
 
-    /* The rows of one list on a phone (DataList with `summary`): lines divided by rules inside one frame. */
-    .tr-cards--lines {
-        gap: 0;
-        border: 1px solid var(--tr-line);
-        border-radius: var(--tr-card-radius);
-        background: var(--tr-surface);
-    }
-
+    /* The rows of one list on a phone (DataList with `summary`): lines divided by rules inside one frame. The frame
+       and the rule between the rows are the ones of the start and status pages (`.tr-cardlist`, further down). */
     .tr-cards--lines > .tr-card {
         gap: 0;
         padding: 4px 4px 4px 16px;
         border: 0;
-        border-top: 1px solid var(--tr-line);
         border-radius: 0;
         background: transparent;
-    }
-
-    .tr-cards--lines > .tr-card:first-child {
-        border-top: 0;
     }
 
     .tr-cards--lines .tr-card-title {
@@ -3121,5 +3126,146 @@
         .tr-progress-bar {
             transition: none;
         }
+    }
+    /*
+     * Start page and status page (task P12). Table on a wide screen, list of rows on a phone: both are in the page,
+     * the media query shows one. The rows are RowCard.svelte; the tiles are the counts of the phone start page.
+     */
+    /* `!important`: a component class later in this file (a flex list, a button) must not undo the hiding. */
+    @media (min-width: 720px) {
+        .tr-only-narrow {
+            display: none !important;
+        }
+    }
+
+    @media (max-width: 719px) {
+        .tr-only-wide {
+            display: none !important;
+        }
+    }
+
+    .tr-cardlist,
+    .tr-cards--lines {
+        gap: 0;
+        display: flex;
+        flex-direction: column;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        border: 1px solid var(--tr-line);
+        border-radius: var(--tr-card-radius);
+        background: var(--tr-surface);
+    }
+
+    .tr-cardrow + .tr-cardrow,
+    .tr-cards--lines > .tr-card + .tr-card {
+        border-top: 1px solid var(--tr-line);
+    }
+
+    .tr-cardrow-body {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--tr-space-3);
+        min-height: 56px;
+        padding: var(--tr-space-2) var(--tr-space-4);
+        color: inherit;
+        text-decoration: none;
+    }
+
+    .tr-cardrow-link {
+        transition: background-color 120ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    .tr-cardrow-link:active {
+        background: var(--tr-sunken);
+    }
+
+    /* A long name keeps a readable width (10rem); what does not fit beside it (the state mark) moves under it. */
+    .tr-cardrow-text {
+        display: flex;
+        flex: 1 1 10rem;
+        flex-direction: column;
+        min-width: 0;
+        overflow-wrap: break-word;
+    }
+
+    .tr-cardrow-title {
+        font-weight: var(--tr-weight-bold);
+    }
+
+    .tr-cardrow-detail {
+        color: var(--tr-bad);
+        font-size: var(--tr-text-small);
+    }
+
+    .tr-cardrow-end {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        gap: var(--tr-space-2);
+        margin-inline-start: auto;
+        text-align: end;
+    }
+
+    .tr-cardrow-chevron {
+        flex: none;
+        color: var(--tr-ink-3);
+    }
+
+    .tr-tiles {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--tr-space-2);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .tr-tile {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-1);
+        min-width: 0;
+        padding: var(--tr-space-3);
+        border-radius: var(--tr-card-radius);
+        background: var(--tr-sunken);
+    }
+
+    .tr-tile-count {
+        font-size: var(--tr-text-title);
+        font-weight: var(--tr-weight-bold);
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+    }
+
+    .tr-health {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-3);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .tr-health-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--tr-space-1) var(--tr-space-4);
+        overflow-wrap: anywhere;
+    }
+
+    .tr-section-links {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--tr-space-2) var(--tr-space-4);
+    }
+
+    .tr-test-row {
+        color: var(--tr-ink-2);
     }
 }

@@ -215,10 +215,7 @@ const PAGE_RESOURCES = new Set([
  */
 export async function assertUiGate(
     page: Page,
-    view: Pick<
-        GatedView,
-        'name' | 'path' | 'as' | 'expect' | 'prepare' | 'deferPhoneRules'
-    >,
+    view: Pick<GatedView, 'name' | 'path' | 'as' | 'expect' | 'prepare'>,
     viewport: Viewport,
     theme: Theme,
 ): Promise<void> {
@@ -342,12 +339,7 @@ export async function assertUiGate(
         // inputs of 16 px, targets of 44 px, no raw translation key (issue #282).
         // The layout rules (no sideways scrolling, no crushed or cut-off text, no broken word, no raw key) hold at
         // every width.
-        if (view.deferPhoneRules) {
-            test.info().annotations.push({
-                type: 'phone rules deferred',
-                description: view.deferPhoneRules,
-            });
-        } else if (viewport.width <= PHONE_MAX_WIDTH) {
+        if (viewport.width <= PHONE_MAX_WIDTH) {
             await assertPhoneRules(page);
         } else {
             await assertLayoutRules(page);

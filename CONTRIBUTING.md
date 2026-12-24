@@ -588,8 +588,7 @@ database (`Web e2e (shard n of 4)`). The job `Web — typecheck, lint, test, bui
   of `e2e/support/phone-rules.ts` apply as well: nothing scrolls sideways inside the page, no word is broken in the
   middle when it would fit on a line, every input, select and text area has a font of 16 px or more, every touch target
   is 44 px each way (a link inside running text is the one exception), and no translation key is shown instead of its
-  text. Every dialog keeps space between its frame and its content (checked in `e2e/keyboard.spec.ts`). A view that has
-  not landed for the phone yet carries `deferPhoneRules` with the issue that ends the deferral. Lists are drawn with
+  text. Every dialog keeps space between its frame and its content (checked in `e2e/keyboard.spec.ts`). Lists are drawn with
   `DataList` (a table on a wide screen, cards on a phone) and row actions with `RowActions`; a new list uses them. It fails on a
   console error, an uncaught exception or a failed request (DNS, connection, abort). It fails on any 5xx answer, and on
   a 4xx answer for the page or one of its stylesheets, scripts, images, fonts or media. A 4xx answer to `fetch` or XHR
