@@ -11,6 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { Link } from '@inertiajs/svelte';
     import { onDestroy, onMount } from 'svelte';
     import AppHead from '@/components/AppHead.svelte';
+    import { isThrottledError } from '@/lib/throttled';
     import EmptyState from '@/components/EmptyState.svelte';
     import Segmented from '@/components/ui/Segmented.svelte';
     import {
@@ -136,7 +137,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             prefetcher.schedule(shareId, around);
         } catch (error) {
             if (mine !== sequence || (error instanceof DOMException && error.name === 'AbortError')) return;
-            failure = error instanceof LevelError && error.status === 403 ? t('catalog.error.forbidden') : t('catalog.error.failed');
+            failure = isThrottledError(error) ? null : error instanceof LevelError && error.status === 403 ? t('catalog.error.forbidden') : t('catalog.error.failed');
         } finally {
             if (mine === sequence) loading = false;
         }

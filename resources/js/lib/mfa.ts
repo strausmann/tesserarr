@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Passkeys } from '@laravel/passkeys';
-import { appHeaders } from './app-api';
+import { appHeaders, inlineFetch } from './app-api';
+import { isThrottled, retryAfter, throttledText } from './throttled';
+import { appFetch } from './updates.svelte';
 
 /**
  * Second factors of the own account (task 12): setting up the authenticator
@@ -42,6 +44,14 @@ async function refusal(
 ): Promise<MfaResult> {
     let field = fields[0];
     let message = '';
+    // The rate limit is no wrong code: its own text, with the wait (lib/throttled.ts), shown where the refusal is.
+    if (isThrottled(response.status)) {
+        return {
+            ok: false,
+            field,
+            message: throttledText(retryAfter(response.headers)),
+        };
+    }
     try {
         const body = (await response.json()) as {
             message?: string;
@@ -70,7 +80,7 @@ async function refusal(
  */
 export async function startTotp(
     replace: boolean,
-    send: Send = fetch,
+    send: Send = inlineFetch,
 ): Promise<MfaResult> {
     const response = await request(
         send,
@@ -83,11 +93,17 @@ export async function startTotp(
 }
 
 /** The QR code (SVG) and the key of the secret being set up; null when the server refuses. */
-export async function totpSetup(send: Send = fetch): Promise<TotpSetup | null> {
+export async function totpSetup(
+    send: Send = inlineFetch,
+): Promise<TotpSetup | { throttled: string } | null> {
     const [qr, key] = await Promise.all([
         request(send, '/user/two-factor-qr-code', 'GET'),
         request(send, '/user/two-factor-secret-key', 'GET'),
     ]);
+    const limited = [qr, key].find((r) => isThrottled(r.status));
+    if (limited) {
+        return { throttled: throttledText(retryAfter(limited.headers)) };
+    }
     if (!qr.ok || !key.ok) {
         return null;
     }
@@ -102,7 +118,7 @@ export async function totpSetup(send: Send = fetch): Promise<TotpSetup | null> {
 /** Confirms the new secret with its first code; it counts from then on. */
 export async function confirmTotp(
     code: string,
-    send: Send = fetch,
+    send: Send = inlineFetch,
 ): Promise<MfaResult> {
     const response = await request(
         send,
@@ -115,7 +131,7 @@ export async function confirmTotp(
 }
 
 /** Removes the authenticator app (refused for the last factor of an account that needs one). */
-export async function removeTotp(send: Send = fetch): Promise<MfaResult> {
+export async function removeTotp(send: Send = inlineFetch): Promise<MfaResult> {
     const response = await request(
         send,
         '/user/two-factor-authentication',
@@ -149,7 +165,7 @@ export function isRecoveryCode(value: string): boolean {
  * so they never land in the page props that the browser history keeps.
  */
 export async function freshRecoveryCodes(
-    send: Send = fetch,
+    send: Send = (input, init) => appFetch(input, init),
 ): Promise<string[] | null> {
     try {
         const response = await request(
@@ -186,7 +202,10 @@ export type ResetResult =
               | 'privilege_escalation'
               | 'not_there'
               | 'own_account'
+              | 'throttled'
               | 'failed';
+          /** The text of the rate limit with its wait, for `reason` "throttled". */
+          message?: string;
       };
 
 /**
@@ -197,7 +216,7 @@ export async function resetFactor(
     userId: number,
     what: ResetFactor,
     sendMail: boolean,
-    send: Send = fetch,
+    send: Send = inlineFetch,
 ): Promise<ResetResult> {
     const response = await request(
         send,
@@ -205,6 +224,13 @@ export async function resetFactor(
         'POST',
         { ...what, send_mail: sendMail },
     );
+    if (isThrottled(response.status)) {
+        return {
+            ok: false,
+            reason: 'throttled',
+            message: throttledText(retryAfter(response.headers)),
+        };
+    }
     let body: { url?: unknown; mail?: unknown; message?: unknown } = {};
     try {
         body = (await response.json()) as typeof body;

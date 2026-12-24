@@ -34,5 +34,26 @@ früher) oder wenn sich die Liste ändert.
     nur das. Sie speichert nur eine Zahl, nie eine Adresse oder einen Kopfzeilenwert, und kann deshalb nicht sagen,
     wer. Hinter einem Proxy trag dessen Adresse in `TESSERARR_TRUSTED_PROXIES` ein.
 
+## Was als eine Client-Adresse zählt
+
+Grenzen je Adresse zählen eine *Quelle*, und die Adresse wird vorher in eine einheitliche Form gebracht:
+
+- Eine IPv4-abgebildete Adresse (`::ffff:203.0.113.7`) und eine Adresse aus dem NAT64-Präfix (`64:ff9b::/96`) zählen als
+  die IPv4-Adresse darin. Eine Zonenkennung (`fe80::1%eth0`) wird abgeschnitten, und die Schreibweise einer IPv6-Adresse
+  spielt keine Rolle.
+- **Jede IPv6-Adresse zählt als ihr /64-Netz**, öffentlich, Unique Local (`fc00::/7`) und Link-Local (`fe80::/10`) gleich;
+  nur die Loopback `::1` bleibt ganz. Ein Gerät wählt die unteren 64 Bit frei, im Heimnetz wie im Internet; eine Grenze
+  je volle Adresse würde nichts begrenzen. Es gibt keine Ausnahme für einen privaten Bereich oder ein Overlay und keine
+  Einstellung dafür.
+- **Was das für dich heißt:** Alle Rechner, die ein IPv6-Präfix teilen, zählen als eine Quelle, wie IPv4 hinter einem
+  NAT: die Rechner eines Heimnetzes oder Standorts und die Teilnehmer eines Overlays oder Mesh-VPNs, das ihnen ein Präfix
+  gibt. Sie teilen sich die Anmeldegrenze (30 in der Minute) und den Token-Pfad (600 Anfragen in der Minute).
+- **Satelliten:** Ein ruhender Satellit macht etwa 14 Anfragen in der Minute (alle 30 Sekunden ein Herzschlag, alle 5
+  Sekunden eine Auftragsabfrage). Etwa 40 Satelliten hinter einem Präfix bleiben unter den 600 in der Minute des
+  Token-Pfads; das Indizieren kommt mit den Anfragen für seine Pakete dazu, plane also weniger ein, wenn viele
+  gleichzeitig indizieren. Andere API-Clients hinter demselben Präfix zählen mit.
+
+Die Zähler enthalten nur einen Hash der Adresse mit einem Schlüssel, nie die Adresse selbst.
+
 Anfragekörper sind zweifach begrenzt: der Webserver im Image weist Körper über 2 MiB ab, die Anwendung Körper über 64 KiB
 auf `/api/` mit `413`. Eine Proxy-Grenze darunter schadet nicht; eine höhere bewirkt nichts.

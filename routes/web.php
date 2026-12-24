@@ -60,14 +60,14 @@ Route::get('/', HomeController::class)->name('home');
 // Opening the link shows a button; only the POST, with the token in its
 // body, uses it.
 Route::get('email/confirm', [EmailConfirmationController::class, 'show'])->name('email.confirm.show');
-Route::post('email/confirm', [EmailConfirmationController::class, 'confirm'])->middleware('throttle:10,1')->defaults('audited', true)->name('email.confirm');
+Route::post('email/confirm', [EmailConfirmationController::class, 'confirm'])->middleware('throttle:10,1,email.confirm')->defaults('audited', true)->name('email.confirm');
 
 // The link of an invitation (task 10): public, the token is the proof. Like
 // the confirmation link it travels in the fragment (/invite#<token>); the page
 // posts it in the body to show who invites. Nothing is used up by that POST:
 // the sign-in method the person chooses redeems it (tasks 11, 13 to 15).
 Route::get('invite', [RedeemController::class, 'show'])->name('invite.show');
-Route::post('invite', [RedeemController::class, 'check'])->middleware('throttle:10,1')->name('invite.check');
+Route::post('invite', [RedeemController::class, 'check'])->middleware('throttle:10,1,invite-redeem')->name('invite.check');
 
 // Redeeming with a password or a passkey (task 11): the invitation is held for
 // this session (reserve), then the first factor completes it and makes the
@@ -94,9 +94,9 @@ Route::post('auth/header/invitation', [HeaderLoginController::class, 'invitation
 Route::middleware('guest')->group(function () {
     Route::post('invite/reserve', [RedeemController::class, 'reserve'])->middleware('throttle:invite-reserve')->name('invite.reserve');
     Route::get('invite/{invitation}', [RedeemController::class, 'reserved'])->whereNumber('invitation')->name('invite.reserved');
-    Route::post('invite/{invitation}/password', [FirstFactorController::class, 'password'])->whereNumber('invitation')->middleware('throttle:10,1')->defaults('audited', true)->name('invite.password');
-    Route::get('invite/{invitation}/passkey/options', [FirstFactorController::class, 'passkeyOptions'])->whereNumber('invitation')->middleware('throttle:10,1')->name('invite.passkey-options');
-    Route::post('invite/{invitation}/passkey', [FirstFactorController::class, 'passkey'])->whereNumber('invitation')->middleware('throttle:10,1')->defaults('audited', true)->name('invite.passkey');
+    Route::post('invite/{invitation}/password', [FirstFactorController::class, 'password'])->whereNumber('invitation')->middleware('throttle:10,1,invite-redeem')->defaults('audited', true)->name('invite.password');
+    Route::get('invite/{invitation}/passkey/options', [FirstFactorController::class, 'passkeyOptions'])->whereNumber('invitation')->middleware('throttle:10,1,invite-redeem')->name('invite.passkey-options');
+    Route::post('invite/{invitation}/passkey', [FirstFactorController::class, 'passkey'])->whereNumber('invitation')->middleware('throttle:10,1,invite-redeem')->defaults('audited', true)->name('invite.passkey');
 
     // The first run (task 11): gone (404) once an operator exists.
     Route::get('setup', [SetupController::class, 'show'])->name('setup.show');
@@ -123,7 +123,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // More ways to sign in (task 16; Account.dc.html, "Verbundene Anmeldewege"). Linking uses up a
     // fresh second factor itself (`link_identity`, ConfirmationProof) and sends the browser to the
     // provider; the callbacks bind. Letting one go needs the same proof and never removes the last way in.
-    Route::post('account/identities/link', [LinkIdentityController::class, 'store'])->middleware('throttle:10,1')->name('account.identities.link');
+    Route::post('account/identities/link', [LinkIdentityController::class, 'store'])->middleware('throttle:10,1,account.identities.link')->name('account.identities.link');
     Route::delete('account/identities/{identity}', [UnlinkIdentityController::class, 'destroy'])->whereNumber('identity')->defaults('audited', true)->name('account.identities.destroy');
 
     // Rename an own passkey (task 11); adding is Fortify's route, removing is ours (routes/fortify.php, task 16).
@@ -140,20 +140,20 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // or prove the one the account has in this session.
     Route::get('mfa/enroll', [MfaController::class, 'enroll'])->name('mfa.enroll');
     Route::get('mfa/challenge', [MfaController::class, 'challenge'])->name('mfa.challenge');
-    Route::get('mfa/challenge/passkey/options', [MfaController::class, 'passkeyOptions'])->middleware('throttle:10,1')->name('mfa.challenge.passkey-options');
-    Route::post('mfa/challenge/passkey', [MfaController::class, 'passkey'])->middleware('throttle:10,1')->name('mfa.challenge.passkey');
+    Route::get('mfa/challenge/passkey/options', [MfaController::class, 'passkeyOptions'])->middleware('throttle:10,1,mfa-passkey')->name('mfa.challenge.passkey-options');
+    Route::post('mfa/challenge/passkey', [MfaController::class, 'passkey'])->middleware('throttle:10,1,mfa-passkey')->name('mfa.challenge.passkey');
     Route::post('mfa/challenge/totp', [MfaController::class, 'totp'])->middleware('throttle:mfa-challenge')->name('mfa.challenge.totp');
     Route::post('mfa/challenge/recovery', [MfaController::class, 'recovery'])->middleware('throttle:mfa-challenge')->defaults('audited', true)->name('mfa.challenge.recovery');
 
     // A fresh second factor for one security change (task 11; Account.dc.html,
     // the dialog "Bestätigen"). Proves who one is, changes nothing.
     Route::get('confirmation/{action}', [ConfirmationController::class, 'show'])->name('confirmation.show');
-    Route::get('confirmation/{action}/passkey/options', [ConfirmationController::class, 'passkeyOptions'])->middleware('throttle:10,1')->name('confirmation.passkey-options');
-    Route::post('confirmation/{action}/passkey', [ConfirmationController::class, 'passkey'])->middleware('throttle:10,1')->name('confirmation.passkey');
+    Route::get('confirmation/{action}/passkey/options', [ConfirmationController::class, 'passkeyOptions'])->middleware('throttle:10,1,confirmation-proof')->name('confirmation.passkey-options');
+    Route::post('confirmation/{action}/passkey', [ConfirmationController::class, 'passkey'])->middleware('throttle:10,1,confirmation-proof')->name('confirmation.passkey');
     Route::post('confirmation/{action}/totp', [ConfirmationController::class, 'totp'])->middleware('throttle:confirmation-guess')->name('confirmation.totp');
     Route::post('confirmation/{action}/password', [ConfirmationController::class, 'password'])->middleware('throttle:confirmation-guess')->name('confirmation.password');
     // Task 13: a fresh OIDC sign-in of an account without a password, once, for its first second factor.
-    Route::post('confirmation/{action}/upstream', [ConfirmationController::class, 'upstream'])->middleware('throttle:10,1')->name('confirmation.upstream');
+    Route::post('confirmation/{action}/upstream', [ConfirmationController::class, 'upstream'])->middleware('throttle:10,1,confirmation-proof')->name('confirmation.upstream');
 
     // Administration (Users.dc.html, User-Detail.dc.html, Roles.dc.html, Audit.dc.html).
     Route::get('users', [UserController::class, 'index'])->middleware('can:users.view')->name('users.index');
@@ -250,14 +250,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::middleware(['can:settings.manage'])->group(function () {
         Route::get('settings/mail', [MailSettingsController::class, 'edit'])->name('settings.mail.edit');
         Route::put('settings/mail/smtp', [MailSettingsController::class, 'saveSmtp'])->middleware('confirmed:mail_settings')->defaults('audited', true)->name('settings.mail.smtp');
-        Route::post('settings/mail/discover', [MailSettingsController::class, 'discover'])->middleware('throttle:10,1')->defaults('audited', true)->defaults('setup_inside', true)->name('settings.mail.discover');
-        Route::post('settings/mail/device', [MailSettingsController::class, 'startDevice'])->middleware(['throttle:10,1', 'confirmed:mail_settings'])->defaults('audited', true)->defaults('setup_inside', true)->name('settings.mail.device');
-        Route::post('settings/mail/device/poll', [MailSettingsController::class, 'pollDevice'])->middleware('throttle:30,1')->defaults('setup_inside', true)->name('settings.mail.device.poll');
-        Route::post('settings/mail/code', [MailSettingsController::class, 'startCode'])->middleware(['throttle:10,1', 'confirmed:mail_settings'])->defaults('audited', true)->defaults('setup_inside', true)->name('settings.mail.code');
+        Route::post('settings/mail/discover', [MailSettingsController::class, 'discover'])->middleware('throttle:10,1,mail-connect')->defaults('audited', true)->defaults('setup_inside', true)->name('settings.mail.discover');
+        Route::post('settings/mail/device', [MailSettingsController::class, 'startDevice'])->middleware(['throttle:10,1,mail-connect', 'confirmed:mail_settings'])->defaults('audited', true)->defaults('setup_inside', true)->name('settings.mail.device');
+        Route::post('settings/mail/device/poll', [MailSettingsController::class, 'pollDevice'])->middleware('throttle:30,1,settings.mail.device.poll')->defaults('setup_inside', true)->name('settings.mail.device.poll');
+        Route::post('settings/mail/code', [MailSettingsController::class, 'startCode'])->middleware(['throttle:10,1,mail-connect', 'confirmed:mail_settings'])->defaults('audited', true)->defaults('setup_inside', true)->name('settings.mail.code');
         Route::get(MailSettingsController::CALLBACK, [MailSettingsController::class, 'callback'])->defaults('setup_inside', true)->name('settings.mail.callback');
-        Route::post('settings/mail/secret', [MailSettingsController::class, 'connectSecret'])->middleware(['throttle:10,1', 'confirmed:mail_settings'])->defaults('audited', true)->name('settings.mail.secret');
+        Route::post('settings/mail/secret', [MailSettingsController::class, 'connectSecret'])->middleware(['throttle:10,1,mail-connect', 'confirmed:mail_settings'])->defaults('audited', true)->name('settings.mail.secret');
         Route::put('settings/mail/policy', [MailSettingsController::class, 'savePolicy'])->middleware('confirmed:mail_settings')->defaults('audited', true)->name('settings.mail.policy');
-        Route::post('settings/mail/test', [MailSettingsController::class, 'test'])->middleware('throttle:6,1')->defaults('audited', true)->defaults('setup_inside', true)->name('settings.mail.test');
+        Route::post('settings/mail/test', [MailSettingsController::class, 'test'])->middleware('throttle:6,1,settings.mail.test')->defaults('audited', true)->defaults('setup_inside', true)->name('settings.mail.test');
         Route::delete('settings/mail', [MailSettingsController::class, 'destroy'])->middleware('confirmed:mail_settings')->defaults('audited', true)->name('settings.mail.destroy');
     });
 });

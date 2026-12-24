@@ -31,5 +31,25 @@ seconds sooner), or when the list changes.
     warning sees. It stores only a count, never an address or a header value, so it cannot tell you who. Behind a proxy,
     add its address to `TESSERARR_TRUSTED_PROXIES`.
 
+## What counts as one client address
+
+Limits per address count one *source*, and the address is put in one form first:
+
+- An IPv4-mapped address (`::ffff:203.0.113.7`) and an address of the NAT64 prefix (`64:ff9b::/96`) count as the IPv4
+  address inside it. A zone identifier (`fe80::1%eth0`) is cut off, and the spelling of an IPv6 address does not matter.
+- **Every IPv6 address counts as its /64 network**, public, unique local (`fc00::/7`) and link-local (`fe80::/10`) alike;
+  only the loopback `::1` stays whole. A device chooses the lower 64 bits freely, on a home network as on the internet,
+  so a limit per full address would limit nothing. There is no exception for a private range or an overlay, and no
+  setting for it.
+- **What that means for you:** all machines that share one IPv6 prefix count as one source, as IPv4 behind a NAT does:
+  the machines of a home network or a site, and the peers of an overlay or mesh VPN that gives them one prefix. They
+  share the sign-in limit (30 a minute) and the token path (600 requests a minute).
+- **Satellites:** an idle satellite makes about 14 requests a minute (a heartbeat every 30 seconds, a job request every
+  5 seconds). About 40 satellites behind one prefix stay under the 600 a minute of the token path; indexing adds the
+  requests for its batches, so plan for fewer if many of them index at the same time. Other API clients behind the same
+  prefix count with them.
+
+The counters hold only a keyed hash of the address, never the address itself.
+
 Request bodies are limited twice: the image's web server refuses bodies above 2 MiB, the application refuses bodies
 above 64 KiB on `/api/` with `413`. A proxy limit below these values breaks nothing; a higher one has no effect.

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Throttle\AddressKey;
 use App\Identity\LoginResolver;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -74,8 +75,8 @@ test('users are rate limited', function () {
     $user = User::factory()->create();
 
     // The key of the named limiter: md5 of its name and the limit's key,
-    // which holds an HMAC of the name, never the name (task 11).
-    RateLimiter::increment(md5('login'.'name-address:'.LoginResolver::throttleKey($user->username).'|127.0.0.1'), amount: 5);
+    // which holds an HMAC of the name and one of the address, never either in plain text (task 11, ADR-0024).
+    RateLimiter::increment(md5('login'.'name-address:'.LoginResolver::throttleKey($user->username).'|'.AddressKey::of('127.0.0.1')), amount: 5);
 
     $response = $this->post(route('login.store'), [
         'login' => $user->username,

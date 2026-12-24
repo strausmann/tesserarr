@@ -1,6 +1,7 @@
 <script lang="ts">
     import { page } from '@inertiajs/svelte';
     import type { Snippet } from 'svelte';
+    import { Toaster } from '@/components/ui/sonner';
     import AuthLayout from '@/layouts/auth/AuthSimpleLayout.svelte';
 
     let {
@@ -22,3 +23,5 @@
 <AuthLayout title={lines[title] ?? title} description={lines[description] ?? description}>
     {@render children?.()}
 </AuthLayout>
+<!-- The toasts of the pages without the app frame: sign-in, second factor, invitation, first run (lib/throttled.ts). -->
+<Toaster />

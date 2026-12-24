@@ -66,8 +66,6 @@ const PUBLIC_ROUTES = [
 const VENDOR_SELF_SERVICE_ROUTES = [
     'logout',
     'user/*',
-    // Fortify: confirming the own passkey before a sensitive action.
-    'passkeys/confirm*',
     // The redirect to the own profile (Route::redirect, no controller of ours).
     'settings',
     // Channel authorisation: the route needs a session, and the one channel
@@ -116,7 +114,6 @@ const UNAUDITED_MUTATIONS = [
     // session, nothing else; the link itself is logged as identity.linked by its callback.
     'account/identities/link' => 'starts a link flow in the own session',
     // Proving who one is before a sensitive action changes nothing.
-    'passkeys/confirm' => 'confirmation of the own identity',
     // A fresh second factor for one security change (task 11): proves who one
     // is, changes nothing; the change it allows is logged by its own route.
     'confirmation/*/passkey' => 'confirmation of the own identity',

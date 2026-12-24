@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Identity;
 
+use App\Http\Throttle\AddressKey;
 use Illuminate\Http\Request;
 use Laravel\Fortify\Fortify;
 use Laravel\Fortify\LoginRateLimiter;
@@ -22,6 +23,6 @@ final class HashedLoginRateLimiter extends LoginRateLimiter
 {
     protected function throttleKey(Request $request)
     {
-        return 'fortify-login:'.LoginResolver::throttleKey((string) $request->input(Fortify::username())).'|'.$request->ip();
+        return 'fortify-login:'.LoginResolver::throttleKey((string) $request->input(Fortify::username())).'|'.AddressKey::of((string) $request->ip());
     }
 }

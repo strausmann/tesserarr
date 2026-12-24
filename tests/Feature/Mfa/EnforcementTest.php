@@ -25,7 +25,6 @@ use App\Mfa\SessionAuthContext;
 use App\Mfa\SignInEpoch;
 use App\Models\User;
 use Illuminate\Routing\Route;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route as RouteFacade;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
@@ -89,8 +88,6 @@ function assertDoorEverywhere(User $user, array $open, string $next): int
         if (in_array($route->getName(), $open, true)) {
             continue;
         }
-        // Plain `throttle:n,m` limits share one key per account across routes: start each call fresh.
-        Cache::flush();
         test()->signedInWithPasswordOnly($user);
         if (in_array('session-api', authGroupsOf($route), true)) {
             $response = test()->withHeader('X-Requested-With', 'tesserarr')->json($method, $uri);

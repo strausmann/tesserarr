@@ -90,6 +90,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             }),
             confirm_password: t('tokens.confirm_password'),
             signed_out: t('tokens.signed_out'),
+            throttled: null,
             failed: t('tokens.failed'),
         }[result.reason];
     }
