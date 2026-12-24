@@ -50,14 +50,23 @@ final class GuardedGet
         $tripped = null;
 
         try {
-            return Http::withHeaders($headers + ['Accept' => 'application/json'])
+            return Http::withHeaders($headers + ['Accept' => 'application/json', 'Accept-Encoding' => 'identity'])
                 ->withoutRedirecting()
                 ->connectTimeout(self::CONNECT_TIMEOUT)
                 ->timeout($limit)
                 ->withOptions([
                     // An empty proxy switches off HTTP_PROXY and friends: the key goes to the address and nowhere else.
                     'proxy' => '',
+                    // The byte count below counts what is transferred; a small compressed answer could swell far past
+                    // the limit in memory. So nothing is decoded, identity is asked for, and an answer that is
+                    // encoded anyway is refused (as a bad answer: it cannot be counted).
+                    'decode_content' => false,
                     'on_headers' => static function (ResponseInterface $response) use (&$tripped): void {
+                        $encoding = strtolower(trim($response->getHeaderLine('Content-Encoding')));
+                        if ($encoding !== '' && $encoding !== 'identity') {
+                            $tripped = 'encoding';
+                            throw new ResponseTooLarge;
+                        }
                         if ((int) $response->getHeaderLine('Content-Length') > self::MAX_BODY) {
                             $tripped = 'size';
                             throw new ResponseTooLarge;
@@ -82,7 +91,7 @@ final class GuardedGet
         } catch (ConnectionException $e) {
             // A timeout stays what the client says it is; a too large answer is a bad answer, not a failed connection.
             throw match ($tripped) {
-                'size' => new ResponseTooLarge,
+                'size', 'encoding' => new ResponseTooLarge,
                 'time' => new ConnectionException('cURL error 28: Operation timed out (the total time of the request)', 0, $e),
                 default => $e,
             };

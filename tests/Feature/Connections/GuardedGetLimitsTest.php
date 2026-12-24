@@ -72,6 +72,21 @@ it('stops an answer that says it is too large at once, as a bad answer and not a
     expect($thrown)->toBeInstanceOf(ResponseTooLarge::class)->and($thrown)->not->toBeInstanceOf(ConnectionException::class);
 });
 
+it('asks for identity and refuses an encoded answer that would swell past the limit once unpacked', function () {
+    expect(GuardedGet::send(limitsUrl('/echo-encoding'), [])->json('accept_encoding'))->toBe('identity');
+
+    $started = memory_get_peak_usage();
+    $thrown = null;
+    try {
+        GuardedGet::send(limitsUrl('/gzip'), []);
+    } catch (Throwable $e) {
+        $thrown = $e;
+    }
+
+    expect($thrown)->toBeInstanceOf(ResponseTooLarge::class)->and($thrown)->not->toBeInstanceOf(ConnectionException::class)
+        ->and(memory_get_peak_usage() - $started)->toBeLessThan(2 * 1024 * 1024);
+});
+
 it('holds the total time of an answer that keeps coming slowly', function () {
     $started = microtime(true);
     $thrown = null;

@@ -33,6 +33,22 @@ if ($path === '/drip') {
     exit;
 }
 
+if ($path === '/gzip') {
+    // A few hundred bytes on the wire, 4 MiB once unpacked; sent whatever the client asked for.
+    $body = (string) gzencode(str_repeat(' ', 4 * 1024 * 1024).'{"ok":true}', 9);
+    header('Content-Type: application/json');
+    header('Content-Encoding: gzip');
+    header('Content-Length: '.strlen($body));
+    echo $body;
+    exit;
+}
+
+if ($path === '/echo-encoding') {
+    header('Content-Type: application/json');
+    echo json_encode(['accept_encoding' => $_SERVER['HTTP_ACCEPT_ENCODING'] ?? null]);
+    exit;
+}
+
 if ($path === '/declared') {
     header('Content-Type: application/json');
     header('Content-Length: 5000000');
