@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 
 /*
 | "Alle testen" of the status page (task P12): one run from the click to its end, one short job per connection on the
@@ -288,6 +289,33 @@ it('does not give up a run whose next step is still in the queue, and does once 
 
     DB::table('jobs')->delete();
     expect(ConnectionTestRun::progress())->toBeNull()->and(ConnectionTestRun::result()['outcome'])->toBe('cancelled');
+    Carbon::setTestNow();
+});
+
+it('asks the database connection the queue is configured on, not the default one', function () {
+    config([
+        'queue.default' => 'database',
+        'queue.connections.database.connection' => 'queue_probe',
+        'database.connections.queue_probe' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
+    ]);
+    Schema::connection('queue_probe')->create('jobs', function ($table) {
+        $table->bigIncrements('id');
+        $table->string('queue');
+        $table->longText('payload');
+        $table->unsignedTinyInteger('attempts');
+        $table->unsignedInteger('reserved_at')->nullable();
+        $table->unsignedInteger('available_at');
+        $table->unsignedInteger('created_at');
+    });
+    Queue::fake();
+    $operator = User::factory()->operator()->create();
+    [$run] = startedRun();
+    runStep($run, $operator->id, 0);
+    DB::connection('queue_probe')->table('jobs')->insert(['queue' => 'default', 'payload' => 'step of '.$run, 'attempts' => 0, 'reserved_at' => null, 'available_at' => now()->getTimestamp(), 'created_at' => now()->getTimestamp()]);
+
+    Carbon::setTestNow(now()->addSeconds(ConnectionTestRun::STALE_SECONDS + 60));
+
+    expect(ConnectionTestRun::progress()['state'])->toBe('running');
     Carbon::setTestNow();
 });
 

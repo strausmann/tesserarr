@@ -118,7 +118,11 @@ final class ConnectionTestRun
         }
 
         try {
-            return DB::table((string) config('queue.connections.database.table', 'jobs'))->where('payload', 'like', '%'.$id.'%')->exists();
+            // The queue may live on its own database connection (DB_QUEUE_CONNECTION); null means the default one.
+            $connection = config('queue.connections.database.connection');
+
+            return DB::connection(is_string($connection) && $connection !== '' ? $connection : null)
+                ->table((string) config('queue.connections.database.table', 'jobs'))->where('payload', 'like', '%'.$id.'%')->exists();
         } catch (Throwable) {
             return false;
         }
