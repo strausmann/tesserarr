@@ -199,14 +199,16 @@ final class E2eWorstCaseController extends Controller
     private function shares(IndexWriter $index, array $users): array
     {
         $names = [
-            'Serien',
+            // The short names carry a mark: other specs of the same instance make shares of the same plain names, and
+            // a share name is unique without regard to case.
+            'Serien (Worst-Case)',
             'Wohnzimmer Kino Sammlung der Familie Wiśniewska-Kowalczyk 4K Remux',
             'UnbrokenShareUnbrokenShareUnbrokenShareUnbrokenShareUnbrokenShareUnbro',
-            'Musik',
+            'Musik (Worst-Case)',
             'Filme aus den Achtzigern und Neunzigern in der Originalfassung mit Untertiteln',
-            'Hörbücher',
-            'Dokumentationen',
-            'Kinder',
+            'Hörbücher (Worst-Case)',
+            'Dokumentationen (Worst-Case)',
+            'Kinder (Worst-Case)',
         ];
         $shares = [];
         foreach (range(1, self::SHARES) as $n) {
