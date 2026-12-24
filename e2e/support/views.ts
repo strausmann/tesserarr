@@ -9,6 +9,9 @@
 
 import { account } from './artboards/account';
 import { accountPhone } from './artboards/account-phone';
+import { connectionsOpen } from './artboards/connections-open';
+import { mediaShareFromPlexPhone } from './artboards/media-share-from-plex-phone';
+import { statusOpen } from './artboards/status-open';
 import { connectionsPhone } from './artboards/connections-phone';
 import { friendHomePhone } from './artboards/friend-home-phone';
 import { loginPhone } from './artboards/login-phone';
@@ -328,7 +331,8 @@ export const gatedViews: GatedView[] = [
         as: 'operator',
         artboard: mediaShareFromPlex.artboard,
         locale: 'de-DE',
-        expect: { headings: [], controls: [], states: ['filled'] },
+        viewport: 'desktop',
+        expect: mediaShareFromPlex.expect,
     },
     {
         name: 'Rules of a share',
@@ -544,6 +548,35 @@ export const gatedViews: GatedView[] = [
             ]),
             states: ['filled'],
         },
+    },
+    // The boards with the open links (issue #285): the same pages, held against the headings of their boards.
+    {
+        name: 'Connections (open)',
+        path: '/connections',
+        as: 'operator',
+        artboard: connectionsOpen.artboard,
+        locale: 'de-DE',
+        viewport: 'desktop',
+        expect: connectionsOpen.expect,
+    },
+    {
+        name: 'Status (open)',
+        path: '/status',
+        as: 'operator',
+        artboard: statusOpen.artboard,
+        locale: 'de-DE',
+        viewport: 'desktop',
+        prepare: seedStartPage,
+        expect: statusOpen.expect,
+    },
+    {
+        name: 'New media share (phone)',
+        path: '/media-shares/new',
+        as: 'operator',
+        artboard: mediaShareFromPlexPhone.artboard,
+        locale: 'de-DE',
+        viewport: 'phone',
+        expect: mediaShareFromPlexPhone.expect,
     },
     {
         name: 'Users (phone)',

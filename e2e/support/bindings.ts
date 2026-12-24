@@ -189,12 +189,11 @@ export const bindings: Record<string, Binding> = {
         viewport: 'phone',
     },
     'Audit.dc.html': { view: 'Audit log', viewport: 'desktop' },
-    'Connections-Open.dc.html': NOT_YET(
-        'the open links need a connection with an external address; no gated view yet',
-    ),
-    'Status-Open.dc.html': NOT_YET(
-        'the open links need a connection with an external address; no gated view yet',
-    ),
+    'Connections-Open.dc.html': {
+        view: 'Connections (open)',
+        viewport: 'desktop',
+    },
+    'Status-Open.dc.html': { view: 'Status (open)', viewport: 'desktop' },
     'Connection-Edit-External.dc.html': NOT_YET(
         'the heading "Wer sieht den Link?" is not built',
         ISSUE_284,
@@ -208,12 +207,14 @@ export const bindings: Record<string, Binding> = {
     'Open-Links-Phone.dc.html': NOT_YET(
         'its four "headings" are the sections of a collage, not pages',
     ),
-    'MediaShare-FromPlex.dc.html': NOT_YET(
-        'e2e/plex-import.spec.ts checks it by hand against the Plex stub',
-    ),
-    'MediaShare-FromPlex-Phone.dc.html': NOT_YET(
-        'the hint text overflows the frame on a phone',
-    ),
+    'MediaShare-FromPlex.dc.html': {
+        view: 'New media share',
+        viewport: 'desktop',
+    },
+    'MediaShare-FromPlex-Phone.dc.html': {
+        view: 'New media share (phone)',
+        viewport: 'phone',
+    },
 };
 
 /** The elements of an expectation, in the spelling of the omissions. */
