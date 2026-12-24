@@ -241,7 +241,8 @@
         gap: 10px;
         min-height: 56px;
         padding: 6px 12px;
-        padding-top: max(6px, env(safe-area-inset-top, 0px));
+        /* Issue #15: 12 px above the bar content, more under a notch. */
+        padding-top: max(12px, env(safe-area-inset-top, 0px));
         /* A phone on its side: keep the menu button out of the notch. */
         padding-left: max(12px, env(safe-area-inset-left, 0px));
         padding-right: max(12px, env(safe-area-inset-right, 0px));
@@ -1941,6 +1942,12 @@
     .tr-open-none {
         max-width: 22rem;
         overflow-wrap: anywhere;
+    }
+
+    /* In the cell of a table the hint keeps to a line ("Keine externe Adresse"): the table gives the column the
+       width it needs, and does not squeeze the words into a column of three letters a line. */
+    td .tr-open-none {
+        white-space: nowrap;
     }
 
     @media (prefers-reduced-motion: reduce) {

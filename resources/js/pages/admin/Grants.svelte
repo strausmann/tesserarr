@@ -403,7 +403,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <div class="tr-catalog-bar">
             <label class="tr-catalog-share">
                 <span class="tr-field-label">{t('grants.for_user')}</span>
-                <select class="tr-field-input" role="combobox" aria-label={t('grants.for_user')} bind:value={picked}>
+                <select class="tr-field-input" aria-label={t('grants.for_user')} bind:value={picked}>
                     <option value={0}>{t('grants.everybody')}</option>
                     {#each users as user (user.id)}
                         <option value={user.id}>{user.username}</option>
@@ -473,7 +473,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </div>
             <label class="tr-catalog-share">
                 <span class="tr-field-label">{t('grants.sort')}</span>
-                <select class="tr-field-input" role="combobox" aria-label={t('grants.sort')} bind:value={sort} onchange={() => show()}>
+                <select class="tr-field-input" aria-label={t('grants.sort')} bind:value={sort} onchange={() => show()}>
                     <option value="name">{t('grants.sort.name')}</option>
                     <option value="size">{t('grants.sort.size')}</option>
                     <option value="mtime">{t('grants.sort.mtime')}</option>

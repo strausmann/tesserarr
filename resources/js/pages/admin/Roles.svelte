@@ -132,6 +132,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const compact = useCompact();
     let pickedId = $state<number | null>(null);
     const picked = $derived(roles.find((r) => r.id === pickedId) ?? own[0] ?? roles[0] ?? null);
+    // "Save" saves every changed role, not only the one on view: the others are named, or a draft left behind by a
+    // change of the role would be invisible.
+    const satelliteHint = $derived(t('roles.satellite_hint', { permission: '\u0000' }).split('\u0000'));
+    const othersChanged =$derived(changed.filter((r) => r.id !== picked?.id));
 
     let creating = $state(false);
     let newName = $state('');
@@ -198,9 +202,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     <label for="role-pick" class="tr-field-label">{t('roles.pick')}</label>
                     <select id="role-pick" class="tr-select" aria-label={t('roles.pick')} value={picked.id} onchange={(e) => (pickedId = Number(e.currentTarget.value))}>
                         {#each roles as role (role.id)}
-                            <option value={role.id}>{roleName(role)}</option>
+                            <option value={role.id}>
+                                {changed.some((r) => r.id === role.id) ? t('roles.unsaved_option', { name: roleName(role) }) : roleName(role)}
+                            </option>
                         {/each}
                     </select>
+                    {#if othersChanged.length > 0}
+                        <p class="tr-sub" role="status">{t('roles.unsaved_others', { roles: othersChanged.map(roleName).join(', ') })}</p>
+                    {/if}
                     <p class="tr-sub">
                         {picked.built_in ? t('roles.built_in') : t('roles.own')}
                         · {t(picked.members === 1 ? 'roles.members_one' : 'roles.members', { count: picked.members })}
@@ -212,20 +221,33 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         <ul class="tr-cards tr-cards--lines" aria-label={t(`roles.group.${group.key}`)}>
                             {#each group.permissions as permission (permission)}
                                 <li class="tr-card">
-                                    <label class="tr-check">
-                                        <input
-                                            type="checkbox"
-                                            checked={picked.built_in
-                                                ? picked.permissions.includes(permission)
-                                                : (draft[picked.id] ?? []).includes(permission)}
-                                            disabled={picked.built_in || !grantable.includes(permission)}
-                                            onchange={(e) => toggle(picked, permission, e.currentTarget.checked)}
-                                        />
-                                        <span class="tr-line-toggle-text">
-                                            <span>{t(`perm.${permission}`)}</span>
-                                            <code class="tr-code tr-sub">{permission}</code>
+                                    {#if picked.built_in}
+                                        <!-- A built-in role is fixed: the mark says so, as in the table (no box to tick). -->
+                                        <span class="tr-check">
+                                            {#if picked.permissions.includes(permission)}
+                                                <span role="img" aria-label={t('roles.fixed_granted')}><Check size={20} aria-hidden="true" /></span>
+                                            {:else}
+                                                <span role="img" aria-label={t('roles.fixed_missing')}>–</span>
+                                            {/if}
+                                            <span class="tr-line-toggle-text">
+                                                <span>{t(`perm.${permission}`)}</span>
+                                                <code class="tr-code tr-sub">{permission}</code>
+                                            </span>
                                         </span>
-                                    </label>
+                                    {:else}
+                                        <label class="tr-check">
+                                            <input
+                                                type="checkbox"
+                                                checked={(draft[picked.id] ?? []).includes(permission)}
+                                                disabled={!grantable.includes(permission)}
+                                                onchange={(e) => toggle(picked, permission, e.currentTarget.checked)}
+                                            />
+                                            <span class="tr-line-toggle-text">
+                                                <span>{t(`perm.${permission}`)}</span>
+                                                <code class="tr-code tr-sub">{permission}</code>
+                                            </span>
+                                        </label>
+                                    {/if}
                                 </li>
                             {/each}
                         </ul>
@@ -289,7 +311,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {/snippet}
         </DataList>
         {/if}
-        <p class="tr-sub">{t('roles.satellite_hint')}</p>
+        <!-- The name of the permission is a technical name: set apart as code, as in the table. -->
+        <p class="tr-sub">{satelliteHint[0]}<code class="tr-code">satellite.execute</code>{satelliteHint[1]}</p>
     </section>
 
     <div class="tr-actions">

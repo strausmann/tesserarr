@@ -741,7 +741,44 @@ describe('on a phone', () => {
         pick.value = '1';
         pick.dispatchEvent(new Event('change', { bubbles: true }));
         flushSync();
-        expect(boxes().every((b) => b.disabled)).toBe(true);
+        // A built-in role is fixed: no box, a mark that says "set" or "missing" for each permission.
+        expect(boxes()).toHaveLength(0);
+        expect(
+            [...document.querySelectorAll('[role="img"]')].map((m) =>
+                m.getAttribute('aria-label'),
+            ),
+        ).toEqual([
+            'roles.fixed_granted',
+            'roles.fixed_granted',
+            'roles.fixed_granted',
+        ]);
+    });
+
+    it('says which other roles hold changes that are not saved yet', async () => {
+        await render(Roles, {
+            groups,
+            roles,
+            grantable: ['users.view', 'audit.view'],
+        });
+
+        expect(document.querySelector('[role="status"]')).toBeNull();
+        boxes()[2].click();
+        flushSync();
+        // The role on view is the changed one: nothing else to say.
+        expect(document.querySelector('[role="status"]')).toBeNull();
+        expect(
+            [...document.querySelectorAll('#role-pick option')].map((o) =>
+                o.textContent?.trim(),
+            ),
+        ).toContain('roles.unsaved_option');
+
+        const pick = document.querySelector<HTMLSelectElement>('#role-pick')!;
+        pick.value = '2';
+        pick.dispatchEvent(new Event('change', { bubbles: true }));
+        flushSync();
+        expect(
+            document.querySelector('[role="status"]')?.textContent,
+        ).toContain('roles.unsaved_others');
     });
 
     it('draws an account as a line: name, identifier and sign-in, role and lock as tags', async () => {
