@@ -81,6 +81,7 @@ const LIMITS = [
     'app-api.media-shares.plex.check' => ['180,1,media-shares.plex.check'],
     'app-api.media-shares.plex.store' => ['30,1,media-shares.plex.store'],
     'app-api.media-shares.plex.prefixes.destroy' => ['30,1,media-shares.plex.prefixes.destroy'],
+    'app-api.catalog.search' => ['60,1,catalog.search'],
     'app-api.shares.search' => ['60,1,shares.search'],
     'app-api.shares.rescan' => ['10,1,shares.rescan'],
     'app-api.shares.grants.index' => ['60,1,shares.grants.index'],

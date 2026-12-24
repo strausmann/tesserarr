@@ -10,6 +10,8 @@ namespace App\Http\Controllers\Api\App;
 use App\Authorization\Authorizer;
 use App\Authorization\Permission;
 use App\Catalog\Attributes\CatalogAccess;
+use App\Catalog\CatalogHit;
+use App\Catalog\CatalogSearch;
 use App\Catalog\FolderSearch;
 use App\Catalog\LevelBrowser;
 use App\Catalog\SearchHit;
@@ -38,6 +40,7 @@ final class CatalogController extends Controller
         private readonly LevelBrowser $browser,
         private readonly FolderSearch $search,
         private readonly Authorizer $authorizer,
+        private readonly CatalogSearch $catalogSearch,
     ) {}
 
     #[CatalogAccess]
@@ -46,6 +49,24 @@ final class CatalogController extends Controller
         $keeper = $this->authorizer->allows($user, $user->currentAccessToken(), Permission::GrantsManage)->allowed;
 
         return $this->levelResponse($this->browser, $request, $share, $user, $keeper);
+    }
+
+    /**
+     * The search behind the magnifier of the phone: folders of every share the account sees, by name (at least
+     * three characters), cut by the grant gate. Needs `catalog.browse` only; the rule keepers' search of one
+     * share is `search()`.
+     */
+    #[CatalogAccess]
+    public function find(Request $request, #[CurrentUser] User $user): JsonResponse
+    {
+        $valid = $request->validate(['q' => ['required', 'string', 'max:100']]);
+        if (mb_strlen(trim((string) $valid['q'])) < FolderIndex::MIN_SEARCH_FRAGMENT) {
+            return response()->json(['error' => 'fragment_too_short', 'min' => FolderIndex::MIN_SEARCH_FRAGMENT], 422);
+        }
+
+        return response()->json([
+            'hits' => array_map(fn (CatalogHit $hit) => $hit->toArray(), $this->catalogSearch->search($user, (string) $valid['q'])),
+        ]);
     }
 
     #[CatalogAccess]
