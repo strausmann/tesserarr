@@ -82,7 +82,7 @@ test.describe('on a phone', () => {
         isMobile: true,
     });
 
-    test('the magnifier opens the search over every share, Escape clears then closes', async ({
+    test('the magnifier opens the search over every share, Escape closes the hits, then the dialog', async ({
         page,
     }) => {
         await signInAs(page, 'operator');
@@ -117,9 +117,9 @@ test.describe('on a phone', () => {
             /Treffer/,
         );
 
-        // The first Escape clears the query, the second closes the dialog.
+        // The first Escape closes the list of hits, the second closes the dialog.
         await page.keyboard.press('Escape');
-        await expect(field).toHaveValue('');
+        await expect(hits).toHaveCount(0);
         await expect(dialog).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(dialog).toHaveCount(0);

@@ -11,7 +11,7 @@ für alle offen sind, und Ordner, die nur für dich offen sind, sehen gleich aus
 - **Titel suchen** grenzt die Ebene, auf der du bist, nach dem Namen ein.
 - **Am Handy** öffnet die Lupe in der Kopfleiste, neben der Live-Anzeige, eine Suche über alle Freigaben, die du
   sehen kannst. Gib mindestens drei Buchstaben ein; die Treffer zeigen Titel, Freigabe und Pfad, ein Tipp öffnet den
-  Ordner. Das erste Escape leert das Feld, das zweite schließt die Suche. Du findest nur, was der Katalog dir zeigt.
+  Ordner. Das erste Escape schließt die Trefferliste, das zweite die Suche. Du findest nur, was der Katalog dir zeigt.
 - **Ansicht** wechselt zwischen Liste und Kacheln; die Seite merkt sich deine Wahl in diesem Browser.
 - Die **Anfangsbuchstaben** über der Liste springen zum ersten Titel mit diesem Buchstaben, egal wie lang die Ebene ist.
   Die Seite lädt die Buchstaben neben dem aktuellen im Hintergrund vor, wenn der Browser untätig ist, außer du sparst

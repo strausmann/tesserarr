@@ -11,7 +11,7 @@ everybody and folders open only to you look the same.
 - **Search titles** narrows the level you are on by name.
 - **On a phone** the magnifier in the top bar, next to the live sign, opens a search over all the shares you can see.
   Type at least three letters; the hits show the title, the share and the path, and a tap opens that folder. A
-  first press of Escape clears the field, a second closes the search. You only ever find what the catalogue shows you.
+  first press of Escape closes the list of hits, a second closes the search. You only ever find what the catalogue shows you.
 - **View** switches between a list and tiles; the page remembers your choice in this browser.
 - The **initial letters** above the list jump to the first title with that letter, however long the level is. The page
   loads the letters next to the one you are on in the background while the browser is idle, unless you save data or
