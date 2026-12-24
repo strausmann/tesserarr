@@ -422,13 +422,8 @@ export const gatedViews: GatedView[] = [
         locale: 'de-DE',
         viewport: 'phone',
         prepare: seedStartPage,
-        // The magnifier "Suche öffnen" of the app bar belongs to the search (#285), not to this page.
-        expect: {
-            ...statusPhone.expect,
-            controls: without(statusPhone.expect.controls, [
-                'button:Suche öffnen',
-            ]),
-        },
+        // The whole artboard, with the magnifier "Suche öffnen" of the app bar (#285).
+        expect: statusPhone.expect,
     },
     // Task 23: the self-test (the self-test part of Status.dc.html). The state of the checks depends on what runs
     // next to the instance, so the artboard lists the structure, not a state.

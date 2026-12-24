@@ -20,6 +20,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         Prefetcher,
         formatBytes,
         loadPlexLibraries,
+        searchCatalog,
+        MIN_SEARCH,
+        type CatalogHit,
         plexEmpty,
         neighbours,
         readLetter,
@@ -33,6 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         type PlexRead,
     } from '@/lib/catalog';
     import { t } from '@/lib/i18n';
+    import { useSearch } from '@/lib/search-bar.svelte';
 
     // The catalogue (Catalog.dc.html, task 21): the media shares the account
     // sees, one level of a share at a time, 50 titles per page, with a jump
@@ -179,6 +183,39 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }, 250);
     }
 
+    // The magnifier of the top bar on a phone (Catalog-Phone.dc.html): folder names over every share the account sees.
+    // The server cuts the hits to what the grant gate shows; a hit opens that folder in its share.
+    const found = new Map<string, CatalogHit>();
+    useSearch(() => ({
+        label: t('search.catalog.label'),
+        hint: t('search.catalog.hint'),
+        minLength: MIN_SEARCH,
+        lookup: async (query, signal) => {
+            const hits = await searchCatalog(query, signal);
+            found.clear();
+
+            return hits.map((hit) => {
+                const key = `${hit.share_id}:${hit.path}`;
+                found.set(key, hit);
+
+                return {
+                    key,
+                    name: hit.name,
+                    sub: [hit.share_name, hit.path, hit.size_bytes === null ? null : formatBytes(hit.size_bytes, locale)].filter(Boolean).join(' · '),
+                };
+            });
+        },
+        onpick: (result) => {
+            const hit = found.get(result.key);
+            if (!hit) return;
+            shareId = hit.share_id;
+            path = hit.path;
+            letter = null;
+            filter = '';
+            void show();
+        },
+    }));
+
     function more(): void {
         if (next) void show({ cursor: next }, 'append');
     }
@@ -318,7 +355,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 </select>
             </label>
         {/if}
-        <div class="tr-catalog-search">
+        <!-- On a phone the magnifier of the top bar searches (Catalog-Phone.dc.html has no field here). -->
+        <div class="tr-catalog-search tr-only-wide">
             <input
                 type="search"
                 class="tr-field-input"

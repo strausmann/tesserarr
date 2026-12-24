@@ -337,6 +337,43 @@ export type PlexServerAnswer = {
     error: string | null;
 };
 
+/** A folder the search of the catalogue found (App\Catalog\CatalogHit); the size only for a folder shown in full. */
+export type CatalogHit = {
+    share_id: number;
+    share_name: string;
+    path: string;
+    name: string;
+    size_bytes: number | null;
+};
+
+/** The characters the server needs for a search (App\Indexing\FolderIndex::MIN_SEARCH_FRAGMENT). */
+export const MIN_SEARCH = 3;
+
+/**
+ * The search behind the magnifier: folder names over every share the account sees. A failed request, a refusal and
+ * an aborted request all throw, so the dialog says "failed" and never "no results"; the abort of a closing dialog
+ * is dropped by the dialog itself.
+ */
+export async function searchCatalog(
+    query: string,
+    signal: AbortSignal,
+    send: (url: string, init: RequestInit) => Promise<Response> = (url, init) =>
+        appFetch(url, init),
+): Promise<CatalogHit[]> {
+    const response = await appRequest(
+        `/api/v1/app/catalog/search?q=${encodeURIComponent(query.trim())}`,
+        'GET',
+        undefined,
+        (input, init) => send(String(input), { ...init, signal }),
+    );
+    if (!response.ok) throw new LevelError(response.status, 'search_failed');
+    const body = (await response.json()) as { hits?: CatalogHit[] };
+    if (!Array.isArray(body.hits))
+        throw new LevelError(500, 'search_malformed');
+
+    return body.hits;
+}
+
 /** The state of the read of the libraries: not asked yet, asked, answered, or no answer at all. */
 export type PlexRead =
     | { state: 'idle' | 'loading' | 'failed' }

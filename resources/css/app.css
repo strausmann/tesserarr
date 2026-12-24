@@ -236,9 +236,15 @@
         position: sticky;
         top: 0;
         z-index: 20;
-        display: flex;
+        /* The artboards (Catalog-Phone, Status-Phone, Dashboard-Phone): menu left, logo and title in the middle,
+           magnifier and live sign right. The two sides are the same width, so the middle is the middle of the bar. */
+        display: grid;
+        grid-template-columns: minmax(max-content, 1fr) auto minmax(
+                max-content,
+                1fr
+            );
         align-items: center;
-        gap: 10px;
+        gap: 8px;
         min-height: 56px;
         padding: 6px 12px;
         /* Issue #15: 12 px above the bar content, more under a notch. */
@@ -248,6 +254,17 @@
         padding-right: max(12px, env(safe-area-inset-right, 0px));
         background: var(--tr-surface);
         border-bottom: 1px solid var(--tr-line);
+    }
+
+    .tr-topbar > .tr-icon-button {
+        justify-self: start;
+    }
+
+    .tr-topbar-centre {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
     }
 
     /* The title is the only place the page is named on a phone (the heading is for the screen reader): it wraps to
@@ -260,12 +277,20 @@
         font-weight: var(--tr-weight-bold);
     }
 
+    .tr-topbar-end {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 2px;
+        min-width: 0;
+    }
+
     /* The live sign sits at the end of the bar and never pushes the title out. */
     .tr-topbar-live {
         flex-shrink: 0;
         align-items: center;
-        margin-left: auto;
         font-size: var(--tr-text-small);
+        padding-inline: 4px;
     }
 
     .tr-sidebar {
@@ -897,8 +922,8 @@
         display: flex;
         align-items: center;
         width: 100%;
-        min-height: 44px;
-        padding: 0 12px;
+        min-height: 56px;
+        padding: 8px 12px;
         border: 0;
         border-radius: var(--tr-r-2);
         background: transparent;
@@ -909,6 +934,22 @@
         overflow-wrap: anywhere;
     }
 
+    /* A hit of two lines: the name (and its kind) above, what else is known below. */
+    .tr-search-hit-text {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+
+    .tr-search-hit-name {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+        font-weight: var(--tr-weight-bold);
+    }
+
     @media (hover: hover) and (pointer: fine) {
         .tr-search-hit:hover {
             background: var(--tr-sunken);
@@ -916,6 +957,7 @@
     }
 
     .tr-search-empty,
+    .tr-search-hint,
     .tr-search-waiting {
         margin: 0;
         color: var(--tr-ink-2);

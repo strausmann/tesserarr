@@ -18,6 +18,7 @@ import {
     readView,
     withLetter,
     writeView,
+    searchCatalog,
     type LevelPage,
 } from './catalog';
 
@@ -334,5 +335,55 @@ describe('the letter in the address', () => {
         expect(withLetter('/catalog?x=1', 'w')).toBe('/catalog?x=1&ab=W');
         expect(withLetter('/catalog?ab=A#top', 'b')).toBe('/catalog?ab=B#top');
         expect(withLetter('/catalog?ab=A', null)).toBe('/catalog');
+    });
+});
+
+describe('searchCatalog', () => {
+    const hit = {
+        share_id: 2,
+        share_name: 'S',
+        path: 'A/Licht',
+        name: 'Licht',
+        size_bytes: null,
+    };
+
+    it('asks the search route with the trimmed text, encoded, and carries the signal', async () => {
+        const send = vi.fn().mockResolvedValue(answer({ hits: [hit] }));
+        const controller = new AbortController();
+
+        expect(await searchCatalog(' ä&b ', controller.signal, send)).toEqual([
+            hit,
+        ]);
+        const [url, init] = send.mock.calls[0];
+        expect(url).toBe('/api/v1/app/catalog/search?q=%C3%A4%26b');
+        expect(init.signal).toBe(controller.signal);
+        expect(init.credentials).toBe('same-origin');
+        expect(init.headers['X-Requested-With']).toBe('tesserarr');
+    });
+
+    it('throws on a refusal, so the dialog says "failed" and not "no results"', async () => {
+        for (const status of [403, 422, 429, 500]) {
+            const send = vi.fn().mockResolvedValue(answer({}, status));
+            await expect(
+                searchCatalog('licht', new AbortController().signal, send),
+            ).rejects.toMatchObject({ status });
+        }
+    });
+
+    it('throws on an answer without a list, and on a network fault', async () => {
+        await expect(
+            searchCatalog(
+                'licht',
+                new AbortController().signal,
+                vi.fn().mockResolvedValue(answer({ hits: 'x' })),
+            ),
+        ).rejects.toBeInstanceOf(LevelError);
+        await expect(
+            searchCatalog(
+                'licht',
+                new AbortController().signal,
+                vi.fn().mockRejectedValue(new TypeError('offline')),
+            ),
+        ).rejects.toBeInstanceOf(TypeError);
     });
 });

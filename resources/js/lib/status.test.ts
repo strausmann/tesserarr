@@ -6,6 +6,7 @@ import type { ConnectionRow } from './connections';
 import {
     connectionCounts,
     failures,
+    matchesSearch,
     stepOf,
     satelliteCounts,
     testAll,
@@ -125,5 +126,38 @@ describe('testAll', () => {
                 vi.fn().mockRejectedValue(new TypeError('offline')) as never,
             ),
         ).toBe('failed');
+    });
+});
+
+describe('matchesSearch', () => {
+    it('finds a part of the name, the kind or the line, without regard to case', () => {
+        expect(matchesSearch('SON', 'Sonarr HD', 'Sonarr', '4.0.11')).toBe(
+            true,
+        );
+        expect(
+            matchesSearch(
+                'keller',
+                'Syncthing',
+                'Syncthing',
+                'über Satellit Keller',
+            ),
+        ).toBe(true);
+        expect(matchesSearch(' 4.0 ', 'Sonarr HD', 'Sonarr', '4.0.11')).toBe(
+            true,
+        );
+    });
+
+    it('finds nothing for another word, an empty text or a text of spaces', () => {
+        expect(matchesSearch('radarr', 'Sonarr HD', 'Sonarr', null)).toBe(
+            false,
+        );
+        expect(matchesSearch('', 'Sonarr HD')).toBe(false);
+        expect(matchesSearch('   ', 'Sonarr HD')).toBe(false);
+    });
+
+    it('does not find a word across the join of two fields', () => {
+        // "hd son" would match "HD" + "Sonarr" joined by a space: the join is a space on purpose, so a query with
+        // a space matches only text that really has one.
+        expect(matchesSearch('hdson', 'Sonarr HD', 'Sonarr')).toBe(false);
     });
 });

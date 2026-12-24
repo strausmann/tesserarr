@@ -10,6 +10,7 @@ const inertia = vi.hoisted(() => ({
     router: {
         reload: vi.fn((o?: { onFinish?: () => void }) => o?.onFinish?.()),
         get: vi.fn(),
+        visit: vi.fn(),
         on: vi.fn(() => () => {}),
     },
 }));
@@ -558,5 +559,76 @@ describe('the status page, live', () => {
             document.querySelectorAll('a[href*="/admin/connections/sonarr-1"]')
                 .length,
         ).toBeGreaterThanOrEqual(2);
+    });
+});
+
+// The magnifier of the top bar (Status-Phone.dc.html): the services and satellites on the page, by name, kind or line.
+describe('the search of the top bar', () => {
+    const satellite = {
+        id: 7,
+        name: 'Keller',
+        state: 'online',
+        version: '0.1.0',
+        last_seen_at: null,
+    };
+    const second = {
+        ...row,
+        slug: 'syncthing-1',
+        name: 'Syncthing Keller',
+        kind: 'syncthing',
+        via_satellite: 'Keller',
+    };
+
+    async function source(over: Record<string, unknown> = {}) {
+        await render('connected', {
+            connections: [row, second],
+            satellites: [satellite],
+            ...over,
+        });
+        const { searchBar } = await import('@/lib/search-bar.svelte');
+
+        return searchBar.source!;
+    }
+    const signal = () => new AbortController().signal;
+
+    it('finds services and satellites by name or kind and labels each with its kind', async () => {
+        const found = await source();
+
+        expect(found.minLength ?? 1).toBe(1);
+        expect(
+            (await found.lookup('son', signal())).map((r) => [r.key, r.tag]),
+        ).toEqual([['connection:sonarr-1', 'connections.kind.sonarr']]);
+        expect(
+            (await found.lookup('keller', signal())).map((r) => r.key),
+        ).toEqual(['connection:syncthing-1', 'satellite:7']);
+        expect(await found.lookup('radarr', signal())).toEqual([]);
+    });
+
+    it('finds only what the page was sent: no row, no hit', async () => {
+        const found = await source({ connections: [], satellites: [] });
+
+        expect(await found.lookup('son', signal())).toEqual([]);
+        expect(await found.lookup('keller', signal())).toEqual([]);
+    });
+
+    it('opens the connection or the satellites with the right to, and does nothing without it', async () => {
+        const opening = await source({
+            can_open: true,
+            can_open_satellites: true,
+        });
+        opening.onpick({ key: 'connection:sonarr-1', name: 'Sonarr', sub: '' });
+        opening.onpick({ key: 'satellite:7', name: 'Keller', sub: '' });
+        expect(inertia.router.visit).toHaveBeenNthCalledWith(
+            1,
+            '/admin/connections/sonarr-1',
+        );
+        expect(inertia.router.visit).toHaveBeenNthCalledWith(2, '/satellites');
+
+        vi.clearAllMocks();
+        document.body.innerHTML = '';
+        const closed = await source();
+        closed.onpick({ key: 'connection:sonarr-1', name: 'Sonarr', sub: '' });
+        closed.onpick({ key: 'satellite:7', name: 'Keller', sub: '' });
+        expect(inertia.router.visit).not.toHaveBeenCalled();
     });
 });

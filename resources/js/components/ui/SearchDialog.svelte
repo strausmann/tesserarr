@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Field from '@/components/ui/Field.svelte';
     import { t } from '@/lib/i18n';
     import type { Lookup } from '@/lib/search.svelte';
-    import { Search } from '@/lib/search.svelte';
+    import { Search, SEARCH_DELAY_MS } from '@/lib/search.svelte';
 
     /**
      * Search on a phone: the magnifier opens the search as a dialog, the
@@ -24,17 +24,23 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         lookup,
         item,
         onpick,
+        hint = '',
+        minLength = 1,
         open = $bindable(false),
     }: {
         label: string;
         lookup: Lookup<T>;
         item: Snippet<[T]>;
         onpick: (result: T) => void;
+        /** What the dialog says before a query is typed. */
+        hint?: string;
+        /** Fewer characters are not asked; the dialog says how many it needs. */
+        minLength?: number;
         open?: boolean;
     } = $props();
 
     // svelte-ignore state_referenced_locally
-    const search = new Search<T>(lookup);
+    const search = new Search<T>(lookup, SEARCH_DELAY_MS, minLength);
     let trigger = $state<HTMLButtonElement | null>(null);
     let field = $state<HTMLInputElement | null>(null);
 
@@ -102,8 +108,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             oninput={(event) => search.type(event.currentTarget.value)}
         />
         <p class="sr-only" aria-live="polite">{announcement}</p>
+        {#if !search.open && hint && search.query.trim() === ''}
+            <p class="tr-search-hint">{hint}</p>
+        {/if}
         {#if search.open}
-            {#if search.status === 'waiting'}
+            {#if search.status === 'short'}
+                <p class="tr-search-hint">{t('search.short', { n: minLength })}</p>
+            {:else if search.status === 'waiting'}
                 <p class="tr-search-waiting">{t('search.waiting')}</p>
             {:else if search.status === 'error'}
                 <p class="tr-search-error">{t('search.error')}</p>

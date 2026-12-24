@@ -23,7 +23,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { useReloadFailure } from '@/lib/reload-failure.svelte';
     import { ago } from '@/lib/satellites';
     import { throttledText } from '@/lib/throttled';
-    import { stepOf, testAll, type StatusSatellite, type TestAllResult, type TestResult, type TestRun } from '@/lib/status';
+    import { useSearch } from '@/lib/search-bar.svelte';
+    import { matchesSearch, stepOf, testAll, type StatusSatellite, type TestAllResult, type TestResult, type TestRun } from '@/lib/status';
 
     // The status page (Status.dc.html): the satellites and the services of this instance, with the way each one is
     // doing, "Test all", the self-test and the backups taken before migrations. The files are listed, never offered:
@@ -127,6 +128,28 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         ]
             .filter(Boolean)
             .join(' · ');
+    // The magnifier of the top bar on a phone (Status-Phone.dc.html): the services and satellites of this page, by
+    // name, kind or the line below them. A hit opens the connection or the satellites, as the row does.
+    useSearch(() => ({
+        label: t('search.status.label'),
+        hint: t('search.status.hint'),
+        lookup: async (query) => [
+            ...connections
+                .filter((c) => matchesSearch(query, c.name, t(`connections.kind.${c.kind}`), connectionSub(c)))
+                .map((c) => ({ key: `connection:${c.slug}`, name: c.name, tag: t(`connections.kind.${c.kind}`), sub: connectionSub(c) })),
+            ...satellites
+                .filter((s) => matchesSearch(query, s.name, t('search.kind.satellite'), s.version))
+                .map((s) => ({ key: `satellite:${s.id}`, name: s.name, tag: t('search.kind.satellite'), sub: [s.version, s.last_seen_at ? when(s.last_seen_at) : t('status.never')].filter(Boolean).join(' · ') })),
+        ],
+        onpick: (result) => {
+            if (result.key.startsWith('connection:') && can_open) {
+                router.visit(`/admin/connections/${result.key.slice('connection:'.length)}`);
+            } else if (result.key.startsWith('satellite:') && can_open_satellites) {
+                router.visit('/satellites');
+            }
+        },
+    }));
+
     const failing = (c: ConnectionRow) => c.state !== 'ok' && c.state !== 'unchecked';
 </script>
 

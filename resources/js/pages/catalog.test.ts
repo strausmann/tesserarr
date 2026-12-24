@@ -545,4 +545,85 @@ describe('Catalog page', () => {
 
         expect(fetched.some((u) => u.includes('starts_with=b'))).toBe(true);
     });
+
+    // The magnifier of the top bar (Catalog-Phone.dc.html): the page reports a search over every share it sees.
+    describe('the search of the top bar', () => {
+        const hit = {
+            share_id: 2,
+            share_name: 'Films',
+            path: 'Drama/Abendlicht',
+            name: 'Abendlicht',
+            size_bytes: 1500,
+        };
+
+        async function searchOnPage() {
+            serve((url) =>
+                url.includes('/catalog/search')
+                    ? { body: { hits: [hit] } }
+                    : { body: level([entry('Alpha')]) },
+            );
+            await render({
+                shares: [
+                    { id: 1, name: 'Series' },
+                    { id: 2, name: 'Films' },
+                ],
+            });
+            const { searchBar } = await import('@/lib/search-bar.svelte');
+
+            return searchBar.source!;
+        }
+
+        it('reports a search that needs three characters and says what it finds', async () => {
+            const source = await searchOnPage();
+
+            expect(source.minLength).toBe(3);
+            expect(source.label).toBe('search.catalog.label');
+            const results = await source.lookup(
+                'licht',
+                new AbortController().signal,
+            );
+            expect(fetched.at(-1)).toBe('/api/v1/app/catalog/search?q=licht');
+            expect(results).toEqual([
+                {
+                    key: '2:Drama/Abendlicht',
+                    name: 'Abendlicht',
+                    sub: 'Films · Drama/Abendlicht · 1.5 KB',
+                },
+            ]);
+        });
+
+        it('opens the folder of a hit in its own share', async () => {
+            const source = await searchOnPage();
+            const [result] = await source.lookup(
+                'licht',
+                new AbortController().signal,
+            );
+            fetched.length = 0;
+
+            source.onpick(result);
+            await new Promise((resolve) => setTimeout(resolve, 0));
+
+            expect(fetched).toEqual([
+                '/api/v1/app/catalog/shares/2/level?path=Drama%2FAbendlicht',
+            ]);
+        });
+
+        it('does nothing for a hit it did not hand out', async () => {
+            const source = await searchOnPage();
+            fetched.length = 0;
+
+            source.onpick({ key: '9:Elsewhere', name: 'Elsewhere', sub: '' });
+            await new Promise((resolve) => setTimeout(resolve, 0));
+
+            expect(fetched).toEqual([]);
+        });
+
+        it('hides the field in the page on a phone: the magnifier is the one search there', async () => {
+            await searchOnPage();
+
+            expect(
+                document.querySelector('.tr-catalog-search')?.className,
+            ).toContain('tr-only-wide');
+        });
+    });
 });

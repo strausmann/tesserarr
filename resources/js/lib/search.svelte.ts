@@ -15,7 +15,8 @@
 export const SEARCH_DELAY_MS = 250;
 
 export type Lookup<T> = (query: string, signal: AbortSignal) => Promise<T[]>;
-export type SearchStatus = 'idle' | 'waiting' | 'done' | 'error';
+/** `short`: the query is shorter than the lookup takes; nothing was asked, and nothing may be claimed about results. */
+export type SearchStatus = 'idle' | 'short' | 'waiting' | 'done' | 'error';
 
 export class Search<T> {
     query = $state('');
@@ -29,10 +30,13 @@ export class Search<T> {
     #controller: AbortController | undefined;
     readonly #lookup: Lookup<T>;
     readonly #delay: number;
+    readonly #minLength: number;
 
-    constructor(lookup: Lookup<T>, delay = SEARCH_DELAY_MS) {
+    /** `minLength`: fewer characters than this are not asked (the server refuses them); the status says `short`. */
+    constructor(lookup: Lookup<T>, delay = SEARCH_DELAY_MS, minLength = 1) {
         this.#lookup = lookup;
         this.#delay = delay;
+        this.#minLength = minLength;
     }
 
     /** The field changed: drop what is on its way, ask again after the delay. */
@@ -48,8 +52,13 @@ export class Search<T> {
 
             return;
         }
-        this.status = 'waiting';
         this.open = true;
+        if (query.trim().length < this.#minLength) {
+            this.status = 'short';
+
+            return;
+        }
+        this.status = 'waiting';
         this.#timer = setTimeout(() => void this.#ask(query), this.#delay);
     }
 
