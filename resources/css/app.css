@@ -3151,6 +3151,24 @@
         }
     }
 
+    /*
+     * The tables of the status page with six columns need more room than the width of the window says: from 1024 px
+     * the sidebar takes 260 px of it. They are tables from 900 px without the sidebar (900 to 1023) and from 1280 px
+     * with it, lists in between and below (the same switch as DataList, lib/media.svelte.ts).
+     */
+    @media (max-width: 899.98px),
+        (min-width: 1024px) and (max-width: 1279.98px) {
+        .tr-wide-table {
+            display: none !important;
+        }
+    }
+
+    @media (min-width: 900px) and (max-width: 1023.98px), (min-width: 1280px) {
+        .tr-narrow-list {
+            display: none !important;
+        }
+    }
+
     .tr-cardlist,
     .tr-cards--lines {
         gap: 0;

@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * Below this width a list is a stack of cards, from it on a table (task P13, issue #282). 900 px leaves room for the
- * sidebar and four columns; a table of more columns would scroll sideways.
+ * Below 900 px a list is a stack of cards, from it on a table (task P13, issue #282). The sidebar takes 260 px from
+ * 1024 px on, so the table of a window of 1024 to 1279 px has less room than one of 900 px: those windows get the
+ * cards as well, and the table comes back at 1280 px (worst-case data: a date in a column of 53 px at 1024 px).
  */
-export const COMPACT_QUERY = '(max-width: 899.98px)';
+export const COMPACT_QUERY =
+    '(max-width: 899.98px), (min-width: 1024px) and (max-width: 1279.98px)';
 
 /**
  * Whether the screen is narrower than a table can use. It follows the window while the page is open (a phone turned

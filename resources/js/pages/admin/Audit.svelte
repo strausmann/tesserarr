@@ -210,7 +210,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {/if}
             {/snippet}
             {#snippet title(entry)}
-                <time datetime={entry.at} class="font-bold">{time.format(new Date(entry.at))}</time>
+                <time datetime={entry.at} class="font-bold whitespace-nowrap">{time.format(new Date(entry.at))}</time>
             {/snippet}
             {#snippet cell(entry, column)}
                 {#if column.key === 'who'}
