@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './support/test';
 import { labelStart, labelWith } from './support/lang';
 
 // The name helpers of the browser tests, no browser: a cleanup that looks for the test data of an interrupted run

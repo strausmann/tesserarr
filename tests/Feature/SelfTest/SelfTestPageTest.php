@@ -22,7 +22,7 @@ it('shows every check with its status and code to a signed-in operator', functio
 
     $this->actingAs(User::factory()->operator()->create())->get('/admin/selftest')->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('admin/SelfTest')
-        ->has('checks', 10)
+        ->has('checks', 11)
         ->where('checks.0.id', 'database')->where('checks.0.status', 'ok')
         ->where('checks.3.id', 'scheduler')->where('checks.3.status', 'ok')
         ->where('checks.2.id', 'worker')->where('checks.2.code', 'never')

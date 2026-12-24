@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Middleware\AccessLog;
+use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Middleware\AddVersionHeader;
 use App\Http\Middleware\EnsureLoginMethodEnabled;
 use App\Http\Middleware\HandleAppearance;
@@ -29,7 +30,6 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
-use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
@@ -40,7 +40,6 @@ return Application::configure(basePath: dirname(__DIR__))
     // RoleBoot::apply); routes and channels read it from the container.
     ->withRouting(
         commands: __DIR__.'/../routes/console.php',
-        health: '/up',
         then: fn () => RoleBoot::routes(app(InstanceRole::class)),
     )
     ->withMiddleware(function (Middleware $middleware): void {
@@ -67,6 +66,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // in the local and testing environments.
         $middleware->trustHosts(at: fn () => TrustedHosts::patterns(), subdomains: false);
 
+        // The security headers (ADR-0023) wrap everything below: a refused host, a 404 without a route, an error page.
+        // Prepended before AccessLog, which must stay first.
+        $middleware->prepend(AddSecurityHeaders::class);
         // First, so it also logs responses that later middleware short-circuits.
         $middleware->prepend(AccessLog::class);
         $middleware->append(LimitRequestBody::class);
@@ -147,7 +149,10 @@ return Application::configure(basePath: dirname(__DIR__))
             // After the session (the user's profile), before the page props.
             SetLocale::class,
             HandleInertiaRequests::class,
-            AddLinkHeadersForPreloadedAssets::class,
+            // No `AddLinkHeadersForPreloadedAssets` here: it printed one `Link` entry per script, style and font,
+            // each with the nonce of the answer, about 4 KiB. With the policy and the cookies that is more than
+            // the 4 KiB header buffer of a default nginx in front, which answers 502 "upstream sent too big
+            // header" (ADR-0023). The page names the same files in its own <link rel="modulepreload"> tags.
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
