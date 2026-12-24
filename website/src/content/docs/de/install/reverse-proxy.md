@@ -41,14 +41,17 @@ Grenzen je Adresse zählen eine *Quelle*, und die Adresse wird vorher in eine ei
 - Eine IPv4-abgebildete Adresse (`::ffff:203.0.113.7`) und eine Adresse aus dem NAT64-Präfix (`64:ff9b::/96`) zählen als
   die IPv4-Adresse darin. Eine Zonenkennung (`fe80::1%eth0`) wird abgeschnitten, und die Schreibweise einer IPv6-Adresse
   spielt keine Rolle.
-- Eine **öffentliche IPv6-Adresse zählt als ihr /64-Netz.** Wer ein Präfix zugeteilt bekommt, wählt die unteren 64 Bit
-  frei; eine Grenze je volle Adresse würde nichts begrenzen. Wie bei IPv4 hinter einem NAT ist ein Haushalt oder ein
-  Standort mit einem öffentlichen /64 eine einzige Quelle für alle seine Geräte: Sie teilen sich die Anmeldegrenze (30 in
-  der Minute je Adresse) und den Token-Pfad (600 Anfragen in der Minute). Nutzen viele Clients eines Standorts die
-  Instanz, plane das ein.
-- **Private IPv6-Adressen werden nicht gekürzt:** Unique Local (`fc00::/7`), Link-Local (`fe80::/10`) und die Loopback.
-  Ein Heimnetz oder ein Overlay (ein Mesh-VPN gibt allen Teilnehmern ein Präfix) teilt sich ein solches Präfix, und jedes
-  Gerät hat dort eine eigene Adresse; jedes zählt für sich.
+- **Jede IPv6-Adresse zählt als ihr /64-Netz**, öffentlich, Unique Local (`fc00::/7`) und Link-Local (`fe80::/10`) gleich;
+  nur die Loopback `::1` bleibt ganz. Ein Gerät wählt die unteren 64 Bit frei, im Heimnetz wie im Internet; eine Grenze
+  je volle Adresse würde nichts begrenzen. Es gibt keine Ausnahme für einen privaten Bereich oder ein Overlay und keine
+  Einstellung dafür.
+- **Was das für dich heißt:** Alle Rechner, die ein IPv6-Präfix teilen, zählen als eine Quelle, wie IPv4 hinter einem
+  NAT: die Rechner eines Heimnetzes oder Standorts und die Teilnehmer eines Overlays oder Mesh-VPNs, das ihnen ein Präfix
+  gibt. Sie teilen sich die Anmeldegrenze (30 in der Minute) und den Token-Pfad (600 Anfragen in der Minute).
+- **Satelliten:** Ein ruhender Satellit macht etwa 14 Anfragen in der Minute (alle 30 Sekunden ein Herzschlag, alle 5
+  Sekunden eine Auftragsabfrage). Etwa 40 Satelliten hinter einem Präfix bleiben unter den 600 in der Minute des
+  Token-Pfads; das Indizieren kommt mit den Anfragen für seine Pakete dazu, plane also weniger ein, wenn viele
+  gleichzeitig indizieren. Andere API-Clients hinter demselben Präfix zählen mit.
 
 Die Zähler enthalten nur einen Hash der Adresse mit einem Schlüssel, nie die Adresse selbst.
 

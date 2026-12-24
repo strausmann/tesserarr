@@ -25,12 +25,12 @@ use App\Privacy\PiiKeys;
  *   the IPv4 address sits in the lower 32 bits) are the IPv4 address: the clients behind a translator stay apart;
  * - a zone identifier (`fe80::1%eth0`) is cut off;
  * - the spelling does not matter (`2001:db8::1` and `2001:0DB8:0:0:0:0:0:1` are one);
- * - a PUBLIC IPv6 address is the network of its first 64 bits: a customer is given a /64 at least and chooses the lower
- *   64 bits freely, so counting per full address would be no limit at all against guessing. The consequence is the
- *   same as for IPv4 behind a NAT: a household or a site with one public /64 counts as one source, also on the token
- *   path (600 a minute for all of it). A private address (unique local `fc00::/7`, link-local `fe80::/10`, loopback)
- *   is NOT shortened: those networks are shared by all the machines of a site or of an overlay (a mesh VPN gives its
- *   peers one prefix), where every machine has its own address and none of them can choose another.
+ * - EVERY IPv6 address (public, unique local, link-local alike; only the loopback `::1` stays whole) is the network of
+ *   its first 64 bits: on a LAN as on the internet a device chooses the lower 64 bits freely (privacy extensions,
+ *   its own choice), so counting per full address would be no limit at all against guessing. There is no exception
+ *   for a private range, none for an overlay and no setting. The consequence is the same as for IPv4 behind a NAT:
+ *   the machines of a home network, a site or an overlay that share one IPv6 prefix count as ONE source, also on the
+ *   token path (600 a minute for all of them) and for the sign-in (30 a minute).
  *
  * A change of the blind index key (a rotation) starts every counter of this kind over, which costs nothing but the
  * minutes or hours of the window it had left.
@@ -56,24 +56,13 @@ final class AddressKey
             if ($mapped || $nat64) {
                 return (string) inet_ntop(substr($packed, 12));
             }
-            if (self::isPrivate($packed)) {
-                return (string) inet_ntop($packed);
+            if ($packed === str_repeat("\0", 15)."\x01") {
+                return '::1';
             }
 
             return (string) inet_ntop(substr($packed, 0, 8).str_repeat("\0", 8)).'/64';
         }
 
         return (string) inet_ntop($packed);
-    }
-
-    /** Unique local (fc00::/7), link-local (fe80::/10) and the loopback of IPv6: the addresses of one site or overlay. */
-    private static function isPrivate(string $packed): bool
-    {
-        $first = ord($packed[0]);
-        $second = ord($packed[1]);
-
-        return ($first & 0xFE) === 0xFC
-            || ($first === 0xFE && ($second & 0xC0) === 0x80)
-            || $packed === str_repeat("\0", 15)."\x01";
     }
 }

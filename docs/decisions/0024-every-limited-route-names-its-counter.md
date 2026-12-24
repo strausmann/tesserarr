@@ -40,17 +40,18 @@ routes left it (#288, found in #287).
    - the limits the code keeps itself (the sign-in per account and address, the token path per address, the lock of
      the satellite routes).
    The address is put in one form first: an IPv4-mapped IPv6 address and an address of the NAT64 prefix (`64:ff9b::/96`)
-   are the IPv4 address inside them, a zone identifier is cut off, and the spelling does not matter. A PUBLIC IPv6
-   address counts as the network of its first 64 bits, because the owner of a /64 chooses the lower 64 bits freely, so
-   a limit per full address would be none against guessing. A private address (unique local `fc00::/7`, link-local
-   `fe80::/10`, loopback) is NOT shortened: a site or an overlay (a mesh VPN gives its peers one prefix) shares such a
-   prefix and every machine has its own address in it, so each counts alone. (Nothing in the application did this
-   before.) A rotation of the blind index key starts these counters over, which costs the window they had left. The
-   audit entry of a satellite lock names the address on purpose, for the operator.
-   Consequence, accepted: a household or a site with one public /64 is one source, as IPv4 behind a NAT is, also on the
-   token path (600 a minute for all of it) and for the sign-in (30 a minute). The operator documentation says so
-   (`install/reverse-proxy`, EN and DE). It is not a setting: a setting the operator could widen is a hole in the
-   limit, and the shared case is the same one the operator already has with IPv4.
+   are the IPv4 address inside them, a zone identifier is cut off, and the spelling does not matter. EVERY IPv6 address
+   (public, unique local, link-local; only the loopback `::1` stays whole) counts as the network of its first 64 bits,
+   because a device chooses the lower 64 bits freely, on a LAN as on the internet (privacy extensions, its own choice),
+   so a limit per full address would be none against guessing. There is no exception for a private range or for an
+   overlay and no setting: an exception would let one device take a fresh counter by choosing another address. (Nothing
+   in the application did this before.) A rotation of the blind index key starts these counters over, which costs the
+   window they had left. The audit entry of a satellite lock names the address on purpose, for the operator.
+   Consequence, accepted: the machines of a home network, a site or an overlay (a mesh VPN gives its peers one prefix)
+   that share one IPv6 prefix count as ONE source, as IPv4 behind a NAT does, also on the token path (600 a minute for
+   all of them) and for the sign-in (30 a minute). A satellite makes about 14 requests a minute when idle (a heartbeat
+   every 30 s, a job request every 5 s), so about 40 satellites behind one prefix stay under 600 a minute; indexing adds
+   its batches. The operator documentation says so (`install/reverse-proxy`, EN and DE).
 5. The e2e sign-in empties the numeric counters of the account (`RouteCounters::clearFor`: every counter name and the
    bare key), so specs that share an account do not use up each other's limits. The named limiters that are kept per
    account (`confirmation-guess`, `mfa-challenge`) are not emptied: their budget is the guess budget of a factor, and a

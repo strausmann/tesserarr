@@ -106,19 +106,27 @@ it('keeps the address out of the keys of a failed sign-in', function () {
     expect($once)->not->toBeEmpty();
 });
 
-it('counts a private IPv6 address as itself: a site or an overlay shares one prefix, every machine has its own address', function () {
-    // Unique local, link-local, loopback: not shortened to the /64.
-    expect(AddressKey::of('fd7a:115c:a1e0::1'))->not->toBe(AddressKey::of('fd7a:115c:a1e0::2'))
-        ->and(AddressKey::of('fdec:a4f6:8139:60::1'))->not->toBe(AddressKey::of('fdec:a4f6:8139:60::2'))
-        ->and(AddressKey::of('fe80::1'))->not->toBe(AddressKey::of('fe80::dead:beef'))
+it('counts two addresses of one private /64 as one source, and two private /64 networks as two (no exception)', function () {
+    // A device on a LAN chooses the lower 64 bits freely, in a unique local network as in a public one: so the counter
+    // of one /64 is shared, and one device cannot get a fresh counter by choosing another address in it.
+    expect(AddressKey::of('fdec:a4f6:8139:60::1'))->toBe(AddressKey::of('fdec:a4f6:8139:60:1234:5678:9abc:def0'))
+        ->and(AddressKey::of('fd7a:115c:a1e0::1'))->toBe(AddressKey::of('fd7a:115c:a1e0::2'))
+        ->and(AddressKey::of('fe80::1'))->toBe(AddressKey::of('fe80::dead:beef'))
+        ->and(AddressKey::of('fe80::1%eth0'))->toBe(AddressKey::of('fe80::2%eth1'))
+        // A different /64 is a different source.
+        ->and(AddressKey::of('fdec:a4f6:8139:60::1'))->not->toBe(AddressKey::of('fdec:a4f6:8139:61::1'))
+        ->and(AddressKey::of('fe80::1'))->not->toBe(AddressKey::of('fe81::1'))
+        // The loopback of IPv6 is the one address left whole.
         ->and(AddressKey::of('::1'))->not->toBe(AddressKey::of('::2'))
-        // The spelling is still one.
-        ->and(AddressKey::of('FD7A:115C:A1E0:0:0:0:0:1'))->toBe(AddressKey::of('fd7a:115c:a1e0::1'));
+        // And so the counters the limiters keep: one token-path counter and one satellite lock for the /64.
+        ->and(LimitTokenPathByAddress::key('fdec:a4f6:8139:60::1'))->toBe(LimitTokenPathByAddress::key('fdec:a4f6:8139:60::2'))
+        ->and(LimitSatelliteAuthFailures::lockKey('fdec:a4f6:8139:60::1'))->toBe(LimitSatelliteAuthFailures::lockKey('fdec:a4f6:8139:60::2'))
+        ->and(LimitTokenPathByAddress::key('fdec:a4f6:8139:60::1'))->not->toBe(LimitTokenPathByAddress::key('fdec:a4f6:8139:61::1'));
 });
 
 it('cuts a zone identifier off and maps a NAT64 address to the IPv4 address inside it', function () {
     expect(AddressKey::of('fe80::1%eth0'))->toBe(AddressKey::of('fe80::1'))
-        ->and(AddressKey::of('fe80::1%eth0'))->not->toBe(AddressKey::of('fe80::2%eth0'))
+        ->and(AddressKey::of('fe80::1%eth0'))->not->toBe(AddressKey::of('fe81::1%eth0'))
         ->and(AddressKey::of('64:ff9b::198.51.100.1'))->toBe(AddressKey::of('198.51.100.1'))
         ->and(AddressKey::of('64:ff9b::cb00:7109'))->toBe(AddressKey::of('203.0.113.9'))
         ->and(AddressKey::of('64:ff9b::198.51.100.1'))->not->toBe(AddressKey::of('64:ff9b::203.0.113.9'));
