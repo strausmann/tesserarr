@@ -312,6 +312,33 @@ describe('the status page, live', () => {
         );
     });
 
+    it('says the rate limit with its wait as a note, not as a failure of the test', async () => {
+        api.testAll.mockImplementation(
+            async (
+                _send: unknown,
+                onWait: (seconds: number | null) => void,
+            ) => {
+                onWait(40);
+
+                return 'throttled';
+            },
+        );
+        await render('connected', { can_test: true });
+
+        (
+            document.querySelector('button.tr-button') as HTMLButtonElement
+        ).click();
+        await tick();
+        await tick();
+
+        const note = document.querySelector('[data-test-all-throttled]');
+        expect(note?.textContent).toContain('request.throttled_seconds');
+        expect(note?.getAttribute('role')).toBe('status');
+        expect(document.body.textContent).not.toContain(
+            'status.test_all.failed',
+        );
+    });
+
     it('tells at once that the click was heard, and keeps the button shut until the run is on the page', async () => {
         let answer: (r: string) => void = () => {};
         api.testAll.mockReturnValue(new Promise((r) => (answer = r)));

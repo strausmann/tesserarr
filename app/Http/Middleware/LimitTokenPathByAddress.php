@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Http\Throttle\AddressKey;
 use App\Providers\AppServiceProvider;
 use Closure;
 use Illuminate\Cache\RateLimiter;
@@ -53,6 +54,6 @@ final class LimitTokenPathByAddress
 
     public static function key(string $address): string
     {
-        return 'token-api-address:'.$address;
+        return 'token-api-address:'.AddressKey::of($address);
     }
 }

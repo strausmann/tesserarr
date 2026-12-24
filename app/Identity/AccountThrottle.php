@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Identity;
 
+use App\Http\Throttle\AddressKey;
 use App\Models\User;
 use App\Privacy\PiiKeys;
 use Carbon\CarbonImmutable;
@@ -111,7 +112,7 @@ final class AccountThrottle
 
     private function minute(string $subject, string $ip): string
     {
-        return self::PREFIX.'account-address:'.$subject.'|'.$ip.'|'.intdiv(now()->getTimestamp(), 60);
+        return self::PREFIX.'account-address:'.$subject.'|'.AddressKey::of($ip).'|'.intdiv(now()->getTimestamp(), 60);
     }
 
     private function hour(string $subject, int $window): string

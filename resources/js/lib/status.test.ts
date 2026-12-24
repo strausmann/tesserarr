@@ -86,6 +86,7 @@ describe('testAll', () => {
         [409, 'running'],
         [403, 'denied'],
         [200, 'nothing'],
+        [429, 'throttled'],
         [500, 'failed'],
         [419, 'failed'],
     ])('reads status %i as %s', async (status, result) => {
@@ -94,6 +95,28 @@ describe('testAll', () => {
         expect(await testAll(send as never)).toBe(result);
         expect(send.mock.calls[0][0]).toBe(TEST_ALL_URL);
         expect(send.mock.calls[0][1].method).toBe('POST');
+    });
+
+    it('hands the wait of a 429 on, from Retry-After, and nothing for another answer', async () => {
+        const waits: (number | null)[] = [];
+        const limited = vi.fn().mockResolvedValue(
+            new Response('{}', {
+                status: 429,
+                headers: { 'Retry-After': '42' },
+            }),
+        );
+
+        expect(await testAll(limited as never, (s) => waits.push(s))).toBe(
+            'throttled',
+        );
+        expect(await testAll(answer(429) as never, (s) => waits.push(s))).toBe(
+            'throttled',
+        );
+        expect(await testAll(answer(409) as never, (s) => waits.push(s))).toBe(
+            'running',
+        );
+
+        expect(waits).toEqual([42, null]);
     });
 
     it('says failed when the network is down', async () => {

@@ -166,6 +166,7 @@ describe('authorizeChannel', () => {
     it('asks the session for the signature of the channel and hands the stamp of the answer to the pages', async () => {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
+            headers: new Headers(),
             json: () => Promise.resolve({ auth: 'key:signature', stamp: 7 }),
         });
         vi.stubGlobal('fetch', fetchMock);
@@ -197,7 +198,11 @@ describe('authorizeChannel', () => {
     it('reports a refusal as an error and tells the pages nothing', async () => {
         vi.stubGlobal(
             'fetch',
-            vi.fn().mockResolvedValue({ ok: false, status: 403 }),
+            vi.fn().mockResolvedValue({
+                ok: false,
+                status: 403,
+                headers: new Headers(),
+            }),
         );
         const stamps: number[] = [];
         stampListeners.add((stamp) => stamps.push(stamp));
@@ -219,6 +224,7 @@ describe('authorizeChannel', () => {
             'fetch',
             vi.fn().mockResolvedValue({
                 ok: true,
+                headers: new Headers(),
                 json: () => Promise.resolve({ auth: 'key:signature' }),
             }),
         );

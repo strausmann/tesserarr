@@ -7,6 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { onDestroy, onMount, untrack } from 'svelte';
     import PlexFolderRow from '@/components/media-shares/PlexFolderRow.svelte';
     import { t } from '@/lib/i18n';
+    import { isThrottledError } from '@/lib/throttled';
     import {
         CHECK_DELAY_MS,
         MAX_CHECK_ROWS,
@@ -228,8 +229,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         try {
             server.prefixes = await forgetPair(server.slug, id);
             await load(server);
-        } catch {
-            failed = t('media_shares.plex.failed');
+        } catch (error) {
+            // The rate limit has its toast (lib/throttled.ts): no fault of its own.
+            if (!isThrottledError(error)) {
+                failed = t('media_shares.plex.failed');
+            }
         }
     }
 
@@ -274,8 +278,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 made.push(server.name);
                 await load(server);
             }
-        } catch {
-            failed = report(t('media_shares.plex.failed'));
+        } catch (error) {
+            if (!isThrottledError(error)) {
+                failed = report(t('media_shares.plex.failed'));
+            }
             return;
         } finally {
             creating = false;

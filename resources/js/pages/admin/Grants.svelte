@@ -11,6 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { onDestroy, onMount } from 'svelte';
     import AppHead from '@/components/AppHead.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
+    import { isThrottledError } from '@/lib/throttled';
     import { LevelError, LevelLoader, formatBytes, type LevelEntry, type LevelPage } from '@/lib/catalog';
     import {
         GrantError,
@@ -98,6 +99,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         return t(errorKey(code));
     }
 
+    // The rate limit has its toast (lib/throttled.ts): no fault of its own, so no text here.
+    function sayOf(error: unknown): string {
+        return isThrottledError(error) ? '' : say(error instanceof GrantError ? error.code : 'failed');
+    }
+
     let rulesLoading = $state(false);
 
     async function loadRules(more = false): Promise<void> {
@@ -110,7 +116,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             rulesTotal = result.total;
             rulesNext = result.next;
         } catch (error) {
-            failure = say(error instanceof GrantError ? error.code : 'failed');
+            failure = sayOf(error);
         } finally {
             rulesLoading = false;
         }
@@ -130,7 +136,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             total = page.total;
         } catch (error) {
             if (mine !== sequence || (error instanceof DOMException && error.name === 'AbortError')) return;
-            failure = error instanceof LevelError && error.status === 403 ? t('catalog.error.forbidden') : t('catalog.error.failed');
+            failure = isThrottledError(error) ? null : error instanceof LevelError && error.status === 403 ? t('catalog.error.forbidden') : t('catalog.error.failed');
         } finally {
             if (mine === sequence) loading = false;
         }
@@ -165,7 +171,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 searchFailure = null;
             } catch (error) {
                 if (error instanceof DOMException && error.name === 'AbortError') return;
-                searchFailure = say(error instanceof GrantError ? error.code : 'failed');
+                searchFailure = sayOf(error);
             }
         }, 250);
     }
@@ -210,7 +216,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             loader.cache.clear();
             await Promise.all([show(), loadRules()]);
         } catch (error) {
-            notice = say(error instanceof GrantError ? error.code : 'failed');
+            notice = sayOf(error);
         } finally {
             busy = false;
         }
@@ -223,7 +229,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             notice = t('grants.removed') + leftOver([], result.still_visible);
             await Promise.all([show(), loadRules()]);
         } catch (error) {
-            notice = say(error instanceof GrantError ? error.code : 'failed');
+            notice = sayOf(error);
         }
     }
 
@@ -234,7 +240,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             notice = t('grants.reactivated');
             await Promise.all([show(), loadRules()]);
         } catch (error) {
-            notice = say(error instanceof GrantError ? error.code : 'failed');
+            notice = sayOf(error);
         }
     }
 
@@ -242,7 +248,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         try {
             notice = (await rescan(share.id, path)) === 'running' ? t('grants.rescan.running') : t('grants.rescan.queued');
         } catch (error) {
-            notice = say(error instanceof GrantError ? error.code : 'failed');
+            notice = sayOf(error);
         }
     }
 

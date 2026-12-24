@@ -22,6 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { needsPolling, reloadSoon, useLive } from '@/lib/live.svelte';
     import { useReloadFailure } from '@/lib/reload-failure.svelte';
     import { ago } from '@/lib/satellites';
+    import { throttledText } from '@/lib/throttled';
     import { stepOf, testAll, type StatusSatellite, type TestAllResult, type TestResult, type TestRun } from '@/lib/status';
 
     // The status page (Status.dc.html): the satellites and the services of this instance, with the way each one is
@@ -74,6 +75,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     let starting = $state(false);
     let notice = $state<TestAllResult | null>(null);
+    // The seconds the server asks to wait after "too many requests" (Retry-After), when it said so.
+    let wait = $state<number | null>(null);
     const busy = $derived(starting || test_run !== null);
 
     async function runAll(): Promise<void> {
@@ -82,7 +85,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
         starting = true;
         notice = null;
-        const result = await testAll();
+        const result = await testAll(undefined, (seconds) => (wait = seconds));
         notice = result;
         // The run is on the server now (or another one is): ask for where it is instead of waiting for the poll. The
         // button stays shut until that answer is here, so there is no moment between the click and the run it opens.
@@ -92,7 +95,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const noticeKey = $derived(
         notice === null || notice === 'started'
             ? null
-            : { running: 'status.test_all.running', nothing: 'status.test_all.none', denied: 'status.test_all.denied', failed: 'status.test_all.failed' }[notice],
+            : { running: 'status.test_all.running', nothing: 'status.test_all.none', denied: 'status.test_all.denied', failed: 'status.test_all.failed', throttled: '' }[notice],
     );
     // What the page says of the run: the click was heard, the run waits for its first step, or it is at service n.
     const progress = $derived(
@@ -215,6 +218,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <p class="tr-note" role="status" data-test-all-progress>{progress}</p>
         {:else if resultNote}
             <p class={resultNote.bad ? 'tr-error' : 'tr-note'} role={resultNote.bad ? 'alert' : 'status'} data-test-all-result>{t(resultNote.key, resultNote.params)}</p>
+        {:else if notice === 'throttled'}
+            <p class="tr-note" role="status" data-test-all-throttled>{throttledText(wait)}</p>
         {:else if noticeKey}
             <p class={notice === 'running' || notice === 'nothing' ? 'tr-note' : 'tr-error'} role={notice === 'running' || notice === 'nothing' ? 'status' : 'alert'}>{t(noticeKey)}</p>
         {/if}

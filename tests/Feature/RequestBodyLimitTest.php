@@ -191,5 +191,5 @@ it('bounds every authentication endpoint by route name', function (string $name)
         ->assertStatus(413);
 })->with([
     'login.store', 'two-factor.login.store', 'password.confirm.store',
-    'passkey.login', 'passkey.login-options', 'passkey.confirm', 'passkey.confirm-options', 'passkey.registration-options',
+    'passkey.login', 'passkey.login-options', 'passkey.registration-options',
 ]);

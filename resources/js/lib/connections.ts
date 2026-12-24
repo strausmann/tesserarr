@@ -100,11 +100,14 @@ export function errorKey(row: {
 const base = (slug: string) =>
     `/api/v1/app/connections/${encodeURIComponent(slug)}`;
 
-/** Tests the stored connection. Null when the answer was none (signed out, network). */
+/**
+ * Tests the stored connection. Null when the answer was none (signed out, network), 'throttled' at the rate limit
+ * (the toast says so, lib/throttled.ts: the page reports no fault).
+ */
 export async function testConnection(
     slug: string,
     send?: typeof fetch,
-): Promise<TestAnswer | null> {
+): Promise<TestAnswer | null | 'throttled'> {
     try {
         const response = await appRequest(
             `${base(slug)}/test`,
@@ -112,6 +115,9 @@ export async function testConnection(
             undefined,
             send,
         );
+        if (response.status === 429) {
+            return 'throttled';
+        }
 
         return response.ok ? ((await response.json()) as TestAnswer) : null;
     } catch {
@@ -134,7 +140,7 @@ export type DraftValues = {
 export async function testDraft(
     values: DraftValues,
     send?: typeof fetch,
-): Promise<TestAnswer | null> {
+): Promise<TestAnswer | null | 'throttled'> {
     try {
         const response = await appRequest(
             '/api/v1/app/connections/test',
@@ -142,6 +148,9 @@ export async function testDraft(
             values,
             send,
         );
+        if (response.status === 429) {
+            return 'throttled';
+        }
 
         return response.ok ? ((await response.json()) as TestAnswer) : null;
     } catch {
@@ -151,11 +160,11 @@ export async function testDraft(
 
 export type PlexPin = { pin_id: number; auth_url: string; expires_in: number };
 
-/** Asks plex.tv for a PIN. Null when plex.tv could not be reached. */
+/** Asks plex.tv for a PIN. Null when plex.tv could not be reached, 'throttled' at the rate limit of this instance. */
 export async function startPlexLink(
     slug: string,
     send?: typeof fetch,
-): Promise<PlexPin | null> {
+): Promise<PlexPin | null | 'throttled'> {
     try {
         const response = await appRequest(
             `${base(slug)}/plex/pin`,
@@ -163,6 +172,9 @@ export async function startPlexLink(
             undefined,
             send,
         );
+        if (response.status === 429) {
+            return 'throttled';
+        }
 
         return response.ok ? ((await response.json()) as PlexPin) : null;
     } catch {
@@ -176,6 +188,7 @@ export type PlexPoll =
     | 'refused'
     | 'wrong_server'
     | 'not_owned'
+    | 'throttled'
     | 'failed';
 
 /** One look at whether the person approved the PIN. */
@@ -191,6 +204,10 @@ export async function pollPlexLink(
             undefined,
             send,
         );
+        if (response.status === 429) {
+            // The look is allowed again soon: the caller looks again, later (it is not the end of the sign-in).
+            return 'throttled';
+        }
         if (response.status === 409) {
             return 'refused';
         }

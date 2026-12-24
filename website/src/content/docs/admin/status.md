@@ -23,7 +23,9 @@ for an account with the permission `connections.manage`; others do not see the b
 - One run at a time, from the click until it ends: the button is shut for everybody at once and a second request is
   refused (HTTP 409). The page answers the click immediately (**Starting the test …**), then says that the run waits
   for its start or how far it is (**Testing service 2 of 5 …**); the row being tested says **Testing …**, the rows that
-  follow say **Pending**. The limit is 6 requests a minute.
+  follow say **Pending**. The limit is 6 requests a minute, counted for this button alone (`connections.test_all`); past
+  it the page says how long to wait (**Too many requests in a short time. Try again in about 40 seconds.**) next to the
+  button, as a note and not as a failed start.
 - Each service is one short job on the queue of the `worker` container that also sends mail, so a run does not wait
   behind a rescan of a folder that takes an hour. The start of each step is announced to open pages from the step itself
   (so the row says **Testing …** while it is being tested); the start of the run and its end go as one more short job. A

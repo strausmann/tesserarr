@@ -9,6 +9,7 @@ import {
     useEcho,
 } from '@laravel/echo-svelte';
 import { APP_HEADER, xsrfToken } from './app-api';
+import { appFetch } from './updates.svelte';
 
 /**
  * Live updates (task 22): a page listens on a private channel of Reverb and
@@ -72,7 +73,7 @@ export function authorizeChannel(
     callback: (error: Error | null, data: AuthData | null) => void,
 ): void {
     const token = xsrfToken();
-    fetch('/broadcasting/auth', {
+    appFetch('/broadcasting/auth', {
         method: 'POST',
         credentials: 'same-origin',
         headers: {

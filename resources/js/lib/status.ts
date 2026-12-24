@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { appRequest } from './app-api';
+import { appRequest, inlineFetch } from './app-api';
+import { isThrottled, retryAfter } from './throttled';
 import type { ConnectionRow } from './connections';
 import type { SatelliteState } from './satellites';
 
@@ -87,16 +88,21 @@ export type TestAllResult =
     | 'running'
     | 'nothing'
     | 'denied'
+    | 'throttled'
     | 'failed';
 
 export const TEST_ALL_URL = '/api/v1/app/connections/test-all';
 
 /**
  * Asks the server to test every connection, one after the other, in the background. The answer comes at once:
- * 'started' (202), 'running' (409, a run is on), 'nothing' (200, no connection), 'denied' (403) or 'failed'
- * (anything else, no network).
+ * 'started' (202), 'running' (409, a run is on), 'nothing' (200, no connection), 'denied' (403), 'throttled' (429,
+ * the rate limit: no fault, `onWait` gets the seconds of `Retry-After` when there are any) or 'failed' (anything
+ * else, no network). The page says a 429 itself, next to the button: the request does not toast it as well.
  */
-export async function testAll(send?: typeof fetch): Promise<TestAllResult> {
+export async function testAll(
+    send: typeof fetch = inlineFetch,
+    onWait: (seconds: number | null) => void = () => {},
+): Promise<TestAllResult> {
     try {
         const response = await appRequest(
             TEST_ALL_URL,
@@ -104,6 +110,11 @@ export async function testAll(send?: typeof fetch): Promise<TestAllResult> {
             undefined,
             send,
         );
+        if (isThrottled(response.status)) {
+            onWait(retryAfter(response.headers));
+
+            return 'throttled';
+        }
         if (response.status === 202) {
             return 'started';
         }

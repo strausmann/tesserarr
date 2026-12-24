@@ -23,7 +23,9 @@ für ein Konto mit dem Recht `connections.manage`; andere sehen ihn nicht.
 - Ein Lauf zur Zeit, vom Klick bis zu seinem Ende: Der Knopf ist sofort für alle zu, und eine zweite Anfrage wird
   abgelehnt (HTTP 409). Die Seite antwortet gleich auf den Klick (**Der Test wird gestartet …**), sagt dann, dass der Lauf
   auf seinen Start wartet oder wie weit er ist (**Prüfe Dienst 2 von 5 …**); die Zeile, die gerade geprüft wird, sagt
-  **Wird geprüft …**, die folgenden Zeilen sagen **Ausstehend**. Erlaubt sind 6 Anfragen pro Minute.
+  **Wird geprüft …**, die folgenden Zeilen sagen **Ausstehend**. Erlaubt sind 6 Anfragen pro Minute, gezählt nur für diesen Knopf
+  (`connections.test_all`); darüber hinaus sagt die Seite neben dem Knopf, wie lange du warten sollst (**Zu viele
+  Anfragen in kurzer Zeit. Versuche es in etwa 40 Sekunden erneut.**), als Hinweis und nicht als gescheiterter Start.
 - Jeder Dienst ist ein kurzer Auftrag auf der Warteschlange des `worker`-Containers, der auch die Mails verschickt; ein
   Lauf wartet also nicht hinter dem Scan eines Ordners, der eine Stunde dauert. Der Beginn jedes Schritts wird den
   offenen Seiten aus dem Schritt selbst gemeldet (so sagt die Zeile **Wird geprüft …**, solange sie geprüft wird); der

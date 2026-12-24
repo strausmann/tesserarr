@@ -7,6 +7,7 @@ namespace App\Providers;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
+use App\Http\Throttle\AddressKey;
 use App\Identity\HashedLoginRateLimiter;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
@@ -125,6 +126,7 @@ class FortifyServiceProvider extends ServiceProvider
                 $user = app(PasswordSignIn::class)->attempt(
                     (string) $request->input(Fortify::username()),
                     (string) $request->input('password'),
+                    // The address itself: AccountThrottle makes the HMAC, once (ADR-0024, point 4).
                     (string) $request->ip(),
                 );
                 if ($user !== null) {
@@ -167,8 +169,6 @@ class FortifyServiceProvider extends ServiceProvider
         // in yet): the same page as the challenge of a signed-in session, with
         // the code of the app or a recovery code (task 12).
         Fortify::twoFactorChallengeView(fn () => Inertia::render('auth/MfaChallenge', ['mode' => 'sign_in', 'ways' => ['totp', 'recovery']]));
-
-        Fortify::confirmPasswordView(fn () => Inertia::render('auth/ConfirmPassword'));
     }
 
     /**
@@ -187,7 +187,7 @@ class FortifyServiceProvider extends ServiceProvider
         });
         RateLimiter::for('mfa-challenge', function (Request $request) {
             $user = $request->user();
-            $id = 'mfa-challenge:'.($user instanceof User ? (string) $user->getKey() : 'guest|'.$request->ip());
+            $id = 'mfa-challenge:'.($user instanceof User ? (string) $user->getKey() : 'guest|'.AddressKey::of((string) $request->ip()));
 
             return [Limit::perMinute(5)->by($id), Limit::perHour(20)->by($id.'|hour')];
         });
@@ -202,9 +202,9 @@ class FortifyServiceProvider extends ServiceProvider
             $name = LoginResolver::throttleKey((string) $request->input(Fortify::username()));
 
             return [
-                Limit::perMinute(5)->by('name-address:'.$name.'|'.$request->ip()),
+                Limit::perMinute(5)->by('name-address:'.$name.'|'.AddressKey::of((string) $request->ip())),
                 Limit::perHour(20)->by('name:'.$name),
-                Limit::perMinute(30)->by('address:'.$request->ip()),
+                Limit::perMinute(30)->by('address:'.AddressKey::of((string) $request->ip())),
             ];
         });
 
@@ -217,7 +217,7 @@ class FortifyServiceProvider extends ServiceProvider
         // the session keeps guessing.
         RateLimiter::for('confirmation-guess', function (Request $request) {
             $user = $request->user();
-            $id = $user instanceof User ? (string) $user->getKey() : 'guest|'.$request->ip();
+            $id = $user instanceof User ? (string) $user->getKey() : 'guest|'.AddressKey::of((string) $request->ip());
 
             return [
                 Limit::perMinute(5)->by('confirmation-guess:'.$id),
@@ -235,38 +235,38 @@ class FortifyServiceProvider extends ServiceProvider
 
         // Redemption with a password or a passkey (task 11): 5 reservations an
         // hour per address (besides the 5 an invitation allows).
-        RateLimiter::for('invite-reserve', fn (Request $request) => Limit::perHour(5)->by('address:'.$request->ip()));
+        RateLimiter::for('invite-reserve', fn (Request $request) => Limit::perHour(5)->by('address:'.AddressKey::of((string) $request->ip())));
 
         // The setup code of the first run: 5 attempts a minute per address and
         // 20 an hour in total (a code is 32 random bytes; this keeps the log quiet).
         RateLimiter::for('setup', fn (Request $request) => [
-            Limit::perMinute(5)->by('address:'.$request->ip()),
+            Limit::perMinute(5)->by('address:'.AddressKey::of((string) $request->ip())),
             Limit::perHour(20)->by('all'),
         ]);
 
         // OIDC (task 13, Go audit #5.1): starting a sign-in costs a request to
         // the provider, 20 a minute per address; the callback 30 a minute.
         // Keys of the rate limiter name the address only (in memory or cache).
-        RateLimiter::for('oidc-start', fn (Request $request) => Limit::perMinute(20)->by('oidc-start:'.$request->ip()));
-        RateLimiter::for('oidc-callback', fn (Request $request) => Limit::perMinute(30)->by('oidc-callback:'.$request->ip()));
+        RateLimiter::for('oidc-start', fn (Request $request) => Limit::perMinute(20)->by('oidc-start:'.AddressKey::of((string) $request->ip())));
+        RateLimiter::for('oidc-callback', fn (Request $request) => Limit::perMinute(30)->by('oidc-callback:'.AddressKey::of((string) $request->ip())));
         // Plex (task 14): starting a sign-in costs a request to plex.tv, 10 a
         // minute per address (fewer than OIDC: every start makes a PIN there);
         // the callback asks once more, 30 a minute.
-        RateLimiter::for('plex-start', fn (Request $request) => Limit::perMinute(10)->by('plex-start:'.$request->ip()));
-        RateLimiter::for('plex-callback', fn (Request $request) => Limit::perMinute(30)->by('plex-callback:'.$request->ip()));
+        RateLimiter::for('plex-start', fn (Request $request) => Limit::perMinute(10)->by('plex-start:'.AddressKey::of((string) $request->ip())));
+        RateLimiter::for('plex-callback', fn (Request $request) => Limit::perMinute(30)->by('plex-callback:'.AddressKey::of((string) $request->ip())));
         // Header sign-in (task 15): the entry reads the headers of a proxy and
         // looks up an account, 30 a minute per address (the client address
         // when TrustProxies resolves one); handing a token over, 10.
-        RateLimiter::for('header-entry', fn (Request $request) => Limit::perMinute(30)->by('header-entry:'.$request->ip()));
-        RateLimiter::for('header-invitation', fn (Request $request) => Limit::perMinute(10)->by('header-invitation:'.$request->ip()));
+        RateLimiter::for('header-entry', fn (Request $request) => Limit::perMinute(30)->by('header-entry:'.AddressKey::of((string) $request->ip())));
+        RateLimiter::for('header-invitation', fn (Request $request) => Limit::perMinute(10)->by('header-invitation:'.AddressKey::of((string) $request->ip())));
         // The passkey sign-in has no name: 10 a minute per credential (or
         // session) and address, 30 a minute per address.
         RateLimiter::for('passkeys', function (Request $request) {
             $credential = $request->input('credential.id');
 
             return [
-                Limit::perMinute(10)->by('credential-address:'.hash('sha256', is_string($credential) && $credential !== '' ? $credential : $request->session()->getId()).'|'.$request->ip()),
-                Limit::perMinute(30)->by('address:'.$request->ip()),
+                Limit::perMinute(10)->by('credential-address:'.hash('sha256', is_string($credential) && $credential !== '' ? $credential : $request->session()->getId()).'|'.AddressKey::of((string) $request->ip())),
+                Limit::perMinute(30)->by('address:'.AddressKey::of((string) $request->ip())),
             ];
         });
     }

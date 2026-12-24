@@ -92,7 +92,7 @@ export async function registerSatellite(
     if (response.status === 401) {
         return { ok: false, reason: 'signed_out' };
     }
-    // Too many tries in a minute (throttle:20,1): the page says so, not "try again" as for a fault.
+    // The rate limit (throttle): the toast of appFetch says so, with the wait; the page reports no fault.
     if (response.status === 429) {
         return { ok: false, reason: 'throttled' };
     }
@@ -100,7 +100,7 @@ export async function registerSatellite(
     return { ok: false, reason: 'failed' };
 }
 
-export type ProbeResult = 'sent' | 'revoked' | 'failed';
+export type ProbeResult = 'sent' | 'revoked' | 'throttled' | 'failed';
 
 /** Sends a probe job: harmless, it only asks the satellite to answer. */
 export async function probeSatellite(
@@ -117,6 +117,9 @@ export async function probeSatellite(
         if (response.status === 202) {
             return 'sent';
         }
+        if (response.status === 429) {
+            return 'throttled';
+        }
 
         return response.status === 409 ? 'revoked' : 'failed';
     } catch {
@@ -124,11 +127,11 @@ export async function probeSatellite(
     }
 }
 
-/** Revokes a satellite. Resolves true when it is gone (also when it was gone already). */
+/** Revokes a satellite. Resolves true when it is gone (also when it was gone already), 'throttled' at the rate limit. */
 export async function revokeSatellite(
     id: number,
     send?: typeof fetch,
-): Promise<boolean> {
+): Promise<boolean | 'throttled'> {
     try {
         const response = await appRequest(
             `${REGISTER_URL}/${id}`,
@@ -136,6 +139,10 @@ export async function revokeSatellite(
             undefined,
             send,
         );
+
+        if (response.status === 429) {
+            return 'throttled';
+        }
 
         return response.status === 204 || response.status === 404;
     } catch {

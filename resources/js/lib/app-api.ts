@@ -53,3 +53,10 @@ export function appRequest(
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
 }
+
+/**
+ * `fetch` for a flow that shows a refusal in a place of its own (the confirmation dialog, the second factor): a 429
+ * is not announced by a toast as well, the flow reads `throttledText` from the answer (lib/throttled.ts).
+ */
+export const inlineFetch: typeof fetch = (input, init) =>
+    appFetch(input, init, undefined, false);

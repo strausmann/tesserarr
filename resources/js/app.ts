@@ -7,6 +7,7 @@ import { pageNonce } from '@/lib/csp';
 import { initializeFlashToast } from '@/lib/flash-toast';
 import { applyDocumentLanguage } from '@/lib/i18n';
 import { initializeTheme, setDefaultAppearance } from '@/lib/theme.svelte';
+import { keepInertiaQuiet, watchThrottled } from '@/lib/throttled';
 import { watchInertia } from '@/lib/updates.svelte';
 import { trackVisibleViewport } from '@/lib/viewport';
 
@@ -59,6 +60,11 @@ router.on('success', (event) =>
 // The version the server names on every Inertia answer, the 409 of an
 // outdated background reload included (lib/updates.svelte.ts).
 watchInertia(http);
+
+// A 429 of a visit or form says so with a toast (lib/throttled.ts), the same as the session API does, and
+// Inertia's modal window with the English error page of the server stays closed for it.
+watchThrottled(http);
+keepInertiaQuiet(router);
 
 // The default theme the operator set follows an Inertia visit too: it changes
 // for everybody without an own choice when the setting is saved (lib/theme.svelte.ts).

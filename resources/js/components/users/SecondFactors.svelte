@@ -84,7 +84,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             copied = false;
             onreset?.();
         } else {
-            error = t(`users.mfa.reset_error.${result.reason}`);
+            error = result.reason === 'throttled' ? (result.message ?? '') : t(`users.mfa.reset_error.${result.reason}`);
         }
     }
 
