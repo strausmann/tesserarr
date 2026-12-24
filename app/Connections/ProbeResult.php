@@ -22,7 +22,7 @@ final readonly class ProbeResult
         'timeout', 'connect_failed', 'dns_failed', 'refused', 'network_unreachable', 'tls_failed', 'connection_reset',
         'forbidden', 'not_found', 'bad_gateway',
         'bad_response', 'bad_status', 'redirected', 'invalid_address',
-        'satellite_failed', 'satellite_timeout', 'satellite_bad_result',
+        'satellite_failed', 'satellite_timeout', 'satellite_bad_result', 'satellite_unsupported',
     ];
 
     private const VERSION_PATTERN = '/\A[0-9A-Za-z][0-9A-Za-z.+_~-]{0,39}\z/';

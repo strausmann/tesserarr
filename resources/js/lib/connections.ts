@@ -148,7 +148,8 @@ export type FolderRow = {
 
 export type FoldersAnswer =
     | { ok: true; folders: FolderRow[]; partial: boolean; truncated: boolean }
-    | { ok: false; error_class: string };
+    | { ok: false; error_class: string }
+    | { pending: true };
 
 /**
  * The folders of a Syncthing connection, read-only, as its own request (the page never waits for the instance).

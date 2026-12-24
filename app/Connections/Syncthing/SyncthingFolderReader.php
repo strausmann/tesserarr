@@ -84,11 +84,11 @@ final class SyncthingFolderReader
         $folders = [];
         $bytes = 0;
         foreach (array_slice($list, 0, self::MAX_FOLDERS) as $entry) {
-            $id = is_array($entry) ? $this->text($entry['id'] ?? null) : null;
+            $id = is_array($entry) ? self::clean($entry['id'] ?? null) : null;
             if ($id === null) {
                 continue;
             }
-            $label = $this->text($entry['label'] ?? null) ?? $id;
+            $label = self::clean($entry['label'] ?? null) ?? $id;
             $type = is_string($entry['type'] ?? null) && in_array($entry['type'], self::TYPES, true) ? $entry['type'] : 'sendreceive';
             $paused = ($entry['paused'] ?? false) === true;
 
@@ -180,7 +180,8 @@ final class SyncthingFolderReader
         };
     }
 
-    private function text(mixed $value): ?string
+    /** A text of a service, cleaned: no control or bidi characters, cut to TEXT_MAX; null when nothing is left. */
+    public static function clean(mixed $value): ?string
     {
         if (! is_string($value) || $value === '') {
             return null;

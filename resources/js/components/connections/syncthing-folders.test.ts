@@ -216,4 +216,76 @@ describe('SyncthingFolders', () => {
         expect(document.body.textContent).toContain('Newer');
         expect(document.body.textContent).not.toContain('Older');
     });
+
+    it('does not claim "no problem" when the state of some folders is not known', async () => {
+        await render(async () => ({
+            ok: true as const,
+            partial: true,
+            truncated: false,
+            folders: [
+                folder(),
+                folder({ id: 'u', label: 'Unread', state: 'unknown' }),
+            ],
+        }));
+
+        document
+            .querySelector<HTMLInputElement>('input[role="switch"]')!
+            .click();
+        flushSync();
+
+        expect(document.body.textContent).toContain(
+            'connections.folders.no_problems_unknown',
+        );
+        expect(document.body.textContent).not.toMatch(
+            /connections\.folders\.no_problems(?!_unknown)/,
+        );
+    });
+
+    it('asks again while the server says pending, and shows the answer when it comes', async () => {
+        vi.useFakeTimers();
+        try {
+            const load = vi
+                .fn<
+                    (
+                        slug: string,
+                    ) => Promise<FoldersAnswer | null | 'throttled'>
+                >()
+                .mockResolvedValueOnce({ pending: true })
+                .mockResolvedValue({
+                    ok: true as const,
+                    partial: false,
+                    truncated: false,
+                    folders: [folder({ label: 'Arrived' })],
+                });
+            await render(load);
+            expect(load).toHaveBeenCalledTimes(1);
+            expect(document.body.textContent).not.toContain('Arrived');
+
+            await vi.advanceTimersByTimeAsync(4100);
+            flushSync();
+
+            expect(load).toHaveBeenCalledTimes(2);
+            expect(document.body.textContent).toContain('Arrived');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('gives up after 15 pending answers and says the satellite did not answer', async () => {
+        vi.useFakeTimers();
+        try {
+            const load = vi.fn(async () => ({ pending: true as const }));
+            await render(load);
+
+            await vi.advanceTimersByTimeAsync(4100 * 16);
+            flushSync();
+
+            expect(load).toHaveBeenCalledTimes(16);
+            expect(document.body.textContent).toContain(
+                'connections.error.satellite_timeout',
+            );
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });

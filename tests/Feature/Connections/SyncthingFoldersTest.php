@@ -13,9 +13,7 @@ use App\Models\User;
 use App\Satellites\Agent\JobRunner;
 use App\Satellites\Agent\LocalRoots;
 use App\Satellites\JobStatus;
-use App\Satellites\JobType;
 use App\Satellites\Satellite;
-use App\Satellites\SatelliteDispatcher;
 use App\Satellites\SatelliteJobs;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
@@ -193,52 +191,73 @@ it('is for accounts that may see connections, and only for a Syncthing', functio
     $this->actingAs($viewer)->getJson('/api/v1/app/connections/'.$sonarr->slug.'/folders')->assertNotFound();
 });
 
-it('reads the folders behind a satellite with a job that names the address only', function () {
+function foldersSatellite(array $capabilities = ['syncthing_folders']): Satellite
+{
+    $satellite = Satellite::query()->create(['name' => 'Cellar', 'capabilities' => $capabilities, 'last_seen_at' => now()]);
+    test()->connection->forceFill(['via_satellite_id' => $satellite->id, 'api_key' => null])->save();
+
+    return $satellite;
+}
+
+function foldersAnswer(): array
+{
+    return [
+        'ok' => true, 'partial' => false, 'truncated' => false,
+        'folders' => [['id' => 'a', 'label' => 'A', 'type' => 'sendonly', 'paused' => false, 'state' => 'syncing', 'problem' => false, 'need_bytes' => 5, 'pull_errors' => 0, 'path' => '/leak']],
+    ];
+}
+
+it('asks a satellite without making anybody wait, keeps the answer for 30 seconds and makes one job for many views', function () {
     Http::fake();
-    $satellite = Satellite::query()->create(['name' => 'Cellar', 'capabilities' => ['syncthing_folders'], 'last_seen_at' => now()]);
-    $this->connection->forceFill(['via_satellite_id' => $satellite->id, 'api_key' => null])->save();
-
+    $satellite = foldersSatellite();
     $jobs = app(SatelliteJobs::class);
-    app()->instance(SatelliteDispatcher::class, new SatelliteDispatcher($jobs, function () use ($jobs, $satellite): void {
-        $job = $jobs->claim($satellite);
-        if ($job !== null) {
-            $jobs->finish($satellite, $job->id, JobStatus::Done, [
-                'ok' => true, 'partial' => false, 'truncated' => false,
-                'folders' => [['id' => 'a', 'label' => 'A', 'type' => 'sendonly', 'paused' => false, 'state' => 'syncing', 'problem' => false, 'need_bytes' => 5, 'pull_errors' => 0, 'path' => '/leak']],
-            ]);
-        }
-    }));
 
+    // First look: a job is made, nothing waits for it.
+    $first = $this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->assertOk()->json();
+    // Looking again while it is open makes no second job.
+    $again = $this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->assertOk()->json();
+    expect($first)->toBe(['pending' => true])->and($again)->toBe(['pending' => true])
+        ->and($satellite->jobs()->count())->toBe(1)
+        ->and($satellite->jobs()->sole()->payload['base_url'])->toBe(FOLDERS_URL);
+
+    // The satellite answers; the next look reads it into the fixed shape and drops the result from the job.
+    $job = $jobs->claim($satellite);
+    $jobs->finish($satellite, $job->id, JobStatus::Done, foldersAnswer());
     $answer = $this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->assertOk()->json();
 
-    $job = $satellite->jobs()->sole();
-    expect($job->type)->toBe(JobType::SyncthingFolders)->and($job->payload)->toBe(['base_url' => FOLDERS_URL])
-        ->and($answer['folders'][0]['state'])->toBe('syncing')
-        // What a satellite sends is read into the fixed shape again.
-        ->and($answer['folders'][0])->not->toHaveKey('path');
+    expect($answer['folders'][0]['state'])->toBe('syncing')->and($answer['folders'][0])->not->toHaveKey('path')
+        ->and($satellite->jobs()->sole()->result)->toBeNull();
+
+    // For the next 30 seconds a look is answered from memory: no job.
+    $this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->assertOk()->assertJsonPath('folders.0.id', 'a');
+    expect($satellite->jobs()->count())->toBe(1);
     Http::assertNothingSent();
 });
 
-it('says a satellite that does not answer or sends rubbish without its words', function (JobStatus $status, ?array $result, string $class) {
-    $satellite = Satellite::query()->create(['name' => 'Cellar', 'capabilities' => ['syncthing_folders'], 'last_seen_at' => now()]);
-    $this->connection->forceFill(['via_satellite_id' => $satellite->id, 'api_key' => null])->save();
+it('asks again after the answer has aged', function () {
+    Http::fake();
+    $satellite = foldersSatellite();
     $jobs = app(SatelliteJobs::class);
-    // The wait loop calls this between two looks at the job: the satellite answers, or nobody does and the job expires.
-    app()->instance(SatelliteDispatcher::class, new SatelliteDispatcher($jobs, function () use ($jobs, $satellite, $status, $result): void {
-        if ($status === JobStatus::Expired) {
-            $open = $satellite->jobs()->latest('id')->first();
-            if ($open !== null) {
-                $jobs->expire($open);
-            }
+    $this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->assertOk();
+    $jobs->finish($satellite, $jobs->claim($satellite)->id, JobStatus::Done, foldersAnswer());
+    $this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->assertOk()->assertJsonPath('folders.0.id', 'a');
 
-            return;
-        }
-        $job = $jobs->claim($satellite);
-        if ($job !== null) {
-            $jobs->finish($satellite, $job->id, $status, $result);
-        }
-    }));
+    $this->travel(31)->seconds();
+    $this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->assertOk()->assertJsonPath('pending', true);
 
+    expect($satellite->jobs()->count())->toBe(2);
+});
+
+it('says a satellite that does not answer in time, fails or sends rubbish without its words', function (JobStatus $status, ?array $result, string $class) {
+    $satellite = foldersSatellite();
+    $jobs = app(SatelliteJobs::class);
+    $this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->assertOk();
+
+    if ($status === JobStatus::Expired) {
+        $this->travel(41)->seconds();
+    } else {
+        $jobs->finish($satellite, $jobs->claim($satellite)->id, $status, $result);
+    }
     $answer = $this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->assertOk()->json();
 
     expect($answer)->toBe(['ok' => false, 'error_class' => $class]);
@@ -249,6 +268,30 @@ it('says a satellite that does not answer or sends rubbish without its words', f
     'not a result' => [JobStatus::Done, ['hello' => 'world'], 'satellite_bad_result'],
     'its own failure class' => [JobStatus::Done, ['ok' => false, 'error_class' => 'unauthorized'], 'unauthorized'],
 ]);
+
+it('says a satellite that is too old for the job as such', function () {
+    foldersSatellite(['probe']);
+    $this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->assertOk()->assertJsonPath('pending', true);
+
+    $this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->assertOk()
+        ->assertExactJson(['ok' => false, 'error_class' => 'satellite_unsupported']);
+});
+
+it('cleans the texts a satellite sends and lists an ID once', function () {
+    $satellite = foldersSatellite();
+    $jobs = app(SatelliteJobs::class);
+    $this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->assertOk();
+    $answer = foldersAnswer();
+    $answer['folders'] = [
+        ['id' => 'a', 'label' => "Pho\u{202E}tos\x07", 'state' => 'idle'],
+        ['id' => 'a', 'label' => 'Second', 'state' => 'idle'],
+    ];
+    $jobs->finish($satellite, $jobs->claim($satellite)->id, JobStatus::Done, $answer);
+
+    $folders = $this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->assertOk()->json('folders');
+
+    expect($folders)->toHaveCount(1)->and($folders[0]['label'])->toBe('Photos');
+});
 
 it('runs the job on the satellite with its own key against its own Syncthing only', function () {
     syncthingFake();

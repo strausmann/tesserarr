@@ -26,12 +26,29 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // Answers of an older request must not overwrite a newer one.
     let latest = 0;
 
-    async function ask(): Promise<void> {
+    // A satellite answers on its next fetch: the server says "pending" at once and the page asks again in a moment
+    // (4 s apart, 15 times at most, well inside the rate limit) instead of a request waiting for it.
+    const POLL_MS = 4000;
+    const POLL_MAX = 15;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    async function ask(polls = 0): Promise<void> {
+        clearTimeout(timer);
         const mine = ++latest;
         loading = true;
         noAnswer = false;
         const result = await load(slug);
         if (mine !== latest) {
+            return;
+        }
+        if (result !== null && result !== 'throttled' && 'pending' in result) {
+            if (polls < POLL_MAX) {
+                timer = setTimeout(() => void ask(polls + 1), POLL_MS);
+            } else {
+                loading = false;
+                answer = { ok: false, error_class: 'satellite_timeout' };
+            }
+
             return;
         }
         loading = false;
@@ -53,16 +70,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     $effect(() => {
         void source;
         untrack(() => void ask());
+
+        return () => clearTimeout(timer);
     });
 
-    const all = $derived(answer?.ok ? answer.folders : []);
+    const all = $derived(answer && 'ok' in answer && answer.ok ? answer.folders : []);
+    // A folder whose state could not be read is not "without a problem": the filter says so.
+    const unknownCount = $derived(all.filter((folder) => folder.state === 'unknown').length);
     const shown = $derived(problemsOnly ? all.filter((folder) => folder.problem) : all);
 </script>
 
 <section class="tr-panel" aria-labelledby="h-conn-folders" aria-busy={loading}>
     <div class="tr-panel-head">
         <h2 id="h-conn-folders" class="tr-panel-title">{t('connections.folders.title')}</h2>
-        <button type="button" class="tr-button" onclick={ask} disabled={loading}>{t('connections.folders.again')}</button>
+        <button type="button" class="tr-button" onclick={() => void ask()} disabled={loading}>{t('connections.folders.again')}</button>
     </div>
     <p class="tr-sub">{t('connections.folders.lead')}</p>
 
@@ -76,9 +97,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <span class="tr-sub">{t('connections.folders.loading')}</span>
         {:else if noAnswer}
             <span class="tr-error">{t('connections.folders.network')}</span>
-        {:else if answer && !answer.ok}
+        {:else if answer && "ok" in answer && !answer.ok}
             <span class="tr-error">{t('connections.folders.failed')} {t(`connections.error.${answer.error_class}`)}</span>
-        {:else if answer?.ok}
+        {:else if answer && "ok" in answer && answer.ok}
             {#if answer.partial}<span class="tr-sub">{t('connections.folders.partial')}</span>{/if}
             {#if answer.truncated}<span class="tr-sub">{t('connections.folders.truncated')}</span>{/if}
             {#if all.length === 0}
@@ -89,9 +110,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {/if}
     </div>
 
-    {#if answer?.ok && !loading && all.length > 0}
+    {#if answer && "ok" in answer && answer.ok && !loading && all.length > 0}
         {#if shown.length === 0}
-            <p class="tr-sub">{t('connections.folders.no_problems')}</p>
+            <p class="tr-sub">{unknownCount > 0 ? t("connections.folders.no_problems_unknown", { count: unknownCount }) : t("connections.folders.no_problems")}</p>
         {:else}
             <ul class="tr-cardlist" aria-label={t('connections.folders.title')}>
                 {#each shown as folder (folder.id)}
