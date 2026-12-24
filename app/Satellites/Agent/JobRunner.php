@@ -10,6 +10,7 @@ namespace App\Satellites\Agent;
 use App\Connections\ConnectionAddress;
 use App\Connections\InvalidConnectionAddress;
 use App\Connections\Probes\SyncthingProbe;
+use App\Connections\Syncthing\SyncthingFolderReader;
 use App\Execution\PathOutsideShare;
 use App\Execution\PathResolver;
 use App\Indexing\FolderIndexEntry;
@@ -69,7 +70,7 @@ final class JobRunner
      */
     public static function capabilities(): array
     {
-        return [JobType::Probe->value, JobType::IndexScan->value, JobType::SyncthingCheck->value];
+        return [JobType::Probe->value, JobType::IndexScan->value, JobType::SyncthingCheck->value, JobType::SyncthingFolders->value];
     }
 
     /**
@@ -84,6 +85,7 @@ final class JobRunner
                 JobType::Probe => $this->probe(),
                 JobType::IndexScan => $this->indexScan($payload, $jobId, $alive),
                 JobType::SyncthingCheck => $this->syncthingCheck($payload),
+                JobType::SyncthingFolders => $this->syncthingFolders($payload),
                 null => JobOutcome::failed('unsupported'),
             };
         } catch (Throwable) {
@@ -123,6 +125,27 @@ final class JobRunner
         }
 
         return JobOutcome::done((new SyncthingProbe)->check($base, $this->syncthingKey)->toArray());
+    }
+
+    /**
+     * The folders of the Syncthing next to this satellite (P14), read-only: the same address rule and the same key
+     * as the check. The answer is the fixed shape of SyncthingFolderReader; a failure is one class of its vocabulary,
+     * never a message of the service.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function syncthingFolders(array $payload): JobOutcome
+    {
+        try {
+            $base = ConnectionAddress::parse($payload['base_url'] ?? null);
+        } catch (InvalidConnectionAddress) {
+            return JobOutcome::failed('invalid_payload');
+        }
+        if ($this->syncthingUrl === null || ! ConnectionAddress::sameOrigin($this->syncthingUrl, $base)) {
+            return JobOutcome::failed('address_not_allowed');
+        }
+
+        return JobOutcome::done((new SyncthingFolderReader)->read($base, $this->syncthingKey));
     }
 
     /**

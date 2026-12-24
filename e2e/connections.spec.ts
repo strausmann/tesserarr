@@ -19,7 +19,12 @@ const detail: Pick<GatedView, 'name' | 'path' | 'as' | 'expect'> = {
     path: '/admin/connections/sonarr-hd',
     as: 'operator',
     expect: {
-        headings: ['Sonarr HD', 'Verbindungstest', 'Gefahrenbereich'],
+        headings: [
+            'Sonarr HD',
+            'Wer sieht den Link?',
+            'Verbindungstest',
+            'Gefahrenbereich',
+        ],
         controls: [
             'link:Zurück zu Verbindungen',
             'textbox:Anzeigename',

@@ -85,6 +85,24 @@ zentral wird kein Schlüssel gespeichert. Der Satellit schickt diesen Schlüssel
 `TESSERARR_SATELLITE_SYNCTHING_URL`; ein Auftrag mit anderem Ursprung wird abgelehnt. Eine solche Verbindung anzulegen, eine
 über einen Satelliten zu leiten oder ihre Adresse zu ändern braucht einen frischen zweiten Faktor.
 
+## Syncthing: die Ordner der Instanz
+
+Die Seite einer Syncthing-Verbindung führt unter **Ordner auf dieser Instanz** deren Ordner nur lesend auf: Name,
+Ordnertyp und Zustand je Ordner (aktuell, wird durchsucht, gleicht ab, wartet, pausiert, Fehler, unbekannt). Der Schalter
+**Nur mit Problemen** behält die Ordner im Fehlerzustand oder mit Einträgen, die sich nicht abgleichen ließen.
+
+- Die Instanz wird in einer eigenen Anfrage gefragt, sobald du die Seite öffnest. Eine langsame oder nicht erreichbare
+  Instanz hält die Seite also nie auf. Jede Anfrage wartet 5 s auf die Verbindung und 10 s auf die Antwort; alle
+  Zustandsabfragen zusammen bekommen 15 s, ein bis dahin nicht beantworteter Ordner zeigt **Unbekannt** mit dem Hinweis,
+  dass die Liste unvollständig ist. Hinter einem Satelliten fragt der Satellit, die Zentrale wartet bis zu 40 s.
+- Eine Instanz, die nicht antwortet, wird mit den festen Worten der Fehlerliste benannt (nicht erreichbar, Schlüssel
+  abgelehnt, ...), nie mit den Worten der Instanz. Auf der Instanz wird nichts verändert.
+- Es werden höchstens 200 Ordner aufgeführt. Der Pfad eines Ordners auf der Instanz und der Schlüssel stehen nie in der
+  Antwort.
+- Nur Konten mit `connections.view` dürfen fragen (`GET /api/v1/app/connections/{slug}/folders`, 20 Anfragen je Minute).
+
+Den Link **Öffnen** sehen nur Konten, die Verbindungen ansehen dürfen: Der Abschnitt **Wer sieht den Link?** auf der Seite sagt das.
+
 ## Wer dein Netz abtasten kann
 
 Adressen setzt, wer `connections.manage` hat, und private Adressen sind absichtlich erlaubt: Dort laufen deine Dienste. Diese Person

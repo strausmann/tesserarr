@@ -12,6 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { onDestroy, untrack } from 'svelte';
     import AppHead from '@/components/AppHead.svelte';
     import ConnectionState from '@/components/ConnectionState.svelte';
+    import SyncthingFolders from '@/components/connections/SyncthingFolders.svelte';
     import OpenLink from '@/components/OpenLink.svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
     import Field from '@/components/ui/Field.svelte';
@@ -466,6 +467,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {/if}
     </form>
 
+    <section class="tr-panel" aria-labelledby="h-conn-link">
+        <h2 id="h-conn-link" class="tr-panel-title">{t('connections.link_audience.title')}</h2>
+        <p class="tr-sub">{t('connections.link_audience.text')}</p>
+    </section>
+
     <section class="tr-panel" aria-labelledby="h-conn-test">
             <div class="tr-panel-head">
                 <h2 id="h-conn-test" class="tr-panel-title">{t('connections.test_title')}</h2>
@@ -498,6 +504,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {#if dirty || isNew}<span class="tr-sub">{t('connections.unsaved')}</span>{/if}
             </div>
         </section>
+
+        {#if kind === 'syncthing' && connection}
+            <SyncthingFolders slug={connection.slug} />
+        {/if}
 
         {#if connection && can_manage}
             <section class="tr-danger-zone" aria-labelledby="h-conn-danger">

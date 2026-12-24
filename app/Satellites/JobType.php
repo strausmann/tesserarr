@@ -17,12 +17,15 @@ namespace App\Satellites;
  *   the folder tree in task 18a; payload `{root, path, mode}`).
  * - SyncthingCheck: asks the Syncthing next to the satellite (payload
  *   `{base_url}`, the API key stays with the satellite; task 19).
+ * - SyncthingFolders: reads the folders of the Syncthing next to the satellite, read-only (payload `{base_url}`,
+ *   the key stays with the satellite; P14).
  */
 enum JobType: string
 {
     case Probe = 'probe';
     case IndexScan = 'index_scan';
     case SyncthingCheck = 'syncthing_check';
+    case SyncthingFolders = 'syncthing_folders';
 
     /** @return list<string> */
     public static function values(): array

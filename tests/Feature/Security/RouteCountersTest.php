@@ -75,6 +75,7 @@ const LIMITS = [
     'app-api.connections.test_draft' => ['30,1,connection-test'],
     'app-api.connections.test' => ['30,1,connection-test'],
     'app-api.connections.test_all' => ['6,1,connections.test_all'],
+    'app-api.connections.folders' => ['20,1,connections.folders'],
     'app-api.connections.plex.pin' => ['10,1,connections.plex.pin'],
     'app-api.connections.plex.poll' => ['60,1,connections.plex.poll'],
     'app-api.media-shares.plex.show' => ['30,1,media-shares.plex.show'],
