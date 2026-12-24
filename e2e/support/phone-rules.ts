@@ -150,21 +150,42 @@ export async function measurePhone(
             }
 
             // 1b. A box that cuts its content off (overflow hidden or clipped) hides what a person should read.
+            // Sideways (overflow-x), downwards (max-height with overflow, a line clamp) and by shape (clip-path).
             const clipped: string[] = [];
             for (const el of document.querySelectorAll<HTMLElement>('body *')) {
                 const style = getComputedStyle(el);
                 if (
-                    !['hidden', 'clip'].includes(style.overflowX) ||
                     !visible(el) ||
                     hiddenAway(el) ||
-                    el.scrollWidth <= el.clientWidth + 1 ||
                     (el.textContent ?? '').trim() === ''
                 ) {
                     continue;
                 }
-                clipped.push(
-                    `${describe(el)} cuts off ${el.scrollWidth - el.clientWidth}px of its content`,
-                );
+                const cutting = (axis: string) =>
+                    ['hidden', 'clip'].includes(axis);
+                const clamp = style.getPropertyValue('-webkit-line-clamp');
+                const clamped = clamp !== '' && clamp !== 'none';
+                if (
+                    cutting(style.overflowX) &&
+                    el.scrollWidth > el.clientWidth + 1
+                ) {
+                    clipped.push(
+                        `${describe(el)} cuts off ${el.scrollWidth - el.clientWidth}px of its content`,
+                    );
+                } else if (
+                    (cutting(style.overflowY) || clamped) &&
+                    el.scrollHeight > el.clientHeight + 1 &&
+                    // A box that is meant to be closed (a folded block, a menu that slides in) has no height to cut.
+                    el.clientHeight > 0
+                ) {
+                    clipped.push(
+                        `${describe(el)} cuts off ${el.scrollHeight - el.clientHeight}px of its content at the bottom`,
+                    );
+                } else if (style.clipPath !== 'none') {
+                    clipped.push(
+                        `${describe(el)} is cut to a shape (clip-path)`,
+                    );
+                }
             }
 
             // 2. No word is broken in the middle although it would have fitted on a line.
@@ -194,20 +215,36 @@ export async function measurePhone(
                       parseFloat(getComputedStyle(block).paddingLeft) -
                       parseFloat(getComputedStyle(block).paddingRight)
                     : 0;
-                // A column too narrow for seven characters of its font cannot show a text of any length ("erreic
-                // hbar"): the value is there and nobody can read it.
-                const fontPx = parseFloat(getComputedStyle(host).fontSize);
+                // A column too narrow for a text cannot show it ("erreic / hbar"): the value is there and nobody can
+                // read it. Measured by what happens to the text, not by a width: a text of 16 characters or more that
+                // runs over three lines or more with fewer than 12 characters on a line is squeezed, at 44 px as well
+                // as at 80 px. Text for the screen reader only (a box of a pixel) is not a column nobody can read.
+                const trimmed = text.trim();
                 if (
                     block &&
-                    text.trim().length >= 16 &&
-                    room > 0 &&
-                    room < fontPx * 3.5 &&
-                    // Text that is there for the screen reader only (a 1 px box) is not a column nobody can read.
+                    trimmed.length >= 16 &&
                     block.getBoundingClientRect().height > 2
                 ) {
-                    const note = `"${text.trim().slice(0, 30)}" in ${describe(block)} has a column of ${Math.round(room)}px`;
-                    if (!crushed.includes(note)) {
-                        crushed.push(note);
+                    const whole = document.createRange();
+                    whole.selectNodeContents(node);
+                    const rows = new Set(
+                        [...whole.getClientRects()]
+                            .filter((r) => r.width > 0)
+                            .map((r) => Math.round(r.top)),
+                    );
+                    // How many characters of this very text and font the column holds: its width over the width one
+                    // character of this text takes. A long word that cannot share a line makes lines short in a
+                    // column that is wide enough ("Passkey-Nutzerkennung" in 166 px), and that is not a squeezed one.
+                    const natural = [...whole.getClientRects()].reduce(
+                        (sum, r) => sum + r.width,
+                        0,
+                    );
+                    const capacity = room / (natural / trimmed.length);
+                    if (rows.size >= 3 && capacity < 11) {
+                        const note = `"${trimmed.slice(0, 30)}" in ${describe(block)} is squeezed into ${rows.size} lines of about ${Math.round(trimmed.length / rows.size)} characters (a column of ${Math.round(room)}px)`;
+                        if (!crushed.includes(note)) {
+                            crushed.push(note);
+                        }
                     }
                 }
                 // A word is a run of letters and digits: a browser may break a line at a hyphen, a slash, a bar, an
@@ -351,12 +388,14 @@ export async function measurePhone(
             // 5. No translation key stands where a text should. A key is recognised by its shape (a name of the
             // translation file, then dotted words), not by being in the file: a text that is missing there is the very
             // case this rule exists for.
+            // Not "a name of a namespace the file knows": a new namespace ("newfeature.title") that was never
+            // written has no entry to be known by. The shape alone decides: lower-case words joined by dots, two
+            // parts or more, the first one a letter ("users.never_written_text", "a.b.c"). A file name or an address
+            // has this shape too, and where one is meant it stands in a technical name (`.tr-code`, code, pre).
             const known = new Set(keys);
-            const namespaces = new Set(keys.map((key) => key.split('.')[0]));
             const keyShaped = (token: string): boolean =>
                 known.has(token) ||
-                (/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/.test(token) &&
-                    namespaces.has(token.split('.')[0]));
+                /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(token);
             const shown: string[] = [];
             const words = (value: string | null) =>
                 (value ?? '')
@@ -374,7 +413,7 @@ export async function measurePhone(
                     !host ||
                     !visible(host) ||
                     ['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(host.tagName) ||
-                    host.closest('code, kbd, pre, samp')
+                    host.closest('.tr-code, kbd, pre, samp')
                 ) {
                     continue;
                 }
@@ -382,6 +421,12 @@ export async function measurePhone(
                     if (keyShaped(token)) {
                         shown.push(token);
                     }
+                }
+            }
+            // The title of the tab is read in the history and the task switcher: a key there is as visible as one on the page.
+            for (const token of words(document.title)) {
+                if (keyShaped(token)) {
+                    shown.push(`${token} (document title)`);
                 }
             }
             for (const el of document.querySelectorAll<HTMLElement>(

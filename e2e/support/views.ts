@@ -14,7 +14,14 @@ import { dashboard } from './artboards/dashboard';
 import { dashboardPhone } from './artboards/dashboard-phone';
 import { friendHome } from './artboards/friend-home';
 import type { Page } from '@playwright/test';
-import { openPasswordForm, seedStartPage } from './artboard';
+import {
+    openFirstAccount,
+    openPasswordForm,
+    openShareRules,
+    seedStartPage,
+} from './artboard';
+import { mediaShareFromPlex } from './artboards/media-share-from-plex';
+import { userDetail } from './artboards/user-detail';
 import { status } from './artboards/status';
 import { statusPhone } from './artboards/status-phone';
 import { login } from './artboards/login';
@@ -163,6 +170,17 @@ export const gatedViews: GatedView[] = [
         expect: users.expect,
         inState: users.inState,
     },
+    // The account of a person: the list is opened first and the first account followed (a detail page has an id).
+    // No artboard is compared (headings and controls stay empty); the view is here for the gate at every size.
+    {
+        name: 'User detail',
+        path: '/users',
+        as: 'operator',
+        artboard: userDetail.artboard,
+        locale: 'de-DE',
+        prepare: openFirstAccount,
+        expect: { headings: [], controls: [], states: ['filled'] },
+    },
     {
         name: 'Roles',
         path: '/roles',
@@ -295,6 +313,24 @@ export const gatedViews: GatedView[] = [
             controls: [],
             states: ['filled'],
         },
+    },
+    // The page that makes a share, and the rules of a share (made first, as the view "Media shares" does).
+    {
+        name: 'New media share',
+        path: '/media-shares/new',
+        as: 'operator',
+        artboard: mediaShareFromPlex.artboard,
+        locale: 'de-DE',
+        expect: { headings: [], controls: [], states: ['filled'] },
+    },
+    {
+        name: 'Rules of a share',
+        path: '/media-shares',
+        as: 'operator',
+        artboard: '(no artboard)',
+        locale: 'de-DE',
+        prepare: openShareRules,
+        expect: { headings: [], controls: [], states: ['filled'] },
     },
     // Task 21: the catalogue. A fresh instance has no share, so the view is checked in its empty state; the
     // filled state (the jump bar, the list of titles, "Weitere 50 laden") needs a read index and comes with

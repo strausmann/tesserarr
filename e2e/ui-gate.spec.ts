@@ -141,7 +141,12 @@ test.describe('the gate itself', () => {
         [
             'squeezes a text into a column of 44 px',
             'phone-crushed.html',
-            /no text is squeezed into a column of a few characters[\s\S]*has a column of 4\dpx/,
+            /no text is squeezed into a column of a few characters[\s\S]*is squeezed into \d+ lines of about \d characters \(a column of 4\dpx\)/,
+        ],
+        [
+            'squeezes a text into a column of 72 px',
+            'phone-crushed-wide.html',
+            /no text is squeezed into a column of a few characters[\s\S]*is squeezed into \d+ lines of about \d+ characters \(a column of 7\dpx\)/,
         ],
         [
             'has a box that cuts its text off',
@@ -149,9 +154,19 @@ test.describe('the gate itself', () => {
             /no box cuts off the text it holds[\s\S]*cuts off \d+px of its content/,
         ],
         [
+            'has boxes that cut their text off at the bottom',
+            'phone-clipped-height.html',
+            /no box cuts off the text it holds[\s\S]*cuts off \d+px of its content at the bottom[\s\S]*cuts off \d+px of its content at the bottom[\s\S]*is cut to a shape \(clip-path\)/,
+        ],
+        [
             'shows a key that is in no translation file',
             'phone-missing-key.html',
             /no raw translation key is shown[\s\S]*users\.never_written_text/,
+        ],
+        [
+            'shows keys of a namespace nobody knows, in the title and in plain code',
+            'phone-missing-key-title.html',
+            /no raw translation key is shown[\s\S]*other\.never_written_text[\s\S]*newfeature\.page_title \(document title\)/,
         ],
     ];
     for (const [defect, file, reason] of layoutBroken) {

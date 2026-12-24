@@ -36,6 +36,12 @@ maintainer; the artboards stay as approved. The expectation file of the artboard
 | --- | --- | --- | --- | --- |
 | `Settings-General.dc.html` (the phone artboard of the settings has no view of its own; the same page serves every width) | `Sicherungen vor einer Migration behalten` (English: "Backups to keep before a migration"), a number field in the section `Darstellung und Vorgaben`, styled like the other number fields | `backups.keep`: how many database backups `tesserarr:migrate` keeps, 1 to 50, default 5 | 23 December 2026 | [#174](https://github.com/strausmann/tesserarr/issues/174) |
 
+## Deliberate deviations from the issues
+
+| Where | What the issue asks | What the page does | Why | Decided | Issue |
+| --- | --- | --- | --- | --- | --- |
+| The rules page of a share (`/media-shares/{id}/grants`), the menu of a rule | A detail view for each entry of a list, reached from the row | The menu of a rule keeps `Regel entfernen` ("Remove rule"); a rule has no page of its own to remove it from | A rule is one line (who, what, which level). There is nothing to show on a page of its own, and the removal asks for a confirmation before it acts | 24 December 2026 | [#15](https://github.com/strausmann/tesserarr/issues/15) |
+
 ## Style, logo and tokens
 
 The artboard `Main.dc.html` ("Stil & Logo") sets the type, colours, radii and spacing. They are the Labelyard tokens,

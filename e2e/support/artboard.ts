@@ -78,6 +78,52 @@ export async function seedStartPage(page: Page): Promise<void> {
     await page.goto(back);
 }
 
+/**
+ * Opens the page of the first account of the list (the operator who signed in): the detail page needs an id, and the
+ * list is the page a person starts from.
+ */
+export async function openFirstAccount(page: Page): Promise<void> {
+    await page.goto('/users');
+    await page.locator('a[href*="/users/"]:visible').first().click();
+    await expect(page).toHaveURL(/\/users\/\d+$/);
+    // The page as a person opens it: the click leaves the start of the Tab order behind the link that was clicked.
+    await page.goto(page.url());
+}
+
+/**
+ * Opens the rules page of a share: makes the share "Serien" first when the instance has none (the folder is one the e2e
+ * image holds), then follows the link of its row, as a person does.
+ */
+export async function openShareRules(page: Page): Promise<void> {
+    await page.goto('/media-shares');
+    if ((await page.locator('a[href$="/grants"]:visible').count()) === 0) {
+        await page.goto('/media-shares/new');
+        // With a Plex connection (the setup tests leave one) the page opens on "Aus Plex übernehmen".
+        const byHand = page.getByRole('radio', { name: 'Von Hand' });
+        if ((await byHand.count()) > 0) {
+            await byHand.click();
+        }
+        const form = page.locator('#tr-media-share-create');
+        await form.getByLabel('Name der Freigabe').fill('Serien');
+        await form
+            .getByLabel('Ordner auf diesem Server')
+            .fill('/srv/media-test/artboard');
+        await form
+            .getByRole('button', { name: 'Medienfreigabe anlegen' })
+            .click();
+        await page.waitForURL(/\/media-shares$/);
+    }
+    await page.locator('a[href$="/grants"]:visible').first().click();
+    await expect(page).toHaveURL(/\/media-shares\/\d+\/grants$/);
+    // The page as a person opens it: no notice of the share just made, and the start of the Tab order at the top.
+    await page.goto(page.url());
+    // The folders of the first level are fetched after the page is there: measured once they are in.
+    await page.waitForFunction(
+        () => document.querySelector('[aria-busy="true"]') === null,
+    );
+    await page.waitForLoadState('networkidle');
+}
+
 export const stateFixtures: Record<
     string,
     Partial<Record<ArtboardState, StateFixture>>
@@ -299,6 +345,11 @@ export const stateFixtures: Record<
             ).toBeDisabled();
         },
     },
+    // The pages of the account, the new share and the rules of a share (issue #15, #282): no artboard of their own is
+    // compared, the view is here for the gate (widths, focus, axe, the phone rules) at every size.
+    'User detail': { filled: openFirstAccount },
+    'New media share': { filled: async () => undefined },
+    'Rules of a share': { filled: openShareRules },
     // At least one share, made through its page as on the artboard; the
     // folder is one the e2e image holds and the app may read.
     'Media shares': {
