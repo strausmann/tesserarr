@@ -89,7 +89,7 @@ Server.
 | Abschnitt | Braucht | Zeigt |
 | --- | --- | --- |
 | **Zustand** | `status.view` | Die Satelliten und die Verbindungen mit ihrem Zustand, live wie die Statusseite. Auf dem Handy: Zahlen (online, verzögert, offline; OK, Fehler, noch nicht geprüft), darunter, wie viele Satelliten sich noch nicht gemeldet haben (sie stehen in keiner Zahl), und die fehlgeschlagenen Verbindungen mit Namen, höchstens drei und dann **und n weitere** mit dem Link zur Statusseite. |
-| **Offene Einladungen** | `invitations.create` oder `invitations.revoke` | Die fünf neuesten offenen Einladungen mit Absender, Restdauer und Herkunft und die Zahl der übrigen. Der Link zur Benutzerseite erscheint mit `users.view`. |
+| **Offene Einladungen** | `users.view` und (`invitations.create` oder `invitations.revoke`) | Die fünf neuesten offenen Einladungen mit Absender, Restdauer und Herkunft und die Zahl der übrigen, mit dem Link zur Benutzerseite. Dieselbe Regel wie die Liste auf der Benutzerseite: Notizen, Empfänger und Absender sind für alle, die diese Seite öffnen dürfen. Ohne das Recht wird der Abschnitt gar nicht gesendet. |
 | **Zuletzt im Protokoll** | `audit.view` | Die fünf neuesten Einträge, formuliert wie im [Protokoll](/tesserarr/de/admin/audit-log/), ohne Einzelheiten des Eintrags. Link zum ganzen Protokoll. |
 
 Ein Abschnitt ohne Inhalt sagt, was fehlt, statt leer zu bleiben. Ein Konto ohne eines dieser Rechte sieht einen Hinweis,

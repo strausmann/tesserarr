@@ -241,7 +241,7 @@ describe('the start page', () => {
 
     it('names role and origin in an invitation row', async () => {
         await render({
-            invitations: { total: 1, items: [invitation(1)], can_open: false },
+            invitations: { total: 1, items: [invitation(1)] },
         });
 
         expect(document.querySelector('.tr-cardrow')?.textContent).toContain(
@@ -266,26 +266,24 @@ describe('the start page', () => {
         );
     });
 
-    it('lists five invitations at most with the rest counted, and links only with the right', async () => {
+    it('lists five invitations at most with the rest counted', async () => {
         await render({
             invitations: {
                 total: 7,
                 items: [1, 2, 3, 4, 5].map((n) => invitation(n)),
-                can_open: false,
             },
         });
 
         expect(document.querySelectorAll('.tr-cardrow')).toHaveLength(5);
-        expect(document.querySelector('.tr-cardrow a')).toBeNull();
         expect(document.body.textContent).toContain(
             'dashboard.invitations.more',
         );
         expect(live.useLive).not.toHaveBeenCalled();
     });
 
-    it('links the invitations to the users page for somebody who may open them', async () => {
+    it('links the invitations to the users page (the section only arrives for somebody who may open it)', async () => {
         await render({
-            invitations: { total: 1, items: [invitation(1)], can_open: true },
+            invitations: { total: 1, items: [invitation(1)] },
         });
 
         expect(
@@ -294,7 +292,7 @@ describe('the start page', () => {
     });
 
     it('says that there is no open invitation, not that it may not show them', async () => {
-        await render({ invitations: { total: 0, items: [], can_open: true } });
+        await render({ invitations: { total: 0, items: [] } });
 
         expect(document.body.textContent).toContain(
             'dashboard.invitations.empty.title',

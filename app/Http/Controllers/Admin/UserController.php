@@ -78,7 +78,7 @@ final class UserController extends Controller
             ->orderBy('username')
             ->get();
 
-        return Inertia::render('admin/Users', [
+        $props = [
             'users' => $users->map(fn (User $user) => [
                 'id' => $user->id,
                 'username' => $user->username,
@@ -97,24 +97,28 @@ final class UserController extends Controller
                 // Which second factors the account has (task 12, Users.dc.html "MFA: …").
                 'mfa' => self::factorsOf($user),
             ])->values()->all(),
-            // The open invitations (task 10), for whom may make or revoke them.
-            'invitations' => $this->seesInvitations($actor) ? InvitationView::open() : [],
             // The validity the invitation dialog preselects (general settings, #173).
             'invitation_days' => (int) $this->settings->value(SettingKey::InvitationDays),
             // Whether the actions show is read from the shared prop `permissions`.
             'roles' => Role::query()->where('guard_name', Roles::GUARD)->orderBy('id')->pluck('name')->all(),
-        ]);
+        ];
+        // The open invitations (task 10): the prop is not there for an account that may not see them.
+        if ($this->seesInvitations($actor)) {
+            $props['invitations'] = InvitationView::open();
+        }
+
+        return Inertia::render('admin/Users', $props);
     }
 
     private function seesInvitations(User $actor): bool
     {
-        foreach ([Permission::InvitationsCreate, Permission::InvitationsRevoke] as $permission) {
-            if ($this->authorizer->allows($actor, null, $permission)->allowed) {
-                return true;
-            }
-        }
+        // The same rule as the start page: InvitationView::listVisibleTo (users.view AND create or revoke).
+        $granted = array_values(array_filter(
+            [Permission::UsersView, Permission::InvitationsCreate, Permission::InvitationsRevoke],
+            fn (Permission $permission): bool => $this->authorizer->allows($actor, null, $permission)->allowed,
+        ));
 
-        return false;
+        return InvitationView::listVisibleTo($granted);
     }
 
     /**

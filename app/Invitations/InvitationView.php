@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace App\Invitations;
 
 use App\Audit\Actor;
+use App\Authorization\Permission;
 use App\Models\User;
 use Illuminate\Support\Collection;
 
@@ -17,6 +18,20 @@ use Illuminate\Support\Collection;
  */
 final class InvitationView
 {
+    /**
+     * Who may see the list of open invitations, with its notes, recipients and creators: an account that may open the
+     * users page (`users.view`) AND may make or revoke invitations. The one question every page that shows the list
+     * asks (the users page, the start page), so the two cannot drift apart. The prop is left out entirely for
+     * everybody else, not sent empty.
+     *
+     * @param  list<Permission>  $granted  the permissions of the viewer (Audience::granted)
+     */
+    public static function listVisibleTo(array $granted): bool
+    {
+        return in_array(Permission::UsersView, $granted, true)
+            && (in_array(Permission::InvitationsCreate, $granted, true) || in_array(Permission::InvitationsRevoke, $granted, true));
+    }
+
     /**
      * @param  Collection<int, string>|null  $names  shown names of the creators, by id (read when null)
      * @return array{id: int, kind: string, note: string|null, expires_at: string, created_at: string|null, created_by: string|null, via: string, for_user: string|null}

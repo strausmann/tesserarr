@@ -46,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }: {
         setup?: CardData | null;
         health?: Health;
-        invitations?: { total: number; items: InvitationRow[]; can_open: boolean };
+        invitations?: { total: number; items: InvitationRow[] };
         audit?: AuditLine[];
     } = $props();
 
@@ -227,9 +227,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <section class="tr-panel" aria-labelledby="h-invitations">
             <div class="tr-section-links">
                 <h2 id="h-invitations" class="tr-panel-title">{t('dashboard.invitations.title')}</h2>
-                {#if invitations.can_open}
-                    <Link href="/users" class="tr-row-link font-bold">{t('dashboard.invitations.all')}</Link>
-                {/if}
+                <Link href="/users" class="tr-row-link font-bold">{t('dashboard.invitations.all')}</Link>
             </div>
             {#if invitations.items.length === 0}
                 <EmptyState title={t('dashboard.invitations.empty.title')} body={t('dashboard.invitations.empty.body')} />
@@ -239,7 +237,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         <RowCard
                             title={invitationLabel(row)}
                             sub={invitationMeta(row)}
-                            href={invitations.can_open ? '/users' : null}
+                            href="/users"
                         />
                     {/each}
                 </ul>

@@ -28,8 +28,9 @@ use Inertia\Response;
 /**
  * The operator's start page (Dashboard.dc.html). It needs no permission of
  * its own: each of its sections asks for its permission, on the server: the health
- * of the satellites and connections needs `status.view`, the open invitations
- * `invitations.create` or `invitations.revoke`, the latest log entries `audit.view`.
+ * of the satellites and connections needs `status.view`, the open invitations `users.view` and (`invitations.create`
+ * or `invitations.revoke`), the same rule as the users page (InvitationView::listVisibleTo), the latest log entries
+ * `audit.view`.
  * The sections read what the other pages read (StatusOverview, InvitationView, AuditPresenter). A friend (no administrative
  * permission) is sent to "/", which knows the right home.
  */
@@ -60,15 +61,15 @@ final class DashboardController extends Controller
         if ($has(Permission::StatusView)) {
             $props['health'] = static fn (): array => StatusOverview::health(now());
         }
-        if ($has(Permission::InvitationsCreate) || $has(Permission::InvitationsRevoke)) {
-            $props['invitations'] = static function () use ($has): array {
+        // The same question the users page asks (InvitationView::listVisibleTo): notes, recipients and creators are
+        // for whoever may open the users page; with `invitations.create` alone the prop is not there at all.
+        if (InvitationView::listVisibleTo($granted)) {
+            $props['invitations'] = static function (): array {
                 $open = InvitationView::open();
 
                 return [
                     'total' => count($open),
                     'items' => array_slice($open, 0, self::LISTED),
-                    // The list of the users page is for `users.view`; without it the section names no link.
-                    'can_open' => $has(Permission::UsersView),
                 ];
             };
         }
