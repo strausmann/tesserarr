@@ -509,7 +509,7 @@
     "connections.folders.loading": "Asking the instance …",
     "connections.folders.network": "The answer did not arrive. Check your connection and ask again.",
     "connections.folders.no_problems": "No folder has a problem.",
-    "connections.folders.no_problems_unknown": "No folder reports a problem, but the state of {count} is not known.",
+    "connections.folders.no_problems_unknown": "No folder reports a problem, but the state of :count is not known.",
     "connections.folders.partial": "The state of some folders is not known: the instance did not answer, or not in time.",
     "connections.folders.problems_only": "Only with problems",
     "connections.folders.pull_errors": ":count items failed to sync",
