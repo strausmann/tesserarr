@@ -25,8 +25,10 @@ for an account with the permission `connections.manage`; others do not see the b
   for its start or how far it is (**Testing service 2 of 5 …**); the row being tested says **Testing …**, the rows that
   follow say **Pending**. The limit is 6 requests a minute.
 - Each service is one short job on the queue of the `worker` container that also sends mail, so a run does not wait
-  behind a rescan of a folder that takes an hour. The progress goes to open pages as one more short job; a live server
-  that does not answer holds a worker for a second at most. A run whose first step has not begun after 30 minutes, or
+  behind a rescan of a folder that takes an hour. The start of each step is announced to open pages from the step itself
+  (so the row says **Testing …** while it is being tested); the start of the run and its end go as one more short job. A
+  live server that does not answer holds a worker for a second at most, and once it failed to take an announcement the
+  run sends no more step announcements, so a silent server costs the run one second, not one second a step. A run whose first step has not begun after 30 minutes, or
   whose last step is older than 3 minutes, is given up **if its next step is no longer in the queue**: a step that waits
   behind a large mail dispatch is waited for, for 50 minutes at most. The page then says **The test did not start.
   Start it again.** or **The test was stopped: 2 of 5 services are tested.**, and the button is free. A new request also
@@ -48,6 +50,10 @@ Next to the title (on a phone in the top bar, in short: **Live**, **Connecting �
 | **Live** | The page holds a connection to the WebSocket server (Reverb). A change shows within a second or two. A heartbeat that changes no state moves "last seen" and the version; the page asks for those once a minute. |
 | **Connecting …** | The first connection is being made. |
 | **Live disconnected** | There is no connection, or the instance has no Reverb set up. The page asks the server every 30 seconds. When the connection is back, the page fetches once what it missed. |
+
+A page that has just opened and connected asks once more after 3 seconds, if no message has come in meanwhile: what was
+announced between the server reading the page and the page subscribing would otherwise be lost until the next message
+or the once-a-minute request. Leaving the page within those 3 seconds cancels it.
 
 Only ids and states travel over the socket, never an address, a folder name, a path or a key. Each page reads its rows
 from the server again, so what it shows is what the server lists for the signed-in account.

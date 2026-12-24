@@ -38,6 +38,9 @@ export const POLL_INTERVAL_MS = 30000;
  */
 export const LIVE_REFRESH_MS = 60000;
 
+/** How long a page that has just connected waits, quiet, before it asks once for what it missed while subscribing. */
+export const LIVE_CATCHUP_MS = 3000;
+
 export type LiveStatus =
     | 'connected'
     | 'connecting'
@@ -127,7 +130,12 @@ export function useLive<T>(
         configureEcho(echoOptions(config) as never);
     }
 
-    useEcho<T>(channel, event as never, onEvent);
+    // Whether a message has come in since the page opened: then the page was refreshed by it anyway.
+    let heard = false;
+    useEcho<T>(channel, event as never, (payload: T) => {
+        heard = true;
+        onEvent(payload);
+    });
     const status = useConnectionStatus();
 
     let waitingSince: number | null = null;
@@ -147,21 +155,41 @@ export function useLive<T>(
             // (a poll interval): the socket of a page that has just opened is often "unavailable" for a moment
             // before it connects, and the page was loaded a moment ago. A reload then would only be aborted
             // when the page is left right away.
+            let reloaded = false;
             if (
                 waitingSince !== null &&
                 (everConnected || Date.now() - waitingSince >= POLL_INTERVAL_MS)
             ) {
                 router.reload({ only });
+                reloaded = true;
             }
+            const first = !everConnected;
             waitingSince = null;
             everConnected = true;
 
+            // Between the server reading the page and the subscription being up, an announcement is lost too. Ask
+            // once after a quiet moment on the page, when no message has come in meanwhile: not at once (the page
+            // was loaded a moment ago, and a request started now is aborted when the page is left right away), and
+            // the timer goes with the page.
+            const catchUp =
+                first && !reloaded
+                    ? setTimeout(() => {
+                          if (!heard) {
+                              router.reload({ only });
+                          }
+                      }, LIVE_CATCHUP_MS)
+                    : null;
             const timer = setInterval(
                 () => router.reload({ only }),
                 LIVE_REFRESH_MS,
             );
 
-            return () => clearInterval(timer);
+            return () => {
+                clearInterval(timer);
+                if (catchUp !== null) {
+                    clearTimeout(catchUp);
+                }
+            };
         }
     });
 

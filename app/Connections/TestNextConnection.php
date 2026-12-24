@@ -48,7 +48,7 @@ final class TestNextConnection implements ShouldQueue
         if (! ConnectionTestRun::step($this->runId, $this->index, $connection?->slug)) {
             return;
         }
-        ConnectionTestRun::announce($this->index, $run['total']);
+        ConnectionTestRun::announceStep($this->runId, $this->index, $run['total']);
 
         if ($connection !== null) {
             $user = User::query()->find($this->userId);

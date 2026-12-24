@@ -271,7 +271,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </div>
             <ul class="tr-cardlist tr-only-narrow" aria-label={t('status.services')}>
                 {#each connections as c (c.slug)}
-                    <RowCard title={c.name} sub={connectionSub(c)} detail={failing(c) ? t(errorKey(c)) : ''} href={can_open ? `/admin/connections/${c.slug}` : null}>
+                    <RowCard title={c.name} sub={connectionSub(c)} detail={failing(c) && test_run?.current !== c.slug && !test_run?.pending?.includes(c.slug) ? t(errorKey(c)) : ''} href={can_open ? `/admin/connections/${c.slug}` : null}>
                         {#snippet end()}
                             {#if test_run?.current === c.slug}
                                 <span class="tr-test-row" data-testing>{t('status.row.testing')}</span>

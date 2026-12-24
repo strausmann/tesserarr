@@ -25,9 +25,11 @@ für ein Konto mit dem Recht `connections.manage`; andere sehen ihn nicht.
   auf seinen Start wartet oder wie weit er ist (**Prüfe Dienst 2 von 5 …**); die Zeile, die gerade geprüft wird, sagt
   **Wird geprüft …**, die folgenden Zeilen sagen **Ausstehend**. Erlaubt sind 6 Anfragen pro Minute.
 - Jeder Dienst ist ein kurzer Auftrag auf der Warteschlange des `worker`-Containers, der auch die Mails verschickt; ein
-  Lauf wartet also nicht hinter dem Scan eines Ordners, der eine Stunde dauert. Der Fortschritt geht als ein weiterer
-  kurzer Auftrag an die offenen Seiten; ein Live-Server, der nicht antwortet, hält einen Worker höchstens eine Sekunde.
-  Ein Lauf, dessen erster Schritt nach 30 Minuten nicht begonnen hat oder dessen letzter Schritt älter als 3 Minuten
+  Lauf wartet also nicht hinter dem Scan eines Ordners, der eine Stunde dauert. Der Beginn jedes Schritts wird den
+  offenen Seiten aus dem Schritt selbst gemeldet (so sagt die Zeile **Wird geprüft …**, solange sie geprüft wird); der
+  Beginn des Laufs und sein Ende gehen als ein weiterer kurzer Auftrag. Ein Live-Server, der nicht antwortet, hält einen
+  Worker höchstens eine Sekunde; hat er einmal eine Meldung nicht angenommen, sendet der Lauf keine weiteren
+  Schritt-Meldungen, ein stummer Server kostet den Lauf also eine Sekunde und nicht eine je Schritt. Ein Lauf, dessen erster Schritt nach 30 Minuten nicht begonnen hat oder dessen letzter Schritt älter als 3 Minuten
   ist, wird aufgegeben, **wenn sein nächster Schritt nicht mehr in der Warteschlange steht**: Ein Schritt, der hinter
   einem großen Mailversand wartet, wird abgewartet, höchstens 50 Minuten. Die Seite sagt dann **Der Test ist nicht
   gestartet. Starte ihn noch einmal.** oder **Der Test wurde abgebrochen: 2 von 5 Diensten sind geprüft.**, und der
@@ -50,6 +52,11 @@ Neben dem Titel (auf dem Handy in der Kopfleiste, kurz: **Live**, **Verbinde …
 | **Live** | Die Seite hält eine Verbindung zum WebSocket-Server (Reverb). Eine Änderung erscheint nach ein bis zwei Sekunden. Ein Herzschlag, der keinen Zustand ändert, bewegt „zuletzt gesehen“ und die Version; die Seite fragt danach einmal pro Minute. |
 | **Verbinde …** | Die erste Verbindung wird aufgebaut. |
 | **Live getrennt** | Es gibt keine Verbindung, oder die Instanz hat kein Reverb eingerichtet. Die Seite fragt den Server alle 30 Sekunden. Ist die Verbindung zurück, holt sie einmal nach, was sie verpasst hat. |
+
+Eine Seite, die gerade geöffnet wurde und sich verbunden hat, fragt nach 3 Sekunden einmal nach, wenn bis dahin keine
+Meldung eingetroffen ist: Was zwischen dem Lesen der Seite durch den Server und dem Abonnieren gemeldet wurde, ginge
+sonst bis zur nächsten Meldung oder zur Anfrage einmal pro Minute verloren. Verlässt man die Seite innerhalb dieser 3
+Sekunden, entfällt die Anfrage.
 
 Über den Socket laufen nur Kennungen und Zustände, nie eine Adresse, ein Ordnername, ein Pfad oder ein Schlüssel. Jede
 Seite liest ihre Zeilen neu vom Server, sie zeigt also, was der Server für das angemeldete Konto listet.

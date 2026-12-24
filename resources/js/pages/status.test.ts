@@ -484,6 +484,41 @@ describe('the status page, live', () => {
         expect(alphaRow?.querySelector('[data-pending]')).toBeNull();
     });
 
+    it('shows no error text of the last test on the phone under a row that is pending or being tested, and keeps it for the others', async () => {
+        const failed = {
+            ...row,
+            state: 'down',
+            error_class: 'unreachable',
+            checked_at: new Date().toISOString(),
+        };
+        await render('connected', {
+            can_test: true,
+            connections: [
+                { ...failed, slug: 'a', name: 'Alpha' },
+                { ...failed, slug: 'b', name: 'Beta' },
+                { ...failed, slug: 'c', name: 'Gamma' },
+            ],
+            test_run: {
+                state: 'running',
+                total: 3,
+                done: 1,
+                current: 'b',
+                pending: ['c'],
+            },
+        });
+
+        const cards = [
+            ...document.querySelectorAll('ul[aria-label="status.services"] li'),
+        ];
+        const detail = (name: string) =>
+            cards
+                .find((c) => c.textContent?.includes(name))
+                ?.querySelector('.tr-cardrow-detail')?.textContent ?? '';
+        expect(detail('Alpha')).toContain('connections.error.');
+        expect(detail('Beta')).toBe('');
+        expect(detail('Gamma')).toBe('');
+    });
+
     it('links a service to its page only for an account that may see connections', async () => {
         await render();
         expect(

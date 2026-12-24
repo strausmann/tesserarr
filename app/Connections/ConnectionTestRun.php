@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace App\Connections;
 
 use App\Broadcasting\ConnectionTestProgress;
+use App\Broadcasting\ConnectionTestStepStarted;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -36,6 +37,15 @@ final class ConnectionTestRun
     public const KEY = 'connections:test-all:run';
 
     public const RESULT_KEY = 'connections:test-all:result';
+
+    /** The run whose step announcements are left out because the live server did not answer once. */
+    public const MUTED_KEY = 'connections:test-all:muted';
+
+    /**
+     * The entry outlives STEP_SECONDS by this much, so that a run which reaches STEP_SECONDS is ended by `record()`
+     * (as `cancelled`, with a result the page shows) and not dropped by the cache without a word.
+     */
+    public const ENTRY_GRACE_SECONDS = 300;
 
     /** How long a run that has not begun is kept at most. */
     public const WAIT_SECONDS = 3600;
@@ -165,7 +175,7 @@ final class ConnectionTestRun
         if (! is_array($record) || ($record['id'] ?? null) !== $id) {
             return false;
         }
-        Cache::put(self::KEY, [...$record, 'state' => 'running', 'done' => $done, 'current' => $current, 'at' => now()->getTimestamp()], self::STEP_SECONDS);
+        Cache::put(self::KEY, [...$record, 'state' => 'running', 'done' => $done, 'current' => $current, 'at' => now()->getTimestamp()], self::STEP_SECONDS + self::ENTRY_GRACE_SECONDS);
 
         return true;
     }
@@ -204,6 +214,25 @@ final class ConnectionTestRun
         }
 
         return ['outcome' => $result['outcome'], 'total' => (int) ($result['total'] ?? 0), 'done' => (int) ($result['done'] ?? 0)];
+    }
+
+    /**
+     * The step `$index` of the run `$id` begins: tells the open pages at once, from the step (the queue would serve the
+     * announcement after the step). A live server that does not answer costs one second (config/broadcasting.php);
+     * after the first failure the run sends no more of these, so a silent Reverb does not lengthen every step.
+     */
+    public static function announceStep(string $id, int $done, int $total): void
+    {
+        if (Cache::get(self::MUTED_KEY) === $id) {
+            return;
+        }
+
+        try {
+            event(new ConnectionTestStepStarted($done, $total));
+        } catch (Throwable $e) {
+            Cache::put(self::MUTED_KEY, $id, self::STEP_SECONDS + self::ENTRY_GRACE_SECONDS);
+            Log::notice('Testing all connections: the progress was not announced.', ['exception' => $e::class]);
+        }
     }
 
     /** Tells the open pages where the run is. The live server being down changes nothing: the pages ask by themselves. */

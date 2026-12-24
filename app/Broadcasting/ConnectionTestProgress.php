@@ -12,13 +12,13 @@ use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 
 /**
  * "Test all" moved on: one connection is being tested, or the run has ended. On `private-status` (`status.view`).
- * Sent through the queue, never from the click or from a step itself: a step is one short job, the worker serves the
- * other jobs between two of them, and the announcement is one more short job. Sending it in the request or in the step
- * would make both wait for Reverb, and a Reverb that does not answer would hold the click and every step until the
- * client gives up (config/broadcasting.php limits that to a second). The payload is two numbers; the page reloads the
- * progress and the rows.
+ * Sent through the queue, never from the click: the click would wait for Reverb, and a Reverb that does not answer
+ * would hold it until the client gives up (config/broadcasting.php limits that to a second). The announcement is one
+ * more short job. The beginning of a step is the exception (ConnectionTestStepStarted): its announcement is sent in the
+ * step, because queued it would come after the step and tell the page the step is over. The payload is two numbers; the
+ * page reloads the progress and the rows.
  */
-final class ConnectionTestProgress implements ShouldBroadcast
+class ConnectionTestProgress implements ShouldBroadcast
 {
     public function __construct(
         public readonly int $done,

@@ -9,6 +9,7 @@ use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Authorization\Permission;
 use App\Broadcasting\ConnectionTestProgress;
+use App\Broadcasting\ConnectionTestStepStarted;
 use App\Connections\Connection;
 use App\Connections\ConnectionKind;
 use App\Connections\ConnectionTester;
@@ -16,6 +17,7 @@ use App\Connections\ConnectionTestRun;
 use App\Connections\TestNextConnection;
 use App\Models\User;
 use Illuminate\Broadcasting\BroadcastEvent;
+use Illuminate\Broadcasting\BroadcastManager;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Contracts\Bus\Dispatcher;
@@ -116,9 +118,11 @@ it('gives the run up again when its first step could not be queued', function ()
 it('tests every connection in turn, one job each, announces each step and ends as done', function () {
     Queue::fake();
     $announced = [];
-    Event::listen(ConnectionTestProgress::class, function (ConnectionTestProgress $e) use (&$announced): void {
-        $announced[] = [$e->done, $e->total];
-    });
+    foreach ([ConnectionTestProgress::class, ConnectionTestStepStarted::class] as $class) {
+        Event::listen($class, function (ConnectionTestProgress $e) use (&$announced): void {
+            $announced[] = [$e->done, $e->total];
+        });
+    }
     Http::fake(['*' => Http::response(versionBody(ConnectionKind::Sonarr, '4.0.11'), 200)]);
     $operator = User::factory()->operator()->create();
     [$run] = startedRun();
@@ -256,11 +260,88 @@ it('announces the progress through the queue, so neither the click nor a step wa
     Queue::assertPushed(BroadcastEvent::class, fn (BroadcastEvent $job) => $job->event instanceof ConnectionTestProgress);
 });
 
-it('lets a Reverb that does not answer hold a worker for a second at most', function () {
-    // The Pusher client sets the timeout of every request from `options.timeout` (default 30 s): the Guzzle option alone
-    // does not limit it (measured against a listener that never answers).
-    expect(config('broadcasting.connections.reverb.options.timeout'))->toBeLessThanOrEqual(1)
-        ->and(config('broadcasting.connections.reverb.client_options.connect_timeout'))->toBeLessThanOrEqual(1);
+it('lets a Reverb that does not answer hold a worker for a second or two at most', function () {
+    // A listener that accepts connections (the kernel does) and never answers. The Pusher client takes the timeout of a
+    // request from `options.timeout` (default 30 s); the Guzzle option alone does not limit it.
+    $server = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
+    expect($server)->not->toBeFalse();
+    [, $port] = explode(':', (string) stream_socket_get_name($server, false));
+    config([
+        'broadcasting.default' => 'reverb',
+        'broadcasting.connections.reverb.options.host' => '127.0.0.1',
+        'broadcasting.connections.reverb.options.port' => (int) $port,
+        'broadcasting.connections.reverb.options.scheme' => 'http',
+        'broadcasting.connections.reverb.options.useTLS' => false,
+    ]);
+    app(BroadcastManager::class)->purge('reverb');
+
+    $started = microtime(true);
+    try {
+        broadcast(new ConnectionTestStepStarted(0, 1));
+        $failed = false;
+    } catch (Throwable) {
+        $failed = true;
+    }
+    $took = microtime(true) - $started;
+    fclose($server);
+
+    expect($failed)->toBeTrue()->and($took)->toBeLessThan(3.0);
+});
+
+it('announces the beginning of a step from the step, while the row is still being tested', function () {
+    config(['queue.default' => 'database']);
+    $seen = [];
+    Event::listen(ConnectionTestStepStarted::class, function () use (&$seen): void {
+        $seen[] = [ConnectionTestRun::progress()['current'] ?? null, count(Http::recorded())];
+    });
+    Http::fake(['*' => Http::response(versionBody(ConnectionKind::Sonarr, '4.0.11'), 200)]);
+    $operator = User::factory()->operator()->create();
+    [$run] = startedRun(2);
+    dispatch(new TestNextConnection($run, $operator->id, 0));
+
+    $this->artisan('queue:work', ['--once' => true, '--tries' => 1])->assertSuccessful();
+
+    // Seen before the test of the service went out, with the service named: not after the step, from the queue.
+    expect($seen)->toBe([['sonarr-1', 0]])
+        ->and(ConnectionTestRun::progress()['current'])->toBeNull()
+        ->and(DB::table('jobs')->where('payload', 'like', '%ConnectionTestStepStarted%')->count())->toBe(0);
+});
+
+it('leaves the announcements of a step out for the rest of the run once the live server did not take one', function () {
+    Queue::fake();
+    $calls = 0;
+    Event::listen(ConnectionTestStepStarted::class, function () use (&$calls): void {
+        $calls++;
+
+        throw new RuntimeException('live server down');
+    });
+    Http::fake(['*' => Http::response(versionBody(ConnectionKind::Sonarr, '4.0.11'), 200)]);
+    $operator = User::factory()->operator()->create();
+    [$run] = startedRun(3);
+
+    runStep($run, $operator->id, 0);
+    runStep($run, $operator->id, 1);
+    runStep($run, $operator->id, 2);
+
+    expect($calls)->toBe(1)->and(ConnectionTestRun::result()['outcome'])->toBe('done');
+});
+
+it('tries the announcements again in the next run', function () {
+    Queue::fake();
+    $calls = 0;
+    Event::listen(ConnectionTestStepStarted::class, function () use (&$calls): void {
+        $calls++;
+
+        throw new RuntimeException('live server down');
+    });
+    Http::fake(['*' => Http::response(versionBody(ConnectionKind::Sonarr, '4.0.11'), 200)]);
+    $operator = User::factory()->operator()->create();
+    [$first, $ids] = startedRun(1);
+    runStep($first, $operator->id, 0);
+    $second = ConnectionTestRun::begin($ids);
+    runStep($second, $operator->id, 0);
+
+    expect($calls)->toBe(2);
 });
 
 it('lets a run that was given up make room for the next one, also without a page that asks', function () {
@@ -316,6 +397,21 @@ it('asks the database connection the queue is configured on, not the default one
     Carbon::setTestNow(now()->addSeconds(ConnectionTestRun::STALE_SECONDS + 60));
 
     expect(ConnectionTestRun::progress()['state'])->toBe('running');
+    Carbon::setTestNow();
+});
+
+it('tells the page that a running run was cancelled when it is given up after the longest wait', function () {
+    config(['queue.default' => 'database']);
+    Queue::fake();
+    $operator = User::factory()->operator()->create();
+    [$run] = startedRun(3);
+    runStep($run, $operator->id, 0);
+    DB::table('jobs')->insert(['queue' => 'default', 'payload' => 'step of '.$run, 'attempts' => 1, 'reserved_at' => now()->getTimestamp(), 'available_at' => now()->getTimestamp(), 'created_at' => now()->getTimestamp()]);
+
+    Carbon::setTestNow(now()->addSeconds(ConnectionTestRun::STEP_SECONDS + 1));
+
+    expect(ConnectionTestRun::progress())->toBeNull()
+        ->and(ConnectionTestRun::result())->toBe(['outcome' => 'cancelled', 'total' => 3, 'done' => 1]);
     Carbon::setTestNow();
 });
 

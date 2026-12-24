@@ -45,6 +45,7 @@ const {
     echoOptions,
     LIVE_POLL_ONLY,
     needsPolling,
+    LIVE_CATCHUP_MS,
     LIVE_REFRESH_MS,
     POLL_INTERVAL_MS,
     reloadSoon,
@@ -216,6 +217,7 @@ describe('useLive', () => {
         try {
             mountLive();
             setStatus('connected');
+            vi.advanceTimersByTime(LIVE_CATCHUP_MS);
             inertia.router.reload.mockClear();
 
             vi.advanceTimersByTime(LIVE_REFRESH_MS * 2);
@@ -273,6 +275,74 @@ describe('useLive', () => {
 
         // Nothing to catch up on: the page was loaded a moment ago, and a reload would be aborted when the page is left.
         expect(inertia.router.reload).not.toHaveBeenCalled();
+    });
+
+    it('asks once, after a quiet moment, for what was announced between the page being read and the subscription', () => {
+        vi.useFakeTimers();
+        try {
+            mountLive();
+            setStatus('connected');
+            vi.advanceTimersByTime(LIVE_CATCHUP_MS - 1);
+            expect(inertia.router.reload).not.toHaveBeenCalled();
+
+            vi.advanceTimersByTime(1);
+            expect(inertia.router.reload).toHaveBeenCalledOnce();
+            expect(inertia.router.reload).toHaveBeenCalledWith({
+                only: LIVE_POLL_ONLY,
+            });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('does not ask again when a message came in meanwhile, which refreshed the page anyway', () => {
+        vi.useFakeTimers();
+        try {
+            mountLive();
+            setStatus('connected');
+            const callback = echo.useEcho.mock.calls[0][2] as (
+                payload: unknown,
+            ) => void;
+            callback({ done: 1, total: 3 });
+
+            vi.advanceTimersByTime(LIVE_CATCHUP_MS);
+
+            expect(inertia.router.reload).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('asks nothing when the page is left before the quiet moment is over', () => {
+        vi.useFakeTimers();
+        try {
+            mountLive();
+            setStatus('connected');
+            cleanup?.();
+            cleanup = undefined;
+
+            vi.advanceTimersByTime(LIVE_CATCHUP_MS * 2);
+
+            expect(inertia.router.reload).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('asks for what was missed only once on the first connection, not again on a later one that already reloaded', () => {
+        vi.useFakeTimers();
+        try {
+            mountLive();
+            setStatus('connected');
+            setStatus('disconnected');
+            setStatus('connected');
+            expect(inertia.router.reload).toHaveBeenCalledOnce();
+
+            vi.advanceTimersByTime(LIVE_CATCHUP_MS * 2);
+            expect(inertia.router.reload).toHaveBeenCalledOnce();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('polls from the start when the server offers no live connection', () => {
