@@ -315,7 +315,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     <header class="tr-page-header">
         <div>
-            <h1 class="tr-page-title">{isNew ? t('connections.new_title', { kind: kindName }) : connection?.name}</h1>
+            <h1 class="tr-page-title tr-page-title--own">{isNew ? t('connections.new_title', { kind: kindName }) : connection?.name}</h1>
             {#if !isNew && connection}
                 <p class="tr-lead">{kindName} · <code>{connection.slug}</code></p>
             {/if}

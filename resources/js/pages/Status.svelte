@@ -166,7 +166,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {#if satellites.length === 0}
             <EmptyState title={t('status.satellites_empty')} body={t('status.satellites_empty_body')} />
         {:else}
-            <div class="tr-table-wrap tr-only-wide">
+            <div class="tr-table-wrap tr-wide-table">
                 <table class="tr-table" aria-label={t('status.satellites')}>
                     <thead>
                         <tr>
@@ -194,7 +194,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     </tbody>
                 </table>
             </div>
-            <ul class="tr-cardlist tr-only-narrow" aria-label={t('status.satellites')}>
+            <ul class="tr-cardlist tr-narrow-list" aria-label={t('status.satellites')}>
                 {#each satellites as s (s.id)}
                     <RowCard
                         title={s.name}
@@ -226,7 +226,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {#if connections.length === 0}
             <EmptyState title={t('status.services_empty')} body={t('connections.lead')} />
         {:else}
-            <div class="tr-table-wrap tr-only-wide">
+            <div class="tr-table-wrap tr-wide-table">
                 <table class="tr-table" aria-label={t('status.services')}>
                     <thead>
                         <tr>
@@ -274,7 +274,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     </tbody>
                 </table>
             </div>
-            <ul class="tr-cardlist tr-only-narrow" aria-label={t('status.services')}>
+            <ul class="tr-cardlist tr-narrow-list" aria-label={t('status.services')}>
                 {#each connections as c (c.slug)}
                     <RowCard title={c.name} sub={connectionSub(c)} detail={failing(c) && test_run?.current !== c.slug && !test_run?.pending?.includes(c.slug) ? t(errorKey(c)) : ''} href={can_open ? `/admin/connections/${c.slug}` : null}>
                         {#snippet end()}
@@ -296,7 +296,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <h2 id="h-status-selftest" class="tr-panel-title">{t('status.selftest')}</h2>
         <p class="tr-sub">{t('status.selftest_lead')}</p>
         <p class="tr-sub">{t('status.selftest_command')} <code class="tr-code">php artisan tesserarr:selftest</code></p>
-        <p><Link href="/admin/selftest" class="tr-row-link font-bold">{t('status.selftest_open')}</Link></p>
+        <p><Link href="/admin/selftest" class="tr-row-link tr-block-link font-bold">{t('status.selftest_open')}</Link></p>
     </section>
 
     <section aria-labelledby="h-status-backups" class="flex flex-col gap-3">

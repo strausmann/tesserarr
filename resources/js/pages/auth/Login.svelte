@@ -185,16 +185,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         height: 1px;
         background: var(--tr-line);
     }
-    .tr-check {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        min-height: 44px;
-    }
-    .tr-check input {
-        width: 20px;
-        height: 20px;
-    }
     /* Desktop: the form is always open, the reveal button is not needed. */
     .tr-login-reveal {
         display: none;

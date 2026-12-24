@@ -1,0 +1,44 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<!-- Self-test page of the dialog rule of the phone rules (e2e/ui-gate.spec.ts): a dialog whose texts and button touch the edge of its frame (no padding), and one with padding. -->
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Gate fixture</title>
+        <style>
+            body {
+                margin: 0;
+                font: 16px/1.5 sans-serif;
+                color: #111;
+                background: #fff;
+            }
+            [role='dialog'] {
+                margin: 1rem;
+                border: 1px solid #888;
+                background: #fff;
+            }
+            #padded {
+                padding: 1rem;
+            }
+            #flush {
+                padding: 0;
+            }
+        </style>
+    </head>
+    <body>
+        <div role="dialog" id="padded" aria-label="Padded">
+            <h2>Remove the share?</h2>
+            <p>The rules go with it.</p>
+            <button type="button">Remove</button>
+        </div>
+        <div role="dialog" id="flush" aria-label="Flush">
+            <h2>Remove the share?</h2>
+            <p>The rules go with it.</p>
+            <button type="button">Remove</button>
+        </div>
+    </body>
+</html>

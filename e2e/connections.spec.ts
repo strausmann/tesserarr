@@ -70,31 +70,40 @@ test('an operator creates, tests and removes a connection', async ({
     await expect(page.getByRole('link', { name: /Sonarr HD/ })).toHaveCount(0);
 });
 
-test('the detail page passes the gate at every width and theme', async ({
-    page,
-}) => {
-    // Eight runs of the gate (four viewports, two themes) in one test.
-    test.setTimeout(180_000);
-    await signInAs(page, 'operator');
-    await createSonarrHd(page);
+// A phone is a touch screen, and Playwright sets touch per context: phone widths and the others run in a context each.
+for (const touch of [true, false]) {
+    test.describe(touch ? 'phone, touch' : 'tablet and desktop', () => {
+        test.use({ hasTouch: touch, isMobile: touch });
 
-    for (const viewport of gateViewports) {
-        for (const theme of themes) {
-            await assertUiGate(page, detail, viewport, theme);
-        }
-    }
+        test('the detail page passes the gate at every width and theme', async ({
+            page,
+        }) => {
+            // Up to ten runs of the gate (five viewports, two themes) in one test.
+            test.setTimeout(180_000);
+            await signInAs(page, 'operator');
+            await createSonarrHd(page);
 
-    await page.goto('/admin/connections/sonarr-hd');
-    await page
-        .getByRole('button', { name: 'Verbindung entfernen' })
-        .first()
-        .click();
-    await page
-        .getByRole('dialog')
-        .getByRole('button', { name: 'Jetzt entfernen' })
-        .click();
-    await expect(page).toHaveURL(/\/connections$/);
-});
+            for (const viewport of gateViewports.filter(
+                (v) => v.touch === touch,
+            )) {
+                for (const theme of themes) {
+                    await assertUiGate(page, detail, viewport, theme);
+                }
+            }
+
+            await page.goto('/admin/connections/sonarr-hd');
+            await page
+                .getByRole('button', { name: 'Verbindung entfernen' })
+                .first()
+                .click();
+            await page
+                .getByRole('dialog')
+                .getByRole('button', { name: 'Jetzt entfernen' })
+                .click();
+            await expect(page).toHaveURL(/\/connections$/);
+        });
+    });
+}
 
 test('a Plex connection on http cannot start the sign-in, and says why', async ({
     page,

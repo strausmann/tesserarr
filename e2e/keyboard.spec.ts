@@ -22,6 +22,7 @@ import {
     removeShares,
 } from './support/keyboard-cases';
 import type { KeyboardCase, Memo } from './support/keyboard-cases';
+import { dialogInsetFindings } from './support/phone-rules';
 
 // With the on-screen keyboard open, the focused field, its first option and
 // the main buttons of a dialog stay in sight (CONTRIBUTING.md, "Web UI: the
@@ -133,6 +134,13 @@ async function check(
         if ((await dialog.count()) === 1) {
             await expectFrameInSight(dialog, 'the dialog');
         }
+    });
+    // Space between the frame and what a dialog shows (issue #282): a dialog whose content touches its frame is cut.
+    await step(mode, 'the dialog keeps space inside its frame', async () => {
+        expect(
+            await dialogInsetFindings(page),
+            'every dialog keeps space between its frame and its content',
+        ).toEqual([]);
     });
     await resetKeyboard(page);
 }

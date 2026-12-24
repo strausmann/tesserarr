@@ -578,8 +578,18 @@ The script runs the suite in the official Playwright container, pinned by digest
 host. The container must be the same version as `@playwright/test` in `package-lock.json`; the script stops with a named
 error when the two differ.
 
+The whole suite is long: CI runs it, and a local run is for the views you changed. CI cuts it into
+four shards (`scripts/e2e/run.sh tesserarr:e2e --shard=1/4`), each in a job of its own with its own instance and its own
+database (`Web e2e (shard n of 4)`). The job `Web — typecheck, lint, test, build` waits for the static checks and all four shards and is red when one of them is.
+
 - **UI gate** (`e2e/ui-gate.spec.ts`, ADR-0006). Every view in `gatedViews` (`e2e/support/views.ts`) is rendered at 360,
-  768 and 1440 px and at 360 × 420 (keyboard open). Each size runs in the light and the dark theme. It fails on a
+  390, 768 and 1440 px and at 360 × 420 (keyboard open); the phone sizes run in a browser with touch emulation
+  (`hasTouch`, `isMobile`). Each size runs in the light and the dark theme. At the width of a phone the **phone rules**
+  of `e2e/support/phone-rules.ts` apply as well: nothing scrolls sideways inside the page, no word is broken in the
+  middle when it would fit on a line, every input, select and text area has a font of 16 px or more, every touch target
+  is 44 px each way (a link inside running text is the one exception), and no translation key is shown instead of its
+  text. Every dialog keeps space between its frame and its content (checked in `e2e/keyboard.spec.ts`). Lists are drawn with
+  `DataList` (a table on a wide screen, cards on a phone) and row actions with `RowActions`; a new list uses them. It fails on a
   console error, an uncaught exception or a failed request (DNS, connection, abort). It fails on any 5xx answer, and on
   a 4xx answer for the page or one of its stylesheets, scripts, images, fonts or media. A 4xx answer to `fetch` or XHR
   is allowed. It also fails on horizontal scrolling and on any serious or critical axe violation. Tab walks every

@@ -1,0 +1,46 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<!-- Self-test page of the layout rules (e2e/ui-gate.spec.ts): the same page as clean.html, but the title of the tab is a key of a namespace the translation file does not know at all (`newfeature.page_title`), and a key stands in a plain <code> (not marked as a technical name). The rule knows a key by its shape, not by a list of namespaces. The gate must fail on that and on nothing else. -->
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>newfeature.page_title</title>
+        <script>
+            document.documentElement.classList.toggle(
+                'dark',
+                matchMedia('(prefers-color-scheme: dark)').matches,
+            );
+        </script>
+        <style>
+            body {
+                margin: 0;
+                font: 16px/1.5 sans-serif;
+                color: #111;
+                background: #fff;
+            }
+            main {
+                padding: 1rem;
+            }
+            button {
+                font: inherit;
+                padding: 0.5rem 1rem;
+                min-height: 44px;
+            }
+            button:focus-visible {
+                outline: 3px solid #1d4ed8;
+                outline-offset: 2px;
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <h1>Gate fixture</h1>
+            <button type="button">Continue</button>
+            <p>Saved: <code>other.never_written_text</code></p>
+        </main>
+    </body>
+</html>

@@ -382,6 +382,174 @@ describe('User detail', () => {
         expect(document.body.textContent).toContain('roles.name.user');
     });
 
+    it('saves the chosen role of the account', async () => {
+        await render(UserDetail, props({ roles: ['operator', 'user'] }), {
+            permissions: ['users.manage'],
+        });
+
+        const save = button('users.save_role')!;
+        expect(save.disabled).toBe(true);
+        const select =
+            document.querySelector<HTMLSelectElement>('#role-select')!;
+        select.value = 'operator';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        flushSync();
+        save.click();
+
+        expect(inertia.router.put).toHaveBeenCalledWith(
+            '/users/7/role',
+            { role: 'operator' },
+            expect.anything(),
+        );
+    });
+
+    it('locks only after a question in the danger zone, and can be cancelled', async () => {
+        await render(UserDetail, props(), { permissions: ['users.manage'] });
+
+        button('users.lock')!.click();
+        flushSync();
+        expect(inertia.router.post).not.toHaveBeenCalled();
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+            'users.detail.lock_ask',
+        );
+
+        button('common.cancel')!.click();
+        flushSync();
+        expect(document.querySelector('[role="alert"]')).toBeNull();
+
+        button('users.lock')!.click();
+        flushSync();
+        document
+            .querySelector<HTMLButtonElement>(
+                '[role="alert"] .tr-button--danger',
+            )!
+            .click();
+        expect(inertia.router.post).toHaveBeenCalledWith(
+            '/users/7/lock',
+            {},
+            expect.anything(),
+        );
+    });
+
+    it('unlocks a locked account at once, and offers no lock for the own account', async () => {
+        await render(
+            UserDetail,
+            props({
+                account: {
+                    id: 7,
+                    username: 'bob',
+                    display_name: 'Bob',
+                    role: 'user',
+                    locked_at: '2026-01-01',
+                    self: false,
+                },
+            }),
+            {
+                permissions: ['users.manage'],
+                errors: { lock: 'last operator' },
+            },
+        );
+
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+            'last operator',
+        );
+        button('users.unlock')!.click();
+        expect(inertia.router.delete).toHaveBeenCalledWith(
+            '/users/7/lock',
+            expect.anything(),
+        );
+
+        void unmount(app!);
+        document.body.innerHTML = '';
+        await render(
+            UserDetail,
+            props({
+                account: {
+                    id: 7,
+                    username: 'bob',
+                    display_name: 'Bob',
+                    role: 'user',
+                    locked_at: null,
+                    self: true,
+                },
+            }),
+            { permissions: ['users.manage'] },
+        );
+        expect(button('users.lock')).toBeUndefined();
+        expect(document.querySelector('#h-danger')).toBeNull();
+    });
+
+    it('names an account without a role and without a display name, lists its entries, and keeps the role save inert', async () => {
+        await render(
+            UserDetail,
+            props({
+                account: {
+                    id: 7,
+                    username: 'bob',
+                    display_name: '',
+                    role: null,
+                    locked_at: null,
+                    self: false,
+                },
+                roles: ['helper'],
+                identities: [],
+                entries: [
+                    {
+                        id: 1,
+                        at: '2026-01-01T10:00:00+00:00',
+                        who: 'Alice',
+                        source: 'ui',
+                        action: 'user.lock',
+                        subject: 'bob',
+                        outcome: 'denied',
+                    },
+                ],
+            }),
+            { permissions: ['users.manage'], errors: { role: 'refused' } },
+        );
+
+        expect(document.querySelector('h1')?.textContent).toBe('bob');
+        expect(document.body.textContent).toContain('users.no_role');
+        expect(document.body.textContent).toContain('users.local_only');
+        expect(document.body.textContent).toContain('refused');
+        expect(document.body.textContent).toContain(
+            'Alice · audit.source.ui · bob',
+        );
+        expect(button('users.save_role')!.disabled).toBe(true);
+        expect(
+            document
+                .querySelector('[aria-label="users.lock"]')
+                ?.textContent?.trim(),
+        ).toBe('users.lock_short');
+    });
+
+    it('takes a refusal of the role or the lock away as soon as the person does something else, and shows the next one again', async () => {
+        await render(UserDetail, props({ roles: ['operator', 'user'] }), {
+            permissions: ['users.manage'],
+            errors: { role: 'refused role', lock: 'refused lock' },
+        });
+        expect(document.body.textContent).toContain('refused role');
+        expect(document.body.textContent).toContain('refused lock');
+
+        // Another role chosen: the message about the old choice goes.
+        const select =
+            document.querySelector<HTMLSelectElement>('#role-select')!;
+        select.value = 'operator';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        flushSync();
+        expect(document.body.textContent).not.toContain('refused role');
+
+        // The lock question opened again: the old refusal goes.
+        button('users.lock')!.click();
+        flushSync();
+        expect(document.body.textContent).not.toContain('refused lock');
+
+        // A new request is answered again, with its own message.
+        button('users.save_role')!.click();
+        flushSync();
+        expect(document.body.textContent).toContain('refused role');
+    });
+
     it('is read-only without users.manage', async () => {
         await render(
             UserDetail,

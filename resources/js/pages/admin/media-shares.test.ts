@@ -187,23 +187,83 @@ describe('MediaShares', () => {
         );
     });
 
-    it('removes a share only after asking', async () => {
-        await render({ shares });
-
-        button('media_shares.remove').click();
-        flushSync();
-        expect(inertia.router.delete).not.toHaveBeenCalled();
-        expect(document.body.textContent).toContain(
-            'media_shares.remove_confirm.body',
+    it('offers no removal in a row: it is in the danger zone of the page a row opens', async () => {
+        await render(
+            { shares },
+            { permissions: ['shares.manage', 'grants.manage'] },
         );
 
-        inDialog('media_shares.remove').dispatchEvent(
-            new MouseEvent('click', { bubbles: true }),
+        const names = [...document.querySelectorAll('button')].map(
+            (b) => b.getAttribute('aria-label') ?? b.textContent ?? '',
+        );
+        expect(names.some((n) => n.includes('media_shares.remove'))).toBe(
+            false,
+        );
+        // The row opens the rules page (the link in the title, and the chevron for a thumb).
+        const links = [...document.querySelectorAll('a')].map(
+            (a) => new URL(a.href).pathname,
+        );
+        expect(
+            links.filter((p) => p === '/media-shares/1/grants'),
+        ).toHaveLength(2);
+    });
+
+    describe('a role that manages shares but not grants', () => {
+        const open = async () => {
+            await render({ shares }, { permissions: ['shares.manage'] });
+            button('media_shares.rename').click();
+            flushSync();
+        };
+        const removeButton = () =>
+            [
+                ...document
+                    .querySelector('#h-share-danger')!
+                    .closest('section')!
+                    .querySelectorAll('button'),
+            ].filter((b) => b.textContent?.includes('media_shares.remove'));
+
+        it('has no link to a rules page it cannot open, and the edit dialog holds the danger zone', async () => {
+            await open();
+
+            expect(
+                [...document.querySelectorAll('a')].some((a) =>
+                    a.href.endsWith('/grants'),
+                ),
+            ).toBe(false);
+            expect(document.querySelector('#h-share-danger')).not.toBeNull();
+        });
+
+        it('asks before it removes the share, and removes exactly this one', async () => {
+            await open();
+
+            removeButton()[0].click();
+            flushSync();
+            expect(inertia.router.delete).not.toHaveBeenCalled();
+            expect(document.body.textContent).toContain(
+                'media_shares.remove_confirm.body',
+            );
+
+            // The question has Cancel and the removal itself.
+            removeButton().at(-1)!.click();
+
+            expect(inertia.router.delete).toHaveBeenCalledWith(
+                '/media-shares/1',
+                expect.anything(),
+            );
+        });
+    });
+
+    it('keeps the link to the rules for a role that manages grants', async () => {
+        await render(
+            { shares },
+            { permissions: ['shares.manage', 'grants.manage'] },
         );
 
-        expect(inertia.router.delete).toHaveBeenCalledWith(
-            '/media-shares/1',
-            expect.anything(),
-        );
+        expect(
+            [...document.querySelectorAll('a')].some((a) =>
+                a.href.endsWith('/media-shares/1/grants'),
+            ),
+        ).toBe(true);
+        expect(document.querySelector('#h-share-danger')).toBeNull();
     });
 });

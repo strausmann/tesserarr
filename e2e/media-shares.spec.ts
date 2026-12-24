@@ -3,6 +3,7 @@
 
 import { expect, test } from './support/test';
 import { signInAs } from './support/gate';
+import { removeShareByName } from './support/share-removal';
 
 // The media shares page (task 17, Shares.dc.html, "Medienfreigaben"): create
 // with a readable folder, refuse one that cannot be read without naming what
@@ -65,10 +66,7 @@ test('an operator creates, renames and removes a media share', async ({
     await rename.getByRole('button', { name: 'Speichern' }).click();
     await expect(page.getByRole('row', { name: /E2E Kino/ })).toBeVisible();
 
-    await page.getByRole('button', { name: 'E2E Kino entfernen' }).click();
-    const remove = page.getByRole('dialog', { name: 'E2E Kino entfernen?' });
-    await remove.getByRole('button', { name: 'E2E Kino entfernen' }).click();
-    await expect(page.getByRole('row', { name: /E2E Kino/ })).toHaveCount(0);
+    await removeShareByName(page, 'E2E Kino');
 });
 
 test('a name that exists is refused in words', async ({ page }) => {
@@ -98,13 +96,7 @@ test('a name that exists is refused in words', async ({ page }) => {
         }
     }
 
-    await page.goto('/media-shares');
-    await page.getByRole('button', { name: 'E2E Doppelt entfernen' }).click();
-    await page
-        .getByRole('dialog', { name: 'E2E Doppelt entfernen?' })
-        .getByRole('button', { name: 'E2E Doppelt entfernen' })
-        .click();
-    await expect(page.getByRole('row', { name: /E2E Doppelt/ })).toHaveCount(0);
+    await removeShareByName(page, 'E2E Doppelt');
 });
 
 test('the same folder is refused for a second share', async ({ page }) => {
@@ -124,13 +116,7 @@ test('the same folder is refused for a second share', async ({ page }) => {
         form.getByText('Eine Medienfreigabe zeigt schon auf diesen Ordner.'),
     ).toBeVisible();
 
-    await page.goto('/media-shares');
-    await page.getByRole('button', { name: 'E2E Eins entfernen' }).click();
-    await page
-        .getByRole('dialog', { name: 'E2E Eins entfernen?' })
-        .getByRole('button', { name: 'E2E Eins entfernen' })
-        .click();
-    await expect(page.getByRole('row', { name: /E2E Eins/ })).toHaveCount(0);
+    await removeShareByName(page, 'E2E Eins');
 });
 
 test('a friend does not get the page', async ({ page }) => {

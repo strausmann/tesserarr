@@ -50,6 +50,12 @@ without a version is not planned: the data model does not allow it, and building
 | `Settings-Auth.dc.html` | Switches for `Passkey` and `Benutzername und Passwort` | ADR-0022 point 9: neither has a switch in this version; the page shows them as always on | none |
 | `Settings-Auth.dc.html` | The choice `Einladungen gelten` in `Konten und Einladungen` | The setting `invitations.default_days` has one place already, the general settings; the page shows its value and names that place | none |
 
+## Deliberate deviations from the issues
+
+| Where | What the issue asks | What the page does | Why | Decided | Issue |
+| --- | --- | --- | --- | --- | --- |
+| The rules page of a share (`/media-shares/{id}/grants`), the menu of a rule | A detail view for each entry of a list, reached from the row | The menu of a rule keeps `Regel entfernen` ("Remove rule"); a rule has no page of its own to remove it from | A rule is one line (who, what, which level). There is nothing to show on a page of its own, and the removal asks for a confirmation before it acts | 24 December 2026 | [#15](https://github.com/strausmann/tesserarr/issues/15) |
+
 ## Style, logo and tokens
 
 The artboard `Main.dc.html` ("Stil & Logo") sets the type, colours, radii and spacing. They are the Labelyard tokens,

@@ -68,17 +68,26 @@ test('the wizard tests the connection of its step and leaves on request', async 
     ).toBeVisible();
 });
 
-test('the wizard passes the gate at every width and theme', async ({
-    page,
-}) => {
-    // Eight runs of the gate (four viewports, two themes) in one test.
-    test.setTimeout(180_000);
-    await signInAs(page, 'operator');
-    await plexConnection(page);
+// A phone is a touch screen, and Playwright sets touch per context: phone widths and the others run in a context each.
+for (const touch of [true, false]) {
+    test.describe(touch ? 'phone, touch' : 'tablet and desktop', () => {
+        test.use({ hasTouch: touch, isMobile: touch });
 
-    for (const viewport of gateViewports) {
-        for (const theme of themes) {
-            await assertUiGate(page, wizard, viewport, theme);
-        }
-    }
-});
+        test('the wizard passes the gate at every width and theme', async ({
+            page,
+        }) => {
+            // Up to ten runs of the gate (five viewports, two themes) in one test.
+            test.setTimeout(180_000);
+            await signInAs(page, 'operator');
+            await plexConnection(page);
+
+            for (const viewport of gateViewports.filter(
+                (v) => v.touch === touch,
+            )) {
+                for (const theme of themes) {
+                    await assertUiGate(page, wizard, viewport, theme);
+                }
+            }
+        });
+    });
+}

@@ -15,8 +15,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import AppHead from '@/components/AppHead.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
     import LiveIndicator from '@/components/LiveIndicator.svelte';
+    import DataList from '@/components/ui/DataList.svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
     import Field from '@/components/ui/Field.svelte';
+    import RowActions from '@/components/ui/RowActions.svelte';
+    import type { DataColumn } from '@/lib/data-list';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { locale, t } from '@/lib/i18n';
     import { reloadSoon, useLive } from '@/lib/live.svelte';
@@ -51,6 +54,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         send?: typeof fetch;
         copy?: (text: string) => Promise<void>;
     } = $props();
+
+    const listColumns = $derived<DataColumn[]>([
+        { key: 'state', header: t('satellites.col.state') },
+        { key: 'last_job', header: t('satellites.col.last_job') },
+    ]);
 
     let selectedId = $state<number | null>(null);
     const selected = $derived(satellites.find((s) => s.id === selectedId) ?? satellites[0] ?? null);
@@ -267,63 +275,60 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {#if satellites.length === 0}
             <EmptyState title={t('satellites.empty.title')} body={t('satellites.empty.body')} />
         {:else}
-            <div class="tr-table-wrap">
-                <table class="tr-table" aria-label={t('satellites.list')}>
-                    <thead>
-                        <tr>
-                            <th scope="col">{t('satellites.col.satellite')}</th>
-                            <th scope="col">{t('satellites.col.state')}</th>
-                            <th scope="col">{t('satellites.col.last_job')}</th>
-                            <th scope="col"><span class="sr-only">{t('satellites.col.actions')}</span></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {#each satellites as s (s.id)}
-                            <tr aria-current={selected?.id === s.id ? 'true' : undefined}>
-                                <th scope="row">
-                                    <a href="#satellite-detail" class="tr-row-link font-bold" onclick={() => (selectedId = s.id)}>{s.name}</a>
-                                    <span class="tr-sub">{metaText(s)}</span>
-                                </th>
-                                <td>
-                                    <span class="tr-state tr-state--{kindOf(s.state)}">
-                                        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-                                            {#if kindOf(s.state) === 'ok'}
-                                                <circle cx="6" cy="6" r="5" fill="currentColor" />
-                                            {:else if kindOf(s.state) === 'warn'}
-                                                <path d="M6 1 L11 11 L1 11 Z" fill="currentColor" />
-                                            {:else if kindOf(s.state) === 'bad'}
-                                                <rect x="1" y="1" width="10" height="10" rx="1" fill="currentColor" />
-                                            {:else}
-                                                <circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5" />
-                                            {/if}
-                                        </svg>
-                                        <span>{stateText(s)}</span>
-                                    </span>
-                                </td>
-                                <td>
-                                    <span class="tr-sub-block">
-                                        <span>{jobText(s)}</span>
-                                        <span class="tr-sub">{t('satellites.used', { when: when(s.token_last_used_at) })}</span>
-                                    </span>
-                                </td>
-                                <td class="tr-nowrap">
-                                    {#if s.state !== 'revoked'}
-                                        <button
-                                            type="button"
-                                            class="tr-icon-button"
-                                            aria-label={t('satellites.probe_label', { name: s.name })}
-                                            title={t('satellites.probe_label', { name: s.name })}
-                                            onclick={() => probe(s)}
-                                        >
-                                            <RefreshCw size={18} aria-hidden="true" />
-                                        </button>
-                                    {/if}
-                                </td>
-                            </tr>
-                        {/each}
-                    </tbody>
-                </table>
-            </div>
+            <DataList
+                label={t('satellites.list')}
+                rows={satellites}
+                rowKey={(s) => s.id}
+                columns={listColumns}
+                titleHeader={t('satellites.col.satellite')}
+                actionsHeader={t('satellites.col.actions')}
+                open={{ href: () => '#satellite-detail', label: (s) => t('row.open', { name: s.name }), onclick: (s) => (selectedId = s.id) }}
+                current={(s) => selected?.id === s.id}
+            >
+                {#snippet title(s)}
+                    <a href="#satellite-detail" class="tr-row-link font-bold" onclick={() => (selectedId = s.id)}>{s.name}</a>
+                    <span class="tr-sub">{metaText(s)}</span>
+                {/snippet}
+                <!-- A phone: the name and its version, the state, the last job, one line each. -->
+                {#snippet summary(s)}
+                    {@render title(s)}
+                    <span class="tr-card-meta">{@render cell(s, { key: 'state', header: '' })}</span>
+                    <span class="tr-sub tr-card-meta">{jobText(s)}</span>
+                {/snippet}
+                {#snippet cell(s, column)}
+                    {#if column.key === 'state'}
+                        <span class="tr-state tr-state--{kindOf(s.state)}">
+                            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                                {#if kindOf(s.state) === 'ok'}
+                                    <circle cx="6" cy="6" r="5" fill="currentColor" />
+                                {:else if kindOf(s.state) === 'warn'}
+                                    <path d="M6 1 L11 11 L1 11 Z" fill="currentColor" />
+                                {:else if kindOf(s.state) === 'bad'}
+                                    <rect x="1" y="1" width="10" height="10" rx="1" fill="currentColor" />
+                                {:else}
+                                    <circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+                                {/if}
+                            </svg>
+                            <span>{stateText(s)}</span>
+                        </span>
+                    {:else}
+                        <span class="tr-sub-block">
+                            <span>{jobText(s)}</span>
+                            <span class="tr-sub">{t('satellites.used', { when: when(s.token_last_used_at) })}</span>
+                        </span>
+                    {/if}
+                {/snippet}
+                {#snippet actions(s)}
+                    {#if s.state !== 'revoked'}
+                        <RowActions
+                            name={s.name}
+                            actions={[
+                                { key: 'probe', label: t('satellites.probe_label', { name: s.name }), icon: RefreshCw, onclick: () => probe(s) },
+                            ]}
+                        />
+                    {/if}
+                {/snippet}
+            </DataList>
             <p class="tr-sub">{t('satellites.row_hint')}</p>
             {#if probeNote}
                 <p class={probeNote.bad ? 'tr-error' : 'tr-sub'} role="status">{probeNote.text}</p>

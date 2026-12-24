@@ -61,7 +61,13 @@ Bis dahin bietet die Seite nur Ordner dieses Servers an.
 ## Was du später ändern kannst
 
 - Eine Freigabe **umbenennen** und ändern, was sie **enthält**, geht jederzeit. Ihr Ordner bleibt.
-- Eine Freigabe **entfernen** geht nach einer Rückfrage. Die Dateien im Ordner bleiben unberührt.
+- Eine Freigabe **entfernen** geht nach einer Rückfrage. Die Dateien im Ordner bleiben unberührt. Das Entfernen ist keine
+  Aktion einer Zeile in der Liste: Öffne die Freigabe (die Zeile oder den Pfeil an ihrem Ende), dort steht **Entfernen**
+  im Gefahrenbereich am Ende der Regelseite. Eine Rolle, die Freigaben, aber keine Berechtigungen verwalten darf, hat
+  keine Regelseite zum Öffnen; dort steht der Gefahrenbereich im Bearbeiten-Dialog (der Stift). Eine Freigabe, die noch
+  Regeln hat, lässt sich nicht entfernen; nimm zuerst ihre Regeln weg.
+- Am **Handy** ist die Liste ein Stapel Karten: Der Name öffnet die Regeln, der Stift benennt um. Auf einem breiten
+  Bildschirm ist sie eine Tabelle.
 - Den **Ordner** einer Freigabe kannst du nicht ändern. Freigaberegeln nennen Pfade unterhalb der Wurzel, und eine
   verschobene Wurzel gäbe ihnen unbemerkt eine andere Bedeutung. Für einen anderen Ordner legst du eine neue Freigabe an.
 

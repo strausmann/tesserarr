@@ -5,6 +5,12 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { assertArtboard } from './artboard';
+import {
+    PHONE_MAX_WIDTH,
+    assertLayoutRules,
+    assertPhoneRules,
+    measurePhone,
+} from './phone-rules';
 import type { GatedView, Role, Theme } from './views';
 
 export type Viewport = { width: number; height: number };
@@ -72,6 +78,19 @@ async function walkFocus(
                 el.closest('[inert]')
             ) {
                 return false;
+            }
+            // What lies in a folded <details> (but not its summary) is not reachable until it is opened.
+            for (
+                let d = el.closest('details');
+                d !== null;
+                d = d.parentElement?.closest('details') ?? null
+            ) {
+                if (
+                    !d.open &&
+                    !el.closest('summary')?.parentElement?.isSameNode(d)
+                ) {
+                    return false;
+                }
             }
             if (
                 el instanceof HTMLInputElement &&
@@ -189,7 +208,9 @@ const PAGE_RESOURCES = new Set([
  * no serious or critical axe violation, no failed request (DNS, connection,
  * abort), no 5xx answer, no 4xx answer for the document or a stylesheet,
  * script, image, font or media file (4xx on fetch/XHR is allowed), and no
- * console error or uncaught exception. A screenshot is attached to the
+ * console error or uncaught exception. At the width of a phone (up to
+ * PHONE_MAX_WIDTH) the phone rules of e2e/support/phone-rules.ts apply as well.
+ * A screenshot is attached to the
  * report; it is not compared with anything.
  */
 export async function assertUiGate(
@@ -262,9 +283,14 @@ export async function assertUiGate(
             content: document.documentElement.scrollWidth,
             viewport: document.documentElement.clientWidth,
         }));
+        // The boxes that reach out are named: a number alone sends the next person looking for them.
+        const reaching =
+            scroll.content > scroll.viewport
+                ? (await measurePhone(page)).page.slice(1).join('; ')
+                : '';
         expect(
             scroll.content,
-            `no horizontal scrolling: content ${scroll.content}px wide in a ${scroll.viewport}px viewport`,
+            `no horizontal scrolling: content ${scroll.content}px wide in a ${scroll.viewport}px viewport${reaching ? ` (${reaching})` : ''}`,
         ).toBeLessThanOrEqual(scroll.viewport);
 
         const focus = await walkFocus(page);
@@ -308,6 +334,16 @@ export async function assertUiGate(
         ).toEqual([]);
         expect(failedRequests, 'no failed request').toEqual([]);
         expect(consoleErrors, 'no console error').toEqual([]);
+
+        // At the width of a phone, with touch emulation: nothing scrolls sideways, no word breaks in the middle,
+        // inputs of 16 px, targets of 44 px, no raw translation key (issue #282).
+        // The layout rules (no sideways scrolling, no crushed or cut-off text, no broken word, no raw key) hold at
+        // every width.
+        if (viewport.width <= PHONE_MAX_WIDTH) {
+            await assertPhoneRules(page);
+        } else {
+            await assertLayoutRules(page);
+        }
     } finally {
         page.off('console', onConsole);
         page.off('pageerror', onPageError);

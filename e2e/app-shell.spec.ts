@@ -43,6 +43,17 @@ test.describe('app frame, narrow', () => {
         ).toHaveCount(0);
     });
 
+    test('keeps 12 px above the content of the top bar (issue #15), more under a notch', async ({
+        page,
+    }) => {
+        const padding = await page
+            .locator('.tr-topbar')
+            .evaluate((bar) => parseFloat(getComputedStyle(bar).paddingTop));
+
+        // No notch in the test browser: the safe area is 0 and the 12 px of the issue stay.
+        expect(padding).toBeGreaterThanOrEqual(12);
+    });
+
     test('opens and closes the drawer with the hamburger and keeps aria-expanded in sync', async ({
         page,
     }) => {

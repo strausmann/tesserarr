@@ -34,6 +34,21 @@ trait RefusesGuardedChanges
             return response()->json($body, $status);
         }
 
-        return back()->withErrors([$field => $message]);
+        return back()->withErrors([$field => $this->shown($error, $message, $permissions)]);
+    }
+
+    /**
+     * What the page says: the refusals of the guard rules carry an English text for logs and API clients; a person
+     * reads them in the language of the interface (`guard.<error>` in lang/*.json). Any other refusal already comes
+     * with a translated text and is shown as it is.
+     *
+     * @param  list<Permission>  $permissions
+     */
+    private function shown(string $error, string $message, array $permissions): string
+    {
+        $key = 'guard.'.$error;
+        $text = __($key, ['permissions' => implode(', ', Permission::values($permissions))]);
+
+        return $text === $key ? $message : $text;
     }
 }
