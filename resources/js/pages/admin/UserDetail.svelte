@@ -70,8 +70,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let chosenRole = $state<string | null>(null);
     const chosen = $derived(chosenRole ?? account.role ?? '');
 
+    // A refusal stays on the page until the person does something else (picks another role, opens the question again);
+    // the answer to the next request is shown again.
+    let roleMessageSeen = $state(false);
+    let lockMessageSeen = $state(false);
+
     function saveRole(): void {
         if (chosen) {
+            roleMessageSeen = false;
             router.put(`/users/${account.id}/role`, { role: chosen }, { preserveScroll: true, onSuccess: () => (chosenRole = null) });
         }
     }
@@ -82,6 +88,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     function setLock(locked: boolean): void {
         const url = `/users/${account.id}/lock`;
+        lockMessageSeen = false;
         const done = { preserveScroll: true, onFinish: () => (asking = false) };
         if (locked) {
             router.post(url, {}, done);
@@ -109,11 +116,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <section aria-labelledby="h-role" class="tr-panel">
             <h2 id="h-role" class="tr-panel-title">{t('users.detail.role')}</h2>
             <p class="tr-sub">{t('users.detail.role_lead')}</p>
-            {#if errors.role}
+            {#if errors.role && !roleMessageSeen}
                 <p class="tr-error" role="alert">{errors.role}</p>
             {/if}
             <div class="tr-role-cell">
-                <select id="role-select" class="tr-select" aria-label={t('users.role_of', { name: shown })} value={chosen} onchange={(e) => (chosenRole = e.currentTarget.value)}>
+                <select id="role-select" class="tr-select" aria-label={t('users.role_of', { name: shown })} value={chosen} onchange={(e) => { chosenRole = e.currentTarget.value; roleMessageSeen = true; }}>
                     {#each roles as option (option)}
                         <option value={option}>{roleLabel(option)}</option>
                     {/each}
@@ -177,7 +184,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <section aria-labelledby="h-danger" class="tr-danger-zone flex flex-col flex-nowrap items-stretch gap-3">
             <h2 id="h-danger" class="tr-panel-title">{t('users.detail.danger')}</h2>
             <p>{account.locked_at ? t('users.detail.unlock_body') : t('users.detail.lock_body')}</p>
-            {#if errors.lock}
+            {#if errors.lock && !lockMessageSeen}
                 <p class="tr-error" role="alert">{errors.lock}</p>
             {/if}
             {#if account.locked_at}
@@ -196,7 +203,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     </div>
                 </div>
             {:else}
-                <button type="button" class="tr-button tr-button--danger self-start" aria-label={t('users.lock', { name: shown })} onclick={() => (asking = true)}>
+                <button type="button" class="tr-button tr-button--danger self-start" aria-label={t('users.lock', { name: shown })} onclick={() => { asking = true; lockMessageSeen = true; }}>
                     {t('users.lock_short')}
                 </button>
             {/if}

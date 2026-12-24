@@ -523,6 +523,33 @@ describe('User detail', () => {
         ).toBe('users.lock_short');
     });
 
+    it('takes a refusal of the role or the lock away as soon as the person does something else, and shows the next one again', async () => {
+        await render(UserDetail, props({ roles: ['operator', 'user'] }), {
+            permissions: ['users.manage'],
+            errors: { role: 'refused role', lock: 'refused lock' },
+        });
+        expect(document.body.textContent).toContain('refused role');
+        expect(document.body.textContent).toContain('refused lock');
+
+        // Another role chosen: the message about the old choice goes.
+        const select =
+            document.querySelector<HTMLSelectElement>('#role-select')!;
+        select.value = 'operator';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        flushSync();
+        expect(document.body.textContent).not.toContain('refused role');
+
+        // The lock question opened again: the old refusal goes.
+        button('users.lock')!.click();
+        flushSync();
+        expect(document.body.textContent).not.toContain('refused lock');
+
+        // A new request is answered again, with its own message.
+        button('users.save_role')!.click();
+        flushSync();
+        expect(document.body.textContent).toContain('refused role');
+    });
+
     it('is read-only without users.manage', async () => {
         await render(
             UserDetail,

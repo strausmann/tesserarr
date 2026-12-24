@@ -33,6 +33,7 @@ use App\Privacy\EmailEntryDisabled;
 use App\Privacy\EmailKeyUnusable;
 use App\Settings\SettingKey;
 use App\Settings\SettingsRegistry;
+use App\Support\PageParameter;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -75,11 +76,12 @@ final class UserController extends Controller
 
     public function index(Request $request, #[CurrentUser] User $actor): Response
     {
-        $request->validate(['page' => ['sometimes', 'integer', 'min:1']]);
+        // A page number nobody can have is the first page, one behind the end the last (App\Support\PageParameter).
+        $page = PageParameter::page($request->query('page'), User::query()->count(), self::PER_PAGE);
         $users = User::query()
             ->with(['roles:id,name', 'identities'])
             ->orderBy('username')
-            ->paginate(self::PER_PAGE)
+            ->paginate(self::PER_PAGE, page: $page)
             ->withQueryString();
 
         return Inertia::render('admin/Users', [
@@ -264,7 +266,10 @@ final class UserController extends Controller
             return $this->refuse($request, 'last_operator', 409, 'role', $e->getMessage());
         }
 
-        return to_route('users.index');
+        // Back to the page the change was made on (the account page), not to the list; a toast says it was done.
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('users.role_saved')]);
+
+        return back(fallback: route('users.show', $user));
     }
 
     public function lock(Request $request, User $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
@@ -310,6 +315,9 @@ final class UserController extends Controller
             return $this->refuse($request, 'last_operator', 409, 'lock', $e->getMessage());
         }
 
-        return to_route('users.index');
+        // Back to the page the change was made on (the account page), not to the list; a toast says it was done.
+        Inertia::flash('toast', ['type' => 'success', 'message' => __($locked ? 'users.lock_done' : 'users.unlock_done')]);
+
+        return back(fallback: route('users.show', $user));
     }
 }

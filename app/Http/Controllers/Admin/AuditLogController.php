@@ -14,6 +14,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Settings\SettingKey;
 use App\Settings\SettingsRegistry;
+use App\Support\PageParameter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
@@ -51,9 +52,10 @@ final class AuditLogController extends Controller
             'source' => ['sometimes', 'string', 'in:all,'.implode(',', array_keys(self::SOURCES))],
             'who' => ['sometimes', 'nullable', 'string', 'regex:/\A(user:\d+|cli|satellite:\d+)\z/'],
             'q' => ['sometimes', 'nullable', 'string', 'max:100'],
-            'before' => ['sometimes', 'integer', 'min:1'],
-            'after' => ['sometimes', 'integer', 'min:1'],
         ]);
+        // The cursors are read by App\Support\PageParameter: a value nobody can have is no cursor, never a 500.
+        $filters['before'] = PageParameter::cursor($request->query('before'));
+        $filters['after'] = PageParameter::cursor($request->query('after'));
         $period = (string) ($filters['period'] ?? '7d');
         $source = (string) ($filters['source'] ?? 'all');
         $who = isset($filters['who']) ? (string) $filters['who'] : null;
@@ -61,10 +63,10 @@ final class AuditLogController extends Controller
 
         $filtered = fn (): Builder => $this->filtered($period, $source, $who, $q);
 
-        if (isset($filters['after'])) {
-            $page = $filtered()->where('id', '>', (int) $filters['after'])->orderBy('id')->limit($perPage)->get()->reverse()->values();
+        if ($filters['after'] !== null) {
+            $page = $filtered()->where('id', '>', $filters['after'])->orderBy('id')->limit($perPage)->get()->reverse()->values();
         } else {
-            $page = $filtered()->when(isset($filters['before']), fn (Builder $b) => $b->where('id', '<', (int) $filters['before']))
+            $page = $filtered()->when($filters['before'] !== null, fn (Builder $b) => $b->where('id', '<', $filters['before']))
                 ->orderByDesc('id')->limit($perPage)->get();
         }
 

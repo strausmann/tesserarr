@@ -67,7 +67,59 @@ it('lists the accounts 25 to a page, with the links to the other pages', functio
         ->has('pager.newer')
         ->where('pager.older', null));
 
-    $this->actingAs($operator)->getJson('/users?page=0')->assertUnprocessable();
+});
+
+it('answers every value of the page number with a page of accounts, never an error and never an empty list', function (string $page, int $shown, int $current) {
+    $operator = User::factory()->operator()->create(['username' => 'alice']);
+    foreach (range(1, 30) as $n) {
+        User::factory()->withRole(Roles::USER)->create(['username' => sprintf('person-%02d', $n)]);
+    }
+
+    // 31 accounts: page 1 has 25, page 2 has 6. Behind the end is the last page; nonsense is the first.
+    $this->actingAs($operator)->get('/users?page='.$page)->assertOk()->assertInertia(fn (Assert $p) => $p
+        ->has('users', $shown)
+        ->where('pager.page', $current)
+        ->where('pager.total', 31));
+})->with([
+    'behind the end' => ['99', 6, 2],
+    'beyond a bigint column' => ['9223372036854775808', 6, 2],
+    'the largest bigint' => ['9223372036854775807', 6, 2],
+    'zero' => ['0', 25, 1],
+    'negative' => ['-1', 25, 1],
+    'a fraction' => ['1.5', 25, 1],
+    'a word' => ['abc', 25, 1],
+    'an exponent' => ['1e3', 25, 1],
+    'empty' => ['', 25, 1],
+]);
+
+it('goes back to the page of the account after the role or the lock was changed there', function () {
+    $operator = User::factory()->operator()->create();
+    $other = User::factory()->operator()->create();
+    $bob = User::factory()->withRole(Roles::USER)->create();
+    $page = "/users/{$bob->id}";
+
+    $this->actingAs($operator)->from($page)->put("/users/{$bob->id}/role", ['role' => Roles::OPERATOR])->assertRedirect($page);
+    $this->actingAs($operator)->from($page)->post("/users/{$bob->id}/lock")->assertRedirect($page);
+    $this->actingAs($operator)->from($page)->delete("/users/{$bob->id}/lock")->assertRedirect($page);
+    // Without a referrer the account page is the fallback, not the list.
+    $this->actingAs($operator)->put("/users/{$bob->id}/role", ['role' => Roles::USER])->assertRedirect($page);
+    expect($other->exists)->toBeTrue();
+});
+
+it('tells the last-operator refusal in the language of the page, as a form answer, and in English as JSON', function () {
+    $operator = User::factory()->operator()->create(['locale' => 'de']);
+    $other = User::factory()->withRole(Roles::USER)->create();
+
+    // The only operator may not be demoted by another operator: here the operator demotes themselves.
+    $this->actingAs($operator)->from("/users/{$operator->id}")->put("/users/{$operator->id}/role", ['role' => Roles::USER])
+        ->assertRedirect("/users/{$operator->id}")
+        ->assertSessionHasErrors(['role' => __('guard.last_operator', [], 'de')]);
+    expect(__('guard.last_operator', [], 'de'))->not->toBe(__('guard.last_operator', [], 'en'));
+
+    $this->actingAs($operator)->putJson("/users/{$operator->id}/role", ['role' => Roles::USER])
+        ->assertStatus(409)
+        ->assertJsonPath('error', 'last_operator');
+    expect($other->exists)->toBeTrue();
 });
 
 it('changes the role of a user, logs it and names both roles', function () {
@@ -75,7 +127,8 @@ it('changes the role of a user, logs it and names both roles', function () {
     $friend = User::factory()->withRole(Roles::USER)->create();
     Role::create(['name' => 'helper', 'guard_name' => 'web'])->syncPermissions(['audit.view']);
 
-    $this->actingAs($operator)->put("/users/{$friend->id}/role", ['role' => 'helper'])->assertRedirect('/users');
+    // Back to the page of the account (issue #282), not to the list.
+    $this->actingAs($operator)->put("/users/{$friend->id}/role", ['role' => 'helper'])->assertRedirect("/users/{$friend->id}");
 
     $entry = AuditEntry::query()->where('action', 'role.assign')->sole();
     expect($friend->fresh()?->getRoleNames()->all())->toBe(['helper'])
@@ -109,10 +162,10 @@ it('locks and unlocks a user and logs both', function () {
     $operator = User::factory()->operator()->create();
     $friend = User::factory()->withRole(Roles::USER)->create();
 
-    $this->actingAs($operator)->post("/users/{$friend->id}/lock")->assertRedirect('/users');
+    $this->actingAs($operator)->post("/users/{$friend->id}/lock")->assertRedirect("/users/{$friend->id}");
     expect($friend->fresh()?->locked_at)->not->toBeNull();
 
-    $this->actingAs($operator)->delete("/users/{$friend->id}/lock")->assertRedirect('/users');
+    $this->actingAs($operator)->delete("/users/{$friend->id}/lock")->assertRedirect("/users/{$friend->id}");
     expect($friend->fresh()?->locked_at)->toBeNull()
         ->and(AuditEntry::query()->whereIn('action', ['user.lock', 'user.unlock'])->count())->toBe(2);
 });

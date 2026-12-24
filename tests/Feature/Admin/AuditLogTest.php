@@ -108,3 +108,19 @@ it('names the deleted role on the log page, though the role is gone', function (
         ->where('entries.0.action', 'role.delete')
         ->where('entries.0.subject', 'helpers'));
 });
+
+it('answers every value of the cursors with the first page, never an error', function (string $query) {
+    $operator = User::factory()->operator()->create(['username' => 'alice']);
+    logEntries(3, Actor::user($operator));
+
+    $this->actingAs($operator)->get('/audit?source=ui&'.$query)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->has('entries', 3));
+})->with([
+    'before beyond a bigint column' => ['before=9223372036854775808'],
+    'after beyond a bigint column' => ['after=9223372036854775808'],
+    'before the largest bigint' => ['before=9223372036854775807'],
+    'negative' => ['before=-4'],
+    'a word' => ['after=abc'],
+    'a fraction' => ['before=1.5'],
+    'page, which this list does not know' => ['page=99999999999999999999'],
+]);
