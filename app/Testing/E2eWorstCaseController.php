@@ -18,9 +18,11 @@ use App\MediaShares\MediaShare;
 use App\MediaShares\SiteType;
 use App\Models\User;
 use App\Runtime\E2eImage;
+use Illuminate\Hashing\BcryptHasher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
 
@@ -72,25 +74,36 @@ final class E2eWorstCaseController extends Controller
 
         // Sixty accounts are sixty password hashes: more than the 30 seconds PHP allows a request.
         set_time_limit(0);
+        // The passwords are never used (nobody signs in as these accounts): the cheapest hash keeps the request short
+        // on a small CI machine. This route exists in the end-to-end image only.
+        $hasher = Hash::driver('bcrypt');
+        if ($hasher instanceof BcryptHasher) {
+            $hasher->setRounds(4);
+        }
 
         // All or nothing: the marker account is the first thing written, so a request that fails halfway must not
         // leave a half-seeded instance that the next request takes for a finished one.
         // Workers of one run ask at the same moment: the lock lets the first seed and the others find it done.
-        $seeded = DB::transaction(function () use ($index): bool {
-            DB::select('select pg_advisory_xact_lock(?)', [2026122401]);
-            if (User::query()->where('username', 'worst-01')->exists()) {
-                return false;
-            }
-            $roles = $this->roles();
-            $users = $this->accounts($roles);
-            $this->tokens($users);
-            $shares = $this->shares($index, $users);
-            $this->satellites();
-            $this->audit($users, $shares);
-            $this->invitations($users);
+        try {
+            $seeded = DB::transaction(function () use ($index): bool {
+                DB::select('select pg_advisory_xact_lock(?)', [2026122401]);
+                if (User::query()->where('username', 'worst-01')->exists()) {
+                    return false;
+                }
+                $roles = $this->roles();
+                $users = $this->accounts($roles);
+                $this->tokens($users);
+                $shares = $this->shares($index, $users);
+                $this->satellites();
+                $this->audit($users, $shares);
+                $this->invitations($users);
 
-            return true;
-        });
+                return true;
+            });
+        } catch (\Throwable $e) {
+            // The page of a server error says nothing; this route exists in the end-to-end image only, so it may say what failed.
+            return response()->json(['error' => $e::class.': '.$e->getMessage(), 'at' => $e->getFile().':'.$e->getLine()], 500, $headers);
+        }
 
         return response()->json(['seeded' => $seeded] + $this->ids(), $seeded ? 201 : 200, $headers);
     }
