@@ -77,10 +77,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         loading = true;
         error = '';
         const result = await startTotp(replace);
-        setup = result.ok ? await totpSetup() : null;
+        const made = result.ok ? await totpSetup() : null;
         loading = false;
+        if (made !== null && 'throttled' in made) {
+            setup = null;
+            error = made.throttled;
+
+            return;
+        }
+        setup = made;
         if (setup === null) {
-            error = t('account.totp.setup_failed');
+            // A refusal of the first step (the rate limit included) says why; only a missing answer is a fault.
+            error = !result.ok && result.message !== '' ? result.message : t('account.totp.setup_failed');
         }
     }
 

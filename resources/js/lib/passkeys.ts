@@ -9,6 +9,7 @@ import {
     UserCancelledError,
 } from '@laravel/passkeys';
 import { t } from './i18n';
+import { isThrottled, throttledText } from './throttled';
 
 /**
  * What went wrong with a passkey, in words for the person (task 11).
@@ -20,6 +21,8 @@ import { t } from './i18n';
  * - `cancelled`: the person closed the prompt (or it timed out).
  * - `exists`: this device holds a passkey of the account already.
  * - `unsupported`: the browser has no WebAuthn.
+ * - `throttled`: the rate limit (429): its own text (lib/throttled.ts), no fault of the passkey. The client of
+ *   the library sends its own requests, so the wait of `Retry-After` is not known here.
  * - `failed`: anything else, with the server's message when it sent one.
  */
 export type PasskeyProblemCode =
@@ -27,6 +30,7 @@ export type PasskeyProblemCode =
     | 'cancelled'
     | 'exists'
     | 'unsupported'
+    | 'throttled'
     | 'failed';
 
 export type PasskeyProblem = { code: PasskeyProblemCode; message: string };
@@ -74,6 +78,9 @@ export function explainPasskeyError(
             code: 'unsupported',
             message: translate('passkeys.unsupported'),
         };
+    }
+    if (error instanceof ServerError && isThrottled(error.status)) {
+        return { code: 'throttled', message: throttledText() };
     }
     if (error instanceof ServerError && error.message !== '') {
         return { code: 'failed', message: error.message };

@@ -48,6 +48,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         failed = false;
         const result = await testConnection(connection.slug);
         testing = false;
+        if (result === 'throttled') {
+            return;
+        }
         if (result === null) {
             failed = true;
 

@@ -127,7 +127,7 @@ it('reuses the fixture account on a second sign-in', function () {
 
 it('starts each sign-in with an empty throttle counter, so what an earlier spec used up cannot refuse the next', function () {
     bootE2eImage($this->root);
-    Route::middleware('web')->get('/_probe/throttled', fn () => 'ok')->middleware('throttle:2,1');
+    Route::middleware('web')->get('/_probe/throttled', fn () => 'ok')->middleware('throttle:2,1,probe');
 
     $this->get('/_testing/login/operator');
     $this->get('/_probe/throttled')->assertOk();

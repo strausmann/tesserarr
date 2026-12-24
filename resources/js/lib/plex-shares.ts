@@ -103,7 +103,9 @@ export function errorKind(error: string): 'reauth' | 'unreachable' {
 
 async function answer<T>(response: Response): Promise<T> {
     if (!response.ok) {
-        throw new Error(`status ${response.status}`);
+        throw Object.assign(new Error(`status ${response.status}`), {
+            status: response.status,
+        });
     }
 
     return (await response.json()) as T;

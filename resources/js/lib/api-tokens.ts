@@ -55,7 +55,10 @@ export type IssueResult =
     | { ok: true; token: TokenRow; plainText: string }
     | { ok: false; reason: 'validation'; errors: Record<string, string> }
     | { ok: false; reason: 'privilege_escalation'; refused: string[] }
-    | { ok: false; reason: 'confirm_password' | 'signed_out' | 'failed' };
+    | {
+          ok: false;
+          reason: 'confirm_password' | 'signed_out' | 'throttled' | 'failed';
+      };
 
 /** The preset whose permissions are exactly $selected, or CUSTOM. */
 export function presetOf(selected: string[], presets: Preset[]): string {
@@ -125,6 +128,10 @@ export async function issueToken(
     }
     if (response.status === 401) {
         return { ok: false, reason: 'signed_out' };
+    }
+    // The rate limit has its toast (lib/throttled.ts): no fault to report.
+    if (response.status === 429) {
+        return { ok: false, reason: 'throttled' };
     }
 
     return { ok: false, reason: 'failed' };

@@ -3,6 +3,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { bytesText } from './backups';
+import type { PlexPin, TestAnswer } from './connections';
 import {
     errorKey,
     pollPlexLink,
@@ -79,9 +80,10 @@ describe('the session API', () => {
             reauth_required: false,
             checked_at: null,
         });
-        expect((await testConnection('sonarr-4k', send))?.version).toBe(
-            '4.0.0',
-        );
+        expect(
+            ((await testConnection('sonarr-4k', send)) as TestAnswer | null)
+                ?.version,
+        ).toBe('4.0.0');
         expect(vi.mocked(send).mock.calls[0][0]).toBe(
             '/api/v1/app/connections/sonarr-4k/test',
         );
@@ -102,14 +104,14 @@ describe('the session API', () => {
     it('starts a Plex sign-in and polls it', async () => {
         expect(
             (
-                await startPlexLink(
+                (await startPlexLink(
                     'plex-a',
                     answer(200, {
                         pin_id: 7,
                         auth_url: 'https://app.plex.tv/auth',
                         expires_in: 900,
                     }),
-                )
+                )) as PlexPin | null
             )?.pin_id,
         ).toBe(7);
         expect(await startPlexLink('plex-a', answer(502))).toBeNull();

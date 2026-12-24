@@ -147,14 +147,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
         if (result.reason === 'validation') {
             fieldError = result.errors.name ?? t('satellites.register_failed');
-        } else {
-            registerError = t(
-                result.reason === 'signed_out'
-                    ? 'tokens.signed_out'
-                    : result.reason === 'throttled'
-                      ? 'satellites.register_throttled'
-                      : 'satellites.register_failed',
-            );
+        } else if (result.reason !== 'throttled') {
+            // The rate limit has its toast (lib/throttled.ts): no fault of its own to report.
+            registerError = t(result.reason === 'signed_out' ? 'tokens.signed_out' : 'satellites.register_failed');
         }
     }
 
@@ -181,6 +176,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     async function probe(s: SatelliteRow): Promise<void> {
         const result = await probeSatellite(s.id, send);
+        if (result === 'throttled') {
+            return;
+        }
         probeNote = {
             id: s.id,
             text: t(`satellites.probe_${result}`, { name: s.name }),
@@ -199,7 +197,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         revokeError = null;
-        if (await revokeSatellite(selected.id, send)) {
+        const revoked = await revokeSatellite(selected.id, send);
+        if (revoked === 'throttled') {
+            return;
+        }
+        if (revoked) {
             confirming = false;
             if (issued?.satellite.id === selected.id) {
                 issued = null;

@@ -65,8 +65,6 @@ final class LimitRequestBody
         'password.confirm.store',
         'passkey.login',
         'passkey.login-options',
-        'passkey.confirm',
-        'passkey.confirm-options',
         'passkey.registration-options',
     ];
 

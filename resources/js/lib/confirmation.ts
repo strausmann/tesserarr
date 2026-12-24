@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Passkeys } from '@laravel/passkeys';
-import { appHeaders } from './app-api';
+import { appHeaders, inlineFetch } from './app-api';
+import { isThrottled, retryAfter, throttledText } from './throttled';
+import { appFetch } from './updates.svelte';
 
 /**
  * A fresh second factor for one security change (task 11, App\Mfa\ConfirmationProof):
@@ -68,7 +70,7 @@ export type ConfirmationState = { confirmed: boolean; kinds: ProofKind[] };
 /** Whether a fresh proof for $action is there, and the ways the signed-in account can confirm it. */
 export async function confirmationState(
     action: SecurityAction,
-    send: Send = fetch,
+    send: Send = (input, init) => appFetch(input, init),
 ): Promise<ConfirmationState> {
     const response = await json(send, `/confirmation/${action}`, 'GET');
     if (!response.ok) {
@@ -94,6 +96,14 @@ async function refusal(
 ): Promise<ConfirmResult> {
     let message = '';
     let field = fields[0];
+    // The rate limit is no wrong code: its own text, with the wait (lib/throttled.ts), shown in the dialog.
+    if (isThrottled(response.status)) {
+        return {
+            ok: false,
+            field,
+            message: throttledText(retryAfter(response.headers)),
+        };
+    }
     try {
         const body = (await response.json()) as {
             message?: string;
@@ -119,7 +129,7 @@ async function refusal(
 export async function confirmWithCode(
     action: SecurityAction,
     code: string,
-    send: Send = fetch,
+    send: Send = inlineFetch,
 ): Promise<ConfirmResult> {
     const response = await json(send, `/confirmation/${action}/totp`, 'POST', {
         code: code.replace(/\s+/g, ''),
@@ -132,7 +142,7 @@ export async function confirmWithCode(
 export async function confirmWithPassword(
     action: SecurityAction,
     password: string,
-    send: Send = fetch,
+    send: Send = inlineFetch,
 ): Promise<ConfirmResult> {
     const response = await json(
         send,
@@ -151,7 +161,7 @@ export async function confirmWithPassword(
  */
 export async function confirmWithUpstream(
     action: SecurityAction,
-    send: Send = fetch,
+    send: Send = inlineFetch,
 ): Promise<ConfirmResult> {
     const response = await json(
         send,

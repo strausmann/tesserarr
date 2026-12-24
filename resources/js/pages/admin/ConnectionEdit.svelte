@@ -207,6 +207,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                       via_satellite_id: viaSatellite ? Number(where) : null,
                   });
         testing = false;
+        if (result === 'throttled') {
+            // The rate limit has its toast (lib/throttled.ts); the test did not fail.
+            return;
+        }
         if (result === null) {
             testFailed = true;
 
@@ -233,6 +237,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
         const slugNow = connection.slug;
         const pin = await startPlexLink(slugNow);
+        if (pin === 'throttled') {
+            return;
+        }
         if (pin === null) {
             plexNote = 'failed';
 
@@ -253,6 +260,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             }
             const poll = await pollPlexLink(slugNow, pin.pin_id);
             if (stopped) {
+                return;
+            }
+            if (poll === 'throttled') {
+                // The limit of this instance, not an answer of plex.tv: look again after a pause, the PIN is still open.
+                timer = setTimeout(look, 10_000);
+
                 return;
             }
             if (poll === 'refused' || poll === 'failed' || poll === 'wrong_server' || poll === 'not_owned') {

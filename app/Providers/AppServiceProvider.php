@@ -15,6 +15,7 @@ use App\Database\Backup\PgDump;
 use App\Database\MigrationLock;
 use App\Database\PostgresMigrationLock;
 use App\Http\Security\HstsMaxAge;
+use App\Http\Throttle\AddressKey;
 use App\Identity\Header\HeaderAuthConfig;
 use App\Identity\Oidc\DnsHostResolver;
 use App\Identity\Oidc\GuardedOidcClient;
@@ -255,7 +256,7 @@ class AppServiceProvider extends ServiceProvider
             $token = $request->user()?->currentAccessToken();
 
             return Limit::perMinute(self::TOKEN_API_PER_TOKEN)
-                ->by($token instanceof PersonalAccessToken ? 'token:'.$token->getKey() : 'address:'.$request->ip());
+                ->by($token instanceof PersonalAccessToken ? 'token:'.$token->getKey() : 'address:'.AddressKey::of((string) $request->ip()));
         });
     }
 

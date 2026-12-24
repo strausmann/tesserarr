@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { appRequest } from './app-api';
+import { appFetch } from './updates.svelte';
 
 /**
  * The catalogue in the interface (Catalog.dc.html, task 21): one level of a
@@ -139,7 +140,7 @@ export class LevelLoader {
             init: { signal?: AbortSignal },
         ) => Promise<Response> = (url, init) =>
             appRequest(url, 'GET', undefined, (input, options) =>
-                fetch(input, { ...options, ...init }),
+                appFetch(input, { ...options, ...init }),
             ),
         cache: LevelCache = new LevelCache(),
     ) {

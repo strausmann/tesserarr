@@ -37,7 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             url = result.url;
             mail = result.mail;
             copied = false;
-        } else {
+        } else if (result.reason !== 'throttled') {
             error = t(`invitations.error.${result.reason === 'validation' ? 'failed' : result.reason}`);
         }
     }

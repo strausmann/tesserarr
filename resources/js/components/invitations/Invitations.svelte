@@ -108,6 +108,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
             return;
         }
+        if (result.reason === 'throttled') {
+            return;
+        }
         createErrors = result.reason === 'validation' ? result.errors : { form: t(`invitations.error.${result.reason}`) };
     }
 
@@ -151,7 +154,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
             return;
         }
-        revokeError = t(`invitations.error.${result}`);
+        if (result !== 'throttled') {
+            revokeError = t(`invitations.error.${result}`);
+        }
     }
 </script>
 
