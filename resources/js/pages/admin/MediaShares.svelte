@@ -140,6 +140,26 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     <span class="font-bold">{share.name}</span>
                 {/if}
             {/snippet}
+            <!-- A phone: the name, "this server · movies" and the folder under it, one line each. -->
+            {#snippet summary(share)}
+                {@render title(share)}
+                <span class="tr-sub tr-card-meta">
+                    <span class="sr-only">{t('media_shares.col.site')}: </span>{t(`media_shares.site.${share.site_type}`)}{' · '}<span
+                        class="sr-only">{t('media_shares.col.kind')}: </span
+                    >{t(`shares.kind.${share.content_kind}`)}
+                </span>
+                <span class="tr-sub tr-card-meta"><code class="tr-code">{share.root_path ?? share.root_name}</code></span>
+                {#if (!share.readable && share.site_type === 'central') || share.forbidden}
+                    <span class="tr-tags">
+                        {#if !share.readable && share.site_type === 'central'}
+                            <span class="tr-tag tr-tag--bad">{t('media_shares.unreadable')}</span>
+                        {/if}
+                        {#if share.forbidden}
+                            <span class="tr-tag tr-tag--bad">{t('media_shares.forbidden')}</span>
+                        {/if}
+                    </span>
+                {/if}
+            {/snippet}
             {#snippet cell(share, column)}
                 {#if column.key === 'site'}
                     {t(`media_shares.site.${share.site_type}`)}

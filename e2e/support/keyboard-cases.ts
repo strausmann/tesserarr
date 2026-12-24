@@ -1434,7 +1434,9 @@ export const keyboardCases: KeyboardCase[] = [
     {
         // The role of an account, on the page of the account (not in the list: issue #282): a native select.
         name: 'role of an account on its page',
-        covers: ['resources/js/pages/admin/UserDetail.svelte#combobox:users.role_of'],
+        covers: [
+            'resources/js/pages/admin/UserDetail.svelte#combobox:users.role_of',
+        ],
         path: '/users',
         as: 'operator',
         prepare: async (page) => {
@@ -1445,6 +1447,22 @@ export const keyboardCases: KeyboardCase[] = [
         },
         focus: async (page) => {
             const field = page.getByRole('combobox').first();
+            await expect(field).toBeVisible();
+            await field.focus();
+
+            return { pan: true, field, buttons: [] };
+        },
+    },
+    {
+        // The choice of a role on a phone, where the matrix is turned round: a native select.
+        name: 'role of the permission list on a phone',
+        covers: ['resources/js/pages/admin/Roles.svelte#combobox:roles.pick'],
+        path: '/roles',
+        as: 'operator',
+        focus: async (page) => {
+            const field = page.getByRole('combobox', {
+                name: label('roles.pick'),
+            });
             await expect(field).toBeVisible();
             await field.focus();
 

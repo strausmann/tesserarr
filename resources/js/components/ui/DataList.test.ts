@@ -310,13 +310,14 @@ describe('DataList on a phone', () => {
         expect(q('li[data-thing="1"] .tr-card-detail')).toBeNull();
     });
 
-    it('folds the groups under their headings when asked to, the first one open', async () => {
-        await render({ collapsible: true });
+    it('draws the rows of a list with a summary as lines of one list, not as a card each', async () => {
+        await render({ withSummary: true });
 
-        const folds = all('details.tr-cards-fold');
-        expect(folds.map((d) => d.querySelector('summary')?.textContent)).toEqual(['First', 'Second']);
-        expect(folds.map((d) => (d as HTMLDetailsElement).open)).toEqual([true, false]);
-        expect(q('h3.tr-cards-group')).toBeNull();
+        expect(all('ul.tr-cards--lines')).toHaveLength(2);
+        void unmount(app!);
+        document.body.innerHTML = '';
+        await render();
+        expect(q('ul.tr-cards--lines')).toBeNull();
     });
 
     it('puts the focus on the same control of the same row when the window crosses the breakpoint', async () => {

@@ -183,6 +183,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         </span>
                     {/if}
                 {/snippet}
+                <!-- A phone: the name, the owner, and when it was used last and until when it holds. -->
+                {#snippet summary(token)}
+                    {@render title(token)}
+                    <span class="tr-sub tr-card-meta">
+                        {t('tokens.col.last_used')}: {token.last_used_at ? format(token.last_used_at) : t('tokens.never_used')}{' · '}{t(
+                            'tokens.col.expires',
+                        )}: {token.expires_at ? format(token.expires_at) : t('tokens.never')}
+                    </span>
+                {/snippet}
                 {#snippet cell(token, column)}
                     {#if column.key === 'permissions'}
                         {permissionsOf(token)}

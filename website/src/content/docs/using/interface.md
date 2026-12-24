@@ -35,3 +35,7 @@ The page title is in the bar at the top and is not repeated as a heading under i
 Fields keep the keyboard that fits them: an email field the email keyboard, a code field the number pad. The return key
 moves to the next field and sends the form from the last one. With the keyboard open, the field, its list and the main
 buttons of a dialog stay in sight. A cross in a search or name field clears it.
+
+Lists are lines of one list: the name in bold, one grey line under it, a tag where something needs attention, and an
+arrow when the line opens something. In the audit log the whole line opens its details. On the page of roles you choose
+a role first; its permissions stand under it by group, a box for each.

@@ -312,7 +312,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <div class="tr-page">
     <header class="tr-page-header">
         <div>
-            <h1 class="tr-page-title tr-page-title--own">{t('grants.title', { name: share.name })}</h1>
+            <!-- Under 1024 px the top bar says "Grant rules": the heading then names only the share. -->
+            <h1 class="tr-page-title tr-page-title--own">
+                <span class="max-lg:sr-only">{t('grants.title_in')}{' '}</span>{share.name}
+            </h1>
             <p class="tr-lead">{t('grants.lead')}</p>
         </div>
         <!-- The list of shares needs shares.manage: a role that only keeps the rules has nowhere to go back to. -->
@@ -355,6 +358,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         {#if rule.orphaned}
                             <span class="tr-tag tr-tag--bad" title={t('grants.orphaned_hint')}>{t('grants.orphaned')}</span>
                         {/if}
+                    </span>
+                {/snippet}
+                <!-- A phone: the folder, then for whom and by whom, in one line. -->
+                {#snippet summary(rule)}
+                    {@render title(rule)}
+                    <span class="tr-sub tr-card-meta">
+                        {@render cell(rule, { key: 'for', header: '' })}{' · '}{rule.created_by ?? '–'}
                     </span>
                 {/snippet}
                 {#snippet cell(rule, column)}

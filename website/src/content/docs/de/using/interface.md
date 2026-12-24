@@ -35,3 +35,7 @@ Der Titel der Seite steht in der Leiste oben und wird darunter nicht noch einmal
 Screenreader findet ihn trotzdem). Felder bringen die passende Tastatur mit: ein Adressfeld die E-Mail-Tastatur, ein Codefeld den Ziffernblock. Die
 Eingabetaste springt zum nächsten Feld und sendet das Formular vom letzten aus ab. Bei offener Tastatur bleiben das Feld,
 seine Liste und die Hauptknöpfe eines Dialogs im Blick. Ein Kreuz in einem Such- oder Namensfeld leert es.
+
+Listen sind Zeilen einer Liste: der Name fett, darunter eine graue Zeile, ein Etikett, wo etwas Aufmerksamkeit braucht,
+und ein Pfeil, wenn die Zeile etwas öffnet. Im Protokoll öffnet die ganze Zeile ihre Einzelheiten. Auf der Seite der
+Rollen wählst du zuerst eine Rolle; ihre Rechte stehen darunter nach Gruppen, je ein Kästchen.

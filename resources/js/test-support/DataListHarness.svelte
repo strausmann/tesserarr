@@ -20,12 +20,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         onremove = () => {},
         onopen = () => {},
         withSummary = false,
-        collapsible = false,
         withDetail = false,
     }: {
         withDetail?: boolean;
         withSummary?: boolean;
-        collapsible?: boolean;
         rows: Item[];
         withActions?: boolean;
         withOpen?: 'link' | 'hash' | 'dialog' | 'none';
@@ -68,7 +66,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     groupOf={(row) => row.group}
     current={(row) => row.id === 1}
     rowAttrs={(row) => ({ 'data-thing': String(row.id) })}
-    {collapsible}
     summary={withSummary ? did : undefined}
     detail={withDetail ? more : undefined}
     detailOf={(row) => row.id === 2}

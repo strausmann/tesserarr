@@ -36,8 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {/if}
             </span>
             <span class="tr-sub">
-                {entry.who} · {t(`audit.source.${entry.source}`)}{#if entry.subject}
-                    · {entry.subject}{/if}
+                {entry.who} · {t(`audit.source.${entry.source}`)}{#if entry.subject}{' · '}{entry.subject}{/if}
             </span>
             <time class="tr-sub" datetime={entry.at}>{when(entry.at)}</time>
         </li>

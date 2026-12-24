@@ -7,6 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 <script lang="ts">
+    import ChevronDown from '@lucide/svelte/icons/chevron-down';
+    import ChevronUp from '@lucide/svelte/icons/chevron-up';
     import { page, router } from '@inertiajs/svelte';
     import AppHead from '@/components/AppHead.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
@@ -46,6 +48,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         filters: Filters;
         people: { value: string; label: string }[];
     } = $props();
+
+    // The lines of a phone that are open (the whole line is the button).
+    let expanded = $state<Record<number, boolean>>({});
 
     let q = $state('');
     $effect(() => {
@@ -173,28 +178,36 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         >
             <!-- A phone: what happened in bold, who, where from and when below it, the rest on request. -->
             {#snippet summary(entry)}
-                <span class="tr-card-what">{what(entry)}</span>
-                <span class="tr-sub tr-card-meta">
-                    {entry.who}{' · '}{t(`audit.source.${entry.source}`)}{' · '}<time datetime={entry.at}>{time.format(new Date(entry.at))}</time>
-                </span>
-                {#if entry.outcome !== 'done'}
-                    <span class="tr-tag tr-tag--bad">{t(`audit.outcome.${entry.outcome}`)}</span>
-                {/if}
-                <details class="tr-more">
-                    <summary>{t('audit.more')}</summary>
-                    <dl class="tr-facts">
-                        <dt>{t('audit.col.time')}</dt>
-                        <dd>{time.format(new Date(entry.at))}</dd>
-                        <dt>{t('audit.col.who')}</dt>
-                        <dd>{entry.who}</dd>
-                        <dt>{t('audit.source')}</dt>
-                        <dd>{t(`audit.source.${entry.source}`)}</dd>
+                <button
+                    type="button"
+                    class="tr-line-toggle"
+                    aria-expanded={expanded[entry.id] === true}
+                    aria-controls="audit-details-{entry.id}"
+                    onclick={() => (expanded[entry.id] = !expanded[entry.id])}
+                >
+                    <span class="tr-line-toggle-text">
+                        <span class="tr-card-what">{what(entry)}</span>
+                        <span class="tr-sub tr-card-meta">
+                            {entry.who}{' · '}{t(`audit.source.${entry.source}`)}{' · '}<time datetime={entry.at}>{time.format(new Date(entry.at))}</time>
+                        </span>
+                        {#if entry.outcome !== 'done'}
+                            <span class="tr-tags"><span class="tr-tag tr-tag--bad">{t(`audit.outcome.${entry.outcome}`)}</span></span>
+                        {/if}
+                    </span>
+                    {#if expanded[entry.id]}
+                        <ChevronUp size={20} aria-hidden="true" />
+                    {:else}
+                        <ChevronDown size={20} aria-hidden="true" />
+                    {/if}
+                </button>
+                {#if expanded[entry.id]}
+                    <dl id="audit-details-{entry.id}" class="tr-facts tr-line-details">
                         <dt>{t('audit.col.action')}</dt>
                         <dd><code class="tr-code">{entry.action}</code></dd>
                         <dt>{t('audit.col.outcome')}</dt>
                         <dd>{t(`audit.outcome.${entry.outcome}`)}</dd>
                     </dl>
-                </details>
+                {/if}
             {/snippet}
             {#snippet title(entry)}
                 <time datetime={entry.at} class="font-bold">{time.format(new Date(entry.at))}</time>

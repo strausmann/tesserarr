@@ -697,3 +697,99 @@ describe('Audit, a deleted role', () => {
         expect(row.textContent).toContain('audit.action.role.delete: helpers');
     });
 });
+
+describe('on a phone', () => {
+    beforeEach(() => {
+        vi.stubGlobal(
+            'matchMedia',
+            vi.fn(() => ({
+                matches: true,
+                addEventListener: () => {},
+                removeEventListener: () => {},
+            })),
+        );
+    });
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('turns the role matrix round: one role chosen, one box per permission, all of them tab stops', async () => {
+        await render(Roles, {
+            groups,
+            roles,
+            grantable: ['users.view', 'audit.view'],
+        });
+
+        const pick = document.querySelector<HTMLSelectElement>('#role-pick')!;
+        expect(pick.value).toBe('3');
+        expect(document.querySelector('table')).toBeNull();
+        expect(boxes()).toHaveLength(3);
+        expect(boxes().map((b) => b.disabled)).toEqual([false, true, false]);
+        expect(boxes().every((b) => b.tabIndex === 0)).toBe(true);
+
+        boxes()[2].click();
+        flushSync();
+        [...document.querySelectorAll('button')]
+            .find((b) => b.textContent?.trim() === 'roles.save')!
+            .click();
+        expect(inertia.router.put.mock.calls[0]).toEqual([
+            '/roles/3',
+            { permissions: ['users.view', 'audit.view'] },
+            expect.anything(),
+        ]);
+
+        pick.value = '1';
+        pick.dispatchEvent(new Event('change', { bubbles: true }));
+        flushSync();
+        expect(boxes().every((b) => b.disabled)).toBe(true);
+    });
+
+    it('draws an audit entry as one line that opens its details, the tag only for a refusal', async () => {
+        await render(Audit, {
+            entries: [
+                {
+                    id: 5,
+                    at: '2026-01-02T10:00:00+00:00',
+                    who: 'Alice',
+                    source: 'cli',
+                    action: 'user.lock',
+                    subject: 'bob',
+                    outcome: 'denied',
+                },
+                {
+                    id: 6,
+                    at: '2026-01-02T11:00:00+00:00',
+                    who: 'Alice',
+                    source: 'ui',
+                    action: 'user.lock',
+                    subject: 'bob',
+                    outcome: 'done',
+                },
+            ],
+            total: 2,
+            newer: null,
+            older: null,
+            filters: { period: '7d', source: 'all', who: null, q: null },
+            people: [],
+        });
+
+        const toggles = [
+            ...document.querySelectorAll<HTMLButtonElement>('.tr-line-toggle'),
+        ];
+        expect(toggles).toHaveLength(2);
+        expect(toggles.map((b) => b.getAttribute('aria-expanded'))).toEqual([
+            'false',
+            'false',
+        ]);
+        expect(document.querySelectorAll('.tr-card .tr-tag--bad')).toHaveLength(
+            1,
+        );
+        expect(document.querySelector('ul.tr-cards--lines')).not.toBeNull();
+
+        toggles[0].click();
+        flushSync();
+        expect(toggles[0].getAttribute('aria-expanded')).toBe('true');
+        expect(document.querySelector('#audit-details-5')).not.toBeNull();
+        expect(document.querySelector('#audit-details-6')).toBeNull();
+    });
+});

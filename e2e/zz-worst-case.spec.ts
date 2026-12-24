@@ -210,7 +210,9 @@ for (const locale of ['de-DE', 'en-US']) {
                                 Promise.all(
                                     document
                                         .getAnimations()
-                                        .map((a) => a.finished.catch(() => null)),
+                                        .map((a) =>
+                                            a.finished.catch(() => null),
+                                        ),
                                 ),
                             );
                             expect(

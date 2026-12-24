@@ -181,22 +181,23 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <p class="tr-error" role="alert">{errors.lock}</p>
             {/if}
             {#if account.locked_at}
-                <button type="button" class="tr-button self-start" onclick={() => setLock(false)}>
-                    {t('users.unlock', { name: shown })}
+                <!-- The text is short, the name is in the accessible name: a long name must not make the button wide. -->
+                <button type="button" class="tr-button self-start" aria-label={t('users.unlock', { name: shown })} onclick={() => setLock(false)}>
+                    {t('users.unlock_short')}
                 </button>
             {:else if asking}
                 <div role="alert" class="flex flex-col gap-3">
                     <p>{t('users.detail.lock_ask', { name: shown })}</p>
                     <div class="flex flex-wrap gap-2">
                         <button type="button" class="tr-button" onclick={() => (asking = false)}>{t('common.cancel')}</button>
-                        <button type="button" class="tr-button tr-button--danger" onclick={() => setLock(true)}>
-                            {t('users.lock', { name: shown })}
+                        <button type="button" class="tr-button tr-button--danger" aria-label={t('users.lock', { name: shown })} onclick={() => setLock(true)}>
+                            {t('users.lock_short')}
                         </button>
                     </div>
                 </div>
             {:else}
-                <button type="button" class="tr-button tr-button--danger self-start" onclick={() => (asking = true)}>
-                    {t('users.lock', { name: shown })}
+                <button type="button" class="tr-button tr-button--danger self-start" aria-label={t('users.lock', { name: shown })} onclick={() => (asking = true)}>
+                    {t('users.lock_short')}
                 </button>
             {/if}
         </section>

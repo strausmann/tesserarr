@@ -15,6 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Field from '@/components/ui/Field.svelte';
     import type { DataColumn } from '@/lib/data-list';
     import { t } from '@/lib/i18n';
+    import { useCompact } from '@/lib/media.svelte';
 
     // Roles and permissions (Roles.dc.html): one column per role. The
     // built-in roles show their fixed permissions; own roles have a box per
@@ -126,6 +127,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     );
     const roleOf = (column: DataColumn): Role | undefined => roles.find((r) => `role-${r.id}` === column.key);
 
+    // On a phone the matrix is turned round: one role is chosen, and its permissions stand under it by group, a box
+    // for each. The boxes are the same ones as in the table (the same draft, the same save, the same server checks).
+    const compact = useCompact();
+    let pickedId = $state<number | null>(null);
+    const picked = $derived(roles.find((r) => r.id === pickedId) ?? own[0] ?? roles[0] ?? null);
+
     let creating = $state(false);
     let newName = $state('');
 
@@ -185,6 +192,47 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     <section aria-labelledby="h-matrix" class="flex flex-col gap-3">
         <h2 id="h-matrix" class="tr-panel-title">{t('roles.matrix')}</h2>
+        {#if compact.matches && picked}
+            <div class="flex flex-col gap-3">
+                <div class="flex flex-col gap-1">
+                    <label for="role-pick" class="tr-field-label">{t('roles.pick')}</label>
+                    <select id="role-pick" class="tr-select" aria-label={t('roles.pick')} value={picked.id} onchange={(e) => (pickedId = Number(e.currentTarget.value))}>
+                        {#each roles as role (role.id)}
+                            <option value={role.id}>{roleName(role)}</option>
+                        {/each}
+                    </select>
+                    <p class="tr-sub">
+                        {picked.built_in ? t('roles.built_in') : t('roles.own')}
+                        · {t(picked.members === 1 ? 'roles.members_one' : 'roles.members', { count: picked.members })}
+                    </p>
+                </div>
+                {#each groups as group, index (group.key)}
+                    <details class="tr-cards-fold" open={index === 0}>
+                        <summary class="tr-cards-group">{t(`roles.group.${group.key}`)}</summary>
+                        <ul class="tr-cards tr-cards--lines" aria-label={t(`roles.group.${group.key}`)}>
+                            {#each group.permissions as permission (permission)}
+                                <li class="tr-card">
+                                    <label class="tr-check">
+                                        <input
+                                            type="checkbox"
+                                            checked={picked.built_in
+                                                ? picked.permissions.includes(permission)
+                                                : (draft[picked.id] ?? []).includes(permission)}
+                                            disabled={picked.built_in || !grantable.includes(permission)}
+                                            onchange={(e) => toggle(picked, permission, e.currentTarget.checked)}
+                                        />
+                                        <span class="tr-line-toggle-text">
+                                            <span>{t(`perm.${permission}`)}</span>
+                                            <code class="tr-code tr-sub">{permission}</code>
+                                        </span>
+                                    </label>
+                                </li>
+                            {/each}
+                        </ul>
+                    </details>
+                {/each}
+            </div>
+        {:else}
         <DataList
             label={t('roles.matrix')}
             rows={permissionRows}
@@ -193,7 +241,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             titleHeader={t('roles.col.permission')}
             groupOf={(row) => row.group}
             tableClass="tr-matrix"
-            collapsible
         >
             {#snippet head(column)}
                 {@const role = roleOf(column)}
@@ -241,6 +288,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {/if}
             {/snippet}
         </DataList>
+        {/if}
         <p class="tr-sub">{t('roles.satellite_hint')}</p>
     </section>
 

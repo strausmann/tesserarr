@@ -1358,6 +1358,70 @@
         overflow-wrap: anywhere;
     }
 
+    /* The rows of one list on a phone (DataList with `summary`): lines divided by rules inside one frame. */
+    .tr-cards--lines {
+        gap: 0;
+        border: 1px solid var(--tr-line);
+        border-radius: var(--tr-card-radius);
+        background: var(--tr-surface);
+    }
+
+    .tr-cards--lines > .tr-card {
+        gap: 0;
+        padding: 4px 4px 4px 16px;
+        border: 0;
+        border-top: 1px solid var(--tr-line);
+        border-radius: 0;
+        background: transparent;
+    }
+
+    .tr-cards--lines > .tr-card:first-child {
+        border-top: 0;
+    }
+
+    .tr-cards--lines .tr-card-title {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding-block: 8px;
+    }
+
+    .tr-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+
+    /* A line that opens its details: the whole line is the button, 44 px at least, with the arrow at the end. */
+    .tr-line-toggle {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--tr-space-2);
+        width: 100%;
+        min-height: 44px;
+        padding: 6px 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: start;
+        cursor: pointer;
+        touch-action: manipulation;
+    }
+
+    .tr-line-toggle-text {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+
+    .tr-line-details {
+        padding: 0 8px 8px 0;
+    }
+
     .tr-more {
         margin-top: var(--tr-space-1);
     }

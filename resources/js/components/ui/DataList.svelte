@@ -46,8 +46,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         current = undefined,
         rowAttrs = undefined,
         tableClass = '',
-        cards = undefined,
-        collapsible = false,
         detail = undefined,
         detailOf = undefined,
     }: {
@@ -58,10 +56,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
          */
         detail?: Snippet<[Row]>;
         detailOf?: (row: Row) => boolean;
-        /** Draws cards (true) or the table (false) whatever the width; by default the width decides. */
-        cards?: boolean;
-        /** Cards under group headings fold: a heading with a toggle, the first group open (a long matrix on a phone). */
-        collapsible?: boolean;
         /** Names the table or the list. */
         label: string;
         rows: Row[];
@@ -94,13 +88,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         tableClass?: string;
     } = $props();
 
-    const width = useCompact();
-    // The one question "cards or table", asked of the width unless the page says otherwise.
-    const compact = {
-        get matches(): boolean {
-            return cards ?? width.matches;
-        },
-    };
+    const compact = useCompact();
     const hasEnd = $derived(actions !== undefined || open !== undefined);
 
     // The list switches between a table and cards when the window crosses the breakpoint. The element that had the
@@ -180,7 +168,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 {/snippet}
 
 {#snippet cardList(run: { group: string | null; rows: Row[] })}
-    <ul class="tr-cards" aria-label={run.group ?? label}>
+    <!-- With a `summary` the rows are lines of one list, divided by rules, not a card each. -->
+    <ul class="tr-cards" class:tr-cards--lines={summary !== undefined} aria-label={run.group ?? label}>
         {#each run.rows as row (rowKey(row))}
             <li
                 class="tr-card"
@@ -223,19 +212,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 {/snippet}
 
 {#if compact.matches}
-    {#each runs as run, index}
-        {#if run.group !== null && collapsible}
-            <!-- A group folds under its heading (a long matrix on a phone); the first one is open. -->
-            <details class="tr-cards-fold" open={index === 0}>
-                <summary class="tr-cards-group">{run.group}</summary>
-                {@render cardList(run)}
-            </details>
-        {:else}
-            {#if run.group !== null}
-                <h3 class="tr-cards-group">{run.group}</h3>
-            {/if}
-            {@render cardList(run)}
+    {#each runs as run}
+        {#if run.group !== null}
+            <h3 class="tr-cards-group">{run.group}</h3>
         {/if}
+        {@render cardList(run)}
     {/each}
 {:else}
     <div class="tr-table-wrap">

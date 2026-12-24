@@ -60,6 +60,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         return account.display_name.trim() !== '' ? account.display_name : account.username;
     }
 
+    // "oidc · provider" for each way an account signs in; "local only" for one without a provider.
+    function signIn(account: Account): string {
+        return account.identities.length === 0
+            ? t('users.local_only')
+            : account.identities.map((identity) => `${identity.method} · ${identity.provider_key}`).join(', ');
+    }
+
     function roleLabel(role: string | null): string {
         if (role === 'operator' || role === 'user') {
             return t(`roles.name.${role}`);
@@ -101,6 +108,21 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     {#if account.locked_at}
                         <span class="tr-tag tr-tag--bad">{t('users.locked')}</span>
                     {/if}
+                {/snippet}
+                <!-- A phone: the name, "username · sign-in" under it, the role and the lock as tags; no labels to read. -->
+                {#snippet summary(account)}
+                    <Link href="/users/{account.id}" class="tr-row-link font-bold">{shownName(account)}</Link>
+                    <span class="tr-sub tr-card-meta">
+                        {account.username}{#if account.self}{' · '}{t('users.you')}{/if}{' · '}<span class="sr-only"
+                            >{t('users.col.sign_in')}: </span
+                        >{signIn(account)}
+                    </span>
+                    <span class="tr-tags">
+                        <span class="tr-tag"><span class="sr-only">{t('users.col.role')}: </span>{roleLabel(account.role)}</span>
+                        {#if account.locked_at}
+                            <span class="tr-tag tr-tag--bad">{t('users.locked')}</span>
+                        {/if}
+                    </span>
                 {/snippet}
                 {#snippet cell(account, column)}
                     {#if column.key === 'role'}

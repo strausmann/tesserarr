@@ -289,6 +289,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     <a href="#satellite-detail" class="tr-row-link font-bold" onclick={() => (selectedId = s.id)}>{s.name}</a>
                     <span class="tr-sub">{metaText(s)}</span>
                 {/snippet}
+                <!-- A phone: the name and its version, the state, the last job, one line each. -->
+                {#snippet summary(s)}
+                    {@render title(s)}
+                    <span class="tr-card-meta">{@render cell(s, { key: 'state', header: '' })}</span>
+                    <span class="tr-sub tr-card-meta">{jobText(s)}</span>
+                {/snippet}
                 {#snippet cell(s, column)}
                     {#if column.key === 'state'}
                         <span class="tr-state tr-state--{kindOf(s.state)}">
