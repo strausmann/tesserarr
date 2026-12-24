@@ -10,6 +10,7 @@
 import { account } from './artboards/account';
 import { audit } from './artboards/audit';
 import { catalog } from './artboards/catalog';
+import { catalogPhone } from './artboards/catalog-phone';
 import { dashboard } from './artboards/dashboard';
 import { dashboardPhone } from './artboards/dashboard-phone';
 import { friendHome } from './artboards/friend-home';
@@ -346,7 +347,24 @@ export const gatedViews: GatedView[] = [
             controls: catalog.expect.controls,
             states: ['empty'],
         },
+        viewport: 'desktop',
         inState: { empty: catalog.inState!.empty },
+    },
+    // The phone of the catalogue (Catalog-Phone.dc.html): the magnifier "Suche öffnen" of the top bar replaces the
+    // search field of the page (#285). Checked at 390 px with touch, in the empty state as the desktop view is.
+    {
+        name: 'Catalog (phone)',
+        path: '/catalog',
+        as: 'operator',
+        artboard: catalogPhone.artboard,
+        locale: 'de-DE',
+        viewport: 'phone',
+        expect: {
+            headings: catalogPhone.expect.headings,
+            controls: catalogPhone.expect.controls,
+            states: ['empty'],
+        },
+        inState: { empty: catalogPhone.inState!.empty },
     },
     // Task 18: the satellites. The artboard's detail is the one of "Altes NAS"
     // (the fixture registers it and opens it); the one-time token panel is the

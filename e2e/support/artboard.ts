@@ -205,6 +205,13 @@ export const stateFixtures: Record<
             ).toBeVisible();
         },
     },
+    'Catalog (phone)': {
+        empty: async (page) => {
+            await expect(
+                page.getByText('Noch nichts im Katalog', { exact: true }),
+            ).toBeVisible();
+        },
+    },
     // At least the operator of the sign-in is listed. Filled: one open
     // invitation, made through its dialog; empty: every open one revoked
     // through the detail dialog (task 10).

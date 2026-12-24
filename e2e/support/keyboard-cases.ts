@@ -848,6 +848,33 @@ export const keyboardCases: KeyboardCase[] = [
         },
     },
     {
+        // The magnifier of the top bar (task P15, Catalog-Phone.dc.html and Status-Phone.dc.html): the dialog of the
+        // search. With the keyboard open, the field and the close button stay in sight.
+        name: 'search from the top bar',
+        covers: ['resources/js/layouts/app/AppSidebarLayout.svelte#dialog:n1'],
+        path: '/status',
+        as: 'operator',
+        focus: async (page) => {
+            await page
+                .locator('header')
+                .getByRole('button', { name: label('search.open') })
+                .click();
+            const dialog = page.getByRole('dialog', {
+                name: label('search.status.label'),
+            });
+            const field = dialog.getByRole('searchbox');
+            await field.focus();
+            await page.keyboard.type('son');
+
+            return {
+                field,
+                buttons: [
+                    dialog.getByRole('button', { name: label('dialog.close') }),
+                ],
+            };
+        },
+    },
+    {
         name: 'search in the shares',
         covers: [
             'resources/js/pages/Shares.svelte#search:n1',
