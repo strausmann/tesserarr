@@ -479,6 +479,50 @@ describe('User detail', () => {
         expect(document.querySelector('#h-danger')).toBeNull();
     });
 
+    it('names an account without a role and without a display name, lists its entries, and keeps the role save inert', async () => {
+        await render(
+            UserDetail,
+            props({
+                account: {
+                    id: 7,
+                    username: 'bob',
+                    display_name: '',
+                    role: null,
+                    locked_at: null,
+                    self: false,
+                },
+                roles: ['helper'],
+                identities: [],
+                entries: [
+                    {
+                        id: 1,
+                        at: '2026-01-01T10:00:00+00:00',
+                        who: 'Alice',
+                        source: 'ui',
+                        action: 'user.lock',
+                        subject: 'bob',
+                        outcome: 'denied',
+                    },
+                ],
+            }),
+            { permissions: ['users.manage'], errors: { role: 'refused' } },
+        );
+
+        expect(document.querySelector('h1')?.textContent).toBe('bob');
+        expect(document.body.textContent).toContain('users.no_role');
+        expect(document.body.textContent).toContain('users.local_only');
+        expect(document.body.textContent).toContain('refused');
+        expect(document.body.textContent).toContain(
+            'Alice · audit.source.ui · bob',
+        );
+        expect(button('users.save_role')!.disabled).toBe(true);
+        expect(
+            document
+                .querySelector('[aria-label="users.lock"]')
+                ?.textContent?.trim(),
+        ).toBe('users.lock_short');
+    });
+
     it('is read-only without users.manage', async () => {
         await render(
             UserDetail,

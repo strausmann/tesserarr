@@ -79,6 +79,19 @@ async function walkFocus(
             ) {
                 return false;
             }
+            // What lies in a folded <details> (but not its summary) is not reachable until it is opened.
+            for (
+                let d = el.closest('details');
+                d !== null;
+                d = d.parentElement?.closest('details') ?? null
+            ) {
+                if (
+                    !d.open &&
+                    !el.closest('summary')?.parentElement?.isSameNode(d)
+                ) {
+                    return false;
+                }
+            }
             if (
                 el instanceof HTMLInputElement &&
                 el.type === 'radio' &&

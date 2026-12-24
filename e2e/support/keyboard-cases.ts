@@ -1460,9 +1460,15 @@ export const keyboardCases: KeyboardCase[] = [
         path: '/roles',
         as: 'operator',
         focus: async (page) => {
-            const field = page.getByRole('combobox', {
+            // The choice of a role exists below 900 px only; a wide window shows the matrix, where the first button of the page stands in.
+            const pick = page.getByRole('combobox', {
                 name: label('roles.pick'),
             });
+            await page.waitForLoadState('networkidle');
+            const field =
+                (await pick.count()) > 0
+                    ? pick
+                    : page.getByRole('main').getByRole('button').first();
             await expect(field).toBeVisible();
             await field.focus();
 

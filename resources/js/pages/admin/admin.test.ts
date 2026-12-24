@@ -744,6 +744,32 @@ describe('on a phone', () => {
         expect(boxes().every((b) => b.disabled)).toBe(true);
     });
 
+    it('draws an account as a line: name, identifier and sign-in, role and lock as tags', async () => {
+        await render(
+            Users,
+            {
+                users: [
+                    { ...accounts[0], locked_at: '2026-01-01' },
+                    { ...accounts[1], display_name: 'Bob', role: null },
+                ],
+                pager,
+            },
+            { permissions: [] },
+        );
+
+        const lines = [...document.querySelectorAll('ul.tr-cards--lines > li')];
+        expect(lines).toHaveLength(2);
+        expect(lines[0].textContent).toContain('alice');
+        expect(lines[0].textContent).toContain('users.you');
+        expect(lines[0].textContent).toContain('users.local_only');
+        expect(lines[0].querySelector('.tr-tag--bad')?.textContent).toContain(
+            'users.locked',
+        );
+        expect(lines[1].textContent).toContain('oidc · example');
+        expect(lines[1].textContent).toContain('users.no_role');
+        expect(lines[1].querySelector('.tr-tag--bad')).toBeNull();
+    });
+
     it('draws an audit entry as one line that opens its details, the tag only for a refusal', async () => {
         await render(Audit, {
             entries: [

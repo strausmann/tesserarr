@@ -75,7 +75,12 @@ final class E2eWorstCaseController extends Controller
 
         // All or nothing: the marker account is the first thing written, so a request that fails halfway must not
         // leave a half-seeded instance that the next request takes for a finished one.
-        DB::transaction(function () use ($index): void {
+        // Workers of one run ask at the same moment: the lock lets the first seed and the others find it done.
+        $seeded = DB::transaction(function () use ($index): bool {
+            DB::select('select pg_advisory_xact_lock(?)', [2026122401]);
+            if (User::query()->where('username', 'worst-01')->exists()) {
+                return false;
+            }
             $roles = $this->roles();
             $users = $this->accounts($roles);
             $this->tokens($users);
@@ -83,9 +88,11 @@ final class E2eWorstCaseController extends Controller
             $this->satellites();
             $this->audit($users, $shares);
             $this->invitations($users);
+
+            return true;
         });
 
-        return response()->json(['seeded' => true] + $this->ids(), 201, $headers);
+        return response()->json(['seeded' => $seeded] + $this->ids(), $seeded ? 201 : 200, $headers);
     }
 
     /**

@@ -1410,6 +1410,10 @@
         touch-action: manipulation;
     }
 
+    .tr-line-toggle svg {
+        flex-shrink: 0;
+    }
+
     .tr-line-toggle-text {
         display: flex;
         flex: 1 1 auto;
