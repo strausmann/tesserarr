@@ -464,18 +464,24 @@ a signed-in person by the account only, and every such route would share one cou
 the limit of another. Routes that share a budget on purpose (issuing a token, redeeming an
 invitation, the proof for a sensitive action, the mail connection) use one counter name and are listed with a reason in
 `App\Http\Throttle\RouteCounters::SHARED`. `tests/Feature/Security/RouteCountersTest.php` reads the middleware of each route as the router resolves it (groups,
-aliases, classes) and holds a table of every limit: a route without a counter name, a limit that is dropped, loosened or
-moved, a counter name used by several routes that is not listed, and a sensitive route without a limit all fail it. A
+aliases, classes) and holds a table of every limit, the number of requests and the minutes both: a route without a
+counter name, a limit that is dropped, loosened (`throttle:6,0` too) or moved, a counter name used by several routes
+that is not listed, a throttle that is not our `AddressThrottle`, and a sensitive route without a limit all fail it. A
 new limited route is added to its table; a sensitive route that is meant to have none is listed with the reason. A named
-limiter (`throttle:login`) has its own counter by its name. A source address in a key of your own (`RateLimiter::hit`)
-goes through `App\Http\Throttle\AddressKey::of()`, never in plain text. In the browser tests the e2e sign-in empties the
-numeric counters of the account (not the named limiters kept per account).
+limiter (`throttle:login`) has its own counter by its name, and its numbers are held in the same test (`NAMED`).
+
+A source address in a key is never in plain text and never a plain hash (SHA-1, MD5, SHA-256: an IPv4 address has only
+2^32 values): the alias `throttle` keys a guest by `App\Http\Throttle\AddressKey::of()` (`AddressThrottle`), a named
+limiter builds its `by()` with `AddressKey::of((string) $request->ip())`, and so does a key of your own
+(`RateLimiter::hit`). The address is put in one form first (IPv4-mapped is IPv4, an IPv6 address is its /64 network). In
+the browser tests the e2e sign-in empties the numeric counters of the account (not the named limiters kept per account).
 
 A page that sends a request tells a 429 from a fault, once and with the wait from `Retry-After`
 (`resources/js/lib/throttled.ts`): send through `appFetch` (it toasts) or, where the answer is shown in a place of its own
-(a dialog, a form step), through `inlineFetch` and show `throttledText()` there. Never a raw `fetch` (a test fails it), and
-report no fault of your own for a 429. A layout needs a `<Toaster />` for the toast to be seen (a test holds the layouts
-without the app frame).
+(a dialog, a form step), through `inlineFetch` and show `throttledText()` there. No raw `fetch`, also not as `window.fetch`
+(a test fails it; a request a library sends itself is not seen by it), and report no fault of your own for a 429. A layout
+that `app.ts` hands out needs a `<Toaster />` in it or in what it builds on for the toast to be seen (a test reads the
+layouts from `app.ts`).
 
 ### Web UI: the on-screen keyboard and inputs
 

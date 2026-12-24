@@ -69,6 +69,12 @@ describe('throttledText', () => {
         expect(throttledText(89)).toBe('request.throttled_seconds');
         expect(throttledText(90)).toBe('request.throttled_minutes');
         expect(throttledText(1200)).toBe('request.throttled_minutes');
+        expect(throttledText(5399)).toBe('request.throttled_minutes');
+        // From ninety minutes it is hours; from a day, and for a value that makes no sense, it is not said at all.
+        expect(throttledText(5400)).toBe('request.throttled_hours');
+        expect(throttledText(86399)).toBe('request.throttled_hours');
+        expect(throttledText(86400)).toBe('request.throttled');
+        expect(throttledText(9_999_999)).toBe('request.throttled');
     });
 });
 

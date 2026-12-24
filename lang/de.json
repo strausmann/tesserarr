@@ -1354,6 +1354,7 @@
     "redeem.username": "Benutzername",
     "redeem.username_hint": "Keine E-Mail-Adresse – der Benutzername ist für andere sichtbar. 3 bis 64 Zeichen: Buchstaben, Ziffern, Punkt, Bindestrich. Groß und klein zählt gleich.",
     "request.throttled": "Zu viele Anfragen in kurzer Zeit. Warte einen Moment und versuche es dann erneut.",
+    "request.throttled_hours": "Zu viele Anfragen in kurzer Zeit. Versuche es in etwa :hours Stunden erneut.",
     "request.throttled_minutes": "Zu viele Anfragen in kurzer Zeit. Versuche es in etwa :minutes Minuten erneut.",
     "request.throttled_seconds": "Zu viele Anfragen in kurzer Zeit. Versuche es in etwa :seconds Sekunden erneut.",
     "roles.box": ":permission für :role",

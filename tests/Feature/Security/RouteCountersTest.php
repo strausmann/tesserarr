@@ -5,12 +5,15 @@
 
 declare(strict_types=1);
 
+use App\Http\Throttle\AddressThrottle;
 use App\Http\Throttle\RouteCounters;
 use App\Models\User;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 
@@ -129,7 +132,8 @@ const SENSITIVE = '#login|password|confirm|token|invite|passkey|mfa|setup|redeem
 it('holds exactly the limits of the table: none dropped, loosened, moved or added', function () {
     $actual = [];
     foreach (RouteCounters::limited(app(Router::class)) as $one) {
-        $actual[$one['route']][] = $one['named'] ? (string) $one['counter'] : $one['maxAttempts'].',1,'.$one['counter'];
+        // "N,M,<counter>": the number of requests AND the minutes they are counted for; a limit of 6 for 0 minutes is none.
+        $actual[$one['route']][] = $one['named'] ? (string) $one['counter'] : $one['maxAttempts'].','.$one['decayMinutes'].','.$one['counter'];
     }
     ksort($actual);
     $expected = LIMITS;
@@ -237,6 +241,76 @@ it('sees the shapes that share the counter of the person, wherever they are writ
         '_probe/one-number',
         '_probe/with',
     ]);
+});
+
+/**
+ * What a named limiter allows, as "requests/seconds" of each of its limits, for a guest and for a signed-in person
+ * (the closures of RateLimiter::for are asked as the framework asks them).
+ */
+const NAMED = [
+    'confirmation-guess' => '5/60 20/3600',
+    'header-entry' => '30/60',
+    'header-invitation' => '10/60',
+    'invite-reserve' => '5/3600',
+    'login' => '5/60 20/3600 30/60',
+    'mfa-challenge' => '5/60 20/3600',
+    'oidc-callback' => '30/60',
+    'oidc-start' => '20/60',
+    'passkeys' => '10/60 30/60',
+    'plex-callback' => '30/60',
+    'plex-start' => '10/60',
+    'setup' => '5/60 20/3600',
+    'token-api-token' => '300/60',
+    'two-factor' => '5/60 20/3600',
+];
+
+it('holds the numbers of every named limiter, for a guest and for a person: none loosened or dropped', function () {
+    $actual = [];
+    foreach (collect(RouteCounters::limited(app(Router::class)))->where('named', true)->pluck('counter')->unique()->sort() as $name) {
+        foreach (['guest', 'person'] as $who) {
+            $request = Request::create('/x', 'POST', ['login' => 'sam'], [], [], ['REMOTE_ADDR' => '192.0.2.1']);
+            $request->setLaravelSession(app('session.store'));
+            if ($who === 'person') {
+                $user = new User;
+                $user->id = 1;
+                $request->setUserResolver(fn () => $user);
+            }
+            $limits = collect(Arr::wrap(app(RateLimiter::class)->limiter($name)($request)))
+                ->map(fn ($limit) => $limit->maxAttempts.'/'.$limit->decaySeconds)
+                ->implode(' ');
+            $actual[$name][$who] = $limits;
+        }
+    }
+
+    $expected = array_map(fn (string $limits) => ['guest' => $limits, 'person' => $limits], NAMED);
+    ksort($expected);
+    expect($actual)->toEqual($expected);
+});
+
+it('runs every throttle of every route as our AddressThrottle: no guest key made by the framework', function () {
+    $other = collect(RouteCounters::limited(app(Router::class)))
+        ->reject(fn (array $one) => $one['class'] === AddressThrottle::class)
+        ->map(fn (array $one) => $one['route'].' ('.$one['entry'].')')
+        ->all();
+
+    // The alias `throttle` is ours (bootstrap/app.php); a route that names ThrottleRequests itself would key a guest
+    // by a SHA-1 of the address again.
+    expect($other)->toBe([]);
+});
+
+it('reads the minutes of a limit, and a limit with no minutes or no number as 0 (self-test of the reading)', function () {
+    Route::middleware(['web', 'throttle:6,0,probe-zero'])->get('/_probe/zero', fn () => 'ok');
+    Route::middleware(['web', 'throttle:6,x,probe-word'])->get('/_probe/word', fn () => 'ok');
+    Route::middleware(['web', 'throttle:6,3,probe-three'])->get('/_probe/three', fn () => 'ok');
+    Route::middleware(['web', 'throttle:6'])->get('/_probe/default', fn () => 'ok');
+    Route::getRoutes()->refreshNameLookups();
+
+    $minutes = collect(RouteCounters::limited(app(Router::class)))
+        ->filter(fn (array $one) => str_starts_with($one['uri'], '_probe/'))
+        ->mapWithKeys(fn (array $one) => [$one['uri'] => $one['decayMinutes']])
+        ->all();
+
+    expect($minutes)->toBe(['_probe/zero' => 0, '_probe/word' => 0, '_probe/three' => 3, '_probe/default' => 1]);
 });
 
 it('holds the budget of each shared group: the numbers are those the routes had before', function () {

@@ -1354,6 +1354,7 @@
     "redeem.username": "Username",
     "redeem.username_hint": "No email address – others can see the username. 3 to 64 characters: letters, digits, dot, hyphen. Upper and lower case count the same.",
     "request.throttled": "Too many requests in a short time. Wait a moment, then try again.",
+    "request.throttled_hours": "Too many requests in a short time. Try again in about :hours hours.",
     "request.throttled_minutes": "Too many requests in a short time. Try again in about :minutes minutes.",
     "request.throttled_seconds": "Too many requests in a short time. Try again in about :seconds seconds.",
     "roles.box": ":permission for :role",

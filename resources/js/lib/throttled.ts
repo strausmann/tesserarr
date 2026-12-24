@@ -57,15 +57,26 @@ export function retryAfter(
     return Number(value.trim());
 }
 
+/** Ninety seconds, ninety minutes and a day: where the wait is said in the next unit, and where it is no longer said. */
+const MINUTES_FROM = 90;
+const HOURS_FROM = 90 * 60;
+const NEUTRAL_FROM = 24 * 60 * 60;
+
 /**
  * The message for a rate limit, with the wait when it is known: a few seconds are rounded up to five, from ninety
- * seconds on it is said in minutes.
+ * seconds on it is said in minutes, from ninety minutes in hours, and from a day on (or for a value that makes no
+ * sense) not at all: "in about 166667 minutes" tells nobody anything.
  */
 export function throttledText(seconds: number | null = null): string {
-    if (seconds === null || seconds <= 0) {
+    if (seconds === null || seconds <= 0 || seconds >= NEUTRAL_FROM) {
         return t('request.throttled');
     }
-    if (seconds >= 90) {
+    if (seconds >= HOURS_FROM) {
+        return t('request.throttled_hours', {
+            hours: String(Math.ceil(seconds / 3600)),
+        });
+    }
+    if (seconds >= MINUTES_FROM) {
         return t('request.throttled_minutes', {
             minutes: String(Math.ceil(seconds / 60)),
         });

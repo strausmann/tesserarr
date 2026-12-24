@@ -18,6 +18,7 @@ use App\Http\Middleware\ReturnToSetup;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\SignOutLockedAccount;
 use App\Http\PersonalInput;
+use App\Http\Throttle\AddressThrottle;
 use App\Http\TrustedHosts;
 use App\Mfa\EnsureMfaSatisfied;
 use App\Mfa\KeepRequiredSecondFactor;
@@ -79,6 +80,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(NoteUntrustedProxy::class);
 
         $middleware->alias([
+            // The framework's throttle, keyed by an HMAC of the address for a guest (ADR-0024, point 4).
+            'throttle' => AddressThrottle::class,
             LimitRequestBody::ALIAS => LimitRequestBody::class,
             RequireConfirmation::ALIAS => RequireConfirmation::class,
         ]);

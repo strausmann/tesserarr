@@ -7,10 +7,13 @@ import { describe, expect, it } from 'vitest';
 // rate limit once and in one way (lib/throttled.ts, ADR-0024). A new raw `fetch(...)`, or a `fetch` as the default
 // of a `send` parameter, would send requests past that.
 //
-// What this guard cannot do: it reads text, not meaning. A comment or a string is cut off first, but a method named
-// `fetch` of another object is not told from the global one (the name must not be preceded by a dot, which also lets
-// `window.fetch(...)` through: write `appFetch` instead). The reason it is a text guard: the rule is about how code is
-// built, and no behaviour test can see a request that was never sent through the wrapper.
+// It sees the global `fetch` called or passed on, also as `window.fetch`, `globalThis.fetch` or `self.fetch`.
+//
+// What this guard cannot do: it reads text, not meaning. A comment or a string is cut off first, but the method
+// `fetch` of another object (`client.fetch(...)`) is not told from the global one and is not looked at; a request a
+// library sends itself (the passkey client, Inertia) is not seen either: those are handled where they are wired (the
+// passkey client's ServerError in lib/passkeys.ts, Inertia in lib/throttled.ts). The reason it is a text guard: the
+// rule is about how code is built, and no behaviour test can see a request that was never sent through the wrapper.
 
 const sources = import.meta.glob<string>(
     ['/resources/js/**/*.ts', '/resources/js/**/*.svelte'],
@@ -29,8 +32,12 @@ function withoutCommentsAndStrings(text: string): string {
         .replace(/`(?:[^`\\]|\\.)*`/g, '``');
 }
 
-/** A call `fetch(...)`, or `fetch` as a value (`= fetch`, `: Send = fetch`, `, fetch)`), not `typeof fetch`. */
-const RAW = /(?<![\w.$])fetch\s*\(|[=,(]\s*fetch\b(?!\s*:)/g;
+/**
+ * A call `fetch(...)`, or `fetch` as a value (`= fetch`, `: Send = fetch`, `, fetch)`), not `typeof fetch`; and the
+ * same through the global object (`window.fetch`, `globalThis.fetch`, `self.fetch`).
+ */
+const RAW =
+    /(?<![\w.$])fetch\s*\(|[=,(]\s*fetch\b(?!\s*:)|(?<![\w$.])(?:window|globalThis|self)\s*\.\s*fetch\b/g;
 
 function offenders(files: Record<string, string>): string[] {
     const found: string[] = [];
@@ -45,7 +52,7 @@ function offenders(files: Record<string, string>): string[] {
         }
     }
 
-    return found;
+    return [...new Set(found)];
 }
 
 describe('no raw fetch in the interface', () => {
@@ -61,12 +68,19 @@ describe('no raw fetch in the interface', () => {
             '/resources/js/lib/c.ts': 'const g = h(fetch, 1);',
             '/resources/js/lib/d.ts':
                 'type S = typeof fetch; const r = appFetch(url); // fetch(url)\n/* fetch(x) */ const s = "fetch(y)";',
+            '/resources/js/lib/e.ts': 'const r = await window.fetch(url);',
+            '/resources/js/lib/f.ts': 'const send = globalThis.fetch;',
+            '/resources/js/lib/g.ts': 'const r = await self . fetch(url);',
+            '/resources/js/lib/h.ts': 'const r = await client.fetch(url);',
         };
 
         expect(offenders(fake)).toEqual([
             '/resources/js/lib/a.ts:1',
             '/resources/js/lib/b.ts:1',
             '/resources/js/lib/c.ts:1',
+            '/resources/js/lib/e.ts:1',
+            '/resources/js/lib/f.ts:1',
+            '/resources/js/lib/g.ts:1',
         ]);
     });
 });

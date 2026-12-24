@@ -18,9 +18,9 @@ use Illuminate\Routing\Router;
  *
  * `throttle:N,M` alone keys a signed-in person by the account only, so every such route shares one counter and
  * polling one route can use up the limit of another. Every route therefore names its counter as the third
- * parameter: its own route name, or the name of a group where the routes are meant to share a budget. The keys
- * stay what the framework makes of them (the counter name and a SHA-1 of the person's id, or of the address for a
- * guest): no address, name or other detail of a person stands in a key in plain text.
+ * parameter: its own route name, or the name of a group where the routes are meant to share a budget. A key is the
+ * counter name and a SHA-1 of the person's id, or for a guest an HMAC of the address ({@see AddressThrottle}): no
+ * address, name or other detail of a person stands in a key in plain text, and none can be tried back from a hash.
  *
  * Shared counters are named in {@see self::SHARED}: sensitive routes (a proof, a token, a redemption, a mail
  * connection) keep a budget that cannot be stretched by spreading the requests over several routes.
@@ -50,26 +50,32 @@ final class RouteCounters
      * (`throttle:login`, `named` true), or null for the form without any name, which shares the one counter of the
      * person (`throttle:N,M`, `throttle:N` or no parameter at all: `maxAttempts` is null for the latter).
      *
-     * @return list<array{route: string, uri: string, entry: string, named: bool, counter: ?string, maxAttempts: ?int}>
+     * `decayMinutes` is the number of minutes the count is kept (the framework's one when none is given; 0 when the
+     * value is no number, which keeps nothing and so limits nothing); `class` is the middleware class it runs as.
+     *
+     * @return list<array{route: string, uri: string, entry: string, class: string, named: bool, counter: ?string, maxAttempts: ?int, decayMinutes: ?int}>
      */
     public static function limited(Router $router): array
     {
         $found = [];
         foreach ($router->getRoutes()->getRoutes() as $route) {
             foreach ($router->gatherRouteMiddleware($route) as $middleware) {
-                $entry = self::asThrottle($middleware);
-                if ($entry === null) {
+                $throttle = self::asThrottle($middleware);
+                if ($throttle === null) {
                     continue;
                 }
+                [$class, $entry] = $throttle;
                 $parameters = $entry === '' ? [] : explode(',', $entry);
                 $named = $parameters !== [] && ! is_numeric($parameters[0]);
                 $found[] = [
                     'route' => $route->getName() ?? $route->uri(),
                     'uri' => $route->uri(),
                     'entry' => $middleware,
+                    'class' => $class,
                     'named' => $named,
                     'counter' => $named ? $parameters[0] : ($parameters[2] ?? null),
                     'maxAttempts' => $named || $parameters === [] ? null : (int) $parameters[0],
+                    'decayMinutes' => $named || $parameters === [] ? null : (isset($parameters[1]) ? (is_numeric($parameters[1]) ? (int) $parameters[1] : 0) : 1),
                 ];
             }
         }
@@ -77,18 +83,23 @@ final class RouteCounters
         return $found;
     }
 
-    /** The parameters of a throttle middleware (after the colon, '' without any), or null for any other middleware. */
-    private static function asThrottle(mixed $middleware): ?string
+    /**
+     * The class and the parameters of a throttle middleware (after the colon, '' without any), or null for any other
+     * middleware. Our own {@see AddressThrottle} (what the alias `throttle` is) and the framework's classes count.
+     *
+     * @return array{string, string}|null
+     */
+    private static function asThrottle(mixed $middleware): ?array
     {
         if (! is_string($middleware)) {
             return null;
         }
-        foreach ([ThrottleRequests::class, ThrottleRequestsWithRedis::class, 'throttle'] as $class) {
+        foreach ([AddressThrottle::class, ThrottleRequests::class, ThrottleRequestsWithRedis::class, 'throttle'] as $class) {
             if ($middleware === $class) {
-                return '';
+                return [$class, ''];
             }
             if (str_starts_with($middleware, $class.':')) {
-                return substr($middleware, strlen($class) + 1);
+                return [$class, substr($middleware, strlen($class) + 1)];
             }
         }
 
