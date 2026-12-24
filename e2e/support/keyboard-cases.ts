@@ -1432,13 +1432,16 @@ export const keyboardCases: KeyboardCase[] = [
             ),
     },
     {
-        // The role of an account in the list of the users: a native select per row.
-        name: 'role of an account in the list',
-        covers: ['resources/js/pages/admin/Users.svelte#combobox:n1'],
+        // The role of an account, on the page of the account (not in the list: issue #282): a native select.
+        name: 'role of an account on its page',
+        covers: ['resources/js/pages/admin/UserDetail.svelte#combobox:n1'],
         path: '/users',
         as: 'operator',
         prepare: async (page) => {
             await equipColleague(page);
+        },
+        open: async (page) => {
+            await openColleague(page);
         },
         focus: async (page) => {
             const field = page.getByRole('combobox').first();

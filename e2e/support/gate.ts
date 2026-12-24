@@ -5,7 +5,12 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { assertArtboard } from './artboard';
-import { PHONE_MAX_WIDTH, assertPhoneRules } from './phone-rules';
+import {
+    PHONE_MAX_WIDTH,
+    assertLayoutRules,
+    assertPhoneRules,
+    measurePhone,
+} from './phone-rules';
 import type { GatedView, Role, Theme } from './views';
 
 export type Viewport = { width: number; height: number };
@@ -268,9 +273,14 @@ export async function assertUiGate(
             content: document.documentElement.scrollWidth,
             viewport: document.documentElement.clientWidth,
         }));
+        // The boxes that reach out are named: a number alone sends the next person looking for them.
+        const reaching =
+            scroll.content > scroll.viewport
+                ? (await measurePhone(page)).page.slice(1).join('; ')
+                : '';
         expect(
             scroll.content,
-            `no horizontal scrolling: content ${scroll.content}px wide in a ${scroll.viewport}px viewport`,
+            `no horizontal scrolling: content ${scroll.content}px wide in a ${scroll.viewport}px viewport${reaching ? ` (${reaching})` : ''}`,
         ).toBeLessThanOrEqual(scroll.viewport);
 
         const focus = await walkFocus(page);
@@ -317,15 +327,17 @@ export async function assertUiGate(
 
         // At the width of a phone, with touch emulation: nothing scrolls sideways, no word breaks in the middle,
         // inputs of 16 px, targets of 44 px, no raw translation key (issue #282).
-        if (viewport.width <= PHONE_MAX_WIDTH) {
-            if (view.deferPhoneRules) {
-                test.info().annotations.push({
-                    type: 'phone rules deferred',
-                    description: view.deferPhoneRules,
-                });
-            } else {
-                await assertPhoneRules(page);
-            }
+        // The layout rules (no sideways scrolling, no crushed or cut-off text, no broken word, no raw key) hold at
+        // every width.
+        if (view.deferPhoneRules) {
+            test.info().annotations.push({
+                type: 'phone rules deferred',
+                description: view.deferPhoneRules,
+            });
+        } else if (viewport.width <= PHONE_MAX_WIDTH) {
+            await assertPhoneRules(page);
+        } else {
+            await assertLayoutRules(page);
         }
     } finally {
         page.off('console', onConsole);

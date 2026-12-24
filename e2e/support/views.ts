@@ -406,6 +406,11 @@ export const gateViewports = [
     { name: '360', width: 360, height: 800, touch: true },
     { name: '390', width: 390, height: 844, touch: true },
     { name: '768', width: 768, height: 1024, touch: false },
+    // The widths where the table and the app frame meet: 900 is the first with a table, 1024 and 1280 are the usual
+    // laptops (the review of #290 found the users and roles tables scrolling sideways exactly there).
+    { name: '900', width: 900, height: 900, touch: false },
+    { name: '1024', width: 1024, height: 768, touch: false },
+    { name: '1280', width: 1280, height: 800, touch: false },
     { name: '1440', width: 1440, height: 900, touch: false },
     { name: '360x420 (keyboard)', width: 360, height: 420, touch: true },
 ] as const;

@@ -17,6 +17,10 @@ import type { GatedView } from './support/views';
 // themes, plus the states of its artboard. The self-tests first: they show
 // that the gate fails for the reason it names, on pages built to fail.
 
+// The tests of this file do not depend on one another: CI cuts the suite into shards (`--shard`) and lets the shards
+// split this file, which is the largest one.
+test.describe.configure({ mode: 'parallel' });
+
 const fixtureView = (
     file: string,
 ): Pick<GatedView, 'name' | 'path' | 'as' | 'expect'> => ({
@@ -114,6 +118,71 @@ test.describe('the gate itself', () => {
             await expect(
                 assertUiGate(page, fixtureView(file), phone, 'light'),
             ).rejects.toThrow(reason);
+        });
+    }
+
+    test('names the box that pushes the page wider than the window', async ({
+        page,
+    }) => {
+        await expect(
+            assertUiGate(
+                page,
+                fixtureView('phone-select-overflow.html'),
+                phone,
+                'light',
+            ),
+        ).rejects.toThrow(
+            /no horizontal scrolling: content \d+px wide in a 360px viewport \(select "Bartholomew/,
+        );
+    });
+
+    // The layout rules hold at every width, not only on a phone: one page per rule, at the width of a desktop.
+    const layoutBroken: Array<[string, string, RegExp]> = [
+        [
+            'squeezes a text into a column of 44 px',
+            'phone-crushed.html',
+            /no text is squeezed into a column of a few characters[\s\S]*has a column of 4\dpx/,
+        ],
+        [
+            'has a box that cuts its text off',
+            'phone-clipped.html',
+            /no box cuts off the text it holds[\s\S]*cuts off \d+px of its content/,
+        ],
+        [
+            'shows a key that is in no translation file',
+            'phone-missing-key.html',
+            /no raw translation key is shown[\s\S]*users\.never_written_text/,
+        ],
+    ];
+    for (const [defect, file, reason] of layoutBroken) {
+        test(`fails on a page that ${defect}, on a phone`, async ({ page }) => {
+            await expect(
+                assertUiGate(page, fixtureView(file), phone, 'light'),
+            ).rejects.toThrow(reason);
+        });
+        test(`fails on a page that ${defect}, on a desktop`, async ({
+            browser,
+            baseURL,
+        }) => {
+            const context = await browser.newContext({
+                baseURL,
+                hasTouch: false,
+                isMobile: false,
+            });
+            const desktopPage = await context.newPage();
+            await serveFixtures(desktopPage);
+            try {
+                await expect(
+                    assertUiGate(
+                        desktopPage,
+                        fixtureView(file),
+                        { width: 1280, height: 900 },
+                        'light',
+                    ),
+                ).rejects.toThrow(reason);
+            } finally {
+                await context.close();
+            }
         });
     }
 

@@ -41,7 +41,13 @@ export const translationKeys: string[] = Object.keys(
 
 export type PhoneFindings = {
     touch: boolean;
+    /** The page itself scrolls sideways (the document is wider than the window), with the boxes that reach out. */
+    page: string[];
     inner: string[];
+    /** Text squeezed into a column of a few characters. */
+    crushed: string[];
+    /** Text that a box cuts off (overflow hidden or clipped) without a way to read it. */
+    clipped: string[];
     broken: string[];
     inputs: string[];
     targets: string[];
@@ -84,6 +90,50 @@ export async function measurePhone(
                 return box.width <= 1 || box.height <= 1;
             };
 
+            // 0. The page itself does not scroll sideways: no box reaches beyond the window. The finding names the
+            // innermost boxes that reach out (a select that grows with its longest option, a name without a break).
+            const page: string[] = [];
+            const windowWidth = document.documentElement.clientWidth;
+            if (document.documentElement.scrollWidth > windowWidth + 1) {
+                const cutAbove = (el: Element): boolean => {
+                    for (
+                        let p = el.parentElement;
+                        p && p !== document.body;
+                        p = p.parentElement
+                    ) {
+                        if (getComputedStyle(p).overflowX !== 'visible') {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                };
+                const reaching = [
+                    ...document.body.querySelectorAll<HTMLElement>('*'),
+                ].filter(
+                    (el) =>
+                        visible(el) &&
+                        !hiddenAway(el) &&
+                        el.getBoundingClientRect().right > windowWidth + 1 &&
+                        !cutAbove(el),
+                );
+                const innermost = reaching.filter(
+                    (el) =>
+                        !reaching.some(
+                            (other) => el !== other && el.contains(other),
+                        ),
+                );
+                page.push(
+                    `the page scrolls sideways: ${document.documentElement.scrollWidth}px of ${windowWidth}px`,
+                    ...innermost
+                        .slice(0, 5)
+                        .map(
+                            (el) =>
+                                `${describe(el)} reaches ${Math.round(el.getBoundingClientRect().right)}px`,
+                        ),
+                );
+            }
+
             // 1. No table, list or other box scrolls sideways inside the page.
             const inner: string[] = [];
             for (const el of document.querySelectorAll<HTMLElement>('*')) {
@@ -99,8 +149,27 @@ export async function measurePhone(
                 }
             }
 
+            // 1b. A box that cuts its content off (overflow hidden or clipped) hides what a person should read.
+            const clipped: string[] = [];
+            for (const el of document.querySelectorAll<HTMLElement>('body *')) {
+                const style = getComputedStyle(el);
+                if (
+                    !['hidden', 'clip'].includes(style.overflowX) ||
+                    !visible(el) ||
+                    hiddenAway(el) ||
+                    el.scrollWidth <= el.clientWidth + 1 ||
+                    (el.textContent ?? '').trim() === ''
+                ) {
+                    continue;
+                }
+                clipped.push(
+                    `${describe(el)} cuts off ${el.scrollWidth - el.clientWidth}px of its content`,
+                );
+            }
+
             // 2. No word is broken in the middle although it would have fitted on a line.
             const broken: string[] = [];
+            const crushed: string[] = [];
             const walker = document.createTreeWalker(
                 document.body,
                 NodeFilter.SHOW_TEXT,
@@ -125,6 +194,22 @@ export async function measurePhone(
                       parseFloat(getComputedStyle(block).paddingLeft) -
                       parseFloat(getComputedStyle(block).paddingRight)
                     : 0;
+                // A column too narrow for seven characters of its font cannot show a text of any length ("erreic
+                // hbar"): the value is there and nobody can read it.
+                const fontPx = parseFloat(getComputedStyle(host).fontSize);
+                if (
+                    block &&
+                    text.trim().length >= 16 &&
+                    room > 0 &&
+                    room < fontPx * 3.5 &&
+                    // Text that is there for the screen reader only (a 1 px box) is not a column nobody can read.
+                    block.getBoundingClientRect().height > 2
+                ) {
+                    const note = `"${text.trim().slice(0, 30)}" in ${describe(block)} has a column of ${Math.round(room)}px`;
+                    if (!crushed.includes(note)) {
+                        crushed.push(note);
+                    }
+                }
                 // A word is a run of letters and digits: a browser may break a line at a hyphen, a slash, a bar, an
                 // equals sign and so on, and a break there is no break in the middle of a word ("Token-Seite.").
                 // A whole token (up to a space) that is longer than the line has to be broken somewhere: nothing in it
@@ -263,14 +348,40 @@ export async function measurePhone(
                 }
             }
 
-            // 5. No translation key stands where a text should.
+            // 5. No translation key stands where a text should. A key is recognised by its shape (a name of the
+            // translation file, then dotted words), not by being in the file: a text that is missing there is the very
+            // case this rule exists for.
             const known = new Set(keys);
+            const namespaces = new Set(keys.map((key) => key.split('.')[0]));
+            const keyShaped = (token: string): boolean =>
+                known.has(token) ||
+                (/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/.test(token) &&
+                    namespaces.has(token.split('.')[0]));
             const shown: string[] = [];
             const words = (value: string | null) =>
-                (value ?? '').split(/[\s,;()"“”„‚‘’]+/).filter(Boolean);
-            for (const token of words(document.body.innerText)) {
-                if (known.has(token)) {
-                    shown.push(token);
+                (value ?? '')
+                    .split(/[\s,;()"“”„‚‘’]+/)
+                    .map((word) => word.replace(/[.:!?]+$/, ''))
+                    .filter(Boolean);
+            const texts = document.createTreeWalker(
+                document.body,
+                NodeFilter.SHOW_TEXT,
+            );
+            for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+                const host = node.parentElement;
+                // Code, file names and identifiers are shown as they are written; a visible text is not.
+                if (
+                    !host ||
+                    !visible(host) ||
+                    ['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(host.tagName) ||
+                    host.closest('code, kbd, pre, samp')
+                ) {
+                    continue;
+                }
+                for (const token of words(node.textContent)) {
+                    if (keyShaped(token)) {
+                        shown.push(token);
+                    }
                 }
             }
             for (const el of document.querySelectorAll<HTMLElement>(
@@ -282,7 +393,7 @@ export async function measurePhone(
                     'placeholder',
                 ]) {
                     const value = el.getAttribute(attribute)?.trim();
-                    if (value && known.has(value)) {
+                    if (value && keyShaped(value)) {
                         shown.push(
                             `${value} (${attribute} of ${describe(el)})`,
                         );
@@ -295,7 +406,10 @@ export async function measurePhone(
                 touch:
                     matchMedia('(pointer: coarse)').matches &&
                     matchMedia('(hover: none)').matches,
+                page,
                 inner,
+                crushed,
+                clipped,
                 broken,
                 inputs,
                 targets,
@@ -306,6 +420,33 @@ export async function measurePhone(
     );
 }
 
+/**
+ * The layout rules, at every width: the page and its tables do not scroll sideways, no column is crushed, no box
+ * cuts text off, no word is broken in the middle, no raw translation key is shown.
+ */
+export function expectLayout(found: PhoneFindings): void {
+    expect(found.page, 'the page does not scroll sideways').toEqual([]);
+    expect(
+        found.inner,
+        'no table or list scrolls sideways inside the page',
+    ).toEqual([]);
+    expect(
+        found.crushed,
+        'no text is squeezed into a column of a few characters',
+    ).toEqual([]);
+    expect(found.clipped, 'no box cuts off the text it holds').toEqual([]);
+    expect(
+        found.broken,
+        'no word is broken in the middle when it would fit on a line',
+    ).toEqual([]);
+    expect(found.keys, 'no raw translation key is shown').toEqual([]);
+}
+
+/** The layout rules of the gate at the width of a tablet or a desktop. */
+export async function assertLayoutRules(page: Page): Promise<void> {
+    expectLayout(await measurePhone(page));
+}
+
 /** The phone rules of the gate: each one a separate expectation with its own name. */
 export async function assertPhoneRules(page: Page): Promise<void> {
     const found = await measurePhone(page);
@@ -313,14 +454,7 @@ export async function assertPhoneRules(page: Page): Promise<void> {
         found.touch,
         'the phone rules run in a browser with touch emulation (hasTouch and isMobile)',
     ).toBe(true);
-    expect(
-        found.inner,
-        'no table or list scrolls sideways inside the page',
-    ).toEqual([]);
-    expect(
-        found.broken,
-        'no word is broken in the middle when it would fit on a line',
-    ).toEqual([]);
+    expectLayout(found);
     expect(
         found.inputs,
         `every input, select and text area has a font of ${INPUT_FONT} px or more`,
@@ -329,7 +463,6 @@ export async function assertPhoneRules(page: Page): Promise<void> {
         found.targets,
         `every touch target is ${TOUCH_TARGET} px each way`,
     ).toEqual([]);
-    expect(found.keys, 'no raw translation key is shown').toEqual([]);
 }
 
 /**
