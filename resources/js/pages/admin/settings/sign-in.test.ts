@@ -48,7 +48,7 @@ describe('Sign-in settings: second factor', () => {
             ),
         ];
         const save = document.querySelector<HTMLButtonElement>(
-            'button[type="submit"]',
+            'button[form="signin-general"]',
         )!;
         expect(everybody.checked).toBe(false);
         expect(operators.checked && operators.disabled).toBe(true);
@@ -60,11 +60,87 @@ describe('Sign-in settings: second factor', () => {
         save.form!.requestSubmit();
         expect(inertia.router.put).toHaveBeenCalledWith(
             '/settings/sign-in',
-            { mfa_everybody: true },
+            { mfa_everybody: true, email_allowed: false },
             expect.anything(),
         );
         (
             inertia.router.put.mock.calls[0][2] as { onFinish: () => void }
         ).onFinish();
+    });
+});
+
+describe('Sign-in settings: accounts and invitations', () => {
+    async function render(accounts: Record<string, unknown>) {
+        inertia.page.props = { translations: {} };
+        app = mount(SignIn as Component<Record<string, unknown>>, {
+            target: document.body,
+            props: { mfa: { everybody: false }, accounts },
+        });
+        flushSync();
+        await tick();
+    }
+
+    it('saves the address switch with the one Speichern button of the page, and passkey and password have no switch', async () => {
+        await render({
+            email_allowed: false,
+            email_refusal: 'switched_off',
+            invitation_days: 14,
+        });
+
+        const toggle = document.querySelector<HTMLInputElement>(
+            'input[role="switch"][form="signin-general"]',
+        )!;
+        const save = document.querySelector<HTMLButtonElement>(
+            'button[form="signin-general"]',
+        )!;
+        expect(save.disabled).toBe(true);
+        // Passkey and password: shown as on, never changeable.
+        const fixed = [
+            ...document.querySelectorAll<HTMLInputElement>(
+                '#method-passkey-desc, #method-password-desc',
+            ),
+        ].map(
+            (element) =>
+                (
+                    element
+                        .closest('label')!
+                        .querySelector('input') as HTMLInputElement
+                ).disabled,
+        );
+        expect(fixed).toEqual([true, true]);
+
+        toggle.click();
+        flushSync();
+        expect(save.disabled).toBe(false);
+        save.form!.requestSubmit();
+        expect(inertia.router.put).toHaveBeenCalledWith(
+            '/settings/sign-in',
+            { mfa_everybody: false, email_allowed: true },
+            expect.anything(),
+        );
+        expect(document.body.textContent).toContain(
+            'signin_settings.invitation_days',
+        );
+    });
+
+    it('says what keeps an address out although the switch is on, and nothing when all is well', async () => {
+        await render({
+            email_allowed: true,
+            email_refusal: 'no_transport',
+            invitation_days: 7,
+        });
+        expect(document.body.textContent).toContain(
+            'signin_settings.email_blocker.no_transport',
+        );
+        document.body.innerHTML = '';
+
+        await render({
+            email_allowed: true,
+            email_refusal: null,
+            invitation_days: 7,
+        });
+        expect(document.body.textContent).not.toContain(
+            'signin_settings.email_blocker',
+        );
     });
 });

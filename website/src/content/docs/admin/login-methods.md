@@ -288,6 +288,20 @@ the log entry are the only warning. The operator accepted this (ruling of 9 Dece
 leave the guard's own session short and do not let accounts rely on the guard alone.
 :::
 
+## The page "Sign-in" in the settings
+
+The page lists, from top to bottom: **Second factor** (the switch for everybody; operators always need one),
+**Sign-in methods** (passkey and password, shown as always on and without a switch, see above; Plex and the header
+sign-in with their switches), **OIDC providers**, and **Accounts and invitations**.
+
+- **People may store an email address** is the setting `email.allowed`, off until set. Off: accounts sign in by user name
+  only. On: an address counts once its link was opened. The switch alone does not make addresses work: while no mail can go
+  out (no sending set up, or the mail account needs a new sign-in) the page says so under the switch.
+- **Invitations are valid for N days** only shows the setting `invitations.default_days`; you change it in the general
+  settings (1 to 90 days, default 7), so that one value has one place.
+- One **Save** button saves the second factor and the address switch together; the methods and providers keep their own
+  buttons. Every change is in the audit log (`setting.update`, with the key and, for a switch, the value).
+
 ## Confirming security changes
 
 Security changes need a fresh second factor of the signed-in account for exactly that change, valid five minutes and
