@@ -21,7 +21,8 @@ use Throwable;
  * Reads the folders of a Syncthing instance, read-only (P14, Connection-Edit-Syncthing.dc.html, "Ordner auf dieser
  * Instanz"): the folder list of `GET /rest/config/folders` and, per folder, `GET /rest/db/status?folder=<id>`
  * (https://docs.syncthing.net/rest/db-status-get.html). Every request goes through GuardedGet (key in the
- * `X-API-Key` header, never in the address; 5 s to connect and 10 in all; no redirect, no proxy; at most 1 MiB).
+ * `X-API-Key` header, never in the address; 5 s to connect and 10 in all; no redirect, no proxy; at most 1 MiB, counted
+ * while it arrives, so also an answer that does not say how large it is).
  *
  * It reads no database and holds no state, so the satellite uses it too (job `syncthing_folders`: the key is the
  * satellite's own). The answer is read into a fixed shape: a field that is not declared is not kept, a state outside

@@ -67,7 +67,11 @@ it('lists the folders with their state, label fallback and problems, and sends t
         ->and($answer['folders'][1])->toMatchArray(['type' => 'receiveonly', 'need_bytes' => 2048, 'pull_errors' => 3])
         // The path of a folder on the instance is not passed on.
         ->and(json_encode($answer))->not->toContain('secret-path')->not->toContain(CONNECTION_KEY_MARKER);
-    Http::assertSent(fn (Request $r) => $r->hasHeader('X-API-Key', CONNECTION_KEY_MARKER) && ! str_contains($r->url(), CONNECTION_KEY_MARKER));
+    // EVERY request carries the key in the header and none in its address or body: the list and each status call.
+    Http::assertSentCount(4);
+    Http::assertNotSent(fn (Request $r) => ! $r->hasHeader('X-API-Key', CONNECTION_KEY_MARKER) || str_contains($r->url(), CONNECTION_KEY_MARKER) || str_contains($r->body(), CONNECTION_KEY_MARKER));
+    // And nowhere else the key could surface: the log.
+    expect(file_exists(storage_path('logs/laravel.log')) ? (string) file_get_contents(storage_path('logs/laravel.log')) : '')->not->toContain(CONNECTION_KEY_MARKER);
 });
 
 it('counts a folder with failed items as a problem although it says idle', function () {
