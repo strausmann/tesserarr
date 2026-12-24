@@ -102,9 +102,11 @@ export const bindings: Record<string, Binding> = {
             },
         ],
     },
-    'Login-Phone.dc.html': NOT_YET(
-        'e2e/login.spec.ts checks the phone sign-in by hand; it has no gated phone view',
-    ),
+    'Login-Phone.dc.html': {
+        view: 'Login (phone)',
+        viewport: 'phone',
+        omit: omitted(['button:Mit Plex anmelden'], '0.1.0', PLEX_SETTINGS),
+    },
     'Invite-Phone.dc.html': NOT_YET(
         'steps 3 to 5 need a virtual authenticator (e2e/login.spec.ts); no gated phone view yet',
     ),
@@ -118,9 +120,10 @@ export const bindings: Record<string, Binding> = {
     'Status.dc.html': { view: 'Status', viewport: 'desktop' },
     'Status-Phone.dc.html': { view: 'Status (phone)', viewport: 'phone' },
     'Connections.dc.html': { view: 'Connections', viewport: 'desktop' },
-    'Connections-Phone.dc.html': NOT_YET(
-        'the page is the one of Connections.dc.html; no gated phone view yet',
-    ),
+    'Connections-Phone.dc.html': {
+        view: 'Connections (phone)',
+        viewport: 'phone',
+    },
     'Connection-Edit.dc.html': NOT_YET(
         'the detail page is checked in e2e/connections.spec.ts with its own copy of the expectation',
         ISSUE_284,
@@ -156,13 +159,13 @@ export const bindings: Record<string, Binding> = {
         viewport: 'desktop',
         omit: [...FRIEND_OMIT],
     },
-    'Friend-Home-Phone.dc.html': NOT_YET(
-        'the page is the one of Friend-Home.dc.html; no gated phone view yet',
-    ),
+    'Friend-Home-Phone.dc.html': {
+        view: 'Friend home (phone)',
+        viewport: 'phone',
+        omit: FRIEND_OMIT.filter((o) => !o.item.startsWith('radio:')),
+    },
     'Users.dc.html': { view: 'Users', viewport: 'desktop' },
-    'Users-Phone.dc.html': NOT_YET(
-        'the table of the page does not fit 390 px yet (it scrolls sideways)',
-    ),
+    'Users-Phone.dc.html': { view: 'Users (phone)', viewport: 'phone' },
     'User-Detail.dc.html': NOT_YET(
         'role, shares, log filter and danger zone are not built',
         ISSUE_284,
@@ -170,9 +173,7 @@ export const bindings: Record<string, Binding> = {
     'Roles.dc.html': { view: 'Roles', viewport: 'desktop' },
     'Tokens.dc.html': { view: 'API tokens', viewport: 'desktop' },
     'Account.dc.html': { view: 'My account (operator)', viewport: 'desktop' },
-    'Account-Phone.dc.html': NOT_YET(
-        'the page is the one of Account.dc.html; no gated phone view yet',
-    ),
+    'Account-Phone.dc.html': { view: 'My account (phone)', viewport: 'phone' },
     'Settings-Auth.dc.html': {
         view: 'Sign-in settings',
         viewport: 'desktop',
@@ -183,9 +184,10 @@ export const bindings: Record<string, Binding> = {
         viewport: 'desktop',
         omit: [...GENERAL_OMIT],
     },
-    'Settings-General-Phone.dc.html': NOT_YET(
-        'the page is the one of Settings-General.dc.html; no gated phone view yet',
-    ),
+    'Settings-General-Phone.dc.html': {
+        view: 'General settings (phone)',
+        viewport: 'phone',
+    },
     'Audit.dc.html': { view: 'Audit log', viewport: 'desktop' },
     'Connections-Open.dc.html': NOT_YET(
         'the open links need a connection with an external address; no gated view yet',

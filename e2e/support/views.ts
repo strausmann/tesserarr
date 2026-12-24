@@ -8,6 +8,12 @@
  */
 
 import { account } from './artboards/account';
+import { accountPhone } from './artboards/account-phone';
+import { connectionsPhone } from './artboards/connections-phone';
+import { friendHomePhone } from './artboards/friend-home-phone';
+import { loginPhone } from './artboards/login-phone';
+import { settingsGeneralPhone } from './artboards/settings-general-phone';
+import { usersPhone } from './artboards/users-phone';
 import { audit } from './artboards/audit';
 import { catalog } from './artboards/catalog';
 import { catalogPhone } from './artboards/catalog-phone';
@@ -464,6 +470,90 @@ export const gatedViews: GatedView[] = [
         artboard: audit.artboard,
         locale: 'de-DE',
         expect: audit.expect,
+    },
+    // The phone artboards of the pages above (issue #285): the same pages at 390 x 844 with touch, held against the
+    // expectation of the phone artboard. The state fixtures are the ones of the desktop view (stateFixtures).
+    {
+        name: 'Login (phone)',
+        path: '/login',
+        as: 'guest',
+        artboard: loginPhone.artboard,
+        locale: 'de-DE',
+        viewport: 'phone',
+        prepare: openPasswordForm,
+        expect: {
+            headings: loginPhone.expect.headings,
+            controls: [
+                ...without(loginPhone.expect.controls, [
+                    'button:Mit Plex anmelden',
+                ]),
+                'checkbox:Angemeldet bleiben',
+            ],
+            states: loginPhone.expect.states,
+        },
+    },
+    {
+        name: 'Connections (phone)',
+        path: '/connections',
+        as: 'operator',
+        artboard: connectionsPhone.artboard,
+        locale: 'de-DE',
+        viewport: 'phone',
+        expect: connectionsPhone.expect,
+    },
+    {
+        name: 'Friend home (phone)',
+        path: '/shared',
+        as: 'friend',
+        artboard: friendHomePhone.artboard,
+        locale: 'de-DE',
+        viewport: 'phone',
+        expect: {
+            headings: [
+                'Was mit dir geteilt wird',
+                ...without(friendHomePhone.expect.headings, [
+                    'Was Alex mit dir teilt',
+                ]),
+            ],
+            controls: ['link:Konto verwalten'],
+            states: ['empty'],
+        },
+    },
+    {
+        name: 'My account (phone)',
+        path: '/account',
+        as: 'operator',
+        artboard: accountPhone.artboard,
+        locale: 'de-DE',
+        viewport: 'phone',
+        expect: accountPhone.expect,
+    },
+    {
+        name: 'General settings (phone)',
+        path: '/settings/general',
+        as: 'operator',
+        artboard: settingsGeneralPhone.artboard,
+        locale: 'de-DE',
+        viewport: 'phone',
+        expect: {
+            headings: without(settingsGeneralPhone.expect.headings, [
+                'Versionswarnungen',
+            ]),
+            controls: without(settingsGeneralPhone.expect.controls, [
+                'button:Je Dienst abweichend',
+            ]),
+            states: ['filled'],
+        },
+    },
+    {
+        name: 'Users (phone)',
+        path: '/users',
+        as: 'operator',
+        artboard: usersPhone.artboard,
+        locale: 'de-DE',
+        viewport: 'phone',
+        expect: usersPhone.expect,
+        inState: usersPhone.inState,
     },
 ];
 

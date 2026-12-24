@@ -441,6 +441,14 @@ export const stateFixtures: Record<
     },
 };
 
+// The phone views are the same pages: they put them into the states of the desktop views.
+stateFixtures['Login (phone)'] = stateFixtures.Login;
+stateFixtures['Connections (phone)'] = stateFixtures.Connections;
+stateFixtures['Friend home (phone)'] = stateFixtures['Friend home'];
+stateFixtures['My account (phone)'] = stateFixtures['My account (operator)'];
+stateFixtures['General settings (phone)'] = stateFixtures['General settings'];
+stateFixtures['Users (phone)'] = stateFixtures.Users;
+
 /** Creates the own role "Mitbetreuer" on /roles unless it exists already. */
 async function ensureOwnRole(page: Page): Promise<void> {
     await page.goto('/roles');
