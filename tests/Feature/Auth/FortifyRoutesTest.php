@@ -53,7 +53,7 @@ it('lists exactly the routes of Fortify except the two recovery code routes and 
     // store answers 404 (`password.confirm.store`: same URI and method, not compared otherwise); `password.confirm`
     // (the page) does not exist. These are the routes of Fortify that differ, and no others.
     $off = ['password.confirm.store'];
-    $gone = ['two-factor.recovery-codes', 'two-factor.regenerate-recovery-codes', 'password.confirm'];
+    $gone = ['two-factor.recovery-codes', 'two-factor.regenerate-recovery-codes', 'password.confirm', 'password.confirmation', 'passkey.confirm', 'passkey.confirm-options'];
 
     expect(array_keys(array_diff_key($vendor, $mine)))->toEqualCanonicalizing($gone)
         ->and(array_diff_key($mine, array_flip($off)))->toEqual(array_diff_key($vendor, array_flip([...$gone, ...$off])))

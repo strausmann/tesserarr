@@ -34,5 +34,23 @@ früher) oder wenn sich die Liste ändert.
     nur das. Sie speichert nur eine Zahl, nie eine Adresse oder einen Kopfzeilenwert, und kann deshalb nicht sagen,
     wer. Hinter einem Proxy trag dessen Adresse in `TESSERARR_TRUSTED_PROXIES` ein.
 
+## Was als eine Client-Adresse zählt
+
+Grenzen je Adresse zählen eine *Quelle*, und die Adresse wird vorher in eine einheitliche Form gebracht:
+
+- Eine IPv4-abgebildete Adresse (`::ffff:203.0.113.7`) und eine Adresse aus dem NAT64-Präfix (`64:ff9b::/96`) zählen als
+  die IPv4-Adresse darin. Eine Zonenkennung (`fe80::1%eth0`) wird abgeschnitten, und die Schreibweise einer IPv6-Adresse
+  spielt keine Rolle.
+- Eine **öffentliche IPv6-Adresse zählt als ihr /64-Netz.** Wer ein Präfix zugeteilt bekommt, wählt die unteren 64 Bit
+  frei; eine Grenze je volle Adresse würde nichts begrenzen. Wie bei IPv4 hinter einem NAT ist ein Haushalt oder ein
+  Standort mit einem öffentlichen /64 eine einzige Quelle für alle seine Geräte: Sie teilen sich die Anmeldegrenze (30 in
+  der Minute je Adresse) und den Token-Pfad (600 Anfragen in der Minute). Nutzen viele Clients eines Standorts die
+  Instanz, plane das ein.
+- **Private IPv6-Adressen werden nicht gekürzt:** Unique Local (`fc00::/7`), Link-Local (`fe80::/10`) und die Loopback.
+  Ein Heimnetz oder ein Overlay (ein Mesh-VPN gibt allen Teilnehmern ein Präfix) teilt sich ein solches Präfix, und jedes
+  Gerät hat dort eine eigene Adresse; jedes zählt für sich.
+
+Die Zähler enthalten nur einen Hash der Adresse mit einem Schlüssel, nie die Adresse selbst.
+
 Anfragekörper sind zweifach begrenzt: der Webserver im Image weist Körper über 2 MiB ab, die Anwendung Körper über 64 KiB
 auf `/api/` mit `413`. Eine Proxy-Grenze darunter schadet nicht; eine höhere bewirkt nichts.

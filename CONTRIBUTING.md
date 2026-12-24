@@ -473,7 +473,8 @@ limiter (`throttle:login`) has its own counter by its name, and its numbers are 
 A source address in a key is never in plain text and never a plain hash (SHA-1, MD5, SHA-256: an IPv4 address has only
 2^32 values): the alias `throttle` keys a guest by `App\Http\Throttle\AddressKey::of()` (`AddressThrottle`), a named
 limiter builds its `by()` with `AddressKey::of((string) $request->ip())`, and so does a key of your own
-(`RateLimiter::hit`). The address is put in one form first (IPv4-mapped is IPv4, an IPv6 address is its /64 network). In
+(`RateLimiter::hit`). The address is put in one form first (IPv4-mapped and NAT64 are the IPv4 address, a zone identifier is cut off, a public IPv6 address is its /64 network, a
+private one is not shortened). In
 the browser tests the e2e sign-in empties the numeric counters of the account (not the named limiters kept per account).
 
 A page that sends a request tells a 429 from a fault, once and with the wait from `Retry-After`

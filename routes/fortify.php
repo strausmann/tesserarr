@@ -10,11 +10,9 @@ use App\Http\Controllers\Account\TotpSetupController;
 use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Http\Controllers\AuthenticatedSessionController;
-use Laravel\Fortify\Http\Controllers\ConfirmedPasswordStatusController;
 use Laravel\Fortify\Http\Controllers\ConfirmedTwoFactorAuthenticationController;
 use Laravel\Fortify\Http\Controllers\TwoFactorAuthenticatedSessionController;
 use Laravel\Fortify\Http\Controllers\TwoFactorAuthenticationController;
-use Laravel\Passkeys\Http\Controllers\PasskeyConfirmationController;
 use Laravel\Passkeys\Http\Controllers\PasskeyLoginController;
 use Laravel\Passkeys\Http\Controllers\PasskeyRegistrationController;
 
@@ -48,11 +46,11 @@ Route::get('login', [AuthenticatedSessionController::class, 'create'])->middlewa
 Route::post('login', [AuthenticatedSessionController::class, 'store'])->middleware(['guest:web', 'throttle:login'])->name('login.store');
 Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])->middleware('auth:web')->name('logout');
 
-Route::get('user/confirmed-password-status', [ConfirmedPasswordStatusController::class, 'show'])->middleware('auth:web')->name('password.confirmation');
 // The confirmation of the whole session is switched off (issue 288): Fortify's store looks the account up by a column
 // `login` this app does not have, so it answered 500 to everyone, ConfirmationProof replaced it, and nothing sends to
-// it: its page (`GET user/confirm-password`, ConfirmPassword.svelte) is gone. The route stays with its name for the
-// references to it (the body limit) and answers 404.
+// it: its page (`GET user/confirm-password`, ConfirmPassword.svelte), its status (`user/confirmed-password-status`)
+// and the passkey confirmation that only that page used (`passkeys/confirm*`) are gone as well: neither the interface
+// nor the packages call them. The route stays with its name for the references to it (the body limit) and answers 404.
 Route::post('user/confirm-password', fn () => abort(404))->middleware('auth:web')->name('password.confirm.store');
 
 Route::get('two-factor-challenge', [TwoFactorAuthenticatedSessionController::class, 'create'])->middleware('guest:web')->name('two-factor.login');
@@ -66,8 +64,6 @@ Route::get('user/two-factor-secret-key', [TotpSetupController::class, 'secretKey
 
 Route::get('passkeys/login/options', [PasskeyLoginController::class, 'index'])->middleware(['guest:web', 'throttle:passkeys'])->name('passkey.login-options');
 Route::post('passkeys/login', [PasskeyLoginController::class, 'store'])->middleware(['guest:web', 'throttle:passkeys'])->name('passkey.login');
-Route::get('passkeys/confirm/options', [PasskeyConfirmationController::class, 'index'])->middleware(['auth:web', 'throttle:passkeys'])->name('passkey.confirm-options');
-Route::post('passkeys/confirm', [PasskeyConfirmationController::class, 'store'])->middleware(['auth:web', 'throttle:passkeys'])->name('passkey.confirm');
 Route::get('user/passkeys/options', [PasskeyRegistrationController::class, 'index'])->middleware(['auth:web', 'throttle:passkeys'])->name('passkey.registration-options');
 Route::post('user/passkeys', [PasskeyRegistrationController::class, 'store'])->middleware(['auth:web', 'throttle:passkeys'])->defaults('audited', true)->name('passkey.store');
 Route::delete('user/passkeys/{passkey}', [PasskeyDeleteController::class, 'destroy'])->middleware('auth:web')->defaults('audited', true)->name('passkey.destroy');

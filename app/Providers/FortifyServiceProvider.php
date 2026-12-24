@@ -126,7 +126,8 @@ class FortifyServiceProvider extends ServiceProvider
                 $user = app(PasswordSignIn::class)->attempt(
                     (string) $request->input(Fortify::username()),
                     (string) $request->input('password'),
-                    (string) AddressKey::of((string) $request->ip()),
+                    // The address itself: AccountThrottle makes the HMAC, once (ADR-0024, point 4).
+                    (string) $request->ip(),
                 );
                 if ($user !== null) {
                     $timebox->returnEarly();

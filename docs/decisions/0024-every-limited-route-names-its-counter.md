@@ -39,11 +39,18 @@ routes left it (#288, found in #287).
    - a named limiter: its `by()` is built with `AddressKey::of()`; the framework hashes that once more;
    - the limits the code keeps itself (the sign-in per account and address, the token path per address, the lock of
      the satellite routes).
-   The address is put in one form first: an IPv4-mapped IPv6 address is the IPv4 address, the spelling of an IPv6
-   address does not matter, and an IPv6 address counts as the network of its first 64 bits, because the owner of a /64
-   chooses the lower 64 bits freely, so a limit per full address would be none against guessing. (Nothing in the
-   application did this before.) A rotation of the blind index key starts these counters over, which costs the window
-   they had left. The audit entry of a satellite lock names the address on purpose, for the operator.
+   The address is put in one form first: an IPv4-mapped IPv6 address and an address of the NAT64 prefix (`64:ff9b::/96`)
+   are the IPv4 address inside them, a zone identifier is cut off, and the spelling does not matter. A PUBLIC IPv6
+   address counts as the network of its first 64 bits, because the owner of a /64 chooses the lower 64 bits freely, so
+   a limit per full address would be none against guessing. A private address (unique local `fc00::/7`, link-local
+   `fe80::/10`, loopback) is NOT shortened: a site or an overlay (a mesh VPN gives its peers one prefix) shares such a
+   prefix and every machine has its own address in it, so each counts alone. (Nothing in the application did this
+   before.) A rotation of the blind index key starts these counters over, which costs the window they had left. The
+   audit entry of a satellite lock names the address on purpose, for the operator.
+   Consequence, accepted: a household or a site with one public /64 is one source, as IPv4 behind a NAT is, also on the
+   token path (600 a minute for all of it) and for the sign-in (30 a minute). The operator documentation says so
+   (`install/reverse-proxy`, EN and DE). It is not a setting: a setting the operator could widen is a hole in the
+   limit, and the shared case is the same one the operator already has with IPv4.
 5. The e2e sign-in empties the numeric counters of the account (`RouteCounters::clearFor`: every counter name and the
    bare key), so specs that share an account do not use up each other's limits. The named limiters that are kept per
    account (`confirmation-guess`, `mfa-challenge`) are not emptied: their budget is the guess budget of a factor, and a

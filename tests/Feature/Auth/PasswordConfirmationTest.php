@@ -24,6 +24,17 @@ test('the switched-off confirmation asks a guest to sign in, as before', functio
         ->assertRedirect(route('login'));
 });
 
+// Nothing in the interface or in the packages calls them (the passkey confirmation was reached only from that page).
+test('the routes only the session-wide confirmation used are gone', function (string $method, string $uri) {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->call($method, $uri)->assertNotFound();
+})->with([
+    ['GET', '/user/confirmed-password-status'],
+    ['GET', '/passkeys/confirm/options'],
+    ['POST', '/passkeys/confirm'],
+]);
+
 test('there is no page for it any more: a signed-in person who opens the address gets no form', function () {
     $user = User::factory()->create();
 

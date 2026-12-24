@@ -99,6 +99,29 @@ it('keeps the address out of the keys of a failed sign-in', function () {
     $this->withServerVariables(['REMOTE_ADDR' => ATTACKER])->post(route('login.store'), ['login' => 'sam', 'password' => 'wrong'])->assertStatus(302);
 
     expectNoPlainAddress(cacheKeys(), ATTACKER);
+
+    // The real sign-in path: the key of the account limit holds the HMAC of the address exactly once, not the HMAC of
+    // an HMAC (a caller that handed over a made key would give the tests an address and the operation a key).
+    $once = array_filter(cacheKeys(), fn (string $key) => str_contains($key, 'account-address:') && str_contains($key, '|'.AddressKey::of(ATTACKER).'|'));
+    expect($once)->not->toBeEmpty();
+});
+
+it('counts a private IPv6 address as itself: a site or an overlay shares one prefix, every machine has its own address', function () {
+    // Unique local, link-local, loopback: not shortened to the /64.
+    expect(AddressKey::of('fd7a:115c:a1e0::1'))->not->toBe(AddressKey::of('fd7a:115c:a1e0::2'))
+        ->and(AddressKey::of('fdec:a4f6:8139:60::1'))->not->toBe(AddressKey::of('fdec:a4f6:8139:60::2'))
+        ->and(AddressKey::of('fe80::1'))->not->toBe(AddressKey::of('fe80::dead:beef'))
+        ->and(AddressKey::of('::1'))->not->toBe(AddressKey::of('::2'))
+        // The spelling is still one.
+        ->and(AddressKey::of('FD7A:115C:A1E0:0:0:0:0:1'))->toBe(AddressKey::of('fd7a:115c:a1e0::1'));
+});
+
+it('cuts a zone identifier off and maps a NAT64 address to the IPv4 address inside it', function () {
+    expect(AddressKey::of('fe80::1%eth0'))->toBe(AddressKey::of('fe80::1'))
+        ->and(AddressKey::of('fe80::1%eth0'))->not->toBe(AddressKey::of('fe80::2%eth0'))
+        ->and(AddressKey::of('64:ff9b::198.51.100.1'))->toBe(AddressKey::of('198.51.100.1'))
+        ->and(AddressKey::of('64:ff9b::cb00:7109'))->toBe(AddressKey::of('203.0.113.9'))
+        ->and(AddressKey::of('64:ff9b::198.51.100.1'))->not->toBe(AddressKey::of('64:ff9b::203.0.113.9'));
 });
 
 it('keeps the address out of the keys of the guest throttles: numeric and named, the real cache keys', function () {
