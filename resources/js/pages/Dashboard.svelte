@@ -184,7 +184,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             </ul>
                         </div>
                     {/if}
-                    <p><Link href="/status" class="tr-row-link font-bold">{t('dashboard.health.to_status')}</Link></p>
+                    <p><Link href="/status" class="tr-row-link tr-block-link font-bold">{t('dashboard.health.to_status')}</Link></p>
                 </div>
 
                 <div class="tr-only-narrow flex flex-col gap-3">
@@ -212,11 +212,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     {/each}
                     {#if failed.length > NAMED}
                         <p class="tr-error">
-                            <Link href="/status" class="tr-row-link">{t('dashboard.health.more_failures', { count: failed.length - NAMED })}</Link>
+                            <Link href="/status" class="tr-row-link tr-block-link">{t('dashboard.health.more_failures', { count: failed.length - NAMED })}</Link>
                         </p>
                     {/if}
                     <p>
-                        <Link href="/status" class="tr-row-link font-bold" aria-label={t('dashboard.health.all_label')}>{t('dashboard.health.all')}</Link>
+                        <Link href="/status" class="tr-row-link tr-block-link min-w-11 justify-center font-bold" aria-label={t('dashboard.health.all_label')}>{t('dashboard.health.all')}</Link>
                     </p>
                 </div>
             {/if}
@@ -228,7 +228,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <div class="tr-section-links">
                 <h2 id="h-invitations" class="tr-panel-title">{t('dashboard.invitations.title')}</h2>
                 {#if invitations.can_open}
-                    <Link href="/users" class="tr-row-link font-bold">{t('dashboard.invitations.all')}</Link>
+                    <Link href="/users" class="tr-row-link tr-block-link font-bold">{t('dashboard.invitations.all')}</Link>
                 {/if}
             </div>
             {#if invitations.items.length === 0}
@@ -256,7 +256,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <div class="tr-section-links">
                 <h2 id="h-audit" class="tr-panel-title">{t('dashboard.audit.title')}</h2>
                 <Link href="/audit" class="tr-row-link font-bold tr-only-wide">{t('dashboard.audit.open')}</Link>
-                <Link href="/audit" class="tr-row-link font-bold tr-only-narrow">{t('dashboard.audit.open')}</Link>
+                <Link href="/audit" class="tr-row-link tr-block-link font-bold tr-only-narrow">{t('dashboard.audit.open')}</Link>
             </div>
             {#if audit.length === 0}
                 <EmptyState title={t('dashboard.audit.empty.title')} body={t('dashboard.audit.empty.body')} />

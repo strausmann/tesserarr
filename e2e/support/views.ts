@@ -254,6 +254,29 @@ export const gatedViews: GatedView[] = [
         as: 'operator',
         artboard: tokens.artboard,
         locale: 'de-DE',
+        // The artboard's danger zone belongs to a token's detail, which opens with the first token: the check needs
+        // one, whichever test of the (parallel) file runs first.
+        prepare: async (page) => {
+            const danger = page.getByRole('heading', {
+                name: 'Gefahrenbereich',
+                exact: true,
+            });
+            if ((await danger.count()) === 0) {
+                await page
+                    .getByRole('textbox', { name: 'Name' })
+                    .fill('Katalog-Export');
+                await page
+                    .getByRole('radio', { name: 'Arr-Anbindung' })
+                    .check();
+                await page
+                    .getByRole('button', { name: 'Token erzeugen' })
+                    .click();
+                await page
+                    .getByRole('heading', { name: '„Katalog-Export“ erzeugt' })
+                    .waitFor();
+                await page.goto('/tokens', { waitUntil: 'networkidle' });
+            }
+        },
         expect: tokens.expect,
     },
     // Task 17: the media shares. The artboard's rules ("Freigaberegeln in

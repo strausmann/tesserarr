@@ -296,7 +296,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <h2 id="h-status-selftest" class="tr-panel-title">{t('status.selftest')}</h2>
         <p class="tr-sub">{t('status.selftest_lead')}</p>
         <p class="tr-sub">{t('status.selftest_command')} <code class="tr-code">php artisan tesserarr:selftest</code></p>
-        <p><Link href="/admin/selftest" class="tr-row-link font-bold">{t('status.selftest_open')}</Link></p>
+        <p><Link href="/admin/selftest" class="tr-row-link tr-block-link font-bold">{t('status.selftest_open')}</Link></p>
     </section>
 
     <section aria-labelledby="h-status-backups" class="flex flex-col gap-3">
