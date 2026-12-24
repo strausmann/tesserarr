@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <div class="tr-page">
     <header class="tr-page-header">
-        <h1 class="tr-page-title">{t('friend.title')}</h1>
+        <h1 class="tr-page-title tr-page-title--own">{t('friend.title')}</h1>
     </header>
 
     <section class="tr-panel" aria-labelledby="h-shares">

@@ -40,6 +40,7 @@ const LIVE_SESSION_MARKERS = [
 const LIVE_SESSION_EXEMPT = [
     'app/Invitations/FirstFactor.php' => 'the redemption of an invitation: the account is not signed in, nobody holds a session',
     'app/Testing/E2eLoginController.php' => 'a route that exists only in the end-to-end environment',
+    'app/Testing/E2eWorstCaseController.php' => 'a route that exists only in the end-to-end environment: it seeds tokens for accounts nobody is signed in as',
     'app/Satellites/SatelliteRegistrar.php' => 'tokens of a satellite, issued by a registration code, not by an account session',
     'app/Mfa/TotpSecrets.php' => 'the removal by an operator or by the account itself (revoke), not the giving of an access',
     'app/Mfa/FactorReset.php' => 'the operator side of the reset',

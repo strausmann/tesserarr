@@ -6,7 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { router } from '@inertiajs/svelte';
     import AppHead from '@/components/AppHead.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
+    import DataList from '@/components/ui/DataList.svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
+    import type { DataColumn } from '@/lib/data-list';
     import { locale, t } from '@/lib/i18n';
     import type { Preset, TokenRow } from '@/lib/api-tokens';
     import { revokeToken } from '@/lib/api-tokens';
@@ -38,6 +40,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         send?: typeof fetch;
         copy?: (text: string) => Promise<void>;
     } = $props();
+
+    const columns = $derived<DataColumn[]>([
+        { key: 'permissions', header: t('tokens.permissions') },
+        { key: 'last_used', header: t('tokens.col.last_used'), nowrap: true },
+        { key: 'expires', header: t('tokens.col.expires'), nowrap: true },
+    ]);
 
     let issued = $state<{ token: TokenRow; plainText: string } | null>(null);
     let selectedId = $state<number | null>(null);
@@ -122,77 +130,82 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {#if tokens.length === 0}
             <EmptyState title={t('tokens.empty.title')} body={t('tokens.empty.body')} />
         {:else}
-            <div class="tr-table-wrap">
-                <table class="tr-table" aria-label={t('tokens.existing')}>
-                    <thead>
-                        <tr>
-                            <th scope="col">{t(scope === 'all' ? 'tokens.col.name_owner' : 'tokens.col.name')}</th>
-                            <th scope="col">{t('tokens.permissions')}</th>
-                            <th scope="col">{t('tokens.col.last_used')}</th>
-                            <th scope="col">{t('tokens.col.expires')}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {#each tokens as token (token.id)}
-                            <tr aria-current={selected?.id === token.id ? 'true' : undefined}>
-                                <th scope="row">
-                                    <a
-                                        href="#token-detail"
-                                        class="tr-row-link font-bold"
-                                        onclick={() => (selectedId = token.id)}
-                                    >
-                                        {token.name}
-                                    </a>
-                                    {#if scope === 'all'}
-                                        <span class="tr-sub">
-                                            {ownerName(token)}{#if token.mine}
-                                                · {t('users.you')}{/if}
-                                        </span>
-                                    {/if}
-                                </th>
-                                <td>{permissionsOf(token)}</td>
-                                <td class="tr-nowrap">{token.last_used_at ? format(token.last_used_at) : t('tokens.never_used')}</td>
-                                <td class="tr-nowrap">{token.expires_at ? format(token.expires_at) : t('tokens.never')}</td>
-                            </tr>
-                        {/each}
-                    </tbody>
-                </table>
-            </div>
+            <DataList
+                label={t('tokens.existing')}
+                rows={tokens}
+                rowKey={(token) => token.id}
+                {columns}
+                titleHeader={t(scope === 'all' ? 'tokens.col.name_owner' : 'tokens.col.name')}
+                open={{ href: () => '#token-detail', label: (token) => t('row.open', { name: token.name }), onclick: (token) => (selectedId = token.id) }}
+                current={(token) => selected?.id === token.id}
+                detailOf={(token) => selected?.id === token.id}
+            >
+                <!-- The detail opens right under its token, so a long list does not hide it behind the last row. -->
+                {#snippet detail(token)}
+                    <section id="token-detail" class="tr-panel" aria-labelledby="h-token-detail">
+                        <div>
+                            <h2 id="h-token-detail" class="tr-panel-title">{t('tokens.detail', { name: token.name })}</h2>
+                            <p class="tr-sub">{t('tokens.detail_note')}</p>
+                        </div>
+                        <dl class="tr-token-facts">
+                            {#if token.owner}
+                                <dt>{t('tokens.owner')}</dt>
+                                <dd>{ownerName(token)}</dd>
+                            {/if}
+                            <dt>{t('tokens.permissions')}</dt>
+                            <dd>{permissionsOf(token)}</dd>
+                            <dt>{t('tokens.col.last_used')}</dt>
+                            <dd>{token.last_used_at ? format(token.last_used_at) : t('tokens.never_used')}</dd>
+                            <dt>{t('tokens.col.expires')}</dt>
+                            <dd>{token.expires_at ? format(token.expires_at) : t('tokens.never')}</dd>
+                        </dl>
+
+                        {#if token.mine || can.revoke_any}
+                            <section class="tr-danger-zone" aria-labelledby="h-token-danger">
+                                <div>
+                                    <h3 id="h-token-danger" class="tr-panel-title">{t('tokens.danger')}</h3>
+                                    <p class="text-ink-2">{t('tokens.danger_text')}</p>
+                                </div>
+                                <button type="button" class="tr-button tr-button--danger" onclick={() => (confirming = true)}>
+                                    {t('tokens.revoke')}
+                                </button>
+                            </section>
+                        {/if}
+                    </section>
+                {/snippet}
+                {#snippet title(token)}
+                    <a href="#token-detail" class="tr-row-link font-bold" onclick={() => (selectedId = token.id)}>
+                        {token.name}
+                    </a>
+                    {#if scope === 'all'}
+                        <span class="tr-sub">
+                            {ownerName(token)}{#if token.mine}{' · '}{t('users.you')}{/if}
+                        </span>
+                    {/if}
+                {/snippet}
+                <!-- A phone: the name, the owner, and when it was used last and until when it holds. -->
+                {#snippet summary(token)}
+                    {@render title(token)}
+                    <span class="tr-sub tr-card-meta">
+                        {t('tokens.col.last_used')}: {token.last_used_at ? format(token.last_used_at) : t('tokens.never_used')}{' · '}{t(
+                            'tokens.col.expires',
+                        )}: {token.expires_at ? format(token.expires_at) : t('tokens.never')}
+                    </span>
+                {/snippet}
+                {#snippet cell(token, column)}
+                    {#if column.key === 'permissions'}
+                        {permissionsOf(token)}
+                    {:else if column.key === 'last_used'}
+                        {token.last_used_at ? format(token.last_used_at) : t('tokens.never_used')}
+                    {:else}
+                        {token.expires_at ? format(token.expires_at) : t('tokens.never')}
+                    {/if}
+                {/snippet}
+            </DataList>
         {/if}
     </section>
 
     {#if selected}
-        <section id="token-detail" class="tr-panel" aria-labelledby="h-token-detail">
-            <div>
-                <h2 id="h-token-detail" class="tr-panel-title">{t('tokens.detail', { name: selected.name })}</h2>
-                <p class="tr-sub">{t('tokens.detail_note')}</p>
-            </div>
-            <dl class="tr-token-facts">
-                {#if selected.owner}
-                    <dt>{t('tokens.owner')}</dt>
-                    <dd>{ownerName(selected)}</dd>
-                {/if}
-                <dt>{t('tokens.permissions')}</dt>
-                <dd>{permissionsOf(selected)}</dd>
-                <dt>{t('tokens.col.last_used')}</dt>
-                <dd>{selected.last_used_at ? format(selected.last_used_at) : t('tokens.never_used')}</dd>
-                <dt>{t('tokens.col.expires')}</dt>
-                <dd>{selected.expires_at ? format(selected.expires_at) : t('tokens.never')}</dd>
-            </dl>
-
-            {#if selected.mine || can.revoke_any}
-                <section class="tr-danger-zone" aria-labelledby="h-token-danger">
-                    <div>
-                        <h3 id="h-token-danger" class="tr-panel-title">{t('tokens.danger')}</h3>
-                        <p class="text-ink-2">{t('tokens.danger_text')}</p>
-                    </div>
-                    <button type="button" class="tr-button tr-button--danger" onclick={() => (confirming = true)}>
-                        {t('tokens.revoke')}
-                    </button>
-                </section>
-            {/if}
-        </section>
-
         <Dialog bind:open={confirming} title={t('tokens.revoke_title', { name: selected.name })}>
             <p>{t('tokens.revoke_confirm')}</p>
             {#if revokeError}

@@ -10,12 +10,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { Link, router } from '@inertiajs/svelte';
     import AppHead from '@/components/AppHead.svelte';
     import CheckState from '@/components/CheckState.svelte';
+    import DataList from '@/components/ui/DataList.svelte';
+    import type { DataColumn } from '@/lib/data-list';
     import { locale, t } from '@/lib/i18n';
     import { checkKeys, countStates, type CheckRow, type CheckStatus } from '@/lib/selftest';
 
     // The self-test (Status.dc.html): the checks of `artisan tesserarr:selftest`, as the server ran them
     // when the page was opened. Nothing here changes anything; "Check again" asks the server once more.
     let { status, checks, checked_at }: { status: CheckStatus; checks: CheckRow[]; checked_at: string } = $props();
+
+    const columns = $derived<DataColumn[]>([
+        { key: 'state', header: t('selftest.col.state') },
+        { key: 'found', header: t('selftest.col.found') },
+    ]);
 
     let running = $state(false);
     const counts = $derived(countStates(checks));
@@ -55,27 +62,25 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     <section aria-labelledby="h-selftest-checks" class="flex flex-col gap-3">
         <h2 id="h-selftest-checks" class="tr-panel-title">{t('selftest.checks')}</h2>
-        <div class="tr-table-wrap">
-            <table class="tr-table" aria-label={t('selftest.checks')}>
-                <thead>
-                    <tr>
-                        <th scope="col">{t('selftest.col.check')}</th>
-                        <th scope="col">{t('selftest.col.state')}</th>
-                        <th scope="col">{t('selftest.col.found')}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {#each checks as check (check.id)}
-                        {@const keys = checkKeys(check)}
-                        <tr data-check={check.id} data-state={check.status}>
-                            <th scope="row">{t(keys.title)}</th>
-                            <td><CheckState state={check.status} /></td>
-                            <td>{t(keys.message, check.params)}</td>
-                        </tr>
-                    {/each}
-                </tbody>
-            </table>
-        </div>
+        <DataList
+            label={t('selftest.checks')}
+            rows={checks}
+            rowKey={(check) => check.id}
+            columns={columns}
+            titleHeader={t('selftest.col.check')}
+            rowAttrs={(check) => ({ 'data-check': check.id, 'data-state': check.status })}
+        >
+            {#snippet title(check)}
+                {t(checkKeys(check).title)}
+            {/snippet}
+            {#snippet cell(check, column)}
+                {#if column.key === 'state'}
+                    <CheckState state={check.status} />
+                {:else}
+                    {t(checkKeys(check).message, check.params)}
+                {/if}
+            {/snippet}
+        </DataList>
     </section>
 
     <p class="tr-sub">

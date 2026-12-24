@@ -14,7 +14,14 @@ import { dashboard } from './artboards/dashboard';
 import { dashboardPhone } from './artboards/dashboard-phone';
 import { friendHome } from './artboards/friend-home';
 import type { Page } from '@playwright/test';
-import { openPasswordForm, seedStartPage } from './artboard';
+import {
+    openFirstAccount,
+    openPasswordForm,
+    openShareRules,
+    seedStartPage,
+} from './artboard';
+import { mediaShareFromPlex } from './artboards/media-share-from-plex';
+import { userDetail } from './artboards/user-detail';
 import { status } from './artboards/status';
 import { statusPhone } from './artboards/status-phone';
 import { login } from './artboards/login';
@@ -163,6 +170,17 @@ export const gatedViews: GatedView[] = [
         expect: users.expect,
         inState: users.inState,
     },
+    // The account of a person: the list is opened first and the first account followed (a detail page has an id).
+    // No artboard is compared (headings and controls stay empty); the view is here for the gate at every size.
+    {
+        name: 'User detail',
+        path: '/users',
+        as: 'operator',
+        artboard: userDetail.artboard,
+        locale: 'de-DE',
+        prepare: openFirstAccount,
+        expect: { headings: [], controls: [], states: ['filled'] },
+    },
     {
         name: 'Roles',
         path: '/roles',
@@ -254,6 +272,29 @@ export const gatedViews: GatedView[] = [
         as: 'operator',
         artboard: tokens.artboard,
         locale: 'de-DE',
+        // The artboard's danger zone belongs to a token's detail, which opens with the first token: the check needs
+        // one, whichever test of the (parallel) file runs first.
+        prepare: async (page) => {
+            const danger = page.getByRole('heading', {
+                name: 'Gefahrenbereich',
+                exact: true,
+            });
+            if ((await danger.count()) === 0) {
+                await page
+                    .getByRole('textbox', { name: 'Name' })
+                    .fill('Katalog-Export');
+                await page
+                    .getByRole('radio', { name: 'Arr-Anbindung' })
+                    .check();
+                await page
+                    .getByRole('button', { name: 'Token erzeugen' })
+                    .click();
+                await page
+                    .getByRole('heading', { name: '„Katalog-Export“ erzeugt' })
+                    .waitFor();
+                await page.goto('/tokens', { waitUntil: 'networkidle' });
+            }
+        },
         expect: tokens.expect,
     },
     // Task 17: the media shares. The artboard's rules ("Freigaberegeln in
@@ -272,6 +313,24 @@ export const gatedViews: GatedView[] = [
             controls: [],
             states: ['filled'],
         },
+    },
+    // The page that makes a share, and the rules of a share (made first, as the view "Media shares" does).
+    {
+        name: 'New media share',
+        path: '/media-shares/new',
+        as: 'operator',
+        artboard: mediaShareFromPlex.artboard,
+        locale: 'de-DE',
+        expect: { headings: [], controls: [], states: ['filled'] },
+    },
+    {
+        name: 'Rules of a share',
+        path: '/media-shares',
+        as: 'operator',
+        artboard: '(no artboard)',
+        locale: 'de-DE',
+        prepare: openShareRules,
+        expect: { headings: [], controls: [], states: ['filled'] },
     },
     // Task 21: the catalogue. A fresh instance has no share, so the view is checked in its empty state; the
     // filled state (the jump bar, the list of titles, "Weitere 50 laden") needs a read index and comes with
@@ -399,12 +458,21 @@ function without(list: string[], drop: string[]): string[] {
     return list.filter((item) => !drop.includes(item));
 }
 
-/** The viewports of the gate: three widths, plus a phone with the keyboard open. */
+/**
+ * The viewports of the gate: the two phone widths of issue #282 (360 and 390, with touch emulation), a tablet, a
+ * desktop, plus a phone with the keyboard open.
+ */
 export const gateViewports = [
-    { name: '360', width: 360, height: 800 },
-    { name: '768', width: 768, height: 1024 },
-    { name: '1440', width: 1440, height: 900 },
-    { name: '360x420 (keyboard)', width: 360, height: 420 },
+    { name: '360', width: 360, height: 800, touch: true },
+    { name: '390', width: 390, height: 844, touch: true },
+    { name: '768', width: 768, height: 1024, touch: false },
+    // The widths where the table and the app frame meet: 900 is the first with a table, 1024 and 1280 are the usual
+    // laptops (the review of #290 found the users and roles tables scrolling sideways exactly there).
+    { name: '900', width: 900, height: 900, touch: false },
+    { name: '1024', width: 1024, height: 768, touch: false },
+    { name: '1280', width: 1280, height: 800, touch: false },
+    { name: '1440', width: 1440, height: 900, touch: false },
+    { name: '360x420 (keyboard)', width: 360, height: 420, touch: true },
 ] as const;
 
 /** The widths a view of the `desktop` family is checked at (the tables) and the ones of the `phone` family (the lists). */
@@ -424,6 +492,7 @@ export const phoneViewport = {
     name: '390x844 (touch)',
     width: 390,
     height: 844,
+    touch: true,
 } as const;
 
 export const themes = ['light', 'dark'] as const;

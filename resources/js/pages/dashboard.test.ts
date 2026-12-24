@@ -234,7 +234,9 @@ describe('the start page', () => {
 
         const h1 = document.querySelector('h1');
         expect(document.querySelectorAll('h1')).toHaveLength(1);
-        expect(h1?.className).toContain('sr-only');
+        // The one rule for every page (`.tr-page-title` is for the screen reader only below 1024 px, where the bar of
+        // the frame names the page); the e2e gate measures that it is hidden.
+        expect(h1?.className).toBe('tr-page-title');
         // The header that holds only that heading takes no room on a phone.
         expect(h1?.parentElement?.className).toContain('tr-page-header--bare');
     });

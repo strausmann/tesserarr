@@ -36,6 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         variant = 'center',
         id = `tr-dialog-${++counter}`,
         showClose = true,
+        bare = false,
         initialFocus = '',
         returnFocus = null,
         onclose,
@@ -50,6 +51,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         variant?: 'center' | 'drawer';
         id?: string;
         showClose?: boolean;
+        /** No inner padding: the content (the phone menu) draws its own. Every other dialog keeps its padding. */
+        bare?: boolean;
         /** Selector of the element that gets the focus on opening (default: the first focusable after the close button). */
         initialFocus?: string;
         /** Where the focus goes on closing (default: what had it before). */
@@ -200,6 +203,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                  instead of running under it. -->
             <div
                 class="tr-dialog-body"
+                data-bare={bare ? 'true' : undefined}
                 data-below-close={showClose && !title && variant === 'center'
                     ? 'true'
                     : undefined}

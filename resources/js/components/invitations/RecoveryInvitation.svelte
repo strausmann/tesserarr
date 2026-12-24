@@ -59,7 +59,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {#if error}
         <p class="tr-error" role="alert">{error}</p>
     {/if}
-    <label class="tr-choice">
+    <label class="tr-check">
         <input type="checkbox" bind:checked={send} />
         <span>{t('invitations.recovery.send')}</span>
     </label>

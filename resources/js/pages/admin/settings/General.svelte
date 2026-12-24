@@ -302,7 +302,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <h2 id="h-env" class="tr-panel-title">{t('general.env.title')}</h2>
                 <p class="tr-field-hint">{t('general.env.lead')}</p>
             </div>
-            <a class="tr-about-link" href={docs} rel="noopener noreferrer" target="_blank">install/configuration.md</a>
+            <a class="tr-about-link tr-block-link" href={docs} rel="noopener noreferrer" target="_blank">install/configuration.md</a>
         </div>
 
         <div>

@@ -142,8 +142,15 @@ describe('the token page', () => {
             }),
         );
 
-        const rows = document.querySelectorAll('tbody tr');
+        const rows = document.querySelectorAll('tbody tr[data-row-key]');
         expect(rows).toHaveLength(2);
+        // The detail opens right under the token it belongs to, not behind the list.
+        expect(
+            rows[0].nextElementSibling?.classList.contains('tr-detail-row'),
+        ).toBe(true);
+        expect(
+            rows[0].nextElementSibling?.querySelector('#h-token-detail'),
+        ).not.toBeNull();
         expect(rows[0].textContent).toContain('alex');
         expect(rows[0].textContent).toContain('users.you');
         expect(rows[1].textContent).toContain('Sam');
@@ -155,6 +162,12 @@ describe('the token page', () => {
         byText('tbody a', 'Skript bei Sam')!.click();
         flushSync();
         expect(rows[1].getAttribute('aria-current')).toBe('true');
+        expect(
+            rows[1].nextElementSibling?.classList.contains('tr-detail-row'),
+        ).toBe(true);
+        expect(
+            rows[0].nextElementSibling?.classList.contains('tr-detail-row'),
+        ).toBe(false);
     });
 
     it('marks administrative permissions and fills the boxes from a preset', async () => {

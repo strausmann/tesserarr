@@ -196,7 +196,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {#if hidden > 0}
             <a
                 href="#tk-permissions"
-                class="tr-row-link"
+                class="tr-row-link tr-block-link"
                 aria-controls="tk-permissions"
                 aria-expanded="false"
                 onclick={revealAll}
@@ -204,7 +204,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {t('tokens.all_permissions')}
             </a>
         {:else if canViewRoles}
-            <a href="/roles" class="tr-row-link">{t('tokens.what_permissions_mean')}</a>
+            <a href="/roles" class="tr-row-link tr-block-link">{t('tokens.what_permissions_mean')}</a>
         {/if}
     </fieldset>
 

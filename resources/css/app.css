@@ -219,7 +219,10 @@
         inset-inline-start: var(--tr-space-4);
         top: -100px;
         z-index: 60;
-        padding: var(--tr-space-2) var(--tr-space-4);
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 var(--tr-space-4);
         border-radius: var(--tr-r-2);
         background: var(--tr-surface);
         color: var(--tr-ink);
@@ -238,7 +241,8 @@
         gap: 10px;
         min-height: 56px;
         padding: 6px 12px;
-        padding-top: max(6px, env(safe-area-inset-top, 0px));
+        /* Issue #15: 12 px above the bar content, more under a notch. */
+        padding-top: max(12px, env(safe-area-inset-top, 0px));
         /* A phone on its side: keep the menu button out of the notch. */
         padding-left: max(12px, env(safe-area-inset-left, 0px));
         padding-right: max(12px, env(safe-area-inset-right, 0px));
@@ -246,11 +250,12 @@
         border-bottom: 1px solid var(--tr-line);
     }
 
+    /* The title is the only place the page is named on a phone (the heading is for the screen reader): it wraps to
+       a second line before it is cut off. */
     .tr-topbar-title {
         min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        overflow-wrap: anywhere;
+        line-height: 1.25;
         font-size: var(--tr-text-section);
         font-weight: var(--tr-weight-bold);
     }
@@ -614,8 +619,25 @@
         transform: scale(0.94);
     }
 
+    /* The visible box is 32 px inside the 44 px of the hit area: it shows on hover and keeps 6 px from the lines. */
+    .tr-icon-button,
+    .tr-row-open {
+        position: relative;
+        isolation: isolate;
+    }
+
+    .tr-icon-button::before,
+    .tr-row-open::before {
+        content: '';
+        position: absolute;
+        inset: 6px;
+        z-index: -1;
+        border-radius: var(--tr-r-2);
+        background: transparent;
+    }
+
     @media (hover: hover) and (pointer: fine) {
-        .tr-icon-button:hover {
+        .tr-icon-button:hover::before {
             background: var(--tr-sunken);
         }
     }
@@ -625,6 +647,11 @@
         align-items: center;
         min-height: var(--tr-control-height);
         padding: 0 16px;
+        /* A button that names a thing ("Revoke satellite <name>") grows in height with a long name instead of widening
+           the page. */
+        max-width: 100%;
+        padding-block: 6px;
+        overflow-wrap: anywhere;
         border-radius: var(--tr-control-radius);
         border: 1px solid var(--tr-line-strong);
         background: var(--tr-surface);
@@ -721,6 +748,15 @@
         border-top: 1px solid var(--tr-line);
     }
 
+    /* A button that names something ("Delete role “…”") wraps inside the frame instead of running out of it. */
+    .tr-dialog .tr-button {
+        max-width: 100%;
+        padding-block: 8px;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        text-align: start;
+    }
+
     .tr-dialog-layer[data-variant='drawer'] {
         justify-content: flex-start;
         align-items: stretch;
@@ -750,9 +786,24 @@
 
     /* The navigation scrolls inside, the foot stays at the bottom. */
     .tr-dialog-layer[data-variant='drawer'] .tr-dialog-body {
+        flex: 1 1 auto;
+    }
+
+    /* A drawer is tall and narrow: a long title already takes many lines, so the spacing around it is tighter and the
+       first control stays above an on-screen keyboard. */
+    .tr-dialog-layer[data-variant='drawer'] .tr-dialog-title {
+        padding-block-start: 16px;
+    }
+
+    .tr-dialog-layer[data-variant='drawer']
+        .tr-dialog-body:not([data-bare='true']) {
+        gap: var(--tr-space-3);
+        padding-top: var(--tr-space-3);
+    }
+
+    .tr-dialog-layer[data-variant='drawer'] .tr-dialog-body[data-bare='true'] {
         padding: 0;
         gap: 0;
-        flex: 1 1 auto;
         overflow: hidden;
     }
 
@@ -782,6 +833,8 @@
     .tr-field-label {
         font-size: var(--tr-text-small);
         font-weight: var(--tr-weight-bold);
+        /* A label that names a person ("Email address of <name>") wraps with the name. */
+        overflow-wrap: anywhere;
     }
 
     .tr-field-box {
@@ -903,6 +956,23 @@
         font-weight: var(--tr-weight-bold);
         line-height: var(--tr-leading-title);
         overflow-wrap: anywhere;
+    }
+
+    /* Where the top bar shows (below 1024 px) it names the page: the heading is for the screen reader only, not a
+       second title under the first (issue #282, the review of #290). A heading that says more than the top bar (the
+       name of an account) is marked `tr-page-title--own` and stays. */
+    @media (max-width: 1023.98px) {
+        .tr-page-title:not(.tr-page-title--own) {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            margin: -1px;
+            padding: 0;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+            border: 0;
+        }
     }
 
     .tr-panel {
@@ -1059,6 +1129,7 @@
         margin: var(--tr-space-1) 0 0;
         max-width: 680px;
         color: var(--tr-ink-2);
+        overflow-wrap: anywhere;
     }
 
     .tr-notes {
@@ -1127,19 +1198,303 @@
         display: inline-flex;
         align-items: center;
         min-height: 24px;
-        padding: 0 8px;
+        padding: 2px 8px;
         border-radius: var(--tr-r-1, 6px);
         background: var(--tr-sunken);
     }
 
-    /* A tag is never squeezed into two lines by a narrow column. */
+    /* A tag keeps to one line while its text fits; a long one ("oidc · a-provider-key-of-64-characters") breaks
+       inside the column instead of pushing the page wider (issue #282, the review of #290). */
     .tr-tag {
-        flex: none;
-        white-space: nowrap;
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: 100%;
+        overflow-wrap: anywhere;
     }
 
     .tr-nowrap {
         white-space: nowrap;
+    }
+
+    /* DataList.svelte, the end of a row: quick actions and the chevron. A table cell holds them in one line. */
+    .tr-row-end {
+        width: 1%;
+        white-space: nowrap;
+        vertical-align: middle;
+    }
+
+    .tr-row-end-inner {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 6px;
+    }
+
+    /* The chevron of a row that is a link: a 44 px hit area around a 32 px box. */
+    .tr-row-open {
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: center;
+        width: var(--tr-icon-button-hit);
+        height: var(--tr-icon-button-hit);
+        border-radius: var(--tr-r-2);
+        color: var(--tr-ink-2);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+        .tr-row-open:hover {
+            color: var(--tr-ink);
+        }
+
+        .tr-row-open:hover::before {
+            background: var(--tr-sunken);
+        }
+    }
+
+    .tr-icon-button--danger {
+        color: var(--tr-bad);
+    }
+
+    /* DataList.svelte on a phone: a card per row, the facts under the title, one column, no sideways scrolling. */
+    .tr-cards {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-3);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .tr-cards-group {
+        margin: var(--tr-space-2) 0 calc(-1 * var(--tr-space-1));
+        color: var(--tr-ink-3);
+        font-size: var(--tr-text-small);
+        font-weight: var(--tr-weight-bold);
+    }
+
+    /* A detail that opens under its row (DataList `detail`): in a table a row of its own, in a card inside the card. */
+    .tr-detail-row > td {
+        padding: 0;
+        background: var(--tr-bg);
+    }
+
+    .tr-detail-row .tr-panel,
+    .tr-card-detail .tr-panel {
+        margin: 8px 0;
+    }
+
+    .tr-cards-fold {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-2);
+    }
+
+    /* The heading of a folding group is the toggle: 44 px high, with room for a thumb. */
+    summary.tr-cards-group {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        margin: 0;
+        cursor: pointer;
+    }
+
+    .tr-card {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-2);
+        min-width: 0;
+        padding: 12px 8px 12px 16px;
+        border: 1px solid var(--tr-line);
+        border-radius: var(--tr-card-radius);
+        background: var(--tr-surface);
+        font-size: var(--tr-text-small);
+    }
+
+    .tr-card[aria-current='true'] {
+        border-color: var(--tr-accent);
+    }
+
+    .tr-card-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--tr-space-2);
+        min-width: 0;
+    }
+
+    .tr-card-title {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding-block: 10px;
+        overflow-wrap: anywhere;
+    }
+
+    .tr-card-end {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .tr-card-facts {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-2);
+        min-width: 0;
+        padding-inline-end: 8px;
+    }
+
+    .tr-card-fact {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+
+    .tr-card-label {
+        min-width: 0;
+        color: var(--tr-ink-2);
+        font-size: var(--tr-text-small);
+        overflow-wrap: anywhere;
+    }
+
+    .tr-card-value {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    /* A compact card (DataList `summary`): what it is in bold, the rest in one quiet line, the details on request. */
+    .tr-card-what {
+        display: block;
+        font-weight: var(--tr-weight-bold);
+        overflow-wrap: anywhere;
+    }
+
+    .tr-card-meta {
+        overflow-wrap: anywhere;
+    }
+
+    /* The rows of one list on a phone (DataList with `summary`): lines divided by rules inside one frame. The frame
+       and the rule between the rows are the ones of the start and status pages (`.tr-cardlist`, further down). */
+    .tr-cards--lines > .tr-card {
+        gap: 0;
+        padding: 4px 4px 4px 16px;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+    }
+
+    .tr-cards--lines .tr-card-title {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding-block: 8px;
+    }
+
+    .tr-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+
+    /* A line that opens its details: the whole line is the button, 44 px at least, with the arrow at the end. */
+    .tr-line-toggle {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--tr-space-2);
+        width: 100%;
+        min-height: 44px;
+        padding: 6px 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: start;
+        cursor: pointer;
+        touch-action: manipulation;
+    }
+
+    .tr-line-toggle svg {
+        flex-shrink: 0;
+    }
+
+    .tr-line-toggle-text {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+
+    .tr-line-details {
+        padding: 0 8px 8px 0;
+    }
+
+    .tr-more {
+        margin-top: var(--tr-space-1);
+    }
+
+    .tr-more > summary {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        color: var(--tr-ink-2);
+        cursor: pointer;
+    }
+
+    /* RowActions.svelte: the menu of a row on a phone. */
+    .tr-menu-anchor {
+        position: relative;
+    }
+
+    .tr-menu {
+        position: absolute;
+        inset-inline-end: 0;
+        top: 100%;
+        z-index: 20;
+        display: flex;
+        flex-direction: column;
+        min-width: 14rem;
+        max-width: calc(100vw - 2 * var(--tr-space-4));
+        padding: 6px;
+        border: 1px solid var(--tr-line-strong);
+        border-radius: var(--tr-card-radius);
+        background: var(--tr-surface);
+        box-shadow: 0 12px 32px rgb(0 0 0 / 0.2);
+    }
+
+    .tr-menu-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 44px;
+        padding: 0 12px;
+        border: 0;
+        border-radius: var(--tr-r-2);
+        background: transparent;
+        color: var(--tr-ink);
+        font: inherit;
+        font-size: var(--tr-text-small);
+        text-align: start;
+        text-decoration: none;
+        cursor: pointer;
+        touch-action: manipulation;
+    }
+
+    .tr-menu-item--danger {
+        color: var(--tr-bad);
+    }
+
+    .tr-menu-item:active {
+        background: var(--tr-sunken);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+        .tr-menu-item:hover {
+            background: var(--tr-sunken);
+        }
     }
 
     /* The role select and its save button sit side by side, and a long role
@@ -1155,20 +1510,21 @@
         max-width: 16rem;
     }
 
-    /* The permission matrix keeps its first column in view while many role
-       columns scroll sideways, and role names wrap instead of widening a column. */
+    /* The permission matrix: a table of up to five role columns that wrap their names instead of widening the page
+       (with more roles the list is drawn as cards, Roles.svelte: a table never scrolls sideways). */
+    .tr-matrix th,
+    .tr-matrix td {
+        padding-inline: 8px;
+    }
+
     .tr-matrix thead th {
-        min-width: 8rem;
-        max-width: 14rem;
+        min-width: 5rem;
         white-space: normal;
     }
 
     .tr-matrix thead th:first-child,
     .tr-matrix tbody th[scope='row'] {
-        position: sticky;
-        inset-inline-start: 0;
-        z-index: 1;
-        min-width: 14rem;
+        min-width: 11rem;
         background: var(--tr-surface);
     }
 
@@ -1176,20 +1532,33 @@
         color: var(--tr-bad);
     }
 
-    /* A 44 px hit area around a 22 px box. */
+    /*
+     * A checkbox with or without a label, at least 44 px each way. The label grows with its text and the text wraps;
+     * a box on its own (a cell of the matrix) is centred in its 44 px.
+     */
     .tr-check {
         display: inline-flex;
         align-items: center;
-        justify-content: center;
-        width: 44px;
-        height: 44px;
-        margin: -10px 0;
+        gap: 10px;
+        min-width: 44px;
+        min-height: 44px;
+        max-width: 100%;
+        touch-action: manipulation;
     }
 
     .tr-check input {
-        width: 22px;
-        height: 22px;
+        flex-shrink: 0;
+        width: 24px;
+        height: 24px;
         accent-color: var(--tr-accent);
+    }
+
+    .tr-check > input:only-child {
+        margin-inline: auto;
+    }
+
+    .tr-check[role='img'] {
+        justify-content: center;
     }
 
     /* A checkbox with its label as one 44 px tall target (mail settings, task 10a). */
@@ -1271,6 +1640,12 @@
         background: var(--tr-surface);
         color: var(--tr-ink);
         font: inherit;
+        /* 16 px at least: iOS zooms into a field with less (issue #282). */
+        font-size: max(16px, 1em);
+        /* A select grows with its longest option: the longest option is a person's name, and the page must not
+           grow with it (the audit log's "Who", the review of #290). */
+        min-width: 0;
+        max-width: 100%;
     }
 
     .tr-danger-zone {
@@ -1290,6 +1665,11 @@
         flex-wrap: wrap;
         align-items: flex-end;
         gap: var(--tr-space-3);
+    }
+
+    .tr-filters > div {
+        min-width: 0;
+        max-width: 100%;
     }
 
     .tr-filters fieldset {
@@ -1371,12 +1751,13 @@
     .tr-settings-grid {
         display: grid;
         gap: var(--tr-space-4);
-        grid-template-columns: 1fr;
+        /* minmax(0, 1fr), not 1fr: a long unbroken word must not widen the column past the window. */
+        grid-template-columns: minmax(0, 1fr);
     }
 
     @media (min-width: 900px) {
         .tr-settings-grid--two {
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
             align-items: start;
         }
     }
@@ -1561,6 +1942,12 @@
     .tr-open-none {
         max-width: 22rem;
         overflow-wrap: anywhere;
+    }
+
+    /* In the cell of a table the hint keeps to a line ("Keine externe Adresse"): the table gives the column the
+       width it needs, and does not squeeze the words into a column of three letters a line. */
+    td .tr-open-none {
+        white-space: nowrap;
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -1761,6 +2148,18 @@
 
     .tr-token-facts dt {
         color: var(--tr-ink-2);
+        overflow-wrap: anywhere;
+    }
+
+    @media (max-width: 599.98px) {
+        .tr-token-facts {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 2px;
+        }
+
+        .tr-token-facts dd {
+            margin-bottom: var(--tr-space-2);
+        }
     }
 
     .tr-token-facts dd {
@@ -1868,6 +2267,19 @@
 
     .tr-facts dt {
         color: var(--tr-ink-2);
+        overflow-wrap: anywhere;
+    }
+
+    /* On a phone the term stands over its value: a long term must not leave the value a column of a few characters. */
+    @media (max-width: 599.98px) {
+        .tr-facts {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 2px;
+        }
+
+        .tr-facts dd {
+            margin-bottom: var(--tr-space-2);
+        }
     }
 
     .tr-facts dd {
@@ -1942,6 +2354,13 @@
     }
 
     /* Catalog.svelte (task 21): bar, path, jump bar of initial letters, list and grid of titles. */
+    /* A link that stands on its own line (not inside a sentence): 44 px to touch. */
+    .tr-block-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+    }
+
     .tr-link-button {
         min-height: 44px;
         padding: 0 4px;
@@ -2295,22 +2714,15 @@
         align-items: center;
     }
 
-    .tr-grant-row input[type='checkbox'] {
-        width: 24px;
-        height: 24px;
+    .tr-grant-row .tr-check {
         justify-self: center;
     }
 
-    .tr-check {
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-        min-height: 44px;
-    }
-
-    .tr-check input {
-        width: 24px;
-        height: 24px;
+    .tr-grant-list {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-3);
+        min-width: 0;
     }
 
     .tr-grant-bar {
@@ -2739,7 +3151,27 @@
         }
     }
 
-    .tr-cardlist {
+    /*
+     * The tables of the status page with six columns need more room than the width of the window says: from 1024 px
+     * the sidebar takes 260 px of it. They are tables from 900 px without the sidebar (900 to 1023) and from 1280 px
+     * with it, lists in between and below (the same switch as DataList, lib/media.svelte.ts).
+     */
+    @media (max-width: 899.98px),
+        (min-width: 1024px) and (max-width: 1279.98px) {
+        .tr-wide-table {
+            display: none !important;
+        }
+    }
+
+    @media (min-width: 900px) and (max-width: 1023.98px), (min-width: 1280px) {
+        .tr-narrow-list {
+            display: none !important;
+        }
+    }
+
+    .tr-cardlist,
+    .tr-cards--lines {
+        gap: 0;
         display: flex;
         flex-direction: column;
         margin: 0;
@@ -2750,7 +3182,8 @@
         background: var(--tr-surface);
     }
 
-    .tr-cardrow + .tr-cardrow {
+    .tr-cardrow + .tr-cardrow,
+    .tr-cards--lines > .tr-card + .tr-card {
         border-top: 1px solid var(--tr-line);
     }
 

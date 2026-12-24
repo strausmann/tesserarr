@@ -7,10 +7,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 <script lang="ts">
-    import { Link, page, router } from '@inertiajs/svelte';
+    import ChevronDown from '@lucide/svelte/icons/chevron-down';
+    import ChevronUp from '@lucide/svelte/icons/chevron-up';
+    import { page, router } from '@inertiajs/svelte';
     import AppHead from '@/components/AppHead.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
+    import DataList from '@/components/ui/DataList.svelte';
     import Field from '@/components/ui/Field.svelte';
+    import Pager from '@/components/ui/Pager.svelte';
+    import type { DataColumn } from '@/lib/data-list';
     import { t } from '@/lib/i18n';
 
     // The audit log (Audit.dc.html): newest first, a page as long as the setting ui.page_size says, with
@@ -44,6 +49,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         people: { value: string; label: string }[];
     } = $props();
 
+    // The lines of a phone that are open (the whole line is the button).
+    let expanded = $state<Record<number, boolean>>({});
+
     let q = $state('');
     $effect(() => {
         q = filters.q ?? '';
@@ -72,6 +80,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
     });
     const sources = ['all', 'ui', 'cli', 'api'] as const;
+
+    function what(entry: Entry): string {
+        return entry.subject ? `${t(`audit.action.${entry.action}`)}: ${entry.subject}` : t(`audit.action.${entry.action}`);
+    }
+    const columns = $derived<DataColumn[]>([
+        { key: 'who', header: t('audit.col.who') },
+        { key: 'action', header: t('audit.col.action') },
+        { key: 'outcome', header: t('audit.col.outcome') },
+    ]);
 </script>
 
 <AppHead title={t('audit.title')} />
@@ -151,61 +168,73 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     {#if entries.length === 0}
         <EmptyState title={t('dashboard.audit.empty.title')} body={t('audit.empty.body')} />
+    {:else}
+        <DataList
+            label={t('audit.entries')}
+            rows={entries}
+            rowKey={(entry) => entry.id}
+            {columns}
+            titleHeader={t('audit.col.time')}
+        >
+            <!-- A phone: what happened in bold, who, where from and when below it, the rest on request. -->
+            {#snippet summary(entry)}
+                <button
+                    type="button"
+                    class="tr-line-toggle"
+                    aria-expanded={expanded[entry.id] === true}
+                    aria-controls="audit-details-{entry.id}"
+                    onclick={() => (expanded[entry.id] = !expanded[entry.id])}
+                >
+                    <span class="tr-line-toggle-text">
+                        <span class="tr-card-what">{what(entry)}</span>
+                        <span class="tr-sub tr-card-meta">
+                            {entry.who}{' · '}{t(`audit.source.${entry.source}`)}{' · '}<time datetime={entry.at}>{time.format(new Date(entry.at))}</time>
+                        </span>
+                        {#if entry.outcome !== 'done'}
+                            <span class="tr-tags"><span class="tr-tag tr-tag--bad">{t(`audit.outcome.${entry.outcome}`)}</span></span>
+                        {/if}
+                    </span>
+                    {#if expanded[entry.id]}
+                        <ChevronUp size={20} aria-hidden="true" />
+                    {:else}
+                        <ChevronDown size={20} aria-hidden="true" />
+                    {/if}
+                </button>
+                {#if expanded[entry.id]}
+                    <dl id="audit-details-{entry.id}" class="tr-facts tr-line-details">
+                        <dt>{t('audit.col.action')}</dt>
+                        <dd><code class="tr-code">{entry.action}</code></dd>
+                        <dt>{t('audit.col.outcome')}</dt>
+                        <dd>{t(`audit.outcome.${entry.outcome}`)}</dd>
+                    </dl>
+                {/if}
+            {/snippet}
+            {#snippet title(entry)}
+                <time datetime={entry.at} class="font-bold whitespace-nowrap">{time.format(new Date(entry.at))}</time>
+            {/snippet}
+            {#snippet cell(entry, column)}
+                {#if column.key === 'who'}
+                    <span>{entry.who}</span>
+                    <span class="tr-sub">{t(`audit.source.${entry.source}`)}</span>
+                {:else if column.key === 'action'}
+                    <span>{what(entry)}</span>
+                    <code class="tr-code tr-sub">{entry.action}</code>
+                {:else}
+                    <span class={entry.outcome === 'denied' ? 'tr-tag tr-tag--bad' : 'tr-tag'}>
+                        {t(`audit.outcome.${entry.outcome}`)}
+                    </span>
+                {/if}
+            {/snippet}
+        </DataList>
     {/if}
 
-    <!-- The table scrolls sideways on a phone; keyboard users reach the scroll area (axe scrollable-region-focusable). -->
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div class="tr-table-wrap" hidden={entries.length === 0} role="region" aria-label={t('audit.entries')} tabindex="0">
-        <table class="tr-table" aria-label={t('audit.entries')}>
-            <thead>
-                <tr>
-                    <th scope="col">{t('audit.col.time')}</th>
-                    <th scope="col">{t('audit.col.who')}</th>
-                    <th scope="col">{t('audit.col.action')}</th>
-                    <th scope="col">{t('audit.col.outcome')}</th>
-                </tr>
-            </thead>
-            <tbody>
-                {#each entries as entry (entry.id)}
-                    <tr>
-                        <td class="tr-nowrap"><time datetime={entry.at}>{time.format(new Date(entry.at))}</time></td>
-                        <td>
-                            <span>{entry.who}</span>
-                            <span class="tr-sub">{t(`audit.source.${entry.source}`)}</span>
-                        </td>
-                        <td>
-                            <span>
-                                {t(`audit.action.${entry.action}`)}{#if entry.subject}: {entry.subject}{/if}
-                            </span>
-                            <code class="tr-code tr-sub">{entry.action}</code>
-                        </td>
-                        <td>
-                            <span class={entry.outcome === 'denied' ? 'tr-tag tr-tag--bad' : 'tr-tag'}>
-                                {t(`audit.outcome.${entry.outcome}`)}
-                            </span>
-                        </td>
-                    </tr>
-                {/each}
-            </tbody>
-        </table>
-    </div>
-
-    <nav class="tr-pager" aria-label={t('audit.pages')}>
-        <span>{t('audit.count', { shown: entries.length, total })}</span>
-        <span class="tr-actions">
-            {#each [{ url: newer, key: 'audit.newer' }, { url: older, key: 'audit.older' }] as step (step.key)}
-                {#if step.url}
-                    <Link href={step.url} class="tr-button" preserveScroll>{t(step.key)}</Link>
-                {:else}
-                    <!-- Shown, but not followed: the first or the last page. -->
-                    <a
-                        href="/audit"
-                        class="tr-button"
-                        aria-disabled="true"
-                        onclick={(e) => e.preventDefault()}>{t(step.key)}</a
-                    >
-                {/if}
-            {/each}
-        </span>
-    </nav>
+    <Pager
+        label={t('audit.pages')}
+        count={t('audit.count', { shown: entries.length, total })}
+        {newer}
+        {older}
+        newerLabel={t('audit.newer')}
+        olderLabel={t('audit.older')}
+        home="/audit"
+    />
 </div>
