@@ -35,8 +35,11 @@ maintainer; the artboards stay as approved. The expectation file of the artboard
 | Artboard | Added control (German label of the page) | Setting | Decided | Issue |
 | --- | --- | --- | --- | --- |
 | `Settings-General.dc.html` (the phone artboard of the settings has no view of its own; the same page serves every width) | `Sicherungen vor einer Migration behalten` (English: "Backups to keep before a migration"), a number field in the section `Darstellung und Vorgaben`, styled like the other number fields | `backups.keep`: how many database backups `tesserarr:migrate` keeps, 1 to 50, default 5 | 23 December 2026 | [#174](https://github.com/strausmann/tesserarr/issues/174) |
-| `Connection-Edit-Syncthing.dc.html` | `Erneut abfragen` ("Ask again"), a button in the head of `Ordner auf dieser Instanz`, and the lead text that says the list is read-only (`Nur lesend: ...`) | none: the folders are asked in a request of their own, and the button asks again | 24 December 2026 | [#284](https://github.com/strausmann/tesserarr/issues/284) |
-| `Connection-Edit.dc.html` and `Connection-Edit-Syncthing.dc.html` | The section `Wer sieht den Link?` (who sees the link of the connection) | none: it names the audience of the link, read from the permissions | 24 December 2026 | [#284](https://github.com/strausmann/tesserarr/issues/284) |
+
+Two more additions of the connection pages (24 December 2026, [#284](https://github.com/strausmann/tesserarr/issues/284)):
+the button `Erneut abfragen` ("Ask again") and the lead text `Nur lesend: ...` in `Ordner auf dieser Instanz` of
+`Connection-Edit-Syncthing.dc.html`, and the section `Wer sieht den Link?` ("Who sees the link?") on every connection
+page. They are not controls of a spec's `additions`: the Syncthing page has its own gate in `e2e/connections.spec.ts`.
 
 ## Drawn, but left out of 0.1.0 on purpose
 
