@@ -148,7 +148,6 @@ const accounts = [
         id: 1,
         username: 'alice',
         display_name: 'Alice',
-        contact_email: null,
         locked_at: null,
         role: 'operator',
         identities: [],
@@ -158,84 +157,85 @@ const accounts = [
         id: 2,
         username: 'bob',
         display_name: '',
-        contact_email: 'bob@example.org',
         locked_at: null,
         role: 'user',
-        identities: [
-            {
-                method: 'oidc',
-                provider_key: 'example',
-                provider_email: 'bob@idp.example.net',
-            },
-        ],
+        identities: [{ method: 'oidc', provider_key: 'example' }],
         self: false,
     },
 ];
+const pager = { page: 1, newer: null, older: null, shown: 2, total: 2 };
 
 describe('Users', () => {
-    it('shows actions only with users.manage and never a lock for the own account', async () => {
+    it('shows name, identifier, role, sign-in and lock, and nothing to change on the row', async () => {
         await render(
             Users,
-            { users: accounts, roles: ['operator', 'user'] },
-            { permissions: ['users.view'] },
-        );
-        expect(document.querySelectorAll('select')).toHaveLength(0);
-
-        void unmount(app!);
-        document.body.innerHTML = '';
-        await render(
-            Users,
-            { users: accounts, roles: ['operator', 'user'] },
+            { users: accounts, pager },
             { permissions: ['users.view', 'users.manage'] },
         );
 
-        expect(document.querySelectorAll('select')).toHaveLength(2);
-        // A row action is an icon button: its accessible name says what it does and to whom.
-        const lock = [...document.querySelectorAll('button')].filter((b) =>
-            b.getAttribute('aria-label')?.includes('users.lock'),
-        );
-        expect(lock).toHaveLength(1);
-        lock[0].click();
-        expect(inertia.router.post).toHaveBeenCalledWith(
-            '/users/2/lock',
-            {},
-            { preserveScroll: true },
-        );
+        // The row is a link to the account; the role and the lock live on its page (issue #282).
+        expect(document.querySelectorAll('select')).toHaveLength(0);
+        expect(
+            [...document.querySelectorAll('button')].filter((b) =>
+                /users\.(un)?lock|users\.save_role/.test(
+                    `${b.getAttribute('aria-label')} ${b.textContent}`,
+                ),
+            ),
+        ).toHaveLength(0);
+        expect(
+            [
+                ...document.querySelectorAll<HTMLAnchorElement>(
+                    'a.tr-row-link',
+                ),
+            ].map((a) => new URL(a.href).pathname),
+        ).toEqual(['/users/1', '/users/2']);
+        const text = document.body.textContent ?? '';
+        expect(text).toContain('roles.name.operator');
+        expect(text).toContain('oidc · example');
+        expect(text).toContain('users.local_only');
+        expect(text).not.toContain('@');
     });
 
-    it('saves the chosen role of a row', async () => {
-        await render(
-            Users,
-            { users: accounts, roles: ['operator', 'user'] },
-            { permissions: ['users.manage'] },
-        );
+    it('opens the account from the chevron of its row', async () => {
+        await render(Users, { users: accounts, pager }, { permissions: [] });
 
-        const select = document.querySelector<HTMLSelectElement>('#role-2')!;
-        select.value = 'operator';
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-        flushSync();
-        const save = [...document.querySelectorAll('button')].filter(
-            (b) => b.textContent?.trim() === 'users.save_role',
-        )[1];
-        save.click();
-
-        expect(inertia.router.put).toHaveBeenCalledWith(
-            '/users/2/role',
-            { role: 'operator' },
-            { preserveScroll: true },
-        );
+        const chevrons = [
+            ...document.querySelectorAll<HTMLAnchorElement>('a.tr-row-open'),
+        ];
+        expect(chevrons.map((a) => new URL(a.href).pathname)).toEqual([
+            '/users/1',
+            '/users/2',
+        ]);
     });
 
-    it('labels the account address and the provider address apart', async () => {
+    it('pages a long list and says how far it has come', async () => {
         await render(
             Users,
-            { users: accounts, roles: ['operator', 'user'] },
+            {
+                users: accounts,
+                pager: {
+                    page: 2,
+                    newer: '/users?page=1',
+                    older: '/users?page=3',
+                    shown: 2,
+                    total: 52,
+                },
+            },
             { permissions: [] },
         );
 
-        expect(document.body.textContent).toContain('bob@example.org');
-        expect(document.body.textContent).toMatch(
-            /users\.provider_email:\s+bob@idp\.example\.net/,
+        const links = [
+            ...document.querySelectorAll<HTMLAnchorElement>('nav a.tr-button'),
+        ];
+        expect(links.map((a) => a.getAttribute('aria-disabled'))).toEqual([
+            null,
+            null,
+        ]);
+        expect(
+            links.map((a) => new URL(a.href).pathname + new URL(a.href).search),
+        ).toEqual(['/users?page=1', '/users?page=3']);
+        expect(document.querySelector('nav')?.textContent).toContain(
+            'users.count',
         );
     });
 });
@@ -474,7 +474,7 @@ describe('Roles, dialogs and errors', () => {
 });
 
 describe('Users, states', () => {
-    it('shows a locked account with an unlock button and the error of a refused change', async () => {
+    it('marks a locked account with a tag', async () => {
         const locked = {
             ...accounts[1],
             locked_at: '2026-01-01T00:00:00+00:00',
@@ -482,41 +482,29 @@ describe('Users, states', () => {
         };
         await render(
             Users,
-            {
-                users: [accounts[0], locked],
-                roles: ['operator', 'helper', 'user'],
-            },
-            {
-                permissions: ['users.manage'],
-                errors: { lock: 'last operator' },
-            },
+            { users: [accounts[0], locked], pager },
+            { permissions: ['users.manage'] },
         );
 
-        expect(document.querySelector('[role="alert"]')?.textContent).toContain(
-            'last operator',
-        );
         expect(document.querySelector('.tr-tag--bad')?.textContent).toContain(
             'users.locked',
         );
-        [...document.querySelectorAll('button')]
-            .find((b) =>
-                b.getAttribute('aria-label')?.includes('users.unlock'),
-            )!
-            .click();
-        expect(inertia.router.delete).toHaveBeenCalledWith('/users/2/lock', {
-            preserveScroll: true,
-        });
+        expect(document.body.textContent).toContain('helper');
     });
 
     it('shows the empty state without accounts and the role of an account without a role', async () => {
-        await render(Users, { users: [], roles: [] }, { permissions: [] });
+        await render(
+            Users,
+            { users: [], pager: { ...pager, shown: 0, total: 0 } },
+            { permissions: [] },
+        );
         expect(document.body.textContent).toContain('users.empty.title');
 
         void unmount(app!);
         document.body.innerHTML = '';
         await render(
             Users,
-            { users: [{ ...accounts[0], role: null }], roles: [] },
+            { users: [{ ...accounts[0], role: null }], pager },
             { permissions: [] },
         );
         expect(document.body.textContent).toContain('users.no_role');
@@ -612,7 +600,7 @@ describe('worst-case data', () => {
     const longName =
         'Aleksandra Wiśniewska-Kowalczyk von der Heide-Brandenburg';
 
-    it('names the account on the lock button for screen readers, with the name wrapping instead of widening the page', async () => {
+    it('shows a long name and a long sign-in as text that wraps, and links the row', async () => {
         await render(
             Users,
             {
@@ -622,32 +610,36 @@ describe('worst-case data', () => {
                         username:
                             'aleksandra.wisniewska-kowalczyk.von-der-heide-brandenburg',
                         display_name: longName,
-                        contact_email: null,
                         locked_at: null,
                         role: 'user',
-                        identities: [],
+                        identities: [
+                            {
+                                method: 'oidc',
+                                provider_key:
+                                    'ein-sehr-langer-anbieterschluessel-mit-bindestrichen-1',
+                            },
+                        ],
                         self: false,
                     },
                 ],
-                roles: ['operator', 'user'],
+                pager,
             },
-            {
-                permissions: ['users.manage'],
-                translations: {
-                    'users.lock': 'Lock :name',
-                    'users.lock_short': 'Lock',
-                },
-            },
+            { permissions: ['users.manage'] },
         );
 
-        // An icon button: no text of its own, the whole sentence is its name (and its tooltip).
-        const lock = [...document.querySelectorAll('button')].find((b) =>
-            b.getAttribute('aria-label')?.startsWith('Lock '),
-        )!;
-        expect(lock.getAttribute('aria-label')).toBe(`Lock ${longName}`);
-        expect(lock.getAttribute('title')).toBe(`Lock ${longName}`);
-        expect(lock.textContent?.trim()).toBe('');
-        expect(document.querySelector('.tr-role-cell select')).not.toBeNull();
+        const link =
+            document.querySelector<HTMLAnchorElement>('a.tr-row-link')!;
+        expect(link.textContent).toBe(longName);
+        expect(new URL(link.href).pathname).toBe('/users/2');
+        expect(document.querySelector('.tr-sub')?.textContent).toContain(
+            'aleksandra.wisniewska',
+        );
+        // The chevron names no one a second time: the link in the title is the name for a screen reader.
+        expect(
+            document
+                .querySelector('a.tr-row-open')
+                ?.getAttribute('aria-hidden'),
+        ).toBe('true');
     });
 
     it('counts one member in the singular', async () => {

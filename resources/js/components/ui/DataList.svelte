@@ -2,9 +2,14 @@
 SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
+<script lang="ts" module>
+    let nextListId = 0;
+</script>
+
 <script lang="ts" generics="Row">
     import ChevronRight from '@lucide/svelte/icons/chevron-right';
     import { Link } from '@inertiajs/svelte';
+    import { tick } from 'svelte';
     import type { Snippet } from 'svelte';
     import type { DataColumn } from '@/lib/data-list';
     import { t } from '@/lib/i18n';
@@ -33,6 +38,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         title,
         cell,
         head = undefined,
+        summary = undefined,
         actions = undefined,
         actionsHeader = '',
         open = undefined,
@@ -40,7 +46,22 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         current = undefined,
         rowAttrs = undefined,
         tableClass = '',
+        cards = undefined,
+        collapsible = false,
+        detail = undefined,
+        detailOf = undefined,
     }: {
+        /**
+         * What opens right under a row, in the row's own place (a card holds it in the card, a table in a row of its
+         * own that spans all columns), for the row `detailOf` names: the detail of a token is next to the token, not
+         * behind the whole list.
+         */
+        detail?: Snippet<[Row]>;
+        detailOf?: (row: Row) => boolean;
+        /** Draws cards (true) or the table (false) whatever the width; by default the width decides. */
+        cards?: boolean;
+        /** Cards under group headings fold: a heading with a toggle, the first group open (a long matrix on a phone). */
+        collapsible?: boolean;
         /** Names the table or the list. */
         label: string;
         rows: Row[];
@@ -49,6 +70,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         titleHeader: string;
         title: Snippet<[Row]>;
         cell: Snippet<[Row, DataColumn]>;
+        /**
+         * A card that is shorter than the table row: instead of the title and one labelled line per column, the card
+         * shows what this snippet draws (a bold line of what happened, a line "who · origin · time"). The table keeps its
+         * columns.
+         */
+        summary?: Snippet<[Row]>;
         /** Draws a column heading when it is more than the text of the column (a role name with its members). */
         head?: Snippet<[DataColumn]>;
         actions?: Snippet<[Row]>;
@@ -67,8 +94,45 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         tableClass?: string;
     } = $props();
 
-    const compact = useCompact();
+    const width = useCompact();
+    // The one question "cards or table", asked of the width unless the page says otherwise.
+    const compact = {
+        get matches(): boolean {
+            return cards ?? width.matches;
+        },
+    };
     const hasEnd = $derived(actions !== undefined || open !== undefined);
+
+    // The list switches between a table and cards when the window crosses the breakpoint. The element that had the
+    // focus is gone with the old markup; the focus goes to the same control of the same row in the new one (the
+    // keyboard user who widens a window does not start again from the top of the page).
+    const listId = `tr-list-${nextListId++}`;
+    const focusable = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])';
+    let heldFocus: { key: string; index: number } | null = null;
+
+    $effect.pre(() => {
+        void compact.matches;
+        const active = document.activeElement;
+        const row = active instanceof HTMLElement ? active.closest<HTMLElement>(`[data-list="${listId}"]`) : null;
+        heldFocus =
+            row && active instanceof HTMLElement && row.dataset.rowKey !== undefined
+                ? { key: row.dataset.rowKey, index: [...row.querySelectorAll<HTMLElement>(focusable)].indexOf(active) }
+                : null;
+    });
+
+    $effect(() => {
+        void compact.matches;
+        const held = heldFocus;
+        if (held === null) {
+            return;
+        }
+        heldFocus = null;
+        void tick().then(() => {
+            const row = [...document.querySelectorAll<HTMLElement>(`[data-list="${listId}"]`)].find((el) => el.dataset.rowKey === held.key);
+            const controls = row ? [...row.querySelectorAll<HTMLElement>(focusable)] : [];
+            (controls[held.index] ?? controls[0])?.focus();
+        });
+    });
 
     // Rows in runs of the same group; without `groupOf` one run holds them all.
     const runs = $derived.by(() => {
@@ -103,58 +167,75 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <ChevronRight size={20} aria-hidden="true" />
             </button>
         {:else if href.startsWith('#')}
-            <a
-                {href}
-                class="tr-row-open"
-                tabindex="-1"
-                aria-label={open.label?.(row)}
-                title={open.label?.(row)}
-                onclick={() => open?.onclick?.(row)}
-            >
+            <!-- A second way to the place of the link in the title, for a thumb: a screen reader has the title. -->
+            <a {href} class="tr-row-open" tabindex="-1" aria-hidden="true" onclick={() => open?.onclick?.(row)}>
                 <ChevronRight size={20} aria-hidden="true" />
             </a>
         {:else}
-            <Link {href} class="tr-row-open" tabindex={-1} aria-label={open.label?.(row)} title={open.label?.(row)}>
+            <Link {href} class="tr-row-open" tabindex={-1} aria-hidden="true">
                 <ChevronRight size={20} aria-hidden="true" />
             </Link>
         {/if}
     {/if}
 {/snippet}
 
-{#if compact.matches}
-    {#each runs as run}
-        {#if run.group !== null}
-            <h3 class="tr-cards-group">{run.group}</h3>
-        {/if}
-        <ul class="tr-cards" aria-label={run.group ?? label}>
-            {#each run.rows as row (rowKey(row))}
-                <li class="tr-card" aria-current={current?.(row) ? 'true' : undefined} {...rowAttrs?.(row)}>
-                    <div class="tr-card-head">
-                        <div class="tr-card-title">{@render title(row)}</div>
-                        {#if hasEnd}
-                            <div class="tr-card-end">
-                                {@render actions?.(row)}
-                                {@render chevron(row)}
-                            </div>
-                        {/if}
+{#snippet cardList(run: { group: string | null; rows: Row[] })}
+    <ul class="tr-cards" aria-label={run.group ?? label}>
+        {#each run.rows as row (rowKey(row))}
+            <li
+                class="tr-card"
+                data-list={listId}
+                data-row-key={rowKey(row)}
+                aria-current={current?.(row) ? 'true' : undefined}
+                {...rowAttrs?.(row)}
+            >
+                <div class="tr-card-head">
+                    <div class="tr-card-title">
+                        {#if summary}{@render summary(row)}{:else}{@render title(row)}{/if}
                     </div>
-                    {#if columns.length > 0}
-                        <div class="tr-card-facts">
-                            {#each columns as column (column.key)}
-                                <div class="tr-card-fact" data-column={column.key}>
-                                    {#if !column.bare}
-                                        <span class="tr-card-label">
-                                            {#if head}{@render head(column)}{:else}{column.header}{/if}
-                                        </span>
-                                    {/if}
-                                    <div class="tr-card-value">{@render cell(row, column)}</div>
-                                </div>
-                            {/each}
+                    {#if hasEnd}
+                        <div class="tr-card-end">
+                            {@render actions?.(row)}
+                            {@render chevron(row)}
                         </div>
                     {/if}
-                </li>
-            {/each}
-        </ul>
+                </div>
+                {#if !summary && columns.length > 0}
+                    <div class="tr-card-facts">
+                        {#each columns as column (column.key)}
+                            <div class="tr-card-fact" data-column={column.key}>
+                                {#if !column.bare}
+                                    <span class="tr-card-label">
+                                        {#if head}{@render head(column)}{:else}{column.header}{/if}
+                                    </span>
+                                {/if}
+                                <div class="tr-card-value">{@render cell(row, column)}</div>
+                            </div>
+                        {/each}
+                    </div>
+                {/if}
+                {#if detail && detailOf?.(row)}
+                    <div class="tr-card-detail">{@render detail(row)}</div>
+                {/if}
+            </li>
+        {/each}
+    </ul>
+{/snippet}
+
+{#if compact.matches}
+    {#each runs as run, index}
+        {#if run.group !== null && collapsible}
+            <!-- A group folds under its heading (a long matrix on a phone); the first one is open. -->
+            <details class="tr-cards-fold" open={index === 0}>
+                <summary class="tr-cards-group">{run.group}</summary>
+                {@render cardList(run)}
+            </details>
+        {:else}
+            {#if run.group !== null}
+                <h3 class="tr-cards-group">{run.group}</h3>
+            {/if}
+            {@render cardList(run)}
+        {/if}
     {/each}
 {:else}
     <div class="tr-table-wrap">
@@ -178,7 +259,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         </tr>
                     {/if}
                     {#each run.rows as row (rowKey(row))}
-                        <tr aria-current={current?.(row) ? 'true' : undefined} {...rowAttrs?.(row)}>
+                        <tr data-list={listId} data-row-key={rowKey(row)} aria-current={current?.(row) ? 'true' : undefined} {...rowAttrs?.(row)}>
                             <th scope="row">{@render title(row)}</th>
                             {#each columns as column (column.key)}
                                 <td class:tr-nowrap={column.nowrap}>{@render cell(row, column)}</td>
@@ -192,6 +273,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                 </td>
                             {/if}
                         </tr>
+                        {#if detail && detailOf?.(row)}
+                            <tr class="tr-detail-row">
+                                <td colspan={columns.length + 1 + (hasEnd ? 1 : 0)}>{@render detail(row)}</td>
+                            </tr>
+                        {/if}
                     {/each}
                 {/each}
             </tbody>

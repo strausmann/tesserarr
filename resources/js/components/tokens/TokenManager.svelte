@@ -138,7 +138,41 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 titleHeader={t(scope === 'all' ? 'tokens.col.name_owner' : 'tokens.col.name')}
                 open={{ href: () => '#token-detail', label: (token) => t('row.open', { name: token.name }), onclick: (token) => (selectedId = token.id) }}
                 current={(token) => selected?.id === token.id}
+                detailOf={(token) => selected?.id === token.id}
             >
+                <!-- The detail opens right under its token, so a long list does not hide it behind the last row. -->
+                {#snippet detail(token)}
+                    <section id="token-detail" class="tr-panel" aria-labelledby="h-token-detail">
+                        <div>
+                            <h2 id="h-token-detail" class="tr-panel-title">{t('tokens.detail', { name: token.name })}</h2>
+                            <p class="tr-sub">{t('tokens.detail_note')}</p>
+                        </div>
+                        <dl class="tr-token-facts">
+                            {#if token.owner}
+                                <dt>{t('tokens.owner')}</dt>
+                                <dd>{ownerName(token)}</dd>
+                            {/if}
+                            <dt>{t('tokens.permissions')}</dt>
+                            <dd>{permissionsOf(token)}</dd>
+                            <dt>{t('tokens.col.last_used')}</dt>
+                            <dd>{token.last_used_at ? format(token.last_used_at) : t('tokens.never_used')}</dd>
+                            <dt>{t('tokens.col.expires')}</dt>
+                            <dd>{token.expires_at ? format(token.expires_at) : t('tokens.never')}</dd>
+                        </dl>
+
+                        {#if token.mine || can.revoke_any}
+                            <section class="tr-danger-zone" aria-labelledby="h-token-danger">
+                                <div>
+                                    <h3 id="h-token-danger" class="tr-panel-title">{t('tokens.danger')}</h3>
+                                    <p class="text-ink-2">{t('tokens.danger_text')}</p>
+                                </div>
+                                <button type="button" class="tr-button tr-button--danger" onclick={() => (confirming = true)}>
+                                    {t('tokens.revoke')}
+                                </button>
+                            </section>
+                        {/if}
+                    </section>
+                {/snippet}
                 {#snippet title(token)}
                     <a href="#token-detail" class="tr-row-link font-bold" onclick={() => (selectedId = token.id)}>
                         {token.name}
@@ -163,37 +197,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     </section>
 
     {#if selected}
-        <section id="token-detail" class="tr-panel" aria-labelledby="h-token-detail">
-            <div>
-                <h2 id="h-token-detail" class="tr-panel-title">{t('tokens.detail', { name: selected.name })}</h2>
-                <p class="tr-sub">{t('tokens.detail_note')}</p>
-            </div>
-            <dl class="tr-token-facts">
-                {#if selected.owner}
-                    <dt>{t('tokens.owner')}</dt>
-                    <dd>{ownerName(selected)}</dd>
-                {/if}
-                <dt>{t('tokens.permissions')}</dt>
-                <dd>{permissionsOf(selected)}</dd>
-                <dt>{t('tokens.col.last_used')}</dt>
-                <dd>{selected.last_used_at ? format(selected.last_used_at) : t('tokens.never_used')}</dd>
-                <dt>{t('tokens.col.expires')}</dt>
-                <dd>{selected.expires_at ? format(selected.expires_at) : t('tokens.never')}</dd>
-            </dl>
-
-            {#if selected.mine || can.revoke_any}
-                <section class="tr-danger-zone" aria-labelledby="h-token-danger">
-                    <div>
-                        <h3 id="h-token-danger" class="tr-panel-title">{t('tokens.danger')}</h3>
-                        <p class="text-ink-2">{t('tokens.danger_text')}</p>
-                    </div>
-                    <button type="button" class="tr-button tr-button--danger" onclick={() => (confirming = true)}>
-                        {t('tokens.revoke')}
-                    </button>
-                </section>
-            {/if}
-        </section>
-
         <Dialog bind:open={confirming} title={t('tokens.revoke_title', { name: selected.name })}>
             <p>{t('tokens.revoke_confirm')}</p>
             {#if revokeError}

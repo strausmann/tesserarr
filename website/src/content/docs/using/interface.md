@@ -31,6 +31,7 @@ A view without data says in one sentence what is missing and, where you can chan
 
 ## On a phone
 
+The page title is in the bar at the top and is not repeated as a heading under it (a screen reader still finds it).
 Fields keep the keyboard that fits them: an email field the email keyboard, a code field the number pad. The return key
 moves to the next field and sends the form from the last one. With the keyboard open, the field, its list and the main
 buttons of a dialog stay in sight. A cross in a search or name field clears it.

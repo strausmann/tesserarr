@@ -70,39 +70,43 @@ final class UserController extends Controller
         private readonly RecoveryCodes $codes,
     ) {}
 
-    public function index(#[CurrentUser] User $actor): Response
+    /** Accounts on one page of the list: a list of hundreds is a page nobody scrolls (issue #282). */
+    public const PER_PAGE = 25;
+
+    public function index(Request $request, #[CurrentUser] User $actor): Response
     {
+        $request->validate(['page' => ['sometimes', 'integer', 'min:1']]);
         $users = User::query()
             ->with(['roles:id,name', 'identities'])
-            ->withCount('passkeys')
             ->orderBy('username')
-            ->get();
+            ->paginate(self::PER_PAGE)
+            ->withQueryString();
 
         return Inertia::render('admin/Users', [
-            'users' => $users->map(fn (User $user) => [
+            'users' => $users->getCollection()->map(fn (User $user) => [
                 'id' => $user->id,
                 'username' => $user->username,
                 'display_name' => $user->display_name,
-                // The contact address of the account, labelled as such; the
-                // addresses of the sign-in providers are listed per identity.
-                'contact_email' => $user->confirmedEmail(),
                 'locked_at' => $user->locked_at?->toIso8601String(),
                 'role' => $user->roles->first()?->getAttribute('name'),
                 'identities' => $user->identities->map(fn (Identity $identity) => [
                     'method' => $identity->method,
                     'provider_key' => $identity->provider_key,
-                    'provider_email' => $identity->email,
                 ])->values()->all(),
                 'self' => $user->id === $actor->id,
-                // Which second factors the account has (task 12, Users.dc.html "MFA: …").
-                'mfa' => self::factorsOf($user),
             ])->values()->all(),
+            // The pager of the list: the page links as the audit log has them (newer, older) and the count.
+            'pager' => [
+                'page' => $users->currentPage(),
+                'newer' => $users->previousPageUrl(),
+                'older' => $users->nextPageUrl(),
+                'shown' => $users->count(),
+                'total' => $users->total(),
+            ],
             // The open invitations (task 10), for whom may make or revoke them.
             'invitations' => $this->seesInvitations($actor) ? InvitationView::open() : [],
             // The validity the invitation dialog preselects (general settings, #173).
             'invitation_days' => (int) $this->settings->value(SettingKey::InvitationDays),
-            // Whether the actions show is read from the shared prop `permissions`.
-            'roles' => Role::query()->where('guard_name', Roles::GUARD)->orderBy('id')->pluck('name')->all(),
         ]);
     }
 
@@ -137,6 +141,9 @@ final class UserController extends Controller
                 'locked_at' => $user->locked_at?->toIso8601String(),
                 'self' => $user->id === $actor->id,
             ],
+            // The roles the account can be given (role and lock are on this page, not on the list; issue #282).
+            // Whether the actions show is read from the shared prop `permissions`.
+            'roles' => Role::query()->where('guard_name', Roles::GUARD)->orderBy('id')->pluck('name')->all(),
             'email' => AccountEmailState::of($user, $this->policy),
             'identities' => $user->identities->map(fn (Identity $identity) => [
                 'id' => $identity->id,
@@ -161,20 +168,6 @@ final class UserController extends Controller
                 'recovery' => ['remaining' => $this->codes->remaining($user), 'exists' => $this->codes->exists($user), 'total' => RecoveryCodes::COUNT],
             ],
         ]);
-    }
-
-    /** `passkey`, `totp`, `both` or null: the second factors of $user (passkeys counted with withCount). */
-    private static function factorsOf(User $user): ?string
-    {
-        $totp = $user->two_factor_secret !== null && $user->two_factor_confirmed_at !== null;
-        $passkey = (int) ($user->getAttribute('passkeys_count') ?? 0) > 0;
-
-        return match (true) {
-            $totp && $passkey => 'both',
-            $totp => 'totp',
-            $passkey => 'passkey',
-            default => null,
-        };
     }
 
     /**

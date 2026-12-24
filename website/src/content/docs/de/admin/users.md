@@ -18,7 +18,7 @@ Jede Person, die Tesserarr nutzt, hat ein Konto. Neue Konten entstehen nur über
   Nutzers eintragen (*Speichern und Bestätigungslink senden*); die Regeln stehen unter
   [Personendaten](/tesserarr/de/admin/privacy/).
 - **Adresse beim Anbieter.** Meldet sich jemand über einen Anbieter an (OIDC, Plex), speichert Tesserarr die Adresse,
-  die der Anbieter genannt hat, beim jeweiligen Anmeldeweg. Die Nutzerliste zeigt sie getrennt von der Konto-Adresse. Sie ist
+  die der Anbieter genannt hat, beim jeweiligen Anmeldeweg. Die Seite des Nutzers zeigt sie getrennt von der Konto-Adresse. Sie ist
   nicht eindeutig, und keine Anmeldung ändert die Konto-Adresse.
 
 Schickt ein Anbieter einen Namen in Form einer E-Mail-Adresse (etwa den User Principal Name von Entra ID), schlägt
@@ -33,9 +33,15 @@ Mehrere Aktionen einer Zeile fassen sich zu einem Knopf **Weitere Aktionen** zus
 ausgeschriebenen Aktionen öffnet; eine einzelne Aktion bleibt ein eigener Knopf. Nichts scrollt zur Seite, und kein Wort
 wird in der Mitte getrennt.
 
+Die Nutzerliste zeigt nur, was du zum Finden brauchst: den Namen, den Benutzernamen, die Rolle, den Anmeldeweg und ob
+das Konto gesperrt ist. Sie zeigt 25 Konten je Seite; *Vorherige Seite* und *Nächste Seite* unter der Liste blättern
+weiter. Eine Zeile ist ein Link: Sie öffnet die Seite des Kontos, auf der die Rolle, die Adressen, die zweiten Faktoren
+und die Sperre liegen. Das Protokoll zeigt am Handy jeden Eintrag als kurze Karte: oben fett, was geschah, darunter wer
+es getan hat, von wo und wann, die Einzelheiten auf Wunsch.
+
 ## Rollen
 
-Ein Konto hat eine Rolle. Du änderst sie in der Nutzerliste oder auf der Befehlszeile:
+Ein Konto hat eine Rolle. Du änderst sie auf der Seite des Nutzers (Bereich *Rolle*) oder auf der Befehlszeile:
 
 ```bash
 php artisan tesserarr:role:assign bob operator
@@ -51,7 +57,8 @@ Der erste Betreiber: Sobald die erste Einladung eingelöst ist, gibst du diesem 
 ## Ein Konto sperren
 
 Ein gesperrtes Konto wird bei seiner nächsten Anfrage abgemeldet, kann sich nicht anmelden, und seine Token gelten
-nicht mehr. Seine Daten bleiben erhalten.
+nicht mehr. Seine Daten bleiben erhalten. Auf der Seite des Nutzers liegt die Sperre im Gefahrenbereich am Ende;
+Tesserarr fragt einmal nach, bevor es sperrt.
 
 ```bash
 php artisan tesserarr:user:lock bob

@@ -15,28 +15,59 @@ use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
 
-it('shows provider email and account email as separate, labelled fields', function () {
+it('keeps the addresses off the list and shows them, as separate labelled fields, on the page of the account', function () {
     $operator = User::factory()->operator()->create(['username' => 'alice']);
     $friend = User::factory()->withRole(Roles::USER)->withConfirmedEmail('bob@example.org')->create(['username' => 'bob']);
     Identity::create([
         'user_id' => $friend->id, 'method' => 'oidc', 'provider_key' => 'example', 'subject' => 's-1', 'email' => 'bob@idp.example.net',
     ]);
 
+    // The list names, gives the role and the way in; the addresses and the second factors are on the page of the account.
     $this->actingAs($operator)->get('/users')->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('admin/Users')
         ->where('users.1.username', 'bob')
-        ->where('users.1.contact_email', 'bob@example.org')
-        ->where('users.1.identities.0.provider_email', 'bob@idp.example.net')
         ->where('users.1.identities.0.method', 'oidc')
-        ->missing('users.1.email')
-        ->missing('users.1.identities.0.email'));
+        ->where('users.1.identities.0.provider_key', 'example')
+        ->missing('users.1.contact_email')
+        ->missing('users.1.mfa')
+        ->missing('users.1.identities.0.provider_email')
+        ->missing('roles'));
+
+    $this->actingAs($operator)->get("/users/{$friend->id}")->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('admin/UserDetail')
+        ->where('email.confirmed', 'bob@example.org')
+        ->where('identities.0.provider_email', 'bob@idp.example.net')
+        ->where('identities.0.method', 'oidc')
+        ->has('roles'));
 
     // An address that is not confirmed yet is not the account address (task 8a).
     $carol = User::factory()->withRole(Roles::USER)->create(['username' => 'carol', 'email' => 'carol@example.org']);
-    $this->actingAs($operator)->get('/users')->assertInertia(fn (Assert $page) => $page->where('users.2.username', 'carol')->where('users.2.contact_email', null));
+    $this->actingAs($operator)->get("/users/{$carol->id}")->assertInertia(fn (Assert $page) => $page->where('email.confirmed', null));
 
-    $page = (string) file_get_contents(resource_path('js/pages/admin/Users.svelte'));
-    expect($page)->toContain("t('users.contact_email')")->toContain("t('users.provider_email')");
+    $page = (string) file_get_contents(resource_path('js/pages/admin/UserDetail.svelte'));
+    expect($page)->toContain("t('users.provider_email')");
+});
+
+it('lists the accounts 25 to a page, with the links to the other pages', function () {
+    $operator = User::factory()->operator()->create(['username' => 'alice']);
+    foreach (range(1, 30) as $n) {
+        User::factory()->withRole(Roles::USER)->create(['username' => sprintf('person-%02d', $n)]);
+    }
+
+    $this->actingAs($operator)->get('/users')->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->has('users', 25)
+        ->where('pager.total', 31)
+        ->where('pager.shown', 25)
+        ->where('pager.newer', null)
+        ->has('pager.older'));
+
+    $this->actingAs($operator)->get('/users?page=2')->assertInertia(fn (Assert $page) => $page
+        ->has('users', 6)
+        ->where('pager.shown', 6)
+        ->has('pager.newer')
+        ->where('pager.older', null));
+
+    $this->actingAs($operator)->getJson('/users?page=0')->assertUnprocessable();
 });
 
 it('changes the role of a user, logs it and names both roles', function () {

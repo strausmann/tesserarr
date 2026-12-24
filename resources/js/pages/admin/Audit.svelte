@@ -7,11 +7,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 <script lang="ts">
-    import { Link, page, router } from '@inertiajs/svelte';
+    import { page, router } from '@inertiajs/svelte';
     import AppHead from '@/components/AppHead.svelte';
     import EmptyState from '@/components/EmptyState.svelte';
     import DataList from '@/components/ui/DataList.svelte';
     import Field from '@/components/ui/Field.svelte';
+    import Pager from '@/components/ui/Pager.svelte';
     import type { DataColumn } from '@/lib/data-list';
     import { t } from '@/lib/i18n';
 
@@ -74,6 +75,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
     });
     const sources = ['all', 'ui', 'cli', 'api'] as const;
+
+    function what(entry: Entry): string {
+        return entry.subject ? `${t(`audit.action.${entry.action}`)}: ${entry.subject}` : t(`audit.action.${entry.action}`);
+    }
     const columns = $derived<DataColumn[]>([
         { key: 'who', header: t('audit.col.who') },
         { key: 'action', header: t('audit.col.action') },
@@ -166,6 +171,31 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {columns}
             titleHeader={t('audit.col.time')}
         >
+            <!-- A phone: what happened in bold, who, where from and when below it, the rest on request. -->
+            {#snippet summary(entry)}
+                <span class="tr-card-what">{what(entry)}</span>
+                <span class="tr-sub tr-card-meta">
+                    {entry.who}{' · '}{t(`audit.source.${entry.source}`)}{' · '}<time datetime={entry.at}>{time.format(new Date(entry.at))}</time>
+                </span>
+                {#if entry.outcome !== 'done'}
+                    <span class="tr-tag tr-tag--bad">{t(`audit.outcome.${entry.outcome}`)}</span>
+                {/if}
+                <details class="tr-more">
+                    <summary>{t('audit.more')}</summary>
+                    <dl class="tr-facts">
+                        <dt>{t('audit.col.time')}</dt>
+                        <dd>{time.format(new Date(entry.at))}</dd>
+                        <dt>{t('audit.col.who')}</dt>
+                        <dd>{entry.who}</dd>
+                        <dt>{t('audit.source')}</dt>
+                        <dd>{t(`audit.source.${entry.source}`)}</dd>
+                        <dt>{t('audit.col.action')}</dt>
+                        <dd><code class="tr-code">{entry.action}</code></dd>
+                        <dt>{t('audit.col.outcome')}</dt>
+                        <dd>{t(`audit.outcome.${entry.outcome}`)}</dd>
+                    </dl>
+                </details>
+            {/snippet}
             {#snippet title(entry)}
                 <time datetime={entry.at} class="font-bold">{time.format(new Date(entry.at))}</time>
             {/snippet}
@@ -174,9 +204,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     <span>{entry.who}</span>
                     <span class="tr-sub">{t(`audit.source.${entry.source}`)}</span>
                 {:else if column.key === 'action'}
-                    <span>
-                        {t(`audit.action.${entry.action}`)}{#if entry.subject}: {entry.subject}{/if}
-                    </span>
+                    <span>{what(entry)}</span>
                     <code class="tr-code tr-sub">{entry.action}</code>
                 {:else}
                     <span class={entry.outcome === 'denied' ? 'tr-tag tr-tag--bad' : 'tr-tag'}>
@@ -187,22 +215,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         </DataList>
     {/if}
 
-    <nav class="tr-pager" aria-label={t('audit.pages')}>
-        <span>{t('audit.count', { shown: entries.length, total })}</span>
-        <span class="tr-actions">
-            {#each [{ url: newer, key: 'audit.newer' }, { url: older, key: 'audit.older' }] as step (step.key)}
-                {#if step.url}
-                    <Link href={step.url} class="tr-button" preserveScroll>{t(step.key)}</Link>
-                {:else}
-                    <!-- Shown, but not followed: the first or the last page. -->
-                    <a
-                        href="/audit"
-                        class="tr-button"
-                        aria-disabled="true"
-                        onclick={(e) => e.preventDefault()}>{t(step.key)}</a
-                    >
-                {/if}
-            {/each}
-        </span>
-    </nav>
+    <Pager
+        label={t('audit.pages')}
+        count={t('audit.count', { shown: entries.length, total })}
+        {newer}
+        {older}
+        newerLabel={t('audit.newer')}
+        olderLabel={t('audit.older')}
+        home="/audit"
+    />
 </div>

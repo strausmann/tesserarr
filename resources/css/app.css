@@ -249,11 +249,12 @@
         border-bottom: 1px solid var(--tr-line);
     }
 
+    /* The title is the only place the page is named on a phone (the heading is for the screen reader): it wraps to
+       a second line before it is cut off. */
     .tr-topbar-title {
         min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        overflow-wrap: anywhere;
+        line-height: 1.25;
         font-size: var(--tr-text-section);
         font-weight: var(--tr-weight-bold);
     }
@@ -637,6 +638,11 @@
         align-items: center;
         min-height: var(--tr-control-height);
         padding: 0 16px;
+        /* A button that names a thing ("Revoke satellite <name>") grows in height with a long name instead of widening
+           the page. */
+        max-width: 100%;
+        padding-block: 6px;
+        overflow-wrap: anywhere;
         border-radius: var(--tr-control-radius);
         border: 1px solid var(--tr-line-strong);
         background: var(--tr-surface);
@@ -818,6 +824,8 @@
     .tr-field-label {
         font-size: var(--tr-text-small);
         font-weight: var(--tr-weight-bold);
+        /* A label that names a person ("Email address of <name>") wraps with the name. */
+        overflow-wrap: anywhere;
     }
 
     .tr-field-box {
@@ -931,6 +939,23 @@
         font-weight: var(--tr-weight-bold);
         line-height: var(--tr-leading-title);
         overflow-wrap: anywhere;
+    }
+
+    /* Where the top bar shows (below 1024 px) it names the page: the heading is for the screen reader only, not a
+       second title under the first (issue #282, the review of #290). A heading that says more than the top bar (the
+       name of an account) is marked `tr-page-title--own` and stays. */
+    @media (max-width: 1023.98px) {
+        .tr-page-title:not(.tr-page-title--own) {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            margin: -1px;
+            padding: 0;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+            border: 0;
+        }
     }
 
     .tr-panel {
@@ -1087,6 +1112,7 @@
         margin: var(--tr-space-1) 0 0;
         max-width: 680px;
         color: var(--tr-ink-2);
+        overflow-wrap: anywhere;
     }
 
     .tr-notes {
@@ -1155,15 +1181,18 @@
         display: inline-flex;
         align-items: center;
         min-height: 24px;
-        padding: 0 8px;
+        padding: 2px 8px;
         border-radius: var(--tr-r-1, 6px);
         background: var(--tr-sunken);
     }
 
-    /* A tag is never squeezed into two lines by a narrow column. */
+    /* A tag keeps to one line while its text fits; a long one ("oidc · a-provider-key-of-64-characters") breaks
+       inside the column instead of pushing the page wider (issue #282, the review of #290). */
     .tr-tag {
-        flex: none;
-        white-space: nowrap;
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: 100%;
+        overflow-wrap: anywhere;
     }
 
     .tr-nowrap {
@@ -1227,6 +1256,32 @@
         font-weight: var(--tr-weight-bold);
     }
 
+    /* A detail that opens under its row (DataList `detail`): in a table a row of its own, in a card inside the card. */
+    .tr-detail-row > td {
+        padding: 0;
+        background: var(--tr-bg);
+    }
+
+    .tr-detail-row .tr-panel,
+    .tr-card-detail .tr-panel {
+        margin: 8px 0;
+    }
+
+    .tr-cards-fold {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-2);
+    }
+
+    /* The heading of a folding group is the toggle: 44 px high, with room for a thumb. */
+    summary.tr-cards-group {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        margin: 0;
+        cursor: pointer;
+    }
+
     .tr-card {
         display: flex;
         flex-direction: column;
@@ -1281,13 +1336,38 @@
     }
 
     .tr-card-label {
+        min-width: 0;
         color: var(--tr-ink-2);
         font-size: var(--tr-text-small);
+        overflow-wrap: anywhere;
     }
 
     .tr-card-value {
         min-width: 0;
         overflow-wrap: anywhere;
+    }
+
+    /* A compact card (DataList `summary`): what it is in bold, the rest in one quiet line, the details on request. */
+    .tr-card-what {
+        display: block;
+        font-weight: var(--tr-weight-bold);
+        overflow-wrap: anywhere;
+    }
+
+    .tr-card-meta {
+        overflow-wrap: anywhere;
+    }
+
+    .tr-more {
+        margin-top: var(--tr-space-1);
+    }
+
+    .tr-more > summary {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        color: var(--tr-ink-2);
+        cursor: pointer;
     }
 
     /* RowActions.svelte: the menu of a row on a phone. */
@@ -1356,20 +1436,21 @@
         max-width: 16rem;
     }
 
-    /* The permission matrix keeps its first column in view while many role
-       columns scroll sideways, and role names wrap instead of widening a column. */
+    /* The permission matrix: a table of up to five role columns that wrap their names instead of widening the page
+       (with more roles the list is drawn as cards, Roles.svelte: a table never scrolls sideways). */
+    .tr-matrix th,
+    .tr-matrix td {
+        padding-inline: 8px;
+    }
+
     .tr-matrix thead th {
-        min-width: 8rem;
-        max-width: 14rem;
+        min-width: 5rem;
         white-space: normal;
     }
 
     .tr-matrix thead th:first-child,
     .tr-matrix tbody th[scope='row'] {
-        position: sticky;
-        inset-inline-start: 0;
-        z-index: 1;
-        min-width: 14rem;
+        min-width: 11rem;
         background: var(--tr-surface);
     }
 
@@ -1487,6 +1568,10 @@
         font: inherit;
         /* 16 px at least: iOS zooms into a field with less (issue #282). */
         font-size: max(16px, 1em);
+        /* A select grows with its longest option: the longest option is a person's name, and the page must not
+           grow with it (the audit log's "Who", the review of #290). */
+        min-width: 0;
+        max-width: 100%;
     }
 
     .tr-danger-zone {
@@ -1506,6 +1591,11 @@
         flex-wrap: wrap;
         align-items: flex-end;
         gap: var(--tr-space-3);
+    }
+
+    .tr-filters > div {
+        min-width: 0;
+        max-width: 100%;
     }
 
     .tr-filters fieldset {
@@ -1587,12 +1677,13 @@
     .tr-settings-grid {
         display: grid;
         gap: var(--tr-space-4);
-        grid-template-columns: 1fr;
+        /* minmax(0, 1fr), not 1fr: a long unbroken word must not widen the column past the window. */
+        grid-template-columns: minmax(0, 1fr);
     }
 
     @media (min-width: 900px) {
         .tr-settings-grid--two {
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
             align-items: start;
         }
     }
@@ -1977,6 +2068,18 @@
 
     .tr-token-facts dt {
         color: var(--tr-ink-2);
+        overflow-wrap: anywhere;
+    }
+
+    @media (max-width: 599.98px) {
+        .tr-token-facts {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 2px;
+        }
+
+        .tr-token-facts dd {
+            margin-bottom: var(--tr-space-2);
+        }
     }
 
     .tr-token-facts dd {
@@ -2084,6 +2187,19 @@
 
     .tr-facts dt {
         color: var(--tr-ink-2);
+        overflow-wrap: anywhere;
+    }
+
+    /* On a phone the term stands over its value: a long term must not leave the value a column of a few characters. */
+    @media (max-width: 599.98px) {
+        .tr-facts {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 2px;
+        }
+
+        .tr-facts dd {
+            margin-bottom: var(--tr-space-2);
+        }
     }
 
     .tr-facts dd {
@@ -2518,9 +2634,7 @@
         align-items: center;
     }
 
-    .tr-grant-row input[type='checkbox'] {
-        width: 24px;
-        height: 24px;
+    .tr-grant-row .tr-check {
         justify-self: center;
     }
 

@@ -193,6 +193,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             titleHeader={t('roles.col.permission')}
             groupOf={(row) => row.group}
             tableClass="tr-matrix"
+            collapsible
         >
             {#snippet head(column)}
                 {@const role = roleOf(column)}

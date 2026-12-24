@@ -559,9 +559,9 @@ it('shows the second factors of an account to the operator, never a secret or a 
     $page->assertInertia(fn (Assert $p) => $p->where('mfa.required', false)->where('mfa.recovery.remaining', 10)->has('mfa.totp_at')->where('mfa.passkeys', []));
     expect($page->getContent())->not->toContain((string) $sam->two_factor_secret);
 
+    // The list does not carry the second factors: they are on the page of the account (issue #282).
     $rows = collect($this->get('/users')->viewData('page')['props']['users'])->keyBy('id');
-    expect($rows[$sam->id]['mfa'])->toBe('totp')
-        ->and($rows[$operator->id]['mfa'])->toBeNull();
+    expect($rows[$sam->id])->not->toHaveKey('mfa');
 });
 
 it('switches the second factor for everybody on the sign-in settings, logged', function () {

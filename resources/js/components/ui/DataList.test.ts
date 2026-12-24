@@ -123,9 +123,9 @@ describe('DataList on a wide screen', () => {
         const chevron = q('a.tr-row-open')!;
         expect(new URL((chevron as HTMLAnchorElement).href).pathname).toBe('/things/1');
         expect(chevron.getAttribute('tabindex')).toBe('-1');
-        expect(chevron.getAttribute('aria-label')).toBe('Open Alpha');
-        expect(chevron.getAttribute('title')).toBe('Open Alpha');
-        expect(chevron.getAttribute('aria-hidden')).toBeNull();
+        // The link in the title is the one the keyboard and a screen reader meet; the chevron is a target for a thumb.
+        expect(chevron.getAttribute('aria-label')).toBeNull();
+        expect(chevron.getAttribute('aria-hidden')).toBe('true');
     });
 
     it('lets a hash row report the row it opens, and a dialog row be a named button', async () => {
@@ -155,6 +155,15 @@ describe('DataList on a wide screen', () => {
     it('shows an empty list as an empty table body', async () => {
         await render({ rows: [] });
         expect(all('tbody tr')).toHaveLength(0);
+    });
+
+    it('opens the detail in a row of its own right under its row, across all columns', async () => {
+        await render({ withDetail: true });
+
+        const detail = q('tr.tr-detail-row')!;
+        expect(detail.previousElementSibling?.getAttribute('data-thing')).toBe('2');
+        expect(detail.querySelector('td')?.getAttribute('colspan')).toBe('4');
+        expect(detail.textContent).toContain('More about Beta');
     });
 });
 
@@ -275,6 +284,55 @@ describe('DataList on a phone', () => {
         more.click();
         flushSync();
         expect(q('[role="menu"]')).toBeNull();
+    });
+
+    it('draws a summary instead of the title and the labelled facts, and keeps the table columns', async () => {
+        await render({ withSummary: true });
+
+        const card = q('li[data-thing="1"]')!;
+        expect(card.querySelector('.tr-card-title .what')?.textContent).toBe('Alpha did something');
+        expect(card.querySelector('.title')).toBeNull();
+        expect(card.querySelector('.tr-card-facts')).toBeNull();
+
+        void unmount(app!);
+        document.body.innerHTML = '';
+        stubMedia(false);
+        await render({ withSummary: true });
+        expect(q('table th .title')?.textContent).toBe('Alpha');
+        expect(all('thead th').map((th) => th.textContent?.trim())).toContain('Role');
+    });
+
+    it('opens the detail inside the card of its row', async () => {
+        await render({ withDetail: true });
+
+        expect(all('.more')).toHaveLength(1);
+        expect(q('li[data-thing="2"] .tr-card-detail .more')?.textContent).toBe('More about Beta');
+        expect(q('li[data-thing="1"] .tr-card-detail')).toBeNull();
+    });
+
+    it('folds the groups under their headings when asked to, the first one open', async () => {
+        await render({ collapsible: true });
+
+        const folds = all('details.tr-cards-fold');
+        expect(folds.map((d) => d.querySelector('summary')?.textContent)).toEqual(['First', 'Second']);
+        expect(folds.map((d) => (d as HTMLDetailsElement).open)).toEqual([true, false]);
+        expect(q('h3.tr-cards-group')).toBeNull();
+    });
+
+    it('puts the focus on the same control of the same row when the window crosses the breakpoint', async () => {
+        stubMedia(false);
+        await render();
+        const first = q('tr[data-thing="2"] button[aria-label="Edit Beta"]')!;
+        first.focus();
+        expect(document.activeElement).toBe(first);
+
+        narrow = true;
+        listeners.forEach((l) => l());
+        flushSync();
+        await settle();
+
+        const card = q('li[data-thing="2"]')!;
+        expect(card.contains(document.activeElement)).toBe(true);
     });
 
     it('follows the window: a narrower window turns the table into cards and back', async () => {

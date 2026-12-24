@@ -107,6 +107,19 @@ async function render(shared: Record<string, unknown> = {}) {
 
 const q = (selector: string) => document.querySelector(selector) as HTMLElement;
 
+// Taking a rule away asks first (issue #282): the row's action opens the question, the button in it does the work.
+async function confirmRemoval() {
+    q('button[aria-label="grants.remove"]').click();
+    await wait();
+    const confirm = [
+        ...document.querySelectorAll<HTMLButtonElement>(
+            '[role="alert"] button',
+        ),
+    ].find((b) => b.textContent?.includes('grants.remove'))!;
+    confirm.click();
+    await wait();
+}
+
 beforeEach(() => {
     document.body.innerHTML = '';
     calls.length = 0;
@@ -195,12 +208,33 @@ describe('Grants page', () => {
         expect(give.disabled).toBe(true);
     });
 
-    it('removes a rule and loads the list again', async () => {
+    it('asks before it removes a rule, and does nothing when the question is cancelled', async () => {
         server({ 'DELETE /api/v1/app/grants/9': { body: { removed: true } } });
         await render();
 
         q('button[aria-label="grants.remove"]').click();
         await wait();
+
+        expect(q('[role="alert"]').textContent).toContain('grants.remove_ask');
+        expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+
+        const cancel = [
+            ...document.querySelectorAll<HTMLButtonElement>(
+                '[role="alert"] button',
+            ),
+        ].find((b) => b.textContent?.includes('common.cancel'))!;
+        cancel.click();
+        await wait();
+
+        expect(document.querySelector('[role="alert"]')).toBeNull();
+        expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+    });
+
+    it('removes a rule and loads the list again', async () => {
+        server({ 'DELETE /api/v1/app/grants/9': { body: { removed: true } } });
+        await render();
+
+        await confirmRemoval();
 
         expect(
             calls.some(
@@ -227,8 +261,7 @@ describe('Grants page', () => {
         });
         await render();
 
-        q('button[aria-label="grants.remove"]').click();
-        await wait();
+        await confirmRemoval();
 
         const status = q('[role="status"]').textContent;
         expect(status).toContain('grants.removed');

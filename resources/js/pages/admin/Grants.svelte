@@ -241,7 +241,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
     }
 
+    // Taking a rule away asks first: the access it gives ends at once. The question stands above the list, where the
+    // eye is, and takes the focus.
+    let removing = $state<RuleRow | null>(null);
+    let cancelAsk = $state<HTMLButtonElement | null>(null);
+    $effect(() => {
+        if (removing !== null) {
+            cancelAsk?.focus();
+        }
+    });
+
     async function remove(rule: RuleRow): Promise<void> {
+        removing = null;
         try {
             const result = await removeRule(rule.id);
             loader.cache.clear();
@@ -295,10 +306,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <div class="tr-page">
     <header class="tr-page-header">
         <div>
-            <h1 class="tr-page-title">{t('grants.title', { name: share.name })}</h1>
+            <h1 class="tr-page-title tr-page-title--own">{t('grants.title', { name: share.name })}</h1>
             <p class="tr-lead">{t('grants.lead')}</p>
         </div>
-        <Link class="tr-button" href="/media-shares">{t('grants.back')}</Link>
+        <!-- The list of shares needs shares.manage: a role that only keeps the rules has nowhere to go back to. -->
+        {#if canRemoveShare}
+            <Link class="tr-button" href="/media-shares">{t('grants.back')}</Link>
+        {/if}
     </header>
 
     <p class="tr-sub" role="status" aria-live="polite">{notice ?? ''}</p>
@@ -308,6 +322,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {#if rules.length === 0}
             <p class="tr-sub">{t('grants.rules.empty')}</p>
         {:else}
+            {#if removing}
+                <div role="alert" class="tr-danger-zone flex flex-col flex-nowrap items-stretch gap-3">
+                    <p>{t('grants.remove_ask', { path: removing.path === '' ? t('grants.whole_share') : removing.path })}</p>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" class="tr-button" bind:this={cancelAsk} onclick={() => (removing = null)}>
+                            {t('common.cancel')}
+                        </button>
+                        <button type="button" class="tr-button tr-button--danger" onclick={() => removing && remove(removing)}>
+                            {t('grants.remove')}
+                        </button>
+                    </div>
+                </div>
+            {/if}
             <DataList
                 label={t('grants.rules_table')}
                 rows={rules}
@@ -342,7 +369,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                 ? [{ key: 'reactivate', label: t('grants.reactivate'), icon: RotateCcw, onclick: () => reactivate(rule) }]
                                 : []),
                             // A rule has no page of its own: taking it away stays with the rule, in the menu on a phone.
-                            { key: 'remove', label: t('grants.remove'), icon: Trash2, danger: true, onclick: () => remove(rule) },
+                            { key: 'remove', label: t('grants.remove'), icon: Trash2, danger: true, onclick: () => (removing = rule) },
                         ]}
                     />
                 {/snippet}
@@ -453,12 +480,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <ul class="tr-catalog-list" aria-label={t('catalog.titles')} aria-busy={loading}>
                 {#each entries as entry (entry.path)}
                     <li class="tr-catalog-item tr-grant-row">
-                        <input
-                            type="checkbox"
-                            aria-label={t('grants.select', { name: entry.name })}
-                            checked={isTicked(entry.path)}
-                            onchange={() => tick(entry)}
-                        />
+                        <label class="tr-check">
+                            <input
+                                type="checkbox"
+                                aria-label={t('grants.select', { name: entry.name })}
+                                checked={isTicked(entry.path)}
+                                onchange={() => tick(entry)}
+                            />
+                        </label>
                         <button type="button" class="tr-catalog-entry" onclick={() => go(entry.path)}>
                             <span class="tr-catalog-name">{entry.name}</span>
                             <span class="tr-sub">{stateText(entry)}{#if entry.visibility === 'full'} · {formatBytes(entry.size_bytes, locale)}{/if}</span>
