@@ -373,13 +373,12 @@ jobs:
         if: steps.app.outputs.exists != 'true'
         run: echo "No composer.json on main yet; the sweep runs on the milestone branch and after its merge."
 
-  web:
-    name: Web — typecheck, lint, test, build
+  # The web checks come in three jobs: the static checks here, the browser tests in shards (`web-e2e`), and `web`
+  # at the end, which carries the name the branch protection waits for and is red when any of the others is.
+  web-checks:
+    name: Web checks (types, lint, test, build)
     runs-on: ubuntu-26.04
-    timeout-minutes: 40
-    env:
-      IMAGE: tesserarr:e2e
-      NEXT_IMAGE: tesserarr:e2e-next
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -463,8 +462,57 @@ jobs:
             exit 1
           fi
 
-      # The browser tests run against the image as it ships, plus the sign-in
-      # route of stage `e2e` (docker/Dockerfile), with PostgreSQL 18 next to it.
+      - name: No-op (no web application on main yet)
+        if: steps.app.outputs.exists != 'true'
+        run: echo "No package.json on main yet; the web checks run on the milestone branch and after its merge."
+
+  # The browser tests run against the image as it ships, plus the sign-in route of stage `e2e` (docker/Dockerfile),
+  # with PostgreSQL 18 next to it. The suite is cut into shards (`playwright test --shard`): each shard is a job of its
+  # own with its own instance and its own database (scripts/e2e/run.sh starts both), so no rule and no width is dropped
+  # to make the run shorter. The files of a shard run in file order, as in a local run; the file that adds worst-case
+  # data to its instance (e2e/zz-worst-case.spec.ts) is the last of its shard.
+  web-e2e:
+    name: Web e2e (shard ${{ matrix.shard }} of 4)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      IMAGE: tesserarr:e2e
+      NEXT_IMAGE: tesserarr:e2e-next
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Detect web application
+        id: app
+        env:
+          TARGET: ${{ github.base_ref || github.ref_name }}
+        run: |
+          if [ -f package.json ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif [ "$TARGET" = main ]; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::package.json is missing. Only main may run without the application."
+            exit 1
+          fi
+
+      - name: Set up Node
+        if: steps.app.outputs.exists == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+          cache: npm
+
+      # scripts/e2e/run.sh takes the test runner from node_modules; the browsers come from the Playwright container.
+      - name: npm ci
+        if: steps.app.outputs.exists == 'true'
+        run: npm ci --no-audit --no-fund
+
       - name: Set up Docker Buildx
         if: steps.app.outputs.exists == 'true'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -476,6 +524,7 @@ jobs:
         if: steps.app.outputs.exists == 'true'
         run: python3 scripts/base_images.py github-output --name build-args
 
+      # Four shards build the same image: one of them writes the cache, the others read it.
       - name: Build the e2e image
         if: steps.app.outputs.exists == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -488,7 +537,7 @@ jobs:
           load: true
           tags: ${{ env.IMAGE }}
           cache-from: type=gha,scope=e2e
-          cache-to: type=gha,scope=e2e,mode=max
+          cache-to: ${{ matrix.shard == 1 && 'type=gha,scope=e2e,mode=max' || '' }}
 
       # The same commit built for another version: the update notice is
       # checked against two real builds (e2e/update-notice.spec.ts). Only the
@@ -508,18 +557,19 @@ jobs:
           tags: ${{ env.NEXT_IMAGE }}
           cache-from: type=gha,scope=e2e
 
-      - name: Playwright (UI gate, artboards, on-screen keyboard, update notice)
+      - name: Playwright (UI gate, artboards, on-screen keyboard, update notice), shard ${{ matrix.shard }} of 4
         if: steps.app.outputs.exists == 'true'
         env:
           E2E_NEXT_IMAGE: ${{ env.NEXT_IMAGE }}
-        run: scripts/e2e/run.sh "$IMAGE"
+          SHARD: ${{ matrix.shard }}
+        run: scripts/e2e/run.sh "$IMAGE" "--shard=${SHARD}/4"
 
       # Screenshots and traces to look at; nothing is compared against them.
       - name: Upload the Playwright report
         if: always() && steps.app.outputs.exists == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/
@@ -528,7 +578,27 @@ jobs:
 
       - name: No-op (no web application on main yet)
         if: steps.app.outputs.exists != 'true'
-        run: echo "No package.json on main yet; the web checks run on the milestone branch and after its merge."
+        run: echo "No package.json on main yet; the browser tests run on the milestone branch and after its merge."
+
+  # The check the branch protection waits for keeps its name. It is red when the static checks or any shard of the
+  # browser tests is red, cancelled or did not run, and green only when all of them passed.
+  web:
+    name: Web — typecheck, lint, test, build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    needs: [web-checks, web-e2e]
+    if: always()
+    steps:
+      - name: All web jobs passed
+        env:
+          CHECKS: ${{ needs.web-checks.result }}
+          E2E: ${{ needs.web-e2e.result }}
+        run: |
+          echo "static checks: $CHECKS, browser tests: $E2E"
+          if [ "$CHECKS" != success ] || [ "$E2E" != success ]; then
+            echo "::error::A web job is not green (static checks: $CHECKS, browser tests: $E2E)."
+            exit 1
+          fi
 
   scripts:
     name: Scripts — self-tests

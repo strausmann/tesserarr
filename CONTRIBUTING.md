@@ -551,6 +551,10 @@ The script runs the suite in the official Playwright container, pinned by digest
 host. The container must be the same version as `@playwright/test` in `package-lock.json`; the script stops with a named
 error when the two differ.
 
+The whole suite is long: CI runs it, and a local run is for the views you changed. CI cuts it into
+four shards (`scripts/e2e/run.sh tesserarr:e2e --shard=1/4`), each in a job of its own with its own instance and its own
+database (`Web e2e (shard n of 4)`). The job `Web — typecheck, lint, test, build` waits for the static checks and all four shards and is red when one of them is.
+
 - **UI gate** (`e2e/ui-gate.spec.ts`, ADR-0006). Every view in `gatedViews` (`e2e/support/views.ts`) is rendered at 360,
   390, 768 and 1440 px and at 360 × 420 (keyboard open); the phone sizes run in a browser with touch emulation
   (`hasTouch`, `isMobile`). Each size runs in the light and the dark theme. At the width of a phone the **phone rules**
