@@ -35,6 +35,8 @@ maintainer; the artboards stay as approved. The expectation file of the artboard
 | Artboard | Added control (German label of the page) | Setting | Decided | Issue |
 | --- | --- | --- | --- | --- |
 | `Settings-General.dc.html` (the phone artboard of the settings has no view of its own; the same page serves every width) | `Sicherungen vor einer Migration behalten` (English: "Backups to keep before a migration"), a number field in the section `Darstellung und Vorgaben`, styled like the other number fields | `backups.keep`: how many database backups `tesserarr:migrate` keeps, 1 to 50, default 5 | 23 December 2026 | [#174](https://github.com/strausmann/tesserarr/issues/174) |
+| `Connection-Edit-Syncthing.dc.html` | `Erneut abfragen` ("Ask again"), a button in the head of `Ordner auf dieser Instanz`, and the lead text that says the list is read-only (`Nur lesend: ...`) | none: the folders are asked in a request of their own, and the button asks again | 24 December 2026 | [#284](https://github.com/strausmann/tesserarr/issues/284) |
+| `Connection-Edit.dc.html` and `Connection-Edit-Syncthing.dc.html` | The section `Wer sieht den Link?` (who sees the link of the connection) | none: it names the audience of the link, read from the permissions | 24 December 2026 | [#284](https://github.com/strausmann/tesserarr/issues/284) |
 
 ## Drawn, but left out of 0.1.0 on purpose
 
@@ -45,7 +47,8 @@ without a version is not planned: the data model does not allow it, and building
 | --- | --- | --- | --- |
 | `Connection-Edit-Syncthing.dc.html` | `Instanz im Überblick` (counts, devices, version of the instance) | The canvas marks it for 0.2.0; 0.1.0 shows state, version and latency of the test | 0.2.0 |
 | `Connection-Edit-Syncthing.dc.html` | `Bereitstellung`, `Gekoppelte Geräte`, `Global`, `Je Ordner`, `Je Gerät`, `Ignorieren` | Previews in the canvas (`Vorschau 0.2.0`) | 0.2.0 |
-| `Connection-Edit-Syncthing.dc.html` | In `Ordner auf dieser Instanz`: the filters by user and state, the sorting, the detail dialog of a folder | The list is read-only and has the one filter `Nur mit Problemen`; the data of a folder per user and the detail belong to the previews above | 0.2.0 |
+| `Connection-Edit-Syncthing.dc.html` | In `Ordner auf dieser Instanz`: the filters by user and state, the sorting, the detail dialog of a folder | The list is read-only and has the one filter `Nur mit Problemen`; the data of a folder per user and the detail belong to the previews above. A filter by state and a sorting would need no new data; they are kept for 0.2.0 on purpose, so that 0.1.0 has one filter and the state of a folder is never told by sorting alone | 0.2.0 |
+| `Connection-Edit-Syncthing.dc.html`, `Settings-Auth.dc.html` | The look of a switch (a track with a knob) | The two switches of P14 (`Nur mit Problemen`, `Nutzer dürfen eine E-Mail-Adresse hinterlegen`) are checkboxes with the role `switch`: the role and the label are what the gate checks, and the track look needs the shared switch component of the app | 0.2.0 |
 | `Connection-Edit.dc.html` (Sonarr, Radarr, Prowlarr) | `Ausführungsort` | A satellite runs a Syncthing check only (`ConnectionKind::viaSatellite()`); a Sonarr is always asked by the central instance | none |
 | `Settings-Auth.dc.html` | Switches for `Passkey` and `Benutzername und Passwort` | ADR-0022 point 9: neither has a switch in this version; the page shows them as always on | none |
 | `Settings-Auth.dc.html` | The choice `Einladungen gelten` in `Konten und Einladungen` | The setting `invitations.default_days` has one place already, the general settings; the page shows its value and names that place | none |

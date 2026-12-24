@@ -29,4 +29,6 @@ export const connectionEditSyncthing: ArtboardSpec = {
         ],
         states: ['filled'],
     },
+    // Not drawn, added on purpose (docs/designs/0.1.0/README.md): the page asks the instance on its own.
+    additions: ['button:Erneut abfragen'],
 };

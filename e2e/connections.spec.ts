@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { expect, test } from './support/test';
-import { createSonarrHd } from './support/artboard';
+import { createSonarrHd, createSyncthingKeller } from './support/artboard';
 import { assertUiGate, signInAs } from './support/gate';
 import { gateViewports, themes } from './support/views';
 import type { GatedView } from './support/views';
@@ -103,6 +103,89 @@ for (const touch of [true, false]) {
             await expect(page).toHaveURL(/\/connections$/);
         });
     });
+}
+
+// P14: the detail page of a Syncthing connection (Connection-Edit-Syncthing.dc.html): the folder list asks the instance in
+// a request of its own, an instance that never answers is said in words, and the page passes the gate at every width.
+const syncthingDetail: Pick<GatedView, 'name' | 'path' | 'as' | 'expect'> = {
+    name: 'Connection detail (Syncthing)',
+    path: '/admin/connections/syncthing-keller',
+    as: 'operator',
+    expect: {
+        headings: [
+            'Syncthing Keller',
+            'Wer sieht den Link?',
+            'Verbindungstest',
+            'Ordner auf dieser Instanz',
+            'Gefahrenbereich',
+        ],
+        controls: [
+            'link:Zurück zu Verbindungen',
+            'textbox:Anzeigename',
+            'textbox:Kürzel',
+            'textbox:Adresse',
+            'group:Ausführungsort',
+            'radio:Zentrale',
+            'radio:Über Satellit Keller',
+            'button:Ersetzen',
+            'button:Speichern',
+            'link:Abbrechen',
+            'button:Verbindung testen',
+            'button:Erneut abfragen',
+            'switch:Nur mit Problemen',
+            'button:Verbindung entfernen',
+        ],
+        states: [],
+    },
+};
+
+for (const touch of [true, false]) {
+    test.describe(
+        touch ? 'Syncthing, phone, touch' : 'Syncthing, tablet and desktop',
+        () => {
+            test.use({ hasTouch: touch, isMobile: touch });
+
+            test('the Syncthing detail page passes the gate at every width and theme', async ({
+                page,
+            }) => {
+                test.setTimeout(240_000);
+                await signInAs(page, 'operator');
+                await createSyncthingKeller(page);
+
+                // An instance that never answers is said in words, never in its own.
+                await expect(
+                    page.getByText('Die Ordner ließen sich nicht lesen'),
+                ).toBeVisible({ timeout: 20_000 });
+                expect(await page.content()).not.toContain(
+                    'e2e-fixture-not-a-secret',
+                );
+
+                for (const viewport of gateViewports.filter(
+                    (v) => v.touch === touch,
+                )) {
+                    for (const theme of themes) {
+                        await assertUiGate(
+                            page,
+                            syncthingDetail,
+                            viewport,
+                            theme,
+                        );
+                    }
+                }
+
+                await page.goto('/admin/connections/syncthing-keller');
+                await page
+                    .getByRole('button', { name: 'Verbindung entfernen' })
+                    .first()
+                    .click();
+                await page
+                    .getByRole('dialog')
+                    .getByRole('button', { name: 'Jetzt entfernen' })
+                    .click();
+                await expect(page).toHaveURL(/\/connections$/);
+            });
+        },
+    );
 }
 
 test('a Plex connection on http cannot start the sign-in, and says why', async ({
