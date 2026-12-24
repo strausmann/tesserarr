@@ -14,6 +14,7 @@ use App\Connections\Connection;
 use App\Connections\ConnectionAddress;
 use App\Connections\ConnectionKind;
 use App\Connections\ConnectionTester;
+use App\Connections\ConnectionTestRun;
 use App\Connections\ConnectionView;
 use App\Connections\DraftConnectionTest;
 use App\Connections\InvalidConnectionAddress;
@@ -22,6 +23,7 @@ use App\Connections\Plex\PlexPinRefused;
 use App\Connections\Plex\PlexServerNotInAccount;
 use App\Connections\Plex\PlexServerNotOwned;
 use App\Connections\Plex\PlexUnavailable;
+use App\Connections\TestNextConnection;
 use App\Http\Controllers\Controller;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\SecurityAction;
@@ -31,6 +33,7 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * The session API of the connection pages (task 19): test a connection and
@@ -50,6 +53,38 @@ final class ConnectionController extends Controller
         private readonly DraftConnectionTest $draft,
         private readonly ConfirmationProofs $proofs,
     ) {}
+
+    /**
+     * "Alle testen" of the status page: starts one run that tests every connection in turn, one short job each
+     * (TestNextConnection). At most one run exists, from this click until it ends: a second request while one waits
+     * or runs gets 409 and starts nothing. The answer is 202 at once, and the run is already there for the page to
+     * show ("waiting"); the progress then reaches the page through the live channel and the status page props.
+     */
+    public function testAll(#[CurrentUser] User $user): JsonResponse
+    {
+        $ids = array_values(Connection::query()->orderBy('id')->pluck('id')->map(fn (mixed $id): int => (int) $id)->all());
+        if ($ids === []) {
+            return response()->json(['started' => false, 'total' => 0]);
+        }
+
+        $run = ConnectionTestRun::begin($ids);
+        if ($run === null) {
+            return response()->json(['error' => 'test_running'], 409);
+        }
+
+        try {
+            dispatch(new TestNextConnection($run, (int) $user->id, 0));
+        } catch (Throwable $notQueued) {
+            // Nothing would ever end this run: do not keep the button shut until it is given up.
+            ConnectionTestRun::abandon($run);
+
+            throw $notQueued;
+        }
+        $this->audit->record(AuditAction::ConnectionsTestedAll, Actor::user($user), null, ['connections' => count($ids)]);
+        ConnectionTestRun::announce(0, count($ids));
+
+        return response()->json(['started' => true, 'total' => count($ids)], 202);
+    }
 
     public function test(string $connection, #[CurrentUser] User $user): JsonResponse
     {

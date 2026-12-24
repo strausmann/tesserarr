@@ -13,8 +13,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import ConfirmDialog from '@/components/account/ConfirmDialog.svelte';
     import UpdateNotice from '@/components/UpdateNotice.svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
+    import LiveBarMark from '@/components/LiveBarMark.svelte';
     import { Toaster } from '@/components/ui/sonner';
     import { t } from '@/lib/i18n';
+    import { liveBar } from '@/lib/live-bar.svelte';
     import { startVersionChecks } from '@/lib/updates.svelte';
 
     /**
@@ -83,6 +85,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         </button>
         <AppLogoIcon class="size-7 shrink-0" />
         <span class="tr-topbar-title">{title ? t(title) : 'Tesserarr'}</span>
+        <!-- The live connection of the open page, if it has one; a page without one leaves the bar as it was. -->
+        {#if liveBar.status !== null}<LiveBarMark status={liveBar.status} />{/if}
     </header>
 
     {#snippet updateBox()}

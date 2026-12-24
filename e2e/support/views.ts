@@ -11,9 +11,12 @@ import { account } from './artboards/account';
 import { audit } from './artboards/audit';
 import { catalog } from './artboards/catalog';
 import { dashboard } from './artboards/dashboard';
+import { dashboardPhone } from './artboards/dashboard-phone';
 import { friendHome } from './artboards/friend-home';
 import type { Page } from '@playwright/test';
-import { openPasswordForm } from './artboard';
+import { openPasswordForm, seedStartPage } from './artboard';
+import { status } from './artboards/status';
+import { statusPhone } from './artboards/status-phone';
 import { login } from './artboards/login';
 import { roles } from './artboards/roles';
 import { settingsAuth } from './artboards/settings-auth';
@@ -67,11 +70,16 @@ export type GatedView = {
     locale?: string;
     /** Opens what the artboard shows open but the page folds (task 11: the password form on a phone). */
     prepare?: (page: Page) => Promise<void>;
+    /**
+     * Which artboard family the view follows. A page that draws a table on a wide screen and a list on a phone has
+     * two artboards with different controls; each is checked at its own widths. Without it the view is checked at
+     * every width, as before.
+     */
+    viewport?: 'desktop' | 'phone';
 };
 
-// Dashboard and the friend's home are the views of task 7: each takes the
-// part of its artboard that exists without data, named below with the task
-// that adds the rest.
+// The start page and the status page (task P12) show real data: `seedStartPage` makes a satellite, a connection
+// and an invitation before the view is checked, so every part of the artboard is there.
 export const gatedViews: GatedView[] = [
     // Task 11: the sign-in (Login.dc.html) without "Mit Plex anmelden": Plex
     // is off until the operator switches it on (task 14), and a fresh
@@ -98,30 +106,23 @@ export const gatedViews: GatedView[] = [
         name: 'Dashboard',
         path: '/dashboard',
         as: 'operator',
-        artboard: 'Dashboard.dc.html',
+        artboard: dashboard.artboard,
         locale: 'de-DE',
-        // The artboard without "Status öffnen" / "Zur Statusseite" (status
-        // page, task 23) and "Ganzes Protokoll" (audit log, task 8). The
-        // setup card (task 22a) is there while a required step is open,
-        // which a fresh instance always has.
-        expect: {
-            headings: dashboard.expect.headings,
-            controls: [
-                'button:Einrichtung ausblenden',
-                'progressbar:Einrichtung',
-                'link:Weiter einrichten',
-            ],
-            states: ['empty'],
-        },
-        inState: {
-            empty: {
-                texts: [
-                    'Noch nichts zu überwachen',
-                    'Keine offenen Einladungen',
-                    'Noch nichts im Protokoll',
-                ],
-            },
-        },
+        viewport: 'desktop',
+        prepare: seedStartPage,
+        // The whole artboard. Left out on purpose, with the version that brings it (docs/designs/0.1.0/README.md):
+        // "Braucht Aufmerksamkeit", the banner "N Dienste veraltet" (0.2.0) and "Verknüpfte Instanzen" (0.4.0).
+        expect: dashboard.expect,
+    },
+    {
+        name: 'Dashboard (phone)',
+        path: '/dashboard',
+        as: 'operator',
+        artboard: dashboardPhone.artboard,
+        locale: 'de-DE',
+        viewport: 'phone',
+        prepare: seedStartPage,
+        expect: dashboardPhone.expect,
     },
     {
         name: 'Friend home',
@@ -342,23 +343,32 @@ export const gatedViews: GatedView[] = [
             states: [],
         },
     },
-    // Task 19: the status page as far as it goes (connections and the backups before migrations); the
-    // satellites, the services as live rows and the self-test has its own view below (task 23).
+    // Task P12: the status page (Status.dc.html, Status-Phone.dc.html) with satellites, services and "Test all". The
+    // backups before migrations (task 19) are an addition of the page that the artboard does not show.
     {
         name: 'Status',
         path: '/status',
         as: 'operator',
-        artboard: 'Status.dc.html',
+        artboard: status.artboard,
         locale: 'de-DE',
+        viewport: 'desktop',
+        prepare: seedStartPage,
+        expect: status.expect,
+    },
+    {
+        name: 'Status (phone)',
+        path: '/status',
+        as: 'operator',
+        artboard: statusPhone.artboard,
+        locale: 'de-DE',
+        viewport: 'phone',
+        prepare: seedStartPage,
+        // The magnifier "Suche öffnen" of the app bar belongs to the search (#285), not to this page.
         expect: {
-            headings: [
-                'Status',
-                'Selbsttest',
-                'Verbindungen',
-                'Sicherungen vor Migrationen',
-            ],
-            controls: ['link:Selbsttest'],
-            states: [],
+            ...statusPhone.expect,
+            controls: without(statusPhone.expect.controls, [
+                'button:Suche öffnen',
+            ]),
         },
     },
     // Task 23: the self-test (the self-test part of Status.dc.html). The state of the checks depends on what runs
@@ -396,6 +406,25 @@ export const gateViewports = [
     { name: '1440', width: 1440, height: 900 },
     { name: '360x420 (keyboard)', width: 360, height: 420 },
 ] as const;
+
+/** The widths a view of the `desktop` family is checked at (the tables) and the ones of the `phone` family (the lists). */
+export function viewportsFor(view: Pick<GatedView, 'viewport'>) {
+    if (view.viewport === 'desktop') {
+        return gateViewports.filter((v) => v.width >= 720);
+    }
+    if (view.viewport === 'phone') {
+        return [...gateViewports.filter((v) => v.width < 720), phoneViewport];
+    }
+
+    return gateViewports;
+}
+
+/** The phone of the artboards: 390 × 844, with touch (Dashboard-Phone.dc.html and the others). */
+export const phoneViewport = {
+    name: '390x844 (touch)',
+    width: 390,
+    height: 844,
+} as const;
 
 export const themes = ['light', 'dark'] as const;
 export type Theme = (typeof themes)[number];

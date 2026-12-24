@@ -7,7 +7,7 @@ import { signInAs } from './support/gate';
 
 // Live updates (task 22; Status.dc.html, Status-Mobile.dc.html, Satellites.dc.html): a change that reaches the
 // central instance shows on an open page without a reload, over the private channel of Reverb; without a socket
-// the page asks the server every 15 seconds. The image runs Reverb and a queue worker next to the web server
+// the page asks the server every 30 seconds. The image runs Reverb and a queue worker next to the web server
 // (scripts/e2e/run.sh); the browser reaches Reverb through the web server, under /app.
 
 test.use({ locale: 'de-DE', viewport: { width: 1440, height: 900 } });
@@ -99,20 +99,20 @@ test('a heartbeat turns a waiting satellite online without a reload, within 5 se
     await revoke(page, 'Live Cellar');
 });
 
-test('without the socket it asks the server, and still follows within 20 seconds', async ({
+test('without the socket it asks the server, and still follows within 40 seconds', async ({
     page,
     request,
 }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(120_000);
     // The socket is refused as if Reverb were not there: the page must say so and poll.
     await page.routeWebSocket(/\/app\//, (socket) => {
         void socket.close();
     });
     await signInAs(page, 'operator');
     await page.goto('/satellites');
-    await expect(live(page, 'polling')).toBeVisible({ timeout: 20_000 });
+    await expect(live(page, 'polling')).toBeVisible({ timeout: 40_000 });
     await expect(live(page, 'polling')).toHaveText(
-        'Aktualisiert alle 15 Sekunden',
+        'Live getrennt – aktualisiert alle 30 s',
     );
 
     const token = await register(page, 'Poll Garage');
@@ -120,7 +120,7 @@ test('without the socket it asks the server, and still follows within 20 seconds
     await expect(row).toContainText('Wartet auf erste Meldung');
     await heartbeat(request, token);
 
-    await expect(row).toContainText('Online', { timeout: 20_000 });
+    await expect(row).toContainText('Online', { timeout: 40_000 });
 
     await revoke(page, 'Poll Garage');
 });
@@ -200,8 +200,11 @@ test('the status page shows how it stays current, on a phone as well, with the k
     await expect(
         page.getByRole('heading', { name: 'Status', level: 1 }),
     ).toBeVisible();
-    await expect(live(page, 'live')).toBeVisible();
-    await expect(live(page, 'live')).toHaveText('Live');
+    // On a phone the sign is in the top bar, once; the one of the content is for the wide layout.
+    const bar = page.locator('[data-live-bar="live"]');
+    await expect(bar).toBeVisible();
+    await expect(bar).toHaveText('Live');
+    await expect(live(page, 'live')).toBeHidden();
     // Nothing sticks out sideways.
     expect(
         await page.evaluate(
@@ -210,7 +213,7 @@ test('the status page shows how it stays current, on a phone as well, with the k
     ).toBe(true);
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await expect(
-        page.getByRole('heading', { name: 'Verbindungen' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Dienste' })).toBeVisible();
+    await expect(live(page, 'live')).toBeVisible();
+    await expect(bar).toBeHidden();
 });

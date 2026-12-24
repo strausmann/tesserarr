@@ -8,40 +8,79 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Audit\Actor;
+use App\Audit\AuditEntry;
+use App\Audit\AuditPresenter;
 use App\Authorization\Permission;
 use App\Http\SelfService;
 use App\Http\Ui\Audience;
+use App\Invitations\InvitationView;
 use App\Models\User;
 use App\Setup\SetupChecklist;
 use App\Setup\SetupProgress;
 use App\Setup\SetupState;
+use App\Status\StatusOverview;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Arr;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
  * The operator's start page (Dashboard.dc.html). It needs no permission of
- * its own: each of its sections is filled by the task that builds it and
- * asks for that section's permission. A friend (no administrative
+ * its own: each of its sections asks for its permission, on the server: the health
+ * of the satellites and connections needs `status.view`, the open invitations
+ * `invitations.create` or `invitations.revoke`, the latest log entries `audit.view`.
+ * The sections read what the other pages read (StatusOverview, InvitationView, AuditPresenter). A friend (no administrative
  * permission) is sent to "/", which knows the right home.
  */
 #[SelfService]
 final class DashboardController extends Controller
 {
+    /** How many invitations and log entries the start page lists; the full lists are one link away. */
+    private const LISTED = 5;
+
     public function __construct(
         private readonly SetupChecklist $checklist,
         private readonly SetupState $setup,
     ) {}
 
-    public function __invoke(#[CurrentUser] User $user): Response|RedirectResponse
+    public function __invoke(#[CurrentUser] User $user, AuditPresenter $presenter): Response|RedirectResponse
     {
         $granted = Audience::granted($user);
         if (Audience::fromGranted($granted) !== Audience::Operator) {
             return redirect()->route('home');
         }
 
-        return Inertia::render('Dashboard', ['setup' => $this->card($user, $granted)]);
+        $props = ['setup' => $this->card($user, $granted)];
+
+        // Each section is delivered only to an account that holds its permission (the server decides, the page only
+        // draws what it got): without it the prop is not there at all, so no count and no name travels. Each is a
+        // closure, so a live reload of one section computes that one only.
+        $has = fn (Permission $permission): bool => in_array($permission, $granted, true);
+        if ($has(Permission::StatusView)) {
+            $props['health'] = static fn (): array => StatusOverview::health(now());
+        }
+        if ($has(Permission::InvitationsCreate) || $has(Permission::InvitationsRevoke)) {
+            $props['invitations'] = static function () use ($has): array {
+                $open = InvitationView::open();
+
+                return [
+                    'total' => count($open),
+                    'items' => array_slice($open, 0, self::LISTED),
+                    // The list of the users page is for `users.view`; without it the section names no link.
+                    'can_open' => $has(Permission::UsersView),
+                ];
+            };
+        }
+        if ($has(Permission::AuditView)) {
+            // The same presenter as the audit log page: names by current account, never an address, no context.
+            $props['audit'] = fn (): array => array_map(
+                static fn (array $entry): array => Arr::except($entry, ['context']),
+                $presenter->present(AuditEntry::query()->orderByDesc('id')->limit(self::LISTED)->get()),
+            );
+        }
+
+        return Inertia::render('Dashboard', $props);
     }
 
     /**

@@ -9,11 +9,12 @@ import {
     useEcho,
 } from '@laravel/echo-svelte';
 import { APP_HEADER, xsrfToken } from './app-api';
+import { appFetch } from './updates.svelte';
 
 /**
  * Live updates (task 22): a page listens on a private channel of Reverb and
  * reloads what the announcement names; while there is no connection it asks
- * the server every 15 seconds instead.
+ * the server every 30 seconds instead.
  *
  * The WebSocket opens on the host the page was opened under, at /app, which the
  * web server forwards to Reverb (docker/Caddyfile): one public address, one
@@ -30,7 +31,7 @@ import { APP_HEADER, xsrfToken } from './app-api';
 
 /** What the poll and the reload after a reconnect fetch: the props the live pages show. */
 export const LIVE_POLL_ONLY = ['satellites', 'connections'];
-export const POLL_INTERVAL_MS = 15000;
+export const POLL_INTERVAL_MS = 30000;
 
 /**
  * While connected the page still asks once a minute: a heartbeat that changes no state is announced to nobody, but
@@ -58,6 +59,57 @@ export function needsPolling(status: LiveStatus): boolean {
 
 type Where = { hostname: string; port: string; protocol: string };
 
+/** The pages that compare the stamp of an authorisation with the one they were read with. */
+export const stampListeners = new Set<(stamp: number) => void>();
+
+type AuthData = { auth: string; channel_data?: string; stamp?: number };
+
+/**
+ * Authorises a private channel with the session, like the Pusher client would, and passes on the stamp the answer
+ * carries (the last announcement of the server at that moment) to the pages.
+ */
+export function authorizeChannel(
+    params: { socketId: string; channelName: string },
+    callback: (error: Error | null, data: AuthData | null) => void,
+): void {
+    const token = xsrfToken();
+    appFetch('/broadcasting/auth', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/x-www-form-urlencoded',
+            ...APP_HEADER,
+            ...(token ? { 'X-XSRF-TOKEN': token } : {}),
+        },
+        body: new URLSearchParams({
+            socket_id: params.socketId,
+            channel_name: params.channelName,
+        }).toString(),
+    })
+        .then((response) => {
+            if (!response.ok) {
+                throw new Error(`authorisation refused (${response.status})`);
+            }
+
+            return response.json() as Promise<AuthData>;
+        })
+        .then((data) => {
+            callback(null, data);
+            if (typeof data.stamp === 'number') {
+                for (const listener of stampListeners) {
+                    listener(data.stamp);
+                }
+            }
+        })
+        .catch((error: unknown) =>
+            callback(
+                error instanceof Error ? error : new Error(String(error)),
+                null,
+            ),
+        );
+}
+
 /**
  * The Echo options for the Reverb behind this host. `headersProvider` is asked
  * at every signature, so a CSRF token that changed with the session is read
@@ -81,6 +133,7 @@ export function echoOptions(
         channelAuthorization: {
             endpoint: '/broadcasting/auth',
             transport: 'ajax',
+            customHandler: authorizeChannel,
             headersProvider: () => {
                 const token = xsrfToken();
 
@@ -130,24 +183,31 @@ export function useLive<T>(
     useEcho<T>(channel, event as never, onEvent);
     const status = useConnectionStatus();
 
+    let waitingSince: number | null = null;
     let everConnected = false;
-    let waiting = false;
     $effect(() => {
         const now = status() as LiveStatus;
         if (needsPolling(now)) {
-            waiting = true;
+            waitingSince ??= Date.now();
             poll.start();
 
             return;
         }
         poll.stop();
         if (now === 'connected') {
-            // What was announced while the socket was down is lost: fetch it once.
-            if (everConnected && waiting) {
+            // What was announced while the socket was down is lost: fetch it once. Also when the very first
+            // connection failed and a later one worked, if the page waited long enough to have missed something
+            // (a poll interval): the socket of a page that has just opened is often "unavailable" for a moment
+            // before it connects, and the page was loaded a moment ago. A reload then would only be aborted
+            // when the page is left right away.
+            if (
+                waitingSince !== null &&
+                (everConnected || Date.now() - waitingSince >= POLL_INTERVAL_MS)
+            ) {
                 router.reload({ only });
             }
+            waitingSince = null;
             everConnected = true;
-            waiting = false;
 
             const timer = setInterval(
                 () => router.reload({ only }),
@@ -156,6 +216,30 @@ export function useLive<T>(
 
             return () => clearInterval(timer);
         }
+    });
+
+    // Between the server reading the page and the subscription being up, an announcement is lost too. The answer of
+    // the channel authorisation carries the stamp of the last announcement: when it is not the stamp the page was
+    // read with, something was announced meanwhile and the page asks once. In the usual case it equals, and no
+    // request is made (one started a moment after the page opened would be aborted when the page is left).
+    let handled: number | null = null;
+    $effect(() => {
+        const listener = (stamp: number) => {
+            const known = (page.props as { live?: { stamp?: number } | null })
+                .live?.stamp;
+            if (
+                typeof known === 'number' &&
+                stamp !== known &&
+                stamp !== handled
+            ) {
+                handled = stamp;
+                // `live` goes along: the stamp the page holds is the one it was read with.
+                router.reload({ only: [...only, 'live'] });
+            }
+        };
+        stampListeners.add(listener);
+
+        return () => stampListeners.delete(listener);
     });
 
     return { status: () => status() as LiveStatus };

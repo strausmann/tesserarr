@@ -45,9 +45,11 @@ const {
     echoOptions,
     LIVE_POLL_ONLY,
     needsPolling,
+    authorizeChannel,
     LIVE_REFRESH_MS,
     POLL_INTERVAL_MS,
     reloadSoon,
+    stampListeners,
     useLive,
 } = await import('./live.svelte');
 
@@ -155,6 +157,92 @@ describe('echoOptions', () => {
     });
 });
 
+describe('authorizeChannel', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        stampListeners.clear();
+    });
+
+    it('asks the session for the signature of the channel and hands the stamp of the answer to the pages', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            headers: new Headers(),
+            json: () => Promise.resolve({ auth: 'key:signature', stamp: 7 }),
+        });
+        vi.stubGlobal('fetch', fetchMock);
+        const stamps: number[] = [];
+        stampListeners.add((stamp) => stamps.push(stamp));
+
+        const answer = await new Promise((resolve) =>
+            authorizeChannel(
+                { socketId: '1.2', channelName: 'private-status' },
+                (error, data) => resolve({ error, data }),
+            ),
+        );
+        await Promise.resolve();
+
+        expect(answer).toEqual({
+            error: null,
+            data: { auth: 'key:signature', stamp: 7 },
+        });
+        expect(stamps).toEqual([7]);
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe('/broadcasting/auth');
+        expect(init.method).toBe('POST');
+        expect(init.body).toBe('socket_id=1.2&channel_name=private-status');
+        expect(init.headers).toMatchObject({
+            'X-Requested-With': 'tesserarr',
+        });
+    });
+
+    it('reports a refusal as an error and tells the pages nothing', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue({
+                ok: false,
+                status: 403,
+                headers: new Headers(),
+            }),
+        );
+        const stamps: number[] = [];
+        stampListeners.add((stamp) => stamps.push(stamp));
+
+        const answer = (await new Promise((resolve) =>
+            authorizeChannel(
+                { socketId: '1.2', channelName: 'private-status' },
+                (error, data) => resolve({ error, data }),
+            ),
+        )) as { error: Error | null; data: unknown };
+
+        expect(answer.error?.message).toContain('403');
+        expect(answer.data).toBeNull();
+        expect(stamps).toEqual([]);
+    });
+
+    it('tells the pages nothing when the answer has no stamp', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue({
+                ok: true,
+                headers: new Headers(),
+                json: () => Promise.resolve({ auth: 'key:signature' }),
+            }),
+        );
+        const stamps: number[] = [];
+        stampListeners.add((stamp) => stamps.push(stamp));
+
+        await new Promise((resolve) =>
+            authorizeChannel(
+                { socketId: '1.2', channelName: 'private-status' },
+                () => resolve(null),
+            ),
+        );
+        await Promise.resolve();
+
+        expect(stamps).toEqual([]);
+    });
+});
+
 describe('useLive', () => {
     it('listens on the private channel and hands the payload on', () => {
         const seen: unknown[] = [];
@@ -182,7 +270,7 @@ describe('useLive', () => {
             { only: LIVE_POLL_ONLY },
             { autoStart: false },
         );
-        expect(POLL_INTERVAL_MS).toBe(15000);
+        expect(POLL_INTERVAL_MS).toBe(30000);
         expect(LIVE_POLL_ONLY).toEqual(['satellites', 'connections']);
         expect(inertia.poll.start).not.toHaveBeenCalled();
     });
@@ -245,6 +333,85 @@ describe('useLive', () => {
         expect(inertia.router.reload).toHaveBeenCalledWith({
             only: LIVE_POLL_ONLY,
         });
+    });
+
+    it('reloads when the very first connection failed for a poll interval and a later one worked', () => {
+        vi.useFakeTimers();
+        try {
+            mountLive();
+            setStatus('failed');
+            expect(inertia.router.reload).not.toHaveBeenCalled();
+
+            vi.advanceTimersByTime(POLL_INTERVAL_MS);
+            setStatus('connected');
+
+            expect(inertia.router.reload).toHaveBeenCalledOnce();
+            expect(inertia.router.reload).toHaveBeenCalledWith({
+                only: LIVE_POLL_ONLY,
+            });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('does not reload a page that has just opened when its socket was "unavailable" for a moment before it connected', () => {
+        mountLive();
+        setStatus('unavailable');
+        setStatus('connected');
+
+        // Nothing to catch up on: the page was loaded a moment ago, and a reload would be aborted when the page is left.
+        expect(inertia.router.reload).not.toHaveBeenCalled();
+    });
+
+    it('asks once for what was announced between the page being read and the subscription, when the stamp of the authorisation is not the one the page was read with', () => {
+        inertia.page.props = { live: { key: 'public-key', stamp: 4 } };
+        mountLive();
+
+        for (const listener of stampListeners) {
+            listener(5);
+        }
+
+        expect(inertia.router.reload).toHaveBeenCalledOnce();
+        expect(inertia.router.reload).toHaveBeenCalledWith({
+            only: [...LIVE_POLL_ONLY, 'live'],
+        });
+    });
+
+    it('asks nothing when the stamp is the one the page was read with', () => {
+        inertia.page.props = { live: { key: 'public-key', stamp: 4 } };
+        mountLive();
+
+        for (const listener of stampListeners) {
+            listener(4);
+        }
+
+        expect(inertia.router.reload).not.toHaveBeenCalled();
+    });
+
+    it('asks once for one stamp, however many channels answer with it', () => {
+        inertia.page.props = { live: { key: 'public-key', stamp: 4 } };
+        mountLive();
+
+        for (const listener of stampListeners) {
+            listener(5);
+            listener(5);
+        }
+
+        expect(inertia.router.reload).toHaveBeenCalledOnce();
+    });
+
+    it('asks nothing for a stamp once the page is left', () => {
+        inertia.page.props = { live: { key: 'public-key', stamp: 4 } };
+        mountLive();
+        cleanup?.();
+        cleanup = undefined;
+
+        for (const listener of stampListeners) {
+            listener(5);
+        }
+
+        expect(stampListeners.size).toBe(0);
+        expect(inertia.router.reload).not.toHaveBeenCalled();
     });
 
     it('polls from the start when the server offers no live connection', () => {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Authorization\Permission;
+use App\Broadcasting\LiveStamp;
 use App\Http\Ui\Audience;
 use App\Http\Ui\CollapsibleSection;
 use App\Models\User;
@@ -97,7 +98,7 @@ class HandleInertiaRequests extends Middleware
     }
 
     /**
-     * @return array{key: string}|null
+     * @return array{key: string, stamp: int}|null
      */
     private function live(): ?array
     {
@@ -107,7 +108,7 @@ class HandleInertiaRequests extends Middleware
             return null;
         }
 
-        return ['key' => $key];
+        return ['key' => $key, 'stamp' => LiveStamp::current()];
     }
 
     /**
