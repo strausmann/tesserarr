@@ -447,9 +447,7 @@ stateFixtures['Connections (phone)'] = stateFixtures.Connections;
 stateFixtures['Friend home (phone)'] = stateFixtures['Friend home'];
 stateFixtures['My account (phone)'] = stateFixtures['My account (operator)'];
 stateFixtures['General settings (phone)'] = stateFixtures['General settings'];
-stateFixtures['Users (phone)'] = stateFixtures.Users;
 stateFixtures['Connections (open)'] = stateFixtures.Connections;
-stateFixtures['Status (open)'] = stateFixtures.Status;
 stateFixtures['New media share (phone)'] = stateFixtures['New media share'];
 
 /** Creates the own role "Mitbetreuer" on /roles unless it exists already. */

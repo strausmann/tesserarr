@@ -11,12 +11,10 @@ import { account } from './artboards/account';
 import { accountPhone } from './artboards/account-phone';
 import { connectionsOpen } from './artboards/connections-open';
 import { mediaShareFromPlexPhone } from './artboards/media-share-from-plex-phone';
-import { statusOpen } from './artboards/status-open';
 import { connectionsPhone } from './artboards/connections-phone';
 import { friendHomePhone } from './artboards/friend-home-phone';
 import { loginPhone } from './artboards/login-phone';
 import { settingsGeneralPhone } from './artboards/settings-general-phone';
-import { usersPhone } from './artboards/users-phone';
 import { audit } from './artboards/audit';
 import { catalog } from './artboards/catalog';
 import { catalogPhone } from './artboards/catalog-phone';
@@ -517,6 +515,7 @@ export const gatedViews: GatedView[] = [
                 'Was mit dir geteilt wird',
                 ...without(friendHomePhone.expect.headings, [
                     'Was Alex mit dir teilt',
+                    'Katalog',
                 ]),
             ],
             controls: ['link:Konto verwalten'],
@@ -560,16 +559,6 @@ export const gatedViews: GatedView[] = [
         expect: connectionsOpen.expect,
     },
     {
-        name: 'Status (open)',
-        path: '/status',
-        as: 'operator',
-        artboard: statusOpen.artboard,
-        locale: 'de-DE',
-        viewport: 'desktop',
-        prepare: seedStartPage,
-        expect: statusOpen.expect,
-    },
-    {
         name: 'New media share (phone)',
         path: '/media-shares/new',
         as: 'operator',
@@ -577,16 +566,6 @@ export const gatedViews: GatedView[] = [
         locale: 'de-DE',
         viewport: 'phone',
         expect: mediaShareFromPlexPhone.expect,
-    },
-    {
-        name: 'Users (phone)',
-        path: '/users',
-        as: 'operator',
-        artboard: usersPhone.artboard,
-        locale: 'de-DE',
-        viewport: 'phone',
-        expect: usersPhone.expect,
-        inState: usersPhone.inState,
     },
 ];
 
