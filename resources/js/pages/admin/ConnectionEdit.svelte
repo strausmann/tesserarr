@@ -506,7 +506,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         </section>
 
         {#if kind === 'syncthing' && connection}
-            <SyncthingFolders slug={connection.slug} />
+            <SyncthingFolders slug={connection.slug} source={`${connection.base_url}|${connection.via_satellite_id ?? ''}`} />
         {/if}
 
         {#if connection && can_manage}

@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script lang="ts">
-    import { onMount } from 'svelte';
+    import { untrack } from 'svelte';
     import RowCard from '@/components/RowCard.svelte';
     import { formatBytes } from '@/lib/catalog';
     import { folderShape, loadFolders } from '@/lib/connections';
@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      * as such, in the words of the fixed list of failures, never in its own. Nothing here changes anything, and the
      * key of the connection is nowhere in the answer.
      */
-    let { slug, load = loadFolders }: { slug: string; load?: typeof loadFolders } = $props();
+    let { slug, source = '', load = loadFolders }: { slug: string; source?: string; load?: typeof loadFolders } = $props();
 
     let loading = $state(true);
     let answer = $state<FoldersAnswer | null>(null);
@@ -48,8 +48,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         answer = result;
     }
 
-    onMount(() => {
-        void ask();
+    // Asked again whenever the saved connection changes (address, satellite): the list of the old instance must not
+    // stay beneath the new details, and an answer still on its way is dropped by `latest`. `source` names that state.
+    $effect(() => {
+        void source;
+        untrack(() => void ask());
     });
 
     const all = $derived(answer?.ok ? answer.folders : []);
