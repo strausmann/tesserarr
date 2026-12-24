@@ -51,9 +51,10 @@ Next to the title (on a phone in the top bar, in short: **Live**, **Connecting â
 | **Connecting â€¦** | The first connection is being made. |
 | **Live disconnected** | There is no connection, or the instance has no Reverb set up. The page asks the server every 30 seconds. When the connection is back, the page fetches once what it missed. |
 
-A page that has just opened and connected asks once more after 3 seconds, if no message has come in meanwhile: what was
-announced between the server reading the page and the page subscribing would otherwise be lost until the next message
-or the once-a-minute request. Leaving the page within those 3 seconds cancels it.
+What is announced between the server reading a page and the page subscribing to its channel would otherwise be lost
+until the next message or the once-a-minute request. The server therefore counts its announcements: the page is read
+with the count, and the answer to the subscription (the channel authorisation) carries the count again. Only when the two
+differ the page asks once. Usually they are equal, and the page makes no extra request.
 
 Only ids and states travel over the socket, never an address, a folder name, a path or a key. Each page reads its rows
 from the server again, so what it shows is what the server lists for the signed-in account.

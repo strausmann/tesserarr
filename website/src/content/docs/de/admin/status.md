@@ -53,10 +53,11 @@ Neben dem Titel (auf dem Handy in der Kopfleiste, kurz: **Live**, **Verbinde …
 | **Verbinde …** | Die erste Verbindung wird aufgebaut. |
 | **Live getrennt** | Es gibt keine Verbindung, oder die Instanz hat kein Reverb eingerichtet. Die Seite fragt den Server alle 30 Sekunden. Ist die Verbindung zurück, holt sie einmal nach, was sie verpasst hat. |
 
-Eine Seite, die gerade geöffnet wurde und sich verbunden hat, fragt nach 3 Sekunden einmal nach, wenn bis dahin keine
-Meldung eingetroffen ist: Was zwischen dem Lesen der Seite durch den Server und dem Abonnieren gemeldet wurde, ginge
-sonst bis zur nächsten Meldung oder zur Anfrage einmal pro Minute verloren. Verlässt man die Seite innerhalb dieser 3
-Sekunden, entfällt die Anfrage.
+Was zwischen dem Lesen einer Seite durch den Server und ihrem Abonnieren des Kanals gemeldet wird, ginge sonst bis zur
+nächsten Meldung oder zur Anfrage einmal pro Minute verloren. Der Server zählt deshalb seine Meldungen: Die Seite wird
+mit dem Zählerstand gelesen, und die Antwort auf das Abonnieren (die Kanal-Autorisierung) trägt den Stand noch einmal.
+Nur wenn beide abweichen, fragt die Seite einmal nach. Im Normalfall sind sie gleich, und die Seite stellt keine
+zusätzliche Anfrage.
 
 Über den Socket laufen nur Kennungen und Zustände, nie eine Adresse, ein Ordnername, ein Pfad oder ein Schlüssel. Jede
 Seite liest ihre Zeilen neu vom Server, sie zeigt also, was der Server für das angemeldete Konto listet.

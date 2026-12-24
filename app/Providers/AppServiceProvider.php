@@ -7,6 +7,7 @@ namespace App\Providers;
 use App\Authorization\Authorizer;
 use App\Authorization\Permission;
 use App\Authorization\PermissionSubject;
+use App\Broadcasting\LiveStamp;
 use App\Concurrency\AdvisoryConcurrencyBarrier;
 use App\Concurrency\ConcurrencyBarrier;
 use App\Concurrency\NullConcurrencyBarrier;
@@ -144,6 +145,9 @@ class AppServiceProvider extends ServiceProvider
         if (app(InstanceRole::class) === InstanceRole::Central) {
             Event::listen(Looping::class, static fn (Looping $loop) => app(Heartbeat::class)->beatWorker($loop->connectionName));
         }
+
+        // Every announcement to the open pages moves the stamp the pages compare when they subscribe (LiveStamp).
+        Event::listen(LiveStamp::EVENTS, static fn () => LiveStamp::bump());
 
         // The queue worker and the scheduler run for the whole process with one
         // "request" object; the settings read for one job or task are dropped

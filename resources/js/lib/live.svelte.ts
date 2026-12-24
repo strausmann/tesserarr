@@ -38,9 +38,6 @@ export const POLL_INTERVAL_MS = 30000;
  */
 export const LIVE_REFRESH_MS = 60000;
 
-/** How long a page that has just connected waits, quiet, before it asks once for what it missed while subscribing. */
-export const LIVE_CATCHUP_MS = 3000;
-
 export type LiveStatus =
     | 'connected'
     | 'connecting'
@@ -60,6 +57,57 @@ export function needsPolling(status: LiveStatus): boolean {
 }
 
 type Where = { hostname: string; port: string; protocol: string };
+
+/** The pages that compare the stamp of an authorisation with the one they were read with. */
+export const stampListeners = new Set<(stamp: number) => void>();
+
+type AuthData = { auth: string; channel_data?: string; stamp?: number };
+
+/**
+ * Authorises a private channel with the session, like the Pusher client would, and passes on the stamp the answer
+ * carries (the last announcement of the server at that moment) to the pages.
+ */
+export function authorizeChannel(
+    params: { socketId: string; channelName: string },
+    callback: (error: Error | null, data: AuthData | null) => void,
+): void {
+    const token = xsrfToken();
+    fetch('/broadcasting/auth', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/x-www-form-urlencoded',
+            ...APP_HEADER,
+            ...(token ? { 'X-XSRF-TOKEN': token } : {}),
+        },
+        body: new URLSearchParams({
+            socket_id: params.socketId,
+            channel_name: params.channelName,
+        }).toString(),
+    })
+        .then((response) => {
+            if (!response.ok) {
+                throw new Error(`authorisation refused (${response.status})`);
+            }
+
+            return response.json() as Promise<AuthData>;
+        })
+        .then((data) => {
+            callback(null, data);
+            if (typeof data.stamp === 'number') {
+                for (const listener of stampListeners) {
+                    listener(data.stamp);
+                }
+            }
+        })
+        .catch((error: unknown) =>
+            callback(
+                error instanceof Error ? error : new Error(String(error)),
+                null,
+            ),
+        );
+}
 
 /**
  * The Echo options for the Reverb behind this host. `headersProvider` is asked
@@ -84,6 +132,7 @@ export function echoOptions(
         channelAuthorization: {
             endpoint: '/broadcasting/auth',
             transport: 'ajax',
+            customHandler: authorizeChannel,
             headersProvider: () => {
                 const token = xsrfToken();
 
@@ -130,12 +179,7 @@ export function useLive<T>(
         configureEcho(echoOptions(config) as never);
     }
 
-    // Whether a message has come in since the page opened: then the page was refreshed by it anyway.
-    let heard = false;
-    useEcho<T>(channel, event as never, (payload: T) => {
-        heard = true;
-        onEvent(payload);
-    });
+    useEcho<T>(channel, event as never, onEvent);
     const status = useConnectionStatus();
 
     let waitingSince: number | null = null;
@@ -155,42 +199,46 @@ export function useLive<T>(
             // (a poll interval): the socket of a page that has just opened is often "unavailable" for a moment
             // before it connects, and the page was loaded a moment ago. A reload then would only be aborted
             // when the page is left right away.
-            let reloaded = false;
             if (
                 waitingSince !== null &&
                 (everConnected || Date.now() - waitingSince >= POLL_INTERVAL_MS)
             ) {
                 router.reload({ only });
-                reloaded = true;
             }
-            const first = !everConnected;
             waitingSince = null;
             everConnected = true;
 
-            // Between the server reading the page and the subscription being up, an announcement is lost too. Ask
-            // once after a quiet moment on the page, when no message has come in meanwhile: not at once (the page
-            // was loaded a moment ago, and a request started now is aborted when the page is left right away), and
-            // the timer goes with the page.
-            const catchUp =
-                first && !reloaded
-                    ? setTimeout(() => {
-                          if (!heard) {
-                              router.reload({ only });
-                          }
-                      }, LIVE_CATCHUP_MS)
-                    : null;
             const timer = setInterval(
                 () => router.reload({ only }),
                 LIVE_REFRESH_MS,
             );
 
-            return () => {
-                clearInterval(timer);
-                if (catchUp !== null) {
-                    clearTimeout(catchUp);
-                }
-            };
+            return () => clearInterval(timer);
         }
+    });
+
+    // Between the server reading the page and the subscription being up, an announcement is lost too. The answer of
+    // the channel authorisation carries the stamp of the last announcement: when it is not the stamp the page was
+    // read with, something was announced meanwhile and the page asks once. In the usual case it equals, and no
+    // request is made (one started a moment after the page opened would be aborted when the page is left).
+    let handled: number | null = null;
+    $effect(() => {
+        const listener = (stamp: number) => {
+            const known = (page.props as { live?: { stamp?: number } | null })
+                .live?.stamp;
+            if (
+                typeof known === 'number' &&
+                stamp !== known &&
+                stamp !== handled
+            ) {
+                handled = stamp;
+                // `live` goes along: the stamp the page holds is the one it was read with.
+                router.reload({ only: [...only, 'live'] });
+            }
+        };
+        stampListeners.add(listener);
+
+        return () => stampListeners.delete(listener);
     });
 
     return { status: () => status() as LiveStatus };
