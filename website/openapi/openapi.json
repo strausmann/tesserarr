@@ -339,7 +339,8 @@
                                             "enum": [
                                                 "probe",
                                                 "index_scan",
-                                                "syncthing_check"
+                                                "syncthing_check",
+                                                "syncthing_folders"
                                             ]
                                         },
                                         "payload": {
