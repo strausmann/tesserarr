@@ -124,7 +124,7 @@ const syncthingDetail: Pick<GatedView, 'name' | 'path' | 'as' | 'expect'> = {
             'textbox:Anzeigename',
             'textbox:Kürzel',
             'textbox:Adresse',
-            'group:Ausführungsort',
+            'radiogroup:Ausführungsort',
             'radio:Zentrale',
             'radio:Über Satellit Keller',
             'button:Ersetzen',
