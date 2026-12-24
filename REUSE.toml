@@ -204,7 +204,6 @@ path = [
   "resources/js/components/ui/label/**",
   "resources/js/components/ui/separator/**",
   "resources/js/components/ui/sonner/**",
-  "resources/js/components/ui/spinner/**",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = ["2023 Hunter Johnston <https://github.com/huntabyte>", "2023 CokaKoala <https://github.com/adriangonz97>", "2026 Björn Strausmann and Tesserarr contributors"]
