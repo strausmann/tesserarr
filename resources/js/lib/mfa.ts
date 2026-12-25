@@ -4,6 +4,7 @@
 import { Passkeys } from '@laravel/passkeys';
 import { appHeaders, inlineFetch } from './app-api';
 import { isThrottled, retryAfter, throttledText } from './throttled';
+import { requestFailedText } from './unanswered';
 import { appFetch } from './updates.svelte';
 
 /**
@@ -24,18 +25,24 @@ export type TotpSetup = { qr: string; key: string };
 
 type Send = typeof fetch;
 
-const request = (
+/** Never throws: a request without an answer (offline, a restart) reads like a server that is unavailable. */
+const request = async (
     send: Send,
     url: string,
     method: 'GET' | 'POST' | 'DELETE',
     body?: unknown,
-) =>
-    send(url, {
-        method,
-        credentials: 'same-origin',
-        headers: appHeaders(),
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+): Promise<Response> => {
+    try {
+        return await send(url, {
+            method,
+            credentials: 'same-origin',
+            headers: appHeaders(),
+            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        });
+    } catch {
+        return new Response(null, { status: 503 });
+    }
+};
 
 /** The first message of a refusal: a validation error under one of $fields, or the answer's message. */
 async function refusal(
@@ -51,6 +58,10 @@ async function refusal(
             field,
             message: throttledText(retryAfter(response.headers)),
         };
+    }
+    // A fault of the server carries its own English text ("Server Error"): not for the person.
+    if (response.status >= 500) {
+        return { ok: false, field, message: requestFailedText() };
     }
     try {
         const body = (await response.json()) as {
@@ -107,8 +118,10 @@ export async function totpSetup(
     if (!qr.ok || !key.ok) {
         return null;
     }
-    const svg = ((await qr.json()) as { svg?: unknown }).svg;
-    const secret = ((await key.json()) as { secretKey?: unknown }).secretKey;
+    const svg = ((await qr.json().catch(() => ({}))) as { svg?: unknown }).svg;
+    const secret = (
+        (await key.json().catch(() => ({}))) as { secretKey?: unknown }
+    ).secretKey;
 
     return typeof svg === 'string' && typeof secret === 'string'
         ? { qr: svg, key: secret }
@@ -163,24 +176,28 @@ export function isRecoveryCode(value: string): boolean {
 /**
  * The new recovery codes, once (a second call answers null). Fetched as JSON
  * so they never land in the page props that the browser history keeps.
+ * 'failed' when no usable answer came: that is not "nothing to show".
  */
 export async function freshRecoveryCodes(
     send: Send = (input, init) => appFetch(input, init),
-): Promise<string[] | null> {
-    try {
-        const response = await request(
-            send,
-            '/account/recovery-codes/fresh',
-            'GET',
-        );
-        const body = (await response.json()) as { codes?: unknown };
-
-        return response.ok && Array.isArray(body.codes)
-            ? body.codes.filter((c): c is string => typeof c === 'string')
-            : null;
-    } catch {
-        return null;
+): Promise<string[] | null | 'failed'> {
+    const response = await request(
+        send,
+        '/account/recovery-codes/fresh',
+        'GET',
+    );
+    const body = response.ok
+        ? ((await response.json().catch(() => null)) as {
+              codes?: unknown;
+          } | null)
+        : null;
+    if (body === null) {
+        return 'failed';
     }
+
+    return Array.isArray(body.codes)
+        ? body.codes.filter((c): c is string => typeof c === 'string')
+        : null;
 }
 
 /** The codes as a text file: one per line, with a heading naming the instance. */

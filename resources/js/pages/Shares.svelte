@@ -81,6 +81,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         searching = true;
+        // An answer that did not come shows everything and says so, rather than a list that is out of date.
+        const unanswered = () => {
+            if (mine !== sequence) return;
+            matches = null;
+            failed = true;
+        };
         router.reload({
             data: { q },
             only: ['matches'],
@@ -90,12 +96,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 const answer = page.props.matches;
                 matches = Array.isArray(answer) ? (answer as number[]) : null;
             },
-            onError: () => {
-                if (mine !== sequence) return;
-                // An answer that did not come shows everything and says so, rather than a list that is out of date.
-                matches = null;
-                failed = true;
-            },
+            onError: unanswered,
+            onNetworkError: unanswered,
+            onHttpException: unanswered,
             onFinish: () => {
                 if (mine === sequence) searching = false;
             },

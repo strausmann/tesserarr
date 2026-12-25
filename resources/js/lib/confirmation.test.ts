@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { toast } from 'svelte-sonner';
 import { describe, expect, it, vi } from 'vitest';
 import {
     confirmationState,
@@ -9,6 +10,7 @@ import {
     confirmWithPassword,
     confirmWithUpstream,
     isCode,
+    LookupError,
 } from './confirmation';
 import {
     confirmBeforeSubmit,
@@ -39,11 +41,10 @@ describe('confirmationState', () => {
         ).toBe('/confirmation/add_passkey');
     });
 
-    it('offers nothing when the server refuses', async () => {
-        expect(await confirmationState('issue_token', answer(403))).toEqual({
-            confirmed: false,
-            kinds: [],
-        });
+    it('throws for an error answer instead of reading "no way to confirm" from it', async () => {
+        await expect(
+            confirmationState('issue_token', answer(500)),
+        ).rejects.toEqual(new LookupError(500));
     });
 });
 
@@ -167,6 +168,32 @@ describe('ensureConfirmed', () => {
         settleConfirmation(false);
         expect(await second).toBe(false);
     });
+});
+
+describe('ensureConfirmed without an answer about the ways', () => {
+    it.each([
+        ['the network fails', new TypeError('offline'), 1],
+        ['the server answers 500', new LookupError(500), 1],
+        [
+            'the rate limit answers, which has its own toast',
+            new LookupError(429),
+            0,
+        ],
+    ])(
+        'confirms nothing and opens no dialog when %s',
+        async (_, problem, toasts) => {
+            const error = vi.spyOn(toast, 'error').mockReturnValue(1);
+            vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+            expect(
+                await ensureConfirmed('add_passkey', 'Add', async () => {
+                    throw problem;
+                }),
+            ).toBe(false);
+            expect(currentConfirmation()).toBeNull();
+            expect(error).toHaveBeenCalledTimes(toasts);
+        },
+    );
 });
 
 describe('confirmBeforeSubmit', () => {

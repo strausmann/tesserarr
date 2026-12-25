@@ -10,6 +10,8 @@ description: Wieder hineinkommen, wenn Handy oder Passkey weg sind.
   Handy und Passkeys auf: auf Papier oder im Passwortmanager.
 - *Mein Konto → Wiederherstellungscodes* zeigt, wie viele übrig sind, nie einen Code. **Neue Codes erzeugen** (mit
   frischem Passkey oder App-Code) macht alle bisherigen ungültig und zeigt die neuen einmal.
+- Meldet die Seite, dass sich die neuen Codes nicht laden ließen, sind die bisherigen schon ungültig. Wähle **Erneut
+  versuchen**; lassen sich die Codes nicht mehr anzeigen, erzeuge neue.
 
 ## Einen Code benutzen
 

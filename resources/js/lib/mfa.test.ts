@@ -93,7 +93,7 @@ describe('confirmTotp', () => {
 
     it('copes with an answer that is no JSON', async () => {
         const send = vi.fn(
-            async () => new Response('<html>', { status: 500 }),
+            async () => new Response('<html>', { status: 422 }),
         ) as unknown as typeof fetch;
         expect(await confirmTotp('000000', send)).toEqual({
             ok: false,
@@ -101,6 +101,31 @@ describe('confirmTotp', () => {
             message: '',
         });
     });
+
+    it.each([
+        [
+            'no answer',
+            async (): Promise<Response> => {
+                throw new TypeError('offline');
+            },
+        ],
+        [
+            'a fault of the server',
+            async () =>
+                new Response('{"message":"Server Error"}', { status: 500 }),
+        ],
+    ])(
+        'reads %s as a request that failed, not as a wrong code',
+        async (_, f) => {
+            const send = vi.fn(f) as unknown as typeof fetch;
+            expect(await confirmTotp('000000', send)).toEqual({
+                ok: false,
+                field: 'code',
+                // No translations in this test: the key.
+                message: 'request.failed',
+            });
+        },
+    );
 });
 
 describe('removeTotp', () => {
@@ -244,16 +269,23 @@ describe('freshRecoveryCodes', () => {
         expect(call(send)[0]).toBe('/account/recovery-codes/fresh');
     });
 
-    it('is null when none wait, the answer is refused or no JSON', async () => {
+    it('is null when none wait', async () => {
         expect(
             await freshRecoveryCodes(answer(200, { codes: null })),
         ).toBeNull();
-        expect(
-            await freshRecoveryCodes(answer(403, { codes: ['x'] })),
-        ).toBeNull();
+    });
+
+    it('tells a failure apart from "none": no answer, a refusal, no JSON', async () => {
+        expect(await freshRecoveryCodes(answer(403, { codes: ['x'] }))).toBe(
+            'failed',
+        );
         const html = vi.fn(
             async () => new Response('<html>', { status: 200 }),
         ) as unknown as typeof fetch;
-        expect(await freshRecoveryCodes(html)).toBeNull();
+        expect(await freshRecoveryCodes(html)).toBe('failed');
+        const offline = vi.fn(async () => {
+            throw new TypeError('offline');
+        }) as unknown as typeof fetch;
+        expect(await freshRecoveryCodes(offline)).toBe('failed');
     });
 });

@@ -230,7 +230,7 @@ composer audit --locked --abandoned=fail
 php scripts/coverage_gate.php clover.xml       # per-directory minimums, as listed in .github/workflows/ci.yml
 npm run types                                  # svelte-check
 npm run lint                                   # Oxlint (type-aware, warnings fail) and the formatter
-npm run test:coverage                          # Vitest; resources/js/lib at least 80 %
+npm run test:coverage                          # Vitest; resources/js/lib 80 %, every Svelte component 70 %
 npm run build
 scripts/e2e/run.sh                             # Playwright against the built image (see "Browser tests")
 python -m pytest scripts/                      # release guard and registry rules (standard library only)
@@ -272,6 +272,12 @@ linked to the repository, see "Contributor License Agreement").
 `app/Connections` 85 %. `scripts/coverage_gate.php` checks a directory only once it exists, so the pull request that
 creates one of these directories adds its `<path>:<min>` to the coverage gate step in `.github/workflows/ci.yml`. A
 directory that exists but has no lines in the report fails.
+
+The web interface has its own minimums in `vitest.config.ts`: `resources/js/lib` 80 % (all files together) and every
+Svelte component, page and layout 70 % **each** (lines, functions, branches, statements), so a well tested file cannot
+hide an untested one. A new `.svelte` file is measured without being listed. Only the harness components that tests
+mount (`resources/js/components/test/`, `resources/js/test-support/`) are left out. Tests check what a person sees and
+does, not snapshots.
 
 **Privacy sweep.** `tests/Privacy/PlaintextSweepTest.php` (group `privacy`, the CI job "PHP — plain-text sweep for personal
 data") runs nine flows with made-up addresses. It then searches for them in every text column of every table and in the

@@ -34,19 +34,33 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         remaining?: number;
         total?: number;
         copy?: (text: string) => Promise<void>;
-        fetchCodes?: () => Promise<string[] | null>;
+        fetchCodes?: () => Promise<string[] | null | 'failed'>;
     } = $props();
 
     let codes = $state<string[] | null>(null);
     let loading = $state(false);
+    // The server made the new set already, so earlier codes are void whatever happens to this fetch.
+    let failed = $state(false);
+    // A retry found nothing: the answer that was lost took the codes with it.
+    let lost = $state(false);
+
+    async function load(): Promise<void> {
+        loading = true;
+        const fresh = await fetchCodes();
+        loading = false;
+        if (fresh === 'failed') {
+            failed = true;
+
+            return;
+        }
+        lost = failed && fresh === null;
+        failed = false;
+        codes = fresh;
+    }
 
     onMount(() => {
         if (waiting) {
-            loading = true;
-            void fetchCodes().then((fresh) => {
-                codes = fresh;
-                loading = false;
-            });
+            void load();
         }
     });
 
@@ -88,10 +102,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <a class="tr-button" href={download} download="tesserarr-recovery-codes.txt">{t('account.codes.download')}</a>
             </div>
             <p class="tr-sub">{t('account.codes.keep')}</p>
+        {:else if failed}
+            <h2 id="h-codes-list" class="tr-panel-title">{t('account.codes.new_title')}</h2>
+            <p class="tr-error" role="alert">{t('account.codes.load_failed')}</p>
+            <button type="button" class="tr-button self-start" onclick={load}>{t('account.codes.retry')}</button>
         {:else}
             <h2 id="h-codes-list" class="tr-panel-title">{t('account.codes.state_title')}</h2>
             <p>{t('account.codes.left', { left: remaining, total })}</p>
-            <p class="tr-sub">{t('account.codes.shown_once')}</p>
+            {#if lost}
+                <p class="tr-error" role="alert">{t('account.codes.lost')}</p>
+            {:else}
+                <p class="tr-sub">{t('account.codes.shown_once')}</p>
+            {/if}
         {/if}
         <Link href="/account" class="tr-button tr-button--primary self-start">{t('account.codes.done')}</Link>
     </section>
