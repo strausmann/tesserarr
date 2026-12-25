@@ -294,8 +294,8 @@ The page lists, from top to bottom: **Second factor** (the switch for everybody;
 **Sign-in methods** (passkey and password, shown as always on and without a switch, see above; Plex and the header
 sign-in with their switches), **OIDC providers**, and **Accounts and invitations**.
 
-- **People may store an email address** is the setting `email.allowed`, off until set. Off: Tesserarr accepts no new
-  addresses and never asks for one. It deletes nothing: addresses already confirmed stay stored and still count (for
+- **People may store an email address** is the setting `email.allowed`, off until set. Off: Tesserarr accepts no new account
+  addresses and never asks for one; the address a provider reports stays stored with its sign-in method. It deletes nothing: addresses already confirmed stay stored and still count (for
   example when OIDC links a sign-in by the confirmed address), and confirmation links already sent (60 minutes) and
   reservations (24 hours) still work. On: an address counts once its link was opened. The switch alone does not make addresses work: while no mail can go
   out (no sending set up, or the mail account needs a new sign-in) the page says so under the switch.

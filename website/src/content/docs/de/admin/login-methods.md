@@ -317,7 +317,7 @@ Die Seite führt von oben nach unten auf: **Zweiter Faktor** (der Schalter für 
 Kopfzeilen-Anmeldung mit ihren Schaltern), **OIDC-Anbieter** und **Konten und Einladungen**.
 
 - **Nutzer dürfen eine E-Mail-Adresse hinterlegen** ist die Einstellung `email.allowed`, aus bis zur ersten Änderung. Aus:
-  Tesserarr nimmt keine neuen Adressen mehr an und fragt nie danach. Es löscht nichts: Bereits bestätigte Adressen
+  Tesserarr nimmt keine neuen Konto-Adressen an und fragt nie danach; die Adresse, die ein Anbieter meldet, bleibt bei seinem Anmeldeweg gespeichert. Es löscht nichts: Bereits bestätigte Adressen
   bleiben gespeichert und gelten weiter (zum Beispiel, wenn OIDC eine Anmeldung über die bestätigte Adresse zuordnet),
   und schon verschickte Bestätigungslinks (60 Minuten) und Reservierungen (24 Stunden) funktionieren noch. An: Eine Adresse zählt, sobald ihr Link geöffnet wurde. Der Schalter
   allein lässt Adressen noch nicht funktionieren: Solange keine Mail hinausgehen kann (kein Versand eingerichtet oder das

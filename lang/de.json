@@ -1551,7 +1551,7 @@
     "signin_settings.accounts": "Konten und Einladungen",
     "signin_settings.always_on": "Immer an. In dieser Version gibt es dafür keinen Schalter, damit sich niemand versehentlich aussperrt.",
     "signin_settings.email_allowed": "Nutzer dürfen eine E-Mail-Adresse hinterlegen",
-    "signin_settings.email_allowed_desc": "Aus: Tesserarr nimmt keine neuen Adressen mehr an und fragt nie danach. Bereits bestätigte Adressen bleiben gespeichert und gelten weiter (zum Beispiel beim Verknüpfen über OIDC); schon verschickte Bestätigungslinks (60 Minuten) und Reservierungen (24 Stunden) funktionieren noch. An: Eine Adresse zählt, sobald ihr Link geöffnet wurde.",
+    "signin_settings.email_allowed_desc": "Aus: Tesserarr nimmt keine neuen Konto-Adressen an und fragt nie danach; die Adresse, die ein Anbieter meldet, bleibt bei seinem Anmeldeweg gespeichert. Bereits bestätigte Adressen bleiben gespeichert und gelten weiter (zum Beispiel beim Verknüpfen über OIDC); schon verschickte Bestätigungslinks (60 Minuten) und Reservierungen (24 Stunden) funktionieren noch. An: Eine Adresse zählt, sobald ihr Link geöffnet wurde.",
     "signin_settings.email_blocker.no_transport": "Der Schalter ist an, aber es kann noch keine Mail hinausgehen: Richte den Versand unter Mail ein, dann lassen sich Adressen eintragen.",
     "signin_settings.email_blocker.reauth_required": "Der Schalter ist an, aber das Mail-Konto braucht eine neue Anmeldung: Sobald es verbunden ist, lassen sich Adressen wieder eintragen.",
     "signin_settings.email_needs_right": "Diesen Schalter änderst du nur mit dem Recht, die Einstellungen zu verwalten.",
