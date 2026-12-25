@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Connections\Probes;
 
+use GuzzleHttp\Handler\CurlHandler;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -48,9 +49,11 @@ final class GuardedGet
         // What stopped the transfer. The HTTP client turns an exception thrown inside a callback into a failed
         // connection, which is wrong for both causes; the flag says which one it was.
         $tripped = null;
+        $factory = new ErrnoCurlFactory;
 
         try {
             return Http::withHeaders($headers + ['Accept' => 'application/json', 'Accept-Encoding' => 'identity'])
+                ->setHandler(new CurlHandler(['handle_factory' => $factory]))
                 ->withoutRedirecting()
                 ->connectTimeout(self::CONNECT_TIMEOUT)
                 ->timeout($limit)
@@ -93,7 +96,7 @@ final class GuardedGet
             throw match ($tripped) {
                 'size', 'encoding' => new ResponseTooLarge,
                 'time' => new ConnectionException('cURL error 28: Operation timed out (the total time of the request)', 0, $e),
-                default => $e,
+                default => new ConnectFailed($e->getMessage(), $factory->osError, $e),
             };
         }
     }

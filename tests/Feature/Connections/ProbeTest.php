@@ -127,7 +127,7 @@ it('reports unreachable when nobody listens', function () {
 
     $result = probed(connectionOf(ConnectionKind::Radarr, ['base_url' => "http://127.0.0.1:{$port}"]));
 
-    expect($result->state)->toBe(ProbeState::Unreachable)->and($result->errorClass)->toBe('connect_failed');
+    expect($result->state)->toBe(ProbeState::Unreachable)->and($result->errorClass)->toBe('refused');
 });
 
 it('maps a transport exception to unreachable without its message', function () {

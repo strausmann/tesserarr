@@ -5,6 +5,7 @@
 
 declare(strict_types=1);
 
+use App\Connections\Probes\ConnectFailed;
 use App\Connections\Probes\GuardedGet;
 use App\Connections\Probes\ResponseTooLarge;
 use App\Connections\TransportFailure;
@@ -100,3 +101,29 @@ it('holds the total time of an answer that keeps coming slowly', function () {
         ->and(TransportFailure::classOf($thrown))->toBe('timeout')
         ->and(microtime(true) - $started)->toBeLessThan(3.0);
 });
+
+it('says a port nobody listens on is refused, from the error code of the system', function () {
+    $thrown = null;
+    try {
+        // Port 1 of this host: nothing listens there, the kernel answers with a reset.
+        GuardedGet::send('http://127.0.0.1:1/', []);
+    } catch (Throwable $e) {
+        $thrown = $e;
+    }
+
+    // libcurl 8 writes "Could not connect to server" here: the words do not tell, the code does.
+    expect($thrown)->toBeInstanceOf(ConnectFailed::class)
+        ->and($thrown->osError)->toBe(111)
+        ->and(TransportFailure::classOf($thrown))->toBe('refused');
+});
+
+it('reads the class from the error code, whatever the words say', function (int $code, string $class) {
+    $failure = new ConnectFailed('cURL error 7: Failed to connect: Could not connect to server', $code);
+
+    expect(TransportFailure::classOf($failure))->toBe($class);
+})->with([
+    'refused' => [111, 'refused'],
+    'network unreachable' => [101, 'network_unreachable'],
+    'host unreachable' => [113, 'network_unreachable'],
+    'anything else' => [0, 'connect_failed'],
+]);
