@@ -1724,6 +1724,7 @@
     "users.detail.locked": "Konto gesperrt",
     "users.detail.username": "Benutzername :name",
     "users.detail.invited": "eingeladen am :date",
+    "users.detail.role_lead_see": "Was eine Rolle darf, steht unter",
     "users.detail.role_lead_operator": "Wer Betreiber wird, braucht ab der nächsten Anmeldung immer einen zweiten Faktor.",
     "users.detail.methods_hint": "Anmeldewege entfernen oder ersetzen geht nur über eine Wiederherstellungs-Einladung, siehe Gefahrenbereich unten.",
     "users.detail.shares": "Medienfreigaben, die :name sieht",

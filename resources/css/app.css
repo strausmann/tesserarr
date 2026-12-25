@@ -1736,7 +1736,7 @@
         overflow-wrap: anywhere;
     }
 
-    .tr-way {
+    .tr-activity-row.tr-way {
         flex-direction: row;
         flex-wrap: wrap;
         align-items: center;
@@ -1784,6 +1784,15 @@
 
         .tr-danger-row > button {
             flex: 0 0 auto;
+        }
+
+        .tr-danger-row.tr-danger-row--stacked {
+            flex-direction: column;
+        }
+
+        .tr-danger-row--stacked > * {
+            flex: 0 0 auto;
+            max-width: 26rem;
         }
     }
 

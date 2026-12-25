@@ -1724,6 +1724,7 @@
     "users.detail.locked": "Account locked",
     "users.detail.username": "Username :name",
     "users.detail.invited": "invited on :date",
+    "users.detail.role_lead_see": "What a role may do is listed under",
     "users.detail.role_lead_operator": "Who becomes an operator always needs a second factor from the next sign-in.",
     "users.detail.methods_hint": "Removing or replacing a way to sign in works only through a recovery invitation, see the danger zone below.",
     "users.detail.shares": "Media shares :name sees",

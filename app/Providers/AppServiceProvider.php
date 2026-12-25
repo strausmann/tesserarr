@@ -88,7 +88,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(Authorizer::class);
 
         // Reverb asks again before a private channel is subscribed (ADR-0025).
-        $this->app->bind(EventHandler::class, CheckedSubscriptions::class);
+        $this->app->singleton(EventHandler::class, CheckedSubscriptions::class);
 
         // Personal data (task 8a): the keys are fixed for the process and read
         // from the environment only. Built on first use, so artisan commands

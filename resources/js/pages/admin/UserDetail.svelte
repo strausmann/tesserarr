@@ -165,7 +165,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <p class="tr-sub">
                 {t('users.detail.role_lead')}
                 {#if granted.includes('roles.manage')}
-                    <Link href="/roles">{t('roles.title')}</Link>
+                    {t('users.detail.role_lead_see')} <Link href="/roles">{t('roles.title')}</Link>.
                 {/if}
                 {t('users.detail.role_lead_operator')}
             </p>
@@ -277,7 +277,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {/if}
 
             {#if canRecover}
-                <div class="tr-danger-row">
+                <!-- Its own explanation, checkbox and link come with it: heading above, not beside. -->
+                <div class="tr-danger-row tr-danger-row--stacked">
                     <h3 class="tr-danger-title">{t('users.detail.recovery_title')}</h3>
                     <RecoveryInvitation userId={account.id} name={shown} />
                 </div>

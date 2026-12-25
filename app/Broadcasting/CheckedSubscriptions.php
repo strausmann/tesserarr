@@ -56,7 +56,8 @@ final class CheckedSubscriptions extends EventHandler
 
             return;
         }
-        $this->accounts[$connection] = $account;
+        // Meant to stay: the map is keyed by the connection, not by a request, and drops the entry with the socket.
+        $this->accounts[$connection] = $account; // @phpstan-ignore tesserarr.worker.singletonState (state of a socket, not of a request)
 
         parent::subscribe($connection, $channel, $auth, $data);
     }
