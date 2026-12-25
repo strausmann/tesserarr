@@ -1,7 +1,7 @@
 {
   "name": "release-tools",
   "private": true,
-  "description": "Pinned semantic-release toolchain for .github/workflows/release.yml. Installed with `npm ci --ignore-scripts`.",
+  "description": "Pinned semantic-release toolchain for .github/workflows/release.yml. Installed with `npm ci --ignore-scripts`. The @semantic-release/npm override is a stand-in: .releaserc.json never loads that plugin, and it would install the whole npm CLI as a bundle that no override can patch (CONTRIBUTING.md, \"Dependency updates\").",
   "dependencies": {
     "@semantic-release/changelog": "7.0.0",
     "@semantic-release/exec": "7.1.0",
@@ -10,6 +10,7 @@
     "semantic-release": "26.0.1"
   },
   "overrides": {
-    "conventional-changelog-writer": "9.2.0"
+    "conventional-changelog-writer": "9.2.0",
+    "@semantic-release/npm": "npm:@semantic-release/error@4.0.0"
   }
 }
