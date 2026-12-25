@@ -1099,6 +1099,8 @@
         width: 20px;
         height: 20px;
         accent-color: var(--tr-link);
+        flex-shrink: 0;
+        --tr-box: 20px;
     }
 
     /* Buttons of the administration pages (Users, Roles, Audit). */
@@ -1551,10 +1553,26 @@
         width: 24px;
         height: 24px;
         accent-color: var(--tr-accent);
+        --tr-box: 24px;
     }
 
     .tr-check > input:only-child {
         margin-inline: auto;
+    }
+
+    /*
+     * Beside a text a box, a radio button or a switch stands next to the first line, not in the middle of the block.
+     * The padding keeps a row of one line 44 px high with everything in its middle.
+     */
+    label.tr-check:has(> input:not(:only-child)),
+    .tr-choice-option {
+        align-items: flex-start;
+        padding-block: calc((44px - 1lh) / 2);
+    }
+
+    label.tr-check > input:not(:only-child),
+    .tr-choice-option > input {
+        margin-block: calc((1lh - var(--tr-box)) / 2) 0;
     }
 
     .tr-check[role='img'] {
@@ -1571,6 +1589,7 @@
      */
     .tr-check input.tr-switch {
         appearance: none;
+        --tr-box: 26px;
         width: 44px;
         height: 26px;
         margin: 0;
@@ -1750,6 +1769,15 @@
         padding: var(--tr-space-1);
         border-radius: var(--tr-card-radius);
         background: var(--tr-sunken);
+    }
+
+    /* Long labels on a phone: one row each instead of a row that breaks halfway (Segmented.svelte, rowsOnPhone). */
+    @media (max-width: 599.98px) {
+        .tr-seg--rows {
+            flex-direction: column;
+            align-items: stretch;
+            width: 100%;
+        }
     }
 
     .tr-seg-option {

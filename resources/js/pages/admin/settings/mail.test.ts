@@ -119,6 +119,16 @@ afterEach(() => {
 });
 
 describe('Mail settings page', () => {
+    it('shows the long choices of the policy as rows on a phone, and no other choice', async () => {
+        await render(props(null, null));
+
+        const rows = document.querySelectorAll('.tr-seg--rows');
+        expect(rows).toHaveLength(1);
+        expect(rows[0]!.getAttribute('aria-labelledby')).toBe(
+            'without-key-label',
+        );
+    });
+
     it('links the sign-in page of the mail server, the complete one first', async () => {
         await render(
             props(

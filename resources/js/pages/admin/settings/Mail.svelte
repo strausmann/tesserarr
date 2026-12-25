@@ -360,7 +360,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     <section aria-labelledby="h-policy" class="tr-panel">
         <h2 id="h-policy" class="tr-panel-title">{t('mail_settings.policy.title')}</h2>
-        <Segmented id="without-key" label={t('mail_settings.policy.label')} options={policies} bind:value={withoutKey} hint={t(`mail_settings.policy.hint.${withoutKey}`)} />
+        <Segmented id="without-key" rowsOnPhone label={t('mail_settings.policy.label')} options={policies} bind:value={withoutKey} hint={t(`mail_settings.policy.hint.${withoutKey}`)} />
         <label class="tr-check">
             <input type="checkbox" bind:checked={allowPrivate} />
             <span>{t('mail_settings.policy.private_hosts')}</span>
