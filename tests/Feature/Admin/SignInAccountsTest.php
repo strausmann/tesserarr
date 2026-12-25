@@ -73,7 +73,7 @@ it('leaves the address switch alone when the page sends only the second factor, 
         ->and(app(Settings::class)->get(MfaPolicy::SETTING))->toBeTrue();
 });
 
-it('refuses to change the address switch without a fresh second factor, and changes nothing else either',function (bool $stored) {
+it('refuses to change the address switch without a fresh second factor, and changes nothing else either', function (bool $stored) {
     $operator = User::factory()->operator()->create();
     app(Settings::class)->set(AccountEmailPolicy::SETTING, $stored, Actor::user($operator));
     $before = AuditEntry::query()->count();
