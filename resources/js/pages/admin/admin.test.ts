@@ -159,7 +159,9 @@ const accounts = [
         display_name: '',
         locked_at: null,
         role: 'user',
-        identities: [{ method: 'oidc', provider_key: 'example' }],
+        identities: [
+            { method: 'oidc', provider_key: 'example', name: 'Example' },
+        ],
         self: false,
     },
 ];
@@ -191,7 +193,7 @@ describe('Users', () => {
         ).toEqual(['/users/1', '/users/2']);
         const text = document.body.textContent ?? '';
         expect(text).toContain('roles.name.operator');
-        expect(text).toContain('oidc · example');
+        expect(text).toContain('Example');
         expect(text).toContain('users.local_only');
         expect(text).not.toContain('@');
     });
@@ -615,6 +617,7 @@ describe('worst-case data', () => {
                         identities: [
                             {
                                 method: 'oidc',
+                                name: 'Example',
                                 provider_key:
                                     'ein-sehr-langer-anbieterschluessel-mit-bindestrichen-1',
                             },
@@ -802,7 +805,7 @@ describe('on a phone', () => {
         expect(lines[0].querySelector('.tr-tag--bad')?.textContent).toContain(
             'users.locked',
         );
-        expect(lines[1].textContent).toContain('oidc · example');
+        expect(lines[1].textContent).toContain('Example');
         expect(lines[1].textContent).toContain('users.no_role');
         expect(lines[1].querySelector('.tr-tag--bad')).toBeNull();
     });

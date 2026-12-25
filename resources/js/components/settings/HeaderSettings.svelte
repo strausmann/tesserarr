@@ -72,8 +72,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {#if !header.stable}
         <p class="tr-note" role="note" data-test="header-unstable">{t('header.unstable')}</p>
     {/if}
-    <label class="tr-choice">
-        <input type="checkbox" role="switch" bind:checked={enabled} disabled={!header.configured && !header.enabled} aria-describedby="header-enabled-desc{errors.enabled ? ' header-enabled-error' : ''}" />
+    <label class="tr-check">
+        <input type="checkbox" role="switch" class="tr-switch" bind:checked={enabled} disabled={!header.configured && !header.enabled} aria-describedby="header-enabled-desc{errors.enabled ? ' header-enabled-error' : ''}" />
         <span class="flex flex-col">
             <span class="font-bold">{t('header.enabled')}</span>
             <span class="tr-sub" id="header-enabled-desc">{t('header.enabled_desc')}</span>

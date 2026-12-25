@@ -10,7 +10,6 @@ export const connectionEditSyncthing: ArtboardSpec = {
     expect: {
         headings: [
             'Syncthing Keller',
-            'Instanz im Überblick',
             'Verbindungstest',
             'Ordner auf dieser Instanz',
             'Gefahrenbereich',

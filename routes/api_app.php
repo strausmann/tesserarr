@@ -73,6 +73,9 @@ Route::post('connections/test-all', [ConnectionController::class, 'testAll'])
     ->middleware(['can:connections.manage', 'throttle:6,1,connections.test_all'])->defaults('audited', true)->name('connections.test_all');
 Route::post('connections/{connection}/test', [ConnectionController::class, 'test'])->where('connection', '[a-z0-9-]+')
     ->middleware(['can:connections.manage', 'throttle:30,1,connection-test'])->defaults('audited', true)->name('connections.test');
+// The folders of a Syncthing connection (P14): read-only, its own request, the counter is its own (ADR-0024).
+Route::get('connections/{connection}/folders', [ConnectionController::class, 'folders'])->where('connection', '[a-z0-9-]+')
+    ->middleware(['can:connections.view', 'throttle:20,1,connections.folders'])->name('connections.folders');
 Route::post('connections/{connection}/plex/pin', [ConnectionController::class, 'startPin'])->where('connection', '[a-z0-9-]+')
     ->middleware(['can:connections.manage', 'throttle:10,1,connections.plex.pin'])->name('connections.plex.pin');
 Route::post('connections/{connection}/plex/pin/{pin}/poll', [ConnectionController::class, 'pollPin'])->where('connection', '[a-z0-9-]+')->whereNumber('pin')

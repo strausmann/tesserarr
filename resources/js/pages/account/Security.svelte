@@ -165,7 +165,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <li>
                     <button
                         type="button"
-                        class="tr-choice w-full"
+                        class="tr-card-choice w-full"
                         aria-haspopup="dialog"
                         aria-label={t('account.passkeys.edit', { name: passkey.name })}
                         onclick={() => edit(passkey)}

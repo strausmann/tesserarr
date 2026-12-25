@@ -24,7 +24,7 @@ function syncthingRunner(?string $key = SATELLITE_SYNCTHING_KEY, ?string $url = 
 }
 
 it('names syncthing_check among what it can do', function () {
-    expect(JobRunner::capabilities())->toBe(['probe', 'index_scan', 'syncthing_check']);
+    expect(JobRunner::capabilities())->toBe(['probe', 'index_scan', 'syncthing_check', 'syncthing_folders']);
 });
 
 it('checks syncthing with its own key and answers the version', function () {

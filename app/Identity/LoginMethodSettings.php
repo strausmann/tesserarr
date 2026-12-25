@@ -9,7 +9,6 @@ namespace App\Identity;
 
 use App\Identity\Oidc\OidcProvider;
 use App\Mfa\UpstreamMfaTrust;
-use App\Privacy\AccountEmailPolicy;
 use App\Settings\Settings;
 
 /**
@@ -23,8 +22,6 @@ use App\Settings\Settings;
  * - `login.<method>.mfa_trust` for Plex and the header; for OIDC the column
  *   `oidc_providers.mfa_trust` of the provider that signed in (K24, task 13):
  *   UpstreamMfaTrust, default RequireOwnFactor.
- * - The account address may be entered only when the operator allows it
- *   (`email.allowed`, AccountEmailPolicy).
  */
 final class LoginMethodSettings
 {
@@ -35,11 +32,6 @@ final class LoginMethodSettings
         $value = $this->settings->get(self::key($method));
 
         return is_bool($value) ? $value : self::defaultEnabled($method);
-    }
-
-    public function emailAllowed(): bool
-    {
-        return $this->settings->get(AccountEmailPolicy::SETTING) === true;
     }
 
     public function mfaTrust(LoginMethod $method, ?string $providerKey = null): UpstreamMfaTrust

@@ -182,6 +182,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             <input
                                 type="checkbox"
                                 role="switch"
+                                class="tr-switch"
                                 checked={row.enabled}
                                 data-switch={row.id}
                                 aria-labelledby="oidc-{row.id}"
@@ -244,11 +245,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     <code class="tr-oidc-issuer">{current.callback_url}</code>
                 </p>
             {/if}
-            <label class="tr-choice">
+            <label class="tr-check">
                 <input type="checkbox" bind:checked={form.enabled} />
                 <span>{t('oidc.field.enabled')}</span>
             </label>
-            <label class="tr-choice">
+            <label class="tr-check">
                 <input type="checkbox" bind:checked={form.auto_link_by_verified_email} aria-describedby="oidc-autolink-warning" />
                 <span class="flex flex-col">
                     <span class="font-bold">{t('oidc.field.auto_link')}</span>

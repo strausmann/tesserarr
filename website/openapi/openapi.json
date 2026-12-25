@@ -339,7 +339,8 @@
                                             "enum": [
                                                 "probe",
                                                 "index_scan",
-                                                "syncthing_check"
+                                                "syncthing_check",
+                                                "syncthing_folders"
                                             ]
                                         },
                                         "payload": {
@@ -411,7 +412,7 @@
                                     },
                                     "capabilities": {
                                         "type": "array",
-                                        "description": "The job types it can run: probe, index_scan, syncthing_check; unknown names are ignored",
+                                        "description": "The job types it can run: probe, index_scan, syncthing_check, syncthing_folders; unknown names are ignored",
                                         "examples": [
                                             [
                                                 "probe",

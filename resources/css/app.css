@@ -1172,8 +1172,8 @@
         color: var(--tr-ink-2);
     }
 
-    /* LanguageChoice.svelte */
-    .tr-choice {
+    /* A fieldset of choices without a frame (language, token preset and permissions). */
+    .tr-choice-group {
         display: flex;
         flex-direction: column;
         gap: var(--tr-space-2);
@@ -1193,6 +1193,8 @@
         width: 20px;
         height: 20px;
         accent-color: var(--tr-link);
+        flex-shrink: 0;
+        --tr-box: 20px;
     }
 
     /* Buttons of the administration pages (Users, Roles, Audit). */
@@ -1645,31 +1647,91 @@
         width: 24px;
         height: 24px;
         accent-color: var(--tr-accent);
+        --tr-box: 24px;
     }
 
     .tr-check > input:only-child {
         margin-inline: auto;
     }
 
+    /*
+     * Beside a text a box, a radio button or a switch stands next to the first line, not in the middle of the block.
+     * The padding keeps a row of one line 44 px high with everything in its middle.
+     */
+    label.tr-check:has(> input:not(:only-child)),
+    .tr-choice-option {
+        align-items: flex-start;
+        padding-block: calc((44px - 1lh) / 2);
+    }
+
+    label.tr-check > input:not(:only-child),
+    .tr-choice-option > input {
+        margin-block: calc((1lh - var(--tr-box)) / 2) 0;
+    }
+
     .tr-check[role='img'] {
         justify-content: center;
     }
 
-    /* A checkbox with its label as one 44 px tall target (mail settings, task 10a). */
-    .tr-choice {
-        display: inline-flex;
-        align-items: center;
-        gap: 12px;
-        min-height: 44px;
+    label.tr-check {
         cursor: pointer;
-        touch-action: manipulation;
     }
 
-    .tr-choice input {
-        width: 22px;
-        height: 22px;
-        flex-shrink: 0;
-        accent-color: var(--tr-accent);
+    /*
+     * The one switch of the app (Settings-Auth.dc.html, Connection-Edit-Syncthing.dc.html): a track of 44 × 26 with
+     * a knob of 20, drawn on a checkbox with role "switch". The label around it is the touch target.
+     */
+    .tr-check input.tr-switch {
+        appearance: none;
+        --tr-box: 26px;
+        width: 44px;
+        height: 26px;
+        margin: 0;
+        border: 0;
+        border-radius: 13px;
+        background-color: var(--tr-line-strong);
+        background-image: radial-gradient(
+            circle closest-side,
+            var(--tr-surface) 92%,
+            transparent
+        );
+        background-repeat: no-repeat;
+        background-size: 20px 20px;
+        background-position: 3px 50%;
+        cursor: pointer;
+        transition:
+            background-position 160ms cubic-bezier(0.23, 1, 0.32, 1),
+            background-color 160ms ease;
+    }
+
+    .tr-check input.tr-switch:checked {
+        background-color: var(--tr-accent);
+        /* 3:1 against the panel and the knob (WCAG 1.4.11): the light amber alone has 2.6:1 on the light surface. */
+        background-image: radial-gradient(
+            circle closest-side,
+            var(--tr-accent-ink) 92%,
+            transparent
+        );
+        box-shadow: inset 0 0 0 2px var(--tr-accent-ink);
+        background-position: 21px 50%;
+    }
+
+    .tr-check input.tr-switch:disabled {
+        cursor: default;
+        opacity: 0.55;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .tr-check input.tr-switch {
+            transition: none;
+        }
+    }
+
+    /* The system's own colours win: the plain checkbox is the control that stays visible there. */
+    @media (forced-colors: active) {
+        .tr-check input.tr-switch {
+            appearance: auto;
+        }
     }
 
     .tr-pgp-input {
@@ -1808,6 +1870,15 @@
         padding: var(--tr-space-1);
         border-radius: var(--tr-card-radius);
         background: var(--tr-sunken);
+    }
+
+    /* Long labels on a phone: one row each instead of a row that breaks halfway (Segmented.svelte, rowsOnPhone). */
+    @media (max-width: 599.98px) {
+        .tr-seg--rows {
+            flex-direction: column;
+            align-items: stretch;
+            width: 100%;
+        }
     }
 
     .tr-seg-option {
@@ -2161,6 +2232,11 @@
         column-gap: var(--tr-space-4);
     }
 
+    /* The note that a permission is an administrative one stays beside its name. */
+    .tr-token-permission .tr-sub {
+        display: inline;
+    }
+
     .tr-token-permission > span {
         display: flex;
         flex-direction: column;
@@ -2430,7 +2506,8 @@
         font-size: 16px;
     }
 
-    .tr-choice {
+    /* A choice drawn as a card: the first factor of an invitation, the passkeys and sign-in ways of an account. */
+    .tr-card-choice {
         display: flex;
         flex-direction: column;
         align-items: flex-start;
@@ -2446,7 +2523,7 @@
         user-select: none;
     }
 
-    .tr-choice[aria-checked='true'] {
+    .tr-card-choice[aria-checked='true'] {
         border: 2px solid var(--tr-accent);
     }
 

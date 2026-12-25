@@ -46,7 +46,7 @@ final class HeartbeatController extends Controller
     #[Endpoint(operationId: 'satellite.heartbeat')]
     #[BodyParameter('protocol', 'The protocol version the satellite speaks; 1 in 0.1.0', required: true, type: 'integer', example: 1)]
     #[BodyParameter('version', 'The satellite\'s own version, at most 40 characters', required: true, type: 'string', example: '0.1.0')]
-    #[BodyParameter('capabilities', 'The job types it can run: probe, index_scan, syncthing_check; unknown names are ignored', required: true, type: 'array', example: ['probe', 'index_scan'])]
+    #[BodyParameter('capabilities', 'The job types it can run: probe, index_scan, syncthing_check, syncthing_folders; unknown names are ignored', required: true, type: 'array', example: ['probe', 'index_scan'])]
     #[BodyParameter('roots', 'The names of the roots it has locally (never their paths)', required: true, type: 'array', example: ['tv'])]
     #[BodyParameter('active_job_ids', 'The ids of the jobs it is working on', required: true, type: 'array', example: [42])]
     #[BodyParameter('finished_job_ids', 'The ids of the jobs it finished lately', required: true, type: 'array', example: [41])]

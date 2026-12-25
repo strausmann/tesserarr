@@ -41,11 +41,11 @@ it('lists the open invitations for an operator, newest first, with the validity 
         ->missing('invitations.0.token_hash'));
 });
 
-it('lists no invitations for an account that may view users but not invite', function () {
+it('sends no invitations to an account that may view users but not invite', function () {
     $viewers = Role::create(['name' => 'viewers', 'guard_name' => Roles::GUARD]);
     $viewers->givePermissionTo(Permission::UsersView->value);
     $viewer = User::factory()->withRole('viewers')->create();
     app(InvitationService::class)->issue(Actor::console());
 
-    $this->actingAs($viewer)->get('/users')->assertInertia(fn (AssertableInertia $page) => $page->where('invitations', []));
+    $this->actingAs($viewer)->get('/users')->assertInertia(fn (AssertableInertia $page) => $page->missing('invitations'));
 });

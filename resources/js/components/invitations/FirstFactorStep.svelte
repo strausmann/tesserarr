@@ -80,7 +80,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <p class="tr-sub">{t('invitations.redeem.method_lead')}</p>
     <div role="radiogroup" aria-labelledby="h-way" class="flex flex-col gap-2">
         {#each methods as option (option)}
-            <button type="button" role="radio" aria-checked={method === option} class="tr-choice" onclick={() => (method = option)}>
+            <button type="button" role="radio" aria-checked={method === option} class="tr-card-choice" onclick={() => (method = option)}>
                 <span class="font-bold">{t(`redeem.method.${option}`)}</span>
                 <span class="tr-sub">{t(`redeem.method.${option}_hint`)}</span>
             </button>

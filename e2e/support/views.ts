@@ -260,22 +260,14 @@ export const gatedViews: GatedView[] = [
     },
     // Task 12 builds the part "Zweiter Faktor" of the sign-in settings, task
     // 13 the OIDC providers (without a provider the form shows "Neuer
-    // Anbieter"); the sign-in methods and "Konten und Einladungen" come with
-    // tasks 14 to 16.
+    // Anbieter"), P14 "Anmeldewege" and "Konten und Einladungen": the whole artboard.
     {
         name: 'Sign-in settings',
         path: '/settings/sign-in',
         as: 'operator',
         artboard: settingsAuth.artboard,
         locale: 'de-DE',
-        expect: {
-            headings: without(settingsAuth.expect.headings, [
-                'Anmeldewege',
-                'Konten und Einladungen',
-            ]),
-            controls: settingsAuth.expect.controls,
-            states: ['filled'],
-        },
+        expect: settingsAuth.expect,
     },
     // Task 9. The operator sees every token; the artboard's preset
     // "Satellit" comes with the satellites (task 18), "Arr-Anbindung" is

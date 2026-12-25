@@ -10,6 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         disabled = false,
         hint = '',
         id,
+        rowsOnPhone = false,
     }: {
         label: string;
         options: { value: string; label: string }[];
@@ -17,6 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         disabled?: boolean;
         hint?: string;
         id: string;
+        rowsOnPhone?: boolean;
     } = $props();
 
     /**
@@ -44,7 +46,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <div class="tr-field">
     <span id="{id}-label" class="tr-field-label">{label}</span>
-    <div class="tr-seg" role="radiogroup" aria-labelledby="{id}-label" aria-describedby={hint ? `${id}-hint` : undefined}>
+    <div class={['tr-seg', rowsOnPhone && 'tr-seg--rows']} role="radiogroup" aria-labelledby="{id}-label" aria-describedby={hint ? `${id}-hint` : undefined}>
         {#each options as option, index (option.value)}
             <button
                 id="{id}-{index}"

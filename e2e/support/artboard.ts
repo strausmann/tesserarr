@@ -60,6 +60,37 @@ export async function createSonarrHd(page: Page): Promise<void> {
     ).toBeVisible();
 }
 
+/**
+ * Makes the connection "Syncthing Keller" of the artboard through its form (an address that never answers, so the folder
+ * list says that in words). The satellite Keller (a test route of the e2e image) is made first: the artboard's "Ausführungsort"
+ * offers it.
+ */
+export async function createSyncthingKeller(page: Page): Promise<void> {
+    expect(
+        (await page.request.get('/_testing/satellite')).ok(),
+        'the e2e image makes the satellite Keller',
+    ).toBe(true);
+    const existing = await page.goto('/admin/connections/syncthing-keller');
+    if (existing?.ok()) {
+        return;
+    }
+    await page.goto('/admin/connections/new/syncthing');
+    await page
+        .getByRole('textbox', { name: 'Anzeigename' })
+        .fill('Syncthing Keller');
+    await page
+        .getByRole('textbox', { name: 'Adresse', exact: true })
+        .fill('http://syncthing.example.invalid:8384');
+    await page.getByLabel('API-Schlüssel').fill('e2e-fixture-not-a-secret');
+    await page.getByRole('button', { name: 'Verbindung anlegen' }).click();
+    await page
+        .getByRole('button', { name: 'Trotzdem speichern' })
+        .click({ timeout: 20_000 });
+    await expect(
+        page.getByRole('heading', { name: 'Syncthing Keller', level: 1 }),
+    ).toBeVisible();
+}
+
 let invitationMade = false;
 
 /**
@@ -115,15 +146,26 @@ export async function seedOpenLink(page: Page): Promise<void> {
 }
 
 /**
+ * Opens what the first matching link points to, as a fresh page. Not a click and then a reload: the clicked page starts
+ * its own requests at once, and a reload while one is in flight aborts it (`net::ERR_ABORTED` in the gate).
+ */
+export async function openByAddress(page: Page, link: string): Promise<void> {
+    // The resolved address of the anchor, not its attribute: a relative one is relative to this page.
+    const address = await page
+        .locator(link)
+        .first()
+        .evaluate((anchor) => (anchor as HTMLAnchorElement).href);
+    await page.goto(address);
+}
+
+/**
  * Opens the page of the first account of the list (the operator who signed in): the detail page needs an id, and the
  * list is the page a person starts from.
  */
 export async function openFirstAccount(page: Page): Promise<void> {
     await page.goto('/users');
-    await page.locator('a[href*="/users/"]:visible').first().click();
+    await openByAddress(page, 'a[href*="/users/"]:visible');
     await expect(page).toHaveURL(/\/users\/\d+$/);
-    // The page as a person opens it: the click leaves the start of the Tab order behind the link that was clicked.
-    await page.goto(page.url());
 }
 
 /**
@@ -149,14 +191,13 @@ export async function openShareRules(page: Page): Promise<void> {
             .click();
         await page.waitForURL(/\/media-shares$/);
     }
-    await page
-        .locator('tr, li', { hasText: 'Serien' })
-        .locator('a[href$="/grants"]:visible')
-        .first()
-        .click();
+    // Opened once, by its address: no notice of the share just made, and the start of the Tab order at the top.
+    await openByAddress(
+        page,
+        'tr:has-text("Serien") a[href$="/grants"]:visible, li:has-text("Serien") a[href$="/grants"]:visible',
+    );
     await expect(page).toHaveURL(/\/media-shares\/\d+\/grants$/);
-    // The page as a person opens it: no notice of the share just made, and the start of the Tab order at the top.
-    await page.goto(page.url());
+
     // The folders of the first level are fetched after the page is there: measured once they are in.
     await page.waitForFunction(
         () => document.querySelector('[aria-busy="true"]') === null,

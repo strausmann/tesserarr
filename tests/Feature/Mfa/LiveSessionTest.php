@@ -65,7 +65,7 @@ it('ends a request with a session the reset ended, for every way that gives the 
     app(Settings::class)->set('login.plex.enabled', true, Actor::cli('test'));
     $user = User::factory()->withRole(Roles::USER)->create(['username' => 'live-'.$way]);
     app(RecoveryCodes::class)->regenerate($user, 'totp', 'totp');
-    $codes = DB::table('recovery_codes')->where('user_id', $user->id)->pluck('code_hash')->all();
+    $codes = DB::table('recovery_codes')->where('user_id', $user->id)->orderBy('code_hash')->pluck('code_hash')->all();
     $options = null;
     $credential = null;
     if ($way === 'passkey') {
@@ -100,7 +100,7 @@ it('ends a request with a session the reset ended, for every way that gives the 
         ->and($row->pending_email_bidx)->toBeNull()
         ->and(DB::table('personal_access_tokens')->where('tokenable_id', $user->id)->count())->toBe(0)
         ->and(DB::table('identities')->where('user_id', $user->id)->count())->toBe(0)
-        ->and(DB::table('recovery_codes')->where('user_id', $user->id)->pluck('code_hash')->all())->toBe($codes);
+        ->and(DB::table('recovery_codes')->where('user_id', $user->id)->orderBy('code_hash')->pluck('code_hash')->all())->toBe($codes);
 })->with(['passkey', 'totp-setup', 'recovery-codes', 'token', 'email', 'link']);
 
 it('lets a request with a current session through, and one that is not the signed-in account', function () {

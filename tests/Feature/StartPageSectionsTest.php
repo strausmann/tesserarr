@@ -17,6 +17,7 @@ use App\Satellites\Satellite;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
 
 uses(RefreshDatabase::class);
 
@@ -57,7 +58,7 @@ it('shows the satellites, connections, open invitations and latest log entries t
         ->has('health.connections', 2)
         ->where('health.connections.0.name', 'Radarr')->where('health.connections.0.state', 'unreachable')->where('health.connections.0.error_class', 'timeout')
         ->where('health.connections.1.via_satellite', 'Keller')
-        ->where('invitations.total', 2)->has('invitations.items', 2)->where('invitations.can_open', true)
+        ->where('invitations.total', 2)->has('invitations.items', 2)->missing('invitations.can_open')
         ->has('audit', 3)->where('audit.0.action', AuditAction::RoleCreated->value)->where('audit.0.who', $operator->shownName())
         ->missing('audit.0.context'));
 });
@@ -92,10 +93,54 @@ it('delivers a section only to an account with its permission', function (array 
 })->with([
     'status only' => [[Permission::StatusView], ['health']],
     'audit only' => [[Permission::AuditView], ['audit']],
-    'invitations only' => [[Permission::InvitationsCreate], ['invitations']],
-    'revoking is enough for the invitations' => [[Permission::InvitationsRevoke, Permission::UsersView], ['invitations']],
-    'all three' => [[Permission::StatusView, Permission::AuditView, Permission::InvitationsCreate], ['health', 'invitations', 'audit']],
+    'invitations without the users page' => [[Permission::InvitationsCreate], []],
+    'revoking without the users page' => [[Permission::InvitationsRevoke], []],
+    'the users page alone' => [[Permission::UsersView], []],
+    'creating with the users page' => [[Permission::InvitationsCreate, Permission::UsersView], ['invitations']],
+    'revoking with the users page' => [[Permission::InvitationsRevoke, Permission::UsersView], ['invitations']],
+    'all three' => [[Permission::StatusView, Permission::AuditView, Permission::InvitationsCreate, Permission::UsersView], ['health', 'invitations', 'audit']],
 ]);
+
+/** The props of a partial reload of the start page that asks for `invitations` (a 200 with props, so the test is not vacuous). */
+function invitationsReload(TestCase $test, User $account): array
+{
+    config(['app.version' => '0.1.0']);
+    $page = $test->actingAs($account)->get('/dashboard', [
+        'X-Inertia' => 'true',
+        'X-Inertia-Version' => '0.1.0',
+        'X-Inertia-Partial-Component' => 'Dashboard',
+        'X-Inertia-Partial-Data' => 'invitations',
+    ])->assertOk()->json();
+    expect($page)->toHaveKey('props');
+
+    return $page['props'];
+}
+
+it('answers a partial reload for the invitations only to an account with the users page', function () {
+    startPageData(2);
+
+    expect(invitationsReload($this, accountWithCustomRole(Permission::UsersView, Permission::InvitationsCreate)))->toHaveKey('invitations');
+});
+
+it('hands no invitation to an account without the users page, not even to a partial reload', function (array $permissions) {
+    $account = accountWithCustomRole(...$permissions);
+    startPageData(2);
+
+    $props = invitationsReload($this, $account);
+
+    expect($props)->not->toHaveKey('invitations')->and(json_encode($props))->not->toContain('for_user')->not->toContain('"note"');
+})->with([
+    'only creating' => [[Permission::InvitationsCreate]],
+    'only revoking' => [[Permission::InvitationsRevoke]],
+    'only the users page' => [[Permission::UsersView]],
+]);
+
+it('leaves the invitations out of the users page for an account that may not make or revoke them', function () {
+    $account = accountWithCustomRole(Permission::UsersView);
+    startPageData(1);
+
+    $this->actingAs($account)->get(route('users.index'))->assertOk()->assertInertia(fn (Assert $page) => $page->missing('invitations'));
+});
 
 it('hands no name or count of a section to an account without its permission', function () {
     $account = accountWithCustomRole(Permission::AuditView);
@@ -105,13 +150,6 @@ it('hands no name or count of a section to an account without its permission', f
     $body = $this->actingAs($account)->get(route('dashboard'))->assertOk()->getContent();
 
     expect($body)->not->toContain($satellite)->not->toContain('Sonarr a0')->not->toContain('"invitations"')->not->toContain('"health"');
-});
-
-it('names the open invitations link only for an account that may open the users page', function () {
-    $account = accountWithCustomRole(Permission::InvitationsCreate);
-    startPageData(1);
-
-    $this->actingAs($account)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->where('invitations.can_open', false));
 });
 
 it('shows names, never an address, in the latest log entries', function () {
