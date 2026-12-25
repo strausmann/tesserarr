@@ -32,6 +32,19 @@ it('refuses bytes that are no UTF-8 in a form field with 422', function () {
     test()->post('/login', ['email' => "\xFF\xFE", 'password' => 'x'])->assertStatus(422);
 });
 
+// An open tab learns of a new version from this header, also from an answer refused before the application ran.
+it('names the running build on answers refused early', function () {
+    test()->post('/login', ['email' => "\xFF\xFE", 'password' => 'x'])
+        ->assertStatus(422)
+        ->assertHeader('X-Tesserarr-Version');
+    test()->postJson('/api/v1/app/catalog/search', ['q' => str_repeat('a', 70_000)])
+        ->assertStatus(413)
+        ->assertHeader('X-Tesserarr-Version');
+    test()->post('/login', [], ['Content-Type' => 'multipart/form-data; boundary=x'])
+        ->assertStatus(415)
+        ->assertHeader('X-Tesserarr-Version');
+});
+
 it('lets text with umlauts, NUL and other valid characters through', function () {
     indexedShare(['Serien/Lichtblick']);
     $friend = catalogFriend();
