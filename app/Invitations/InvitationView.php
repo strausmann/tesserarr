@@ -33,6 +33,20 @@ final class InvitationView
     }
 
     /**
+     * The invitation in the answer to whoever just issued it. The name of the account is for whoever may see
+     * accounts: the id of a recovery was theirs to give, the name is not theirs to learn.
+     *
+     * @param  list<Permission>  $granted  the permissions of the issuer (Audience::granted)
+     * @return array<string, mixed>
+     */
+    public static function answer(Invitation $invitation, array $granted): array
+    {
+        $view = self::of($invitation);
+
+        return in_array(Permission::UsersView, $granted, true) ? $view : [...$view, 'for_user' => null];
+    }
+
+    /**
      * @param  Collection<int, string>|null  $names  shown names of the creators, by id (read when null)
      * @return array{id: int, kind: string, note: string|null, expires_at: string, created_at: string|null, created_by: string|null, via: string, for_user: string|null}
      */

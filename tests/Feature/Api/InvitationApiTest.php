@@ -138,6 +138,22 @@ it('does not tell the name of the account to a role that may not see accounts', 
         ->and($response->getContent())->not->toContain('quiet-name');
 });
 
+it('does not tell the name of the account after a factor reset either, to a role that may not see accounts', function (array $permissions, ?string $shown) {
+    Role::create(['name' => 'bare', 'guard_name' => Roles::GUARD]);
+    $target = User::factory()->withRole('bare')->create(['username' => 'quiet-name']);
+    registerPasskeyFor($target);
+    auth()->forgetGuards();
+    $this->flushSession();
+    $manager = accountWithCustomRole(...$permissions);
+
+    $response = appAs($manager)->postJson("/api/v1/app/users/{$target->id}/factors/reset", ['factor' => 'all'])->assertCreated();
+
+    expect($response->json('invitation.kind'))->toBe('recovery')->and($response->json('invitation.for_user'))->toBe($shown);
+})->with([
+    'without users.view' => [[Permission::UsersManage, Permission::InvitationsCreate], null],
+    'with users.view' => [[Permission::UsersManage, Permission::InvitationsCreate, Permission::UsersView], 'quiet-name'],
+]);
+
 it('issues a recovery invitation from the interface only with users.manage and the account’s permissions', function () {
     $sam = User::factory()->withRole(Roles::USER)->create(['username' => 'sam']);
 

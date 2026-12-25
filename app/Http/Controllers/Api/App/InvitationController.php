@@ -71,8 +71,7 @@ final class InvitationController extends Controller
             : $this->mailer->send($issued, $email, $key, Actor::user($actor));
 
         return response()->json([
-            // The name of the account is for whoever may see accounts; the id was theirs to give, the name is not.
-            'invitation' => array_merge(InvitationView::of($issued->invitation), in_array(Permission::UsersView, Audience::granted($actor), true) ? [] : ['for_user' => null]),
+            'invitation' => InvitationView::answer($issued->invitation, Audience::granted($actor)),
             'url' => $issued->url,
             'mail' => $delivery->value,
         ], 201)->header('Cache-Control', 'no-store, private');
