@@ -13,6 +13,7 @@ Run with: python -m pytest scripts/
 from __future__ import annotations
 
 import ast
+import json
 import re
 import unittest
 from pathlib import Path
@@ -363,12 +364,63 @@ class RenovateAppCredentialsTest(unittest.TestCase):
 
     def test_renovate_does_not_open_npm_to_remote_tarballs(self) -> None:
         # `npm_config_allow_remote=all` made npm 12 write a lockfile for #227, and that lockfile lacks a required
-        # dependency of semantic-release (review on #274, I2). The npm 12 error EALLOWREMOTE for the release tools
-        # is a hand step instead (CONTRIBUTING.md, "The release tools lockfile").
+        # dependency of semantic-release (review on #274, I2).
         text = (WORKFLOWS / "renovate.yml").read_text()
         self.assertNotIn("allow_remote", "\n".join(code_lines(text)))
         self.assertNotIn("allow-remote", "\n".join(code_lines(text)))
         self.assertNotIn("RENOVATE_CUSTOM_ENV_VARIABLES", "\n".join(code_lines(text)))
+
+
+class ToolingAdvisoriesTest(unittest.TestCase):
+    """The release tools and the website have their own lockfiles; the gate audits them like the application."""
+
+    PROJECTS = (".github/release-tools", "website")
+
+    def commands(self) -> list[str]:
+        return code_lines((WORKFLOWS / "licence-gate.yml").read_text())
+
+    def test_every_tooling_lockfile_is_audited_with_the_threshold_of_the_application(self) -> None:
+        commands = self.commands()
+        self.assertIn("run: npm audit --omit=dev --audit-level=high", commands)
+        for project in self.PROJECTS:
+            with self.subTest(project=project):
+                self.assertIn(f"run: npm --prefix {project} audit --package-lock-only --omit=dev --audit-level=high", commands)
+
+    def test_the_audits_of_the_tooling_run_on_every_branch(self) -> None:
+        # main runs without the application, never without the release tools and the website.
+        text = (WORKFLOWS / "licence-gate.yml").read_text()
+        steps = [s for s in text.split("\n      - ") if " audit --package-lock-only " in s]
+        self.assertEqual(len(steps), len(self.PROJECTS))
+        for step in steps:
+            self.assertNotRegex(step, r"(?m)^\s*(if|continue-on-error):")
+
+    def test_the_release_tools_do_not_install_the_unused_npm_plugin(self) -> None:
+        # semantic-release loads it only as a default plugin; it brings the whole npm CLI as a bundle
+        # that no override can patch. The stand-in is harmless and fails loudly if it is ever loaded.
+        tools = ROOT / ".github" / "release-tools"
+        manifest = json.loads((tools / "package.json").read_text())
+        self.assertEqual(manifest["overrides"]["@semantic-release/npm"], "npm:@semantic-release/error@4.0.0")
+        lock = json.loads((tools / "package-lock.json").read_text())
+        self.assertEqual([k for k in lock["packages"] if k.endswith("node_modules/npm")], [])
+
+    def test_the_release_names_its_plugins_so_the_default_list_is_never_used(self) -> None:
+        # Without "plugins", semantic-release loads its default list, which holds @semantic-release/npm.
+        plugins = json.loads((ROOT / ".releaserc.json").read_text())["plugins"]
+        names = [p[0] if isinstance(p, list) else p for p in plugins]
+        self.assertIn("@semantic-release/github", names)
+        self.assertNotIn("@semantic-release/npm", names)
+
+    def test_a_pull_request_loads_the_release_configuration_with_the_locked_toolchain(self) -> None:
+        commands = code_lines((WORKFLOWS / "ci.yml").read_text())
+        install = "run: npm --prefix .github/release-tools ci --ignore-scripts --no-audit --no-fund"
+        load = "run: node .github/release-tools/check-config.mjs"
+        self.assertIn(install, commands)
+        self.assertIn(load, commands)
+        self.assertLess(commands.index(install), commands.index(load))
+
+    def test_a_pull_request_tries_the_website_dependencies_under_their_overrides(self) -> None:
+        commands = code_lines((WORKFLOWS / "website.yml").read_text())
+        self.assertIn("run: node --test website/scripts/dependencies/overrides.test.mjs", commands)
 
 
 if __name__ == "__main__":
