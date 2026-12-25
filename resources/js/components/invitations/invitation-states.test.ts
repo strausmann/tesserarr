@@ -449,11 +449,17 @@ describe('FirstFactorStep: password and passkey', () => {
                 'input[autocomplete="new-password"]',
             );
 
+        // Equal passwords first: only then does the button depend on the name alone.
+        for (const field of passwords()) {
+            field.value = 'long enough';
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+        }
         fill(username, 'ki');
         expect(submit().disabled).toBe(true);
+        fill(username, ' ki ');
+        expect(submit().disabled).toBe(true);
         fill(username, ' kim ');
-        passwords()[0].value = 'long enough';
-        passwords()[0].dispatchEvent(new Event('input', { bubbles: true }));
+        expect(submit().disabled).toBe(false);
         passwords()[1].value = 'different';
         passwords()[1].dispatchEvent(new Event('input', { bubbles: true }));
         flushSync();

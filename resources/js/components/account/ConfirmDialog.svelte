@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Dialog from '@/components/ui/Dialog.svelte';
     import Field from '@/components/ui/Field.svelte';
     import { confirmWithCode, confirmWithPasskey, confirmWithPassword, confirmWithUpstream, isCode } from '@/lib/confirmation';
-    import type { ConfirmResult, ProofKind } from '@/lib/confirmation';
+    import type { ConfirmResult, ProofKind, SecurityAction } from '@/lib/confirmation';
     import { currentConfirmation, settleConfirmation } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
     import { explainPasskeyError } from '@/lib/passkeys';
@@ -47,6 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         kinds = current.kinds;
         way = current.kinds[0] ?? null;
         loading = false;
+        busy = false;
     });
 
     function cancel(): void {
@@ -54,53 +55,52 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 
     async function withPasskey(): Promise<void> {
-        if (pending === null) {
-            return;
-        }
-        busy = true;
-        error = '';
-        try {
-            await confirmWithPasskey(pending.action);
-            settleConfirmation(true);
-        } catch (problem) {
-            error = explainPasskeyError(problem, rpId).message;
-        } finally {
-            busy = false;
-        }
+        await send(async (action) => {
+            try {
+                await confirmWithPasskey(action);
+            } catch (problem) {
+                return { ok: false, field: '', message: explainPasskeyError(problem, rpId).message };
+            }
+
+            return { ok: true };
+        });
     }
 
     async function withUpstream(): Promise<void> {
-        if (pending === null) {
-            return;
-        }
-        const { action } = pending;
-        await send(() => confirmWithUpstream(action));
+        await send(confirmWithUpstream);
     }
 
     async function withSecret(event: SubmitEvent): Promise<void> {
         event.preventDefault();
-        if (pending === null) {
-            return;
-        }
-        const { action } = pending;
-        await send(() => (way === 'totp' ? confirmWithCode(action, code) : confirmWithPassword(action, password)));
+        await send((action) => (way === 'totp' ? confirmWithCode(action, code) : confirmWithPassword(action, password)));
     }
 
-    /** Sends one proof; a request that gets no answer (offline, a restart) leaves the dialog usable and says so. */
-    async function send(request: () => Promise<ConfirmResult>): Promise<void> {
+    /**
+     * Sends one proof; a request that gets no answer (offline, a restart) leaves the dialog usable and says so.
+     * "Cancel" does not stop a request on its way: its answer counts only for the confirmation it was sent for, never
+     * for one opened after it.
+     */
+    async function send(request: (action: SecurityAction) => Promise<ConfirmResult>): Promise<void> {
+        const asked = pending;
+        if (asked === null) {
+            return;
+        }
         busy = true;
         error = '';
+        let result: ConfirmResult;
         try {
-            const result = await request();
-            if (result.ok) {
-                settleConfirmation(true);
-            } else {
-                error = result.message || t('confirmation.failed');
-            }
+            result = await request(asked.action);
         } catch {
-            error = t('confirmation.failed');
-        } finally {
-            busy = false;
+            result = { ok: false, field: '', message: '' };
+        }
+        if (currentConfirmation() !== asked) {
+            return;
+        }
+        busy = false;
+        if (result.ok) {
+            settleConfirmation(true);
+        } else {
+            error = result.message || t('confirmation.failed');
         }
     }
 </script>

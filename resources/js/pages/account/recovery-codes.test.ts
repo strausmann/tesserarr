@@ -107,6 +107,49 @@ describe('Recovery codes', () => {
         expect(document.body.textContent).toContain('account.codes.loading');
     });
 
+    const click = async (text: string) => {
+        [...document.querySelectorAll('button')]
+            .find((b) => b.textContent?.trim() === text)!
+            .click();
+        await settle();
+    };
+
+    it('says that the new codes did not arrive, and gets them on a second try', async () => {
+        const fetchCodes = vi
+            .fn()
+            .mockResolvedValueOnce('failed')
+            .mockResolvedValue(codes);
+        await render({ waiting: true, remaining: 10, total: 10, fetchCodes });
+        await settle();
+        expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+            'account.codes.load_failed',
+        );
+        expect(document.body.textContent).not.toContain('account.codes.left');
+
+        await click('account.codes.retry');
+
+        expect(document.querySelectorAll('code')).toHaveLength(2);
+        expect(document.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it('says that new codes are needed when the second try finds nothing', async () => {
+        const fetchCodes = vi
+            .fn()
+            .mockResolvedValueOnce('failed')
+            .mockResolvedValue(null);
+        await render({ waiting: true, remaining: 10, total: 10, fetchCodes });
+        await settle();
+
+        await click('account.codes.retry');
+
+        expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+            'account.codes.lost',
+        );
+        expect(document.body.textContent).not.toContain(
+            'account.codes.shown_once',
+        );
+    });
+
     it('fetches nothing when no set waits, and shows the count when the set was taken already', async () => {
         const fetchCodes = vi.fn(async () => null);
         await render({ waiting: false, remaining: 7, total: 10, fetchCodes });

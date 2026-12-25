@@ -287,3 +287,74 @@ describe('the confirmation dialog', () => {
         expect(button('confirmation.with_upstream').disabled).toBe(false);
     });
 });
+
+describe('an answer that comes after "Cancel"', () => {
+    /** Asks for a second, different change and tells what became of it. */
+    async function openOther(): Promise<{ result: () => unknown }> {
+        let result: unknown = 'open';
+        void ensureConfirmed('remove_totp', 'Remove the app', async () => ({
+            confirmed: false,
+            kinds: ['totp'],
+        })).then((value) => (result = value));
+        await settle();
+
+        return { result: () => result };
+    }
+
+    it.each([
+        ['accepted', 200],
+        ['refused', 422],
+    ])(
+        'does not touch the next confirmation when the proof by code was %s',
+        async (_, status) => {
+            let answer: (response: Response) => void = () => {};
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(
+                    () =>
+                        new Promise<Response>((resolve) => (answer = resolve)),
+                ),
+            );
+            const first = await open(['totp']);
+            type('123456');
+            await submit();
+            button('confirmation.cancel').click();
+            await settle();
+            const second = await openOther();
+
+            answer(
+                new Response(
+                    JSON.stringify({ errors: { code: ['Old refusal.'] } }),
+                    { status },
+                ),
+            );
+            await settle();
+
+            expect(first.result()).toBe(false);
+            expect(second.result()).toBe('open');
+            expect(alert()).toBeNull();
+            expect(document.body.textContent).toContain('Remove the app');
+            type('654321');
+            expect(button('confirmation.confirm').disabled).toBe(false);
+        },
+    );
+
+    it('does not confirm the next change with a late passkey', async () => {
+        let approve: (value: unknown) => void = () => {};
+        passkeys.verify.mockImplementationOnce(
+            () => new Promise((resolve) => (approve = resolve)),
+        );
+        await open(['passkey']);
+        button('confirmation.with_passkey').click();
+        await settle();
+        button('confirmation.cancel').click();
+        await settle();
+        const second = await openOther();
+
+        approve({});
+        await settle();
+
+        expect(second.result()).toBe('open');
+        expect(document.body.textContent).toContain('Remove the app');
+    });
+});

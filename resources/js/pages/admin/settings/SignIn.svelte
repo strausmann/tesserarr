@@ -8,7 +8,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <script lang="ts">
     import { page, router } from '@inertiajs/svelte';
-    import ConfirmDialog from '@/components/account/ConfirmDialog.svelte';
     import AppHead from '@/components/AppHead.svelte';
     import HeaderSettings from '@/components/settings/HeaderSettings.svelte';
     import OidcProviders from '@/components/settings/OidcProviders.svelte';
@@ -192,5 +191,4 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <span class="tr-sub">{t('signin_settings.logged')}</span>
     </div>
 
-    <ConfirmDialog />
 </div>

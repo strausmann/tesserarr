@@ -348,6 +348,23 @@ describe('the search', () => {
         );
     });
 
+    it.each(['onNetworkError', 'onHttpException'])(
+        'says so when the search gets no page back (%s)',
+        async (handler) => {
+            await render([row(1), row(2)]);
+            inertia.router.reload.mockImplementation((options) =>
+                options[handler]?.(new Error('offline')),
+            );
+
+            await type('x');
+            await vi.advanceTimersByTimeAsync(300);
+            await settle();
+
+            expect(names()).toEqual(['Share 1', 'Share 2']);
+            expect(text()).toContain('The search did not work.');
+        },
+    );
+
     it('shows everything again when a later search fails after an earlier one worked', async () => {
         await render([row(1, { name: 'A' }), row(2, { name: 'B' })]);
         inertia.router.reload.mockImplementationOnce((options) =>
