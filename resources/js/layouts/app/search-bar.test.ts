@@ -56,7 +56,10 @@ const source = (over: Partial<Source> = {}): Source => ({
 });
 
 /** The media queries that have been asked for, so a test can turn the tablet. */
-const media = new Map<string, { matches: boolean; listeners: Set<() => void> }>();
+const media = new Map<
+    string,
+    { matches: boolean; listeners: Set<() => void> }
+>();
 
 function turn(query: string, matches: boolean): void {
     const state = media.get(query)!;

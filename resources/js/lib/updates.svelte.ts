@@ -78,7 +78,9 @@ function versionRequest(): RequestInit {
 /** Asks the server which version runs now, without feeding the answer back into a notice. */
 async function askServer(): Promise<string | null> {
     try {
-        return readVersion((await fetch(VERSION_URL, versionRequest())).headers);
+        return readVersion(
+            (await fetch(VERSION_URL, versionRequest())).headers,
+        );
     } catch {
         return null;
     }

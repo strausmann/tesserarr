@@ -223,9 +223,8 @@ export const stateFixtures: Record<
                     .or(page.getByText('e2e-operator'))
                     .first(),
             ).toBeVisible();
-            const table = page.getByRole('table', {
-                name: 'Offene Einladungen',
-            });
+            // A table on a wide screen, a list of cards on a phone.
+            const table = control(page, 'table:Offene Einladungen');
             if (!(await table.isVisible())) {
                 await page.getByRole('button', { name: 'Einladen' }).click();
                 const create = page.getByRole('dialog', {

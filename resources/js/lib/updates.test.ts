@@ -210,9 +210,9 @@ describe('the update notice', () => {
         const asked: string[] = [];
         vi.stubGlobal(
             'fetch',
-            vi.fn(async (input: RequestInfo | URL) => {
-                asked.push(String(input));
-                if (String(input) === '/broadcasting/auth') {
+            vi.fn(async (input: string) => {
+                asked.push(input);
+                if (input === '/broadcasting/auth') {
                     await gate;
 
                     return new Response('{}', { headers: headers(BUILT_FOR) });
