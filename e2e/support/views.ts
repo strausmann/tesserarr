@@ -11,6 +11,7 @@ import { account } from './artboards/account';
 import { accountPhone } from './artboards/account-phone';
 import { connectionsOpen } from './artboards/connections-open';
 import { mediaShareFromPlexPhone } from './artboards/media-share-from-plex-phone';
+import { connections } from './artboards/connections';
 import { connectionsPhone } from './artboards/connections-phone';
 import { usersPhone } from './artboards/users-phone';
 import { friendHomePhone } from './artboards/friend-home-phone';
@@ -29,6 +30,13 @@ import {
     openShareRules,
     seedStartPage,
 } from './artboard';
+import { asPage } from './artboards/spec';
+import type { ArtboardSpec } from './artboards/spec';
+import {
+    showOpenConnections,
+    showPlexProposals,
+    showShareRules,
+} from './board-data';
 import { mediaShareFromPlex } from './artboards/media-share-from-plex';
 import { userDetail } from './artboards/user-detail';
 import { status } from './artboards/status';
@@ -144,27 +152,24 @@ export const gatedViews: GatedView[] = [
         name: 'Friend home',
         path: '/shared',
         as: 'friend',
-        artboard: 'Friend-Home.dc.html',
+        artboard: friendHome.artboard,
         locale: 'de-DE',
-        // The artboard names the operator ("Was Alex mit dir teilt"); the
-        // title stays general. Task 21a fills "Deine Freigaben" (the list
-        // with its sum line, search, sort and list/tile switch). A fresh
-        // instance has no share, so the gate sees the empty state; the filled
-        // list is checked by pages/Shares.test.ts and tests/Feature/Catalog/
-        // FriendShareSummaryTest.php. "Meine Token" shows its empty state (task 9).
+        // The artboard names the operator ('Was Alex mit dir teilt'); the title stays general (pageNames). A fresh
+        // instance has no share: the search, the list and the switch of "Deine Freigaben" are checked in the filled
+        // state, with a share handed to the page. "Meine Token" shows its empty state (task 9).
         expect: {
-            headings: [
-                'Was mit dir geteilt wird',
-                ...without(friendHome.expect.headings, [
-                    'Was Alex mit dir teilt',
-                ]),
-            ],
+            headings: asPage(friendHome, friendHome.expect.headings),
             controls: ['link:Konto verwalten'],
-            states: ['empty'],
+            states: ['empty', 'filled'],
         },
         inState: {
             empty: {
                 texts: ['Noch nichts mit dir geteilt', 'Noch keine Token'],
+            },
+            filled: {
+                controls: without(friendHome.expect.controls, [
+                    'link:Konto verwalten',
+                ]),
             },
         },
     },
@@ -306,10 +311,8 @@ export const gatedViews: GatedView[] = [
         },
         expect: tokens.expect,
     },
-    // Task 17: the media shares. The artboard's rules ("Freigaberegeln in
-    // „Serien“", task 20) and the folder browser ("Ordner durchsuchen", task 21)
-    // come with their tasks; this view has the heading and "Medienfreigabe
-    // anlegen". The empty state of the artboard is the one of the rules.
+    // Task 17: the media shares. The rules and the folder browser of the board are on the page of a share (view "Rules
+    // of a share"). "Medienfreigabe anlegen" is a link to /media-shares/new since task 22b.
     {
         name: 'Media shares',
         path: '/media-shares',
@@ -318,12 +321,11 @@ export const gatedViews: GatedView[] = [
         locale: 'de-DE',
         expect: {
             headings: shares.expect.headings.slice(0, 1),
-            // "Medienfreigabe anlegen" is a link to /media-shares/new since task 22b (the artboard draws a button).
-            controls: [],
+            controls: asPage(shares, ['button:Medienfreigabe anlegen']),
             states: ['filled'],
         },
     },
-    // The page that makes a share, and the rules of a share (made first, as the view "Media shares" does).
+    // The page that makes a share, with the proposals of the two Plex servers of the board.
     {
         name: 'New media share',
         path: '/media-shares/new',
@@ -331,16 +333,39 @@ export const gatedViews: GatedView[] = [
         artboard: mediaShareFromPlex.artboard,
         locale: 'de-DE',
         viewport: 'desktop',
-        expect: mediaShareFromPlex.expect,
+        prepare: showPlexProposals,
+        expect: boardExpect(mediaShareFromPlex),
     },
+    // The rules of a share (Shares.dc.html), of the share "Serien" (made first, as the view "Media shares" does).
     {
         name: 'Rules of a share',
         path: '/media-shares',
         as: 'operator',
-        artboard: '(no artboard)',
+        artboard: '(part of Shares.dc.html)',
         locale: 'de-DE',
-        prepare: openShareRules,
-        expect: { headings: [], controls: [], states: ['filled'] },
+        prepare: async (page) => {
+            await openShareRules(page);
+            await showShareRules(page, 'filled');
+        },
+        expect: {
+            headings: asPage(shares, shares.expect.headings.slice(1)),
+            controls: asPage(
+                shares,
+                without(shares.expect.controls, [
+                    'button:Medienfreigabe anlegen',
+                ]),
+            ),
+            states: shares.expect.states,
+        },
+        inState: {
+            filled: {
+                headings: asPage(shares, shares.inState!.filled!.headings!),
+                controls: asPage(shares, shares.inState!.filled!.controls!),
+            },
+            empty: {
+                controls: asPage(shares, shares.inState!.empty!.controls!),
+            },
+        },
     },
     // Task 21: the catalogue. A fresh instance has no share, so the view is checked in its empty state; the
     // filled state (the jump bar, the list of titles, "Weitere 50 laden") needs a read index and comes with
@@ -394,21 +419,9 @@ export const gatedViews: GatedView[] = [
         name: 'Connections',
         path: '/connections',
         as: 'operator',
-        artboard: 'Connections.dc.html',
+        artboard: connections.artboard,
         locale: 'de-DE',
-        expect: {
-            headings: [
-                'Verbindungen',
-                'Verbindungen nach Art',
-                'Plex',
-                'Sonarr',
-                'Radarr',
-                'Prowlarr',
-                'Syncthing',
-            ],
-            controls: ['link:+ Sonarr hinzufügen'],
-            states: ['filled'],
-        },
+        expect: boardExpect(connections),
     },
     {
         name: 'New connection',
@@ -511,16 +524,17 @@ export const gatedViews: GatedView[] = [
         artboard: friendHomePhone.artboard,
         locale: 'de-DE',
         viewport: 'phone',
+        // "Katalog" is the title of the top bar on the board, not a heading of the page.
         expect: {
-            headings: [
-                'Was mit dir geteilt wird',
-                ...without(friendHomePhone.expect.headings, [
-                    'Was Alex mit dir teilt',
-                    'Katalog',
-                ]),
-            ],
+            headings: asPage(
+                friendHomePhone,
+                without(friendHomePhone.expect.headings, ['Katalog']),
+            ),
             controls: ['link:Konto verwalten'],
-            states: ['empty'],
+            states: ['empty', 'filled'],
+        },
+        inState: {
+            filled: { controls: friendHomePhone.expect.controls },
         },
     },
     {
@@ -557,7 +571,8 @@ export const gatedViews: GatedView[] = [
         artboard: connectionsOpen.artboard,
         locale: 'de-DE',
         viewport: 'desktop',
-        expect: connectionsOpen.expect,
+        prepare: showOpenConnections,
+        expect: boardExpect(connectionsOpen),
     },
     {
         name: 'New media share (phone)',
@@ -566,7 +581,8 @@ export const gatedViews: GatedView[] = [
         artboard: mediaShareFromPlexPhone.artboard,
         locale: 'de-DE',
         viewport: 'phone',
-        expect: mediaShareFromPlexPhone.expect,
+        prepare: showPlexProposals,
+        expect: boardExpect(mediaShareFromPlexPhone),
     },
     {
         name: 'Users (phone)',
@@ -579,6 +595,15 @@ export const gatedViews: GatedView[] = [
         inState: usersPhone.inState,
     },
 ];
+
+/** The expectation of a board in the words of the page. */
+function boardExpect(spec: ArtboardSpec): ArtboardExpectation {
+    return {
+        headings: asPage(spec, spec.expect.headings),
+        controls: asPage(spec, spec.expect.controls),
+        states: spec.expect.states,
+    };
+}
 
 function without(list: string[], drop: string[]): string[] {
     return list.filter((item) => !drop.includes(item));

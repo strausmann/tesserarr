@@ -8,6 +8,12 @@ import type {
     ArtboardState,
     ArtboardStateElements,
 } from './views';
+import {
+    showFriendShares,
+    showOpenConnections,
+    showPlexProposals,
+    showShareRules,
+} from './board-data';
 
 /**
  * Puts a freshly opened view into one state of its artboard and asserts what
@@ -143,7 +149,11 @@ export async function openShareRules(page: Page): Promise<void> {
             .click();
         await page.waitForURL(/\/media-shares$/);
     }
-    await page.locator('a[href$="/grants"]:visible').first().click();
+    await page
+        .locator('tr, li', { hasText: 'Serien' })
+        .locator('a[href$="/grants"]:visible')
+        .first()
+        .click();
     await expect(page).toHaveURL(/\/media-shares\/\d+\/grants$/);
     // The page as a person opens it: no notice of the share just made, and the start of the Tab order at the top.
     await page.goto(page.url());
@@ -384,8 +394,18 @@ export const stateFixtures: Record<
     // The pages of the account, the new share and the rules of a share (issue #15, #282): no artboard of their own is
     // compared, the view is here for the gate (widths, focus, axe, the phone rules) at every size.
     'User detail': { filled: openFirstAccount },
-    'New media share': { filled: async () => undefined },
-    'Rules of a share': { filled: openShareRules },
+    'New media share': { filled: showPlexProposals },
+    'Connections (open)': { filled: showOpenConnections },
+    'Rules of a share': {
+        filled: async (page) => {
+            await openShareRules(page);
+            await showShareRules(page, 'filled');
+        },
+        empty: async (page) => {
+            await openShareRules(page);
+            await showShareRules(page, 'empty');
+        },
+    },
     // At least one share, made through its page as on the artboard; the
     // folder is one the e2e image holds and the app may read.
     'Media shares': {
@@ -457,8 +477,9 @@ export const stateFixtures: Record<
             ).toBeVisible();
         },
     },
-    // A friend nothing has been shared with yet.
+    // A friend nothing has been shared with yet; then one share handed to the page.
     'Friend home': {
+        filled: showFriendShares,
         empty: async (page) => {
             await expect(
                 page.getByRole('heading', {
@@ -474,10 +495,10 @@ export const stateFixtures: Record<
 stateFixtures['Login (phone)'] = stateFixtures.Login;
 stateFixtures['Connections (phone)'] = stateFixtures.Connections;
 stateFixtures['Friend home (phone)'] = stateFixtures['Friend home'];
+
 stateFixtures['My account (phone)'] = stateFixtures['My account (operator)'];
 stateFixtures['General settings (phone)'] = stateFixtures['General settings'];
 stateFixtures['Users (phone)'] = stateFixtures.Users;
-stateFixtures['Connections (open)'] = stateFixtures.Connections;
 stateFixtures['New media share (phone)'] = stateFixtures['New media share'];
 
 /** Creates the own role "Mitbetreuer" on /roles unless it exists already. */

@@ -22,4 +22,6 @@ export const friendHome: ArtboardSpec = {
         ],
         states: ['filled'],
     },
+    // The title names no operator.
+    pageNames: { 'Was Alex mit dir teilt': 'Was mit dir geteilt wird' },
 };

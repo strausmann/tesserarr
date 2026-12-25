@@ -17,4 +17,6 @@ export const friendHomePhone: ArtboardSpec = {
         controls: ['searchbox:In den Freigaben suchen'],
         states: ['filled'],
     },
+    // The title names no operator.
+    pageNames: { 'Was Alex mit dir teilt': 'Was mit dir geteilt wird' },
 };

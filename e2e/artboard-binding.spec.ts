@@ -15,6 +15,8 @@ const specSources = Object.fromEntries(
     [
         'e2e/app-shell.spec.ts',
         'e2e/artboard-open-boards.spec.ts',
+        'e2e/catalog-filled.spec.ts',
+        'e2e/plex-settings.spec.ts',
         'e2e/setup.spec.ts',
     ].map((file) => [file, readFileSync(file, 'utf8')]),
 );
@@ -105,7 +107,7 @@ test('an omission needs a version and a reference, and one the view checks anywa
             omit: [
                 { item: 'button:Mit Plex anmelden', until: 'later', ref: '' },
                 {
-                    item: 'checkbox:Angemeldet bleiben',
+                    item: 'button:Anmelden',
                     until: '0.1.0',
                     ref: 'x',
                 },
@@ -116,6 +118,48 @@ test('an omission needs a version and a reference, and one the view checks anywa
     expect(named).toContain('has no version');
     expect(named).toContain('has no reference');
     expect(named).toContain('is omitted but the view checks it');
+});
+
+test('an omission that says "checked elsewhere" turns red when the view there does not expect the element', () => {
+    const bound = (checkedBy: { view: string } | { spec: string }) =>
+        problems({
+            ...bindings,
+            'Shares.dc.html': {
+                view: 'Media shares',
+                viewport: 'desktop',
+                omit: [{ item: 'Ordner durchsuchen', checkedBy }],
+            },
+        }).join('\n');
+
+    // A view without any expectation, a view that expects other things, no such view, a spec that says nothing of it.
+    expect(bound({ view: 'User detail' })).toContain(
+        'on the view "User detail", which does not expect "Ordner durchsuchen"',
+    );
+    expect(bound({ view: 'Users' })).toContain('which does not expect');
+    expect(bound({ view: 'No such view' })).toContain(
+        'which is not in gatedViews',
+    );
+    expect(bound({ spec: 'e2e/setup.spec.ts' })).toContain(
+        'which does not check "Ordner durchsuchen"',
+    );
+    expect(bound({ view: 'Rules of a share' })).not.toContain(
+        '"Ordner durchsuchen" is said',
+    );
+});
+
+test('a state of a board that no view enters and nothing names turns it red', () => {
+    const emptyOnly = gatedViews.map((view) =>
+        view.name === 'Users'
+            ? {
+                  ...view,
+                  expect: { ...view.expect, states: ['empty' as const] },
+              }
+            : view,
+    );
+
+    expect(
+        bindingProblems(bindings, artboards, emptyOnly, specSources).join('\n'),
+    ).toContain('"table:Offene Einladungen" is neither checked');
 });
 
 test('a deferral without a version, a reference or a reason, or an expired one, turns it red', () => {

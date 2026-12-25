@@ -41,6 +41,12 @@ maintainer; the artboards stay as approved. The expectation file of the artboard
 | Where | What the issue asks | What the page does | Why | Decided | Issue |
 | --- | --- | --- | --- | --- | --- |
 | The rules page of a share (`/media-shares/{id}/grants`), the menu of a rule | A detail view for each entry of a list, reached from the row | The menu of a rule keeps `Regel entfernen` ("Remove rule"); a rule has no page of its own to remove it from | A rule is one line (who, what, which level). There is nothing to show on a page of its own, and the removal asks for a confirmation before it acts | 24 December 2026 | [#15](https://github.com/strausmann/tesserarr/issues/15) |
+| The friend's page on a phone (`Friend-Home-Phone.dc.html`) | `Katalog` as the title of the top bar | The page is named after what it shows (`Was mit dir geteilt wird`) | A friend's page lists shares; the catalogue is a page of its own | 25 December 2026 | [#285](https://github.com/strausmann/tesserarr/issues/285) |
+
+Where a page calls an element of an artboard differently on purpose, the expectation of that artboard says so
+(`pageNames` in `e2e/support/artboards/`): the friend's page names no operator (`Was mit dir geteilt wird`), a link out
+of Tesserarr says that it opens a new tab, making a media share is a link to a page of its own and reading a folder
+again is a button, the source of a new share is a choice of two, and the import button counts what is ticked.
 
 ## Style, logo and tokens
 

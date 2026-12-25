@@ -8,8 +8,19 @@ export const connections: ArtboardSpec = {
     title: 'Verbindungen (Übersicht)',
     viewport: 'desktop',
     expect: {
-        headings: ['Verbindungen', 'Verbindungen nach Art'],
-        controls: [],
+        // The cards by kind; the kinds the board marks as a preview of 0.2.0 are left out.
+        headings: [
+            'Verbindungen',
+            'Verbindungen nach Art',
+            'Plex',
+            'Sonarr',
+            'Radarr',
+            'Prowlarr',
+            'Syncthing',
+        ],
+        controls: ['button:+ Sonarr hinzufügen'],
         states: ['filled'],
     },
+    // Adding opens a page of its own, so it is a link.
+    pageNames: { 'button:+ Sonarr hinzufügen': 'link:+ Sonarr hinzufügen' },
 };

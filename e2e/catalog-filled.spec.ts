@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { expect, test } from './support/test';
+import { assertStateElements } from './support/artboard';
+import { catalog } from './support/artboards/catalog';
+import { catalogPhone } from './support/artboards/catalog-phone';
 import { signInAs } from './support/gate';
 import { PREFIX, createShare, removeShares } from './support/keyboard-cases';
 import { label, labelWith } from './support/lang';
@@ -64,6 +67,8 @@ test('the catalogue lists the titles, jumps to a letter and loads 50 more', asyn
     await expect(list.getByRole('listitem')).toHaveCount(50, {
         timeout: 60_000,
     });
+    // Catalog.dc.html, the filled state.
+    await assertStateElements(page, 'filled', catalog.inState!.filled);
     await expect(
         page.getByRole('navigation', { name: label('catalog.letters') }),
     ).toBeVisible();
@@ -97,6 +102,9 @@ test.describe('on a phone', () => {
                 .getByRole('listitem')
                 .first(),
         ).toBeVisible({ timeout: 60_000 });
+
+        // Catalog-Phone.dc.html, the filled state.
+        await assertStateElements(page, 'filled', catalogPhone.inState!.filled);
 
         // The field of the page is not on a phone: the magnifier of the top bar is the one search.
         await expect(

@@ -4,6 +4,9 @@
 import { expect, test } from './support/test';
 import type { Page } from '@playwright/test';
 import { assertArtboard, seedOpenLink } from './support/artboard';
+import { asPage } from './support/artboards/spec';
+import { openConnections, showFriendShares } from './support/board-data';
+import { withPageProps } from './support/page-props';
 import { statusOpen } from './support/artboards/status-open';
 import { catalogPlexOpen } from './support/artboards/catalog-plex-open';
 import { invitePhone } from './support/artboards/invite-phone';
@@ -37,34 +40,6 @@ async function setInstanceName(page: Page, name: string): Promise<void> {
         .first()
         .click();
     await expect(page.getByText(/^Gespeichert\./)).toBeVisible();
-}
-
-/**
- * Gives the friend's page the shares it shows, before the app reads the page object of the document. A real share "from
- * Plex" needs a taught path pair, which would leak into other tests. The document is changed in the browser and not on
- * the way there: an answer made up by the test counts as a public one, and Chromium then refuses the assets of a
- * private address.
- */
-async function withFriendShares(
-    page: Page,
-    shares: Record<string, unknown>[],
-): Promise<void> {
-    await page.addInitScript((rows) => {
-        new MutationObserver((_changes, observer) => {
-            const script = document.querySelector('script[data-page]');
-            let data: { component?: string; props: Record<string, unknown> };
-            try {
-                data = JSON.parse(script?.textContent ?? '');
-            } catch {
-                return; // Not there, or not read to its end yet.
-            }
-            observer.disconnect();
-            if (data.component === 'friend/Home') {
-                data.props.shares = rows;
-                script!.textContent = JSON.stringify(data);
-            }
-        }).observe(document, { childList: true, subtree: true });
-    }, shares);
 }
 
 async function connectServers(page: Page): Promise<void> {
@@ -107,11 +82,20 @@ test('Status-Open: a service with an external address can be opened from the sta
 
     await page.goto('/status');
 
-    // The page titles the board's "Status" and "Verbindungen" as Status.dc.html does (e2e/support/bindings.ts).
+    // A link made from a real setting.
+    await expect(
+        page.getByRole('link', {
+            name: 'Sonarr HD öffnen (öffnet in neuem Tab)',
+        }),
+    ).toBeVisible();
+
+    // The board with all of its services, handed to the page (two Plex servers and a Syncthing are not made for it).
+    await withPageProps(page, 'Status', { connections: openConnections });
+    await page.reload();
     await assertArtboard(page, {
         ...statusOpen.expect,
-        headings: ['Status und Verbindungen', 'Dienste'],
-        controls: ['link:Sonarr HD öffnen (öffnet in neuem Tab)'],
+        headings: asPage(statusOpen, statusOpen.expect.headings),
+        controls: asPage(statusOpen, statusOpen.expect.controls),
     });
 });
 
@@ -182,21 +166,8 @@ test.describe('with two Plex servers', () => {
                 },
                 Freundesicht: async () => {
                     await signInAs(page, 'friend');
-                    await withFriendShares(page, [
-                        {
-                            id: 1,
-                            name: 'Serien',
-                            content_kind: 'series',
-                            folder_count: 12,
-                            total_size_bytes: 1500000000,
-                            scope: 'everyone',
-                            new_since_last_visit: 0,
-                            last_changed_at: null,
-                            quality: null,
-                            plex_url: 'https://app.plex.tv/desktop/#!/media',
-                        },
-                    ]);
                     await page.goto('/shared');
+                    await showFriendShares(page);
                     await expect(
                         page.getByRole('link', {
                             name: 'In Plex öffnen: Serien (öffnet in neuem Tab)',

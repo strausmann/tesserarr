@@ -2,30 +2,46 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { ArtboardSpec } from './artboards/spec';
+import type { ArtboardState } from './views';
 import type { GatedView } from './views';
 
 /**
  * Where the expectation of every artboard is checked against a real page (issue #285). An expectation that no page
  * is held against is a promise nobody checks, so every artboard has exactly one entry here:
  *
- * - `view`: the name of a view of `gatedViews`. The view takes the artboard's headings and controls (or names the ones
- *   it leaves out in `omit`) and runs at the artboard's own size: a phone artboard at 390 × 844 with touch.
+ * - `view`: the name of a view of `gatedViews`. The view takes the artboard's headings and controls, also those of one
+ *   state (`inState`), and runs at the artboard's own size: a phone artboard at 390 × 844 with touch. What it does not
+ *   check is named in `omit`: with the view or spec that checks it instead, or with the version that brings it.
  * - `spec`: a spec file that imports the expectation and checks it by hand (the guided setup, the open menu).
  * - `deferred`: the artboard is not held against a page yet. The entry says until which version, where that is
  *   recorded, and why.
  *
  * `e2e/artboard-binding.spec.ts` turns red for an artboard without an entry, for an entry without an artboard, for a
  * view that is not there or runs at the wrong size, for an element that is neither on the view nor named in `omit`,
+ * for a `checkedBy` whose view or spec does not expect the element,
  * for an `omit` that names something the view does check, and for a deferral without a version or a reference.
  */
+
 export type Omission = {
-    /** The element as the expectation writes it (a heading text or `role:name`). */
+    /**
+     * The element as the expectation writes it: a heading, `role:name`, a text of a state, or `state:<name>` for a
+     * state of the board the view never enters.
+     */
     item: string;
-    /** The version that brings it. */
-    until: string;
-    /** Where the omission is recorded (an issue, a section of docs/designs/0.1.0/README.md). */
-    ref: string;
-};
+} & (
+    | {
+          /** Where the element is checked instead; the guard looks that it is expected there. */
+          checkedBy:
+              | { view: string; as?: string }
+              | { spec: string; as?: string };
+      }
+    | {
+          /** Not built yet: the version that brings it. */
+          until: string;
+          /** Where the omission is recorded: an issue, or docs/designs/0.1.0/README.md. */
+          ref: string;
+      }
+);
 
 export type Binding =
     | { view: string; viewport: 'desktop' | 'phone'; omit?: Omission[] }
@@ -41,8 +57,8 @@ const README = 'docs/designs/0.1.0/README.md';
 const ISSUE_285 = 'https://github.com/strausmann/tesserarr/issues/285';
 
 const OPEN_BOARDS = 'e2e/artboard-open-boards.spec.ts';
-const PLEX_SETTINGS =
-    'e2e/plex-settings.spec.ts (the button appears once the operator switches Plex sign-in on)';
+const PLEX_SETTINGS = 'e2e/plex-settings.spec.ts';
+const CATALOG_FILLED = 'e2e/catalog-filled.spec.ts';
 const NOT_YET = (reason: string, ref = ISSUE_285): Binding => ({
     deferred: { until: '0.1.0', ref, reason },
 });
@@ -50,36 +66,26 @@ const ISSUE_284 = 'https://github.com/strausmann/tesserarr/issues/284';
 
 const omitted = (items: string[], until: string, ref: string): Omission[] =>
     items.map((item) => ({ item, until, ref }));
+const checkedOn = (view: string, items: string[]): Omission[] =>
+    items.map((item) => ({ item, checkedBy: { view } }));
+const checkedIn = (spec: string, items: string[]): Omission[] =>
+    items.map((item) => ({ item, checkedBy: { spec } }));
 
 // The rules of a share and the folder browser sit on the page of a share (/media-shares/{id}/grants), not on the list.
-const SHARES_OMIT = [
-    ...omitted(
-        [
-            'Freigaberegeln in „Serien“',
-            'Ordner durchsuchen',
-            'combobox:Für Nutzer',
-            'searchbox:In ganz „Serien“ suchen',
-        ],
-        '0.1.0',
-        'e2e/support/views.ts, view "Rules of a share" (the page of a share holds them)',
-    ),
-    ...omitted(
-        ['button:Medienfreigabe anlegen'],
-        '0.1.0',
-        'e2e/support/views.ts, view "Media shares" (it is a link to /media-shares/new since task 22b)',
-    ),
-];
-// The list and the search of the friend view appear with shares; the name of the operator is not on the page.
-const FRIEND_OMIT = omitted(
-    [
-        'Was Alex mit dir teilt',
-        'searchbox:In den Freigaben suchen',
-        'radio:Liste',
-        'radio:Kacheln',
-    ],
-    '0.1.0',
-    'e2e/support/views.ts, view "Friend home" (the heading names no operator; the filled state is in resources/js and tests/Feature)',
-);
+const SHARES_OMIT = checkedOn('Rules of a share', [
+    'Freigaberegeln in „Serien“',
+    'Ordner durchsuchen',
+    'combobox:Für Nutzer',
+    'searchbox:In ganz „Serien“ suchen',
+    'Gefahrenbereich',
+    'table:Freigaberegeln',
+    'button:Regel entfernen',
+    'searchbox:Auf dieser Ebene filtern',
+    'combobox:Sortierung',
+    'checkbox:Alle sichtbaren auswählen',
+    'button:Weitere 50 laden',
+    'link:Jetzt lesen lassen',
+]);
 const AUTH_OMIT = omitted(
     ['Anmeldewege', 'Konten und Einladungen'],
     '0.1.0',
@@ -92,21 +98,16 @@ const GENERAL_OMIT = omitted(
 );
 
 export const bindings: Record<string, Binding> = {
+    // "Mit Plex anmelden" appears once the operator switches Plex sign-in on.
     'Login.dc.html': {
         view: 'Login',
         viewport: 'desktop',
-        omit: [
-            {
-                item: 'button:Mit Plex anmelden',
-                until: '0.1.0',
-                ref: PLEX_SETTINGS,
-            },
-        ],
+        omit: checkedIn(PLEX_SETTINGS, ['button:Mit Plex anmelden']),
     },
     'Login-Phone.dc.html': {
         view: 'Login (phone)',
         viewport: 'phone',
-        omit: omitted(['button:Mit Plex anmelden'], '0.1.0', PLEX_SETTINGS),
+        omit: checkedIn(PLEX_SETTINGS, ['button:Mit Plex anmelden']),
     },
     // The board lists the first step; the spec gives the instance the board's name ("Medien-NAS") for the test. The
     // later steps are walked by e2e/login.spec.ts.
@@ -157,24 +158,30 @@ export const bindings: Record<string, Binding> = {
         viewport: 'desktop',
         omit: [...SHARES_OMIT],
     },
-    'Catalog.dc.html': { view: 'Catalog', viewport: 'desktop' },
-    'Catalog-Phone.dc.html': { view: 'Catalog (phone)', viewport: 'phone' },
-    'Friend-Home.dc.html': {
-        view: 'Friend home',
+    // The filled state needs a read index: e2e/catalog-filled.spec.ts reads one and checks it.
+    'Catalog.dc.html': {
+        view: 'Catalog',
         viewport: 'desktop',
-        omit: [...FRIEND_OMIT],
+        omit: checkedIn(CATALOG_FILLED, [
+            'navigation:Springen zu Anfangsbuchstabe',
+            'list:Titel',
+            'button:Weitere 50 laden',
+        ]),
     },
+    'Catalog-Phone.dc.html': {
+        view: 'Catalog (phone)',
+        viewport: 'phone',
+        omit: checkedIn(CATALOG_FILLED, [
+            'list:Titel',
+            'button:Weitere 50 laden',
+        ]),
+    },
+    'Friend-Home.dc.html': { view: 'Friend home', viewport: 'desktop' },
+    // "Katalog" is the title of the top bar on the board, the page says what it shows (README of the designs).
     'Friend-Home-Phone.dc.html': {
         view: 'Friend home (phone)',
         viewport: 'phone',
-        omit: [
-            ...FRIEND_OMIT.filter((o) => !o.item.startsWith('radio:')),
-            ...omitted(
-                ['Katalog'],
-                '0.1.0',
-                'e2e/support/views.ts, view "Friend home (phone)" (Katalog is the title of the top bar, not a heading of the page)',
-            ),
-        ],
+        omit: omitted(['Katalog'], '0.1.0', README),
     },
     'Users.dc.html': { view: 'Users', viewport: 'desktop' },
     'Users-Phone.dc.html': { view: 'Users (phone)', viewport: 'phone' },
@@ -242,11 +249,6 @@ export const bindings: Record<string, Binding> = {
     },
 };
 
-/** The elements of an expectation, in the spelling of the omissions. */
-export function elementsOf(spec: Pick<ArtboardSpec, 'expect'>): string[] {
-    return [...spec.expect.headings, ...spec.expect.controls];
-}
-
 function semver(value: string): number[] | null {
     const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(value);
 
@@ -263,6 +265,195 @@ function atLeast(a: number[], b: number[]): boolean {
     return true;
 }
 
+type CheckedView = Pick<
+    GatedView,
+    'name' | 'artboard' | 'viewport' | 'expect' | 'inState'
+>;
+
+/** One thing an artboard shows: in every state (`state` null), in one state only, or a state of its own. */
+export type BoardElement = {
+    item: string;
+    state: ArtboardState | null;
+    kind: 'element' | 'text' | 'state';
+};
+
+/**
+ * Everything the board shows: its headings and controls, what only some states show, and a `state:<name>` for each
+ * state that shows nothing of its own (nothing else would miss it when no view enters it).
+ */
+export function elementsOf(spec: ArtboardSpec): BoardElement[] {
+    const always = [...spec.expect.headings, ...spec.expect.controls];
+    const elements: BoardElement[] = always.map((item) => ({
+        item,
+        state: null,
+        kind: 'element',
+    }));
+    for (const state of spec.expect.states) {
+        const only = spec.inState?.[state];
+        const own = [...(only?.headings ?? []), ...(only?.controls ?? [])];
+        const texts = only?.texts ?? [];
+        if (own.length + texts.length === 0) {
+            elements.push({ item: `state:${state}`, state, kind: 'state' });
+        }
+        elements.push(
+            ...own.map((item) => ({
+                item,
+                state,
+                kind: 'element' as const,
+            })),
+            ...texts.map((item) => ({ item, state, kind: 'text' as const })),
+        );
+    }
+
+    return elements;
+}
+
+/** Whether a run of the view expects the element, under the name the page gives it. */
+function expects(
+    board: ArtboardSpec,
+    view: CheckedView,
+    element: BoardElement,
+    name: string,
+): boolean {
+    const states = view.expect.states;
+    if (element.kind === 'state') {
+        return states.includes(element.state!);
+    }
+    const inState = (state: ArtboardState) => {
+        const only = view.inState?.[state];
+
+        return (
+            element.kind === 'text'
+                ? (only?.texts ?? [])
+                : [...(only?.headings ?? []), ...(only?.controls ?? [])]
+        ).includes(name);
+    };
+    if (
+        element.kind === 'element' &&
+        [...view.expect.headings, ...view.expect.controls].includes(name)
+    ) {
+        return true;
+    }
+    if (element.state !== null) {
+        return states.includes(element.state) && inState(element.state);
+    }
+
+    // What the board shows in all its states: every state of the view that the board draws has it.
+    const drawn = states.filter((s) => board.expect.states.includes(s));
+
+    return drawn.length > 0 && drawn.every(inState);
+}
+
+/**
+ * Whether a spec file checks the element: it names it in a string, or it imports the expectation of the board and
+ * holds the page against that state of it. A guard over source text: a comment that quotes the name would pass it.
+ */
+function specChecks(
+    source: string,
+    module: string,
+    element: BoardElement,
+    name: string,
+): boolean {
+    const label = name.slice(name.indexOf(':') + 1);
+
+    return (
+        source.includes(`'${label}'`) ||
+        (element.state !== null &&
+            source.includes(`artboards/${module}'`) &&
+            source.includes(`inState!.${element.state}`))
+    );
+}
+
+function comparisonProblems(
+    artboard: ArtboardSpec,
+    binding: Extract<Binding, { view: string }>,
+    view: CheckedView,
+    views: CheckedView[],
+    specSources: Record<string, string>,
+): string[] {
+    const problems: string[] = [];
+    const where = artboard.artboard;
+    const elements = elementsOf(artboard);
+    const omitted = new Map((binding.omit ?? []).map((o) => [o.item, o]));
+    const pageName = (item: string) => artboard.pageNames?.[item] ?? item;
+
+    for (const element of elements) {
+        const onView = expects(artboard, view, element, pageName(element.item));
+        const omission = omitted.get(element.item);
+        if (!omission) {
+            if (!onView) {
+                problems.push(
+                    `${where}: "${element.item}" is neither checked on the view "${view.name}" nor named in omit`,
+                );
+            }
+            continue;
+        }
+        if (onView) {
+            problems.push(
+                `${where}: "${element.item}" is omitted but the view checks it: drop the omission`,
+            );
+        }
+        if (!('checkedBy' in omission)) {
+            continue;
+        }
+        const by = omission.checkedBy;
+        const name = by.as ?? pageName(element.item);
+        if ('view' in by) {
+            const other = views.find((v) => v.name === by.view);
+            if (!other) {
+                problems.push(
+                    `${where}: "${element.item}" is said to be checked on "${by.view}", which is not in gatedViews`,
+                );
+            } else if (!expects(artboard, other, element, name)) {
+                problems.push(
+                    `${where}: "${element.item}" is said to be checked on the view "${by.view}", which does not expect "${name}"`,
+                );
+            }
+        } else {
+            const source = specSources[by.spec];
+            if (source === undefined) {
+                problems.push(
+                    `${where}: "${element.item}" is said to be checked in ${by.spec}, which is not there`,
+                );
+            } else if (
+                !specChecks(source, artboardModule(where), element, name)
+            ) {
+                problems.push(
+                    `${where}: "${element.item}" is said to be checked in ${by.spec}, which does not check "${name}"`,
+                );
+            }
+        }
+    }
+
+    for (const omission of omitted.values()) {
+        if (!elements.some((element) => element.item === omission.item)) {
+            problems.push(
+                `${where}: omit names "${omission.item}", which the artboard does not expect`,
+            );
+        }
+        if ('checkedBy' in omission) {
+            continue;
+        }
+        if (!semver(omission.until)) {
+            problems.push(
+                `${where}: omit "${omission.item}" has no version (x.y.z) in until`,
+            );
+        }
+        if (omission.ref.trim() === '') {
+            problems.push(`${where}: omit "${omission.item}" has no reference`);
+        } else if (
+            omission.ref !== README &&
+            !/^https:\/\/github\.com\/.+\/issues\/\d+$/.test(omission.ref)
+        ) {
+            problems.push(
+                `${where}: omit "${omission.item}" refers to "${omission.ref}": name an issue or ${README}, or say where it is checked (checkedBy)`,
+            );
+        }
+    }
+
+    return problems;
+}
+
 /**
  * What is wrong with the bindings: an empty list means every artboard is held against a page, or deferred with a
  * version and a reference. Pure, so that its own tests can hand it a table with a flaw.
@@ -270,7 +461,7 @@ function atLeast(a: number[], b: number[]): boolean {
 export function bindingProblems(
     table: Record<string, Binding>,
     artboards: ArtboardSpec[],
-    views: Pick<GatedView, 'name' | 'artboard' | 'viewport' | 'expect'>[],
+    views: CheckedView[],
     specSources: Record<string, string> = {},
 ): string[] {
     const problems: string[] = [];
@@ -358,40 +549,9 @@ export function bindingProblems(
                 `${where} is a phone artboard: the view "${view.name}" must say viewport: 'phone' so that it runs at 390 × 844 with touch`,
             );
         }
-        const have = new Set([
-            ...view.expect.headings,
-            ...view.expect.controls,
-        ]);
-        const omitted = new Map((binding.omit ?? []).map((o) => [o.item, o]));
-        for (const item of elementsOf(artboard)) {
-            if (!have.has(item) && !omitted.has(item)) {
-                problems.push(
-                    `${where}: "${item}" is neither checked on the view "${view.name}" nor named in omit with a version and a reference`,
-                );
-            }
-        }
-        for (const omission of omitted.values()) {
-            if (!elementsOf(artboard).includes(omission.item)) {
-                problems.push(
-                    `${where}: omit names "${omission.item}", which the artboard does not expect`,
-                );
-            }
-            if (have.has(omission.item)) {
-                problems.push(
-                    `${where}: "${omission.item}" is omitted but the view checks it: drop the omission`,
-                );
-            }
-            if (!semver(omission.until)) {
-                problems.push(
-                    `${where}: omit "${omission.item}" has no version (x.y.z) in until`,
-                );
-            }
-            if (omission.ref.trim() === '') {
-                problems.push(
-                    `${where}: omit "${omission.item}" has no reference`,
-                );
-            }
-        }
+        problems.push(
+            ...comparisonProblems(artboard, binding, view, views, specSources),
+        );
     }
 
     return problems;
