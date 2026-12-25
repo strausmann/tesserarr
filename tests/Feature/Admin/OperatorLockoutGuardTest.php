@@ -24,7 +24,7 @@ use App\Settings\Settings;
 use Illuminate\Support\Facades\DB;
 
 /*
-| The operator paths that take a sign-in method away from accounts (#222, ADR-0022): deleting a provider, switching a
+| The operator paths that take a sign-in method away from accounts (#222, ADR-0025): deleting a provider, switching a
 | provider off, switching Plex or the header sign-in off. Each is refused while an account would lose its last
 | usable way in; the answer names how many. "Usable" is LoginMethodGuard::methods(), the same count the account's own
 | removals use.

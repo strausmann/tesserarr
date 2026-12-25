@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { expect } from '@playwright/test';
+import { expect, request } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import type {
     ArtboardExpectation,
@@ -129,6 +129,26 @@ export async function openByAddress(page: Page, link: string): Promise<void> {
 export async function openFirstAccount(page: Page): Promise<void> {
     await page.goto('/users');
     await openByAddress(page, 'a[href*="/users/"]:visible');
+    await expect(page).toHaveURL(/\/users\/\d+$/);
+}
+
+/**
+ * Opens the page of the colleague, the account with something to show that is not the operator's own (issue #284):
+ * only such a page has the whole danger zone. The colleague is made by its sign-in in a context of its own, so the
+ * session of the page stays the operator's.
+ */
+export async function openColleagueAccount(page: Page): Promise<void> {
+    await page.goto('/users');
+    const context = await request.newContext({
+        baseURL: new URL(page.url()).origin,
+    });
+    await context.get('/_testing/login/colleague');
+    await context.dispose();
+    await page.goto('/users');
+    await openByAddress(
+        page,
+        'a[href*="/users/"]:has-text("E2E Colleague"):visible',
+    );
     await expect(page).toHaveURL(/\/users\/\d+$/);
 }
 
@@ -387,7 +407,8 @@ export const stateFixtures: Record<
     },
     // The pages of the account, the new share and the rules of a share (issue #15, #282): no artboard of their own is
     // compared, the view is here for the gate (widths, focus, axe, the phone rules) at every size.
-    'User detail': { filled: openFirstAccount },
+    'User detail': { filled: openColleagueAccount },
+    'User detail (phone)': { filled: openColleagueAccount },
     'New media share': { filled: async () => undefined },
     'Rules of a share': { filled: openShareRules },
     // At least one share, made through its page as on the artboard; the

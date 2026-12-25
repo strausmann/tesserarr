@@ -23,7 +23,7 @@ use Tests\Support\AdvisoryBarrier;
 use Tests\Support\DeadlockCounter;
 
 /*
-| Two administrators at the same moment (#222, ADR-0022): between them they must not leave an account without a way
+| Two administrators at the same moment (#222, ADR-0025): between them they must not leave an account without a way
 | to sign in, however the two changes interleave. Both changes are made before either process counts (barrier
 | `login-methods.check`); the lock of the guard (exclusive for the operator, shared for the account's own changes) and the
 | lock of the account must serialise the counts, so exactly one change wins and

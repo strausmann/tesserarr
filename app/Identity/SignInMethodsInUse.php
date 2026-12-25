@@ -10,7 +10,7 @@ namespace App\Identity;
 use RuntimeException;
 
 /**
- * An operator change would leave accounts without any usable way to sign in (#222, ADR-0022). The change was rolled
+ * An operator change would leave accounts without any usable way to sign in (#222, ADR-0025). The change was rolled
  * back. $affected is how many accounts: the answer names the number, never the accounts.
  */
 final class SignInMethodsInUse extends RuntimeException

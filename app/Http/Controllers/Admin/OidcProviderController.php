@@ -51,7 +51,7 @@ use Inertia\Inertia;
  * - Removing a provider removes its identities and needs a fresh second
  *   factor, as adding one. Switching it off keeps them. Both are refused while
  *   an account would be left without a usable way to sign in, and the answer
- *   names how many (LoginMethodGuard::assertNoneLockedOut, ADR-0022, #222).
+ *   names how many (LoginMethodGuard::assertNoneLockedOut, ADR-0025, #222).
  *
  * - Adding a provider, and changing its issuer, client ID, trust, max_age or
  *   auto-link, needs a fresh second factor (SecurityAction::OidcProvider);
@@ -122,7 +122,7 @@ final class OidcProviderController extends Controller
         // Again under the row lock: an OIDC sign-in that binds an identity holds
         // the row FOR SHARE (OidcSignIn::whileProviderUnchanged), so an identity
         // made meanwhile is seen here, or the sign-in sees the new issuer.
-        // Switching a provider off takes its way in from every account that has no other one (ADR-0022).
+        // Switching a provider off takes its way in from every account that has no other one (ADR-0025).
         $switchingOff = in_array('enabled', $changed, true) && ! $oidcProvider->enabled;
         try {
             $this->db->transaction(function () use ($oidcProvider, $changed, $switchingOff): void {
@@ -164,7 +164,7 @@ final class OidcProviderController extends Controller
                 // the delete below and left without its provider.
                 $this->db->table('oidc_providers')->where('id', $oidcProvider->getKey())->lockForUpdate()->first(['id']);
                 $count = 0;
-                // Refused while an account would be left without a usable way in (ADR-0022).
+                // Refused while an account would be left without a usable way in (ADR-0025).
                 $this->loginMethods->assertNoneLockedOut(LoginMethod::Oidc->value, $oidcProvider->key(), function () use ($oidcProvider, &$count): void {
                     $count = Identity::query()->where('method', LoginMethod::Oidc->value)->where('provider_key', $oidcProvider->key())->delete();
                     $oidcProvider->delete();
@@ -183,7 +183,7 @@ final class OidcProviderController extends Controller
         return back();
     }
 
-    /** The refusal of ADR-0022: 422 `login_method_in_use` with the number of accounts, on the field of the change. */
+    /** The refusal of ADR-0025: 422 `login_method_in_use` with the number of accounts, on the field of the change. */
     private function refuseInUse(Request $request, SignInMethodsInUse $inUse, string $field): RedirectResponse|JsonResponse
     {
         return $this->refuse($request, 'login_method_in_use', 422, $field, __('signin_settings.in_use', ['count' => $inUse->affected]), extra: ['affected' => $inUse->affected]);

@@ -20,7 +20,7 @@ gilt es als nicht belegt.
 ## Einen Weg Konten wegnehmen
 
 Manche deiner Änderungen nehmen Konten einen Anmeldeweg weg: **einen OIDC-Anbieter entfernen**, **einen OIDC-Anbieter
-abschalten** und **Plex oder die Kopfzeilen-Anmeldung abschalten** (Entscheidung 0022). Jede wird **abgelehnt, solange
+abschalten** und **Plex oder die Kopfzeilen-Anmeldung abschalten** (Entscheidung 0025). Jede wird **abgelehnt, solange
 ein Konto ohne jeden Anmeldeweg bliebe, der jetzt funktioniert**, und die Ablehnung nennt, wie viele Konten es sind:
 „Konten, die ohne Anmeldeweg blieben: 3“. Es ändert sich nichts, und die Ablehnung steht als abgelehnt mit dieser
 Zahl im Protokoll (nie mit den Konten).

@@ -49,7 +49,7 @@ export async function setHeaderSignIn(
                     response.request().method() === 'PUT',
             );
             await page.getByRole('button', { name: SAVE }).click();
-            // A refusal answers 422 (accounts that would be left without a way to sign in, ADR-0022): the method would
+            // A refusal answers 422 (accounts that would be left without a way to sign in, ADR-0025): the method would
             // stay on and the next spec would start from a page that is not as it expects.
             expect(
                 (await saved).status(),

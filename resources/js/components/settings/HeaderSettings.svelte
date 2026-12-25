@@ -40,7 +40,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         busy = true;
         router.put('/settings/sign-in/header', next, {
             preserveScroll: true,
-            // Refused (ADR-0022: accounts would be left without a way in): the switch shows the stored state again.
+            // Refused (ADR-0025: accounts would be left without a way in): the switch shows the stored state again.
             onError: () => (enabled = header.enabled),
             onFinish: () => (busy = false),
         });

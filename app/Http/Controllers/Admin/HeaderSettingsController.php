@@ -44,7 +44,7 @@ use Inertia\Inertia;
  * - The method cannot be switched on while no secret is set.
  * - Switching on, and any change of the trust, needs a fresh second factor
  *   (SecurityAction::HeaderSignIn); switching off asks for none, but is refused while an account would be
- *   left without a usable way to sign in (ADR-0022).
+ *   left without a usable way to sign in (ADR-0025).
  */
 final class HeaderSettingsController extends Controller
 {
@@ -105,7 +105,7 @@ final class HeaderSettingsController extends Controller
             if ($enabled) {
                 $set();
             } else {
-                // Switching off takes the way in from every account that has no other one (ADR-0022, #222).
+                // Switching off takes the way in from every account that has no other one (ADR-0025, #222).
                 try {
                     $this->guard->assertNoneLockedOut(LoginMethod::Header->value, null, $set);
                 } catch (SignInMethodsInUse $inUse) {

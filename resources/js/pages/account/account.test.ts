@@ -25,6 +25,8 @@ vi.mock('@inertiajs/svelte', async (original) => ({
 const { default: Index } = await import('./Index.svelte');
 const { default: Activity } = await import('./Activity.svelte');
 const { default: UserDetail } = await import('../admin/UserDetail.svelte');
+const { default: RemoveAccount } =
+    await import('../../components/users/RemoveAccount.svelte');
 const { default: ConfirmEmail } = await import('../auth/ConfirmEmail.svelte');
 
 let app: ReturnType<typeof mount> | undefined;
@@ -542,7 +544,7 @@ describe('User detail', () => {
 
         expect(document.querySelector('h1')?.textContent).toBe('bob');
         expect(document.body.textContent).toContain('users.no_role');
-        expect(document.body.textContent).toContain('users.local_only');
+        expect(document.body.textContent).toContain('users.ways.not_connected');
         expect(document.body.textContent).toContain('refused');
         expect(document.body.textContent).toContain(
             'Alice · audit.source.ui · bob',
@@ -603,7 +605,151 @@ describe('User detail', () => {
         expect(field().disabled).toBe(true);
         expect(button('account.email.release')).toBeUndefined();
         expect(document.querySelector('h1')?.textContent).toBe('bob');
-        expect(document.body.textContent).toContain('users.locked');
+        expect(document.body.textContent).toContain('users.detail.locked');
+    });
+
+    const account = (over: Record<string, unknown> = {}) => ({
+        id: 7,
+        username: 'bob',
+        display_name: 'Bob',
+        role: 'user',
+        locked_at: null,
+        self: false,
+        password: true,
+        invited_at: '2026-11-12T10:00:00+00:00',
+        last_operator: false,
+        ...over,
+    });
+    const removal = {
+        invitations: 2,
+        grants: 1,
+        passkeys: 0,
+        api_accesses: 3,
+    };
+
+    it('shows the shares and the log only when the server sends them, with the way to manage them', async () => {
+        await render(
+            UserDetail,
+            props({ account: account(), entries: null, shares: null }),
+            { permissions: ['users.view'] },
+        );
+        expect(document.querySelector('#h-shares')).toBeNull();
+        expect(document.querySelector('#h-entries')).toBeNull();
+
+        void unmount(app!);
+        document.body.innerHTML = '';
+        const shares = {
+            sees: 'rules',
+            truncated: true,
+            rules: [
+                {
+                    share_id: 3,
+                    share: 'films',
+                    path: 'old',
+                    default: true,
+                    folders: 12,
+                },
+            ],
+        };
+        await render(
+            UserDetail,
+            props({ account: account(), entries: [], shares }),
+            {
+                permissions: ['grants.manage', 'shares.manage', 'audit.view'],
+            },
+        );
+        const links = [...document.querySelectorAll('a')].map((a) =>
+            a.getAttribute('href')?.replace(window.location.origin, ''),
+        );
+        expect(links).toContain('/media-shares');
+        expect(links).toContain('/media-shares/3/grants');
+        expect(links).toContain('/audit?who=user:7&period=30d');
+        expect(document.body.textContent).toContain(
+            'users.detail.shares_default',
+        );
+        expect(document.body.textContent).toContain(
+            'users.detail.shares_truncated',
+        );
+    });
+
+    it.each([
+        ['everything', 'users.detail.shares_all'],
+        ['nothing', 'users.detail.shares_none'],
+        ['rules', 'users.detail.shares_empty'],
+    ])(
+        'says why no rule is listed when the account sees %s',
+        async (sees, text) => {
+            await render(
+                UserDetail,
+                props({
+                    account: account(),
+                    shares: { sees, truncated: false, rules: [] },
+                }),
+            );
+            expect(document.body.textContent).toContain(text);
+        },
+    );
+
+    it('offers the removal behind a question that counts what goes, and neither lock nor removal for the last operator', async () => {
+        await render(UserDetail, props({ account: account(), removal }), {
+            permissions: ['users.manage'],
+            errors: { remove: 'refused removal' },
+        });
+        expect(document.body.textContent).toContain('refused removal');
+        button('users.remove.button')!.click();
+        flushSync();
+        const dialog = document.querySelector('[role="dialog"]')!;
+        expect(dialog.textContent).toContain('users.remove.invitations');
+        expect(dialog.textContent).toContain('users.remove.final');
+        expect(inertia.router.delete).not.toHaveBeenCalled();
+
+        void unmount(app!);
+        document.body.innerHTML = '';
+        await render(
+            UserDetail,
+            props({ account: account({ last_operator: true }), removal }),
+            { permissions: ['users.manage'] },
+        );
+        expect(button('users.remove.button')).toBeUndefined();
+        expect(button('users.lock_short')).toBeUndefined();
+        expect(document.body.textContent).toContain(
+            'users.detail.last_operator',
+        );
+    });
+
+    it('removes only after a fresh confirmation', async () => {
+        const confirm = vi
+            .fn()
+            .mockResolvedValueOnce(false)
+            .mockResolvedValue(true);
+        await render(RemoveAccount, {
+            userId: 7,
+            name: 'Bob',
+            username: 'bob',
+            preview: removal,
+            confirm,
+        });
+        const press = async (): Promise<void> => {
+            button('users.remove.button')!.click();
+            flushSync();
+            button('users.remove.confirm')!.click();
+            await tick();
+            await Promise.resolve();
+            flushSync();
+        };
+
+        await press();
+        expect(confirm).toHaveBeenCalledWith(
+            'remove_account',
+            'confirmation.action.remove_account',
+        );
+        expect(inertia.router.delete).not.toHaveBeenCalled();
+
+        await press();
+        expect(inertia.router.delete).toHaveBeenCalledWith(
+            '/users/7',
+            expect.objectContaining({ preserveScroll: true }),
+        );
     });
 });
 

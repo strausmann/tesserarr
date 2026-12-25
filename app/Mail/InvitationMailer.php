@@ -81,6 +81,9 @@ final class InvitationMailer
             : new InvitationMail($issued->url, $expires, $instance, $key?->armored);
         $locale = $account !== null && $account->locale !== null ? $account->locale : (string) $this->registry->value(SettingKey::DefaultLocale);
 
+        if ($account !== null) {
+            $mail->forAccount($account->id);
+        }
         Mail::to($email)->locale($locale)->queue($mail->afterCommit());
 
         $delivery = $key !== null ? MailDelivery::Encrypted : MailDelivery::Plain;

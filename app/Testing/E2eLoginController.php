@@ -36,9 +36,10 @@ final class E2eLoginController extends Controller
     /**
      * The fixture accounts: the friend has the role "user", the operator "operator". The colleague is a second
      * "user" with something to show: an authenticator app, a passkey and a connected way, for the dialogs of the
-     * keyboard cases that need them (the friend stays without any, other views count on that).
+     * keyboard cases that need them (the friend stays without any, other views count on that). The leaver is the
+     * account e2e/remove-account.spec.ts removes; it exists only while that spec runs.
      */
-    public const ROLES = ['friend' => Roles::USER, 'operator' => Roles::OPERATOR, 'colleague' => Roles::USER];
+    public const ROLES = ['friend' => Roles::USER, 'operator' => Roles::OPERATOR, 'colleague' => Roles::USER, 'leaver' => Roles::USER];
 
     public function __invoke(Request $request, string $role): RedirectResponse
     {
@@ -94,6 +95,8 @@ final class E2eLoginController extends Controller
             app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::OidcProvider, ProofKind::Totp);
             // And e2e/plex-settings.spec.ts switches the Plex sign-in on (task 14).
             app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::PlexSignIn, ProofKind::Totp);
+            // And e2e/remove-account.spec.ts removes an account (issue #284).
+            app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::RemoveAccount, ProofKind::Totp);
             // And e2e/header-settings.spec.ts switches the header sign-in on (task 15).
             app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::HeaderSignIn, ProofKind::Totp);
         }

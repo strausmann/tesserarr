@@ -21,7 +21,7 @@ claim counts as not proven.
 ## Taking a method away from accounts
 
 Some of your changes take a way to sign in from accounts that hold it: **removing an OIDC provider**, **switching an
-OIDC provider off** and **switching Plex or the header sign-in off** (decision record 0022). Each is **refused while an
+OIDC provider off** and **switching Plex or the header sign-in off** (decision record 0025). Each is **refused while an
 account would be left without any way to sign in that works now**, and the refusal says how many accounts: "Accounts
 that would be left without a way to sign in: 3". Nothing is changed and the refusal is logged as denied with that
 number (never the accounts).

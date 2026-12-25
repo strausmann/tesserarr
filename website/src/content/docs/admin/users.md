@@ -1,6 +1,6 @@
 ---
 title: Users
-description: Accounts, usernames, contact addresses, roles and locking an account.
+description: Accounts, usernames, contact addresses, roles, locking and removing an account.
 ---
 
 Every person who uses Tesserarr has one account. New accounts come in through an
@@ -63,6 +63,20 @@ The last active operator cannot be locked, demoted or removed. Lock or demote so
 hold yourself: an account can never change an account that can do more than it can. Nobody can lock their own account
 in the web interface.
 
-Accounts are not deleted in the web interface; lock an account instead.
+## Removing an account
+
+On the user's page, *Remove user* in the danger zone deletes an account for good. It needs the permission to manage users
+and a fresh second factor, and Tesserarr first says what goes:
+
+- the account with its email address, ways to sign in, sessions, second factors, role, API tokens and individual shares;
+  access ends at once, also for an open live connection;
+- every open invitation the account had issued is revoked;
+- mail still waiting for the account is dropped.
+
+What stays: entries in the [audit log](/tesserarr/admin/audit-log/) name the account as `bob (removed)`, and an accepted
+invitation stays without its note and address. A removal cannot be undone.
+
+Nobody removes their own account, the last active operator, or an account that may do more than they may. Lock an
+account when you only want to keep someone out for a while.
 
 Every change on this page is written to the [audit log](/tesserarr/admin/audit-log/).

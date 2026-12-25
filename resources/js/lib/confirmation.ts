@@ -31,7 +31,8 @@ export type SecurityAction =
     | 'plex_sign_in'
     | 'header_sign_in'
     | 'satellite_connection'
-    | 'connection_address';
+    | 'connection_address'
+    | 'remove_account';
 
 export type ProofKind =
     | 'passkey'

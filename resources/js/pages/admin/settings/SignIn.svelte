@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      * on their own), task 14 the Plex sign-in (switch and trust), task 15 the
      * header sign-in (switch and trust; the proxy settings are shown, they
      * come from the environment). P14 adds "Anmeldewege" (passkey and password
-     * are shown as always on: ADR-0022 point 9, they have no switch) and "Konten
+     * are shown as always on: ADR-0025 point 9, they have no switch) and "Konten
      * und Einladungen" (the switch for the address of an account; the invitation
      * period is shown, it is changed in the general settings).
      *

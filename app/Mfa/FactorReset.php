@@ -34,7 +34,7 @@ use Illuminate\Database\ConnectionInterface;
  * its last second factor. Every reset is logged (`user.factor_reset`), a
  * refused one as denied.
  *
- * Exempt from the lockout rule of ADR-0022 (LoginMethodGuard::assertNoneLockedOut) on purpose, and the reason is the
+ * Exempt from the lockout rule of ADR-0025 (LoginMethodGuard::assertNoneLockedOut) on purpose, and the reason is the
  * recovery invitation: a reset of `passkey` or `all` does delete passkeys, which are a way to sign in, but it issues the
  * account a recovery invitation in the same transaction, so the account has a way back for as long as that invitation
  * is valid (it runs out, and an operator can revoke it). Refusing the reset would take away the operator's last resort

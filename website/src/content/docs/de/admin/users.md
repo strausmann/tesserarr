@@ -1,6 +1,6 @@
 ---
 title: Nutzer
-description: Konten, Benutzernamen, Kontaktadressen, Rollen und das Sperren eines Kontos.
+description: Konten, Benutzernamen, Kontaktadressen, Rollen, das Sperren und Entfernen eines Kontos.
 ---
 
 Jede Person, die Tesserarr nutzt, hat ein Konto. Neue Konten entstehen nur über eine
@@ -69,6 +69,20 @@ Der letzte aktive Betreiber lässt sich weder sperren noch herabstufen oder entf
 nur ein Konto, dessen Rechte du selbst hast: Ein Konto kann nie ein Konto ändern, das mehr darf als es selbst. Das eigene
 Konto lässt sich in der Weboberfläche nicht sperren.
 
-Konten werden in der Weboberfläche nicht gelöscht; sperre ein Konto stattdessen.
+## Ein Konto entfernen
+
+Auf der Seite des Nutzers löscht *Nutzer entfernen* im Gefahrenbereich ein Konto endgültig. Dafür braucht es das Recht,
+Nutzer zu verwalten, und einen frischen zweiten Faktor. Tesserarr nennt vorher, was wegfällt:
+
+- das Konto mit E-Mail-Adresse, Anmeldewegen, Sitzungen, zweiten Faktoren, Rolle, API-Token und individuellen
+  Freigaben; der Zugang endet sofort, auch bei offener Live-Verbindung;
+- jede offene Einladung, die das Konto ausgestellt hat, wird widerrufen;
+- noch wartende E-Mails für das Konto werden verworfen.
+
+Was bleibt: Einträge im [Protokoll](/tesserarr/de/admin/audit-log/) nennen das Konto als `bob (entfernt)`, und eine
+angenommene Einladung bleibt ohne Notiz und Adresse. Das Entfernen lässt sich nicht rückgängig machen.
+
+Niemand entfernt das eigene Konto, den letzten aktiven Betreiber oder ein Konto, das mehr darf als er selbst. Sperre ein
+Konto, wenn du jemanden nur vorübergehend aussperren willst.
 
 Jede Änderung auf dieser Seite landet im [Protokoll](/tesserarr/de/admin/audit-log/).

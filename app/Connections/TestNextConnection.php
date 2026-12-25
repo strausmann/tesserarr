@@ -44,6 +44,15 @@ final class TestNextConnection implements ShouldQueue
             return;
         }
 
+        // The run belongs to who started it: it ends with their account, it does not go on as the console.
+        $user = User::query()->find($this->userId);
+        if ($user === null) {
+            ConnectionTestRun::finish($this->runId, 'cancelled');
+            ConnectionTestRun::announce(0, 0);
+
+            return;
+        }
+
         $connection = isset($run['ids'][$this->index]) ? Connection::query()->find($run['ids'][$this->index]) : null;
         if (! ConnectionTestRun::step($this->runId, $this->index, $connection?->slug)) {
             return;
@@ -51,9 +60,8 @@ final class TestNextConnection implements ShouldQueue
         ConnectionTestRun::announceStep($this->runId, $this->index, $run['total']);
 
         if ($connection !== null) {
-            $user = User::query()->find($this->userId);
             try {
-                $tester->test($connection, $user === null ? Actor::console() : Actor::user($user));
+                $tester->test($connection, Actor::user($user));
             } catch (Throwable $e) {
                 Log::warning('Testing all connections: one test failed.', ['exception' => $e::class]);
             }

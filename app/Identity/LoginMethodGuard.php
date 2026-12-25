@@ -22,7 +22,7 @@ use Illuminate\Database\ConnectionInterface;
  * one after a change. Everything that removes one of them runs through
  * assertKeepsOne(): unlinking an identity, deleting a passkey, removing the
  * password. What an operator does to a method as a whole runs through
- * assertNoneLockedOut() (#222, ADR-0022).
+ * assertNoneLockedOut() (#222, ADR-0025).
  *
  * Two kinds of lock, always taken in this order: the transaction lock of the
  * whole guard (`GLOBAL_LOCK`, shared by the accounts' own changes and by what
@@ -57,7 +57,7 @@ final class LoginMethodGuard
      * Runs $change in a transaction and keeps at least one sign-in method of
      * $user; the change is rolled back when none would be left. Once the dead
      * entries of an account are all that is left, removing one of them is
-     * allowed: the count of usable ways does not fall (ADR-0022).
+     * allowed: the count of usable ways does not fall (ADR-0025).
      *
      * @param  callable(): mixed  $change
      *
@@ -67,7 +67,7 @@ final class LoginMethodGuard
     {
         $id = (int) $user->getKey();
         // What the account had before: a removal that does not lower the count of usable ways (a dead entry, or an
-        // account with none already) takes nothing from it and is allowed (M1, ADR-0022).
+        // account with none already) takes nothing from it and is allowed (M1, ADR-0025).
         $before = $this->methods($user);
         $this->invariants->underLock(
             self::lockKey($id),
@@ -85,11 +85,11 @@ final class LoginMethodGuard
     /**
      * Runs an operator's $change, which turns off or removes the identities of $method (at $providerKey, or at any
      * provider of the method when null), and refuses it when an account would be left without a usable way to sign in
-     * (#222, ADR-0022). Rolled back and SignInMethodsInUse thrown, naming how many accounts.
+     * (#222, ADR-0025). Rolled back and SignInMethodsInUse thrown, naming how many accounts.
      *
      * Which accounts count: those that hold such a usable identity, are not locked, and have no usable way in after the
      * change. An account that had none before loses nothing, and a locked account cannot sign in anyway (its unlocking
-     * is the operator's act, ADR-0022). The count is set-based (lostAmong()) and equals methods() == 0 for each account.
+     * is the operator's act, ADR-0025). The count is set-based (lostAmong()) and equals methods() == 0 for each account.
      *
      * Order: the change first (row locks), then the exclusive lock of the guard, then the accounts are read and counted.
      * A self-service removal, the creation of a Plex or header identity and a link hold the lock shared, so each of them

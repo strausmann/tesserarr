@@ -39,6 +39,16 @@ trait ComposesAppMail
     /** The whole Message-ID without angle brackets; made each time the mail is queued, and the same on every attempt of that job. */
     public ?string $stableMessageId = null;
 
+    /** The account this mail is for, or null (an invitee has none). A mail for a removed account is dropped. */
+    public ?int $accountId = null;
+
+    public function forAccount(int $accountId): static
+    {
+        $this->accountId = $accountId;
+
+        return $this;
+    }
+
     /** The armored public key of the recipient, or null. */
     abstract protected function recipientKey(): ?string;
 

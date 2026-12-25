@@ -5,10 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # ADR-0022: Operator changes never lock an account out of its last way to sign in
 
-- **Status:** accepted
+- **Status:** superseded
 - **Date:** 2026-12-23
 - **Supersedes:** none
-- **Superseded by:** none
+- **Superseded by:** [ADR-0025](0025-removing-an-account-and-operator-changes.md)
 - **Revises:** none
 - **Revised by:** none
 - **Related:** [ADR-0015](0015-login-methods-and-upstream-mfa-trust.md)

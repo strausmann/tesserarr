@@ -295,7 +295,7 @@ describe('OIDC providers of the sign-in settings', () => {
         expect(document.body.textContent).toContain('not https');
     });
 
-    it('keeps the dialog open and shows the refusal when accounts would be left without a way in (ADR-0022)', async () => {
+    it('keeps the dialog open and shows the refusal when accounts would be left without a way in (ADR-0025)', async () => {
         inertia.page.props.errors = {
             provider:
                 'Accounts that would be left without a way to sign in: 3.',

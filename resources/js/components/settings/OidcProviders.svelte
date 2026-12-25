@@ -100,7 +100,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
         router.put(`/settings/sign-in/oidc/${row.id}`, payload(next), {
             preserveScroll: true,
-            // Refused (ADR-0022: accounts would be left without a way in): the switch shows the stored state again.
+            // Refused (ADR-0025: accounts would be left without a way in): the switch shows the stored state again.
             onError: () => {
                 const stored = document.querySelector<HTMLInputElement>(`input[data-switch="${row.id}"]`);
                 if (stored) {

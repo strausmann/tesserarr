@@ -136,7 +136,7 @@ final class ConfirmationController extends Controller
             $audit->record(AuditAction::MfaBootstrapHeader, Actor::user($user), $user, ['action' => $action->value]);
             $address = $user->confirmedEmail();
             if ($address !== null) {
-                Mail::to($address)->locale($user->locale)->queue(new HeaderBootstrapMail($user->username, $user->pgp_public_key));
+                Mail::to($address)->locale($user->locale)->queue((new HeaderBootstrapMail($user->username, $user->pgp_public_key))->forAccount($user->id));
             }
         }
         if ($kind === UpstreamBootstrap::KIND_PLEX) {
@@ -145,7 +145,7 @@ final class ConfirmationController extends Controller
             $audit->record(AuditAction::MfaBootstrapPlex, Actor::user($user), $user, ['action' => $action->value]);
             $address = $user->confirmedEmail();
             if ($address !== null) {
-                Mail::to($address)->locale($user->locale)->queue(new PlexBootstrapMail($user->username, $user->pgp_public_key));
+                Mail::to($address)->locale($user->locale)->queue((new PlexBootstrapMail($user->username, $user->pgp_public_key))->forAccount($user->id));
             }
         }
 

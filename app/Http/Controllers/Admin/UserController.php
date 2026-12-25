@@ -7,6 +7,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Accounts\AccountRemoval;
+use App\Accounts\CannotRemoveSelf;
+use App\Accounts\VisibleGrants;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
@@ -18,9 +21,11 @@ use App\Authorization\Permission;
 use App\Authorization\PrivilegeEscalation;
 use App\Authorization\RoleGuard;
 use App\Authorization\Roles;
+use App\Broadcasting\LiveConnections;
 use App\Http\Controllers\Controller;
 use App\Identity\Identity;
 use App\Identity\Oidc\OidcProvider;
+use App\Invitations\Invitation;
 use App\Invitations\InvitationView;
 use App\Mfa\MfaPolicy;
 use App\Mfa\RecoveryCodes;
@@ -70,6 +75,9 @@ final class UserController extends Controller
         private readonly SettingsRegistry $settings,
         private readonly MfaPolicy $mfa,
         private readonly RecoveryCodes $codes,
+        private readonly AccountRemoval $removal,
+        private readonly VisibleGrants $visibleGrants,
+        private readonly LiveConnections $live,
     ) {}
 
     /** Accounts on one page of the list: a list of hundreds is a page nobody scrolls (issue #282). */
@@ -150,7 +158,12 @@ final class UserController extends Controller
                 'role' => $user->roles->first()?->getAttribute('name'),
                 'locked_at' => $user->locked_at?->toIso8601String(),
                 'self' => $user->id === $actor->id,
+                'password' => $user->password !== null,
+                'invited_at' => $this->invitedAt($user),
+                'last_operator' => $this->isLastOperator($user),
             ],
+            // What the removal takes with it; nothing for who may not remove the account.
+            'removal' => $this->may($actor, Permission::UsersManage) && $user->id !== $actor->id ? $this->removal->preview($user) : null,
             // The roles the account can be given (role and lock are on this page, not on the list; issue #282).
             // Whether the actions show is read from the shared prop `permissions`.
             'roles' => Role::query()->where('guard_name', Roles::GUARD)->orderBy('id')->pluck('name')->all(),
@@ -162,9 +175,11 @@ final class UserController extends Controller
                 'name' => $providerNames[$identity->provider_key] ?? null,
                 'provider_email' => $identity->email,
             ])->values()->all(),
-            'entries' => $this->presenter->present(
+            // The log only for who may read it (issue #284), the folders only for who keeps the rules.
+            'entries' => $this->may($actor, Permission::AuditView) ? $this->presenter->present(
                 AuditPresenter::involving($user)->orderByDesc('id')->limit(self::RECENT_ENTRIES)->get(),
-            ),
+            ) : null,
+            'shares' => $this->may($actor, Permission::GrantsManage) ? $this->visibleGrants->of($user) : null,
             // Second factors (task 12, User-Detail.dc.html "Zweiter Faktor (MFA)"):
             // never a secret or a code, the passkeys by name.
             'mfa' => [
@@ -179,6 +194,49 @@ final class UserController extends Controller
                 'recovery' => ['remaining' => $this->codes->remaining($user), 'exists' => $this->codes->exists($user), 'total' => RecoveryCodes::COUNT],
             ],
         ]);
+    }
+
+    private function may(User $actor, Permission $permission): bool
+    {
+        return $this->authorizer->allows($actor, null, $permission)->allowed;
+    }
+
+    private function invitedAt(User $user): ?string
+    {
+        return Invitation::query()->where('redeemed_by_user_id', $user->id)->whereNotNull('redeemed_at')->orderBy('id')->first()
+            ?->redeemed_at?->toIso8601String();
+    }
+
+    /** The only account that could still run the installation; it can be neither locked nor removed. */
+    private function isLastOperator(User $user): bool
+    {
+        return $user->locked_at === null && $user->getRoleNames()->contains(Roles::OPERATOR) && $this->guard->activeOperators() === 1;
+    }
+
+    /**
+     * Removes the account for good (issue #284, ADR-0025). The route asks for
+     * `users.manage` and a fresh confirmation; AccountRemoval decides the rest.
+     */
+    public function destroy(Request $request, User $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
+    {
+        $username = $user->username;
+
+        try {
+            $this->removal->remove($user, $actor);
+        } catch (CannotRemoveSelf) {
+            return $this->refuse($request, 'cannot_remove_self', 422, 'remove', __('users.cannot_remove_self'));
+        } catch (PrivilegeEscalation $e) {
+            return $this->refuse($request, 'privilege_escalation', 403, 'remove', $e->getMessage(), $e->permissions);
+        } catch (LastOperatorProtected $e) {
+            return $this->refuse($request, 'last_operator', 409, 'remove', $e->getMessage());
+        }
+
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            return response()->json(['removed' => true]);
+        }
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('users.removed', ['name' => $username])]);
+
+        return to_route('users.index', status: 303);
     }
 
     /**
@@ -275,6 +333,9 @@ final class UserController extends Controller
             return $this->refuse($request, 'last_operator', 409, 'role', $e->getMessage());
         }
 
+        // A channel the account subscribed to is asked again, with its new permissions.
+        $this->live->close($user->id);
+
         // Back to the page the change was made on (the account page), not to the list; a toast says it was done.
         Inertia::flash('toast', ['type' => 'success', 'message' => __('users.role_saved')]);
 
@@ -322,6 +383,10 @@ final class UserController extends Controller
             $this->audit->record($action, $by, $user, [], AuditOutcome::Denied);
 
             return $this->refuse($request, 'last_operator', 409, 'lock', $e->getMessage());
+        }
+
+        if ($locked) {
+            $this->live->close($user->id);
         }
 
         // Back to the page the change was made on (the account page), not to the list; a toast says it was done.

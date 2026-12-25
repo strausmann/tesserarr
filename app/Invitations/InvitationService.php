@@ -114,6 +114,10 @@ final class InvitationService
                 $this->assertMay($by, $kind === InvitationKind::Recovery
                     ? [Permission::InvitationsCreate, Permission::UsersManage]
                     : [Permission::InvitationsCreate]);
+                if ($forUser !== null && ! $this->db->table('users')->where('id', $forUser->getKey())->exists()) {
+                    // Removed while this request waited for its lock (ADR-0025): there is nothing to recover.
+                    throw new InvalidInvitationRequest(InvalidInvitationRequest::KIND);
+                }
                 if ($forUser !== null) {
                     // A way into the account: only for who could give it every permission it holds.
                     $this->guard->lockPermissionsOf($forUser);
@@ -417,11 +421,11 @@ final class InvitationService
      *
      * Both accounts are locked FOR SHARE first (accounts before roles, the
      * order of RoleGuard), so a concurrent change of either waits. The
-     * invitation row is already locked by the UPDATE of consume(); deleting
-     * the account locks its row first and cascades to the invitation, the
-     * other order. PostgreSQL ends such a deadlock by aborting one side, and
-     * the redemption runs again (attempts of the outer transaction); task 16
-     * builds the deletion and checks the order there.
+     * invitation row is already locked by the UPDATE of consume(); the
+     * removal of an account (App\Accounts\AccountRemoval) locks the
+     * invitations it changes before the accounts, the same order, so a
+     * redemption and a removal never wait for each other in a circle
+     * (tests/Concurrency/RemoveAccountRaceTest.php).
      *
      * @throws RedemptionRefused
      */

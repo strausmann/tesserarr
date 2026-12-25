@@ -52,9 +52,14 @@ without a version is not planned: the data model does not allow it, and building
 | `Connection-Edit-Syncthing.dc.html` | `Bereitstellung`, `Gekoppelte Geräte`, `Global`, `Je Ordner`, `Je Gerät`, `Ignorieren` | Previews in the canvas (`Vorschau 0.2.0`) | 0.2.0 |
 | `Connection-Edit-Syncthing.dc.html` | In `Ordner auf dieser Instanz`: the filters by user and state, the sorting, the detail dialog of a folder | The list is read-only and has the one filter `Nur mit Problemen`; the data of a folder per user and the detail belong to the previews above. A filter by state and a sorting would need no new data; they are kept for 0.2.0 on purpose, so that 0.1.0 has one filter and the state of a folder is never told by sorting alone | 0.2.0 |
 | `Connection-Edit.dc.html` (Sonarr, Radarr, Prowlarr) | `Ausführungsort` | A satellite runs a Syncthing check only (`ConnectionKind::viaSatellite()`); a Sonarr is always asked by the central instance | none |
-| `Settings-Auth.dc.html` | Switches for `Passkey` and `Benutzername und Passwort` | ADR-0022 point 9: neither has a switch in this version; the page shows them as always on | none |
+| `Settings-Auth.dc.html` | Switches for `Passkey` and `Benutzername und Passwort` | ADR-0025 point 9: neither has a switch in this version; the page shows them as always on | none |
 | `Settings-Auth.dc.html` | `Plex` and the header sign-in as rows inside `Anmeldewege`, and a description of its own under `Passkey` and `Benutzername und Passwort` | Each of the two holds fields and switches of its own, so each is a card below `Anmeldewege`; the two fixed methods have one line that says why there is no switch, which is what a person on this page needs to know | none |
 | `Settings-Auth.dc.html` | The choice `Einladungen gelten` in `Konten und Einladungen` | The setting `invitations.default_days` has one place already, the general settings; the page shows its value and names that place | none |
+| `User-Detail.dc.html` | In the line under the name, `zuletzt da` | The data model keeps no time of the last visit of an account | 0.2.0 |
+| `User-Detail.dc.html` | `Gruppen` | There are no groups yet | 0.2.0 |
+| `User-Detail.dc.html` | `Verbindungswege` | The ways a user gets media belong to the Syncthing work | 0.2.0 |
+| `User-Detail.dc.html` | `Syncthing-Geräte`, `Übertragungsverlauf`, `Bereitstellungsdauer` | No device, transfer or provisioning is recorded yet | 0.2.0 |
+| `User-Detail.dc.html` | `Verknüpfte Instanz` and `Verknüpfung widerrufen` in `Gefahrenbereich` | Linking instances is the work of 0.4.0 | 0.4.0 |
 
 ## Deliberate deviations from the issues
 
