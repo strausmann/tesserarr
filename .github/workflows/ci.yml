@@ -440,7 +440,7 @@ jobs:
         if: steps.app.outputs.exists == 'true'
         run: npm run lint
 
-      - name: Vitest (resources/js/lib at least 80 %)
+      - name: Vitest (resources/js/lib at least 80 %, each Svelte component 70 %)
         if: steps.app.outputs.exists == 'true'
         run: npx vitest run --coverage
 

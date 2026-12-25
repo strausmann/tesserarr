@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Dialog from '@/components/ui/Dialog.svelte';
     import Field from '@/components/ui/Field.svelte';
     import { confirmWithCode, confirmWithPasskey, confirmWithPassword, confirmWithUpstream, isCode } from '@/lib/confirmation';
-    import type { ProofKind } from '@/lib/confirmation';
+    import type { ConfirmResult, ProofKind } from '@/lib/confirmation';
     import { currentConfirmation, settleConfirmation } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
     import { explainPasskeyError } from '@/lib/passkeys';
@@ -73,15 +73,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         if (pending === null) {
             return;
         }
-        busy = true;
-        error = '';
-        const result = await confirmWithUpstream(pending.action);
-        busy = false;
-        if (result.ok) {
-            settleConfirmation(true);
-        } else {
-            error = result.message || t('confirmation.failed');
-        }
+        const { action } = pending;
+        await send(() => confirmWithUpstream(action));
     }
 
     async function withSecret(event: SubmitEvent): Promise<void> {
@@ -89,14 +82,25 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         if (pending === null) {
             return;
         }
+        const { action } = pending;
+        await send(() => (way === 'totp' ? confirmWithCode(action, code) : confirmWithPassword(action, password)));
+    }
+
+    /** Sends one proof; a request that gets no answer (offline, a restart) leaves the dialog usable and says so. */
+    async function send(request: () => Promise<ConfirmResult>): Promise<void> {
         busy = true;
         error = '';
-        const result = way === 'totp' ? await confirmWithCode(pending.action, code) : await confirmWithPassword(pending.action, password);
-        busy = false;
-        if (result.ok) {
-            settleConfirmation(true);
-        } else {
-            error = result.message || t('confirmation.failed');
+        try {
+            const result = await request();
+            if (result.ok) {
+                settleConfirmation(true);
+            } else {
+                error = result.message || t('confirmation.failed');
+            }
+        } catch {
+            error = t('confirmation.failed');
+        } finally {
+            busy = false;
         }
     }
 </script>
