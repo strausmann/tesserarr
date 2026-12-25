@@ -172,6 +172,18 @@ it('keeps a socket with the account of its first subscription', function () {
     expect(stillConnected($client))->toBeFalse();
 });
 
+it('passes no message of a client on, subscribed or not', function () {
+    [, $member, $subscription] = heldSignature($this->port);
+    expect(subscribeAndListen($member, $subscription))->toBe(['pusher_internal:subscription_succeeded', true]);
+    $stranger = new ReverbClient($this->port, (string) config('broadcasting.connections.reverb.key'));
+
+    foreach ([$member, $stranger] as $sender) {
+        $sender->send('client-forged', ['state' => 'online'], 'private-status');
+
+        expect($sender->read()['event'] ?? null)->toBe('pusher:error');
+    }
+});
+
 it('refuses a private channel without the account it was signed for', function () {
     $client = new ReverbClient($this->port, (string) config('broadcasting.connections.reverb.key'));
     // Signed with the app secret, as before the account was named: still not enough.

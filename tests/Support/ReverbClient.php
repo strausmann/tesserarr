@@ -42,9 +42,9 @@ final class ReverbClient
     }
 
     /** @param array<string, mixed> $data */
-    public function send(string $event, array $data): void
+    public function send(string $event, array $data, ?string $channel = null): void
     {
-        $payload = (string) json_encode(['event' => $event, 'data' => $data]);
+        $payload = (string) json_encode(array_filter(['event' => $event, 'channel' => $channel, 'data' => $data], fn (mixed $value) => $value !== null));
         $length = strlen($payload);
         $mask = random_bytes(4);
         $header = "\x81".($length < 126 ? chr(0x80 | $length) : chr(0x80 | 126).pack('n', $length));
