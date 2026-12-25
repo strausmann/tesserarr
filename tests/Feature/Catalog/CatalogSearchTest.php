@@ -119,6 +119,24 @@ it('answers at most 50 hits over all shares', function () {
     expect(findFolders($friend, 'licht')->assertOk()->json('hits'))->toHaveCount(50);
 });
 
+it('says that hits were cut off, and only when more than 50 folders match', function (int $folders, bool $truncated) {
+    $share = indexedShare(array_map(fn (int $i) => 'Serien/Licht'.str_pad((string) $i, 3, '0', STR_PAD_LEFT), range(1, $folders)));
+    $friend = catalogFriend();
+    grantOn($share, $friend, 'Serien');
+
+    findFolders($friend, 'licht')->assertOk()->assertJson(['truncated' => $truncated]);
+})->with([[50, false], [51, true]]);
+
+it('says that hits were cut off when a later share no longer fits', function () {
+    $first = indexedShare(array_map(fn (int $i) => 'Serien/Licht'.str_pad((string) $i, 3, '0', STR_PAD_LEFT), range(1, 50)), 'A-NAS');
+    $second = indexedShare(['Filme/Lichtspiel'], 'B-NAS');
+    $friend = catalogFriend();
+    grantOn($first, $friend, 'Serien');
+    grantOn($second, $friend, 'Filme');
+
+    findFolders($friend, 'licht')->assertOk()->assertJson(['truncated' => true]);
+});
+
 it('refuses a request without a query or with one that is far too long', function () {
     $friend = catalogFriend();
 

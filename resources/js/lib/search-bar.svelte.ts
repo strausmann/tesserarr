@@ -10,6 +10,8 @@ export type SearchResult = {
     name: string;
     tag?: string;
     sub: string;
+    /** The hit leads nowhere for this account: it is information, not a button. */
+    inert?: boolean;
 };
 
 /**
@@ -21,6 +23,8 @@ export type SearchSource = {
     label: string;
     /** The sentence the dialog says before a query is typed ("Type a title …"). */
     hint: string;
+    /** What the empty field says it takes. */
+    placeholder?: string;
     /** Characters a query needs at least; fewer are not asked. */
     minLength?: number;
     lookup: Lookup<SearchResult>;

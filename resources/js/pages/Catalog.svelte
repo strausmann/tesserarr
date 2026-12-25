@@ -190,12 +190,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     useSearch(() => ({
         label: t('search.catalog.label'),
         hint: t('search.catalog.hint'),
+        placeholder: t('search.catalog.placeholder'),
         minLength: MIN_SEARCH,
         lookup: async (query, signal) => {
-            const hits = await searchCatalog(query, signal);
+            const { hits, truncated } = await searchCatalog(query, signal);
             found.clear();
 
-            return hits.map((hit) => {
+            const results = hits.map((hit) => {
                 const key = `${hit.share_id}:${hit.path}`;
                 found.set(key, hit);
 
@@ -205,6 +206,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     sub: [hit.share_name, hit.path, hit.size_bytes === null ? null : formatBytes(hit.size_bytes, locale)].filter(Boolean).join(' · '),
                 };
             });
+
+            return { results, truncated };
         },
         onpick: (result) => {
             const hit = found.get(result.key);

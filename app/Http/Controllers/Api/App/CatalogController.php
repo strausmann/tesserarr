@@ -64,8 +64,11 @@ final class CatalogController extends Controller
             return response()->json(['error' => 'fragment_too_short', 'min' => FolderIndex::MIN_SEARCH_FRAGMENT], 422);
         }
 
+        $found = $this->catalogSearch->search($user, (string) $valid['q']);
+
         return response()->json([
-            'hits' => array_map(fn (CatalogHit $hit) => $hit->toArray(), $this->catalogSearch->search($user, (string) $valid['q'])),
+            'hits' => array_map(fn (CatalogHit $hit) => $hit->toArray(), $found['hits']),
+            'truncated' => $found['truncated'],
         ]);
     }
 

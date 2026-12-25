@@ -27,6 +27,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         hint = '',
         minLength = 1,
         closeWhen = '',
+        placeholder = undefined,
+        selectable = () => true,
         open = $bindable(false),
     }: {
         label: string;
@@ -42,6 +44,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
          * open search closes then, or its dialog would be hidden with the bar and the page would stay locked.
          */
         closeWhen?: string;
+        /** What the empty field says it takes (Status-Phone.dc.html, Catalog-Phone.dc.html). */
+        placeholder?: string;
+        /** A hit that leads nowhere (the account may not open it) is shown as text, not as a button. */
+        selectable?: (result: T) => boolean;
         open?: boolean;
     } = $props();
 
@@ -49,6 +55,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const search = new Search<T>(lookup, SEARCH_DELAY_MS, minLength);
     let trigger = $state<HTMLButtonElement | null>(null);
     let field = $state<HTMLInputElement | null>(null);
+
+    const more = $derived(t('search.more', { count: search.results.length }));
 
     // Announced only once there is an answer: never "no results" while the
     // search still waits or asks.
@@ -59,8 +67,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         if (search.status === 'error') {
             return t('search.error');
         }
+        if (search.status === 'short') {
+            return t('search.short', { n: minLength });
+        }
         if (search.status !== 'done') {
             return '';
+        }
+        if (search.truncated) {
+            return more;
         }
 
         return search.results.length === 0
@@ -119,19 +133,30 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     bind:open
     {label}
     returnFocus={trigger}
+    showClose={false}
     onclose={() => search.stop()}
 >
     <!-- Escape anywhere in the search (field or a result) closes the list
          first; the dialog closes on the second. -->
     <div class="tr-search" role="presentation" onkeydown={keydown}>
-        <Field
-            purpose="search"
-            bind:input={field}
-            {label}
-            hideLabel
-            value={search.query}
-            oninput={(event) => search.type(event.currentTarget.value)}
-        />
+        <!-- The field and "Cancel" in one row, as the phone artboards draw the open search. -->
+        <div class="tr-search-bar">
+            <Field
+                purpose="search"
+                bind:input={field}
+                {label}
+                hideLabel
+                {placeholder}
+                value={search.query}
+                oninput={(event) => search.type(event.currentTarget.value)}
+            />
+            <button
+                type="button"
+                class="tr-button"
+                data-dialog-close
+                onclick={() => (open = false)}>{t('common.cancel')}</button
+            >
+        </div>
         <p class="sr-only" aria-live="polite">{announcement}</p>
         {#if !search.open && hint && search.query.trim() === ''}
             <p class="tr-search-hint">{hint}</p>
@@ -147,17 +172,27 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <ul class="tr-search-results" aria-label={label}>
                     {#each search.results as result, i (i)}
                         <li>
-                            <button
-                                type="button"
-                                class="tr-search-hit"
-                                onpointerdown={(event) => event.preventDefault()}
-                                onclick={() => pick(result)}
-                            >
-                                {@render item(result)}
-                            </button>
+                            {#if selectable(result)}
+                                <button
+                                    type="button"
+                                    class="tr-search-hit"
+                                    onpointerdown={(event) =>
+                                        event.preventDefault()}
+                                    onclick={() => pick(result)}
+                                >
+                                    {@render item(result)}
+                                </button>
+                            {:else}
+                                <div class="tr-search-hit tr-search-hit--info">
+                                    {@render item(result)}
+                                </div>
+                            {/if}
                         </li>
                     {/each}
                 </ul>
+                {#if search.truncated}
+                    <p class="tr-search-more">{more}</p>
+                {/if}
             {:else if search.status === 'done'}
                 <p class="tr-search-empty">
                     {t('search.empty', { query: search.query })}

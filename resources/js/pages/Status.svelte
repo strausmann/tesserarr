@@ -133,13 +133,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     useSearch(() => ({
         label: t('search.status.label'),
         hint: t('search.status.hint'),
+        placeholder: t('search.status.placeholder'),
         lookup: async (query) => [
             ...connections
                 .filter((c) => matchesSearch(query, c.name, t(`connections.kind.${c.kind}`), connectionSub(c)))
-                .map((c) => ({ key: `connection:${c.slug}`, name: c.name, tag: t(`connections.kind.${c.kind}`), sub: connectionSub(c) })),
+                .map((c) => ({ key: `connection:${c.slug}`, name: c.name, tag: t(`connections.kind.${c.kind}`), sub: connectionSub(c), inert: !can_open })),
             ...satellites
                 .filter((s) => matchesSearch(query, s.name, t('search.kind.satellite'), s.version))
-                .map((s) => ({ key: `satellite:${s.id}`, name: s.name, tag: t('search.kind.satellite'), sub: [s.version, s.last_seen_at ? when(s.last_seen_at) : t('status.never')].filter(Boolean).join(' · ') })),
+                .map((s) => ({ key: `satellite:${s.id}`, name: s.name, tag: t('search.kind.satellite'), sub: [s.version, s.last_seen_at ? when(s.last_seen_at) : t('status.never')].filter(Boolean).join(' · '), inert: !can_open_satellites })),
         ],
         onpick: (result) => {
             if (result.key.startsWith('connection:') && can_open) {
@@ -299,7 +300,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </div>
             <ul class="tr-cardlist tr-narrow-list" aria-label={t('status.services')}>
                 {#each connections as c (c.slug)}
-                    <RowCard title={c.name} sub={connectionSub(c)} detail={failing(c) && test_run?.current !== c.slug && !test_run?.pending?.includes(c.slug) ? t(errorKey(c)) : ''} href={can_open ? `/admin/connections/${c.slug}` : null}>
+                    {#snippet openService()}
+                        <OpenLink href={c.open_url ?? null} label={t('connections.open.named', { name: c.name })} />
+                    {/snippet}
+                    <!-- From 720 px the card list stands in for the table (narrow laptops, tablets): it keeps the table's "Open". -->
+                    <RowCard title={c.name} sub={connectionSub(c)} detail={failing(c) && test_run?.current !== c.slug && !test_run?.pending?.includes(c.slug) ? t(errorKey(c)) : ''} href={can_open ? `/admin/connections/${c.slug}` : null} aside={can_open && c.open_url ? openService : undefined}>
                         {#snippet end()}
                             {#if test_run?.current === c.slug}
                                 <span class="tr-test-row" data-testing>{t('status.row.testing')}</span>

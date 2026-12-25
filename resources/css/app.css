@@ -915,6 +915,27 @@
         gap: 12px;
     }
 
+    .tr-search-bar {
+        display: flex;
+        align-items: center;
+        gap: var(--tr-space-2);
+    }
+
+    .tr-search-bar > .tr-field {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .tr-search-bar > .tr-button {
+        flex: none;
+    }
+
+    /* A hit the account cannot open: information, no hover, no pointer. */
+    .tr-search-hit--info,
+    .tr-search-hit--info:hover {
+        background: transparent;
+    }
+
     .tr-search-results {
         display: flex;
         flex-direction: column;
@@ -964,6 +985,7 @@
 
     .tr-search-empty,
     .tr-search-hint,
+    .tr-search-more,
     .tr-search-waiting {
         margin: 0;
         color: var(--tr-ink-2);
@@ -3244,6 +3266,22 @@
         padding: var(--tr-space-2) var(--tr-space-4);
         color: inherit;
         text-decoration: none;
+    }
+
+    .tr-cardrow--aside {
+        display: flex;
+        align-items: center;
+    }
+
+    .tr-cardrow--aside > .tr-cardrow-body {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .tr-cardrow-aside {
+        display: flex;
+        flex: none;
+        padding-inline-end: var(--tr-space-3);
     }
 
     .tr-cardrow-link {

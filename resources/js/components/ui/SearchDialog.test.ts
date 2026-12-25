@@ -17,6 +17,9 @@ vi.mock('@inertiajs/svelte', () => ({
                 'search.count.one': 'One result',
                 'search.count.other': ':count results',
                 'search.empty': 'Nothing matches “:query”.',
+                'search.short': 'Type at least :n characters.',
+                'search.more': 'More than :count results. Type more to narrow the list.',
+                'common.cancel': 'Cancel',
             },
         },
     },
@@ -131,6 +134,94 @@ describe('SearchDialog', () => {
     it('announces a single result in the singular', async () => {
         await openWith(['Matrix']);
         expect($('[aria-live]')!.textContent?.trim()).toBe('One result');
+    });
+
+    const open = () => {
+        $('button[aria-label="Open search"]')!.click();
+        flushSync();
+    };
+    const type = (value: string) => {
+        const input = $('input[type=search]') as HTMLInputElement;
+        input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        flushSync();
+    };
+    const start = (props: { lookup: () => Promise<string[] | { results: string[]; truncated: boolean }> } & Record<string, unknown>) => {
+        document.body.innerHTML = '';
+        app = mount(SearchDialog, {
+            target: document.body,
+            props: { label: 'Search the shares', item, onpick: vi.fn(), ...props },
+        });
+    };
+
+    it('comes back empty after it was closed before the answer', async () => {
+        start({ lookup: () => new Promise<string[]>(() => {}), hint: 'Type a name' });
+        open();
+        type('mat');
+        await vi.advanceTimersByTimeAsync(100);
+        $('[data-dialog-close]')!.click();
+        flushSync();
+
+        open();
+
+        expect(($('input[type=search]') as HTMLInputElement).value).toBe('');
+        expect($('.tr-search-hint')!.textContent?.trim()).toBe('Type a name');
+        expect($('.tr-search-waiting')).toBeNull();
+    });
+
+    it('announces how many characters are still missing', async () => {
+        start({ lookup: async () => [], minLength: 3 });
+        open();
+        type('ma');
+
+        expect($('[aria-live]')!.textContent?.trim()).toBe('Type at least 3 characters.');
+    });
+
+    it('says that there are more hits than it shows, on screen and to a screen reader', async () => {
+        start({ lookup: async () => ({ results: ['Matrix', 'Mad Max'], truncated: true }) });
+        open();
+        type('mat');
+        await vi.advanceTimersByTimeAsync(250);
+        flushSync();
+
+        expect(document.querySelectorAll('.tr-search-hit')).toHaveLength(2);
+        expect($('.tr-search-more')!.textContent?.trim()).toBe('More than 2 results. Type more to narrow the list.');
+        expect($('[aria-live]')!.textContent?.trim()).toBe('More than 2 results. Type more to narrow the list.');
+
+        type('matr');
+        expect($('.tr-search-more')).toBeNull();
+    });
+
+    it('shows a hit that leads nowhere as plain text, not as a button', async () => {
+        const onpick = vi.fn();
+        start({
+            lookup: async () => ['Matrix', 'Mad Max'],
+            onpick,
+            selectable: (title: string) => title !== 'Matrix',
+        });
+        open();
+        type('mat');
+        await vi.advanceTimersByTimeAsync(250);
+        flushSync();
+
+        const hits = [...document.querySelectorAll('.tr-search-hit')];
+        expect(hits.map((hit) => hit.tagName)).toEqual(['DIV', 'BUTTON']);
+        (hits[0] as HTMLElement).click();
+        flushSync();
+        expect(onpick).not.toHaveBeenCalled();
+        expect($('[role=dialog]')).not.toBeNull();
+    });
+
+    it('has the placeholder of the page in its field and closes with "Cancel"', async () => {
+        start({ lookup: async () => [], placeholder: 'Title or year' });
+        open();
+
+        expect($('input[type=search]')!.getAttribute('placeholder')).toBe('Title or year');
+        const cancel = $('[data-dialog-close]')!;
+        expect(cancel.textContent?.trim()).toBe('Cancel');
+        cancel.click();
+        flushSync();
+        expect($('[role=dialog]')).toBeNull();
     });
 
     it('aborts the question in flight when the page goes away', async () => {

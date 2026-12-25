@@ -219,6 +219,29 @@ describe('the status page, live', () => {
         expect(document.querySelector('a.tr-open')).toBeNull();
     });
 
+    it('offers "Open" in the card list from 720 px up, beside the row link and not inside it', async () => {
+        const connections = [
+            { ...row, open_url: 'https://sonarr.example.org/' },
+            { ...row, slug: 'radarr-1', name: 'Radarr', open_url: null },
+        ];
+        await render('connected', { can_open: true, connections });
+
+        const cards = document.querySelectorAll(
+            'ul[aria-label="status.services"] li',
+        );
+        const open = cards[0].querySelector('a.tr-open')!;
+        expect(open.getAttribute('href')).toBe('https://sonarr.example.org/');
+        expect(open.closest('.tr-cardrow-body')).toBeNull();
+        // Under 720 px the row leads to the connection page only (Status-Phone.dc.html).
+        expect(open.closest('.tr-only-wide')).not.toBeNull();
+        expect(cards[1].querySelector('a.tr-open')).toBeNull();
+        expect(cards[1].querySelector('.tr-cardrow-aside')).toBeNull();
+
+        document.body.innerHTML = '';
+        await render('connected', { connections });
+        expect(document.querySelector('a.tr-open')).toBeNull();
+    });
+
     it('lists the backups with their total, and shows a warning', async () => {
         await render('connected', {
             backups: {
@@ -590,17 +613,27 @@ describe('the search of the top bar', () => {
         return searchBar.source!;
     }
     const signal = () => new AbortController().signal;
+    /** The status page answers with a plain list: its rows are all there. */
+    const hits = async (
+        found: Awaited<ReturnType<typeof source>>,
+        query: string,
+    ) => {
+        const answer = await found.lookup(query, signal());
+
+        return Array.isArray(answer) ? answer : answer.results;
+    };
 
     it('finds services and satellites by name or kind and labels each with its kind', async () => {
         const found = await source();
 
         expect(found.minLength ?? 1).toBe(1);
-        expect(
-            (await found.lookup('son', signal())).map((r) => [r.key, r.tag]),
-        ).toEqual([['connection:sonarr-1', 'connections.kind.sonarr']]);
-        expect(
-            (await found.lookup('keller', signal())).map((r) => r.key),
-        ).toEqual(['connection:syncthing-1', 'satellite:7']);
+        expect((await hits(found, 'son')).map((r) => [r.key, r.tag])).toEqual([
+            ['connection:sonarr-1', 'connections.kind.sonarr'],
+        ]);
+        expect((await hits(found, 'keller')).map((r) => r.key)).toEqual([
+            'connection:syncthing-1',
+            'satellite:7',
+        ]);
         expect(await found.lookup('radarr', signal())).toEqual([]);
     });
 
@@ -609,6 +642,26 @@ describe('the search of the top bar', () => {
 
         expect(await found.lookup('son', signal())).toEqual([]);
         expect(await found.lookup('keller', signal())).toEqual([]);
+    });
+
+    it('marks a hit as information when the account may not open it', async () => {
+        const closed = await source();
+        expect(
+            (await hits(closed, 'keller')).map((r) => [r.key, r.inert]),
+        ).toEqual([
+            ['connection:syncthing-1', true],
+            ['satellite:7', true],
+        ]);
+
+        document.body.innerHTML = '';
+        const opening = await source({
+            can_open: true,
+            can_open_satellites: true,
+        });
+        expect((await hits(opening, 'keller')).map((r) => r.inert)).toEqual([
+            false,
+            false,
+        ]);
     });
 
     it('opens the connection or the satellites with the right to, and does nothing without it', async () => {

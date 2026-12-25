@@ -629,21 +629,27 @@ describe('Catalog page', () => {
                 new AbortController().signal,
             );
             expect(fetched.at(-1)).toBe('/api/v1/app/catalog/search?q=licht');
-            expect(results).toEqual([
-                {
-                    key: '2:Drama/Abendlicht',
-                    name: 'Abendlicht',
-                    sub: 'Films · Drama/Abendlicht · 1.5 KB',
-                },
-            ]);
+            expect(results).toEqual({
+                truncated: false,
+                results: [
+                    {
+                        key: '2:Drama/Abendlicht',
+                        name: 'Abendlicht',
+                        sub: 'Films · Drama/Abendlicht · 1.5 KB',
+                    },
+                ],
+            });
         });
 
         it('opens the folder of a hit in its own share', async () => {
             const source = await searchOnPage();
-            const [result] = await source.lookup(
+            const answered = await source.lookup(
                 'licht',
                 new AbortController().signal,
             );
+            const [result] = Array.isArray(answered)
+                ? answered
+                : answered.results;
             fetched.length = 0;
 
             source.onpick(result);

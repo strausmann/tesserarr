@@ -161,14 +161,21 @@ describe('the update notice', () => {
         });
     }
 
+    /**
+     * Waits until the answers to the questions are worked through: a claim that the notice stays means nothing
+     * before the answer that could take it down was read.
+     */
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
     it('keeps the notice when the server still names the new version', async () => {
         const probe = vi.fn(async () => SERVER);
         const notice = withServer(probe);
         notice.note(SERVER);
 
         notice.note(BUILT_FOR);
-        await vi.waitFor(() => expect(probe).toHaveBeenCalledOnce());
+        await settled();
 
+        expect(probe).toHaveBeenCalledOnce();
         expect(notice.state.version).toBe(SERVER);
     });
 
@@ -178,9 +185,50 @@ describe('the update notice', () => {
         notice.note(SERVER);
 
         notice.note(BUILT_FOR);
-        await vi.waitFor(() => expect(probe).toHaveBeenCalledOnce());
+        await settled();
 
+        expect(probe).toHaveBeenCalledOnce();
         expect(notice.state.waiting).toBe(true);
+    });
+
+    it('takes the notice down when the server was rolled back to the version of the bundle', async () => {
+        const served = [SERVER, BUILT_FOR, BUILT_FOR];
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(
+                async () =>
+                    new Response('{}', {
+                        headers: headers(served.shift() ?? BUILT_FOR),
+                    }),
+            ),
+        );
+        // The default question to the server, as in the app.
+        const notice = new UpdateNotice({
+            buildVersion: BUILT_FOR,
+            reload,
+            storage: () => window.localStorage,
+        });
+
+        await checkVersion(notice);
+        expect(notice.state.version).toBe(SERVER);
+        await checkVersion(notice);
+        await settled();
+
+        expect(notice.state.waiting).toBe(false);
+    });
+
+    it('ends on the version the server names, whatever order the older answers arrive in', async () => {
+        const probe = vi.fn(async () => '0.1.2');
+        const notice = withServer(probe);
+
+        notice.note('0.1.2');
+        notice.note(BUILT_FOR); // an answer of the server before the update
+        notice.note(SERVER); // and one of the version between
+        notice.note(BUILT_FOR);
+        await settled();
+        await settled();
+
+        expect(notice.state.version).toBe('0.1.2');
     });
 
     it('does not let a slow confirmation undo a newer version that arrived meanwhile', async () => {
@@ -196,8 +244,7 @@ describe('the update notice', () => {
 
         notice.note('0.1.2');
         answer(BUILT_FOR);
-        await Promise.resolve();
-        await Promise.resolve();
+        await settled();
 
         expect(notice.state.version).toBe('0.1.2');
     });
@@ -233,10 +280,10 @@ describe('the update notice', () => {
         expect(notice.state.version).toBe(SERVER);
         releaseOld();
         await old;
-        await vi.waitFor(() =>
-            expect(asked.filter((u) => u === VERSION_URL)).toHaveLength(2),
-        );
+        await settled();
+        await settled();
 
+        expect(asked.filter((u) => u === VERSION_URL)).toHaveLength(2);
         expect(notice.state.version).toBe(SERVER);
     });
 

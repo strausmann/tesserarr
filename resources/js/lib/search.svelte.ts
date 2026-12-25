@@ -14,13 +14,20 @@
  */
 export const SEARCH_DELAY_MS = 250;
 
-export type Lookup<T> = (query: string, signal: AbortSignal) => Promise<T[]>;
+/** An answer that was cut off says so: there are more matches than it holds. */
+export type Found<T> = { results: T[]; truncated: boolean };
+export type Lookup<T> = (
+    query: string,
+    signal: AbortSignal,
+) => Promise<T[] | Found<T>>;
 /** `short`: the query is shorter than the lookup takes; nothing was asked, and nothing may be claimed about results. */
 export type SearchStatus = 'idle' | 'short' | 'waiting' | 'done' | 'error';
 
 export class Search<T> {
     query = $state('');
     results = $state<T[]>([]);
+    /** More matches than `results` holds. */
+    truncated = $state(false);
     status = $state<SearchStatus>('idle');
     /** The list is open while there is a query; Escape closes it first (two steps). */
     open = $state(false);
@@ -46,6 +53,7 @@ export class Search<T> {
         this.#controller?.abort();
         this.#asked++;
         this.results = [];
+        this.truncated = false;
         if (query.trim() === '') {
             this.status = 'idle';
             this.open = false;
@@ -69,7 +77,8 @@ export class Search<T> {
         try {
             const found = await this.#lookup(query, controller.signal);
             if (ticket === this.#asked) {
-                this.results = found;
+                this.results = Array.isArray(found) ? found : found.results;
+                this.truncated = !Array.isArray(found) && found.truncated;
                 this.status = 'done';
             }
         } catch {
@@ -94,13 +103,11 @@ export class Search<T> {
         return false;
     }
 
-    /** Stops whatever is pending (the dialog closed). */
+    /**
+     * The dialog closed: stops whatever is pending and empties the search. A query left standing would come back
+     * with no answer and nothing asking for one.
+     */
     stop(): void {
-        clearTimeout(this.#timer);
-        this.#controller?.abort();
-        this.#asked++;
-        if (this.status === 'waiting') {
-            this.status = 'idle';
-        }
+        this.type('');
     }
 }

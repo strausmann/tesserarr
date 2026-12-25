@@ -351,14 +351,25 @@ describe('searchCatalog', () => {
         const send = vi.fn().mockResolvedValue(answer({ hits: [hit] }));
         const controller = new AbortController();
 
-        expect(await searchCatalog(' ä&b ', controller.signal, send)).toEqual([
-            hit,
-        ]);
+        expect(await searchCatalog(' ä&b ', controller.signal, send)).toEqual({
+            hits: [hit],
+            truncated: false,
+        });
         const [url, init] = send.mock.calls[0];
         expect(url).toBe('/api/v1/app/catalog/search?q=%C3%A4%26b');
         expect(init.signal).toBe(controller.signal);
         expect(init.credentials).toBe('same-origin');
         expect(init.headers['X-Requested-With']).toBe('tesserarr');
+    });
+
+    it('passes on that the server cut the hits off', async () => {
+        const send = vi
+            .fn()
+            .mockResolvedValue(answer({ hits: [hit], truncated: true }));
+
+        expect(
+            await searchCatalog('licht', new AbortController().signal, send),
+        ).toMatchObject({ truncated: true });
     });
 
     it('throws on a refusal, so the dialog says "failed" and not "no results"', async () => {

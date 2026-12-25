@@ -25,7 +25,10 @@ final class CatalogSearch
     public function __construct(private readonly GrantGate $gate) {}
 
     /**
-     * @return list<CatalogHit>
+     * At most LIMIT hits; `truncated` says that more folders match than are answered. The search asks for one hit
+     * more than the limit to know that.
+     *
+     * @return array{hits: list<CatalogHit>, truncated: bool}
      *
      * @throws FragmentTooShort
      */
@@ -33,7 +36,7 @@ final class CatalogSearch
     {
         $hits = [];
         foreach ($this->gate->visibleShares($user) as $share) {
-            $room = self::LIMIT - count($hits);
+            $room = self::LIMIT + 1 - count($hits);
             if ($room <= 0) {
                 break;
             }
@@ -56,6 +59,6 @@ final class CatalogSearch
             }
         }
 
-        return $hits;
+        return ['hits' => array_slice($hits, 0, self::LIMIT), 'truncated' => count($hits) > self::LIMIT];
     }
 }

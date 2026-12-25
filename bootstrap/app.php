@@ -12,6 +12,7 @@ use App\Http\Middleware\LimitRequestBody;
 use App\Http\Middleware\LimitSatelliteAuthFailures;
 use App\Http\Middleware\LimitTokenPathByAddress;
 use App\Http\Middleware\NoteUntrustedProxy;
+use App\Http\Middleware\RejectInvalidUtf8;
 use App\Http\Middleware\RequireAppHeader;
 use App\Http\Middleware\RequireConfirmation;
 use App\Http\Middleware\ReturnToSetup;
@@ -73,6 +74,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // First, so it also logs responses that later middleware short-circuits.
         $middleware->prepend(AccessLog::class);
         $middleware->append(LimitRequestBody::class);
+        // Text that is no UTF-8 is refused with 422 before a query or an answer reads it.
+        $middleware->append(RejectInvalidUtf8::class);
         // On every answer of the application: pages, Inertia, /api/v1/app and
         // /api/v1 (lib/updates.svelte.ts compares it with the bundle).
         $middleware->append(AddVersionHeader::class);

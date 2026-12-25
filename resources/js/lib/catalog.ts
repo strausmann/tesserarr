@@ -359,7 +359,7 @@ export async function searchCatalog(
     signal: AbortSignal,
     send: (url: string, init: RequestInit) => Promise<Response> = (url, init) =>
         appFetch(url, init),
-): Promise<CatalogHit[]> {
+): Promise<{ hits: CatalogHit[]; truncated: boolean }> {
     const response = await appRequest(
         `/api/v1/app/catalog/search?q=${encodeURIComponent(query.trim())}`,
         'GET',
@@ -367,11 +367,14 @@ export async function searchCatalog(
         (input, init) => send(String(input), { ...init, signal }),
     );
     if (!response.ok) throw new LevelError(response.status, 'search_failed');
-    const body = (await response.json()) as { hits?: CatalogHit[] };
+    const body = (await response.json()) as {
+        hits?: CatalogHit[];
+        truncated?: boolean;
+    };
     if (!Array.isArray(body.hits))
         throw new LevelError(500, 'search_malformed');
 
-    return body.hits;
+    return { hits: body.hits, truncated: body.truncated === true };
 }
 
 /** The state of the read of the libraries: not asked yet, asked, answered, or no answer at all. */

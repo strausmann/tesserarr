@@ -851,7 +851,7 @@ export const keyboardCases: KeyboardCase[] = [
                     field: inDialog,
                     buttons: [
                         dialog.getByRole('button', {
-                            name: label('dialog.close'),
+                            name: label('common.cancel'),
                         }),
                     ],
                 };

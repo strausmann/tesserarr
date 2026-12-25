@@ -98,6 +98,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     <SearchDialog
                         label={searchBar.source.label}
                         hint={searchBar.source.hint}
+                        placeholder={searchBar.source.placeholder}
+                        selectable={(result: SearchResult) => !result.inert}
                         minLength={searchBar.source.minLength ?? 1}
                         lookup={searchBar.source.lookup}
                         onpick={searchBar.source.onpick}
