@@ -67,7 +67,7 @@ describe('Sign-in settings: second factor', () => {
         save.form!.requestSubmit();
         expect(inertia.router.put).toHaveBeenCalledWith(
             '/settings/sign-in',
-            { mfa_everybody: true, email_allowed: false },
+            { mfa_everybody: true },
             expect.anything(),
         );
         (
@@ -131,7 +131,7 @@ describe('Sign-in settings: accounts and invitations', () => {
         );
         expect(inertia.router.put).toHaveBeenCalledWith(
             '/settings/sign-in',
-            { mfa_everybody: false, email_allowed: true },
+            { email_allowed: true },
             expect.anything(),
         );
         expect(document.body.textContent).toContain(
@@ -170,6 +170,38 @@ describe('Sign-in settings: accounts and invitations', () => {
         document
             .querySelector<HTMLButtonElement>('button[form="signin-general"]')!
             .form!.requestSubmit();
+
+    it('sends only what was changed, so a page left open turns nothing back', async () => {
+        await render(off);
+        document
+            .querySelector<HTMLInputElement>('input[type="checkbox"]')!
+            .click();
+        flushSync();
+        submit();
+        await tick();
+
+        expect(inertia.router.put.mock.calls[0][1]).toEqual({
+            mfa_everybody: true,
+        });
+    });
+
+    it('shows why the server refused the address switch', async () => {
+        inertia.page.props = {
+            translations: {},
+            permissions: ['settings.manage'],
+            errors: { confirmation: 'confirm-again' },
+        };
+        app = mount(SignIn as Component<Record<string, unknown>>, {
+            target: document.body,
+            props: { mfa: { everybody: false }, accounts: off },
+        });
+        flushSync();
+        await tick();
+
+        expect(
+            document.querySelector('p.tr-error[role="alert"]')?.textContent,
+        ).toBe('confirm-again');
+    });
 
     it('sends nothing when the confirmation of the address switch is cancelled', async () => {
         confirmation.ensureConfirmed.mockResolvedValue(false);

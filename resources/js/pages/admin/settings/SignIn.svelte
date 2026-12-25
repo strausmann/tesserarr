@@ -85,16 +85,23 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     async function save(event: SubmitEvent): Promise<void> {
         event.preventDefault();
-        if (emailAllowed !== accounts.email_allowed && !(await ensureConfirmed('mail_settings', t('confirmation.action.email_allowed')))) {
+        // Only what was changed on this page: a page left open must not turn back what someone else changed meanwhile.
+        const changed: Record<string, boolean> = {};
+        if (everybody !== mfa.everybody) {
+            changed.mfa_everybody = everybody;
+        }
+        if (emailAllowed !== accounts.email_allowed) {
+            changed.email_allowed = emailAllowed;
+        }
+        if (changed.email_allowed !== undefined && !(await ensureConfirmed('mail_settings', t('confirmation.action.email_allowed')))) {
             return;
         }
         busy = true;
-        router.put(
-            '/settings/sign-in',
-            { mfa_everybody: everybody, email_allowed: emailAllowed },
-            { preserveScroll: true, onFinish: () => (busy = false) },
-        );
+        router.put('/settings/sign-in', changed, { preserveScroll: true, onFinish: () => (busy = false) });
     }
+
+    // The server refuses the address switch when the proof is gone meanwhile: say it, nothing else would.
+    const refused = $derived((page.props.errors as Record<string, string> | undefined)?.confirmation ?? null);
 </script>
 
 <AppHead title={t('signin_settings.title')} />
@@ -175,6 +182,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {/if}
         <p class="tr-sub">{t('signin_settings.invitation_days', { count: accounts.invitation_days })}</p>
     </section>
+
+    {#if refused}
+        <p class="tr-error" role="alert">{refused}</p>
+    {/if}
 
     <div class="flex flex-wrap items-center gap-3">
         <button type="submit" form="signin-general" class="tr-button tr-button--primary" disabled={busy || unchanged}>{t('signin_settings.save')}</button>

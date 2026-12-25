@@ -75,11 +75,12 @@ final class SignInSettingsController extends Controller
     public function update(Request $request, #[CurrentUser] User $user): BaseResponse
     {
         $valid = $request->validate([
-            'mfa_everybody' => ['required', 'boolean'],
+            // The page sends only what the person changed: a page left open must not turn another account's change back.
+            'mfa_everybody' => ['sometimes', 'boolean'],
             // Optional: a client that only knows the second factor keeps working and changes nothing else.
             'email_allowed' => ['sometimes', 'boolean'],
         ]);
-        // The page always sends the address switch; only a different value is a change.
+        // Only a different value is a change.
         $allowed = array_key_exists('email_allowed', $valid) ? (bool) $valid['email_allowed'] : null;
         if ($allowed === ($this->settings->get(AccountEmailPolicy::SETTING, false) === true)) {
             $allowed = null;
@@ -93,8 +94,8 @@ final class SignInSettingsController extends Controller
             }
         }
 
-        $everybody = (bool) $valid['mfa_everybody'];
-        if ($everybody !== $this->policy->requiredForEverybody()) {
+        $everybody = array_key_exists('mfa_everybody', $valid) ? (bool) $valid['mfa_everybody'] : null;
+        if ($everybody !== null && $everybody !== $this->policy->requiredForEverybody()) {
             $this->settings->set(MfaPolicy::SETTING, $everybody, Actor::user($user));
         }
         if ($allowed !== null) {

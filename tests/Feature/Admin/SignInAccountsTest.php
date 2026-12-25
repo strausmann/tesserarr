@@ -57,7 +57,23 @@ it('switches the address on with a fresh second factor, once, logged with the ke
     expect(app(Settings::class)->get(AccountEmailPolicy::SETTING))->toBeTrue();
 });
 
-it('refuses to change the address switch without a fresh second factor, and changes nothing else either', function (bool $stored) {
+it('leaves the address switch alone when the page sends only the second factor, and the other way round', function () {
+    $operator = User::factory()->operator()->create();
+    // Another account switched the addresses on while this page was open.
+    app(Settings::class)->set(AccountEmailPolicy::SETTING, true, Actor::user($operator));
+
+    $this->actingAs($operator)->from(route('settings.sign-in.edit'))->put(route('settings.sign-in.update'), ['mfa_everybody' => true])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    expect(app(Settings::class)->get(AccountEmailPolicy::SETTING))->toBeTrue()
+        ->and(app(Settings::class)->get(MfaPolicy::SETTING))->toBeTrue();
+
+    $this->withSession(confirmedFor($operator, SecurityAction::MailSettings))
+        ->put(route('settings.sign-in.update'), ['email_allowed' => false])->assertSessionHasNoErrors();
+    expect(app(Settings::class)->get(AccountEmailPolicy::SETTING))->toBeFalse()
+        ->and(app(Settings::class)->get(MfaPolicy::SETTING))->toBeTrue();
+});
+
+it('refuses to change the address switch without a fresh second factor, and changes nothing else either',function (bool $stored) {
     $operator = User::factory()->operator()->create();
     app(Settings::class)->set(AccountEmailPolicy::SETTING, $stored, Actor::user($operator));
     $before = AuditEntry::query()->count();
