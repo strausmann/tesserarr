@@ -636,6 +636,19 @@ jobs:
           PYTHONDONTWRITEBYTECODE: '1'
         run: python3 -m pytest scripts/ -q
 
+      # The release runs only at night and only from main. Load its configuration here, with the locked
+      # toolchain and without lifecycle scripts, so a plugin that cannot be loaded fails the pull request.
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 'lts/*'
+
+      - name: Install the release tools (locked, no scripts)
+        run: npm --prefix .github/release-tools ci --ignore-scripts --no-audit --no-fund
+
+      - name: The release configuration loads
+        run: node .github/release-tools/check-config.mjs
+
   # docker/base-images.env has no code owner, so Renovate's digest and tag
   # updates merge after green CI. This job keeps the image behind every pin on
   # the allowlist in scripts/base_images.py (owned) and checks that
