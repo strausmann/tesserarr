@@ -2346,6 +2346,16 @@
         border: 2px solid var(--tr-accent);
     }
 
+    /* A switch is one row with its label beside it, not one of the choice cards above. */
+    label.tr-choice:has(> input[role='switch']) {
+        flex-direction: row;
+        align-items: center;
+        min-height: 44px;
+        padding: 0;
+        border: 0;
+        background: none;
+    }
+
     /* The frame of the sign-in pages: as high as the visible area, so the
        field and its button move above the on-screen keyboard (iOS covers
        the page instead of resizing it). */
