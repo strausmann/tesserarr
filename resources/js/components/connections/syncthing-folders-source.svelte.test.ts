@@ -47,6 +47,32 @@ const answer = (label: string): FoldersAnswer => ({
     ],
 });
 
+it('asks no more once the page is left, also when a request was still on its way', async () => {
+    vi.useFakeTimers();
+    inertia.page.props = { translations: {}, errors: {} };
+    let reply: (value: { pending: true }) => void = () => {};
+    const load = vi.fn(
+        () =>
+            new Promise<{ pending: true }>((resolve) => {
+                reply = resolve;
+            }),
+    );
+    app = mount(SyncthingFolders, {
+        target: document.body,
+        props: { slug: 'st', load },
+    });
+    flushSync();
+    expect(load).toHaveBeenCalledTimes(1);
+
+    void unmount(app);
+    app = undefined;
+    reply({ pending: true });
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(load).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+});
+
 it('asks the instance again when the saved address changes, and shows the folders of the new one', async () => {
     inertia.page.props = { translations: {}, errors: {} };
     const load = vi.fn(async () =>

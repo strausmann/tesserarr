@@ -71,7 +71,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         void source;
         untrack(() => void ask());
 
-        return () => clearTimeout(timer);
+        // Leaving the page (or a new source) also drops a request on its way: it must not schedule the next poll.
+        return () => {
+            latest++;
+            clearTimeout(timer);
+        };
     });
 
     const all = $derived(answer && 'ok' in answer && answer.ok ? answer.folders : []);

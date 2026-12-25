@@ -75,7 +75,8 @@ final class ConnectionFolders
             return ['ok' => false, 'error_class' => 'invalid_address'];
         }
 
-        $key = self::CACHE_PREFIX.$connection->getKey();
+        // Keyed by what the answer is about: a saved connection that now names another satellite or address has none.
+        $key = self::CACHE_PREFIX.$connection->getKey().':'.$satellite->getKey().':'.hash('sha256', $base);
         $cached = Cache::get($key);
         if (is_array($cached)) {
             return $cached;
@@ -113,6 +114,7 @@ final class ConnectionFolders
             ->where('satellite_id', $satellite->getKey())
             ->where('type', JobType::SyncthingFolders->value)
             ->where('payload->connection', $connection->getKey())
+            ->where('payload->base_url', $base)
             ->where('created_at', '>', now()->subSeconds(self::SATELLITE_WAIT * 3))
             ->orderByDesc('id')
             ->first();

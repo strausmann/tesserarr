@@ -236,6 +236,27 @@ it('asks a satellite without making anybody wait, keeps the answer for 30 second
     Http::assertNothingSent();
 });
 
+it('does not answer a changed address with the folders of the old one, cached or still on the way', function () {
+    Http::fake();
+    $satellite = foldersSatellite();
+    $jobs = app(SatelliteJobs::class);
+    $folders = fn () => $this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->assertOk()->json();
+
+    // An answer of the old address is cached.
+    $folders();
+    $jobs->finish($satellite, $jobs->claim($satellite)->id, JobStatus::Done, foldersAnswer());
+    expect($folders()['folders'][0]['id'])->toBe('a');
+    $this->connection->forceFill(['base_url' => 'http://moved.example.invalid:8384'])->save();
+    expect($folders())->toBe(['pending' => true])
+        ->and($satellite->jobs()->count())->toBe(2);
+
+    // A job still open for the address before is not the answer for the next one either.
+    $jobs->finish($satellite, $jobs->claim($satellite)->id, JobStatus::Done, foldersAnswer());
+    $this->connection->forceFill(['base_url' => 'http://again.example.invalid:8384'])->save();
+    expect($folders())->toBe(['pending' => true])
+        ->and($satellite->jobs()->count())->toBe(3);
+});
+
 it('asks again after the answer has aged', function () {
     Http::fake();
     $satellite = foldersSatellite();
