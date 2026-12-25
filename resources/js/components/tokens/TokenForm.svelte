@@ -136,7 +136,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         hint={t('tokens.name_hint')}
     />
 
-    <fieldset class="tr-choice">
+    <fieldset class="tr-choice-group">
         <legend class="tr-field-label">{t('tokens.preset')}</legend>
         <div role="radiogroup" class="tr-token-presets">
             {#each presets as option (option.key)}
@@ -167,7 +167,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     <fieldset
         id="tk-permissions"
-        class="tr-choice"
+        class="tr-choice-group"
         aria-describedby={errors.permissions ? 'tk-perm-error' : undefined}
     >
         <legend class="tr-field-label">{t('tokens.permissions')}</legend>

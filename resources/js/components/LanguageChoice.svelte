@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 </script>
 
-<fieldset class="tr-choice">
+<fieldset class="tr-choice-group">
     <legend class="tr-panel-title">{t('settings.language.title')}</legend>
     <p class="text-small text-ink-2">{t('settings.language.description')}</p>
     {#each options as option (option.value)}

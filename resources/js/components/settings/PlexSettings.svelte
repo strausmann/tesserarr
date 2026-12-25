@@ -48,8 +48,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <h2 id="h-plex" class="tr-panel-title">{t('plex.title')}</h2>
         <p class="tr-sub">{t('plex.lead')}</p>
     </div>
-    <label class="tr-choice">
-        <input type="checkbox" role="switch" bind:checked={enabled} aria-describedby="plex-enabled-desc{errors.enabled ? ' plex-enabled-error' : ''}" />
+    <label class="tr-check">
+        <input type="checkbox" role="switch" class="tr-switch" bind:checked={enabled} aria-describedby="plex-enabled-desc{errors.enabled ? ' plex-enabled-error' : ''}" />
         <span class="flex flex-col">
             <span class="font-bold">{t('plex.enabled')}</span>
             <span class="tr-sub" id="plex-enabled-desc">{t('plex.enabled_desc')}</span>

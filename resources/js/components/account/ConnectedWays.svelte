@@ -72,13 +72,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     <ul class="flex flex-col gap-2">
         {#if ways.password}
-            <li class="tr-choice">
+            <li class="tr-card-choice">
                 <span class="font-bold">{t('account.ways.password')}</span>
                 <span class="tr-sub">{t('account.ways.password_meta')}</span>
             </li>
         {/if}
         {#if ways.passkeys > 0}
-            <li class="tr-choice">
+            <li class="tr-card-choice">
                 <span class="font-bold">{t('account.ways.passkeys')}</span>
                 <span class="tr-sub">{t('account.ways.passkeys_meta', { count: ways.passkeys })}</span>
             </li>
@@ -87,7 +87,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <li>
                 <button
                     type="button"
-                    class="tr-choice w-full"
+                    class="tr-card-choice w-full"
                     aria-haspopup="dialog"
                     aria-label={t('account.ways.edit', { name: identityLabel(identity, t) })}
                     onclick={() => edit(identity)}

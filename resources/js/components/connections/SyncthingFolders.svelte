@@ -91,8 +91,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     </div>
     <p class="tr-sub">{t('connections.folders.lead')}</p>
 
-    <label class="tr-choice">
-        <input type="checkbox" role="switch" bind:checked={problemsOnly} />
+    <label class="tr-check">
+        <input type="checkbox" role="switch" class="tr-switch" bind:checked={problemsOnly} />
         <span class="font-bold">{t('connections.folders.problems_only')}</span>
     </label>
 

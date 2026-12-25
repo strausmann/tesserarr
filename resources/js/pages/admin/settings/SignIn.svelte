@@ -111,14 +111,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     <section aria-labelledby="h-mfa" class="tr-panel">
         <h2 id="h-mfa" class="tr-panel-title">{t('signin_settings.mfa')}</h2>
-        <label class="tr-choice">
+        <label class="tr-check">
             <input type="checkbox" bind:checked={everybody} aria-describedby="mfa-everybody-desc" />
             <span class="flex flex-col">
                 <span class="font-bold">{t('signin_settings.everybody')}</span>
                 <span class="tr-sub" id="mfa-everybody-desc">{t('signin_settings.everybody_desc')}</span>
             </span>
         </label>
-        <label class="tr-choice">
+        <label class="tr-check">
             <input type="checkbox" checked disabled aria-describedby="mfa-operators-desc" />
             <span class="flex flex-col">
                 <span class="font-bold">{t('signin_settings.operators')}</span>
@@ -130,14 +130,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <section aria-labelledby="h-methods" class="tr-panel">
         <h2 id="h-methods" class="tr-panel-title">{t('signin_settings.methods')}</h2>
         <p class="tr-sub">{t('signin_settings.methods_lead')}</p>
-        <label class="tr-choice">
+        <label class="tr-check">
             <input type="checkbox" checked disabled aria-describedby="method-passkey-desc" />
             <span class="flex flex-col">
                 <span class="font-bold">{t('signin_settings.passkey')}</span>
                 <span class="tr-sub" id="method-passkey-desc">{t('signin_settings.always_on')}</span>
             </span>
         </label>
-        <label class="tr-choice">
+        <label class="tr-check">
             <input type="checkbox" checked disabled aria-describedby="method-password-desc" />
             <span class="flex flex-col">
                 <span class="font-bold">{t('signin_settings.password')}</span>
@@ -152,10 +152,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     <section aria-labelledby="h-accounts" class="tr-panel">
         <h2 id="h-accounts" class="tr-panel-title">{t('signin_settings.accounts')}</h2>
-        <label class="tr-choice">
+        <label class="tr-check">
             <input
                 type="checkbox"
                 role="switch"
+                class="tr-switch"
                 form="signin-general"
                 bind:checked={emailAllowed}
                 disabled={!maySetEmail}
