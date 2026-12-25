@@ -257,6 +257,7 @@
     "audit.what.placeholder": "for example role.update",
     "audit.who": "Who",
     "audit.who.all": "All",
+    "audit.who.involving": "Involving :name",
     "auth.failed": "Sign-in failed. Check the name and the password.",
     "auth.method_disabled": "This way of signing in is switched off.",
     "auth.throttle": "Too many attempts. Try again in :seconds seconds.",

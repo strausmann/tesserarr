@@ -77,6 +77,20 @@ it('filters by period, origin, actor and action', function () {
     $this->get('/audit?period=1y')->assertSessionHasErrors('period');
 });
 
+it('filters to an account as the page of the account lists it: what it did and what was done to it', function () {
+    $operator = User::factory()->operator()->create(['username' => 'alice']);
+    $anna = User::factory()->create(['username' => 'anna', 'display_name' => '']);
+    logEntries(1, Actor::user($anna));
+    app(AuditLogger::class)->record(AuditAction::UserRenamed, Actor::user($operator), $anna);
+    logEntries(1, Actor::user($operator));
+
+    $this->actingAs($operator)->get("/audit?who=account:{$anna->id}")->assertInertia(fn (Assert $page) => $page
+        ->where('total', 2)
+        // The select shows what it is filtered by.
+        ->where('people', fn ($people) => collect($people)->contains(fn ($person) => $person['value'] === "account:{$anna->id}" && str_contains($person['label'], 'anna'))));
+    $this->get("/audit?who=user:{$anna->id}")->assertInertia(fn (Assert $page) => $page->where('total', 1));
+});
+
 it('names a person by their current username, never by an address', function () {
     $operator = User::factory()->operator()->create(['username' => 'alice', 'display_name' => '', 'email' => 'alice@example.org']);
     logEntries(1, Actor::user($operator));

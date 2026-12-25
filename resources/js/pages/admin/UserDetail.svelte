@@ -230,7 +230,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <section aria-labelledby="h-entries" class="tr-panel">
             <div class="tr-panel-head">
                 <h2 id="h-entries" class="tr-panel-title">{t('users.detail.entries')}</h2>
-                <Link href="/audit?who=user:{account.id}&period=30d" class="tr-button">{t('users.detail.entries_filter')}</Link>
+                <Link href="/audit?who=account:{account.id}&period=30d" class="tr-button">{t('users.detail.entries_filter')}</Link>
             </div>
             {#if entries.length === 0}
                 <EmptyState title={t('users.detail.entries_empty')} body={t('users.detail.entries_empty_body')} />

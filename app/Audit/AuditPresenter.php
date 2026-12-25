@@ -30,11 +30,13 @@ final class AuditPresenter
      *
      * @return Builder<AuditEntry>
      */
-    public static function involving(User $user): Builder
+    public static function involving(User|int $user): Builder
     {
-        return AuditEntry::query()->where(function (Builder $q) use ($user) {
-            $q->where(fn (Builder $acted) => $acted->whereIn('actor_type', [Actor::USER, Actor::TOKEN])->where('actor_id', $user->id))
-                ->orWhere(fn (Builder $subject) => $subject->where('subject_type', 'user')->where('subject_id', $user->id));
+        $id = $user instanceof User ? $user->id : $user;
+
+        return AuditEntry::query()->where(function (Builder $q) use ($id) {
+            $q->where(fn (Builder $acted) => $acted->whereIn('actor_type', [Actor::USER, Actor::TOKEN])->where('actor_id', $id))
+                ->orWhere(fn (Builder $subject) => $subject->where('subject_type', 'user')->where('subject_id', $id));
         });
     }
 

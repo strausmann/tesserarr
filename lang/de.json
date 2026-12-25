@@ -257,6 +257,7 @@
     "audit.what.placeholder": "z. B. role.update",
     "audit.who": "Wer",
     "audit.who.all": "Alle",
+    "audit.who.involving": "Beteiligt: :name",
     "auth.failed": "Anmeldung fehlgeschlagen. Prüfe Namen und Passwort.",
     "auth.method_disabled": "Diese Anmeldung ist abgeschaltet.",
     "auth.throttle": "Zu viele Versuche. Versuche es in :seconds Sekunden noch einmal.",

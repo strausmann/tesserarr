@@ -700,7 +700,7 @@ describe('User detail', () => {
         );
         expect(links).toContain('/media-shares');
         expect(links).toContain('/media-shares/3/grants');
-        expect(links).toContain('/audit?who=user:7&period=30d');
+        expect(links).toContain('/audit?who=account:7&period=30d');
         expect(document.body.textContent).toContain(
             'users.detail.shares_default',
         );

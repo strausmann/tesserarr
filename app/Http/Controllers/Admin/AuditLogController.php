@@ -50,7 +50,7 @@ final class AuditLogController extends Controller
         $filters = $request->validate([
             'period' => ['sometimes', 'string', 'in:'.implode(',', array_keys(self::PERIODS))],
             'source' => ['sometimes', 'string', 'in:all,'.implode(',', array_keys(self::SOURCES))],
-            'who' => ['sometimes', 'nullable', 'string', 'regex:/\A(user:\d+|cli|satellite:\d+)\z/'],
+            'who' => ['sometimes', 'nullable', 'string', 'regex:/\A((user|account|satellite):\d+|cli)\z/'],
             'q' => ['sometimes', 'nullable', 'string', 'max:100'],
         ]);
         // The cursors are read by App\Support\PageParameter: a value nobody can have is no cursor, never a 500.
@@ -82,9 +82,26 @@ final class AuditLogController extends Controller
             'older' => $last !== null && $filtered()->where('id', '<', $last->id)->exists()
                 ? route('audit.index', [...$query, 'before' => $last->id]) : null,
             'filters' => ['period' => $period, 'source' => $source, 'who' => $who, 'q' => $q],
-            'people' => User::query()->orderBy('username')->get(['id', 'username', 'display_name'])
-                ->map(fn (User $user) => ['value' => 'user:'.$user->id, 'label' => $user->shownName()])->values()->all(),
+            'people' => $this->people($who),
         ]);
+    }
+
+    /**
+     * Who the log can be filtered by; an account asked about (from its page) is one more choice.
+     *
+     * @return list<array{value: string, label: string}>
+     */
+    private function people(?string $who): array
+    {
+        $users = User::query()->orderBy('username')->get(['id', 'username', 'display_name']);
+        $people = array_values($users->map(fn (User $user) => ['value' => 'user:'.$user->id, 'label' => $user->shownName()])->all());
+        if ($who !== null && str_starts_with($who, 'account:')) {
+            $id = (int) substr($who, strlen('account:'));
+            $name = $users->firstWhere('id', $id)?->shownName() ?? '#'.$id;
+            array_unshift($people, ['value' => $who, 'label' => __('audit.who.involving', ['name' => $name])]);
+        }
+
+        return $people;
     }
 
     /** @return Builder<AuditEntry> */
@@ -98,6 +115,8 @@ final class AuditLogController extends Controller
                 match ($type) {
                     // An account acts in the interface and through its tokens.
                     'user' => $b->whereIn('actor_type', [Actor::USER, Actor::TOKEN])->where('actor_id', (int) $id),
+                    // As the page of an account lists them: by it and about it.
+                    'account' => $b->whereIn('id', AuditPresenter::involving((int) $id)->select('id')),
                     'satellite' => $b->where('actor_type', Actor::SATELLITE)->where('actor_id', (int) $id),
                     default => $b->where('actor_type', Actor::CLI),
                 };
