@@ -36,8 +36,24 @@ describe('lang files', () => {
     const en = readLang('en');
     const de = readLang('de');
 
+    // The keys one file has and the other lacks: the test names them, so a missing line is found by its key.
+    const missingIn = (
+        from: Record<string, string>,
+        other: Record<string, string>,
+    ) => Object.keys(from).filter((key) => !(key in other));
+
     it('keeps en.json and de.json key-identical', () => {
+        expect(missingIn(en, de), 'in en.json, not in de.json').toEqual([]);
+        expect(missingIn(de, en), 'in de.json, not in en.json').toEqual([]);
         expect(Object.keys(de).sort()).toEqual(Object.keys(en).sort());
+    });
+
+    it('names a key that only one of the files has (the counter-test of the check above)', () => {
+        const onlyEnglish = { 'nav.home': 'Home', 'nav.only': 'Only here' };
+        const german = { 'nav.home': 'Startseite' };
+
+        expect(missingIn(onlyEnglish, german)).toEqual(['nav.only']);
+        expect(missingIn(german, onlyEnglish)).toEqual([]);
     });
 
     it('gives every key a string in both languages', () => {

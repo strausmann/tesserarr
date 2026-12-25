@@ -21,4 +21,6 @@ export const connectionEditPhone: ArtboardSpec = {
         ],
         states: ['filled', 'error'],
     },
+    // A stored key is shown as stored, as on the desktop board; "Ersetzen" opens the field.
+    pageNames: { 'password:Neuer API-Schlüssel': 'button:Ersetzen' },
 };

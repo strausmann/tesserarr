@@ -8,6 +8,7 @@ declare(strict_types=1);
 use App\Models\User;
 use App\Runtime\E2eImage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 
@@ -125,7 +126,42 @@ it('reuses the fixture account on a second sign-in', function () {
     expect(User::query()->count())->toBe(1);
 });
 
-it('starts each sign-in with an empty throttle counter, so what an earlier spec used up cannot refuse the next', function () {
+// Parallel workers of the browser tests sign in as the same account at the same moment: taking the role away and
+// giving it again collided on model_has_roles_pkey (a 500 on /_testing/login).
+it('leaves the role rows alone when the account already has its role, and repairs them otherwise', function () {
+    bootE2eImage($this->root);
+    $this->get('/_testing/login/operator');
+
+    $writes = [];
+    DB::listen(function ($query) use (&$writes) {
+        if (str_contains($query->sql, 'model_has_roles') && ! str_starts_with($query->sql, 'select')) {
+            $writes[] = $query->sql;
+        }
+    });
+    $this->get('/_testing/login/operator');
+    expect($writes)->toBe([]);
+
+    User::query()->sole()->syncRoles(['user']);
+    $this->get('/_testing/login/operator');
+    expect(User::query()->sole()->getRoleNames()->all())->toBe(['operator']);
+});
+
+// Two first sign-ins at once both find the account without its role: the second waits for the first.
+it('locks the account row before it looks at the role', function () {
+    bootE2eImage($this->root);
+
+    $queries = [];
+    DB::listen(function ($query) use (&$queries) {
+        $queries[] = $query->sql;
+    });
+    $this->get('/_testing/login/operator');
+
+    $lock = array_key_first(array_filter($queries, fn (string $sql) => str_contains($sql, 'for update')));
+    $write = array_key_first(array_filter($queries, fn (string $sql) => str_starts_with($sql, 'insert into "model_has_roles"')));
+    expect($lock)->not->toBeNull()->and($write)->not->toBeNull()->and($lock)->toBeLessThan($write);
+});
+
+it('starts each sign-in with an empty throttle counter,so what an earlier spec used up cannot refuse the next', function () {
     bootE2eImage($this->root);
     Route::middleware('web')->get('/_probe/throttled', fn () => 'ok')->middleware('throttle:2,1,probe');
 

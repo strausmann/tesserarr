@@ -2,8 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { expect, test } from './support/test';
-import type { Page } from '@playwright/test';
 import { signInAs } from './support/gate';
+import {
+    connectPlex,
+    plexStub as stub,
+    removeConnection,
+} from './support/plex';
 import { removeShareByName } from './support/share-removal';
 
 // Media shares from Plex libraries (task 22b, MediaShare-FromPlex.dc.html). The Plex server is a stub
@@ -12,52 +16,6 @@ import { removeShareByName } from './support/share-removal';
 // taught once and then translates the other folder.
 
 test.use({ locale: 'de-DE', viewport: { width: 1440, height: 1000 } });
-
-const stub = process.env.E2E_PLEX_URL ?? 'http://plex-stub.invalid:32400';
-
-async function connectPlex(
-    page: Page,
-    name: string,
-    address: string,
-    saveAnyway = false,
-) {
-    await page.goto('/admin/connections/new/plex');
-    await page.getByRole('textbox', { name: 'Anzeigename' }).fill(name);
-    await page
-        .getByRole('textbox', { name: 'Adresse', exact: true })
-        .fill(address);
-    await page.getByRole('button', { name: 'Verbindung anlegen' }).click();
-    await expect(
-        page.getByRole('heading', { name: name, level: 1 }),
-    ).toBeVisible();
-    await page.getByLabel('Plex-Token').fill('e2e-token');
-    await page.getByRole('button', { name: 'Speichern' }).first().click();
-    if (saveAnyway) {
-        // A server that does not answer fails the test of the values; the token is kept on request only.
-        await page.getByRole('button', { name: 'Trotzdem speichern' }).click();
-    }
-    // The save is done when the page says the token is stored. Without this the next navigation cancels a save
-    // that is still on its way: the connection stays without a token, and the import page then (rightly) asks
-    // for a new sign-in instead of naming an unreachable server.
-    await expect(page.getByText('Angemeldet seit')).toBeVisible();
-}
-
-async function removeConnection(page: Page, name: string) {
-    await page.goto('/connections');
-    await page
-        .getByRole('link', { name: new RegExp(name) })
-        .first()
-        .click();
-    await page
-        .getByRole('button', { name: 'Verbindung entfernen' })
-        .first()
-        .click();
-    await page
-        .getByRole('dialog')
-        .getByRole('button', { name: 'Jetzt entfernen' })
-        .click();
-    await expect(page).toHaveURL(/\/connections$/);
-}
 
 test('an operator takes over two libraries, teaches one path pair and the second folder follows', async ({
     page,

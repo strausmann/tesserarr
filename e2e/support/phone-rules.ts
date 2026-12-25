@@ -393,9 +393,12 @@ export async function measurePhone(
             // parts or more, the first one a letter ("users.never_written_text", "a.b.c"). A file name or an address
             // has this shape too, and where one is meant it stands in a technical name (`.tr-code`, code, pre).
             const known = new Set(keys);
+            // Two host names of Plex have the shape of a key and stand in running text; exactly these two, not a pattern.
+            const hosts = new Set(['app.plex.tv', 'plex.tv']);
             const keyShaped = (token: string): boolean =>
                 known.has(token) ||
-                /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(token);
+                (!hosts.has(token) &&
+                    /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(token));
             const shown: string[] = [];
             const words = (value: string | null) =>
                 (value ?? '')

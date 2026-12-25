@@ -37,4 +37,11 @@ export const shares: ArtboardSpec = {
             controls: ['link:Jetzt lesen lassen'],
         },
     },
+    // Making a share is a page of its own (task 22b), reading a folder again is a button of the rules page, and that
+    // page's heading names the share without quotes.
+    pageNames: {
+        'Freigaberegeln in „Serien“': 'Freigaberegeln in Serien',
+        'button:Medienfreigabe anlegen': 'link:Medienfreigabe anlegen',
+        'link:Jetzt lesen lassen': 'button:Jetzt lesen lassen',
+    },
 };

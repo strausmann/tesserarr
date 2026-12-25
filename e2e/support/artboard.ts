@@ -8,6 +8,24 @@ import type {
     ArtboardState,
     ArtboardStateElements,
 } from './views';
+import {
+    showFriendShares,
+    showOpenConnections,
+    showPlexProposals,
+    showShareRules,
+} from './board-data';
+import { withPageProps } from './page-props';
+
+/** The start page of an operator with no satellite, no connection, no invitation and no log line. */
+async function showEmptyStartPage(page: Page): Promise<void> {
+    await withPageProps(page, 'Dashboard', {
+        health: { satellites: [], connections: [] },
+        invitations: { total: 0, items: [] },
+        audit: [],
+    });
+    await page.reload();
+    await expect(page.getByText('Noch nichts zu überwachen')).toBeVisible();
+}
 
 /**
  * Puts a freshly opened view into one state of its artboard and asserts what
@@ -110,6 +128,36 @@ export async function seedStartPage(page: Page): Promise<void> {
 }
 
 /**
+ * The start page data plus an external address for "Sonarr HD" (the board "Status mit Öffnen"): the status page then
+ * has a link that opens the service. Idempotent; comes back to the page it was called on.
+ */
+export async function seedOpenLink(page: Page): Promise<void> {
+    await seedStartPage(page);
+    const back = page.url();
+    await page.goto('/admin/connections/sonarr-hd');
+    const external = page.getByRole('textbox', {
+        name: 'Externe Adresse (zum Öffnen im Browser)',
+    });
+    if ((await external.inputValue()) === '') {
+        await external.fill('https://sonarr.example.invalid');
+        await page
+            .getByRole('button', { name: 'Speichern', exact: true })
+            .first()
+            .click();
+        // The address of the service never answers, so the save may ask first.
+        // Exact: "gespeichert." also ends other sentences of the page.
+        const saved = page.getByText('Gespeichert.', { exact: true });
+        const anyway = page.getByRole('button', { name: 'Trotzdem speichern' });
+        await expect(anyway.or(saved)).toBeVisible({ timeout: 20_000 });
+        if (await anyway.isVisible()) {
+            await anyway.click();
+            await expect(saved).toBeVisible({ timeout: 20_000 });
+        }
+    }
+    await page.goto(back);
+}
+
+/**
  * Opens what the first matching link points to, as a fresh page. Not a click and then a reload: the clicked page starts
  * its own requests at once, and a reload while one is in flight aborts it (`net::ERR_ABORTED` in the gate).
  */
@@ -156,7 +204,12 @@ export async function openShareRules(page: Page): Promise<void> {
         await page.waitForURL(/\/media-shares$/);
     }
     // Opened once, by its address: no notice of the share just made, and the start of the Tab order at the top.
-    await openByAddress(page, 'a[href$="/grants"]:visible');
+    await openByAddress(
+        page,
+        'tr:has-text("Serien") a[href$="/grants"]:visible, li:has-text("Serien") a[href$="/grants"]:visible',
+    );
+    await expect(page).toHaveURL(/\/media-shares\/\d+\/grants$/);
+
     // The folders of the first level are fetched after the page is there: measured once they are in.
     await page.waitForFunction(
         () => document.querySelector('[aria-busy="true"]') === null,
@@ -197,10 +250,11 @@ export const stateFixtures: Record<
             ).toBeVisible();
         },
     },
-    // Task P12: the start page with a satellite, a failing service, an open invitation and the log of all that. The
-    // empty and the "no permission" states are tested with real records in tests/Feature/StartPageSectionsTest.php and
-    // resources/js/pages/dashboard.test.ts: this view needs the data of the artboard in every check.
+    // Task P12: the start page with a satellite, a failing service, an open invitation and the log of all that; then
+    // the same page with nothing in any of them, handed to it (the states run in this order: the handed data stays).
+    // Which account gets which card is tested with real records in tests/Feature/StartPageSectionsTest.php.
     Dashboard: {
+        empty: showEmptyStartPage,
         filled: async (page) => {
             await seedStartPage(page);
             await expect(
@@ -211,6 +265,7 @@ export const stateFixtures: Record<
         },
     },
     'Dashboard (phone)': {
+        empty: showEmptyStartPage,
         filled: async (page) => {
             await seedStartPage(page);
             await expect(page.locator('.tr-tile-count').first()).toBeVisible();
@@ -245,6 +300,13 @@ export const stateFixtures: Record<
             ).toBeVisible();
         },
     },
+    'Catalog (phone)': {
+        empty: async (page) => {
+            await expect(
+                page.getByText('Noch nichts im Katalog', { exact: true }),
+            ).toBeVisible();
+        },
+    },
     // At least the operator of the sign-in is listed. Filled: one open
     // invitation, made through its dialog; empty: every open one revoked
     // through the detail dialog (task 10).
@@ -256,9 +318,8 @@ export const stateFixtures: Record<
                     .or(page.getByText('e2e-operator'))
                     .first(),
             ).toBeVisible();
-            const table = page.getByRole('table', {
-                name: 'Offene Einladungen',
-            });
+            // A table on a wide screen, a list of cards on a phone.
+            const table = control(page, 'table:Offene Einladungen');
             if (!(await table.isVisible())) {
                 await page.getByRole('button', { name: 'Einladen' }).click();
                 const create = page.getByRole('dialog', {
@@ -385,11 +446,22 @@ export const stateFixtures: Record<
             ).toBeDisabled();
         },
     },
-    // The pages of the account, the new share and the rules of a share (issue #15, #282): no artboard of their own is
-    // compared, the view is here for the gate (widths, focus, axe, the phone rules) at every size.
+    // The page of an account (issue #15, #282) has no artboard compared: the view is here for the gate (widths, focus,
+    // axe, the phone rules) at every size. The new share, the open links and the rules of a share show the data of
+    // their boards, handed to the page (e2e/support/board-data.ts).
     'User detail': { filled: openFirstAccount },
-    'New media share': { filled: async () => undefined },
-    'Rules of a share': { filled: openShareRules },
+    'New media share': { filled: showPlexProposals },
+    'Connections (open)': { filled: showOpenConnections },
+    'Rules of a share': {
+        filled: async (page) => {
+            await openShareRules(page);
+            await showShareRules(page, 'filled');
+        },
+        empty: async (page) => {
+            await openShareRules(page);
+            await showShareRules(page, 'empty');
+        },
+    },
     // At least one share, made through its page as on the artboard; the
     // folder is one the e2e image holds and the app may read.
     'Media shares': {
@@ -461,8 +533,10 @@ export const stateFixtures: Record<
             ).toBeVisible();
         },
     },
-    // A friend nothing has been shared with yet.
+    'Friend share (open in Plex)': { filled: showFriendShares },
+    // A friend nothing has been shared with yet; then one share handed to the page.
     'Friend home': {
+        filled: showFriendShares,
         empty: async (page) => {
             await expect(
                 page.getByRole('heading', {
@@ -474,8 +548,18 @@ export const stateFixtures: Record<
     },
 };
 
+// The phone views are the same pages: they put them into the states of the desktop views.
+stateFixtures['Login (phone)'] = stateFixtures.Login;
+stateFixtures['Connections (phone)'] = stateFixtures.Connections;
+stateFixtures['Friend home (phone)'] = stateFixtures['Friend home'];
+
+stateFixtures['My account (phone)'] = stateFixtures['My account (operator)'];
+stateFixtures['General settings (phone)'] = stateFixtures['General settings'];
+stateFixtures['Users (phone)'] = stateFixtures.Users;
+stateFixtures['New media share (phone)'] = stateFixtures['New media share'];
+
 /** Creates the own role "Mitbetreuer" on /roles unless it exists already. */
-async function ensureOwnRole(page: Page): Promise<void> {
+export async function ensureOwnRole(page: Page): Promise<void> {
     await page.goto('/roles');
     const remove = page.getByRole('button', {
         name: 'Rolle „Mitbetreuer“ löschen',
@@ -490,6 +574,11 @@ async function ensureOwnRole(page: Page): Promise<void> {
             .getByRole('dialog')
             .getByRole('button', { name: 'Rolle anlegen' })
             .click();
+        // A run of the same view at another size may have created it meanwhile: then the form says the name is taken.
+        const refused = page.locator('[role="dialog"] [aria-invalid="true"]');
+        await expect(remove.or(refused).first()).toBeVisible();
+        // Loaded anew either way, so the gate meets the page as it opens: no dialog, the focus at its start.
+        await page.goto('/roles');
     }
     await expect(remove).toBeVisible();
 }

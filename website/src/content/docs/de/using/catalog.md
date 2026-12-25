@@ -9,6 +9,10 @@ für alle offen sind, und Ordner, die nur für dich offen sind, sehen gleich aus
 - **Wähle eine Freigabe** (wenn es mehrere gibt) und öffne einen Ordner, um hineinzugehen. Der Pfad über der Liste führt
   zurück nach oben.
 - **Titel suchen** grenzt die Ebene, auf der du bist, nach dem Namen ein.
+- **Am Handy** öffnet die Lupe in der Kopfleiste, neben der Live-Anzeige, eine Suche über alle Freigaben, die du
+  sehen kannst. Gib mindestens drei Buchstaben ein; die Treffer zeigen Titel, Freigabe und Pfad, ein Tipp öffnet den
+  Ordner. Das erste Escape schließt die Trefferliste, das zweite die Suche. Du findest nur, was der Katalog dir zeigt.
+  Die Suche zeigt höchstens 50 Treffer; passen mehr Ordner, sagt sie das, und du grenzt durch mehr Eingabe ein.
 - **Ansicht** wechselt zwischen Liste und Kacheln; die Seite merkt sich deine Wahl in diesem Browser.
 - Die **Anfangsbuchstaben** über der Liste springen zum ersten Titel mit diesem Buchstaben, egal wie lang die Ebene ist.
   Die Seite lädt die Buchstaben neben dem aktuellen im Hintergrund vor, wenn der Browser untätig ist, außer du sparst

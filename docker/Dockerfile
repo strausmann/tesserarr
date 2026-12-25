@@ -236,9 +236,17 @@ COPY routes/testing.php /app/routes/testing.php
 RUN composer dump-autoload --no-dev --classmap-authoritative --no-scripts --no-interaction \
     && rm /usr/local/bin/composer \
     && touch /app/.e2e-image \
-    && install -d -m 0755 /srv/media-test/a /srv/media-test/b /srv/media-test/c /srv/media-test/artboard
+    && install -d -m 0755 /srv/media-test/a /srv/media-test/b /srv/media-test/c /srv/media-test/artboard /srv/media-test/titles \
+    && for letter in A B C D E F G H I J K L M N O P Q R S T U V W Y Z; do \
+         for n in 1 2 3; do \
+           install -d -m 0755 "/srv/media-test/titles/$letter Show $n/Season 1" \
+           && : > "/srv/media-test/titles/$letter Show $n/Season 1/episode.mkv"; \
+         done; \
+       done
 # Folders for the media share tests (task 22b): a share may not lie in the application or on a system path, so the
-# tests of the page use these. They exist in this stage only.
+# tests of the page use these. They exist in this stage only. `titles` holds 75 titles with 25 initial letters
+# and one empty file each, made at build time (a few hundred bytes of metadata), so that the filled states of the
+# catalogue (list, jump bar, "Weitere 50 laden") have something to show (issue #285).
 USER tesserarr
 
 # -----------------------------------------------------------------------------

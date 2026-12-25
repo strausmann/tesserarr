@@ -824,6 +824,7 @@ export const keyboardCases: KeyboardCase[] = [
         covers: [
             'resources/js/pages/Catalog.svelte#search:catalog.search',
             'resources/js/pages/Catalog.svelte#combobox:n1',
+            'resources/js/layouts/app/AppSidebarLayout.svelte#dialog:n1',
         ],
         path: '/catalog',
         as: 'operator',
@@ -832,6 +833,29 @@ export const keyboardCases: KeyboardCase[] = [
             const field = page.getByRole('searchbox', {
                 name: label('catalog.search'),
             });
+            // Below 720 px the page has no field: the magnifier of the top bar opens the search as a dialog (#285).
+            // With the keyboard open, its field and its close button stay in sight.
+            if (!(await field.isVisible())) {
+                await page
+                    .locator('header')
+                    .getByRole('button', { name: label('search.open') })
+                    .click();
+                const dialog = page.getByRole('dialog', {
+                    name: label('search.catalog.label'),
+                });
+                const inDialog = dialog.getByRole('searchbox');
+                await inDialog.focus();
+                await page.keyboard.type('alpha');
+
+                return {
+                    field: inDialog,
+                    buttons: [
+                        dialog.getByRole('button', {
+                            name: label('common.cancel'),
+                        }),
+                    ],
+                };
+            }
             await field.focus();
             await page.keyboard.type('alpha');
 

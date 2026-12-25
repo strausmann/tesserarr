@@ -47,6 +47,8 @@ function fresh(storage: Storage | null = window.localStorage): UpdateNotice {
         buildVersion: BUILT_FOR,
         reload,
         storage: () => storage,
+        // The server answers the version of the bundle, unless a case says otherwise.
+        probe: async () => BUILT_FOR,
     });
 }
 
@@ -134,7 +136,7 @@ describe('the update notice', () => {
         expect(reload).not.toHaveBeenCalled();
     });
 
-    it('takes the banner down when the server reports the bundle version again', () => {
+    it('takes the banner down when the server reports the bundle version again', async () => {
         const notice = fresh();
         show(notice);
         notice.note(SERVER);
@@ -142,11 +144,147 @@ describe('the update notice', () => {
         expect(box()).not.toBeNull();
 
         notice.note(BUILT_FOR);
+        await vi.waitFor(() => expect(notice.state.waiting).toBe(false));
         flushSync();
 
-        expect(notice.state.waiting).toBe(false);
         expect(box()).toBeNull();
         expect(toast()).toBeNull();
+    });
+
+    /** A notice whose server answers the confirming question the way the case says. */
+    function withServer(probe: () => Promise<string | null>): UpdateNotice {
+        return new UpdateNotice({
+            buildVersion: BUILT_FOR,
+            reload,
+            storage: () => window.localStorage,
+            probe,
+        });
+    }
+
+    /**
+     * Waits until the answers to the questions are worked through: a claim that the notice stays means nothing
+     * before the answer that could take it down was read.
+     */
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    it('keeps the notice when the server still names the new version', async () => {
+        const probe = vi.fn(async () => SERVER);
+        const notice = withServer(probe);
+        notice.note(SERVER);
+
+        notice.note(BUILT_FOR);
+        await settled();
+
+        expect(probe).toHaveBeenCalledOnce();
+        expect(notice.state.version).toBe(SERVER);
+    });
+
+    it('keeps the notice when the server cannot confirm the older version', async () => {
+        const probe = vi.fn(async () => null);
+        const notice = withServer(probe);
+        notice.note(SERVER);
+
+        notice.note(BUILT_FOR);
+        await settled();
+
+        expect(probe).toHaveBeenCalledOnce();
+        expect(notice.state.waiting).toBe(true);
+    });
+
+    it('takes the notice down when the server was rolled back to the version of the bundle', async () => {
+        const served = [SERVER, BUILT_FOR, BUILT_FOR];
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(
+                async () =>
+                    new Response('{}', {
+                        headers: headers(served.shift() ?? BUILT_FOR),
+                    }),
+            ),
+        );
+        // The default question to the server, as in the app.
+        const notice = new UpdateNotice({
+            buildVersion: BUILT_FOR,
+            reload,
+            storage: () => window.localStorage,
+        });
+
+        await checkVersion(notice);
+        expect(notice.state.version).toBe(SERVER);
+        await checkVersion(notice);
+        await settled();
+
+        expect(notice.state.waiting).toBe(false);
+    });
+
+    it('ends on the version the server names, whatever order the older answers arrive in', async () => {
+        const probe = vi.fn(async () => '0.1.2');
+        const notice = withServer(probe);
+
+        notice.note('0.1.2');
+        notice.note(BUILT_FOR); // an answer of the server before the update
+        notice.note(SERVER); // and one of the version between
+        notice.note(BUILT_FOR);
+        await settled();
+        await settled();
+
+        expect(notice.state.version).toBe('0.1.2');
+    });
+
+    it('does not let a slow confirmation undo a newer version that arrived meanwhile', async () => {
+        let answer: (version: string) => void = () => undefined;
+        const probe = vi.fn(
+            () => new Promise<string>((resolve) => (answer = resolve)),
+        );
+        const notice = withServer(probe);
+        notice.note(SERVER);
+        notice.note(BUILT_FOR);
+        notice.note(BUILT_FOR);
+        expect(probe).toHaveBeenCalledOnce();
+
+        notice.note('0.1.2');
+        answer(BUILT_FOR);
+        await settled();
+
+        expect(notice.state.version).toBe('0.1.2');
+    });
+
+    it('keeps the notice when a slow answer of the old server overtakes the version check', async () => {
+        // The order of the e2e trace: /broadcasting/auth was sent before the restart and answered after the
+        // version check that had named the new version.
+        let releaseOld: () => void = () => undefined;
+        const gate = new Promise<void>((resolve) => (releaseOld = resolve));
+        const asked: string[] = [];
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (input: string) => {
+                asked.push(input);
+                if (input === '/broadcasting/auth') {
+                    await gate;
+
+                    return new Response('{}', { headers: headers(BUILT_FOR) });
+                }
+
+                return new Response('{}', { headers: headers(SERVER) });
+            }),
+        );
+        // The default question to the server, as in the app.
+        const notice = new UpdateNotice({
+            buildVersion: BUILT_FOR,
+            reload,
+            storage: () => window.localStorage,
+        });
+
+        const old = appFetch('/broadcasting/auth', undefined, notice);
+        await checkVersion(notice);
+        expect(notice.state.version).toBe(SERVER);
+        releaseOld();
+        await old;
+        await settled();
+        await settled();
+
+        expect(asked.filter((u) => u === VERSION_URL)).toHaveLength(2);
+        expect(notice.state.version).toBe(SERVER);
     });
 
     it('reads the version from error responses too', async () => {
@@ -202,7 +340,7 @@ describe('the update notice', () => {
         expect(notice.state.version).toBe('0.2.0');
         handlers.error!(new Error('network'));
         handlers.response!({ headers: { 'x-tesserarr-version': BUILT_FOR } });
-        expect(notice.state.waiting).toBe(false);
+        await vi.waitFor(() => expect(notice.state.waiting).toBe(false));
         stop();
     });
 

@@ -20,6 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         detail = '',
         href = null,
         end,
+        aside,
     }: {
         title: string;
         sub?: string;
@@ -27,10 +28,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         detail?: string;
         href?: string | null;
         end?: Snippet;
+        /** A second action of the row, beside the row and outside its link (a link never holds a link). */
+        aside?: Snippet;
     } = $props();
 </script>
 
-<li class="tr-cardrow">
+<li class={['tr-cardrow', aside && 'tr-cardrow--aside']}>
     {#if href}
         <Link {href} class="tr-cardrow-body tr-cardrow-link">
             <span class="tr-cardrow-text">
@@ -55,4 +58,5 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {#if end}<span class="tr-cardrow-end">{@render end()}</span>{/if}
         </div>
     {/if}
+    {#if aside}<span class="tr-cardrow-aside tr-only-wide">{@render aside()}</span>{/if}
 </li>

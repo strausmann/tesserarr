@@ -50,4 +50,24 @@ export type ArtboardSpec = {
      * of `expect`, which holds what the artboard shows.
      */
     additions?: string[];
+    /**
+     * What the page calls an element of the board, where it names it differently on purpose (the reason stands in
+     * docs/designs/0.1.0/README.md). `expect` and `inState` keep the board's words; a view takes the page's.
+     */
+    pageNames?: Record<string, string>;
 };
+
+/** A link out of Tesserarr says in its accessible name that it opens a new tab (the boards only draw the icon). */
+export function opensInNewTab(controls: string[]): Record<string, string> {
+    return Object.fromEntries(
+        controls.map((control) => [
+            control,
+            `${control} (öffnet in neuem Tab)`,
+        ]),
+    );
+}
+
+/** The elements of a board in the words of the page. */
+export function asPage(spec: ArtboardSpec, elements: string[]): string[] {
+    return elements.map((element) => spec.pageNames?.[element] ?? element);
+}

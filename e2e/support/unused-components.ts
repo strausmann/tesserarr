@@ -14,8 +14,6 @@ import { buildGraph, reachable } from './source-graph';
 export const PLANNED: Record<string, string> = {
     'resources/js/components/ui/Collapsible.svelte':
         'task 7 of the 0.1.0 plan: sections the user can fold, stored per user; the first page that folds one imports it',
-    'resources/js/components/ui/SearchDialog.svelte':
-        'task 7 of the 0.1.0 plan and the Catalog-Phone artboard ("Suche öffnen"): the phone search as a dialog; no page uses it yet',
 };
 
 const KIT_DIRECTORIES = ['resources/js/components/', 'resources/js/layouts/'];

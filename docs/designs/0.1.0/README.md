@@ -34,12 +34,13 @@ maintainer; the artboards stay as approved. The expectation file of the artboard
 
 | Artboard | Added control (German label of the page) | Setting | Decided | Issue |
 | --- | --- | --- | --- | --- |
-| `Settings-General.dc.html` (the phone artboard of the settings has no view of its own; the same page serves every width) | `Sicherungen vor einer Migration behalten` (English: "Backups to keep before a migration"), a number field in the section `Darstellung und Vorgaben`, styled like the other number fields | `backups.keep`: how many database backups `tesserarr:migrate` keeps, 1 to 50, default 5 | 23 December 2026 | [#174](https://github.com/strausmann/tesserarr/issues/174) |
+| `Settings-General.dc.html` (the phone artboard of the settings shows the same page, so it has the field too) | `Sicherungen vor einer Migration behalten` (English: "Backups to keep before a migration"), a number field in the section `Darstellung und Vorgaben`, styled like the other number fields | `backups.keep`: how many database backups `tesserarr:migrate` keeps, 1 to 50, default 5 | 23 December 2026 | [#174](https://github.com/strausmann/tesserarr/issues/174) |
 
 Two more additions of the connection pages (24 December 2026, [#284](https://github.com/strausmann/tesserarr/issues/284)):
 the button `Erneut abfragen` ("Ask again") and the lead text `Nur lesend: ...` in `Ordner auf dieser Instanz` of
 `Connection-Edit-Syncthing.dc.html`, and the section `Wer sieht den Link?` ("Who sees the link?") on every connection
-page. They are not controls of a spec's `additions`: the Syncthing page has its own gate in `e2e/connections.spec.ts`.
+page. They are not controls of a spec's `additions`: the views of the connection pages
+(`e2e/support/detail-views.ts`) name them.
 
 ## Drawn, but left out of 0.1.0 on purpose
 
@@ -51,7 +52,9 @@ without a version is not planned: the data model does not allow it, and building
 | `Connection-Edit-Syncthing.dc.html` | `Instanz im Überblick` (counts, devices, version of the instance) | The canvas marks it for 0.2.0; 0.1.0 shows state, version and latency of the test | 0.2.0 |
 | `Connection-Edit-Syncthing.dc.html` | `Bereitstellung`, `Gekoppelte Geräte`, `Global`, `Je Ordner`, `Je Gerät`, `Ignorieren` | Previews in the canvas (`Vorschau 0.2.0`) | 0.2.0 |
 | `Connection-Edit-Syncthing.dc.html` | In `Ordner auf dieser Instanz`: the filters by user and state, the sorting, the detail dialog of a folder | The list is read-only and has the one filter `Nur mit Problemen`; the data of a folder per user and the detail belong to the previews above. A filter by state and a sorting would need no new data; they are kept for 0.2.0 on purpose, so that 0.1.0 has one filter and the state of a folder is never told by sorting alone | 0.2.0 |
+| `Connection-Edit-Phone.dc.html` | The field `Neuer API-Schlüssel`, open from the start | A stored key shows as stored with `Ersetzen`, at every width as on the desktop artboard; the field opens on demand | none |
 | `Connection-Edit.dc.html` (Sonarr, Radarr, Prowlarr) | `Ausführungsort` | A satellite runs a Syncthing check only (`ConnectionKind::viaSatellite()`); a Sonarr is always asked by the central instance | none |
+| `Friend-Share-OpenInPlex.dc.html` | The headings `Startseite` and `Meine Freigaben` | Out of date (decided by the maintainer on 25 December 2026): the page says `Was mit dir geteilt wird` and `Deine Freigaben`, as `Friend-Home.dc.html` does (two artboards, one page) | none |
 | `Settings-Auth.dc.html` | Switches for `Passkey` and `Benutzername und Passwort` | ADR-0022 point 9: neither has a switch in this version; the page shows them as always on | none |
 | `Settings-Auth.dc.html` | `Plex` and the header sign-in as rows inside `Anmeldewege`, and a description of its own under `Passkey` and `Benutzername und Passwort` | Each of the two holds fields and switches of its own, so each is a card below `Anmeldewege`; the two fixed methods have one line that says why there is no switch, which is what a person on this page needs to know | none |
 | `Settings-Auth.dc.html` | The choice `Einladungen gelten` in `Konten und Einladungen` | The setting `invitations.default_days` has one place already, the general settings; the page shows its value and names that place | none |
@@ -61,6 +64,12 @@ without a version is not planned: the data model does not allow it, and building
 | Where | What the issue asks | What the page does | Why | Decided | Issue |
 | --- | --- | --- | --- | --- | --- |
 | The rules page of a share (`/media-shares/{id}/grants`), the menu of a rule | A detail view for each entry of a list, reached from the row | The menu of a rule keeps `Regel entfernen` ("Remove rule"); a rule has no page of its own to remove it from | A rule is one line (who, what, which level). There is nothing to show on a page of its own, and the removal asks for a confirmation before it acts | 24 December 2026 | [#15](https://github.com/strausmann/tesserarr/issues/15) |
+| The friend's page on a phone (`Friend-Home-Phone.dc.html`) | `Katalog` as the title of the top bar | The page is named after what it shows (`Was mit dir geteilt wird`) | A friend's page lists shares; the catalogue is a page of its own | 25 December 2026 | [#285](https://github.com/strausmann/tesserarr/issues/285) |
+
+Where a page calls an element of an artboard differently on purpose, the expectation of that artboard says so
+(`pageNames` in `e2e/support/artboards/`): the friend's page names no operator (`Was mit dir geteilt wird`), a link out
+of Tesserarr says that it opens a new tab, making a media share is a link to a page of its own and reading a folder
+again is a button, the source of a new share is a choice of two, and the import button counts what is ticked.
 
 ## Style, logo and tokens
 
@@ -77,6 +86,8 @@ unchanged: one design line across Labelyard, BambuBridge and Tesserarr, with amb
 
 Where the repository departs from the canvas, and why:
 
+- **The switch that is on has a dark knob and a line around its track** (`--tr-accent-ink`), so that it reaches 3:1
+  in both themes (WCAG 1.4.11); the light amber alone has 2.6:1 on the light surface.
 - **Token names carry the prefix `--tr-`.** The canvas names the roles `--bg`, `--accent` and so on. In the app, the
   starter-kit components still read variables of the same names with another meaning (`--accent` is their hover fill),
   so the roles are `--tr-bg`, `--tr-accent` and so on, as on the documentation website. `app.css` points the starter-kit
@@ -164,6 +175,17 @@ When an artboard shows something only in one state (the list when there is conte
 expectation keeps it out of `expect` and lists it under `inState`, because the gate checks `expect` again in every
 state.
 
+**Every artboard is bound to a page.** `e2e/support/bindings.ts` has one entry for each artboard above: the view that is
+held against it (at 390 × 844 with touch for a phone artboard), a spec file that imports it, or a deferral with the
+version and the place where it is recorded. What a view leaves out of an expectation is named there too, with its
+version and reference. `e2e/artboard-binding.spec.ts` turns red for an artboard without an entry, an unnamed gap, a
+stale omission and an expired deferral, so the table above cannot drift from what the gate checks. The magnifier
+`Suche öffnen` of the phone top bar (`Catalog-Phone`, `Status-Phone`) is built (issue #285).
+
+The top bar of the phone puts the logo and the title in the middle, as the artboards draw it (menu left, logo and title
+centred, magnifier and live sign right); a width of 1fr on both sides keeps the middle in the middle whatever the right
+group holds.
+
 The plan used working names for some artboards; the canvas names are the ones above.
 
 | Working name in the plan | Artboard |
@@ -214,7 +236,6 @@ The pages of 0.1.0 do not draw them; each is named here with the version that ad
 | `Braucht Aufmerksamkeit` (a list of what needs a decision, with a collapsible) | Dashboard, Dashboard-Phone | 0.4.0 | The artboard itself is marked `Vorschau 0.4.0`. It lists version warnings (0.2.0) and linked instances (0.4.0), so it needs the later of the two. |
 | The banner `N Dienste veraltet` and the version column against the latest release | Dashboard, Status | 0.2.0 | `README.md`, roadmap: "Version check for all connections, with a notice when one is outdated (0.2.0)". |
 | `Verknüpfte Instanzen` and its entries in `Braucht Aufmerksamkeit` | Dashboard | 0.4.0 | The artboard is marked `Vorschau 0.4.0`; linking instances is the work of 0.4.0 (list of artboards above). |
-| The magnifier `Suche öffnen` in the app bar of the phone | Status-Phone | 0.1.0, #285 | It belongs to the search, not to this page. |
 
 ## Deliberately different on the start page and the status page
 

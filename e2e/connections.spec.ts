@@ -1,44 +1,47 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
-import { createSonarrHd, createSyncthingKeller } from './support/artboard';
+import {
+    assertArtboard,
+    createSonarrHd,
+    createSyncthingKeller,
+} from './support/artboard';
+import { detailGate, detailViewsFor } from './support/detail-views';
 import { assertUiGate, signInAs } from './support/gate';
 import { gateViewports, themes } from './support/views';
-import type { GatedView } from './support/views';
 
-// The connections (task 19, Connection-Edit.dc.html): create one through the form, open its detail page, test
+// The connections (task 19, Connection-Edit*.dc.html): create one through the form, open its detail page, test
 // it (the address never answers: the state says so in words and not what the system said), keep the key out of
 // the page, remove it after asking. The detail page passes the gate at every width, with the keyboard open
-// on a short phone (field, list and main button stay in reach), in both themes.
+// on a short phone (field, list and main button stay in reach), in both themes. What the artboards expect of the
+// page, and how it gets into their states, is in e2e/support/detail-views.ts.
 
 test.use({ locale: 'de-DE', viewport: { width: 1440, height: 900 } });
 
-const detail: Pick<GatedView, 'name' | 'path' | 'as' | 'expect'> = {
-    name: 'Connection detail',
-    path: '/admin/connections/sonarr-hd',
-    as: 'operator',
-    expect: {
-        headings: [
-            'Sonarr HD',
-            'Wer sieht den Link?',
-            'Verbindungstest',
-            'Gefahrenbereich',
-        ],
-        controls: [
-            'link:Zurück zu Verbindungen',
-            'textbox:Anzeigename',
-            'textbox:Kürzel',
-            'textbox:Adresse',
-            'button:Ersetzen',
-            'button:Speichern',
-            'link:Abbrechen',
-            'button:Verbindung testen',
-            'button:Verbindung entfernen',
-        ],
-        states: [],
-    },
-};
+const SONARR = '/admin/connections/sonarr-hd';
+const SYNCTHING = '/admin/connections/syncthing-keller';
+
+/** Every state of every artboard of this page at this kind of width. */
+async function walkStates(
+    page: Page,
+    path: string,
+    width: 'desktop' | 'phone',
+): Promise<void> {
+    for (const view of detailViewsFor(path, width)) {
+        for (const state of view.expect.states) {
+            const enter = view.states[state];
+            expect(
+                enter,
+                `view "${view.name}" knows how to get into "${state}"`,
+            ).toBeDefined();
+            await page.goto(view.path);
+            await enter!(page);
+            await assertArtboard(page, view.expect);
+        }
+    }
+}
 
 test('an operator creates, tests and removes a connection', async ({
     page,
@@ -72,6 +75,8 @@ test('an operator creates, tests and removes a connection', async ({
 
 // A phone is a touch screen, and Playwright sets touch per context: phone widths and the others run in a context each.
 for (const touch of [true, false]) {
+    const width = touch ? 'phone' : 'desktop';
+
     test.describe(touch ? 'phone, touch' : 'tablet and desktop', () => {
         test.use({ hasTouch: touch, isMobile: touch });
 
@@ -87,11 +92,25 @@ for (const touch of [true, false]) {
                 (v) => v.touch === touch,
             )) {
                 for (const theme of themes) {
-                    await assertUiGate(page, detail, viewport, theme);
+                    await assertUiGate(
+                        page,
+                        detailGate(SONARR, width),
+                        viewport,
+                        theme,
+                    );
                 }
             }
+            await walkStates(page, SONARR, width);
 
-            await page.goto('/admin/connections/sonarr-hd');
+            await page.goto(SONARR);
+            if (touch) {
+                // "Ersetzen" opens the field the phone board draws.
+                await page.getByRole('button', { name: 'Ersetzen' }).click();
+                await expect(page.getByLabel('API-Schlüssel')).toHaveAttribute(
+                    'type',
+                    'password',
+                );
+            }
             await page
                 .getByRole('button', { name: 'Verbindung entfernen' })
                 .first()
@@ -107,39 +126,9 @@ for (const touch of [true, false]) {
 
 // P14: the detail page of a Syncthing connection (Connection-Edit-Syncthing.dc.html): the folder list asks the instance in
 // a request of its own, an instance that never answers is said in words, and the page passes the gate at every width.
-const syncthingDetail: Pick<GatedView, 'name' | 'path' | 'as' | 'expect'> = {
-    name: 'Connection detail (Syncthing)',
-    path: '/admin/connections/syncthing-keller',
-    as: 'operator',
-    expect: {
-        headings: [
-            'Syncthing Keller',
-            'Wer sieht den Link?',
-            'Verbindungstest',
-            'Ordner auf dieser Instanz',
-            'Gefahrenbereich',
-        ],
-        controls: [
-            'link:Zurück zu Verbindungen',
-            'textbox:Anzeigename',
-            'textbox:Kürzel',
-            'textbox:Adresse',
-            'radiogroup:Ausführungsort',
-            'radio:Zentrale',
-            'radio:Über Satellit Keller',
-            'button:Ersetzen',
-            'button:Speichern',
-            'link:Abbrechen',
-            'button:Verbindung testen',
-            'button:Erneut abfragen',
-            'switch:Nur mit Problemen',
-            'button:Verbindung entfernen',
-        ],
-        states: [],
-    },
-};
-
 for (const touch of [true, false]) {
+    const width = touch ? 'phone' : 'desktop';
+
     test.describe(
         touch ? 'Syncthing, phone, touch' : 'Syncthing, tablet and desktop',
         () => {
@@ -151,11 +140,7 @@ for (const touch of [true, false]) {
                 test.setTimeout(240_000);
                 await signInAs(page, 'operator');
                 await createSyncthingKeller(page);
-
-                // An instance that never answers is said in words, never in its own.
-                await expect(
-                    page.getByText('Die Ordner ließen sich nicht lesen'),
-                ).toBeVisible({ timeout: 20_000 });
+                await walkStates(page, SYNCTHING, width);
                 expect(await page.content()).not.toContain(
                     'e2e-fixture-not-a-secret',
                 );
@@ -166,14 +151,14 @@ for (const touch of [true, false]) {
                     for (const theme of themes) {
                         await assertUiGate(
                             page,
-                            syncthingDetail,
+                            detailGate(SYNCTHING, width),
                             viewport,
                             theme,
                         );
                     }
                 }
 
-                await page.goto('/admin/connections/syncthing-keller');
+                await page.goto(SYNCTHING);
                 await page
                     .getByRole('button', { name: 'Verbindung entfernen' })
                     .first()

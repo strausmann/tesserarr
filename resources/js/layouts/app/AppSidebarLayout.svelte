@@ -16,7 +16,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import LiveBarMark from '@/components/LiveBarMark.svelte';
     import { Toaster } from '@/components/ui/sonner';
     import { t } from '@/lib/i18n';
+    import SearchDialog from '@/components/ui/SearchDialog.svelte';
     import { liveBar } from '@/lib/live-bar.svelte';
+    import { searchBar, type SearchResult } from '@/lib/search-bar.svelte';
     import { startVersionChecks } from '@/lib/updates.svelte';
 
     /**
@@ -83,11 +85,43 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         >
             <Menu class="size-[22px]" aria-hidden="true" />
         </button>
-        <AppLogoIcon class="size-7 shrink-0" />
-        <span class="tr-topbar-title">{title ? t(title) : 'Tesserarr'}</span>
-        <!-- The live connection of the open page, if it has one; a page without one leaves the bar as it was. -->
-        {#if liveBar.status !== null}<LiveBarMark status={liveBar.status} />{/if}
+        <!-- Logo and title sit in the middle of the bar (the phone artboards), the menu button on the left and the
+             magnifier and the live sign on the right, each side as wide as the wider of the two. -->
+        <div class="tr-topbar-centre">
+            <AppLogoIcon class="size-7 shrink-0" />
+            <span class="tr-topbar-title">{title ? t(title) : 'Tesserarr'}</span>
+        </div>
+        <div class="tr-topbar-end">
+            <!-- The search of the open page, if it has one (lib/search-bar.svelte.ts): a new page gets a new dialog. -->
+            {#if searchBar.source !== null}
+                {#key searchBar.owner}
+                    <SearchDialog
+                        label={searchBar.source.label}
+                        hint={searchBar.source.hint}
+                        placeholder={searchBar.source.placeholder}
+                        selectable={(result: SearchResult) => !result.inert}
+                        minLength={searchBar.source.minLength ?? 1}
+                        lookup={searchBar.source.lookup}
+                        onpick={searchBar.source.onpick}
+                        closeWhen="(min-width: 1024px)"
+                        {item}
+                    />
+                {/key}
+            {/if}
+            <!-- The live connection of the open page, if it has one; a page without one leaves the bar as it was. -->
+            {#if liveBar.status !== null}<LiveBarMark status={liveBar.status} />{/if}
+        </div>
     </header>
+
+    {#snippet item(result: SearchResult)}
+        <span class="tr-search-hit-text">
+            <span class="tr-search-hit-name">
+                {result.name}
+                {#if result.tag}<span class="tr-tag">{result.tag}</span>{/if}
+            </span>
+            <span class="tr-sub">{result.sub}</span>
+        </span>
+    {/snippet}
 
     {#snippet updateBox()}
         <UpdateNotice variant="box" />

@@ -12,6 +12,7 @@ use App\Http\Middleware\LimitRequestBody;
 use App\Http\Middleware\LimitSatelliteAuthFailures;
 use App\Http\Middleware\LimitTokenPathByAddress;
 use App\Http\Middleware\NoteUntrustedProxy;
+use App\Http\Middleware\RejectInvalidUtf8;
 use App\Http\Middleware\RequireAppHeader;
 use App\Http\Middleware\RequireConfirmation;
 use App\Http\Middleware\ReturnToSetup;
@@ -67,15 +68,19 @@ return Application::configure(basePath: dirname(__DIR__))
         // in the local and testing environments.
         $middleware->trustHosts(at: fn () => TrustedHosts::patterns(), subdomains: false);
 
+        // The version of the running build on every answer of the application: pages, Inertia, /api/v1/app and
+        // /api/v1 (lib/updates.svelte.ts compares it with the bundle). Outside the framework's and our own checks, so
+        // an answer refused early (maintenance, host, body size, encoding) names it too. Prepended before the security
+        // headers and AccessLog, which end up in front of it.
+        $middleware->prepend(AddVersionHeader::class);
         // The security headers (ADR-0023) wrap everything below: a refused host, a 404 without a route, an error page.
         // Prepended before AccessLog, which must stay first.
         $middleware->prepend(AddSecurityHeaders::class);
         // First, so it also logs responses that later middleware short-circuits.
         $middleware->prepend(AccessLog::class);
         $middleware->append(LimitRequestBody::class);
-        // On every answer of the application: pages, Inertia, /api/v1/app and
-        // /api/v1 (lib/updates.svelte.ts compares it with the bundle).
-        $middleware->append(AddVersionHeader::class);
+        // Text that is no UTF-8 is refused with 422 before a query or an answer reads it.
+        $middleware->append(RejectInvalidUtf8::class);
         // Counts the requests of a reverse proxy that TESSERARR_TRUSTED_PROXIES does not name (self-test check "proxy").
         $middleware->append(NoteUntrustedProxy::class);
 
