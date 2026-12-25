@@ -11,8 +11,8 @@ use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Broadcasting\SatelliteJobFinished;
-use App\Connections\Syncthing\ConnectionFolders;
 use App\Concurrency\ConcurrencyBarrier;
+use App\Connections\Syncthing\ConnectionFolders;
 use Carbon\CarbonInterface;
 use Illuminate\Database\ConnectionInterface;
 
