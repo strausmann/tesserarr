@@ -54,6 +54,7 @@ without a version is not planned: the data model does not allow it, and building
 | `Connection-Edit-Syncthing.dc.html`, `Settings-Auth.dc.html` | The look of a switch (a track with a knob) | The two switches of P14 (`Nur mit Problemen`, `Nutzer dürfen eine E-Mail-Adresse hinterlegen`) are checkboxes with the role `switch`: the role and the label are what the gate checks, and the track look needs the shared switch component of the app | 0.2.0 |
 | `Connection-Edit.dc.html` (Sonarr, Radarr, Prowlarr) | `Ausführungsort` | A satellite runs a Syncthing check only (`ConnectionKind::viaSatellite()`); a Sonarr is always asked by the central instance | none |
 | `Settings-Auth.dc.html` | Switches for `Passkey` and `Benutzername und Passwort` | ADR-0022 point 9: neither has a switch in this version; the page shows them as always on | none |
+| `Settings-Auth.dc.html` | `Plex` and the header sign-in as rows inside `Anmeldewege`, and a description of its own under `Passkey` and `Benutzername und Passwort` | Each of the two holds fields and switches of its own, so each is a card below `Anmeldewege`; the two fixed methods have one line that says why there is no switch, which is what a person on this page needs to know | none |
 | `Settings-Auth.dc.html` | The choice `Einladungen gelten` in `Konten und Einladungen` | The setting `invitations.default_days` has one place already, the general settings; the page shows its value and names that place | none |
 
 ## Deliberate deviations from the issues
