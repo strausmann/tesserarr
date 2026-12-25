@@ -14,6 +14,11 @@ vi.mock('@inertiajs/svelte', async (original) => ({
     page: inertia.page,
     router: inertia.router,
 }));
+const confirmation = vi.hoisted(() => ({ ensureConfirmed: vi.fn() }));
+vi.mock('@/lib/confirmation.svelte', async (original) => ({
+    ...(await original<Record<string, unknown>>()),
+    ensureConfirmed: confirmation.ensureConfirmed,
+}));
 
 const { default: SignIn } = await import('./SignIn.svelte');
 
@@ -22,6 +27,8 @@ let app: ReturnType<typeof mount> | undefined;
 beforeEach(() => {
     document.body.innerHTML = '';
     inertia.router.put.mockClear();
+    confirmation.ensureConfirmed.mockReset();
+    confirmation.ensureConfirmed.mockResolvedValue(true);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
@@ -70,8 +77,11 @@ describe('Sign-in settings: second factor', () => {
 });
 
 describe('Sign-in settings: accounts and invitations', () => {
-    async function render(accounts: Record<string, unknown>) {
-        inertia.page.props = { translations: {} };
+    async function render(
+        accounts: Record<string, unknown>,
+        permissions: string[] = ['login_methods.manage', 'settings.manage'],
+    ) {
+        inertia.page.props = { translations: {}, permissions };
         app = mount(SignIn as Component<Record<string, unknown>>, {
             target: document.body,
             props: { mfa: { everybody: false }, accounts },
@@ -113,6 +123,12 @@ describe('Sign-in settings: accounts and invitations', () => {
         flushSync();
         expect(save.disabled).toBe(false);
         save.form!.requestSubmit();
+        await tick();
+        // The address switch needs a fresh second factor, like the mail settings.
+        expect(confirmation.ensureConfirmed).toHaveBeenCalledWith(
+            'mail_settings',
+            'confirmation.action.email_allowed',
+        );
         expect(inertia.router.put).toHaveBeenCalledWith(
             '/settings/sign-in',
             { mfa_everybody: false, email_allowed: true },
@@ -141,6 +157,53 @@ describe('Sign-in settings: accounts and invitations', () => {
         });
         expect(document.body.textContent).not.toContain(
             'signin_settings.email_blocker',
+        );
+    });
+
+    const off = {
+        email_allowed: false,
+        email_refusal: 'switched_off',
+        invitation_days: 7,
+    };
+    const toggleSelector = 'input[role="switch"][form="signin-general"]';
+    const submit = () =>
+        document
+            .querySelector<HTMLButtonElement>('button[form="signin-general"]')!
+            .form!.requestSubmit();
+
+    it('sends nothing when the confirmation of the address switch is cancelled', async () => {
+        confirmation.ensureConfirmed.mockResolvedValue(false);
+        await render(off);
+        document.querySelector<HTMLInputElement>(toggleSelector)!.click();
+        flushSync();
+        submit();
+        await tick();
+
+        expect(confirmation.ensureConfirmed).toHaveBeenCalledOnce();
+        expect(inertia.router.put).not.toHaveBeenCalled();
+    });
+
+    it('asks for no confirmation when only the second factor changes', async () => {
+        await render(off);
+        document
+            .querySelector<HTMLInputElement>('input[type="checkbox"]')!
+            .click();
+        flushSync();
+        submit();
+        await tick();
+
+        expect(confirmation.ensureConfirmed).not.toHaveBeenCalled();
+        expect(inertia.router.put).toHaveBeenCalledOnce();
+    });
+
+    it('locks the address switch for an account without settings.manage and says why', async () => {
+        await render(off, ['login_methods.manage']);
+
+        expect(
+            document.querySelector<HTMLInputElement>(toggleSelector)!.disabled,
+        ).toBe(true);
+        expect(document.body.textContent).toContain(
+            'signin_settings.email_needs_right',
         );
     });
 });

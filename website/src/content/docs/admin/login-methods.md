@@ -299,6 +299,8 @@ sign-in with their switches), **OIDC providers**, and **Accounts and invitations
   example when OIDC links a sign-in by the confirmed address), and confirmation links already sent (60 minutes) and
   reservations (24 hours) still work. On: an address counts once its link was opened. The switch alone does not make addresses work: while no mail can go
   out (no sending set up, or the mail account needs a new sign-in) the page says so under the switch.
+  Changing it, on or off, needs what the mail settings need: the permission `settings.manage` on top of the one for
+  this page, and a fresh second factor for the mail settings. Without the permission the switch is locked.
 - **Invitations are valid for N days** only shows the setting `invitations.default_days`; you change it in the general
   settings (1 to 90 days, default 7), so that one value has one place.
 - One **Save** button saves the second factor and the address switch together; the methods and providers keep their own
@@ -309,7 +311,7 @@ sign-in with their switches), **OIDC providers**, and **Accounts and invitations
 Security changes need a fresh second factor of the signed-in account for exactly that change, valid five minutes and
 once: adding, renaming or removing a passkey, setting or changing the password, setting up, replacing or removing TOTP,
 new recovery codes, changing the confirmed account address, the own PGP key, issuing an API token, and every change of
-the mail settings (the sending account, its credentials and the rule for recipients without a key), adding an OIDC provider and changing its security settings. The mail settings
+the mail settings (the sending account, its credentials and the rule for recipients without a key, and whether people may store an email address), adding an OIDC provider and changing its security settings. The mail settings
 page itself, the server lookup, the test mail and the steps that finish a sign-in already started need none.
 
 A passkey or a TOTP code confirms; the password only for an account that has neither, and only to set up the first one.

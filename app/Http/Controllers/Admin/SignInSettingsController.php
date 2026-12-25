@@ -8,18 +8,23 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Audit\Actor;
+use App\Authorization\Authorizer;
+use App\Authorization\Permission;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\RequireConfirmation;
+use App\Mfa\ConfirmationProofs;
 use App\Mfa\MfaPolicy;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Settings\SettingKey;
 use App\Settings\Settings;
 use App\Settings\SettingsRegistry;
 use Illuminate\Container\Attributes\CurrentUser;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as BaseResponse;
 
 /**
  * The sign-in settings (Settings-Auth.dc.html), part "Zweiter Faktor"
@@ -29,6 +34,10 @@ use Inertia\Response;
  * providers (listed here, changed by OidcProviderController); the other
  * sign-in methods and their trust settings join with tasks 14 to 16. A change is
  * logged by the settings store (`setting.update`).
+ *
+ * The route needs `login_methods.manage`. Changing the address switch needs
+ * `settings.manage` and a fresh second factor (`mail_settings`) on top, like
+ * the mail settings.
  */
 final class SignInSettingsController extends Controller
 {
@@ -37,6 +46,8 @@ final class SignInSettingsController extends Controller
         private readonly MfaPolicy $policy,
         private readonly AccountEmailPolicy $emailPolicy,
         private readonly SettingsRegistry $registry,
+        private readonly Authorizer $authorizer,
+        private readonly ConfirmationProofs $proofs,
     ) {}
 
     public function edit(): Response
@@ -61,22 +72,33 @@ final class SignInSettingsController extends Controller
         ]);
     }
 
-    public function update(Request $request, #[CurrentUser] User $user): RedirectResponse
+    public function update(Request $request, #[CurrentUser] User $user): BaseResponse
     {
         $valid = $request->validate([
             'mfa_everybody' => ['required', 'boolean'],
             // Optional: a client that only knows the second factor keeps working and changes nothing else.
             'email_allowed' => ['sometimes', 'boolean'],
         ]);
+        // The page always sends the address switch; only a different value is a change.
+        $allowed = array_key_exists('email_allowed', $valid) ? (bool) $valid['email_allowed'] : null;
+        if ($allowed === ($this->settings->get(AccountEmailPolicy::SETTING, false) === true)) {
+            $allowed = null;
+        }
+        // The switch decides whether the instance collects addresses: it needs what the mail settings need
+        // (`settings.manage` and a fresh `mail_settings` proof). Both are checked before anything is written.
+        if ($allowed !== null) {
+            abort_unless($this->authorizer->allows($user, null, Permission::SettingsManage)->allowed, 403);
+            if ($this->proofs->consume($request->session(), $user, SecurityAction::MailSettings) === null) {
+                return RequireConfirmation::refusal($request, SecurityAction::MailSettings);
+            }
+        }
+
         $everybody = (bool) $valid['mfa_everybody'];
         if ($everybody !== $this->policy->requiredForEverybody()) {
             $this->settings->set(MfaPolicy::SETTING, $everybody, Actor::user($user));
         }
-        if (array_key_exists('email_allowed', $valid)) {
-            $allowed = (bool) $valid['email_allowed'];
-            if ($allowed !== ($this->settings->get(AccountEmailPolicy::SETTING, false) === true)) {
-                $this->settings->set(AccountEmailPolicy::SETTING, $allowed, Actor::user($user));
-            }
+        if ($allowed !== null) {
+            $this->settings->set(AccountEmailPolicy::SETTING, $allowed, Actor::user($user));
         }
         Inertia::flash('toast', ['type' => 'success', 'message' => __('signin_settings.saved')]);
 

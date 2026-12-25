@@ -8,7 +8,10 @@ declare(strict_types=1);
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
+use App\Authorization\Permission;
 use App\Authorization\Roles;
+use App\Mfa\MfaPolicy;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Settings\Settings;
@@ -20,7 +23,8 @@ uses(RefreshDatabase::class);
 /*
 | "Konten und Einladungen" of the sign-in settings (P14, Settings-Auth.dc.html): the switch for the address of an
 | account is the setting `email.allowed`; the page says what else keeps an address out, and shows the invitation
-| period that the general settings own.
+| period that the general settings own. The switch collects personal data: changing it needs what the mail settings
+| need (`settings.manage` and a fresh second factor for `mail_settings`). The other switches of the page do not.
 */
 
 it('shows the switch, why an address still cannot be entered, and the invitation period', function () {
@@ -33,10 +37,12 @@ it('shows the switch, why an address still cannot be entered, and the invitation
             ->where('accounts.invitation_days', 7));
 });
 
-it('switches the address on, logged with the key and the value, and leaves the second factor alone', function () {
+it('switches the address on with a fresh second factor, once, logged with the key and the value', function () {
     $operator = User::factory()->operator()->create();
 
-    $this->actingAs($operator)->put(route('settings.sign-in.update'), ['mfa_everybody' => false, 'email_allowed' => true])->assertRedirect();
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::MailSettings))
+        ->put(route('settings.sign-in.update'), ['mfa_everybody' => false, 'email_allowed' => true])
+        ->assertRedirect()->assertSessionHasNoErrors();
 
     expect(app(Settings::class)->get(AccountEmailPolicy::SETTING))->toBeTrue()
         ->and(AuditEntry::query()->where('action', AuditAction::SettingChanged->value)->latest('id')->first()?->context)
@@ -44,6 +50,54 @@ it('switches the address on, logged with the key and the value, and leaves the s
 
     $this->actingAs($operator)->get(route('settings.sign-in.edit'))
         ->assertInertia(fn (Assert $page) => $page->where('accounts.email_allowed', true)->where('mfa.everybody', false));
+
+    // The proof is used up: switching it off again needs a new one.
+    $this->from(route('settings.sign-in.edit'))->put(route('settings.sign-in.update'), ['mfa_everybody' => false, 'email_allowed' => false])
+        ->assertSessionHasErrors('confirmation');
+    expect(app(Settings::class)->get(AccountEmailPolicy::SETTING))->toBeTrue();
+});
+
+it('refuses to change the address switch without a fresh second factor, and changes nothing else either', function (bool $stored) {
+    $operator = User::factory()->operator()->create();
+    app(Settings::class)->set(AccountEmailPolicy::SETTING, $stored, Actor::user($operator));
+    $before = AuditEntry::query()->count();
+    $body = ['mfa_everybody' => true, 'email_allowed' => ! $stored];
+
+    $this->actingAs($operator)->from(route('settings.sign-in.edit'))->put(route('settings.sign-in.update'), $body)
+        ->assertRedirect(route('settings.sign-in.edit'))->assertSessionHasErrors('confirmation');
+    $this->actingAs($operator)->putJson(route('settings.sign-in.update'), $body)
+        ->assertForbidden()->assertJson(['error' => 'confirmation_required', 'action' => 'mail_settings']);
+    // A proof for another change does not count.
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::PgpKey))
+        ->putJson(route('settings.sign-in.update'), $body)->assertForbidden();
+
+    expect(app(Settings::class)->get(AccountEmailPolicy::SETTING))->toBe($stored)
+        ->and(app(Settings::class)->get(MfaPolicy::SETTING))->toBeNull()
+        ->and(AuditEntry::query()->count())->toBe($before);
+})->with(['switching on' => false, 'switching off' => true]);
+
+it('refuses to change the address switch without settings.manage, even with a fresh second factor', function () {
+    $account = accountWithCustomRole(Permission::LoginMethodsManage);
+    $before = AuditEntry::query()->count();
+
+    $this->actingAs($account)->withSession(confirmedFor($account, SecurityAction::MailSettings))
+        ->put(route('settings.sign-in.update'), ['mfa_everybody' => true, 'email_allowed' => true])
+        ->assertForbidden();
+
+    expect(app(Settings::class)->get(AccountEmailPolicy::SETTING))->toBeNull()
+        ->and(app(Settings::class)->get(MfaPolicy::SETTING))->toBeNull()
+        ->and(AuditEntry::query()->count())->toBe($before);
+});
+
+it('keeps the second factor switch where it was: login_methods.manage alone, no confirmation', function () {
+    $account = accountWithCustomRole(Permission::LoginMethodsManage);
+
+    // The page always sends the address switch with its stored value; that is no change.
+    $this->actingAs($account)->put(route('settings.sign-in.update'), ['mfa_everybody' => true, 'email_allowed' => false])
+        ->assertRedirect()->assertSessionHasNoErrors();
+
+    expect(app(Settings::class)->get(MfaPolicy::SETTING))->toBeTrue()
+        ->and(app(Settings::class)->get(AccountEmailPolicy::SETTING))->toBeNull();
 });
 
 it('changes nothing about the address when the form does not name it, and logs nothing when the value is the same', function () {
@@ -52,7 +106,7 @@ it('changes nothing about the address when the form does not name it, and logs n
     $before = AuditEntry::query()->count();
 
     $this->actingAs($operator)->put(route('settings.sign-in.update'), ['mfa_everybody' => false])->assertRedirect();
-    $this->actingAs($operator)->put(route('settings.sign-in.update'), ['mfa_everybody' => false, 'email_allowed' => true])->assertRedirect();
+    $this->actingAs($operator)->put(route('settings.sign-in.update'), ['mfa_everybody' => false, 'email_allowed' => true])->assertRedirect()->assertSessionHasNoErrors();
 
     expect(app(Settings::class)->get(AccountEmailPolicy::SETTING))->toBeTrue()
         ->and(AuditEntry::query()->count())->toBe($before);

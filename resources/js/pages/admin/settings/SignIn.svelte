@@ -7,12 +7,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 <script lang="ts">
-    import { router } from '@inertiajs/svelte';
+    import { page, router } from '@inertiajs/svelte';
     import ConfirmDialog from '@/components/account/ConfirmDialog.svelte';
     import AppHead from '@/components/AppHead.svelte';
     import HeaderSettings from '@/components/settings/HeaderSettings.svelte';
     import OidcProviders from '@/components/settings/OidcProviders.svelte';
     import PlexSettings from '@/components/settings/PlexSettings.svelte';
+    import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
     import type { OidcProviderRow } from '@/lib/oidc-providers';
     import type { HeaderSettings as HeaderState } from '@/lib/header';
@@ -67,6 +68,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         accounts?: Accounts;
     } = $props();
 
+    // Changing the address switch needs what the mail settings need: `settings.manage` and a fresh second factor.
+    const maySetEmail = $derived(((page.props.permissions as string[] | undefined) ?? []).includes('settings.manage'));
+
     let everybody = $state(false);
     let emailAllowed = $state(false);
     let busy = $state(false);
@@ -79,8 +83,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // The switch is on but something else keeps addresses out: say it, so "on" is not read as "works".
     const blocker = $derived(emailAllowed && accounts.email_allowed ? accounts.email_refusal : null);
 
-    function save(event: SubmitEvent): void {
+    async function save(event: SubmitEvent): Promise<void> {
         event.preventDefault();
+        if (emailAllowed !== accounts.email_allowed && !(await ensureConfirmed('mail_settings', t('confirmation.action.email_allowed')))) {
+            return;
+        }
         busy = true;
         router.put(
             '/settings/sign-in',
@@ -146,12 +153,22 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <section aria-labelledby="h-accounts" class="tr-panel">
         <h2 id="h-accounts" class="tr-panel-title">{t('signin_settings.accounts')}</h2>
         <label class="tr-choice">
-            <input type="checkbox" role="switch" form="signin-general" bind:checked={emailAllowed} aria-describedby="email-allowed-desc" />
+            <input
+                type="checkbox"
+                role="switch"
+                form="signin-general"
+                bind:checked={emailAllowed}
+                disabled={!maySetEmail}
+                aria-describedby="email-allowed-desc{maySetEmail ? '' : ' email-allowed-right'}"
+            />
             <span class="flex flex-col">
                 <span class="font-bold">{t('signin_settings.email_allowed')}</span>
                 <span class="tr-sub" id="email-allowed-desc">{t('signin_settings.email_allowed_desc')}</span>
             </span>
         </label>
+        {#if !maySetEmail}
+            <p class="tr-sub" id="email-allowed-right">{t('signin_settings.email_needs_right')}</p>
+        {/if}
         {#if blocker}
             <p class="tr-sub" role="status">{t(`signin_settings.email_blocker.${blocker}`)}</p>
         {/if}
