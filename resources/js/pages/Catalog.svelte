@@ -99,6 +99,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let view = $state<string>('list');
     let sort = $state<'name' | 'size' | 'mtime'>('name');
     let filter = $state('');
+    let filterFocused = $state(false);
     let letter = $state<string | null>(null);
     let entries = $state<LevelEntry[]>([]);
     let letters = $state<string[]>([]);
@@ -358,7 +359,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </label>
         {/if}
         <!-- On a phone the magnifier of the top bar searches (Catalog-Phone.dc.html has no field here). -->
-        <div class="tr-catalog-search tr-only-wide">
+        <!-- A filter that is in use stays on screen when the window gets narrow: it still cuts the list. -->
+        <div class={['tr-catalog-search', filter === '' && !filterFocused && 'tr-only-wide']}>
             <input
                 type="search"
                 class="tr-field-input"
@@ -370,6 +372,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 bind:value={filter}
                 disabled={shares.length === 0}
                 oninput={typed}
+                onfocus={() => (filterFocused = true)}
+                onblur={() => (filterFocused = false)}
             />
         </div>
         <Segmented

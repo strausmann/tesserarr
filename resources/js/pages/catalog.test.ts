@@ -415,6 +415,39 @@ describe('Catalog page', () => {
         expect(lines[1]).toMatch(/^catalog\.items · \S/);
     });
 
+    it('keeps a filter that is in use on screen when the window gets narrow', async () => {
+        serve(() => ({ body: level([entry('Alpha')]) }));
+        await render({ shares: [{ id: 1, name: 'Series' }] });
+
+        const field = document.querySelector<HTMLInputElement>(
+            '.tr-catalog-search input',
+        )!;
+        const hiddenWhenNarrow = () =>
+            field
+                .closest('.tr-catalog-search')!
+                .classList.contains('tr-only-wide');
+        expect(hiddenWhenNarrow()).toBe(true);
+
+        field.focus();
+        field.value = 'alp';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        flushSync();
+        expect(hiddenWhenNarrow()).toBe(false);
+        field.blur();
+        flushSync();
+        expect(hiddenWhenNarrow()).toBe(false);
+
+        // Emptied while it has the focus, it stays: a field must not vanish under the fingers.
+        field.focus();
+        field.value = '';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        flushSync();
+        expect(hiddenWhenNarrow()).toBe(false);
+        field.blur();
+        flushSync();
+        expect(hiddenWhenNarrow()).toBe(true);
+    });
+
     it('jumps to a letter on the server and replaces the list', async () => {
         serve((url) =>
             url.includes('starts_with=b')
