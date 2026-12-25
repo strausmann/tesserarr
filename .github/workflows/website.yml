@@ -80,6 +80,9 @@ jobs:
           cache-dependency-path: website/package-lock.json
       - name: Install
         run: npm --prefix website ci --no-audit --no-fund
+      # The `overrides` of website/package.json, tried on the paths the build does not reach.
+      - name: Overridden dependencies still work with their consumers
+        run: node --test website/scripts/dependencies/overrides.test.mjs
       # starlight-links-validator fails the build on a broken internal link or anchor.
       - name: Build
         run: |

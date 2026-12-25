@@ -111,6 +111,15 @@ jobs:
         if: steps.app.outputs.exists == 'true'
         run: npm audit --omit=dev --audit-level=high
 
+      # The release tools run in the release job with write rights, the website builds the public
+      # documentation. Both have a lockfile of their own and exist on every branch, with or without the
+      # application. The lockfile alone is judged; nothing is installed.
+      - name: npm audit (release tools)
+        run: npm --prefix .github/release-tools audit --package-lock-only --omit=dev --audit-level=high
+
+      - name: npm audit (website)
+        run: npm --prefix website audit --package-lock-only --omit=dev --audit-level=high
+
       - name: No-op (no manifests on main yet)
         if: steps.app.outputs.exists != 'true'
         run: echo "No composer.json or package.json on main yet; the licence gate runs on the milestone branch and after its merge."

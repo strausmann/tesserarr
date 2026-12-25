@@ -402,6 +402,52 @@ describe('Catalog page', () => {
         ).toContain('catalog.name_only');
     });
 
+    it('counts one entry in the singular and sets the size off with a spaced dot', async () => {
+        serve(() => ({
+            body: level([entry('Alpha', { entry_count: 1 }), entry('Beta')]),
+        }));
+        await render({ shares: [{ id: 1, name: 'Series' }] });
+
+        const lines = [
+            ...document.querySelectorAll('.tr-catalog-item .tr-sub'),
+        ].map((n) => n.textContent?.replace(/\s+/g, ' ').trim());
+        expect(lines[0]).toMatch(/^catalog\.items_one · \S/);
+        expect(lines[1]).toMatch(/^catalog\.items · \S/);
+    });
+
+    it('keeps a filter that is in use on screen when the window gets narrow', async () => {
+        serve(() => ({ body: level([entry('Alpha')]) }));
+        await render({ shares: [{ id: 1, name: 'Series' }] });
+
+        const field = document.querySelector<HTMLInputElement>(
+            '.tr-catalog-search input',
+        )!;
+        const hiddenWhenNarrow = () =>
+            field
+                .closest('.tr-catalog-search')!
+                .classList.contains('tr-only-wide');
+        expect(hiddenWhenNarrow()).toBe(true);
+
+        field.focus();
+        field.value = 'alp';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        flushSync();
+        expect(hiddenWhenNarrow()).toBe(false);
+        field.blur();
+        flushSync();
+        expect(hiddenWhenNarrow()).toBe(false);
+
+        // Emptied while it has the focus, it stays: a field must not vanish under the fingers.
+        field.focus();
+        field.value = '';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        flushSync();
+        expect(hiddenWhenNarrow()).toBe(false);
+        field.blur();
+        flushSync();
+        expect(hiddenWhenNarrow()).toBe(true);
+    });
+
     it('jumps to a letter on the server and replaces the list', async () => {
         serve((url) =>
             url.includes('starts_with=b')
@@ -544,5 +590,92 @@ describe('Catalog page', () => {
         await new Promise((resolve) => setTimeout(resolve, 400));
 
         expect(fetched.some((u) => u.includes('starts_with=b'))).toBe(true);
+    });
+
+    // The magnifier of the top bar (Catalog-Phone.dc.html): the page reports a search over every share it sees.
+    describe('the search of the top bar', () => {
+        const hit = {
+            share_id: 2,
+            share_name: 'Films',
+            path: 'Drama/Abendlicht',
+            name: 'Abendlicht',
+            size_bytes: 1500,
+        };
+
+        async function searchOnPage() {
+            serve((url) =>
+                url.includes('/catalog/search')
+                    ? { body: { hits: [hit] } }
+                    : { body: level([entry('Alpha')]) },
+            );
+            await render({
+                shares: [
+                    { id: 1, name: 'Series' },
+                    { id: 2, name: 'Films' },
+                ],
+            });
+            const { searchBar } = await import('@/lib/search-bar.svelte');
+
+            return searchBar.source!;
+        }
+
+        it('reports a search that needs three characters and says what it finds', async () => {
+            const source = await searchOnPage();
+
+            expect(source.minLength).toBe(3);
+            expect(source.label).toBe('search.catalog.label');
+            const results = await source.lookup(
+                'licht',
+                new AbortController().signal,
+            );
+            expect(fetched.at(-1)).toBe('/api/v1/app/catalog/search?q=licht');
+            expect(results).toEqual({
+                truncated: false,
+                results: [
+                    {
+                        key: '2:Drama/Abendlicht',
+                        name: 'Abendlicht',
+                        sub: 'Films · Drama/Abendlicht · 1.5 KB',
+                    },
+                ],
+            });
+        });
+
+        it('opens the folder of a hit in its own share', async () => {
+            const source = await searchOnPage();
+            const answered = await source.lookup(
+                'licht',
+                new AbortController().signal,
+            );
+            const [result] = Array.isArray(answered)
+                ? answered
+                : answered.results;
+            fetched.length = 0;
+
+            source.onpick(result);
+            await new Promise((resolve) => setTimeout(resolve, 0));
+
+            expect(fetched).toEqual([
+                '/api/v1/app/catalog/shares/2/level?path=Drama%2FAbendlicht',
+            ]);
+        });
+
+        it('does nothing for a hit it did not hand out', async () => {
+            const source = await searchOnPage();
+            fetched.length = 0;
+
+            source.onpick({ key: '9:Elsewhere', name: 'Elsewhere', sub: '' });
+            await new Promise((resolve) => setTimeout(resolve, 0));
+
+            expect(fetched).toEqual([]);
+        });
+
+        it('hides the field in the page on a phone: the magnifier is the one search there', async () => {
+            await searchOnPage();
+
+            expect(
+                document.querySelector('.tr-catalog-search')?.className,
+            ).toContain('tr-only-wide');
+        });
     });
 });

@@ -83,6 +83,27 @@ export function failures(rows: ConnectionRow[]): ConnectionRow[] {
     return rows.filter((c) => c.state !== 'ok' && c.state !== 'unchecked');
 }
 
+/**
+ * Does the search text appear in what a row says of itself (its name, its kind, its line below), without regard to
+ * case? The search of the status page (Status-Phone.dc.html) asks the rows that are on the page, so an account finds
+ * exactly the rows it sees and nothing the server did not send.
+ */
+export function matchesSearch(
+    query: string,
+    ...parts: Array<string | null | undefined>
+): boolean {
+    const needle = query.trim().toLowerCase();
+
+    return (
+        needle !== '' &&
+        parts
+            .filter((part): part is string => Boolean(part))
+            .join(' ')
+            .toLowerCase()
+            .includes(needle)
+    );
+}
+
 export type TestAllResult =
     | 'started'
     | 'running'

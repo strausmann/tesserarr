@@ -9,7 +9,7 @@ import {
 } from './support/artboard';
 import { serveFixtures } from './support/fixtures';
 import { assertUiGate, signInAs } from './support/gate';
-import { dialogInsetFindings } from './support/phone-rules';
+import { dialogInsetFindings, measurePhone } from './support/phone-rules';
 import { gatedViews, themes, viewportsFor } from './support/views';
 import type { GatedView } from './support/views';
 
@@ -236,6 +236,14 @@ test.describe('the gate itself', () => {
             ).rejects.toThrow(reason);
         });
     }
+
+    test('takes the two host names of Plex for text, and nothing else of that shape', async ({
+        page,
+    }) => {
+        await page.goto(fixtureView('phone-plex-hosts.html').path);
+
+        expect((await measurePhone(page)).keys).toEqual(['login.plex.tv']);
+    });
 
     test('passes the name of a row beside a chevron of 44 px for the same place', async ({
         page,

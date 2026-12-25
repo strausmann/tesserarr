@@ -23,6 +23,11 @@
  * tab also asks GET /api/v1/app/version every five minutes, when it becomes
  * visible again and when the browser is back online, so a tab nobody touches
  * learns it too.
+ *
+ * Answers arrive in any order: a request sent before a restart may be answered
+ * after one that already named the new version, and it names the old one. So
+ * an answer with the bundle's version does not take a waiting notice down on
+ * its own; the tab asks the server again and that fresh answer decides.
  */
 
 import { isThrottled, notifyThrottled, retryAfter } from './throttled';
@@ -53,6 +58,8 @@ export interface UpdateDeps {
     buildVersion: string;
     reload: () => void;
     storage: () => Storage | null;
+    /** The version the server names now; null when it cannot be asked. */
+    probe: () => Promise<string | null>;
 }
 
 function browserStorage(): Storage | null {
@@ -63,10 +70,30 @@ function browserStorage(): Storage | null {
     }
 }
 
+/** The request of the version check: no cookie, so it keeps no sign-in alive (the route has no session either). */
+function versionRequest(): RequestInit {
+    return { credentials: 'omit', headers: { Accept: 'application/json' } };
+}
+
+/** Asks the server which version runs now, without feeding the answer back into a notice. */
+async function askServer(): Promise<string | null> {
+    try {
+        return readVersion(
+            (await fetch(VERSION_URL, versionRequest())).headers,
+        );
+    } catch {
+        return null;
+    }
+}
+
 /** One tab's view of the update; `notice` below is the one the app uses. */
 export class UpdateNotice {
     #server = $state<string | null>(null);
     #dismissed = $state<string | null>(null);
+    /** Counts the answers that named another version; a confirmation asked before one of them is stale. */
+    #differing = 0;
+    #confirming = false;
+    #again = false;
     readonly #deps: UpdateDeps;
 
     constructor(deps: Partial<UpdateDeps> = {}) {
@@ -74,6 +101,7 @@ export class UpdateNotice {
             buildVersion: BUILD_VERSION,
             reload: () => window.location.reload(),
             storage: browserStorage,
+            probe: askServer,
             ...deps,
         };
         this.#dismissed = this.#readDismissed();
@@ -89,18 +117,47 @@ export class UpdateNotice {
         };
     }
 
-    /** A version the server named; null, empty or the bundle's own changes nothing or takes the notice down. */
+    /**
+     * A version the server named. Another one than the bundle's opens the
+     * notice. The bundle's own (or none) changes nothing while no notice
+     * waits; while one does, the answer may be older than the notice, so the
+     * server is asked again before it goes away.
+     */
     note(reported: string | null | undefined): void {
         const version = reported?.trim() ?? '';
         if (version === '') {
             return;
         }
-        if (version === this.#deps.buildVersion) {
-            this.#server = null;
+        if (version !== this.#deps.buildVersion) {
+            this.#differing++;
+            this.#server = version;
 
             return;
         }
-        this.#server = version;
+        if (this.#server !== null) {
+            void this.#confirm();
+        }
+    }
+
+    /** One question at a time; an answer that arrives meanwhile asks once more afterwards. */
+    async #confirm(): Promise<void> {
+        if (this.#confirming) {
+            this.#again = true;
+
+            return;
+        }
+        this.#confirming = true;
+        do {
+            this.#again = false;
+            const asked = this.#differing;
+            const version = (await this.#deps.probe())?.trim() ?? '';
+            if (version !== this.#deps.buildVersion) {
+                this.note(version);
+            } else if (asked === this.#differing) {
+                this.#server = null;
+            }
+        } while (this.#again && this.#server !== null);
+        this.#confirming = false;
     }
 
     /** "Later": close the toast for the version that waits, in every tab. */
@@ -234,16 +291,7 @@ export async function checkVersion(
     target: UpdateNotice = notice,
 ): Promise<void> {
     try {
-        await appFetch(
-            VERSION_URL,
-            {
-                // No cookie: the check must not keep a sign-in alive. The
-                // route has no session on the server either.
-                credentials: 'omit',
-                headers: { Accept: 'application/json' },
-            },
-            target,
-        );
+        await appFetch(VERSION_URL, versionRequest(), target);
     } catch {
         // Offline or the server restarts: ask again later.
     }

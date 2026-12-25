@@ -503,9 +503,11 @@ input:
   visible area, the frame sits at the top on a short screen and scrolls inside, the focus stays inside, Escape and a tap
   beside it close it (a child that handles Escape first calls `preventDefault`), and the focus goes back to the opener.
 - A search on a phone is `resources/js/components/ui/SearchDialog.svelte`: 250 ms after the last keystroke, stale answers
-  dropped, Escape closes the list first and then the dialog. No page uses it yet: the catalogue of task 7 opens it from
-  the magnifier on a phone (plan, task 7; artboard `Catalog-Phone`), so it is on the `PLANNED` list of
-  `e2e/support/unused-components.ts` until then, and the case for its dialog comes with that page.
+  dropped, Escape closes the list first and then the dialog. A page does not mount it: it reports what it searches with
+  `useSearch` (`resources/js/lib/search-bar.svelte.ts`, the pattern of the live sign) and the top bar of
+  `AppSidebarLayout.svelte` shows the magnifier and the dialog. The catalogue and the status page report one; a page
+  without a search reports nothing and the bar shows no magnifier. The keyboard case `search in the catalogue` covers
+  the dialog.
 - Anything fixed or sized to the screen uses `var(--vvh)`, the visible height published by `resources/js/lib/viewport.ts`,
   never `vh`, `dvh` or `window.innerHeight`.
 - Text in fields is at least 16 px, so iOS does not zoom the page.
@@ -601,6 +603,15 @@ database (`Web e2e (shard n of 4)`). The job `Web — typecheck, lint, test, bui
   `e2e/support/artboard.ts` that puts the view into it, and the artboard is checked again in every state. A task that
   builds or changes a view adds the view, its artboard and its states in the same pull request. A deliberate difference
   from the artboard is explained in the pull request.
+- **Every artboard is bound** (`e2e/artboard-binding.spec.ts`, table `e2e/support/bindings.ts`). Each artboard has one
+  entry: a view of `gatedViews` or of `detailViews` (`e2e/support/detail-views.ts`, pages that need a record their spec
+  makes) at its own size (a phone artboard runs at 390 × 844 with touch), a spec file that imports the expectation, or
+  a deferral with a version and a reference. An element the view does not check is named in `omit`, with the view or
+  spec that checks it, or with a version and a reference; a new artboard without an entry, an element a view no longer
+  expects, a stale omission and an expired deferral turn the test red. Do not shorten an expectation without naming
+  what is left out.
+- **Media folder with content.** The e2e image holds `/srv/media-test/titles` with 75 titles (empty files made at build
+  time, in the e2e stage only), so the filled catalogue is checked (`e2e/catalog-filled.spec.ts`).
 - **Two versions** (`e2e/update-notice.spec.ts`). The update notice is checked against two real builds of the same
   commit. With `E2E_NEXT_IMAGE` set, `scripts/e2e/run.sh` starts a second instance of that image next to the first, on
   the same database and with the same `APP_KEY`, and passes its address as `E2E_NEXT_URL`; the spec sends the requests
@@ -722,7 +733,8 @@ php scripts/licence_gate.php composer-licences.json npm-licences.json licence-po
 
 It prints every refused package with its licence and exits 1. A Composer licence list is a choice (one allowed entry is
 enough); an npm expression follows SPDX (`OR` needs one allowed side, `AND` needs all). The same job runs `composer audit`
-and `npm audit --omit=dev --audit-level=high`.
+and `npm audit --omit=dev --audit-level=high`. It runs the same `npm audit` threshold, on the lockfile alone, for the two
+other npm projects: `.github/release-tools/` and `website/`.
 
 **A new dependency whose licence is on the list needs nothing.** If the gate refuses a package whose real licence is
 acceptable (metadata that is wrong, ambiguous or missing), add an exception in the same pull request:
@@ -868,20 +880,16 @@ and reach a milestone with its sync pull request. Dependabot opens no version up
   what it installs. A Composer package belongs in
   `packages` exactly when `require` needs it, and Composer prereleases are ordered like Composer orders them
   (`beta9` < `beta10` < `RC1`). A `--base` that is not a commit fails the check.
-- **The release tools lockfile (`.github/release-tools/package-lock.json`).** npm 12 fetches the tarball of every locked
-  package that bundles dependencies by its URL while it writes a lockfile, and its own default (`allow-remote=none`, and
-  `root` as well) refuses that fetch: the `npm` package, a dependency of `@semantic-release/npm`, is such a package
-  (`npm error code EALLOWREMOTE ... Refusing to fetch https://registry.npmjs.org/npm/-/npm-12.2.3.tgz`). Renovate therefore
-  opens a "release tools" pull request with the changed `package.json` and **no lockfile**, and `Lockfile sources` or `npm ci`
-  turns red. Opening npm to remote tarballs for Renovate (`allow-remote=all`) is no way out: on an existing lockfile it wrote a
-  lock without `@semantic-release/commit-analyzer`, which `semantic-release` 26.0.3 requires, and `npm ci` still passed (npm 10
-  does the same on an update; a lock built from scratch is complete). The lockfile check refuses exactly that shape (a dependency
-  the lock does not hold). So the lockfile of these pull requests is a hand step: on the Renovate branch, delete
-  `.github/release-tools/package-lock.json`, run `npm install --package-lock-only --ignore-scripts --allow-remote=all` in
-  `.github/release-tools/` with npm 12 (the flag is only for this local run; the committed lock keeps
-  every download on `registry.npmjs.org` with its integrity, which `Lockfile sources` checks), commit the lock and let
-  Renovate rebase. Check the diff for what `Lockfile sources` reads (new transitive majors are judged against the target
-  branch there).
+- **The stand-in in the release tools (`.github/release-tools/package.json`).** `semantic-release` depends on
+  `@semantic-release/npm`, which brings the whole npm CLI as a bundle inside its tarball. `overrides` cannot reach a bundled
+  copy, so its advisories could not be fixed. This project publishes no npm package and `.releaserc.json` names its
+  plugins, so the plugin is never loaded: an override puts `@semantic-release/error` (no dependencies, no scripts) in its
+  place. Adding `@semantic-release/npm` to `.releaserc.json` needs the override removed first; the CI step "The release
+  configuration loads" (`.github/release-tools/check-config.mjs`) fails otherwise.
+- **The overrides of the website (`website/package.json`).** `css-select`, `css-what` and `form-data` are held at fixed
+  versions that their consumers (`svgo`, `httpsnippet`) do not declare yet, because of advisories.
+  `website/scripts/dependencies/overrides.test.mjs` runs the consumers on them. Remove an override, and its case in the
+  test, once the consumer declares a fixed version itself.
 - **When `Lockfile sources` refuses a legitimate update.** The check fails closed on cases the project does not have
   today: an npm alias that only a dependency declares, a Composer metapackage, a `dev-*` version, a path repository
   declared with a glob, an npm dedupe that lets a package load an older copy that already sat in the tree (still

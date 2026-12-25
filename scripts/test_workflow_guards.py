@@ -363,8 +363,7 @@ class RenovateAppCredentialsTest(unittest.TestCase):
 
     def test_renovate_does_not_open_npm_to_remote_tarballs(self) -> None:
         # `npm_config_allow_remote=all` made npm 12 write a lockfile for #227, and that lockfile lacks a required
-        # dependency of semantic-release (review on #274, I2). The npm 12 error EALLOWREMOTE for the release tools
-        # is a hand step instead (CONTRIBUTING.md, "The release tools lockfile").
+        # dependency of semantic-release (review on #274, I2).
         text = (WORKFLOWS / "renovate.yml").read_text()
         self.assertNotIn("allow_remote", "\n".join(code_lines(text)))
         self.assertNotIn("allow-remote", "\n".join(code_lines(text)))

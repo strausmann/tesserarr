@@ -17,6 +17,7 @@ test.use({ locale: 'de-DE' });
 
 const narrow = { width: 360, height: 800 };
 const wide = { width: 1440, height: 900 };
+const phone = { width: 390, height: 844 };
 
 const menuButton = (page: Page) =>
     page.getByRole('button', { name: 'Menü öffnen' });
@@ -155,8 +156,23 @@ test.describe('app frame, narrow', () => {
     // e2e/update-notice.spec.ts ("shows account, sign-out, version and the
     // update notice in the drawer").
 
-    test('shows the open menu of its artboard', async ({ page }) => {
+    test('closes the drawer when a link is followed', async ({ page }) => {
         await menuButton(page).click();
+        await drawer(page)
+            .getByRole('link', { name: /Mein Konto/ })
+            .click();
+        await expect(page).toHaveURL(/\/account$/);
+        await expect(drawer(page)).toHaveCount(0);
+    });
+});
+
+// Menu-Phone.dc.html, at its size and with touch.
+test.describe('app frame, phone', () => {
+    test.use({ viewport: phone, hasTouch: true, isMobile: true });
+    test.beforeEach(async ({ page }) => openAt(page, phone));
+
+    test('shows the open menu of its artboard', async ({ page }) => {
+        await menuButton(page).tap();
         await expect(drawer(page)).toBeVisible();
         // Sign-out is a button, not a link as in the canvas: it posts.
         await assertArtboard(page, {
@@ -165,15 +181,6 @@ test.describe('app frame, narrow', () => {
                 c === 'link:Abmelden' ? 'button:Abmelden' : c,
             ),
         });
-    });
-
-    test('closes the drawer when a link is followed', async ({ page }) => {
-        await menuButton(page).click();
-        await drawer(page)
-            .getByRole('link', { name: /Mein Konto/ })
-            .click();
-        await expect(page).toHaveURL(/\/account$/);
-        await expect(drawer(page)).toHaveCount(0);
     });
 });
 

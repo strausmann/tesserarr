@@ -28,6 +28,7 @@ const EXPECTED_CATALOG_ROUTES = [
     'api.catalog.shares' => true,
     'app-api.catalog.level' => true,
     'app-api.catalog.plex' => true,
+    'app-api.catalog.search' => true,
     'app-api.grants.destroy' => false,
     'app-api.grants.reactivate' => false,
     'app-api.shares.grants.bulk' => false,
@@ -66,7 +67,7 @@ it('fails for a route that reaches the catalogue classes without #[CatalogAccess
 });
 
 /** The routes that make figures per share (task 21a): the list of shares once, then the folders of each share once. */
-const ENTRIES_PER_SHARE = ['api.catalog.share_summary', 'friend.home'];
+const ENTRIES_PER_SHARE = ['api.catalog.share_summary', 'friend.home', 'app-api.catalog.search'];
 
 it('enters the gate exactly once per request on every route that reads folders', function () {
     $friend = catalogFriend();
@@ -81,6 +82,7 @@ it('enters the gate exactly once per request on every route that reads folders',
         'catalog.index' => fn () => test()->actingAs($friend)->get('/catalog'),
         'app-api.catalog.level' => fn () => getLevel($friend, $share, ['path' => 'Serien']),
         'app-api.catalog.plex' => fn () => test()->actingAs($friend)->withHeader('X-Requested-With', 'tesserarr')->getJson('/api/v1/app/catalog/plex-libraries'),
+        'app-api.catalog.search' => fn () => test()->actingAs($friend)->withHeader('X-Requested-With', 'tesserarr')->getJson('/api/v1/app/catalog/search?q=alp'),
         'app-api.shares.search' => fn () => test()->actingAs($manager)->withHeader('X-Requested-With', 'tesserarr')->getJson('/api/v1/app/shares/'.$share->id.'/folders/search?q=alp'),
         'friend.home' => fn () => test()->actingAs($friend)->get('/shared'),
         'api.catalog.share_summary' => fn () => test()->withToken($friend->createToken('t3', ['catalog.browse'])->plainTextToken)->getJson('/api/v1/catalog/share-summary'),

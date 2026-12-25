@@ -128,4 +128,40 @@ describe('Search', () => {
         expect(lookup).not.toHaveBeenCalled();
         expect(search.status).toBe('idle');
     });
+
+    it('asks nothing below its minimum length, says so, and never claims "no results"', async () => {
+        const { lookup } = controlled();
+        const search = new Search(lookup, SEARCH_DELAY_MS, 3);
+        search.type('li');
+        await vi.advanceTimersByTimeAsync(SEARCH_DELAY_MS * 2);
+        expect(lookup).not.toHaveBeenCalled();
+        expect(search.status).toBe('short');
+        expect(search.open).toBe(true);
+        // A longer query asks; a shorter one afterwards drops what was on its way.
+        search.type('lic');
+        await vi.advanceTimersByTimeAsync(SEARCH_DELAY_MS);
+        expect(lookup).toHaveBeenCalledOnce();
+        search.type('li');
+        expect(search.status).toBe('short');
+        expect(search.results).toEqual([]);
+    });
+
+    it('counts the characters without the spaces around them', () => {
+        const { lookup } = controlled();
+        const search = new Search(lookup, SEARCH_DELAY_MS, 3);
+        search.type('  li ');
+        expect(search.status).toBe('short');
+    });
+
+    it('aborts the request on its way when it is stopped', async () => {
+        const { lookup, pending } = controlled();
+        const search = new Search(lookup);
+        search.type('ma');
+        await vi.advanceTimersByTimeAsync(SEARCH_DELAY_MS);
+        search.stop();
+        expect(pending[0].signal.aborted).toBe(true);
+        pending[0].resolve(['late']);
+        await vi.runAllTimersAsync();
+        expect(search.results).toEqual([]);
+    });
 });
