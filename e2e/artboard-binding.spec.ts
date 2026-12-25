@@ -12,10 +12,11 @@ import { gatedViews } from './support/views';
 // e2e/support/bindings.ts. These tests need no browser and no instance: they read the sources.
 
 const specSources = Object.fromEntries(
-    ['e2e/app-shell.spec.ts', 'e2e/setup.spec.ts'].map((file) => [
-        file,
-        readFileSync(file, 'utf8'),
-    ]),
+    [
+        'e2e/app-shell.spec.ts',
+        'e2e/artboard-open-boards.spec.ts',
+        'e2e/setup.spec.ts',
+    ].map((file) => [file, readFileSync(file, 'utf8')]),
 );
 
 const problems = (table: Record<string, Binding>, list = artboards) =>

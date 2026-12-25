@@ -79,6 +79,36 @@ export async function seedStartPage(page: Page): Promise<void> {
 }
 
 /**
+ * The start page data plus an external address for "Sonarr HD" (the board "Status mit Öffnen"): the status page then
+ * has a link that opens the service. Idempotent; comes back to the page it was called on.
+ */
+export async function seedOpenLink(page: Page): Promise<void> {
+    await seedStartPage(page);
+    const back = page.url();
+    await page.goto('/admin/connections/sonarr-hd');
+    const external = page.getByRole('textbox', {
+        name: 'Externe Adresse (zum Öffnen im Browser)',
+    });
+    if ((await external.inputValue()) === '') {
+        await external.fill('https://sonarr.example.invalid');
+        await page
+            .getByRole('button', { name: 'Speichern', exact: true })
+            .first()
+            .click();
+        // The address of the service never answers, so the save may ask first.
+        // Exact: "gespeichert." also ends other sentences of the page.
+        const saved = page.getByText('Gespeichert.', { exact: true });
+        const anyway = page.getByRole('button', { name: 'Trotzdem speichern' });
+        await expect(anyway.or(saved)).toBeVisible({ timeout: 20_000 });
+        if (await anyway.isVisible()) {
+            await anyway.click();
+            await expect(saved).toBeVisible({ timeout: 20_000 });
+        }
+    }
+    await page.goto(back);
+}
+
+/**
  * Opens the page of the first account of the list (the operator who signed in): the detail page needs an id, and the
  * list is the page a person starts from.
  */
@@ -446,6 +476,7 @@ stateFixtures['Connections (phone)'] = stateFixtures.Connections;
 stateFixtures['Friend home (phone)'] = stateFixtures['Friend home'];
 stateFixtures['My account (phone)'] = stateFixtures['My account (operator)'];
 stateFixtures['General settings (phone)'] = stateFixtures['General settings'];
+stateFixtures['Users (phone)'] = stateFixtures.Users;
 stateFixtures['Connections (open)'] = stateFixtures.Connections;
 stateFixtures['New media share (phone)'] = stateFixtures['New media share'];
 

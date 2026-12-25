@@ -40,6 +40,7 @@ export const currentVersion = '0.1.0';
 const README = 'docs/designs/0.1.0/README.md';
 const ISSUE_285 = 'https://github.com/strausmann/tesserarr/issues/285';
 
+const OPEN_BOARDS = 'e2e/artboard-open-boards.spec.ts';
 const PLEX_SETTINGS =
     'e2e/plex-settings.spec.ts (the button appears once the operator switches Plex sign-in on)';
 const NOT_YET = (reason: string, ref = ISSUE_285): Binding => ({
@@ -107,9 +108,13 @@ export const bindings: Record<string, Binding> = {
         viewport: 'phone',
         omit: omitted(['button:Mit Plex anmelden'], '0.1.0', PLEX_SETTINGS),
     },
-    'Invite-Phone.dc.html': NOT_YET(
-        'steps 3 to 5 need a virtual authenticator (e2e/login.spec.ts); no gated phone view yet',
-    ),
+    // The board lists the first step; the spec gives the instance the board's name ("Medien-NAS") for the test. The
+    // later steps are walked by e2e/login.spec.ts.
+    'Invite-Phone.dc.html': {
+        spec: OPEN_BOARDS,
+        module: 'invite-phone',
+        viewport: 'phone',
+    },
     'Dashboard.dc.html': { view: 'Dashboard', viewport: 'desktop' },
     'Dashboard-Phone.dc.html': { view: 'Dashboard (phone)', viewport: 'phone' },
     'Menu-Phone.dc.html': {
@@ -172,10 +177,7 @@ export const bindings: Record<string, Binding> = {
         ],
     },
     'Users.dc.html': { view: 'Users', viewport: 'desktop' },
-    'Users-Phone.dc.html': NOT_YET(
-        'the list of invitations at phone width needs its own state fixture and the page scrolls sideways at 390 px',
-        ISSUE_285,
-    ),
+    'Users-Phone.dc.html': { view: 'Users (phone)', viewport: 'phone' },
     'User-Detail.dc.html': NOT_YET(
         'role, shares, log filter and danger zone are not built',
         ISSUE_284,
@@ -203,23 +205,33 @@ export const bindings: Record<string, Binding> = {
         view: 'Connections (open)',
         viewport: 'desktop',
     },
-    'Status-Open.dc.html': NOT_YET(
-        'the heading "Status" of the board is not a heading of the page (it is "Status und Verbindungen"); the board needs its own headings',
-        ISSUE_285,
-    ),
+    // Checked at the board's own width: the status page draws the "Öffnen" column only in its table (from 1280 px, and
+    // 900 to 1023 px), not in the card list. The page titles the board's "Status" and "Verbindungen" as
+    // "Status und Verbindungen" and "Dienste", as Status.dc.html does.
+    'Status-Open.dc.html': {
+        spec: OPEN_BOARDS,
+        module: 'status-open',
+        viewport: 'desktop',
+    },
     'Connection-Edit-External.dc.html': NOT_YET(
         'the heading "Wer sieht den Link?" is not built',
         ISSUE_284,
     ),
-    'Catalog-PlexLibrary-Open.dc.html': NOT_YET(
-        'Plex is not reachable in the test setup (e2e/plex-stub)',
-    ),
+    'Catalog-PlexLibrary-Open.dc.html': {
+        spec: OPEN_BOARDS,
+        module: 'catalog-plex-open',
+        viewport: 'desktop',
+    },
     'Friend-Share-OpenInPlex.dc.html': NOT_YET(
         'it contradicts Friend-Home.dc.html: two artboards, one page',
     ),
-    'Open-Links-Phone.dc.html': NOT_YET(
-        'its four "headings" are the sections of a collage, not pages',
-    ),
+    // A collage: its four "headings" name four places where a link opens something, not headings of one page. The spec
+    // holds each place against the page it belongs to (connections list, detail page, friend view, catalogue).
+    'Open-Links-Phone.dc.html': {
+        spec: OPEN_BOARDS,
+        module: 'open-links-phone',
+        viewport: 'phone',
+    },
     'MediaShare-FromPlex.dc.html': {
         view: 'New media share',
         viewport: 'desktop',

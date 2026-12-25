@@ -12,6 +12,7 @@ import { accountPhone } from './artboards/account-phone';
 import { connectionsOpen } from './artboards/connections-open';
 import { mediaShareFromPlexPhone } from './artboards/media-share-from-plex-phone';
 import { connectionsPhone } from './artboards/connections-phone';
+import { usersPhone } from './artboards/users-phone';
 import { friendHomePhone } from './artboards/friend-home-phone';
 import { loginPhone } from './artboards/login-phone';
 import { settingsGeneralPhone } from './artboards/settings-general-phone';
@@ -566,6 +567,16 @@ export const gatedViews: GatedView[] = [
         locale: 'de-DE',
         viewport: 'phone',
         expect: mediaShareFromPlexPhone.expect,
+    },
+    {
+        name: 'Users (phone)',
+        path: '/users',
+        as: 'operator',
+        artboard: usersPhone.artboard,
+        locale: 'de-DE',
+        viewport: 'phone',
+        expect: usersPhone.expect,
+        inState: usersPhone.inState,
     },
 ];
 
