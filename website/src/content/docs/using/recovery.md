@@ -10,6 +10,8 @@ description: Get back in when your phone or your passkey is gone.
   your passkeys: on paper or in your password manager.
 - *My account → Recovery codes* shows how many are left, never a code. **Make new codes** (with a fresh passkey or app
   code) makes all earlier ones invalid and shows the new ones once.
+- If the page says the new codes could not be loaded, the earlier ones are already invalid. Choose **Try again**; if the
+  codes can no longer be shown, make new ones.
 
 ## Using a code
 

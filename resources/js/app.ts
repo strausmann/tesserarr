@@ -8,6 +8,7 @@ import { initializeFlashToast } from '@/lib/flash-toast';
 import { applyDocumentLanguage } from '@/lib/i18n';
 import { initializeTheme, setDefaultAppearance } from '@/lib/theme.svelte';
 import { keepInertiaQuiet, watchThrottled } from '@/lib/throttled';
+import { sayUnanswered } from '@/lib/unanswered';
 import { watchInertia } from '@/lib/updates.svelte';
 import { trackVisibleViewport } from '@/lib/viewport';
 
@@ -65,6 +66,9 @@ watchInertia(http);
 // Inertia's modal window with the English error page of the server stays closed for it.
 watchThrottled(http);
 keepInertiaQuiet(router);
+
+// A visit or form that got no answer at all says so (lib/unanswered.ts).
+sayUnanswered(router);
 
 // The default theme the operator set follows an Inertia visit too: it changes
 // for everybody without an own choice when the setting is saved (lib/theme.svelte.ts).

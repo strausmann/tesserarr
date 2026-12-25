@@ -1,8 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { confirmationState } from './confirmation';
-import type { ProofKind, SecurityAction } from './confirmation';
+import { toast } from 'svelte-sonner';
+import { confirmationState, LookupError } from './confirmation';
+import type {
+    ConfirmationState,
+    ProofKind,
+    SecurityAction,
+} from './confirmation';
+import { t } from './i18n';
+import { isThrottled } from './throttled';
 
 /**
  * The one confirmation dialog of a page (components/account/ConfirmDialog.svelte):
@@ -24,7 +31,18 @@ export async function ensureConfirmed(
     label: string,
     lookup = confirmationState,
 ): Promise<boolean> {
-    const state = await lookup(action);
+    let state: ConfirmationState;
+    try {
+        state = await lookup(action);
+    } catch (problem) {
+        // No answer or an error answer: nothing is confirmed, and no dialog can say which ways there are. The rate
+        // limit has its own toast (lib/throttled.ts).
+        if (!(problem instanceof LookupError && isThrottled(problem.status))) {
+            toast.error(t('confirmation.failed'));
+        }
+
+        return false;
+    }
     if (state.confirmed) {
         return true;
     }

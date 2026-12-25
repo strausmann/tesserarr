@@ -67,14 +67,24 @@ const json = (
 
 export type ConfirmationState = { confirmed: boolean; kinds: ProofKind[] };
 
-/** Whether a fresh proof for $action is there, and the ways the signed-in account can confirm it. */
+/** The server answered the lookup of the ways with an error, not with the ways. */
+export class LookupError extends Error {
+    constructor(readonly status: number) {
+        super(`confirmation lookup answered ${status}`);
+    }
+}
+
+/**
+ * Whether a fresh proof for $action is there, and the ways the signed-in account can confirm it. Throws when the
+ * server did not say (LookupError for an error answer): "no way to confirm" must not be read from a fault.
+ */
 export async function confirmationState(
     action: SecurityAction,
     send: Send = (input, init) => appFetch(input, init),
 ): Promise<ConfirmationState> {
     const response = await json(send, `/confirmation/${action}`, 'GET');
     if (!response.ok) {
-        return { confirmed: false, kinds: [] };
+        throw new LookupError(response.status);
     }
     const body = (await response.json()) as {
         confirmed?: unknown;
