@@ -5,10 +5,15 @@
 
 declare(strict_types=1);
 
+use App\Audit\Actor;
 use App\Authorization\Roles;
 use App\Identity\Identity;
+use App\Invitations\InvitationKind;
+use App\Invitations\InvitationService;
 use App\Mail\FailWithoutRetry;
 use App\Mail\InvitationMail;
+use App\Mail\InvitationMailer;
+use App\Mail\MailDelivery;
 use App\Mail\MailDeliveryFailed;
 use App\Mail\SignInPausedMail;
 use App\Mfa\SecurityAction;
@@ -87,6 +92,33 @@ it('takes failed mail of a removed account out of failed_jobs, by payload and by
     removeAccount($anna);
 
     expect(queuedMails('failed_jobs'))->toBe(0);
+});
+
+it('sends no recovery invitation for an account removed between issuing and mailing, also to a given address', function () {
+    config(['mail.default' => 'smtp']);
+    $operator = User::factory()->operator()->create();
+    $anna = User::factory()->withRole(Roles::USER)->create(['username' => 'anna']);
+    $by = Actor::user($operator);
+    $issued = app(InvitationService::class)->issue($by, InvitationKind::Recovery, $anna);
+    removeAccount($anna);
+
+    $delivery = app(InvitationMailer::class)->send($issued, 'elsewhere@example.org', null, $by);
+
+    expect($delivery)->toBe(MailDelivery::None)->and(queuedMails())->toBe(0);
+});
+
+it('binds a recovery invitation mail to its account, whatever address it goes to', function () {
+    config(['mail.default' => 'smtp']);
+    $operator = User::factory()->operator()->create();
+    $anna = User::factory()->withRole(Roles::USER)->create(['username' => 'anna']);
+    $by = Actor::user($operator);
+    $issued = app(InvitationService::class)->issue($by, InvitationKind::Recovery, $anna);
+    app(InvitationMailer::class)->send($issued, 'elsewhere@example.org', null, $by);
+    expect(queuedMails())->toBe(1);
+
+    removeAccount($anna);
+
+    expect(queuedMails())->toBe(0);
 });
 
 it('drops a mail whose account is gone instead of sending it, also one that a worker holds already', function () {

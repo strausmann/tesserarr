@@ -47,6 +47,11 @@ final class InvitationMailer
     {
         $invitation = $issued->invitation;
         $account = $invitation->kind === InvitationKind::Recovery ? User::query()->find($invitation->for_user_id) : null;
+        // The account was removed since the invitation was issued (ADR-0025): the invitation went with it, and nothing
+        // is sent, to a given address neither.
+        if ($invitation->kind === InvitationKind::Recovery && $account === null) {
+            return MailDelivery::None;
+        }
         $email ??= $account?->confirmedEmail();
         if ($email === null || $email === '') {
             return $account !== null ? MailDelivery::NoAddress : MailDelivery::None;
