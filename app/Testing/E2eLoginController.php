@@ -51,7 +51,11 @@ final class E2eLoginController extends Controller
                 'password' => Str::password(32),
             ],
         );
-        $user->syncRoles([self::ROLES[$role]]);
+        // Only when it differs: parallel workers sign in as the same account at once, and taking the role away and
+        // giving it again collides on model_has_roles.
+        if (! $user->hasExactRoles(self::ROLES[$role])) {
+            $user->syncRoles([self::ROLES[$role]]);
+        }
         // The operator needs a second factor (task 12, MfaPolicy): the fixture
         // has an authenticator app nobody holds, a set of recovery codes, and
         // its session counts as having proved the app.
