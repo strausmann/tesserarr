@@ -275,6 +275,7 @@
     "catalog.error.failed": "The list could not be loaded. Try again.",
     "catalog.error.forbidden": "You may not open this folder.",
     "catalog.items": ":n items",
+    "catalog.items_one": ":n item",
     "catalog.letters": "Jump to initial letter",
     "catalog.loading": "Loading …",
     "catalog.more": "Load 50 more",

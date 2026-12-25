@@ -275,6 +275,7 @@
     "catalog.error.failed": "Die Liste konnte nicht geladen werden. Versuch es noch einmal.",
     "catalog.error.forbidden": "Diesen Ordner darfst du nicht öffnen.",
     "catalog.items": ":n Einträge",
+    "catalog.items_one": ":n Eintrag",
     "catalog.letters": "Springen zu Anfangsbuchstabe",
     "catalog.loading": "Lädt …",
     "catalog.more": "Weitere 50 laden",

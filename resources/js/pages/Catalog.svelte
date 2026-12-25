@@ -254,7 +254,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     function counts(entry: LevelEntry): string {
         if (entry.visibility === 'path') return t('catalog.name_only');
 
-        return t('catalog.items', { n: entry.entry_count ?? 0 });
+        const n = entry.entry_count ?? 0;
+
+        return t(n === 1 ? 'catalog.items_one' : 'catalog.items', { n });
     }
 </script>
 
@@ -433,7 +435,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         <button type="button" class="tr-catalog-entry" onclick={() => open(entry)}>
                             <span class="tr-catalog-name">{entry.name}</span>
                             <span class="tr-sub">
-                                {counts(entry)}{#if entry.visibility === 'full'} · {formatBytes(entry.size_bytes, locale)}{/if}
+                                {counts(entry)}{#if entry.visibility === 'full'}{' · '}{formatBytes(entry.size_bytes, locale)}{/if}
                             </span>
                         </button>
                     </li>

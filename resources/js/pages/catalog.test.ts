@@ -402,6 +402,19 @@ describe('Catalog page', () => {
         ).toContain('catalog.name_only');
     });
 
+    it('counts one entry in the singular and sets the size off with a spaced dot', async () => {
+        serve(() => ({
+            body: level([entry('Alpha', { entry_count: 1 }), entry('Beta')]),
+        }));
+        await render({ shares: [{ id: 1, name: 'Series' }] });
+
+        const lines = [
+            ...document.querySelectorAll('.tr-catalog-item .tr-sub'),
+        ].map((n) => n.textContent?.replace(/\s+/g, ' ').trim());
+        expect(lines[0]).toMatch(/^catalog\.items_one · \S/);
+        expect(lines[1]).toMatch(/^catalog\.items · \S/);
+    });
+
     it('jumps to a letter on the server and replaces the list', async () => {
         serve((url) =>
             url.includes('starts_with=b')
