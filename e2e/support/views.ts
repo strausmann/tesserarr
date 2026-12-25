@@ -25,6 +25,7 @@ import { dashboardPhone } from './artboards/dashboard-phone';
 import { friendHome } from './artboards/friend-home';
 import type { Page } from '@playwright/test';
 import {
+    ensureOwnRole,
     openFirstAccount,
     openPasswordForm,
     openShareRules,
@@ -33,10 +34,12 @@ import {
 import { asPage } from './artboards/spec';
 import type { ArtboardSpec } from './artboards/spec';
 import {
+    showFriendShares,
     showOpenConnections,
     showPlexProposals,
     showShareRules,
 } from './board-data';
+import { friendShareOpen } from './artboards/friend-share-open';
 import { mediaShareFromPlex } from './artboards/media-share-from-plex';
 import { userDetail } from './artboards/user-detail';
 import { status } from './artboards/status';
@@ -51,6 +54,13 @@ import { tokens } from './artboards/tokens';
 import { users } from './artboards/users';
 
 export type Role = 'guest' | 'friend' | 'operator' | 'colleague';
+
+/** What the cards of an empty start page say (health, invitations, log). */
+export const emptyStartPage = [
+    'Noch nichts zu überwachen',
+    'Keine offenen Einladungen',
+    'Noch nichts im Protokoll',
+];
 
 export type ArtboardState = 'empty' | 'error' | 'loading' | 'filled';
 
@@ -136,7 +146,19 @@ export const gatedViews: GatedView[] = [
         prepare: seedStartPage,
         // The whole artboard. Left out on purpose, with the version that brings it (docs/designs/0.1.0/README.md):
         // "Braucht Aufmerksamkeit", the banner "N Dienste veraltet" (0.2.0) and "Verknüpfte Instanzen" (0.4.0).
-        expect: dashboard.expect,
+        // The link to the status page sits in the health card only when there is something to watch; the empty start
+        // page (the artboard draws none) says so in each card.
+        expect: {
+            ...dashboard.expect,
+            controls: without(dashboard.expect.controls, [
+                'link:Zur Statusseite',
+            ]),
+            states: ['filled', 'empty'],
+        },
+        inState: {
+            filled: { controls: ['link:Zur Statusseite'] },
+            empty: { texts: emptyStartPage },
+        },
     },
     {
         name: 'Dashboard (phone)',
@@ -146,7 +168,32 @@ export const gatedViews: GatedView[] = [
         locale: 'de-DE',
         viewport: 'phone',
         prepare: seedStartPage,
-        expect: dashboardPhone.expect,
+        expect: {
+            ...dashboardPhone.expect,
+            controls: without(dashboardPhone.expect.controls, [
+                'link:Alle Details auf der Statusseite',
+            ]),
+            states: ['filled', 'empty'],
+        },
+        inState: {
+            filled: { controls: ['link:Alle Details auf der Statusseite'] },
+            empty: { texts: emptyStartPage },
+        },
+    },
+    // Friend-Share-OpenInPlex.dc.html: the link that opens a share in Plex, under the headings of the friend's start
+    // page (the board's own wording is out of date, README of the designs).
+    {
+        name: 'Friend share (open in Plex)',
+        path: '/shared',
+        as: 'friend',
+        artboard: friendShareOpen.artboard,
+        locale: 'de-DE',
+        prepare: showFriendShares,
+        expect: {
+            headings: asPage(friendShareOpen, friendShareOpen.expect.headings),
+            controls: asPage(friendShareOpen, friendShareOpen.expect.controls),
+            states: ['filled'],
+        },
     },
     {
         name: 'Friend home',
@@ -201,6 +248,8 @@ export const gatedViews: GatedView[] = [
         as: 'operator',
         artboard: roles.artboard,
         locale: 'de-DE',
+        // The board shows an own role: the view makes it, whatever ran before.
+        prepare: ensureOwnRole,
         expect: roles.expect,
     },
     // Task 8b. Without the sections of later tasks: "Versionswarnungen" and
@@ -269,9 +318,8 @@ export const gatedViews: GatedView[] = [
         locale: 'de-DE',
         expect: settingsAuth.expect,
     },
-    // Task 9. The operator sees every token; the artboard's preset
-    // "Satellit" comes with the satellites (task 18), "Arr-Anbindung" is
-    // available now (catalog.browse).
+    // Task 9. The operator sees every token. There is no preset "Satellit":
+    // a satellite gets its token with its registration code (task 18).
     {
         name: 'API tokens',
         path: '/tokens',
@@ -360,8 +408,8 @@ export const gatedViews: GatedView[] = [
         },
     },
     // Task 21: the catalogue. A fresh instance has no share, so the view is checked in its empty state; the
-    // filled state (the jump bar, the list of titles, "Weitere 50 laden") needs a read index and comes with
-    // the fixture that reads one (the list is covered by tests/Feature/Catalog and resources/js/pages/catalog.test.ts).
+    // filled state (the jump bar, the list of titles, "Weitere 50 laden") needs a read index:
+    // e2e/catalog-filled.spec.ts reads one and checks it.
     {
         name: 'Catalog',
         path: '/catalog',
@@ -405,8 +453,8 @@ export const gatedViews: GatedView[] = [
     },
     // Task 19: the connections. The artboard's "Ausführungsort" is Syncthing's only (the detail page of a Sonarr
     // has none, the brief allows a satellite for Syncthing only), and the part "Instanz im Überblick" of
-    // Syncthing comes with 0.2.0. The detail page of "Sonarr HD" needs a connection that the fixture of
-    // "Connections" creates; e2e/connections.spec.ts runs the gate on it.
+    // Syncthing comes with 0.2.0. The views of the detail pages are in e2e/support/detail-views.ts;
+    // e2e/connections.spec.ts makes their connections and runs the gate on them.
     {
         name: 'Connections',
         path: '/connections',
@@ -589,7 +637,7 @@ export const gatedViews: GatedView[] = [
 ];
 
 /** The expectation of a board in the words of the page. */
-function boardExpect(spec: ArtboardSpec): ArtboardExpectation {
+export function boardExpect(spec: ArtboardSpec): ArtboardExpectation {
     return {
         headings: asPage(spec, spec.expect.headings),
         controls: asPage(spec, spec.expect.controls),
@@ -597,7 +645,7 @@ function boardExpect(spec: ArtboardSpec): ArtboardExpectation {
     };
 }
 
-function without(list: string[], drop: string[]): string[] {
+export function without(list: string[], drop: string[]): string[] {
     return list.filter((item) => !drop.includes(item));
 }
 

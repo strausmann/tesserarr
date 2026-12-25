@@ -4,7 +4,7 @@
 import type { ArtboardSpec } from './spec';
 
 // Task 22b. The board in its demo data: two Plex servers with their libraries and folders. The view fills the page
-// with those servers (e2e/support/artboard.ts, fakePlexImport); e2e/plex-import.spec.ts walks the import against the
+// with those servers (e2e/support/board-data.ts, showPlexProposals); e2e/plex-import.spec.ts walks the import against the
 // Plex stub. What repeats per folder ("Pfad in Tesserarr", "Neu laden") is left out, as the format says.
 export const mediaShareFromPlex: ArtboardSpec = {
     artboard: 'MediaShare-FromPlex.dc.html',

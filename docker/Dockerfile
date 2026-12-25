@@ -246,7 +246,7 @@ RUN composer dump-autoload --no-dev --classmap-authoritative --no-scripts --no-i
 # Folders for the media share tests (task 22b): a share may not lie in the application or on a system path, so the
 # tests of the page use these. They exist in this stage only. `titles` holds 75 titles with 25 initial letters
 # and one empty file each, made at build time (a few hundred bytes of metadata), so that the filled states of the
-# catalogue and the rules of a share (list, jump bar, "Weitere 50 laden") have something to show (issue #285).
+# catalogue (list, jump bar, "Weitere 50 laden") have something to show (issue #285).
 USER tesserarr
 
 # -----------------------------------------------------------------------------

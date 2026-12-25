@@ -1,72 +1,47 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
-import { createSonarrHd, createSyncthingKeller } from './support/artboard';
-import { connectionEdit } from './support/artboards/connection-edit';
-import { connectionEditExternal } from './support/artboards/connection-edit-external';
-import { connectionEditPhone } from './support/artboards/connection-edit-phone';
-import { connectionEditSyncthing } from './support/artboards/connection-edit-syncthing';
-import { asPage } from './support/artboards/spec';
-import type { ArtboardSpec } from './support/artboards/spec';
+import {
+    assertArtboard,
+    createSonarrHd,
+    createSyncthingKeller,
+} from './support/artboard';
+import { detailGate, detailViewsFor } from './support/detail-views';
 import { assertUiGate, signInAs } from './support/gate';
 import { gateViewports, themes } from './support/views';
-import type { GatedView } from './support/views';
 
 // The connections (task 19, Connection-Edit*.dc.html): create one through the form, open its detail page, test
 // it (the address never answers: the state says so in words and not what the system said), keep the key out of
 // the page, remove it after asking. The detail page passes the gate at every width, with the keyboard open
-// on a short phone (field, list and main button stay in reach), in both themes.
+// on a short phone (field, list and main button stay in reach), in both themes. What the artboards expect of the
+// page, and how it gets into their states, is in e2e/support/detail-views.ts.
 
 test.use({ locale: 'de-DE', viewport: { width: 1440, height: 900 } });
 
-// What the boards draw, in the words of the page. A Sonarr is always asked by the central instance, so the part
-// "Ausführungsort" of Connection-Edit.dc.html is not on its page (README of the designs); the walk below turns red
-// when it appears.
-const RUNS_AT = [
-    'group:Ausführungsort',
-    'radio:Zentrale',
-    'radio:Über Satellit Keller',
-];
+const SONARR = '/admin/connections/sonarr-hd';
+const SYNCTHING = '/admin/connections/syncthing-keller';
 
-/** The boards of one page together, plus what the page has beyond them. */
-function expectationOf(
-    boards: ArtboardSpec[],
-    extra: { headings?: string[]; controls?: string[] } = {},
-    drop: string[] = [],
-): GatedView['expect'] {
-    const headings = boards.flatMap((b) => asPage(b, b.expect.headings));
-    const controls = boards.flatMap((b) =>
-        asPage(
-            b,
-            b.expect.controls.filter((c) => !drop.includes(c)),
-        ),
-    );
-
-    return {
-        headings: [...new Set([...headings, ...(extra.headings ?? [])])],
-        controls: [...new Set([...controls, ...(extra.controls ?? [])])],
-        states: [],
-    };
+/** Every state of every artboard of this page at this kind of width. */
+async function walkStates(
+    page: Page,
+    path: string,
+    width: 'desktop' | 'phone',
+): Promise<void> {
+    for (const view of detailViewsFor(path, width)) {
+        for (const state of view.expect.states) {
+            const enter = view.states[state];
+            expect(
+                enter,
+                `view "${view.name}" knows how to get into "${state}"`,
+            ).toBeDefined();
+            await page.goto(view.path);
+            await enter!(page);
+            await assertArtboard(page, view.expect);
+        }
+    }
 }
-
-const sonarr = {
-    name: 'Connection detail',
-    path: '/admin/connections/sonarr-hd',
-    as: 'operator' as const,
-};
-const desktopDetail = {
-    ...sonarr,
-    expect: expectationOf(
-        [connectionEdit, connectionEditExternal],
-        { controls: ['link:Zurück zu Verbindungen'] },
-        RUNS_AT,
-    ),
-};
-const phoneDetail = {
-    ...sonarr,
-    expect: expectationOf([connectionEditPhone]),
-};
 
 test('an operator creates, tests and removes a connection', async ({
     page,
@@ -100,6 +75,8 @@ test('an operator creates, tests and removes a connection', async ({
 
 // A phone is a touch screen, and Playwright sets touch per context: phone widths and the others run in a context each.
 for (const touch of [true, false]) {
+    const width = touch ? 'phone' : 'desktop';
+
     test.describe(touch ? 'phone, touch' : 'tablet and desktop', () => {
         test.use({ hasTouch: touch, isMobile: touch });
 
@@ -111,52 +88,29 @@ for (const touch of [true, false]) {
             await signInAs(page, 'operator');
             await createSonarrHd(page);
 
-            const detail = touch ? phoneDetail : desktopDetail;
             for (const viewport of gateViewports.filter(
                 (v) => v.touch === touch,
             )) {
                 for (const theme of themes) {
-                    await assertUiGate(page, detail, viewport, theme);
+                    await assertUiGate(
+                        page,
+                        detailGate(SONARR, width),
+                        viewport,
+                        theme,
+                    );
                 }
             }
+            await walkStates(page, SONARR, width);
 
-            // The boards' state "filled", and no "Ausführungsort" for a Sonarr.
-            await page.goto('/admin/connections/sonarr-hd');
-            await expect(
-                page.getByRole('textbox', { name: 'Anzeigename' }),
-            ).toHaveValue('Sonarr HD');
-            await expect(
-                page.getByRole('radiogroup', { name: 'Ausführungsort' }),
-            ).toHaveCount(0);
-            // Their state "error": a failed test (Phone), a refused external address (External).
+            await page.goto(SONARR);
             if (touch) {
-                await page
-                    .getByRole('button', { name: 'Verbindung testen' })
-                    .click();
-                await expect(page.getByRole('status')).toContainText(
-                    'Nicht erreichbar',
-                    { timeout: 20_000 },
-                );
+                // "Ersetzen" opens the field the phone board draws.
                 await page.getByRole('button', { name: 'Ersetzen' }).click();
                 await expect(page.getByLabel('API-Schlüssel')).toHaveAttribute(
                     'type',
                     'password',
                 );
-            } else {
-                await page
-                    .getByRole('textbox', {
-                        name: 'Externe Adresse (zum Öffnen im Browser)',
-                    })
-                    .fill('https://user:pass@sonarr.example.invalid');
-                await page
-                    .getByRole('button', { name: 'Speichern', exact: true })
-                    .click();
-                await expect(
-                    page.getByText('ohne Nutzernamen, Kennwort und Fragment'),
-                ).toBeVisible();
             }
-
-            await page.goto('/admin/connections/sonarr-hd');
             await page
                 .getByRole('button', { name: 'Verbindung entfernen' })
                 .first()
@@ -172,22 +126,9 @@ for (const touch of [true, false]) {
 
 // P14: the detail page of a Syncthing connection (Connection-Edit-Syncthing.dc.html): the folder list asks the instance in
 // a request of its own, an instance that never answers is said in words, and the page passes the gate at every width.
-const syncthingDetail: Pick<GatedView, 'name' | 'path' | 'as' | 'expect'> = {
-    name: 'Connection detail (Syncthing)',
-    path: '/admin/connections/syncthing-keller',
-    as: 'operator',
-    // Beyond the board (README of the designs): who sees the link, the way back, the stored key, asking again.
-    expect: expectationOf([connectionEditSyncthing], {
-        headings: ['Wer sieht den Link?'],
-        controls: [
-            'link:Zurück zu Verbindungen',
-            'button:Ersetzen',
-            'button:Erneut abfragen',
-        ],
-    }),
-};
-
 for (const touch of [true, false]) {
+    const width = touch ? 'phone' : 'desktop';
+
     test.describe(
         touch ? 'Syncthing, phone, touch' : 'Syncthing, tablet and desktop',
         () => {
@@ -199,11 +140,7 @@ for (const touch of [true, false]) {
                 test.setTimeout(240_000);
                 await signInAs(page, 'operator');
                 await createSyncthingKeller(page);
-
-                // An instance that never answers is said in words, never in its own.
-                await expect(
-                    page.getByText('Die Ordner ließen sich nicht lesen'),
-                ).toBeVisible({ timeout: 20_000 });
+                await walkStates(page, SYNCTHING, width);
                 expect(await page.content()).not.toContain(
                     'e2e-fixture-not-a-secret',
                 );
@@ -214,14 +151,14 @@ for (const touch of [true, false]) {
                     for (const theme of themes) {
                         await assertUiGate(
                             page,
-                            syncthingDetail,
+                            detailGate(SYNCTHING, width),
                             viewport,
                             theme,
                         );
                     }
                 }
 
-                await page.goto('/admin/connections/syncthing-keller');
+                await page.goto(SYNCTHING);
                 await page
                     .getByRole('button', { name: 'Verbindung entfernen' })
                     .first()

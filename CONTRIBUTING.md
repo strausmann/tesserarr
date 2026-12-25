@@ -604,10 +604,12 @@ database (`Web e2e (shard n of 4)`). The job `Web — typecheck, lint, test, bui
   builds or changes a view adds the view, its artboard and its states in the same pull request. A deliberate difference
   from the artboard is explained in the pull request.
 - **Every artboard is bound** (`e2e/artboard-binding.spec.ts`, table `e2e/support/bindings.ts`). Each artboard has one
-  entry: a view of `gatedViews` at its own size (a phone artboard runs at 390 × 844 with touch), a spec file that
-  imports the expectation, or a deferral with a version and a reference. An element the view does not check is named
-  in `omit` with its version and reference; a new artboard without an entry, a stale omission and an expired deferral
-  turn the test red. Do not shorten an expectation by hand.
+  entry: a view of `gatedViews` or of `detailViews` (`e2e/support/detail-views.ts`, pages that need a record their spec
+  makes) at its own size (a phone artboard runs at 390 × 844 with touch), a spec file that imports the expectation, or
+  a deferral with a version and a reference. An element the view does not check is named in `omit`, with the view or
+  spec that checks it, or with a version and a reference; a new artboard without an entry, an element a view no longer
+  expects, a stale omission and an expired deferral turn the test red. Do not shorten an expectation without naming
+  what is left out.
 - **Media folder with content.** The e2e image holds `/srv/media-test/titles` with 75 titles (empty files made at build
   time, in the e2e stage only), so the filled catalogue is checked (`e2e/catalog-filled.spec.ts`).
 - **Two versions** (`e2e/update-notice.spec.ts`). The update notice is checked against two real builds of the same

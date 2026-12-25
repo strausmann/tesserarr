@@ -14,6 +14,18 @@ import {
     showPlexProposals,
     showShareRules,
 } from './board-data';
+import { withPageProps } from './page-props';
+
+/** The start page of an operator with no satellite, no connection, no invitation and no log line. */
+async function showEmptyStartPage(page: Page): Promise<void> {
+    await withPageProps(page, 'Dashboard', {
+        health: { satellites: [], connections: [] },
+        invitations: { total: 0, items: [] },
+        audit: [],
+    });
+    await page.reload();
+    await expect(page.getByText('Noch nichts zu überwachen')).toBeVisible();
+}
 
 /**
  * Puts a freshly opened view into one state of its artboard and asserts what
@@ -238,10 +250,11 @@ export const stateFixtures: Record<
             ).toBeVisible();
         },
     },
-    // Task P12: the start page with a satellite, a failing service, an open invitation and the log of all that. The
-    // empty and the "no permission" states are tested with real records in tests/Feature/StartPageSectionsTest.php and
-    // resources/js/pages/dashboard.test.ts: this view needs the data of the artboard in every check.
+    // Task P12: the start page with a satellite, a failing service, an open invitation and the log of all that; then
+    // the same page with nothing in any of them, handed to it (the states run in this order: the handed data stays).
+    // Which account gets which card is tested with real records in tests/Feature/StartPageSectionsTest.php.
     Dashboard: {
+        empty: showEmptyStartPage,
         filled: async (page) => {
             await seedStartPage(page);
             await expect(
@@ -252,6 +265,7 @@ export const stateFixtures: Record<
         },
     },
     'Dashboard (phone)': {
+        empty: showEmptyStartPage,
         filled: async (page) => {
             await seedStartPage(page);
             await expect(page.locator('.tr-tile-count').first()).toBeVisible();
@@ -432,8 +446,9 @@ export const stateFixtures: Record<
             ).toBeDisabled();
         },
     },
-    // The pages of the account, the new share and the rules of a share (issue #15, #282): no artboard of their own is
-    // compared, the view is here for the gate (widths, focus, axe, the phone rules) at every size.
+    // The page of an account (issue #15, #282) has no artboard compared: the view is here for the gate (widths, focus,
+    // axe, the phone rules) at every size. The new share, the open links and the rules of a share show the data of
+    // their boards, handed to the page (e2e/support/board-data.ts).
     'User detail': { filled: openFirstAccount },
     'New media share': { filled: showPlexProposals },
     'Connections (open)': { filled: showOpenConnections },
@@ -518,6 +533,7 @@ export const stateFixtures: Record<
             ).toBeVisible();
         },
     },
+    'Friend share (open in Plex)': { filled: showFriendShares },
     // A friend nothing has been shared with yet; then one share handed to the page.
     'Friend home': {
         filled: showFriendShares,
@@ -543,7 +559,7 @@ stateFixtures['Users (phone)'] = stateFixtures.Users;
 stateFixtures['New media share (phone)'] = stateFixtures['New media share'];
 
 /** Creates the own role "Mitbetreuer" on /roles unless it exists already. */
-async function ensureOwnRole(page: Page): Promise<void> {
+export async function ensureOwnRole(page: Page): Promise<void> {
     await page.goto('/roles');
     const remove = page.getByRole('button', {
         name: 'Rolle „Mitbetreuer“ löschen',
@@ -558,6 +574,11 @@ async function ensureOwnRole(page: Page): Promise<void> {
             .getByRole('dialog')
             .getByRole('button', { name: 'Rolle anlegen' })
             .click();
+        // A run of the same view at another size may have created it meanwhile: then the form says the name is taken.
+        const refused = page.locator('[role="dialog"] [aria-invalid="true"]');
+        await expect(remove.or(refused).first()).toBeVisible();
+        // Loaded anew either way, so the gate meets the page as it opens: no dialog, the focus at its start.
+        await page.goto('/roles');
     }
     await expect(remove).toBeVisible();
 }

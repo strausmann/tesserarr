@@ -9,7 +9,7 @@ import type { GatedView } from './views';
  * Where the expectation of every artboard is checked against a real page (issue #285). An expectation that no page
  * is held against is a promise nobody checks, so every artboard has exactly one entry here:
  *
- * - `view`: the name of a view of `gatedViews`. The view takes the artboard's headings and controls, also those of one
+ * - `view`: the name of a view of `gatedViews` or of `detailViews` (e2e/support/detail-views.ts). The view takes the artboard's headings and controls, also those of one
  *   state (`inState`), and runs at the artboard's own size: a phone artboard at 390 × 844 with touch. What it does not
  *   check is named in `omit`: with the view or spec that checks it instead, or with the version that brings it.
  * - `spec`: a spec file that imports the expectation and checks it by hand (the guided setup, the open menu).
@@ -36,7 +36,7 @@ export type Omission = {
               | { spec: string; as?: string };
       }
     | {
-          /** Not built yet: the version that brings it. */
+          /** Not built or not decided yet: the version that brings it. */
           until: string;
           /** Where the omission is recorded: an issue, or docs/designs/0.1.0/README.md. */
           ref: string;
@@ -59,7 +59,6 @@ const ISSUE_285 = 'https://github.com/strausmann/tesserarr/issues/285';
 const OPEN_BOARDS = 'e2e/artboard-open-boards.spec.ts';
 const PLEX_SETTINGS = 'e2e/plex-settings.spec.ts';
 const CATALOG_FILLED = 'e2e/catalog-filled.spec.ts';
-const CONNECTIONS = 'e2e/connections.spec.ts';
 const NOT_YET = (reason: string, ref = ISSUE_285): Binding => ({
     deferred: { until: '0.1.0', ref, reason },
 });
@@ -126,20 +125,31 @@ export const bindings: Record<string, Binding> = {
         view: 'Connections (phone)',
         viewport: 'phone',
     },
-    // Checked in e2e/connections.spec.ts: the detail page needs a connection the spec makes and removes again.
+    // The detail pages are views of e2e/support/detail-views.ts, run by e2e/connections.spec.ts: they need a
+    // connection the spec makes and removes again. A Sonarr has no "Ausführungsort"; the Syncthing page has it.
     'Connection-Edit.dc.html': {
-        spec: CONNECTIONS,
-        module: 'connection-edit',
+        view: 'Connection detail',
         viewport: 'desktop',
+        omit: [
+            {
+                item: 'group:Ausführungsort',
+                checkedBy: {
+                    view: 'Connection detail (Syncthing)',
+                    as: 'radiogroup:Ausführungsort',
+                },
+            },
+            ...checkedOn('Connection detail (Syncthing)', [
+                'radio:Zentrale',
+                'radio:Über Satellit Keller',
+            ]),
+        ],
     },
     'Connection-Edit-Phone.dc.html': {
-        spec: CONNECTIONS,
-        module: 'connection-edit-phone',
+        view: 'Connection detail (phone)',
         viewport: 'phone',
     },
     'Connection-Edit-Syncthing.dc.html': {
-        spec: CONNECTIONS,
-        module: 'connection-edit-syncthing',
+        view: 'Connection detail (Syncthing)',
         viewport: 'desktop',
     },
     'Satellites.dc.html': { view: 'Satellites', viewport: 'desktop' },
@@ -220,8 +230,7 @@ export const bindings: Record<string, Binding> = {
         viewport: 'desktop',
     },
     'Connection-Edit-External.dc.html': {
-        spec: CONNECTIONS,
-        module: 'connection-edit-external',
+        view: 'Connection detail (external address)',
         viewport: 'desktop',
     },
     'Catalog-PlexLibrary-Open.dc.html': {
@@ -229,9 +238,10 @@ export const bindings: Record<string, Binding> = {
         module: 'catalog-plex-open',
         viewport: 'desktop',
     },
-    'Friend-Share-OpenInPlex.dc.html': NOT_YET(
-        'it contradicts Friend-Home.dc.html: two artboards, one page',
-    ),
+    'Friend-Share-OpenInPlex.dc.html': {
+        view: 'Friend share (open in Plex)',
+        viewport: 'desktop',
+    },
     // A collage: its four "headings" name four places where a link opens something, not headings of one page. The spec
     // holds each place against the page it belongs to (connections list, detail page, friend view, catalogue).
     'Open-Links-Phone.dc.html': {

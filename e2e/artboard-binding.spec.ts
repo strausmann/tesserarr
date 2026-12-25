@@ -6,6 +6,7 @@ import { expect, test } from './support/test';
 import { artboards } from './support/artboards';
 import { bindingProblems, bindings } from './support/bindings';
 import type { Binding } from './support/bindings';
+import { detailViews } from './support/detail-views';
 import { gatedViews } from './support/views';
 
 // Every artboard is held against a real page, or deferred with a version and a reference (issue #285). The table is
@@ -16,14 +17,15 @@ const specSources = Object.fromEntries(
         'e2e/app-shell.spec.ts',
         'e2e/artboard-open-boards.spec.ts',
         'e2e/catalog-filled.spec.ts',
-        'e2e/connections.spec.ts',
         'e2e/plex-settings.spec.ts',
         'e2e/setup.spec.ts',
     ].map((file) => [file, readFileSync(file, 'utf8')]),
 );
 
+const views = [...gatedViews, ...detailViews];
+
 const problems = (table: Record<string, Binding>, list = artboards) =>
-    bindingProblems(table, list, gatedViews, specSources);
+    bindingProblems(table, list, views, specSources);
 
 test('every artboard is bound to a page and a size, or deferred with a version and a reference', () => {
     expect(problems(bindings)).toEqual([]);
@@ -161,6 +163,25 @@ test('a state of a board that no view enters and nothing names turns it red', ()
     expect(
         bindingProblems(bindings, artboards, emptyOnly, specSources).join('\n'),
     ).toContain('"table:Offene Einladungen" is neither checked');
+});
+
+test('a detail view that no longer expects what its artboard draws turns it red', () => {
+    const gone = ['Connection detail', 'Connection detail (Syncthing)'];
+    const emptied = views.map((view) =>
+        gone.includes(view.name)
+            ? { ...view, expect: { ...view.expect, controls: [] } }
+            : view,
+    );
+    const red = bindingProblems(bindings, artboards, emptied, specSources).join(
+        '\n',
+    );
+
+    expect(red).toContain(
+        'Connection-Edit.dc.html: "button:Verbindung testen" is neither checked',
+    );
+    expect(red).toContain(
+        'Connection-Edit-Syncthing.dc.html: "switch:Nur mit Problemen" is neither checked',
+    );
 });
 
 test('a deferral without a version, a reference or a reason, or an expired one, turns it red', () => {
