@@ -36,6 +36,26 @@ maintainer; the artboards stay as approved. The expectation file of the artboard
 | --- | --- | --- | --- | --- |
 | `Settings-General.dc.html` (the phone artboard of the settings has no view of its own; the same page serves every width) | `Sicherungen vor einer Migration behalten` (English: "Backups to keep before a migration"), a number field in the section `Darstellung und Vorgaben`, styled like the other number fields | `backups.keep`: how many database backups `tesserarr:migrate` keeps, 1 to 50, default 5 | 23 December 2026 | [#174](https://github.com/strausmann/tesserarr/issues/174) |
 
+Two more additions of the connection pages (24 December 2026, [#284](https://github.com/strausmann/tesserarr/issues/284)):
+the button `Erneut abfragen` ("Ask again") and the lead text `Nur lesend: ...` in `Ordner auf dieser Instanz` of
+`Connection-Edit-Syncthing.dc.html`, and the section `Wer sieht den Link?` ("Who sees the link?") on every connection
+page. They are not controls of a spec's `additions`: the Syncthing page has its own gate in `e2e/connections.spec.ts`.
+
+## Drawn, but left out of 0.1.0 on purpose
+
+Parts of the approved artboards the pages do not build, each with the reason and the version it moves to. A part
+without a version is not planned: the data model does not allow it, and building it would need a decision first.
+
+| Artboard | Part the canvas draws | Why it is not on the page | Moves to |
+| --- | --- | --- | --- |
+| `Connection-Edit-Syncthing.dc.html` | `Instanz im Überblick` (counts, devices, version of the instance) | The canvas marks it for 0.2.0; 0.1.0 shows state, version and latency of the test | 0.2.0 |
+| `Connection-Edit-Syncthing.dc.html` | `Bereitstellung`, `Gekoppelte Geräte`, `Global`, `Je Ordner`, `Je Gerät`, `Ignorieren` | Previews in the canvas (`Vorschau 0.2.0`) | 0.2.0 |
+| `Connection-Edit-Syncthing.dc.html` | In `Ordner auf dieser Instanz`: the filters by user and state, the sorting, the detail dialog of a folder | The list is read-only and has the one filter `Nur mit Problemen`; the data of a folder per user and the detail belong to the previews above. A filter by state and a sorting would need no new data; they are kept for 0.2.0 on purpose, so that 0.1.0 has one filter and the state of a folder is never told by sorting alone | 0.2.0 |
+| `Connection-Edit.dc.html` (Sonarr, Radarr, Prowlarr) | `Ausführungsort` | A satellite runs a Syncthing check only (`ConnectionKind::viaSatellite()`); a Sonarr is always asked by the central instance | none |
+| `Settings-Auth.dc.html` | Switches for `Passkey` and `Benutzername und Passwort` | ADR-0022 point 9: neither has a switch in this version; the page shows them as always on | none |
+| `Settings-Auth.dc.html` | `Plex` and the header sign-in as rows inside `Anmeldewege`, and a description of its own under `Passkey` and `Benutzername und Passwort` | Each of the two holds fields and switches of its own, so each is a card below `Anmeldewege`; the two fixed methods have one line that says why there is no switch, which is what a person on this page needs to know | none |
+| `Settings-Auth.dc.html` | The choice `Einladungen gelten` in `Konten und Einladungen` | The setting `invitations.default_days` has one place already, the general settings; the page shows its value and names that place | none |
+
 ## Deliberate deviations from the issues
 
 | Where | What the issue asks | What the page does | Why | Decided | Issue |

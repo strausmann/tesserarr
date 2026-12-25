@@ -135,15 +135,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <fieldset class="flex flex-col gap-2">
             <legend class="tr-field-label">{t('users.mfa.which')}</legend>
             {#if mfa.totp_at !== null}
-                <label class="tr-choice"><input type="radio" bind:group={choice} value="totp" /> <span>{t('account.totp.title')}</span></label>
+                <label class="tr-check"><input type="radio" bind:group={choice} value="totp" /> <span>{t('account.totp.title')}</span></label>
             {/if}
             {#each mfa.passkeys as passkey (passkey.id)}
-                <label class="tr-choice"><input type="radio" bind:group={choice} value={`passkey:${passkey.id}`} /> <span class="tr-break">{t('users.mfa.passkey', { name: passkey.name })}</span></label>
+                <label class="tr-check"><input type="radio" bind:group={choice} value={`passkey:${passkey.id}`} /> <span class="tr-break">{t('users.mfa.passkey', { name: passkey.name })}</span></label>
             {/each}
-            <label class="tr-choice"><input type="radio" bind:group={choice} value="all" /> <span>{t('users.mfa.all')}</span></label>
+            <label class="tr-check"><input type="radio" bind:group={choice} value="all" /> <span>{t('users.mfa.all')}</span></label>
         </fieldset>
         <p class="tr-sub">{t('users.mfa.reset_effect', { name })}</p>
-        <label class="tr-choice">
+        <label class="tr-check">
             <input type="checkbox" bind:checked={send} />
             <span>{t('invitations.recovery.send')}</span>
         </label>

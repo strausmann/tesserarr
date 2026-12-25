@@ -23,6 +23,7 @@ use App\Connections\Plex\PlexPinRefused;
 use App\Connections\Plex\PlexServerNotInAccount;
 use App\Connections\Plex\PlexServerNotOwned;
 use App\Connections\Plex\PlexUnavailable;
+use App\Connections\Syncthing\ConnectionFolders;
 use App\Connections\TestNextConnection;
 use App\Http\Controllers\Controller;
 use App\Mfa\ConfirmationProofs;
@@ -143,6 +144,23 @@ final class ConnectionController extends Controller
 
         return response()->json($result->toArray() + ['reauth_required' => false, 'checked_at' => now()->toIso8601String()])
             ->header('Cache-Control', 'no-store, private');
+    }
+
+    /**
+     * The folders of a Syncthing connection, read-only (P14, "Ordner auf dieser Instanz"). Its own request, so the
+     * page never waits for the instance; the bounds are in SyncthingFolderReader (5 s to connect, 10 per request, 15 s
+     * for the status calls) and, behind a satellite, ConnectionFolders::SATELLITE_WAIT. A failure answers 200 with
+     * `ok: false` and one class of the fixed vocabulary: the instance not answering is a finding, not an error of
+     * this route. The key is in no answer. Nothing is stored and the status of the connection is not touched.
+     */
+    public function folders(string $connection, ConnectionFolders $folders): JsonResponse
+    {
+        $found = $this->find($connection);
+        if ($found->kind !== ConnectionKind::Syncthing) {
+            abort(404);
+        }
+
+        return response()->json($folders->of($found))->header('Cache-Control', 'no-store, private');
     }
 
     public function startPin(string $connection, PlexConnectPin $pin): JsonResponse

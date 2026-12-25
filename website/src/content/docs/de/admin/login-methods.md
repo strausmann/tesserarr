@@ -310,13 +310,32 @@ das angenommen (Entscheidung vom 9. Dezember 2026); wo das nicht tragbar ist, ha
 kurz und lass Konten nicht allein auf den Wächter bauen.
 :::
 
+## Die Seite „Anmeldung“ in den Einstellungen
+
+Die Seite führt von oben nach unten auf: **Zweiter Faktor** (der Schalter für alle; Betreiber brauchen immer einen),
+**Anmeldewege** (Passkey und Passwort, als immer an gezeigt und ohne Schalter, siehe oben; Plex und die
+Kopfzeilen-Anmeldung mit ihren Schaltern), **OIDC-Anbieter** und **Konten und Einladungen**.
+
+- **Nutzer dürfen eine E-Mail-Adresse hinterlegen** ist die Einstellung `email.allowed`, aus bis zur ersten Änderung. Aus:
+  Tesserarr nimmt keine neuen Konto-Adressen an und fragt nie danach; die Adresse, die ein Anbieter meldet, bleibt bei seinem Anmeldeweg gespeichert. Es löscht nichts: Bereits bestätigte Adressen
+  bleiben gespeichert und gelten weiter (zum Beispiel, wenn OIDC eine Anmeldung über die bestätigte Adresse zuordnet),
+  und schon verschickte Bestätigungslinks (60 Minuten) und Reservierungen (24 Stunden) funktionieren noch. An: Eine Adresse zählt, sobald ihr Link geöffnet wurde. Der Schalter
+  allein lässt Adressen noch nicht funktionieren: Solange keine Mail hinausgehen kann (kein Versand eingerichtet oder das
+  Mail-Konto braucht eine neue Anmeldung), sagt die Seite das unter dem Schalter.
+  Ihn zu ändern, ein oder aus, braucht dasselbe wie die Mail-Einstellungen: zusätzlich zum Recht für diese Seite das
+  Recht `settings.manage` und einen frischen zweiten Faktor für die Mail-Einstellungen. Ohne das Recht ist der Schalter gesperrt.
+- **Einladungen gelten N Tage** zeigt nur die Einstellung `invitations.default_days`; du änderst sie in den allgemeinen
+  Einstellungen (1 bis 90 Tage, Vorgabe 7), damit dieser eine Wert einen einzigen Ort hat.
+- Ein Knopf **Speichern** speichert den zweiten Faktor und den Adress-Schalter zusammen; die Wege und Anbieter behalten
+  ihre eigenen Knöpfe. Jede Änderung steht im Audit-Log (`setting.update`, mit dem Schlüssel und bei einem Schalter dem Wert).
+
 ## Sicherheitsänderungen bestätigen
 
 Sicherheitsänderungen brauchen einen frischen zweiten Faktor des angemeldeten Kontos für genau diese Änderung, gültig
 fünf Minuten und einmal: Passkey hinzufügen, umbenennen oder entfernen, Passwort setzen oder ändern, TOTP einrichten,
 ersetzen oder entfernen, neue Wiederherstellungscodes, die bestätigte Konto-Adresse ändern, der eigene PGP-Schlüssel,
 ein API-Token ausstellen und jede Änderung der Mail-Einstellungen (das Absendekonto, seine Zugangsdaten und die Regel für
-Empfänger ohne Schlüssel), einen OIDC-Anbieter anlegen und seine Sicherheitseinstellungen ändern. Die Seite der Mail-Einstellungen selbst, die Serversuche, die Testmail und die Schritte, die
+Empfänger ohne Schlüssel sowie, ob Nutzer eine E-Mail-Adresse hinterlegen dürfen), einen OIDC-Anbieter anlegen und seine Sicherheitseinstellungen ändern. Die Seite der Mail-Einstellungen selbst, die Serversuche, die Testmail und die Schritte, die
 eine schon begonnene Anmeldung abschließen, brauchen keine.
 
 Ein Passkey oder ein TOTP-Code bestätigt; das Passwort nur bei einem Konto ohne beides, und nur, um das erste davon

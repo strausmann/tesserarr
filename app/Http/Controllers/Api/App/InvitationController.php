@@ -11,6 +11,7 @@ use App\Audit\Actor;
 use App\Authorization\Permission;
 use App\Authorization\PrivilegeEscalation;
 use App\Http\Controllers\Controller;
+use App\Http\Ui\Audience;
 use App\Invitations\InvalidInvitationRequest;
 use App\Invitations\InvitationKind;
 use App\Invitations\InvitationNotRevocable;
@@ -70,7 +71,7 @@ final class InvitationController extends Controller
             : $this->mailer->send($issued, $email, $key, Actor::user($actor));
 
         return response()->json([
-            'invitation' => InvitationView::of($issued->invitation),
+            'invitation' => InvitationView::answer($issued->invitation, Audience::granted($actor)),
             'url' => $issued->url,
             'mail' => $delivery->value,
         ], 201)->header('Cache-Control', 'no-store, private');

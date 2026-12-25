@@ -134,6 +134,7 @@ describe('My account', () => {
                         id: 1,
                         method: 'oidc',
                         provider_key: 'example',
+                        name: 'Example',
                         email: 'me@idp.example.net',
                     },
                 ],
@@ -146,7 +147,7 @@ describe('My account', () => {
             { email: 'me@idp.example.net' },
             expect.anything(),
         );
-        expect(document.body.textContent).toContain('oidc · example');
+        expect(document.body.textContent).toContain('Example');
     });
 
     it('locks the field and says why when addresses are switched off', async () => {
@@ -278,6 +279,37 @@ describe('My account', () => {
             }),
         );
         expect(document.getElementById('pgp-state')).toBeNull();
+    });
+
+    it('names every kind of sign-in in words, never by its technical key', async () => {
+        const identities = [
+            ['passkey', 'local', null],
+            ['password', 'local', null],
+            ['plex', 'plex', null],
+            ['header', 'header:remote-user-id', null],
+            ['oidc', 'oidc:1', 'Home'],
+            ['oidc', 'oidc:2', null],
+        ].map(([method, provider_key, name], id) => ({
+            id,
+            method,
+            provider_key,
+            name,
+            email: null,
+        }));
+        await render(Index, indexProps({ identities }));
+
+        expect(
+            [...document.querySelectorAll('#h-identities ~ ul .tr-tag')].map(
+                (tag) => tag.textContent,
+            ),
+        ).toEqual([
+            'identities.method.passkey',
+            'identities.method.password',
+            'identities.method.plex',
+            'identities.method.header',
+            'Home',
+            'account.ways.removed_provider',
+        ]);
     });
 
     it('keeps worst-case data inside the page: a 254-character address, unicode, many identities', async () => {

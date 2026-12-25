@@ -320,7 +320,7 @@ it('names the jobs it holds and has finished in its heartbeat', function () {
         return true;
     });
 
-    expect($beats[0])->toMatchArray(['version' => '0.1.0-test', 'protocol' => 1, 'capabilities' => ['probe', 'index_scan', 'syncthing_check'], 'roots' => ['tv'], 'finished_job_ids' => []]);
+    expect($beats[0])->toMatchArray(['version' => '0.1.0-test', 'protocol' => 1, 'capabilities' => ['probe', 'index_scan', 'syncthing_check', 'syncthing_folders'], 'roots' => ['tv'], 'finished_job_ids' => []]);
 });
 
 it('exits 0 after one heartbeat and one fetch, and 1 when the central instance does not answer', function () {

@@ -40,6 +40,15 @@ it('keeps the addresses off the list and shows them, as separate labelled fields
         ->where('identities.0.method', 'oidc')
         ->has('roles'));
 
+    // The provider of an OIDC entry is named by the operator's name; one that is gone has none.
+    $home = oidcProvider('home');
+    $erin = User::factory()->withRole(Roles::USER)->create(['username' => 'erin']);
+    Identity::create(['user_id' => $erin->id, 'method' => 'oidc', 'provider_key' => $home->key(), 'subject' => 's-2']);
+    Identity::create(['user_id' => $erin->id, 'method' => 'oidc', 'provider_key' => 'oidc:999999', 'subject' => 's-3']);
+    $named = fn ($list) => collect($list)->pluck('name')->all() === ['Home', null];
+    $this->actingAs($operator)->get('/users')->assertInertia(fn (Assert $page) => $page->where('users.2.identities', $named));
+    $this->actingAs($operator)->get("/users/{$erin->id}")->assertInertia(fn (Assert $page) => $page->where('identities', $named));
+
     // An address that is not confirmed yet is not the account address (task 8a).
     $carol = User::factory()->withRole(Roles::USER)->create(['username' => 'carol', 'email' => 'carol@example.org']);
     $this->actingAs($operator)->get("/users/{$carol->id}")->assertInertia(fn (Assert $page) => $page->where('email.confirmed', null));

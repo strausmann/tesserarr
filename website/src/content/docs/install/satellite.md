@@ -99,8 +99,12 @@ token.
 | `probe` | Answers with its version, the protocol and the names of its roots. Harmless; the *Send probe job* button of the page sends it. |
 | `index_scan` | Reads the folder tree below one folder of one of its roots and sends the folders (path, counts, size, modification time; never a file name) to the central instance in batches of at most 500. Incremental or full, see [Media shares, Index](/tesserarr/admin/media-shares/#index). Never leaves the root: a path with `..`, an absolute path or a link that points out is refused; symbolic links are not followed. |
 
-Writing, hardlinks and the Syncthing check come with 0.2.0. The satellite names what it can run in each heartbeat, and the
-central instance sends nothing else.
+| `syncthing_check` | Asks the Syncthing next to it whether it answers (the key is the satellite's own and goes to its own address only). |
+| `syncthing_folders` | Reads the folders of that Syncthing, read-only, for the folder list of a connection: the folders with their state, never a path. |
+
+Writing and hardlinks come with 0.2.0. The satellite names what it can run in each heartbeat, and the central instance
+sends nothing else. A satellite that is too old to name `syncthing_folders` is told so on the connection page ("too old
+for this request, please update it").
 
 ## Health check
 

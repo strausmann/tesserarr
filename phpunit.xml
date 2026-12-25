@@ -54,8 +54,9 @@
         </include>
     </source>
     <php>
-        <!-- The rule tests in tests/PHPStan run PHPStan in-process over the Laravel classes. -->
-        <ini name="memory_limit" value="1G"/>
+        <!-- The rule tests in tests/PHPStan run PHPStan in-process over the Laravel classes; the coverage report of the whole suite (3400+ tests)
+             needs more than 1G to render (it ran out of memory at 1G once the milestone and P14 were together). -->
+        <ini name="memory_limit" value="2G"/>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>

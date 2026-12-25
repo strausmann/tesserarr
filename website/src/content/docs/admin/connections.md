@@ -85,6 +85,27 @@ no key is stored centrally. The satellite only sends that key to **its own** Syn
 a job naming another origin is refused. Creating such a connection, sending one through a satellite or changing its
 address needs a fresh second factor.
 
+## Syncthing: the folders of the instance
+
+The page of a Syncthing connection lists its folders under **Folders on this instance**, read-only: name, folder type
+and the state of each (up to date, scanning, syncing, waiting, paused, error, unknown). The switch **Only with problems**
+keeps the folders in an error state or with items that failed to sync.
+
+- The instance is asked in a request of its own when you open the page, so a slow or unreachable instance never holds
+  the page. Each request waits 5 s to connect and 10 s for an answer; all status calls together get 15 s, and a folder
+  that is not answered in time shows **Unknown** with a note that the list is partial. Behind a satellite the
+  satellite asks on its next fetch (every 5 s): the first look queues one job (a row in the satellite's jobs, and the
+  audit entry `satellite_job.finish` with the type and status, as for every job), the page asks again every 4 s, and
+  nothing waits for it. The answer is kept in the cache for 30 s and dropped from the job when the page reads it (a job no page reads loses it in the same way). Expired entries are deleted by a scheduled run every minute, so folder names leave the database within about 90 s;
+  looking again within those 30 s makes no new job. A satellite too old for the job is told so ("too old, please update it");
+  the job `syncthing_folders` needs the satellite from this version. Whoever may see connections can start the query.
+- An instance that does not answer is said as such in the fixed words of the failures (not reachable, key refused, ...),
+  never in the words of the instance. Nothing on the instance is changed.
+- At most 200 folders are listed. The path of a folder on the instance and the key are never in the answer.
+- Only accounts with `connections.view` can ask (`GET /api/v1/app/connections/{slug}/folders`, 20 requests a minute).
+
+Only accounts that may see connections see the link **Open**: the section **Who sees the link?** on the page says so.
+
 ## Who can scan your network
 
 Addresses are set by whoever holds `connections.manage`, and private addresses are allowed on purpose: your services run there.

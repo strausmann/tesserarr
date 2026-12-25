@@ -125,6 +125,72 @@ export async function testConnection(
     }
 }
 
+export type FolderState =
+    | 'idle'
+    | 'scanning'
+    | 'syncing'
+    | 'waiting'
+    | 'error'
+    | 'paused'
+    | 'unknown';
+
+export type FolderRow = {
+    id: string;
+    label: string;
+    type: 'sendreceive' | 'sendonly' | 'receiveonly' | 'receiveencrypted';
+    paused: boolean;
+    state: FolderState;
+    /** An error state or items that failed to sync: what "Only with problems" keeps. */
+    problem: boolean;
+    need_bytes: number | null;
+    pull_errors: number | null;
+};
+
+export type FoldersAnswer =
+    | { ok: true; folders: FolderRow[]; partial: boolean; truncated: boolean }
+    | { ok: false; error_class: string }
+    | { pending: true };
+
+/**
+ * The folders of a Syncthing connection, read-only, as its own request (the page never waits for the instance).
+ * Null when no answer came (signed out, network), 'throttled' at the rate limit.
+ */
+export async function loadFolders(
+    slug: string,
+    send?: typeof fetch,
+): Promise<FoldersAnswer | null | 'throttled'> {
+    try {
+        const response = await appRequest(
+            `${base(slug)}/folders`,
+            'GET',
+            undefined,
+            send,
+        );
+        if (response.status === 429) {
+            return 'throttled';
+        }
+
+        return response.ok ? ((await response.json()) as FoldersAnswer) : null;
+    } catch {
+        return null;
+    }
+}
+
+/** The shape of a folder state (never colour alone). */
+export function folderShape(
+    state: FolderState,
+): 'ok' | 'warn' | 'bad' | 'none' {
+    return {
+        idle: 'ok',
+        scanning: 'none',
+        syncing: 'none',
+        waiting: 'none',
+        paused: 'none',
+        unknown: 'warn',
+        error: 'bad',
+    }[state] as 'ok' | 'warn' | 'bad' | 'none';
+}
+
 export type DraftValues = {
     kind: Kind;
     slug: string | null;

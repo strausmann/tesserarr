@@ -8,7 +8,6 @@ declare(strict_types=1);
 namespace App\Mail;
 
 use Illuminate\Contracts\Cache\Repository;
-use Illuminate\Support\Facades\DB;
 use Strausmann\JmapClient\SendLedger;
 
 /**
@@ -57,20 +56,6 @@ final class MailSendLedger implements SendLedger
     public function queuedAt(string $rfc5322): ?int
     {
         return MessageIds::queuedAt($rfc5322);
-    }
-
-    /** Removes the records that have expired (the database store keeps an expired row until it is read). */
-    public function prune(): int
-    {
-        if (config('cache.default') !== 'database') {
-            return 0;
-        }
-        $store = (array) config('cache.stores.database');
-
-        return DB::connection($store['connection'] ?? null)->table((string) ($store['table'] ?? 'cache'))
-            ->where('key', 'like', config('cache.prefix').self::PREFIX.'%')
-            ->where('expiration', '<', time())
-            ->delete();
     }
 
     private static function key(string $messageId): string

@@ -10,7 +10,7 @@ export const connectionEditExternal: ArtboardSpec = {
     expect: {
         headings: ['Sonarr HD', 'Wer sieht den Link?'],
         controls: [
-            'textbox:Name',
+            'textbox:Anzeigename',
             'textbox:Externe Adresse (zum Öffnen im Browser)',
             'button:Speichern',
             'button:Verbindung testen',

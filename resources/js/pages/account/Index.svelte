@@ -18,6 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import EmptyState from '@/components/EmptyState.svelte';
     import LanguageChoice from '@/components/LanguageChoice.svelte';
     import { t } from '@/lib/i18n';
+    import { identityLabel } from '@/lib/ways';
     import type { Ways } from '@/lib/ways';
     import Security from './Security.svelte';
 
@@ -26,7 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // the addresses the sign-in providers reported, the language and the own
     // activity; tokens, the PGP key, passkeys, TOTP and the sign-in methods
     // join with their tasks.
-    type Identity = { id: number; method: string; provider_key: string; email: string | null };
+    type Identity = { id: number; method: string; provider_key: string; name: string | null; email: string | null };
 
     let {
         account,
@@ -92,7 +93,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <ul class="tr-activity" aria-labelledby="h-identities">
                 {#each identities as identity (identity.id)}
                     <li class="tr-activity-row">
-                        <span class="tr-tag">{identity.method} · {identity.provider_key}</span>
+                        <span class="tr-tag">{identityLabel(identity, t)}</span>
                         <span class="tr-sub">
                             {t('users.provider_email')}: <span class="tr-email-address">{identity.email ?? t('users.none')}</span>
                         </span>

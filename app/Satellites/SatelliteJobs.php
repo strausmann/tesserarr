@@ -12,6 +12,7 @@ use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Broadcasting\SatelliteJobFinished;
 use App\Concurrency\ConcurrencyBarrier;
+use App\Connections\Syncthing\ConnectionFolders;
 use Carbon\CarbonInterface;
 use Illuminate\Database\ConnectionInterface;
 
@@ -178,6 +179,20 @@ final class SatelliteJobs
 
             return $stale->count();
         }, 3);
+    }
+
+    /**
+     * Drops the folders a satellite answered with when no page came back to read them (a page that reads them drops
+     * them itself, ConnectionFolders): folder names are not kept in the table of jobs. Returns how many.
+     */
+    public function dropUnreadFolders(): int
+    {
+        return SatelliteJob::query()
+            ->where('type', JobType::SyncthingFolders->value)
+            ->where('status', JobStatus::Done->value)
+            ->whereNotNull('result')
+            ->where('finished_at', '<', now()->subSeconds(ConnectionFolders::TTL))
+            ->update(['result' => null]);
     }
 
     /**
