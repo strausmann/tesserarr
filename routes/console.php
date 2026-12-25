@@ -40,6 +40,8 @@ if (app(InstanceRole::class) === InstanceRole::Central) {
     // A job a satellite claimed and never answered expires after 5 minutes
     // (App\Satellites\SatelliteJobs::expireStale); a silent satellite cannot do it itself.
     Schedule::call(fn () => app(SatelliteJobs::class)->expireStale())->name('satellite-jobs-expire')->everyMinute()->withoutOverlapping(10);
+    // Folder names a satellite sent and no page read are not kept (App\Satellites\SatelliteJobs::dropUnreadFolders).
+    Schedule::call(fn () => app(SatelliteJobs::class)->dropUnreadFolders())->name('satellite-folders-drop')->everyMinute()->withoutOverlapping(10);
 
     // A satellite that went silent writes nothing: the sweep announces its new state to the open pages (task 22).
     Schedule::call(fn () => app(SatelliteStatusAnnouncer::class)->sweep())->name('satellite-status-sweep')->everyMinute()->withoutOverlapping(10);

@@ -15,6 +15,8 @@ use App\Satellites\Agent\LocalRoots;
 use App\Satellites\JobStatus;
 use App\Satellites\Satellite;
 use App\Satellites\SatelliteJobs;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
@@ -315,4 +317,26 @@ it('asks nothing without a key', function () {
 
     expect($this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->json())->toBe(['ok' => false, 'error_class' => 'no_key']);
     Http::assertNothingSent();
+});
+
+it('drops the folders of a satellite answer that no page came back for', function () {
+    $satellite = foldersSatellite();
+    $jobs = app(SatelliteJobs::class);
+    $this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->assertOk();
+    $jobs->finish($satellite, $jobs->claim($satellite)->id, JobStatus::Done, foldersAnswer());
+
+    // Still fresh: the page that asked is on its way to read it.
+    $jobs->dropUnreadFolders();
+    expect($satellite->jobs()->sole()->result)->not->toBeNull();
+
+    $this->travel(31)->seconds();
+    $jobs->dropUnreadFolders();
+    expect($satellite->jobs()->sole()->result)->toBeNull()
+        ->and($satellite->jobs()->sole()->status)->toBe(JobStatus::Done);
+});
+
+it('runs that drop on the schedule, every minute', function () {
+    $events = collect(app(Schedule::class)->events())->map(fn (Event $event) => $event->description.' '.$event->expression);
+
+    expect($events)->toContain('satellite-folders-drop * * * * *');
 });

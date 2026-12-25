@@ -96,7 +96,7 @@ keeps the folders in an error state or with items that failed to sync.
   that is not answered in time shows **Unknown** with a note that the list is partial. Behind a satellite the
   satellite asks on its next fetch (every 5 s): the first look queues one job (a row in the satellite's jobs, and the
   audit entry `satellite_job.finish` with the type and status, as for every job), the page asks again every 4 s, and
-  nothing waits for it. The folders themselves are kept for 30 s in the cache only and are dropped from the job at once, so
+  nothing waits for it. The folders themselves are kept for 30 s in the cache only and are dropped from the job when the page reads them (a minute later at the latest if it never does), so
   looking again within 30 s makes no new job. A satellite too old for the job is told so ("too old, please update it");
   the job `syncthing_folders` needs the satellite from this version. Whoever may see connections can start the query.
 - An instance that does not answer is said as such in the fixed words of the failures (not reachable, key refused, ...),
