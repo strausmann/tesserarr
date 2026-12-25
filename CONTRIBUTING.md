@@ -544,7 +544,8 @@ php scripts/licence_gate.php composer-licences.json npm-licences.json licence-po
 
 It prints every refused package with its licence and exits 1. A Composer licence list is a choice (one allowed entry is
 enough); an npm expression follows SPDX (`OR` needs one allowed side, `AND` needs all). The same job runs `composer audit`
-and `npm audit --omit=dev --audit-level=high`.
+and `npm audit --omit=dev --audit-level=high`. It runs the same `npm audit` threshold, on the lockfile alone, for the two
+other npm projects: `.github/release-tools/` and `website/`.
 
 **A new dependency whose licence is on the list needs nothing.** If the gate refuses a package whose real licence is
 acceptable (metadata that is wrong, ambiguous or missing), add an exception in the same pull request:
@@ -617,20 +618,16 @@ and reach a milestone with its sync pull request. Dependabot opens no version up
   what it installs. A Composer package belongs in
   `packages` exactly when `require` needs it, and Composer prereleases are ordered like Composer orders them
   (`beta9` < `beta10` < `RC1`). A `--base` that is not a commit fails the check.
-- **The release tools lockfile (`.github/release-tools/package-lock.json`).** npm 12 fetches the tarball of every locked
-  package that bundles dependencies by its URL while it writes a lockfile, and its own default (`allow-remote=none`, and
-  `root` as well) refuses that fetch: the `npm` package, a dependency of `@semantic-release/npm`, is such a package
-  (`npm error code EALLOWREMOTE ... Refusing to fetch https://registry.npmjs.org/npm/-/npm-12.2.3.tgz`). Renovate therefore
-  opens a "release tools" pull request with the changed `package.json` and **no lockfile**, and `Lockfile sources` or `npm ci`
-  turns red. Opening npm to remote tarballs for Renovate (`allow-remote=all`) is no way out: on an existing lockfile it wrote a
-  lock without `@semantic-release/commit-analyzer`, which `semantic-release` 26.0.3 requires, and `npm ci` still passed (npm 10
-  does the same on an update; a lock built from scratch is complete). The lockfile check refuses exactly that shape (a dependency
-  the lock does not hold). So the lockfile of these pull requests is a hand step: on the Renovate branch, delete
-  `.github/release-tools/package-lock.json`, run `npm install --package-lock-only --ignore-scripts --allow-remote=all` in
-  `.github/release-tools/` with npm 12 (the flag is only for this local run; the committed lock keeps
-  every download on `registry.npmjs.org` with its integrity, which `Lockfile sources` checks), commit the lock and let
-  Renovate rebase. Check the diff for what `Lockfile sources` reads (new transitive majors are judged against the target
-  branch there).
+- **The stand-in in the release tools (`.github/release-tools/package.json`).** `semantic-release` depends on
+  `@semantic-release/npm`, which brings the whole npm CLI as a bundle inside its tarball. `overrides` cannot reach a bundled
+  copy, so its advisories could not be fixed. This project publishes no npm package and `.releaserc.json` names its
+  plugins, so the plugin is never loaded: an override puts `@semantic-release/error` (no dependencies, no scripts) in its
+  place. Adding `@semantic-release/npm` to `.releaserc.json` needs the override removed first; the CI step "The release
+  configuration loads" (`.github/release-tools/check-config.mjs`) fails otherwise.
+- **The overrides of the website (`website/package.json`).** `css-select`, `css-what` and `form-data` are held at fixed
+  versions that their consumers (`svgo`, `httpsnippet`) do not declare yet, because of advisories.
+  `website/scripts/dependencies/overrides.test.mjs` runs the consumers on them. Remove an override, and its case in the
+  test, once the consumer declares a fixed version itself.
 - **When `Lockfile sources` refuses a legitimate update.** The check fails closed on cases the project does not have
   today: an npm alias that only a dependency declares, a Composer metapackage, a `dev-*` version, a path repository
   declared with a glob, an npm dedupe that lets a package load an older copy that already sat in the tree (still
