@@ -35,6 +35,9 @@ there, not here. Each release adds the variables of its features to this page.
 | `REVERB_UPSTREAM` | `reverb:8081` | Set on the `web` container: where the web server forwards `/app`. |
 | `REVERB_ALLOWED_ORIGINS` | the host of `APP_URL` | Host names, comma-separated, whose pages may open a socket. |
 
+The `reverb` container reads the database: before it accepts a subscription it checks that the account may still have the
+channel. Give it the same database settings as the `web` container.
+
 ## Mail
 
 | Variable | Default | Meaning |

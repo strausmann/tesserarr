@@ -68,8 +68,11 @@ removal has to say what goes, what stays and how the log names somebody who no l
     invitation it came from keeps its row without note, address of origin and reservation.
 13. The log keeps its entries (ADR-0021). The `user.removed` entry carries the username; the log names the account
     "name (removed)" from it. No e-mail address stays anywhere.
-14. Access ends at once: sessions and tokens are gone, and its WebSocket connections are closed (also on lock and on a
-    role change). The channel authorisation carries the account id in `channel_data` for that.
+14. Access ends at once: sessions and tokens are gone. The WebSocket side of this also holds for a lock, a role change
+    and a role that loses a permission or is deleted: the channel authorisation carries the account id in
+    `channel_data`; open connections of the account are closed, and the WebSocket server asks again whether the account
+    may have the channel when it is subscribed (`CheckedSubscriptions`), because the signature has no expiry and only
+    subscribed connections can be closed. No queue worker is involved.
 15. Lock order: the invitation rows the removal changes, then the accounts in id order, then the role rows, then the
     operator lock of `RoleGuard` after the change. That is the order of a redemption. The login-method guard (rule 6) is
     **not** taken: a removal takes no way to sign in from an account that stays, and holding the guard while waiting for
@@ -97,7 +100,7 @@ account that was removed keep the address of origin of its redemption until the 
 `tests/Feature/Admin/OperatorLockoutGuardTest.php`, `tests/Feature/Admin/MethodRedemptionLockTest.php`,
 `tests/Concurrency/OperatorLockoutRaceTest.php`, `tests/Feature/Auth/FirstPasskeyTest.php` (rules 1 to 9);
 `tests/Feature/Admin/RemoveUserTest.php`, `RemoveUserMailTest.php`, `RemoveUserLiveTest.php`,
-`tests/Concurrency/RemoveAccountRaceTest.php` (rules 10 to 15).
+`tests/Concurrency/RemoveAccountRaceTest.php`, `tests/Concurrency/LiveRevocationTest.php` (rules 10 to 15).
 
 ## Revisit when
 
