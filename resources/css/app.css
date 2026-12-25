@@ -908,7 +908,13 @@
         color: var(--tr-bad);
     }
 
-    /* SearchDialog.svelte: the results follow the field inside the dialog. */
+    /* SearchDialog.svelte: the results follow the field inside the dialog, with room for its focus ring. */
+    .tr-search {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
     .tr-search-results {
         display: flex;
         flex-direction: column;
