@@ -148,3 +148,32 @@ it('revokes an invitation the account issues while it is being removed', functio
     expect($result->successful())->toBeTrue($result->output())
         ->and(DB::table('invitations')->whereNull('revoked_at')->count())->toBe(0);
 });
+
+it('refuses when the permission to remove is taken from the actor’s role at the same moment', function () {
+    Role::create(['name' => 'deputy', 'guard_name' => 'web'])->syncPermissions(Permission::values(Permission::assignableToUsers()));
+    User::factory()->operator()->create(['username' => 'op-one']);
+    User::factory()->withRole('deputy')->create(['username' => 'dep-one']);
+    $anna = User::factory()->withRole(Roles::USER)->create(['username' => 'anna']);
+    $role = Role::findByName('deputy', 'web')->getKey();
+    $manage = DB::table('permissions')->where('name', Permission::UsersManage->value)->value('id');
+
+    // A change of the role, not committed yet: its row is held, as RoleController holds it.
+    $changing = holder();
+    $changing->beginTransaction();
+    try {
+        $changing->select('select id from roles where id = ? for update', [$role]);
+        $changing->table('role_has_permissions')->where('role_id', $role)->where('permission_id', $manage)->delete();
+        $child = removalChild('anna', 'dep-one');
+        expect(ChildLockWait::until($changing, 'removal-child', fn () => $child->running(), 30))->toBeNull($child->latestOutput());
+        $changing->commit();
+    } finally {
+        if ($changing->transactionLevel() > 0) {
+            $changing->rollBack();
+        }
+    }
+
+    $result = $child->wait();
+    expect($result->successful())->toBeTrue($result->output())
+        ->and($result->output())->toContain('not_allowed')
+        ->and(User::query()->find($anna->id))->not->toBeNull();
+});

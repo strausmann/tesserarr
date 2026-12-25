@@ -96,6 +96,10 @@ final class AccountRemoval
                 /** @var User $account the row as it is now, under its lock */
                 $account = User::query()->findOrFail($id);
                 $now = User::query()->find((int) $actor->getKey());
+                // Its role rows too, before they are read: a change of the role that runs now is waited for.
+                if ($now !== null) {
+                    $this->guard->lockPermissionsOf($now);
+                }
                 if ($now === null || $now->locked_at !== null || ! in_array(Permission::UsersManage, $now->grantedPermissions(), true)) {
                     throw new PrivilegeEscalation([Permission::UsersManage]);
                 }
