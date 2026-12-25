@@ -33,7 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     );
 </script>
 
-<section aria-labelledby="h-shares" class="tr-panel">
+<section aria-labelledby="h-shares" class="tr-panel wrap-anywhere">
     <div class="tr-panel-head">
         <h2 id="h-shares" class="tr-panel-title">{t('users.detail.shares', { name })}</h2>
         {#if canManageShares}

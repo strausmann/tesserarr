@@ -1450,7 +1450,9 @@ export const keyboardCases: KeyboardCase[] = [
                 .getByRole('button', { name: label('users.remove.button') })
                 .click();
             const dialog = page.getByRole('dialog', {
-                name: labelStart('users.remove.title', { name: '' }),
+                name: labelContains('users.remove.title', {
+                    name: 'E2E Colleague',
+                }),
             });
             await expect(dialog).toBeVisible();
 

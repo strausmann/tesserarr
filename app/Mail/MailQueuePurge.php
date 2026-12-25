@@ -53,7 +53,9 @@ final class MailQueuePurge
         }
 
         try {
-            $job = unserialize(str_starts_with($command, 'O:') ? $command : (string) $this->encrypter->decrypt($command));
+            // Only an encrypted payload is read (every mail of the application is queued encrypted): what reaches
+            // unserialize was written with the app key, and the framework unserializes it the same way to send it.
+            $job = unserialize((string) $this->encrypter->decrypt($command)); // nosemgrep: php.lang.security.unserialize-use.unserialize-use
         } catch (DecryptException) {
             return false;
         }

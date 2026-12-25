@@ -70,6 +70,7 @@ it('requires ShouldBeEncrypted on every mailable and notification', function () 
         'App\\Mail\\MailAccountTokenStore',
         'App\\Mail\\MailDelivery',
         MailDeliveryFailed::class,
+        'App\\Mail\\MailQueuePurge',
         'App\\Mail\\MailSendLedger',
         'App\\Mail\\MailSetup',
         'App\\Mail\\MailSetupFailed',

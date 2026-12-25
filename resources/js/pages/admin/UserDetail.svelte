@@ -151,7 +151,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <span class="tr-tag">{role}</span>
                 <span class="tr-tag" class:tr-tag--bad={account.locked_at}>{t(account.locked_at ? 'users.detail.locked' : 'users.detail.active')}</span>
             </div>
-            <p class="tr-lead">
+            <p class="tr-lead wrap-anywhere">
                 {t('users.detail.username', { name: account.username })}{#if account.invited_at}
                     · {t('users.detail.invited', { date: date(account.invited_at) })}{/if}
             </p>
@@ -237,7 +237,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {/if}
 
     {#if canManage && !account.self}
-        <section aria-labelledby="h-danger" class="tr-danger-zone flex flex-col flex-nowrap items-stretch gap-3">
+        <section aria-labelledby="h-danger" class="tr-danger-zone flex flex-col flex-nowrap items-stretch gap-3 wrap-anywhere">
             <h2 id="h-danger" class="tr-panel-title">{t('users.detail.danger')}</h2>
             <p>{t('users.detail.danger_lead', { name: shown })}</p>
             {#if errors.lock && !lockMessageSeen}

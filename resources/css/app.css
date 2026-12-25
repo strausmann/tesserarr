@@ -1745,6 +1745,7 @@
     }
 
     .tr-way-text {
+        overflow-wrap: anywhere;
         display: flex;
         flex: 1 1 12rem;
         flex-direction: column;
