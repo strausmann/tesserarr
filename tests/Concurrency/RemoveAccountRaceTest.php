@@ -108,9 +108,9 @@ it('takes the invitations before the accounts, the order of a redemption', funct
         $child = removalChild('anna', 'op-one');
         expect(ChildLockWait::until($redemption, 'removal-child', fn () => $child->running(), 30))->toBeNull($child->latestOutput());
 
-        // The removal waits for the invitation and holds no account yet: the next lock of the redemption is free.
-        $redemption->statement("set local lock_timeout = '3s'");
-        $redemption->select('select id from users where id = ? for share', [$anna->id]);
+        // The removal waits for the invitation and holds no account yet: the next lock of the redemption is free at
+        // once (nowait: a wait would end in a deadlock the removal retries, and nothing would show).
+        $redemption->select('select id from users where id = ? for share nowait', [$anna->id]);
     } finally {
         $redemption->rollBack();
     }

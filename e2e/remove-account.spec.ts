@@ -36,7 +36,7 @@ test('an operator removes an account, and the log keeps its username', async ({
     await question.getByRole('button', { name: 'Endgültig entfernen' }).click();
 
     await expect(page).toHaveURL(/\/users$/);
-    await expect(page.getByText('Konto E2E Leaver entfernt.')).toBeVisible();
+    await expect(page.getByText('Konto e2e-leaver entfernt.')).toBeVisible();
     await expect(page.getByRole('link', { name: 'E2E Leaver' })).toHaveCount(0);
 
     // Its session is over: the page it could open sends it to the sign-in.

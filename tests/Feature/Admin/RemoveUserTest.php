@@ -5,12 +5,14 @@
 
 declare(strict_types=1);
 
+use App\Accounts\AccountRemoval;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Audit\AuditLogger;
 use App\Audit\AuditPresenter;
 use App\Authorization\Permission;
+use App\Authorization\PrivilegeEscalation;
 use App\Authorization\Roles;
 use App\Identity\Identity;
 use App\Invitations\Invitation;
@@ -222,6 +224,22 @@ it('refuses to remove the last active operator', function () {
     expect(User::query()->find($operator->id))->not->toBeNull()
         ->and(AuditEntry::query()->where('action', 'user.removed')->sole()->outcome->value)->toBe('denied');
 });
+
+it('asks the actor again inside the removal: a right lost since the request counts', function (Closure $lose) {
+    Role::create(['name' => 'people', 'guard_name' => 'web'])->syncPermissions(['users.view', 'users.manage']);
+    Role::create(['name' => 'looker', 'guard_name' => 'web'])->syncPermissions(['users.view']);
+    $actor = User::factory()->withRole('people')->create();
+    $target = User::factory()->withRole('looker')->create();
+    $asAuthorised = User::query()->findOrFail($actor->id);
+
+    $lose($actor);
+
+    expect(fn () => app(AccountRemoval::class)->remove($target, $asAuthorised))->toThrow(PrivilegeEscalation::class)
+        ->and(User::query()->find($target->id))->not->toBeNull();
+})->with([
+    'the actor was locked' => [fn (User $actor) => DB::table('users')->where('id', $actor->id)->update(['locked_at' => now()])],
+    'the role lost users.manage' => [fn () => Role::findByName('people', 'web')->revokePermissionTo('users.manage')],
+]);
 
 it('refuses to remove an account with more permissions than the actor, and logs the refusal', function () {
     Role::create(['name' => 'people', 'guard_name' => 'web'])->syncPermissions(['users.view', 'users.manage']);
