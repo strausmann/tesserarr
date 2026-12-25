@@ -59,6 +59,7 @@ const ISSUE_285 = 'https://github.com/strausmann/tesserarr/issues/285';
 const OPEN_BOARDS = 'e2e/artboard-open-boards.spec.ts';
 const PLEX_SETTINGS = 'e2e/plex-settings.spec.ts';
 const CATALOG_FILLED = 'e2e/catalog-filled.spec.ts';
+const CONNECTIONS = 'e2e/connections.spec.ts';
 const NOT_YET = (reason: string, ref = ISSUE_285): Binding => ({
     deferred: { until: '0.1.0', ref, reason },
 });
@@ -86,11 +87,6 @@ const SHARES_OMIT = checkedOn('Rules of a share', [
     'button:Weitere 50 laden',
     'link:Jetzt lesen lassen',
 ]);
-const AUTH_OMIT = omitted(
-    ['Anmeldewege', 'Konten und Einladungen'],
-    '0.1.0',
-    ISSUE_284,
-);
 const GENERAL_OMIT = omitted(
     ['Versionswarnungen', 'button:Je Dienst abweichend'],
     '0.2.0',
@@ -130,18 +126,22 @@ export const bindings: Record<string, Binding> = {
         view: 'Connections (phone)',
         viewport: 'phone',
     },
-    'Connection-Edit.dc.html': NOT_YET(
-        'the detail page is checked in e2e/connections.spec.ts with its own copy of the expectation',
-        ISSUE_284,
-    ),
-    'Connection-Edit-Phone.dc.html': NOT_YET(
-        'e2e/connections.spec.ts checks the detail page with its own copy of the expectation',
-        ISSUE_284,
-    ),
-    'Connection-Edit-Syncthing.dc.html': NOT_YET(
-        '"Ordner auf dieser Instanz" and the switch "Nur mit Problemen" are not built',
-        ISSUE_284,
-    ),
+    // Checked in e2e/connections.spec.ts: the detail page needs a connection the spec makes and removes again.
+    'Connection-Edit.dc.html': {
+        spec: CONNECTIONS,
+        module: 'connection-edit',
+        viewport: 'desktop',
+    },
+    'Connection-Edit-Phone.dc.html': {
+        spec: CONNECTIONS,
+        module: 'connection-edit-phone',
+        viewport: 'phone',
+    },
+    'Connection-Edit-Syncthing.dc.html': {
+        spec: CONNECTIONS,
+        module: 'connection-edit-syncthing',
+        viewport: 'desktop',
+    },
     'Satellites.dc.html': { view: 'Satellites', viewport: 'desktop' },
     'Setup.dc.html': {
         spec: 'e2e/setup.spec.ts',
@@ -196,7 +196,6 @@ export const bindings: Record<string, Binding> = {
     'Settings-Auth.dc.html': {
         view: 'Sign-in settings',
         viewport: 'desktop',
-        omit: [...AUTH_OMIT],
     },
     'Settings-General.dc.html': {
         view: 'General settings',
@@ -220,10 +219,11 @@ export const bindings: Record<string, Binding> = {
         module: 'status-open',
         viewport: 'desktop',
     },
-    'Connection-Edit-External.dc.html': NOT_YET(
-        'the heading "Wer sieht den Link?" is not built',
-        ISSUE_284,
-    ),
+    'Connection-Edit-External.dc.html': {
+        spec: CONNECTIONS,
+        module: 'connection-edit-external',
+        viewport: 'desktop',
+    },
     'Catalog-PlexLibrary-Open.dc.html': {
         spec: OPEN_BOARDS,
         module: 'catalog-plex-open',

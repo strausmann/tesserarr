@@ -29,4 +29,8 @@ export const connectionEditSyncthing: ArtboardSpec = {
         ],
         states: ['filled'],
     },
+    // The app's segmented choice is a radio group.
+    pageNames: {
+        'group:Ausführungsort': 'radiogroup:Ausführungsort',
+    },
 };

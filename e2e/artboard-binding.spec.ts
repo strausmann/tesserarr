@@ -16,6 +16,7 @@ const specSources = Object.fromEntries(
         'e2e/app-shell.spec.ts',
         'e2e/artboard-open-boards.spec.ts',
         'e2e/catalog-filled.spec.ts',
+        'e2e/connections.spec.ts',
         'e2e/plex-settings.spec.ts',
         'e2e/setup.spec.ts',
     ].map((file) => [file, readFileSync(file, 'utf8')]),

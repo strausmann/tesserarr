@@ -51,6 +51,7 @@ without a version is not planned: the data model does not allow it, and building
 | `Connection-Edit-Syncthing.dc.html` | `Instanz im Überblick` (counts, devices, version of the instance) | The canvas marks it for 0.2.0; 0.1.0 shows state, version and latency of the test | 0.2.0 |
 | `Connection-Edit-Syncthing.dc.html` | `Bereitstellung`, `Gekoppelte Geräte`, `Global`, `Je Ordner`, `Je Gerät`, `Ignorieren` | Previews in the canvas (`Vorschau 0.2.0`) | 0.2.0 |
 | `Connection-Edit-Syncthing.dc.html` | In `Ordner auf dieser Instanz`: the filters by user and state, the sorting, the detail dialog of a folder | The list is read-only and has the one filter `Nur mit Problemen`; the data of a folder per user and the detail belong to the previews above. A filter by state and a sorting would need no new data; they are kept for 0.2.0 on purpose, so that 0.1.0 has one filter and the state of a folder is never told by sorting alone | 0.2.0 |
+| `Connection-Edit-Phone.dc.html` | The field `Neuer API-Schlüssel`, open from the start | A stored key shows as stored with `Ersetzen`, at every width as on the desktop artboard; the field opens on demand | none |
 | `Connection-Edit.dc.html` (Sonarr, Radarr, Prowlarr) | `Ausführungsort` | A satellite runs a Syncthing check only (`ConnectionKind::viaSatellite()`); a Sonarr is always asked by the central instance | none |
 | `Settings-Auth.dc.html` | Switches for `Passkey` and `Benutzername und Passwort` | ADR-0022 point 9: neither has a switch in this version; the page shows them as always on | none |
 | `Settings-Auth.dc.html` | `Plex` and the header sign-in as rows inside `Anmeldewege`, and a description of its own under `Passkey` and `Benutzername und Passwort` | Each of the two holds fields and switches of its own, so each is a card below `Anmeldewege`; the two fixed methods have one line that says why there is no switch, which is what a person on this page needs to know | none |
@@ -83,6 +84,8 @@ unchanged: one design line across Labelyard, BambuBridge and Tesserarr, with amb
 
 Where the repository departs from the canvas, and why:
 
+- **The switch that is on has a dark knob and a line around its track** (`--tr-accent-ink`), so that it reaches 3:1
+  in both themes (WCAG 1.4.11); the light amber alone has 2.6:1 on the light surface.
 - **Token names carry the prefix `--tr-`.** The canvas names the roles `--bg`, `--accent` and so on. In the app, the
   starter-kit components still read variables of the same names with another meaning (`--accent` is their hover fill),
   so the roles are `--tr-bg`, `--tr-accent` and so on, as on the documentation website. `app.css` points the starter-kit
