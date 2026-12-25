@@ -11,17 +11,24 @@ use App\Models\User;
 use Laravel\Reverb\Contracts\Connection;
 use Laravel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
 use Laravel\Reverb\Protocols\Pusher\EventHandler;
+use WeakMap;
 
 /**
- * Reverb's event handler, with one more question before a private channel is
- * subscribed: may the account still have it (ADR-0025)?
+ * Reverb's event handler, which subscribes only what this application signed
+ * for an account that may have it now (ADR-0025). Every subscription of a
+ * client passes here; nothing else adds a socket to a channel.
  *
- * The signature of /broadcasting/auth has no expiry, and closing the
- * connections of an account reaches only what is subscribed already. Without
- * this check a client could hold its signature back and subscribe after the
- * account was removed, locked or lost the permission. Reverb runs one message
- * after the other: either the subscription is in place when the closing call
- * arrives, or this check already sees the change.
+ * - Only the private channels of routes/channels.php (ChannelAccess). Reverb
+ *   would accept any other name (public, presence, encrypted or cache
+ *   channel) with any `channel_data` the client likes, and closing the
+ *   connections of an account reads the first `user_id` a socket carries: one
+ *   unsigned subscription naming somebody else would hide the socket from it.
+ * - One socket belongs to one account, for the same reason: with signatures of
+ *   two accounts, closing the second would not find it.
+ * - The signature of /broadcasting/auth has no expiry, and closing reaches only
+ *   what is subscribed already, so the account is asked again here. Reverb runs
+ *   one message after the other: either the subscription is in place when the
+ *   closing call arrives, or this check already sees the change.
  *
  * The signature is checked first, so only a subscription the application
  * signed makes the server read the database. A read that fails refuses the
@@ -29,34 +36,42 @@ use Laravel\Reverb\Protocols\Pusher\EventHandler;
  */
 final class CheckedSubscriptions extends EventHandler
 {
+    /** @var WeakMap<Connection, string> the account a socket belongs to, gone with the socket */
+    private WeakMap $accounts;
+
     public function __construct(ChannelManager $channels, private readonly ChannelAccess $access)
     {
         parent::__construct($channels);
+        $this->accounts = new WeakMap;
     }
 
     public function subscribe(Connection $connection, string $channel, ?string $auth = null, ?string $data = null): void
     {
-        foreach (['private-', 'presence-'] as $prefix) {
-            if (str_starts_with($channel, $prefix) && ! $this->stillAllowed($connection, $channel, substr($channel, strlen($prefix)), $auth, $data)) {
-                $this->sendSubscriptionError($connection, $channel, 'AuthError', 'Subscription refused');
+        $account = str_starts_with($channel, 'private-')
+            ? $this->allowedAccount($connection, $channel, substr($channel, strlen('private-')), $auth, $data)
+            : null;
 
-                return;
-            }
+        if ($account === null || ($this->accounts[$connection] ?? $account) !== $account) {
+            $this->sendSubscriptionError($connection, $channel, 'AuthError', 'Subscription refused');
+
+            return;
         }
+        $this->accounts[$connection] = $account;
 
         parent::subscribe($connection, $channel, $auth, $data);
     }
 
-    private function stillAllowed(Connection $connection, string $channel, string $name, ?string $auth, ?string $data): bool
+    /** The id of the account the signed subscription is for, or null when it gets no subscription. */
+    private function allowedAccount(Connection $connection, string $channel, string $name, ?string $auth, ?string $data): ?string
     {
-        $signature = hash_hmac('sha256', "{$connection->id()}:{$channel}".($data === null ? '' : ":{$data}"), $connection->app()->secret());
-        if ($data === null || ! hash_equals($signature, substr((string) strrchr((string) $auth, ':'), 1))) {
-            return false;
+        $signature = hash_hmac('sha256', "{$connection->id()}:{$channel}:{$data}", $connection->app()->secret());
+        if ($data === null || $data === '' || ! hash_equals($signature, substr((string) strrchr((string) $auth, ':'), 1))) {
+            return null;
         }
         $claims = json_decode($data, true);
         $id = is_array($claims) ? ($claims['user_id'] ?? null) : null;
         $user = is_string($id) && ctype_digit($id) ? User::query()->find((int) $id) : null;
 
-        return $user instanceof User && $this->access->allows($user, $name);
+        return $user instanceof User && $this->access->allows($user, $name) ? (string) $user->getKey() : null;
     }
 }

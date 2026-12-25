@@ -72,7 +72,9 @@ removal has to say what goes, what stays and how the log names somebody who no l
     and a role that loses a permission or is deleted: the channel authorisation carries the account id in
     `channel_data`; open connections of the account are closed, and the WebSocket server asks again whether the account
     may have the channel when it is subscribed (`CheckedSubscriptions`), because the signature has no expiry and only
-    subscribed connections can be closed. No queue worker is involved.
+    subscribed connections can be closed. The server subscribes the private channels of the application only, and one
+    socket belongs to one account: a channel nobody signed could name somebody else and hide the socket from the
+    closing. No queue worker is involved.
 15. Lock order: the invitation rows the removal changes, then the accounts in id order, then the role rows, then the
     operator lock of `RoleGuard` after the change. That is the order of a redemption. The login-method guard (rule 6) is
     **not** taken: a removal takes no way to sign in from an account that stays, and holding the guard while waiting for

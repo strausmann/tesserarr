@@ -121,6 +121,57 @@ it('ends an open subscription when the account loses the channel', function (Clo
     'the role deleted' => [fn (User $watcher, User $operator) => test()->actingAs($operator)->delete('/roles/'.Role::findByName('watcher', Roles::GUARD)->id)->assertRedirect()],
 ]);
 
+/** The signature the application would give this socket for the channel with these data. */
+function signedByApp(ReverbClient $client, string $channel, ?string $data = null): string
+{
+    $text = $client->socketId.':'.$channel.($data === null ? '' : ':'.$data);
+
+    return config('broadcasting.connections.reverb.key').':'.hash_hmac('sha256', $text, (string) config('broadcasting.connections.reverb.secret'));
+}
+
+/** Whether the server still holds the socket: it answers a ping. */
+function stillConnected(ReverbClient $client): bool
+{
+    $client->send('pusher:ping', []);
+
+    return ($client->read(1.0)['event'] ?? null) === 'pusher:pong';
+}
+
+it('subscribes nothing but the private channels of the application', function (string $channel) {
+    $client = new ReverbClient($this->port, (string) config('broadcasting.connections.reverb.key'));
+    $data = (string) json_encode(['user_id' => '999999']);
+
+    $client->send('pusher:subscribe', ['channel' => $channel, 'auth' => signedByApp($client, $channel, $data), 'channel_data' => $data]);
+
+    expect($client->read()['event'] ?? null)->toBe('pusher:subscription_error');
+})->with(['anything', 'status', 'cache-status', 'presence-status', 'private-encrypted-status', 'private-cache-status', 'private-status-2']);
+
+it('closes a socket that first named another account in an unsigned channel', function () {
+    $operator = User::factory()->operator()->create(['username' => 'op-one']);
+    [$watcher, $client, $subscription] = heldSignature($this->port);
+    $client->send('pusher:subscribe', ['channel' => 'anything', 'channel_data' => (string) json_encode(['user_id' => (string) $operator->id])]);
+    expect($client->read()['event'] ?? null)->toBe('pusher:subscription_error');
+    expect(subscribeAndListen($client, $subscription))->toBe(['pusher_internal:subscription_succeeded', true]);
+
+    app(AccountRemoval::class)->remove($watcher, $operator);
+
+    expect(stillConnected($client))->toBeFalse();
+});
+
+it('keeps a socket with the account of its first subscription', function () {
+    [$watcher, $client, $subscription] = heldSignature($this->port);
+    expect(subscribeAndListen($client, $subscription))->toBe(['pusher_internal:subscription_succeeded', true]);
+    $other = User::factory()->operator()->create(['username' => 'op-one']);
+    $data = (string) json_encode(['user_id' => (string) $other->id]);
+
+    // A signature the application really gave the other account for this very socket.
+    $client->send('pusher:subscribe', ['channel' => 'private-satellites', 'auth' => signedByApp($client, 'private-satellites', $data), 'channel_data' => $data]);
+
+    expect($client->read()['event'] ?? null)->toBe('pusher:subscription_error');
+    app(AccountRemoval::class)->remove($watcher, $other);
+    expect(stillConnected($client))->toBeFalse();
+});
+
 it('refuses a private channel without the account it was signed for', function () {
     $client = new ReverbClient($this->port, (string) config('broadcasting.connections.reverb.key'));
     // Signed with the app secret, as before the account was named: still not enough.
