@@ -15,6 +15,7 @@ use App\Mail\MailAccount;
 use App\Mail\MailAccountTokenStore;
 use App\Mail\MailDeliveryFailed;
 use App\Mail\MailSendLedger;
+use App\Support\ExpiredCacheRows;
 use App\Mail\PlexBootstrapMail;
 use App\Mail\RecoveryInvitationMail;
 use App\Mail\SendAttempt;
@@ -480,7 +481,7 @@ it('gives the emergency mailer the same ledger, so that it follows the same rule
     expect((new ReflectionProperty($client, 'ledger'))->getValue($client))->toBeInstanceOf(MailSendLedger::class);
 });
 
-it('counts the sends of a mail in the ledger, never keeps an address, and prunes what expired', function () {
+it('counts the sends of a mail in the ledger and never keeps an address', function () {
     $ledger = app(MailSendLedger::class);
     $id = '6955b900aabbccddeeff00112233@example.org';
 
@@ -488,7 +489,6 @@ it('counts the sends of a mail in the ledger, never keeps an address, and prunes
         ->and($ledger->begin('other@example.org'))->toBe(0);
     // The queue's own count is a second witness.
     expect(SendAttempt::during(3, fn () => $ledger->begin('third@example.org')))->toBe(2)->and(SendAttempt::current())->toBe(1);
-    expect($ledger->prune())->toBe(0);
 });
 
 it('names a lock timeout of the token refresh as such, and any other database failure without its text', function (string $sqlstate, string $reason) {
@@ -516,17 +516,24 @@ it('names a lock timeout of the token refresh as such, and any other database fa
     'another database failure' => ['23505', 'database_failed'],
 ]);
 
-it('removes the expired records of the ledger from the database cache, and nothing else', function () {
+it('removes the expired rows of the database cache and its locks, whatever wrote them, and nothing else', function () {
     config(['cache.default' => 'database']);
     $prefix = (string) config('cache.prefix');
     DB::table('cache')->insert([
         ['key' => $prefix.'mail-send:expired', 'value' => 'i:2;', 'expiration' => time() - 10],
         ['key' => $prefix.'mail-send:current', 'value' => 'i:1;', 'expiration' => time() + 1000],
         ['key' => $prefix.'other:expired', 'value' => 'i:1;', 'expiration' => time() - 10],
+        ['key' => 'another-app:expired', 'value' => 'i:1;', 'expiration' => time() - 10],
     ]);
 
-    expect(app(MailSendLedger::class)->prune())->toBe(1)
-        ->and(DB::table('cache')->orderBy('key')->pluck('key')->all())->toBe([$prefix.'mail-send:current', $prefix.'other:expired']);
+    DB::table('cache_locks')->insert([
+        ['key' => $prefix.'lock:expired', 'owner' => 'a', 'expiration' => time() - 10],
+        ['key' => $prefix.'lock:held', 'owner' => 'b', 'expiration' => time() + 1000],
+    ]);
+
+    expect(app(ExpiredCacheRows::class)->prune())->toBe(3)
+        ->and(DB::table('cache_locks')->pluck('key')->all())->toBe([$prefix.'lock:held'])
+        ->and(DB::table('cache')->orderBy('key')->pluck('key')->all())->toBe(['another-app:expired', $prefix.'mail-send:current']);
 });
 
 it('keeps a failed job for a shorter time than the note of its mail, so that queue:retry still looks first', function () {

@@ -139,7 +139,7 @@ final class ConnectionFolders
 
     /**
      * Reads the result of a finished job into the fixed shape and drops it from the job: the folders are held
-     * in the cache for TTL seconds only, not in the table of jobs.
+     * in the cache for TTL seconds only (expired rows are deleted every minute, App\Support\ExpiredCacheRows).
      *
      * @return array<string, mixed>
      */

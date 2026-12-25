@@ -20,6 +20,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 uses(RefreshDatabase::class);
@@ -356,8 +357,27 @@ it('drops the folders of a satellite answer that no page came back for', functio
         ->and($satellite->jobs()->sole()->status)->toBe(JobStatus::Done);
 });
 
-it('runs that drop on the schedule, every minute', function () {
+it('runs that drop and the pruning of the cache on the schedule, every minute', function () {
     $events = collect(app(Schedule::class)->events())->map(fn (Event $event) => $event->description.' '.$event->expression);
 
-    expect($events)->toContain('satellite-folders-drop * * * * *');
+    expect($events)->toContain('satellite-folders-drop * * * * *')->toContain('cache-prune-expired * * * * *');
+});
+
+it('leaves no folder name in the database once its 30 seconds are over, also in the database cache', function () {
+    config(['cache.default' => 'database']);
+    $satellite = foldersSatellite();
+    $jobs = app(SatelliteJobs::class);
+    $this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->assertOk();
+    $answer = foldersAnswer();
+    $answer['folders'][0]['label'] = 'Family-pictures';
+    $jobs->finish($satellite, $jobs->claim($satellite)->id, JobStatus::Done, $answer);
+    $this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->assertJsonPath('folders.0.label', 'Family-pictures');
+    $held = fn (): int => DB::table('cache')->where('value', 'like', '%Family-pictures%')->count();
+    expect($held())->toBe(1);
+
+    // Nobody looks again; the scheduler alone takes it away.
+    $this->travel(91)->seconds();
+    collect(app(Schedule::class)->events())->first(fn (Event $event) => $event->description === 'cache-prune-expired')->run(app());
+
+    expect($held())->toBe(0);
 });

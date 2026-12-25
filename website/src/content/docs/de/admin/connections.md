@@ -96,8 +96,8 @@ Ordnertyp und Zustand je Ordner (aktuell, wird durchsucht, gleicht ab, wartet, p
   Zustandsabfragen zusammen bekommen 15 s, ein bis dahin nicht beantworteter Ordner zeigt **Unbekannt** mit dem Hinweis,
   dass die Liste unvollständig ist. Hinter einem Satelliten fragt der Satellit bei seinem nächsten Abruf (alle 5 s): Der erste Blick stellt einen Auftrag ein (eine Zeile in
   den Aufträgen des Satelliten und der Protokolleintrag `satellite_job.finish` mit Typ und Status, wie bei jedem Auftrag),
-  die Seite fragt alle 4 s erneut, und nichts wartet darauf. Die Ordner selbst bleiben nur 30 s im Zwischenspeicher und
-  werden aus dem Auftrag entfernt, sobald die Seite sie liest (spätestens eine Minute später, wenn sie es nie tut); ein erneuter Blick binnen 30 s macht keinen neuen Auftrag. Ein Satellit, der
+  die Seite fragt alle 4 s erneut, und nichts wartet darauf. Die Antwort bleibt 30 s im Zwischenspeicher und
+  wird aus dem Auftrag entfernt, sobald die Seite sie liest (liest sie keine Seite, ebenfalls). Ein geplanter Lauf löscht abgelaufene Einträge jede Minute, sodass Ordnernamen nach spätestens etwa 90 s aus der Datenbank verschwunden sind; ein erneuter Blick binnen 30 s macht keinen neuen Auftrag. Ein Satellit, der
   den Auftrag nicht kennt, wird so benannt („zu alt, bitte aktualisiere ihn“); `syncthing_folders` braucht den Satelliten
   ab dieser Version. Wer Verbindungen sehen darf, kann die Abfrage auslösen.
 - Eine Instanz, die nicht antwortet, wird mit den festen Worten der Fehlerliste benannt (nicht erreichbar, Schlüssel
