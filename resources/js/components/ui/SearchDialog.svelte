@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script lang="ts" generics="T">
     import SearchIcon from '@lucide/svelte/icons/search';
-    import type { Snippet } from 'svelte';
+    import { tick, type Snippet } from 'svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
     import Field from '@/components/ui/Field.svelte';
     import { t } from '@/lib/i18n';
@@ -26,6 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         onpick,
         hint = '',
         minLength = 1,
+        closeWhen = '',
         open = $bindable(false),
     }: {
         label: string;
@@ -36,6 +37,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         hint?: string;
         /** Fewer characters are not asked; the dialog says how many it needs. */
         minLength?: number;
+        /**
+         * A media query under which the bar that holds the magnifier is gone (a tablet turned to landscape): the
+         * open search closes then, or its dialog would be hidden with the bar and the page would stay locked.
+         */
+        closeWhen?: string;
         open?: boolean;
     } = $props();
 
@@ -62,6 +68,25 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             : search.results.length === 1
               ? t('search.count.one')
               : t('search.count.other', { count: search.results.length });
+    });
+
+    $effect(() => {
+        if (!closeWhen || !open) {
+            return;
+        }
+        const wide = window.matchMedia(closeWhen);
+        const change = () => {
+            if (wide.matches) {
+                open = false;
+                // The magnifier is hidden with the bar, so the focus goes to the page.
+                void tick().then(() =>
+                    document.getElementById('main')?.focus(),
+                );
+            }
+        };
+        wide.addEventListener('change', change);
+
+        return () => wide.removeEventListener('change', change);
     });
 
     function keydown(event: KeyboardEvent): void {

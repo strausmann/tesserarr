@@ -101,6 +101,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         minLength={searchBar.source.minLength ?? 1}
                         lookup={searchBar.source.lookup}
                         onpick={searchBar.source.onpick}
+                        closeWhen="(min-width: 1024px)"
                         {item}
                     />
                 {/key}

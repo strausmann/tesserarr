@@ -55,14 +55,37 @@ const source = (over: Partial<Source> = {}): Source => ({
     ...over,
 });
 
+/** The media queries that have been asked for, so a test can turn the tablet. */
+const media = new Map<string, { matches: boolean; listeners: Set<() => void> }>();
+
+function turn(query: string, matches: boolean): void {
+    const state = media.get(query)!;
+    state.matches = matches;
+    for (const listener of state.listeners) listener();
+    flushSync();
+}
+
 function frame(): void {
-    vi.stubGlobal('matchMedia', () => ({
-        matches: false,
-        addEventListener: () => {},
-        removeEventListener: () => {},
-        addListener: () => {},
-        removeListener: () => {},
-    }));
+    media.clear();
+    vi.stubGlobal('matchMedia', (query: string) => {
+        const state = media.get(query) ?? {
+            matches: false,
+            listeners: new Set<() => void>(),
+        };
+        media.set(query, state);
+
+        return {
+            get matches() {
+                return state.matches;
+            },
+            addEventListener: (_: string, listener: () => void) =>
+                state.listeners.add(listener),
+            removeEventListener: (_: string, listener: () => void) =>
+                state.listeners.delete(listener),
+            addListener: () => {},
+            removeListener: () => {},
+        };
+    });
     window.matchMedia = globalThis.matchMedia;
     layout = mount(Layout as Component<Record<string, unknown>>, {
         target: document.body,
@@ -188,6 +211,35 @@ describe('the magnifier in the top bar of a phone', () => {
         );
         expect(hit.querySelector('.tr-tag')?.textContent).toBe('Plex');
         expect(hit.textContent).toContain('a line');
+    });
+
+    it('closes the dialog when the screen gets wide enough to hide the top bar', async () => {
+        frame();
+        page(source());
+        lupe()!.click();
+        flushSync();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+        expect(document.documentElement.style.overflow).toBe('hidden');
+
+        turn('(min-width: 1024px)', true);
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+        expect(document.documentElement.style.overflow).toBe('');
+        expect(document.activeElement?.id).toBe('main');
+    });
+
+    it('stays open when the screen changes but stays narrow', async () => {
+        frame();
+        page(source());
+        lupe()!.click();
+        flushSync();
+        await vi.advanceTimersByTimeAsync(0);
+
+        turn('(min-width: 1024px)', false);
+
+        expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     });
 
     it('gives a new page a new dialog: the query of the old page is gone', async () => {
