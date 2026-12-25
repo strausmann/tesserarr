@@ -121,6 +121,35 @@ test.describe('on a phone', () => {
         await field.fill('Show');
         const hits = dialog.locator('.tr-search-hit');
         await expect(hits.first()).toBeVisible();
+
+        // The update notice floats over the page, but under an open search: the dialog is a child of the top bar.
+        await expect
+            .poll(() =>
+                page.evaluate(() => {
+                    const notice = document.createElement('div');
+                    notice.className = 'tr-update-toast';
+                    notice.textContent = 'probe';
+                    document.body.append(notice);
+                    const box = notice.getBoundingClientRect();
+                    const top = document.elementFromPoint(
+                        box.x + box.width / 2,
+                        box.y + box.height / 2,
+                    );
+                    notice.remove();
+
+                    return top?.closest('.tr-dialog-layer') !== null;
+                }),
+            )
+            .toBe(true);
+
+        // 75 folders match "Show": the dialog says that the list is cut, above the hits, and the field and "Cancel"
+        // stay in reach when the list is scrolled to its end.
+        await expect(dialog.locator('.tr-search-more')).toBeInViewport();
+        await hits.last().scrollIntoViewIfNeeded();
+        await expect(field).toBeInViewport({ ratio: 1 });
+        await expect(
+            dialog.getByRole('button', { name: label('common.cancel') }),
+        ).toBeInViewport({ ratio: 1 });
         await expect(dialog.locator('[aria-live]').first()).toContainText(
             /Treffer/,
         );

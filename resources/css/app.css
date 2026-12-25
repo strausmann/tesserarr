@@ -260,6 +260,12 @@
         justify-self: start;
     }
 
+    /* The search dialog of a page is a child of the bar: open, the bar (and with it the dialog) goes above what
+       floats over the page, such as the update notice (z-index 30). */
+    .tr-topbar:has(.tr-dialog-layer) {
+        z-index: 50;
+    }
+
     .tr-topbar-centre {
         display: flex;
         align-items: center;
@@ -915,10 +921,28 @@
         gap: 12px;
     }
 
+    /* The field and "Cancel" stay at the top of the dialog while the hits scroll under them. */
     .tr-search-bar {
+        position: sticky;
+        top: calc(-1 * var(--tr-space-4));
+        z-index: 1;
         display: flex;
         align-items: center;
         gap: var(--tr-space-2);
+        margin-block: calc(-1 * var(--tr-space-4)) calc(-1 * var(--tr-space-2));
+        padding-block: var(--tr-space-4) var(--tr-space-2);
+        background: var(--tr-surface);
+    }
+
+    /* A focused hit scrolls clear of the bar. */
+    .tr-search-bar ~ .tr-search-results .tr-search-hit {
+        scroll-margin-top: 5rem;
+    }
+
+    /* Room for the whole placeholder of the boards at 390 px. */
+    .tr-search-bar .tr-field-input,
+    .tr-search-bar > .tr-button {
+        padding-inline: var(--tr-space-2);
     }
 
     .tr-search-bar > .tr-field {
@@ -1937,7 +1961,17 @@
         background-color: var(--tr-surface-2, rgb(0 0 0 / 0.06));
     }
 
+    /* A long reason ("The name of the address cannot be resolved.") goes under the name instead of breaking it apart. */
+    .tr-kind-row {
+        flex-wrap: wrap;
+    }
+
+    .tr-kind-row > .tr-sub-block:first-child {
+        flex: 1 1 9rem;
+    }
+
     .tr-kind-state {
+        margin-inline-start: auto;
         align-items: flex-end;
         text-align: end;
     }
@@ -2629,6 +2663,14 @@
         display: flex;
         flex-direction: column;
         gap: var(--tr-space-2);
+    }
+
+    /* A touch target of 44 px; padding keeps the marker of the summary. */
+    .tr-plexsrv-mem summary {
+        box-sizing: border-box;
+        min-height: 44px;
+        padding-block: 11px;
+        cursor: pointer;
     }
 
     .tr-plexsrv-mem ul {

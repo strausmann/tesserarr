@@ -169,6 +169,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {:else if search.status === 'error'}
                 <p class="tr-search-error">{t('search.error')}</p>
             {:else if search.results.length > 0}
+                <!-- Above the hits: at their end nobody would see it before scrolling through all of them. -->
+                {#if search.truncated}
+                    <p class="tr-search-more">{more}</p>
+                {/if}
                 <ul class="tr-search-results" aria-label={label}>
                     {#each search.results as result, i (i)}
                         <li>
@@ -190,9 +194,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         </li>
                     {/each}
                 </ul>
-                {#if search.truncated}
-                    <p class="tr-search-more">{more}</p>
-                {/if}
             {:else if search.status === 'done'}
                 <p class="tr-search-empty">
                     {t('search.empty', { query: search.query })}
