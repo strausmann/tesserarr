@@ -36,7 +36,8 @@ wird in der Mitte getrennt.
 Die Nutzerliste zeigt nur, was du zum Finden brauchst: den Namen, den Benutzernamen, die Rolle, den Anmeldeweg und ob
 das Konto gesperrt ist. Sie zeigt 25 Konten je Seite; *Vorherige Seite* und *Nächste Seite* unter der Liste blättern
 weiter. Eine Zeile ist ein Link: Sie öffnet die Seite des Kontos, auf der die Rolle, die Adressen, die zweiten Faktoren
-und die Sperre liegen. Das Protokoll zeigt am Handy jeden Eintrag als kurze Karte: oben fett, was geschah, darunter wer
+und die Sperre liegen. Ein Anmeldeweg, den das Konto eingerichtet hat, der auf dieser Installation aber abgeschaltet ist,
+steht dort als *Abgeschaltet*, nicht als *Aktiv*. Das Protokoll zeigt am Handy jeden Eintrag als kurze Karte: oben fett, was geschah, darunter wer
 es getan hat, von wo und wann, die Einzelheiten auf Wunsch.
 
 ## Rollen

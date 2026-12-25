@@ -1753,6 +1753,7 @@
     "users.ways.not_connected": "Not connected",
     "users.ways.active": "Active",
     "users.ways.off": "Off",
+    "users.ways.disabled": "Switched off",
     "users.remove.button": "Remove user",
     "users.remove.lead": "Deletes the account of :name with its ways to sign in and tokens. Individual shares fall away, audit entries stay with the username. This cannot be undone.",
     "users.remove.title": "Remove :name?",

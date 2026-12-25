@@ -32,7 +32,9 @@ Nothing scrolls sideways and no word is cut in the middle.
 
 The user list shows only what you need to find someone: the name, the username, the role, how they sign in and whether
 the account is locked. It shows 25 accounts to a page; *Previous page* and *Next page* below the list move on. A row is
-a link: it opens the page of the account, where the role, the addresses, the second factors and the lock are. The audit
+a link: it opens the page of the account, where the role, the addresses, the second factors and the lock are. A way to
+sign in that the account has set up but that is switched off on this installation reads *Switched off* there, not
+*Active*. The audit
 log on a phone shows each entry as a short card: what happened in bold, below it who did it, where from and when, and
 the details on request.
 

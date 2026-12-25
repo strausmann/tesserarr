@@ -379,8 +379,10 @@ describe('User detail', () => {
                 method: 'plex',
                 provider_key: 'plex',
                 provider_email: null,
+                usable: true,
             },
         ],
+        usable: { password: true, passkey: true },
         entries: [],
         mfa: {
             required: false,
@@ -390,6 +392,41 @@ describe('User detail', () => {
             recovery: { remaining: 0, exists: false, total: 10 },
         },
         ...over,
+    });
+
+    it('does not call a way active that is switched off', async () => {
+        await render(
+            UserDetail,
+            props({
+                account: {
+                    id: 7,
+                    username: 'bob',
+                    display_name: 'Bob',
+                    role: 'user',
+                    locked_at: null,
+                    self: false,
+                    password: true,
+                },
+                identities: [
+                    {
+                        id: 1,
+                        method: 'plex',
+                        provider_key: 'plex',
+                        provider_email: null,
+                        usable: false,
+                    },
+                ],
+                usable: { password: false, passkey: true },
+            }),
+        );
+
+        const tags = [...document.querySelectorAll('.tr-way .tr-tag')];
+        expect(
+            tags.filter((tag) => tag.textContent === 'users.ways.disabled'),
+        ).toHaveLength(2);
+        expect(document.querySelectorAll('.tr-way .tr-tag--ok')).toHaveLength(
+            0,
+        );
     });
 
     it('sends the address for the account and frees its reservation', async () => {

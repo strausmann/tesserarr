@@ -1753,6 +1753,7 @@
     "users.ways.not_connected": "Nicht verbunden",
     "users.ways.active": "Aktiv",
     "users.ways.off": "Aus",
+    "users.ways.disabled": "Abgeschaltet",
     "users.remove.button": "Nutzer entfernen",
     "users.remove.lead": "Löscht das Konto von :name mit Anmeldewegen und Token. Individuelle Freigaben fallen weg, Protokolleinträge bleiben mit dem Benutzernamen stehen. Das lässt sich nicht rückgängig machen.",
     "users.remove.title": ":name entfernen?",

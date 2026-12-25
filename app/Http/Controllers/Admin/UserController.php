@@ -24,6 +24,9 @@ use App\Authorization\Roles;
 use App\Broadcasting\LiveConnections;
 use App\Http\Controllers\Controller;
 use App\Identity\Identity;
+use App\Identity\LoginMethod;
+use App\Identity\LoginMethodGuard;
+use App\Identity\LoginMethodSettings;
 use App\Identity\Oidc\OidcProvider;
 use App\Invitations\Invitation;
 use App\Invitations\InvitationView;
@@ -78,6 +81,8 @@ final class UserController extends Controller
         private readonly AccountRemoval $removal,
         private readonly VisibleGrants $visibleGrants,
         private readonly LiveConnections $live,
+        private readonly LoginMethodGuard $loginMethods,
+        private readonly LoginMethodSettings $methodSettings,
     ) {}
 
     /** Accounts on one page of the list: a list of hundreds is a page nobody scrolls (issue #282). */
@@ -168,12 +173,18 @@ final class UserController extends Controller
             // Whether the actions show is read from the shared prop `permissions`.
             'roles' => Role::query()->where('guard_name', Roles::GUARD)->orderBy('id')->pluck('name')->all(),
             'email' => AccountEmailState::of($user, $this->policy),
+            // Whether the account's own ways work now; an identity carries its own answer.
+            'usable' => [
+                'password' => $this->methodSettings->enabled(LoginMethod::Password),
+                'passkey' => $this->methodSettings->enabled(LoginMethod::Passkey),
+            ],
             'identities' => $user->identities->map(fn (Identity $identity) => [
                 'id' => $identity->id,
                 'method' => $identity->method,
                 'provider_key' => $identity->provider_key,
                 'name' => $providerNames[$identity->provider_key] ?? null,
                 'provider_email' => $identity->email,
+                'usable' => $this->loginMethods->identityUsable($identity->method, $identity->provider_key),
             ])->values()->all(),
             // The log only for who may read it (issue #284), the folders only for who keeps the rules.
             'entries' => $this->may($actor, Permission::AuditView) ? $this->presenter->present(

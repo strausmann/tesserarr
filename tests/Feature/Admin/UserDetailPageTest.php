@@ -14,10 +14,14 @@ use App\Connections\Connection;
 use App\Connections\ConnectionTester;
 use App\Connections\ConnectionTestRun;
 use App\Connections\TestNextConnection;
+use App\Identity\Identity;
+use App\Identity\LoginMethod;
+use App\Identity\LoginMethodSettings;
 use App\Invitations\InvalidInvitationRequest;
 use App\Invitations\InvitationKind;
 use App\Invitations\InvitationService;
 use App\Models\User;
+use App\Settings\Settings;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
@@ -43,6 +47,27 @@ it('gives the log, the shares and the removal to who may use each', function () 
         ->has('entries', 1)
         ->where('shares.sees', 'rules')
         ->where('removal', ['invitations' => 0, 'grants' => 0, 'passkeys' => 0, 'api_accesses' => 0]));
+});
+
+it('says of every way to sign in whether it works now, by what is switched on', function () {
+    $operator = User::factory()->operator()->create();
+    $anna = User::factory()->withRole(Roles::USER)->create();
+    Identity::create(['user_id' => $anna->id, 'method' => 'plex', 'provider_key' => 'plex', 'subject' => '42']);
+    $page = fn () => $this->actingAs($operator)->get("/users/{$anna->id}");
+
+    // Password and passkey are on until switched off, Plex is off until switched on.
+    $page()->assertInertia(fn (Assert $page) => $page
+        ->where('usable', ['password' => true, 'passkey' => true])
+        ->where('identities.0.usable', false));
+
+    $settings = app(Settings::class);
+    $settings->set(LoginMethodSettings::key(LoginMethod::Plex), true, Actor::console());
+    $settings->set(LoginMethodSettings::key(LoginMethod::Password), false, Actor::console());
+    $settings->set(LoginMethodSettings::key(LoginMethod::Passkey), false, Actor::console());
+
+    $page()->assertInertia(fn (Assert $page) => $page
+        ->where('usable', ['password' => false, 'passkey' => false])
+        ->where('identities.0.usable', true));
 });
 
 it('keeps the log from who may not read it', function () {

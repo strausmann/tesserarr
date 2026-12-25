@@ -29,13 +29,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // (lock, recovery invitation, removal). What a section needs the server decides: `shares` and `entries` are
     // null for who may not see them, `removal` for who may not remove. The role and the lock are here, not on the
     // list (issue #282: a list row is a link, rare and destructive actions have a place of their own).
-    type Identity = { id: number; method: string; provider_key: string; name: string | null; provider_email: string | null };
+    type Identity = { id: number; method: string; provider_key: string; name: string | null; provider_email: string | null; usable: boolean };
 
     let {
         account,
         roles = [],
         email,
         identities,
+        usable,
         entries,
         shares,
         removal,
@@ -55,6 +56,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         roles?: string[];
         email: EmailState;
         identities: Identity[];
+        usable: { password: boolean; passkey: boolean };
         entries: ActivityEntry[] | null;
         shares: SharesView | null;
         removal: RemovalPreview | null;
@@ -83,12 +85,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             const found = of(method);
 
             return found.length === 0
-                ? [{ key: method, name: label, meta: t('users.ways.not_connected'), on: false }]
+                ? [{ key: method, name: label, meta: t('users.ways.not_connected'), on: false, off: false }]
                 : found.map((identity) => ({
                       key: `${method}-${identity.id}`,
                       name: identityLabel(identity, t),
                       meta: `${t('users.provider_email')}: ${identity.provider_email ?? t('users.none')}`,
-                      on: true,
+                      on: identity.usable,
+                      off: !identity.usable,
                   }));
         };
 
@@ -100,9 +103,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     mfa.passkeys.length === 0
                         ? t('users.ways.not_set_up')
                         : mfa.passkeys.map((key) => (key.created_at ? t('users.ways.passkey_added', { name: key.name, date: date(key.created_at) }) : key.name)).join(', '),
-                on: mfa.passkeys.length > 0,
+                on: mfa.passkeys.length > 0 && usable.passkey,
+                off: mfa.passkeys.length > 0 && !usable.passkey,
             },
-            { key: 'password', name: t('users.ways.password'), meta: t(account.password ? 'users.ways.set_up' : 'users.ways.not_set_up'), on: account.password },
+            { key: 'password', name: t('users.ways.password'), meta: t(account.password ? 'users.ways.set_up' : 'users.ways.not_set_up'), on: account.password && usable.password, off: account.password && !usable.password },
             ...linked('oidc', t('users.ways.oidc')),
             ...linked('plex', t('users.ways.plex')),
             ...(of('header').length > 0 ? linked('header', t('users.ways.header')) : []),
@@ -194,7 +198,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         <span class="tr-activity-what">{way.name}</span>
                         <span class="tr-sub">{way.meta}</span>
                     </span>
-                    <span class="tr-tag" class:tr-tag--ok={way.on}>{t(way.on ? 'users.ways.active' : 'users.ways.off')}</span>
+                    <span class="tr-tag" class:tr-tag--ok={way.on}>{t(way.on ? 'users.ways.active' : way.off ? 'users.ways.disabled' : 'users.ways.off')}</span>
                 </li>
             {/each}
         </ul>
