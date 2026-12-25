@@ -22,6 +22,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 
@@ -51,24 +52,14 @@ final class E2eLoginController extends Controller
                 'password' => Str::password(32),
             ],
         );
-        // Only when it differs: parallel workers sign in as the same account at once, and taking the role away and
-        // giving it again collides on model_has_roles.
-        if ($user->getRoleNames()->all() !== [self::ROLES[$role]]) {
-            $user->syncRoles([self::ROLES[$role]]);
-        }
-        // The operator needs a second factor (task 12, MfaPolicy): the fixture
-        // has an authenticator app nobody holds, a set of recovery codes, and
-        // its session counts as having proved the app.
-        if ($role === 'colleague') {
-            $this->equipColleague($user);
-        }
-        if ($role === 'operator' && $user->two_factor_confirmed_at === null) {
-            $user->forceFill([
-                'two_factor_secret' => encrypt(app(TwoFactorAuthenticationProvider::class)->generateSecretKey()),
-                'two_factor_confirmed_at' => now(),
-            ])->save();
-            app(RecoveryCodes::class)->regenerate($user, 'totp', 'totp');
-        }
+        // Parallel workers sign in as the same account at once, the first time too: the account row is locked while
+        // the fixture is completed, so the second one finds it done (else two inserts collide on model_has_roles).
+        $user = DB::transaction(function () use ($user, $role): User {
+            $locked = User::query()->lockForUpdate()->findOrFail($user->id);
+            $this->equip($locked, $role);
+
+            return $locked;
+        });
 
         Auth::login($user);
         $request->session()->regenerate();
@@ -103,6 +94,28 @@ final class E2eLoginController extends Controller
         }
 
         return redirect()->route($role === 'operator' ? 'dashboard' : 'friend.home');
+    }
+
+    /** Gives the account what its role needs, only what is missing. */
+    private function equip(User $user, string $role): void
+    {
+        // Only when it differs: taking the role away and giving it again would change nothing.
+        if ($user->getRoleNames()->all() !== [self::ROLES[$role]]) {
+            $user->syncRoles([self::ROLES[$role]]);
+        }
+        // The operator needs a second factor (task 12, MfaPolicy): the fixture
+        // has an authenticator app nobody holds, a set of recovery codes, and
+        // its session counts as having proved the app.
+        if ($role === 'colleague') {
+            $this->equipColleague($user);
+        }
+        if ($role === 'operator' && $user->two_factor_confirmed_at === null) {
+            $user->forceFill([
+                'two_factor_secret' => encrypt(app(TwoFactorAuthenticationProvider::class)->generateSecretKey()),
+                'two_factor_confirmed_at' => now(),
+            ])->save();
+            app(RecoveryCodes::class)->regenerate($user, 'totp', 'totp');
+        }
     }
 
     /** An authenticator app nobody holds, one passkey and one connected way: set once, never doubled. */
