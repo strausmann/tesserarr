@@ -42,14 +42,14 @@ removal has to say what goes, what stays and how the log names somebody who no l
 6. One lock serialises everything: the transaction lock `LoginMethodGuard::GLOBAL_LOCK`. The operator takes it
    exclusively after the change and reads and counts the accounts only then. A self-service removal of a method (after
    its change, before the lock of its account), the creation of a Plex or header identity and a link take it shared; the
-   latter two check again, under it, that the method is on. OIDC needs none of this: its identities are serialised by the
-   row of the provider. Order everywhere: change, lock of the guard, count. A link locks the row of the account before it
+   latter two check again, under it, that the method is on and refuse when it is not. OIDC needs none of this: its identities are serialised by the
+   row of the provider, which the operator holds before the check. Order everywhere: change, lock of the guard, count. A link locks the row of the account before it
    takes the guard: an operator who writes a setting holds a key-share lock on their own row and waits for the guard
    exclusively, so nothing may hold the guard shared while it waits for a row.
 7. A removal of a method that does not lower the count of usable ways is allowed, so an account with no usable way can
    still drop a dead entry. Removing the last usable way stays refused.
 8. Exempt, on purpose: the factor reset (`FactorReset`). It deletes passkeys but issues a recovery invitation in the same
-   transaction. No command-line path removes a method or switches one off (`tesserarr:settings:set` does not handle the
+   transaction, so the account has a way back while that invitation is valid. No command-line path removes a method or switches one off (`tesserarr:settings:set` does not handle the
    `login.*` switches; locking an account is reversible), so no emergency exception exists.
 9. Not covered, because the settings do not show it: a wrong client secret, scopes or issuer of a provider (issuer and
    client ID are locked while identities exist), the environment variables of the header sign-in,
