@@ -8,9 +8,10 @@ declare(strict_types=1);
 namespace App\Mail;
 
 use App\Privacy\EmailNormalizer;
+use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\Encryption\Encrypter;
-use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\ConnectionResolverInterface;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\SendQueuedMailable;
 
@@ -25,7 +26,8 @@ use Illuminate\Mail\SendQueuedMailable;
 final class MailQueuePurge
 {
     public function __construct(
-        private readonly ConnectionInterface $db,
+        private readonly ConnectionResolverInterface $databases,
+        private readonly Repository $config,
         private readonly Encrypter $encrypter,
     ) {}
 
@@ -34,13 +36,38 @@ final class MailQueuePurge
     {
         $known = array_map(EmailNormalizer::normalize(...), $addresses);
 
-        foreach (['jobs', 'failed_jobs'] as $table) {
-            foreach ($this->db->table($table)->orderBy('id')->cursor() as $row) {
-                if ($this->concerns((string) $row->payload, $accountId, $known) || ($table === 'failed_jobs' && $this->names((string) $row->exception, $addresses))) {
-                    $this->db->table($table)->where('id', $row->id)->delete();
+        foreach ($this->tables() as [$connection, $table, $failed]) {
+            $db = $this->databases->connection($connection);
+            foreach ($db->table($table)->orderBy('id')->cursor() as $row) {
+                if ($this->concerns((string) $row->payload, $accountId, $known) || ($failed && $this->names((string) $row->exception, $addresses))) {
+                    $db->table($table)->where('id', $row->id)->delete();
                 }
             }
         }
+    }
+
+    /**
+     * Where the queue keeps its jobs, as configured (DB_QUEUE_CONNECTION, DB_QUEUE_TABLE, the store of failed jobs);
+     * a null connection is the default one.
+     *
+     * @return list<array{?string, string, bool}> connection, table, whether it holds failed jobs
+     */
+    private function tables(): array
+    {
+        $tables = [];
+        foreach ((array) $this->config->get('queue.connections') as $queue) {
+            if (is_array($queue) && ($queue['driver'] ?? null) === 'database') {
+                $connection = is_string($queue['connection'] ?? null) && $queue['connection'] !== '' ? $queue['connection'] : null;
+                $table = (string) ($queue['table'] ?? 'jobs');
+                $tables[$connection.'|'.$table] = [$connection, $table, false];
+            }
+        }
+        if (str_starts_with((string) $this->config->get('queue.failed.driver'), 'database')) {
+            $connection = $this->config->get('queue.failed.database');
+            $tables['failed'] = [is_string($connection) && $connection !== '' ? $connection : null, (string) $this->config->get('queue.failed.table'), true];
+        }
+
+        return array_values($tables);
     }
 
     /** @param list<string> $known normalised addresses */

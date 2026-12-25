@@ -70,6 +70,23 @@ it('takes the queued mail of a removed account out of the queue, and leaves the 
     expect(queuedMails())->toBe(1);
 });
 
+it('looks for the mail where the installation keeps its queue (DB_QUEUE_TABLE and the table of failed jobs)', function () {
+    DB::statement('create table queued_elsewhere (like jobs including all)');
+    DB::statement('create table failed_elsewhere (like failed_jobs including all)');
+    config(['queue.connections.database.table' => 'queued_elsewhere', 'queue.failed.table' => 'failed_elsewhere']);
+    $anna = User::factory()->withRole(Roles::USER)->withConfirmedEmail('anna@example.org')->create(['username' => 'anna']);
+    Mail::to('anna@example.org')->queue(new InvitationMail('https://t.example/invite#x', 'soon', 'T'));
+    DB::table('failed_elsewhere')->insert([
+        'uuid' => (string) Str::uuid(), 'connection' => 'database', 'queue' => 'default', 'payload' => '{"data":{}}',
+        'exception' => 'Symfony: Email "anna@example.org" does not comply with addr-spec',
+    ]);
+    expect(queuedMails('queued_elsewhere'))->toBe(1);
+
+    removeAccount($anna);
+
+    expect(queuedMails('queued_elsewhere'))->toBe(0)->and(queuedMails('failed_elsewhere'))->toBe(0);
+});
+
 it('takes mail to an address the account had at a provider out of the queue', function () {
     $anna = User::factory()->withRole(Roles::USER)->create(['username' => 'anna']);
     Identity::create(['user_id' => $anna->id, 'method' => 'oidc', 'provider_key' => 'oidc:1', 'subject' => 's', 'email' => 'anna@idp.example.net']);
