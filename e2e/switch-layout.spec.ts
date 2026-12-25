@@ -45,6 +45,66 @@ test('a switch is a track with a knob that moves, its label beside it', async ({
     await expect(control).toHaveCSS('background-position', '21px 50%');
 });
 
+for (const theme of ['light', 'dark'] as const) {
+    test(`a switch that is on has 3:1 against the panel and against its knob (${theme})`, async ({
+        page,
+    }) => {
+        await page.evaluate(
+            (dark) => document.documentElement.classList.toggle('dark', dark),
+            theme === 'dark',
+        );
+        const control = page.getByRole('switch');
+        await control.check();
+        // The colours change in a transition of 160 ms.
+        await page.waitForTimeout(400);
+
+        const ratios = await control.evaluate((element) => {
+            const rgb = (text: string) =>
+                text
+                    .match(/rgb\(([^)]+)\)/)![1]!
+                    .split(',')
+                    .map(Number);
+            const luminance = (c: number[]) => {
+                const [r, g, b] = c.map((v) =>
+                    v / 255 <= 0.03928
+                        ? v / 255 / 12.92
+                        : ((v / 255 + 0.055) / 1.055) ** 2.4,
+                );
+
+                return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+            };
+            const contrast = (a: number[], b: number[]) => {
+                const [hi, lo] = [luminance(a), luminance(b)].sort(
+                    (x, y) => y - x,
+                );
+
+                return (hi! + 0.05) / (lo! + 0.05);
+            };
+            const probe = document.createElement('div');
+            probe.style.color = 'var(--tr-surface)';
+            document.body.append(probe);
+            const panel = rgb(getComputedStyle(probe).color);
+            probe.remove();
+            const style = getComputedStyle(element);
+            const track = rgb(style.backgroundColor);
+
+            return {
+                knob: contrast(rgb(style.backgroundImage), track),
+                // The outline is what shows against the panel where the track itself is too pale.
+                panel: Math.max(
+                    contrast(track, panel),
+                    style.boxShadow === 'none'
+                        ? 1
+                        : contrast(rgb(style.boxShadow), panel),
+                ),
+            };
+        });
+
+        expect(ratios.knob).toBeGreaterThanOrEqual(3);
+        expect(ratios.panel).toBeGreaterThanOrEqual(3);
+    });
+}
+
 test('a switch does not move for a person who asked for less motion', async ({
     page,
 }) => {

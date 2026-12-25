@@ -1612,6 +1612,13 @@
 
     .tr-check input.tr-switch:checked {
         background-color: var(--tr-accent);
+        /* 3:1 against the panel and the knob (WCAG 1.4.11): the light amber alone has 2.6:1 on the light surface. */
+        background-image: radial-gradient(
+            circle closest-side,
+            var(--tr-accent-ink) 92%,
+            transparent
+        );
+        box-shadow: inset 0 0 0 2px var(--tr-accent-ink);
         background-position: 21px 50%;
     }
 
