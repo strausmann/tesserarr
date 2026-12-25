@@ -2093,6 +2093,11 @@
         column-gap: var(--tr-space-4);
     }
 
+    /* The note that a permission is an administrative one stays beside its name. */
+    .tr-token-permission .tr-sub {
+        display: inline;
+    }
+
     .tr-token-permission > span {
         display: flex;
         flex-direction: column;

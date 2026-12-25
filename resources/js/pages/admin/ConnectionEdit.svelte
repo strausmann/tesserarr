@@ -430,7 +430,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         {t('connections.key_set', { date: connection.key_set_at ? dateFormat.format(new Date(connection.key_set_at)) : '–' })}
                     </span>
                     {#if can_manage}
-                        <button type="button" class="tr-button" onclick={() => (replacing = true)}>{t('connections.key_replace')}</button>
+                        <button type="button" class="tr-button shrink-0" onclick={() => (replacing = true)}>{t('connections.key_replace')}</button>
                     {/if}
                 </div>
                 {#if originChanged}<p class="tr-error" role="alert">{t('connections.key_new_address')}</p>{/if}
