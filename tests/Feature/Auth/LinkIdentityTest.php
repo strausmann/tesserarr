@@ -767,6 +767,22 @@ describe('the page', function () {
             ->where('ways.targets', [['method' => 'oidc', 'provider' => 'firm', 'name' => 'Firm'], ['method' => 'plex', 'provider' => null, 'name' => null]]));
     });
 
+    it('has one row for the passkeys and none for the records of how the account began', function () {
+        [$user] = passkeyOnlyAccount();
+        linkedToOidc($user, oidcProvider('home'), 'begin-sub');
+        foreach (['passkey', 'password'] as $method) {
+            Identity::create(['user_id' => $user->id, 'method' => $method, 'provider_key' => 'local', 'subject' => (string) $user->id]);
+        }
+
+        $this->actingAs($user)->get(route('account'))->assertOk()->assertInertia(fn ($page) => $page
+            ->where('ways.passkeys', 1)
+            // The passkey and the OIDC identity count, the two records do not (LoginMethodGuard, unchanged).
+            ->where('ways.only', false)
+            ->where('ways.identities', fn ($list) => collect($list)->pluck('method')->all() === ['oidc'])
+            // The page of the providers' addresses names every entry, the provider by the operator's name.
+            ->where('identities', fn ($list) => collect($list)->pluck('name', 'method')->all() === ['oidc' => 'Home', 'passkey' => null, 'password' => null]));
+    });
+
     it('marks an identity that cannot sign in, so that a stale entry can still be disconnected', function () {
         $user = User::factory()->withRole(Roles::USER)->create(['password' => null]);
         linkedToOidc($user, oidcProvider('live'), 'live-sub');

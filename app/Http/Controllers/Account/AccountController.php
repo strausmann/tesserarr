@@ -72,6 +72,7 @@ final class AccountController extends Controller
     public function show(#[CurrentUser] User $user): Response
     {
         $identities = $user->identities()->orderBy('id')->get();
+        $providerNames = OidcProvider::namesByKey($identities->pluck('provider_key'));
         $email = AccountEmailState::of($user, $this->policy);
 
         return Inertia::render('account/Index', [
@@ -81,6 +82,8 @@ final class AccountController extends Controller
                 'id' => $identity->id,
                 'method' => $identity->method,
                 'provider_key' => $identity->provider_key,
+                // The operator's name of the provider, null for every other kind and for a provider that is gone.
+                'name' => $providerNames[$identity->provider_key] ?? null,
                 'email' => $identity->email,
             ])->values()->all(),
             // The provider's address as a proposal while the account has none;
@@ -131,21 +134,21 @@ final class AccountController extends Controller
      */
     private function ways(User $user, Collection $identities): array
     {
-        $providers = OidcProvider::query()->whereIn('id', $identities->map(fn (Identity $i) => OidcProvider::idOf($i->provider_key))->filter()->all())->get()->keyBy('id');
+        $providerNames = OidcProvider::namesByKey($identities->pluck('provider_key'));
         $passkeys = $user->passkeys()->count();
-        $list = $identities->map(function (Identity $identity) use ($providers) {
-            $providerId = OidcProvider::idOf($identity->provider_key);
-
-            return [
+        // The identities of the password and of passkeys only record how the account began (LoginMethodGuard does not
+        // count them): the password and the passkeys have one row of their own each.
+        $local = [LoginMethod::Password->value, LoginMethod::Passkey->value];
+        $list = $identities->reject(fn (Identity $identity) => in_array($identity->method, $local, true))
+            ->map(fn (Identity $identity) => [
                 'id' => (int) $identity->id,
                 'method' => $identity->method,
                 // The operator's name of the provider; null for Plex and the header, and for a provider that is gone.
-                'name' => $providerId === null ? null : $providers->get($providerId)?->display_name,
+                'name' => $providerNames[$identity->provider_key] ?? null,
                 'linked_at' => $identity->created_at?->toIso8601String(),
                 // Can it sign in now? Only a usable identity may be the one that cannot be disconnected.
                 'usable' => $this->guard->identityUsable($identity->method, $identity->provider_key),
-            ];
-        })->values()->all();
+            ])->values()->all();
 
         $linked = $identities->pluck('provider_key')->all();
         $targets = $this->oidc->enabled()

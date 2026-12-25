@@ -64,6 +64,33 @@ final class OidcProvider extends Model
         return preg_match('/\A[1-9][0-9]{0,18}\z/', $id) === 1 ? (int) $id : null;
     }
 
+    /**
+     * The names of the providers behind identities.provider_key values, by key;
+     * a key of another kind, or of a provider that is gone, has none.
+     *
+     * @param  iterable<int, mixed>  $providerKeys
+     * @return array<string, string>
+     */
+    public static function namesByKey(iterable $providerKeys): array
+    {
+        $ids = [];
+        foreach ($providerKeys as $key) {
+            $id = self::idOf((string) $key);
+            if ($id !== null) {
+                $ids[$id] = $id;
+            }
+        }
+        if ($ids === []) {
+            return [];
+        }
+        $names = [];
+        foreach (self::query()->whereIn('id', array_values($ids))->get() as $provider) {
+            $names[$provider->key()] = (string) $provider->display_name;
+        }
+
+        return $names;
+    }
+
     /** The scopes to ask for: always with `openid`, without duplicates. */
     public function scopeList(): string
     {

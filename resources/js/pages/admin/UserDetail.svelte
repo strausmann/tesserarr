@@ -18,6 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import SecondFactors from '@/components/users/SecondFactors.svelte';
     import type { Mfa } from '@/components/users/SecondFactors.svelte';
     import { t } from '@/lib/i18n';
+    import { identityLabel } from '@/lib/ways';
 
     // One account for the operator (User-Detail.dc.html). Task 8a builds the
     // contact section (the account address, confirmed by its owner through a
@@ -27,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // and the lock are here, not on the list (issue #282: a list row is a
     // link, rare and destructive actions have a place of their own): the role
     // with its save button, the lock in the danger zone with its question.
-    type Identity = { id: number; method: string; provider_key: string; provider_email: string | null };
+    type Identity = { id: number; method: string; provider_key: string; name: string | null; provider_email: string | null };
 
     let {
         account,
@@ -154,7 +155,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <ul class="tr-activity" aria-labelledby="h-methods">
                     {#each identities as identity (identity.id)}
                         <li class="tr-activity-row">
-                            <span class="tr-tag">{identity.method} · {identity.provider_key}</span>
+                            <span class="tr-tag">{identityLabel(identity, t)}</span>
                             <span class="tr-sub">
                                 {t('users.provider_email')}:
                                 <span class="tr-email-address">{identity.provider_email ?? t('users.none')}</span>

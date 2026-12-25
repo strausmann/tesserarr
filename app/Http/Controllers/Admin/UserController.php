@@ -20,6 +20,7 @@ use App\Authorization\RoleGuard;
 use App\Authorization\Roles;
 use App\Http\Controllers\Controller;
 use App\Identity\Identity;
+use App\Identity\Oidc\OidcProvider;
 use App\Invitations\InvitationView;
 use App\Mfa\MfaPolicy;
 use App\Mfa\RecoveryCodes;
@@ -83,6 +84,7 @@ final class UserController extends Controller
             ->orderBy('username')
             ->paginate(self::PER_PAGE, page: $page)
             ->withQueryString();
+        $providerNames = OidcProvider::namesByKey($users->getCollection()->flatMap(fn (User $user) => $user->identities->pluck('provider_key')));
 
         $props = [
             'users' => $users->getCollection()->map(fn (User $user) => [
@@ -94,6 +96,7 @@ final class UserController extends Controller
                 'identities' => $user->identities->map(fn (Identity $identity) => [
                     'method' => $identity->method,
                     'provider_key' => $identity->provider_key,
+                    'name' => $providerNames[$identity->provider_key] ?? null,
                 ])->values()->all(),
                 'self' => $user->id === $actor->id,
             ])->values()->all(),
@@ -137,6 +140,7 @@ final class UserController extends Controller
     public function show(User $user, #[CurrentUser] User $actor): Response
     {
         $user->load(['roles:id,name', 'identities']);
+        $providerNames = OidcProvider::namesByKey($user->identities->pluck('provider_key'));
 
         return Inertia::render('admin/UserDetail', [
             'account' => [
@@ -155,6 +159,7 @@ final class UserController extends Controller
                 'id' => $identity->id,
                 'method' => $identity->method,
                 'provider_key' => $identity->provider_key,
+                'name' => $providerNames[$identity->provider_key] ?? null,
                 'provider_email' => $identity->email,
             ])->values()->all(),
             'entries' => $this->presenter->present(

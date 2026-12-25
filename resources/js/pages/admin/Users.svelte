@@ -16,6 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import type { DataColumn } from '@/lib/data-list';
     import type { InvitationRow } from '@/lib/invitations';
     import { t } from '@/lib/i18n';
+    import { identityLabel } from '@/lib/ways';
 
     // The accounts (Users.dc.html): who is who, with which role, how they sign in, and whether the account is locked
     // — and nothing more (issue #282). A row is a link to the page of the account: the role, the lock, the addresses
@@ -24,6 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     type Identity = {
         method: string;
         provider_key: string;
+        name: string | null;
     };
     type Account = {
         id: number;
@@ -60,11 +62,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         return account.display_name.trim() !== '' ? account.display_name : account.username;
     }
 
-    // "oidc · provider" for each way an account signs in; "local only" for one without a provider.
+    // The name of each way an account signs in; "local only" for one without any entry.
     function signIn(account: Account): string {
         return account.identities.length === 0
             ? t('users.local_only')
-            : account.identities.map((identity) => `${identity.method} · ${identity.provider_key}`).join(', ');
+            : account.identities.map((identity) => identityLabel(identity, t)).join(', ');
     }
 
     function roleLabel(role: string | null): string {
@@ -132,7 +134,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     {:else}
                         <ul class="flex flex-wrap gap-1">
                             {#each account.identities as identity (identity.method + identity.provider_key)}
-                                <li><span class="tr-tag">{identity.method} · {identity.provider_key}</span></li>
+                                <li><span class="tr-tag">{identityLabel(identity, t)}</span></li>
                             {/each}
                         </ul>
                     {/if}

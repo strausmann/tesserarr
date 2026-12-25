@@ -35,7 +35,10 @@ type Translate = (
 ) => string;
 
 /** The name of an identity for a row: the provider's own name, else the kind of method. */
-export function identityLabel(identity: WayIdentity, t: Translate): string {
+export function identityLabel(
+    identity: Pick<WayIdentity, 'method' | 'name'>,
+    t: Translate,
+): string {
     if (identity.name !== null && identity.name !== '') {
         return identity.name;
     }
