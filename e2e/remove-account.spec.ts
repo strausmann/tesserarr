@@ -26,6 +26,14 @@ test('an operator removes an account, and the log keeps its username', async ({
         'a[href*="/users/"]:has-text("E2E Leaver"):visible',
     );
 
+    // This instance takes no account addresses: no field, and the page says where to allow them.
+    await expect(
+        page.getByRole('textbox', { name: 'E-Mail-Adresse von E2E Leaver' }),
+    ).toHaveCount(0);
+    await expect(
+        page.getByText('Einstellungen → Anmeldung', { exact: false }),
+    ).toBeVisible();
+
     await page.getByRole('button', { name: 'Nutzer entfernen' }).click();
     const question = page.getByRole('dialog', {
         name: 'E2E Leaver entfernen?',
@@ -44,5 +52,14 @@ test('an operator removes an account, and the log keeps its username', async ({
     await leaver.dispose();
 
     await page.goto('/audit');
-    await expect(page.getByText('e2e-leaver (entfernt)').first()).toBeVisible();
+    // In the entries, and as a choice of the filter "who".
+    await expect(
+        page
+            .getByText('e2e-leaver (entfernt)')
+            .filter({ visible: true })
+            .first(),
+    ).toBeVisible();
+    await expect(
+        page.locator('option', { hasText: 'e2e-leaver (entfernt)' }),
+    ).toHaveCount(1);
 });

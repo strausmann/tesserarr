@@ -45,6 +45,32 @@ test.describe('the gate itself', () => {
         await assertUiGate(page, fixtureView('clean.html'), phone, 'light');
     });
 
+    // The start page after sign-in can still start a request (a queued job finishes and the page reloads). It is not
+    // the view under test: what the navigation to the view aborts there is not counted.
+    test('does not count a request of the page that signing in led to', async ({
+        page,
+    }) => {
+        await page.route('**/_testing/login/operator', (route) =>
+            route.fulfill({
+                contentType: 'text/html',
+                body: "<script>setTimeout(() => fetch('/_fixtures/still-open'), 800)</script>",
+            }),
+        );
+        // Never answered, so it is in flight when the view's page arrives.
+        await page.route('**/_fixtures/still-open', () => {});
+        await page.route('**/_fixtures/clean.html', async (route) => {
+            await new Promise((resolve) => setTimeout(resolve, 1500));
+            await route.fallback();
+        });
+
+        await assertUiGate(
+            page,
+            { ...fixtureView('clean.html'), as: 'operator' },
+            phone,
+            'light',
+        );
+    });
+
     // The app frame is checked once (e2e/app-shell.spec.ts), not per view.
     test('passes 30 stops of content beside a full app frame of 20', async ({
         page,

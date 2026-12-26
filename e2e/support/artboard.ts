@@ -171,11 +171,36 @@ export async function openByAddress(page: Page, link: string): Promise<void> {
 }
 
 /**
+ * The artboard draws the account of an instance that takes account addresses. The e2e instance does not (the setting
+ * is off, and without the field the page says where to switch it on: e2e/remove-account.spec.ts), and switching it on
+ * would need a mail account and change other views. So only this page is told that an address can be entered.
+ */
+async function allowAccountAddresses(page: Page): Promise<void> {
+    // Changed in the page, after it is parsed and before its scripts run. An answer that Playwright fulfils itself
+    // would not do: Chromium then blocks the page's own assets (private network access).
+    await page.addInitScript(() => {
+        document.addEventListener('readystatechange', () => {
+            const data = document.querySelector('script[data-page]');
+            if (
+                /\/users\/\d+$/.test(window.location.pathname) &&
+                data?.textContent
+            ) {
+                data.textContent = data.textContent.replace(
+                    /"entry":\{"allowed":false,"reason":"[a-z_]+"\}/,
+                    '"entry":{"allowed":true,"reason":null}',
+                );
+            }
+        });
+    });
+}
+
+/**
  * Opens the page of the colleague, the account with something to show that is not the operator's own (issue #284):
  * only such a page has the whole danger zone. The colleague is made by its sign-in in a context of its own, so the
  * session of the page stays the operator's.
  */
 export async function openColleagueAccount(page: Page): Promise<void> {
+    await allowAccountAddresses(page);
     await page.goto('/users');
     const context = await request.newContext({
         baseURL: new URL(page.url()).origin,

@@ -256,10 +256,12 @@ export async function assertUiGate(
     await page.setViewportSize(viewport);
     await page.emulateMedia({ colorScheme: theme });
     // Signing in is set-up, not the view under test: the gate listens only
-    // once its page has settled, so a request of the sign-in redirect that the
-    // next navigation aborts is not counted against the view.
+    // once that page has been left. It may still start a request after it has
+    // settled (a job finishes, the page reloads), which the next navigation
+    // would abort and the view would be blamed for.
     await signInAs(page, view.as);
     await page.waitForLoadState('networkidle');
+    await page.goto('about:blank');
     page.on('console', onConsole);
     page.on('pageerror', onPageError);
     page.on('requestfailed', onRequestFailed);
