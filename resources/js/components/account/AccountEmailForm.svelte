@@ -94,7 +94,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <div>
                 <dt class="tr-sub">{t('account.email.pending')}</dt>
                 <dd class="tr-email-address">{email.pending}</dd>
-                <dd class="tr-sub">{t('account.email.pending_hint', { until })}</dd>
+                <dd class="tr-sub">{t(operator ? 'users.detail.email_pending_hint' : 'account.email.pending_hint', { until })}</dd>
             </div>
         {/if}
     </dl>

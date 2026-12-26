@@ -428,6 +428,27 @@ describe('User detail', () => {
         },
     );
 
+    it('speaks of the account, not of the reader, about an address that waits for its link', async () => {
+        await render(
+            UserDetail,
+            props({
+                email: {
+                    ...noEmail,
+                    pending: 'new@example.org',
+                    pending_until: '2026-11-28T10:00:00+00:00',
+                },
+            }),
+            { permissions: ['users.manage'] },
+        );
+
+        expect(document.body.textContent).toContain(
+            'users.detail.email_pending_hint',
+        );
+        expect(document.body.textContent).not.toContain(
+            'account.email.pending_hint',
+        );
+    });
+
     it.each([
         ['old@example.org', 1],
         [null, 0],

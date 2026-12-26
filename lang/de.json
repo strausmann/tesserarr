@@ -1727,6 +1727,7 @@
     "users.detail.email_of": "E-Mail-Adresse von :name",
     "users.detail.danger": "Gefahrenbereich",
     "users.detail.email_save": "Speichern und Bestätigungslink senden",
+    "users.detail.email_pending_hint": "Der Link in der Mail an diese Adresse muss geöffnet werden. Die Adresse ist bis :until für dieses Konto reserviert.",
     "users.detail.entries": "Letzte Protokolleinträge",
     "users.detail.entries_empty": "Noch nichts im Protokoll",
     "users.detail.entries_empty_body": "Änderungen an diesem Konto erscheinen hier.",

@@ -266,3 +266,128 @@ it('leaves the socket of an account that may still listen open over the checks',
 
     expect(stillConnected($client))->toBeTrue();
 });
+
+/*
+| A database that is gone or hangs, seen by the server alone: it reaches it
+| through a relay (tests/Support/tcp-relay.php). The cache is in the database,
+| as the image ships it: the server reads its restart signal from there.
+*/
+
+function startRelay(int $port): InvokedProcess
+{
+    $database = config('database.connections.'.config('database.default'));
+    $relay = Process::forever()->start([PHP_BINARY, base_path('tests/Support/tcp-relay.php'), (string) $port, (string) $database['host'], (string) $database['port']]);
+    $deadline = microtime(true) + 5;
+    while (@fsockopen('127.0.0.1', $port) === false) {
+        expect(microtime(true))->toBeLessThan($deadline, 'The relay did not come up');
+        usleep(20_000);
+    }
+
+    return $relay;
+}
+
+/** @return array{User, ReverbClient, InvokedProcess, int} the watcher, its open socket, the relay and its port */
+function watcherBehindRelay(int $unchecked): array
+{
+    $probe = stream_socket_server('tcp://127.0.0.1:0');
+    $port = (int) substr((string) strrchr((string) stream_socket_get_name($probe, false), ':'), 1);
+    fclose($probe);
+    $relay = startRelay($port);
+    test()->reverb->signal(SIGKILL);
+    test()->reverb->wait();
+    startReverb([
+        'CACHE_STORE' => 'database', 'DB_HOST' => '127.0.0.1', 'DB_PORT' => (string) $port,
+        'TESSERARR_TEST_LIVE_SWEEP' => '1', 'TESSERARR_TEST_LIVE_UNCHECKED' => (string) $unchecked,
+    ]);
+    [$watcher, $client, $subscription] = heldSignature(test()->port);
+    expect(subscribeAndListen($client, $subscription))->toBe(['pusher_internal:subscription_succeeded', true]);
+
+    return [$watcher, $client, $relay, $port];
+}
+
+/**
+ * Pings for $seconds and answers the longest a ping waited, or null when the server closed the socket first.
+ * $closedAfter receives how long after the start that was.
+ */
+function longestPing(ReverbClient $client, float $seconds, ?float &$closedAfter = null): ?float
+{
+    $start = microtime(true);
+    $longest = 0.0;
+    while (microtime(true) - $start < $seconds) {
+        $sent = microtime(true);
+        $client->send('pusher:ping', []);
+        $answered = ($client->read(10.0)['event'] ?? null) === 'pusher:pong';
+        $longest = max($longest, microtime(true) - $sent);
+        if (! $answered) {
+            $closedAfter = microtime(true) - $start;
+
+            return null;
+        }
+        usleep(100_000);
+    }
+
+    return $longest;
+}
+
+/** Whether a new client gets the channel: the server reads the database again. */
+function subscribesAnew(User $watcher): bool
+{
+    $client = new ReverbClient(test()->port, (string) config('broadcasting.connections.reverb.key'));
+    $signed = test()->actingAs($watcher)->post('/broadcasting/auth', ['socket_id' => $client->socketId, 'channel_name' => 'private-status'])->assertOk()->json();
+
+    return subscribeAndListen($client, ['channel' => 'private-status', 'auth' => $signed['auth'], 'channel_data' => $signed['channel_data']])
+        === ['pusher_internal:subscription_succeeded', true];
+}
+
+it('stays up when the database goes away, and asks it again once it is back', function () {
+    [$watcher, $client, $relay, $port] = watcherBehindRelay(unchecked: 60);
+
+    $relay->signal(SIGKILL);
+    $relay->wait();
+    // Longer than the five seconds after which Reverb reads its restart signal from the cache.
+    $longest = longestPing($client, 8);
+    $running = $this->reverb->running();
+    $relay = startRelay($port);
+    $again = subscribesAnew($watcher);
+    $relay->signal(SIGKILL);
+
+    expect([$running, $longest !== null, $again])->toBe([true, true, true]);
+});
+
+it('answers while the database hangs, and closes the sockets once it stayed silent too long', function () {
+    [$watcher, $client, $relay] = watcherBehindRelay(unchecked: 8);
+
+    $relay->signal(SIGSTOP);
+    // 7 seconds: past the restart poll, short of the 8 after which the sockets are closed.
+    $early = longestPing($client, 6);
+    $longest = longestPing($client, 20, $closedAfter);
+    $running = $this->reverb->running();
+    $relay->signal(SIGCONT);
+    // Longer than the server waits after a read that hung.
+    sleep(11);
+    $again = subscribesAnew($watcher);
+    $relay->signal(SIGKILL);
+
+    expect($early)->not->toBeNull()->toBeLessThan(5.0)
+        ->and($longest)->toBeNull()
+        ->and($closedAfter)->toBeLessThan(15.0)
+        ->and([$running, $again])->toBe([true, true]);
+});
+
+it('answers while a table is locked, and closes the sockets once it stayed locked too long', function () {
+    [, $client, $relay] = watcherBehindRelay(unchecked: 8);
+
+    DB::beginTransaction();
+    DB::statement('lock table users in access exclusive mode');
+    try {
+        $early = longestPing($client, 5);
+        $longest = longestPing($client, 20, $closedAfter);
+    } finally {
+        DB::rollBack();
+        $relay->signal(SIGKILL);
+    }
+
+    expect($early)->not->toBeNull()->toBeLessThan(5.0)
+        ->and($longest)->toBeNull()
+        ->and($closedAfter)->toBeLessThan(15.0);
+});

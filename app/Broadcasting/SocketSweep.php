@@ -10,12 +10,10 @@ namespace App\Broadcasting;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Env;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Laravel\Reverb\Contracts\ApplicationProvider;
 use Laravel\Reverb\Contracts\Connection;
 use Laravel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
-use PDO;
 use React\EventLoop\LoopInterface;
 use Throwable;
 
@@ -30,7 +28,8 @@ use Throwable;
  * A database that does not answer disconnects nobody at once: a restart or an
  * update of PostgreSQL takes well under UNCHECKED_SECONDS. Once the last
  * answered check is older than that, every socket is closed: a server that
- * cannot ask who may listen lets nobody listen.
+ * cannot ask who may listen lets nobody listen. Each read ends after
+ * LiveDatabase::LIMIT_SECONDS, so a database that hangs counts as unanswered.
  */
 final class SocketSweep
 {
@@ -43,6 +42,7 @@ final class SocketSweep
     public function __construct(
         private readonly ApplicationProvider $applications,
         private readonly ChannelAccess $access,
+        private readonly LiveDatabase $database,
         private readonly int $unchecked = self::UNCHECKED_SECONDS,
     ) {
         $this->answered = CarbonImmutable::now();
@@ -51,14 +51,10 @@ final class SocketSweep
     /** Puts the check on the event loop of `reverb:start`. */
     public static function schedule(LoopInterface $loop): void
     {
-        // A database that is gone must not hold the event loop for the 30 seconds PDO waits for a connection.
-        foreach (['pgsql', DB::getDefaultConnection()] as $name) {
-            // The process of reverb:start alone, set once while it starts: no request shares it.
-            config(["database.connections.{$name}.options" => [PDO::ATTR_TIMEOUT => 2] + (array) config("database.connections.{$name}.options", [])]); // @phpstan-ignore disallowed.function (a server process of its own)
-        }
         $testing = app()->environment('testing');
         $every = $testing ? (int) Env::get('TESSERARR_TEST_LIVE_SWEEP', self::EVERY_SECONDS) : self::EVERY_SECONDS;
-        $sweep = app()->make(self::class);
+        $unchecked = $testing ? (int) Env::get('TESSERARR_TEST_LIVE_UNCHECKED', self::UNCHECKED_SECONDS) : self::UNCHECKED_SECONDS;
+        $sweep = app()->make(self::class, ['unchecked' => $unchecked]);
 
         $loop->addPeriodicTimer($every, static function () use ($sweep): void {
             $sweep->run();
@@ -75,17 +71,16 @@ final class SocketSweep
         }
 
         try {
-            $refused = $this->refused($sockets);
+            $asked = array_map(static fn (array $socket): array => [$socket['account'], $socket['epoch'], $socket['channels']], $sockets);
+            $refused = $this->database->read(fn (): array => $this->refused($asked), insist: true);
             $this->answered = CarbonImmutable::now();
         } catch (Throwable $e) {
             Log::warning('The open sockets could not be checked against the database.', ['exception' => $e::class]);
-            $refused = $this->answered->diffInSeconds(CarbonImmutable::now()) >= $this->unchecked ? $sockets : [];
-            // The next check connects anew: a connection that died unnoticed would make it wait, not fail.
-            DB::disconnect();
+            $refused = $this->answered->diffInSeconds(CarbonImmutable::now()) >= $this->unchecked ? array_keys($sockets) : [];
         }
 
-        foreach ($refused as $socket) {
-            $socket['connection']->disconnect();
+        foreach ($refused as $id) {
+            $sockets[$id]['connection']->disconnect();
         }
     }
 
@@ -111,21 +106,23 @@ final class SocketSweep
     }
 
     /**
-     * @param  array<string, array{connection: Connection, account: int, epoch: int, channels: list<string>}>  $sockets
-     * @return array<string, array{connection: Connection, account: int, epoch: int, channels: list<string>}>
+     * @param  array<string, array{int, int, list<string>}>  $sockets  socket => account, epoch, channels
+     * @return list<string> the sockets to close
      */
     private function refused(array $sockets): array
     {
-        $users = User::query()->findMany(array_values(array_unique(array_column($sockets, 'account'))));
+        $users = User::query()->findMany(array_values(array_unique(array_column($sockets, 0))));
         $allowed = $this->access->among($users);
+        $users = $users->keyBy('id');
 
-        return array_filter($sockets, function (array $socket) use ($users, $allowed): bool {
-            $user = $users->find($socket['account']);
-            if (! $user instanceof User || $user->sign_in_epoch !== $socket['epoch']) {
+        return array_keys(array_filter($sockets, function (array $socket) use ($users, $allowed): bool {
+            [$account, $epoch, $channels] = $socket;
+            $user = $users->get($account);
+            if (! $user instanceof User || $user->sign_in_epoch !== $epoch) {
                 return true;
             }
 
-            return array_any($socket['channels'], fn (string $channel) => ! $allowed($user, $channel));
-        });
+            return array_any($channels, fn (string $channel) => ! $allowed($user, $channel));
+        }));
     }
 }

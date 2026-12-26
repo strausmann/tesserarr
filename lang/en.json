@@ -1727,6 +1727,7 @@
     "users.detail.email_of": "Email address of :name",
     "users.detail.danger": "Danger zone",
     "users.detail.email_save": "Save and send confirmation link",
+    "users.detail.email_pending_hint": "The link in the mail to this address has to be opened. The address is held for this account until :until.",
     "users.detail.entries": "Latest audit entries",
     "users.detail.entries_empty": "Nothing in the log yet",
     "users.detail.entries_empty_body": "Changes to this account appear here.",

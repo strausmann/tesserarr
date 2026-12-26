@@ -8,9 +8,11 @@ declare(strict_types=1);
 namespace App\Broadcasting;
 
 use App\Models\User;
+use Illuminate\Support\Facades\Log;
 use Laravel\Reverb\Contracts\Connection;
 use Laravel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
 use Laravel\Reverb\Protocols\Pusher\EventHandler;
+use Throwable;
 use WeakMap;
 
 /**
@@ -31,15 +33,15 @@ use WeakMap;
  *   closing call arrives, or this check already sees the change.
  *
  * The signature is checked first, so only a subscription the application
- * signed makes the server read the database. A read that fails refuses the
- * subscription.
+ * signed makes the server read the database. A read that fails or hangs
+ * (LiveDatabase) refuses the subscription.
  */
 final class CheckedSubscriptions extends EventHandler
 {
     /** @var WeakMap<Connection, string> the account a socket belongs to, gone with the socket */
     private WeakMap $accounts;
 
-    public function __construct(ChannelManager $channels, private readonly ChannelAccess $access)
+    public function __construct(ChannelManager $channels, private readonly ChannelAccess $access, private readonly LiveDatabase $database)
     {
         parent::__construct($channels);
         $this->accounts = new WeakMap;
@@ -71,9 +73,21 @@ final class CheckedSubscriptions extends EventHandler
         }
         $claims = json_decode($data, true);
         $id = is_array($claims) ? ($claims['user_id'] ?? null) : null;
-        $user = is_string($id) && ctype_digit($id) ? User::query()->find((int) $id) : null;
+        if (! is_string($id) || ! ctype_digit($id)) {
+            return null;
+        }
 
-        // A signature from before the account's sessions were ended (a newer sign-in epoch) opens nothing.
-        return $user instanceof User && ($claims['epoch'] ?? null) === $user->sign_in_epoch && $this->access->allows($user, $name) ? (string) $user->getKey() : null;
+        try {
+            return $this->database->read(function () use ($id, $claims, $name): ?string {
+                $user = User::query()->find((int) $id);
+
+                // A signature from before the account's sessions were ended (a newer sign-in epoch) opens nothing.
+                return $user instanceof User && ($claims['epoch'] ?? null) === $user->sign_in_epoch && $this->access->allows($user, $name) ? (string) $user->getKey() : null;
+            });
+        } catch (Throwable $e) {
+            Log::warning('A subscription could not be checked against the database.', ['exception' => $e::class]);
+
+            return null;
+        }
     }
 }

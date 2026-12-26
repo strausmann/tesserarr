@@ -91,8 +91,10 @@ das Konto samt Zugang zurück.
 
 **Offene Live-Verbindungen.** Seiten, die sich selbst aktualisieren, halten eine Verbindung offen. Entfernen, Sperren,
 ein Rollenwechsel und ein entfernter zweiter Faktor schließen sie sofort. Kommt dieser Aufruf nicht an, schließt der
-Live-Server sie bei seiner nächsten Prüfung, also innerhalb von etwa 30 Sekunden. Erreicht der Live-Server die
-Datenbank zwei Minuten lang nicht, schließt er alle offenen Verbindungen.
+Live-Server sie bei seiner nächsten Prüfung, also innerhalb von etwa 30 Sekunden. Antwortet die Datenbank nicht (sie
+ist gestoppt, hängt, oder eine Tabelle bleibt gesperrt), läuft der Live-Server weiter und behält die Verbindungen; nach
+zwei Minuten ohne Antwort (spätestens nach etwa zweieinhalb) schließt er alle offenen Verbindungen. Neue
+Live-Verbindungen lehnt er ab, solange die Datenbank nicht antwortet.
 
 Niemand entfernt das eigene Konto, den letzten aktiven Betreiber oder ein Konto, das mehr darf als er selbst. Sperre ein
 Konto, wenn du jemanden nur vorübergehend aussperren willst.

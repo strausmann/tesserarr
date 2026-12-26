@@ -83,8 +83,13 @@ removal has to say what goes, what stays and how the log names somebody who no l
     - The WebSocket server checks its own sockets every 30 seconds (`SocketSweep`, one question for all accounts) and
       closes a socket whose account is gone, locked, signed out since (the epoch) or may no longer have one of its
       channels. So access ends within about 30 seconds even when the closing call did not arrive. A database that does
-      not answer disconnects nobody at once (a restart of it takes well under two minutes); once two minutes have passed
-      without an answered check, every socket is closed.
+      not answer disconnects nobody at once; the first check two minutes or more after the last answered one closes
+      every socket (at the latest about two and a half minutes after the database stopped answering).
+    - Every read of that process ends: it runs in a child process on a connection of its own (`LiveDatabase`), which the
+      server kills after 3 seconds. libpq has no timeout of its own for a server that stops answering, and one event
+      loop serves every socket. So a locked table or a hung database delays messages by seconds, not without end; a new
+      subscription is refused meanwhile. A restart signal (`reverb:restart`) that cannot be read does not stop the
+      server, with whichever cache it is kept in.
     - The server asks again when a channel is subscribed (`CheckedSubscriptions`), because the signature has no expiry.
       A signature given to a session that has since signed out stays redeemable while the account may have the channel:
       logging out ends one session, not the access of the account.
@@ -124,7 +129,7 @@ the account's passkey removal, unlink and link, a Plex redemption, with the dead
 `tests/Feature/Auth/FirstPasskeyTest.php` (accounts made by a real redemption) (rules 1 to 9);
 `tests/Feature/Admin/RemoveUserTest.php`, `RemoveUserMailTest.php`, `RemoveUserLiveTest.php`,
 `tests/Concurrency/RemoveAccountRaceTest.php`, `tests/Concurrency/LiveRevocationTest.php`,
-`tests/Feature/Broadcasting/CheckedSubscriptionsTest.php` (rules 10 to 15).
+`tests/Feature/Broadcasting/CheckedSubscriptionsTest.php`, `LiveDatabaseTest.php` (rules 10 to 15).
 
 ## Revisit when
 
