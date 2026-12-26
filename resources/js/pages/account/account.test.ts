@@ -358,6 +358,14 @@ describe('My activity', () => {
 });
 
 describe('User detail', () => {
+    const allowed = {
+        role: null,
+        email: null,
+        lock: null,
+        remove: null,
+        recover: null,
+        reset: null,
+    };
     const props = (over: Record<string, unknown> = {}) => ({
         account: {
             id: 7,
@@ -367,6 +375,7 @@ describe('User detail', () => {
             locked_at: null,
             self: false,
         },
+        actions: allowed,
         email: {
             ...noEmail,
             confirmed: 'old@example.org',
@@ -678,13 +687,17 @@ describe('User detail', () => {
                     locked_at: '2026-01-01',
                     self: false,
                 },
+                actions: null,
             }),
             {
                 permissions: ['users.view'],
             },
         );
 
-        expect(field().disabled).toBe(true);
+        expect(document.querySelector('input[name="email"]')).toBeNull();
+        expect(document.body.textContent).toContain('users.detail.read_only');
+        expect(document.querySelector('#h-danger')).toBeNull();
+        expect(document.querySelector('#role-select')).toBeNull();
         expect(button('account.email.release')).toBeUndefined();
         expect(document.querySelector('h1')?.textContent).toBe('bob');
         expect(document.body.textContent).toContain('users.detail.locked');
@@ -699,7 +712,6 @@ describe('User detail', () => {
         self: false,
         password: true,
         invited_at: '2026-11-12T10:00:00+00:00',
-        last_operator: false,
         ...over,
     });
     const removal = {
@@ -792,7 +804,16 @@ describe('User detail', () => {
         document.body.innerHTML = '';
         await render(
             UserDetail,
-            props({ account: account({ last_operator: true }), removal }),
+            props({
+                account: account(),
+                removal: null,
+                actions: {
+                    ...allowed,
+                    role: 'last_operator',
+                    lock: 'last_operator',
+                    remove: 'last_operator',
+                },
+            }),
             { permissions: ['users.manage'] },
         );
         expect(button('users.remove.button')).toBeUndefined();
@@ -800,6 +821,119 @@ describe('User detail', () => {
         expect(document.body.textContent).toContain(
             'users.detail.last_operator',
         );
+    });
+
+    const sentences = () =>
+        [...document.querySelectorAll('[role="note"]')].map((note) =>
+            note.textContent?.trim(),
+        );
+    const factors = {
+        required: false,
+        everybody: false,
+        totp_at: '2026-01-01T10:00:00+00:00',
+        passkeys: [],
+        recovery: { remaining: 0, exists: false, total: 10 },
+    };
+
+    it('offers nothing but the reason on an account with permissions the person lacks', async () => {
+        await render(
+            UserDetail,
+            props({
+                account: account(),
+                mfa: factors,
+                removal: null,
+                roles: ['operator'],
+                actions: {
+                    role: 'permissions',
+                    email: 'permissions',
+                    lock: 'permissions',
+                    remove: 'permissions',
+                    recover: 'permissions',
+                    reset: 'permissions',
+                },
+            }),
+            { permissions: ['users.manage', 'invitations.create'] },
+        );
+
+        expect(document.querySelector('#role-select')).toBeNull();
+        expect(document.querySelector('input[name="email"]')).toBeNull();
+        for (const name of [
+            'users.save_role',
+            'users.lock_short',
+            'users.mfa.reset',
+            'users.detail.email_save',
+            'account.email.release',
+            'users.remove.button',
+        ]) {
+            expect(button(name), name).toBeUndefined();
+        }
+        expect(
+            document.querySelector('.tr-danger-zone input[type="checkbox"]'),
+        ).toBeNull();
+        // Role, second factor, danger zone; the contact section says it where it says why a field is locked.
+        expect(sentences()).toEqual(
+            Array(3).fill('users.detail.blocked.permissions'),
+        );
+        expect(document.body.textContent).not.toContain(
+            'users.detail.methods_hint',
+        );
+    });
+
+    it('says why there is no recovery invitation and no factor reset without the right to invite, and keeps the rest', async () => {
+        await render(
+            UserDetail,
+            props({
+                account: account(),
+                mfa: factors,
+                removal,
+                roles: ['user'],
+                actions: {
+                    ...allowed,
+                    recover: 'invitations',
+                    reset: 'invitations',
+                },
+            }),
+            { permissions: ['users.manage'] },
+        );
+
+        expect(button('users.mfa.reset')).toBeUndefined();
+        expect(
+            document.querySelector('.tr-danger-zone input[type="checkbox"]'),
+        ).toBeNull();
+        expect(sentences()).toEqual(['users.detail.blocked.invitations']);
+        expect(
+            document.querySelector('.tr-danger-zone')?.textContent,
+        ).toContain('users.detail.blocked.invitations');
+        expect(button('users.save_role')).toBeDefined();
+        expect(button('users.lock_short')).toBeDefined();
+        expect(button('users.remove.button')).toBeDefined();
+    });
+
+    it('says on the own account where the own factor is changed, and why the last operator keeps the role', async () => {
+        await render(
+            UserDetail,
+            props({
+                account: account({ self: true }),
+                mfa: factors,
+                removal: null,
+                actions: {
+                    ...allowed,
+                    role: 'last_operator',
+                    lock: 'self',
+                    remove: 'self',
+                    recover: 'self',
+                    reset: 'self',
+                },
+            }),
+            { permissions: ['users.manage', 'invitations.create'] },
+        );
+
+        expect(document.querySelector('#role-select')).toBeNull();
+        expect(button('users.mfa.reset')).toBeUndefined();
+        expect(sentences()).toEqual([
+            'users.detail.blocked.last_operator',
+            'users.detail.blocked.self',
+        ]);
     });
 
     it('removes only after a fresh confirmation', async () => {

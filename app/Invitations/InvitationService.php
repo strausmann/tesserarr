@@ -120,8 +120,7 @@ final class InvitationService
                 }
                 if ($forUser !== null) {
                     // A way into the account: only for who could give it every permission it holds.
-                    $this->guard->lockPermissionsOf($forUser);
-                    $this->guard->assertCanGrant($by, $forUser->grantedPermissions());
+                    $this->assertMayRecover($by, $forUser);
                 } else {
                     // The new account gets the built-in role `user`: only for who holds its permissions
                     // (Spec 9.4, nobody gives what they do not have).
@@ -446,9 +445,7 @@ final class InvitationService
 
         try {
             $actor = Actor::user($issuer);
-            $this->assertMay($actor, [Permission::InvitationsCreate, Permission::UsersManage]);
-            $this->guard->lockPermissionsOf($target);
-            $this->guard->assertCanGrant($actor, $target->grantedPermissions());
+            $this->assertMayRecover($actor, $target);
         } catch (PrivilegeEscalation) {
             throw new RedemptionRefused(InvitationNotRedeemable::ISSUER_LACKS_PERMISSION);
         }
@@ -591,6 +588,21 @@ final class InvitationService
             // The own reservation ran out, or another redemption holds it.
             default => InvitationNotRedeemable::RESERVED,
         };
+    }
+
+    /**
+     * May $by open $account with a recovery invitation? `invitations.create`,
+     * `users.manage` and every permission the account holds (a recovery
+     * invitation is a way into it). The page of the account asks this too
+     * (App\Accounts\AccountActions).
+     *
+     * @throws PrivilegeEscalation
+     */
+    public function assertMayRecover(Actor $by, User $account): void
+    {
+        $this->assertMay($by, [Permission::InvitationsCreate, Permission::UsersManage]);
+        $this->guard->lockPermissionsOf($account);
+        $this->guard->assertReaches($by, $account);
     }
 
     /**

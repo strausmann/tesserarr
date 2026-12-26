@@ -27,13 +27,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // One account for the operator (User-Detail.dc.html, issue #284): the role, the ways to sign in, the second
     // factors, the account address, the media shares the account sees, the latest log entries and the danger zone
     // (lock, recovery invitation, removal). What a section needs the server decides: `shares` and `entries` are
-    // null for who may not see them, `removal` for who may not remove. The role and the lock are here, not on the
+    // null for who may not see them, `removal` where removing is refused, `actions` for who may not manage users. The role and the lock are here, not on the
     // list (issue #282: a list row is a link, rare and destructive actions have a place of their own).
     type Identity = { id: number; method: string; provider_key: string; name: string | null; provider_email: string | null; usable: boolean };
+    // What the server refuses this person on this account, each action null or why not (App\Accounts\AccountActions).
+    type Refusal = 'self' | 'permissions' | 'last_operator' | 'invitations' | null;
+    type Actions = Record<'role' | 'email' | 'lock' | 'remove' | 'recover' | 'reset', Refusal>;
 
     let {
         account,
         roles = [],
+        actions,
         email,
         identities,
         usable,
@@ -51,9 +55,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             self: boolean;
             password: boolean;
             invited_at: string | null;
-            last_operator: boolean;
         };
         roles?: string[];
+        actions: Actions | null;
         email: EmailState;
         identities: Identity[];
         usable: { password: boolean; passkey: boolean };
@@ -68,8 +72,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const granted = $derived(shared.permissions ?? []);
     const errors = $derived(shared.errors ?? {});
     const canManage = $derived(granted.includes('users.manage'));
-    // A recovery invitation also needs invitations.create; the server checks the rest.
-    const canRecover = $derived(canManage && granted.includes('invitations.create') && !account.self);
+    // Only what the server would do for this person is offered; where it would not, a sentence says why.
+    const canRecover = $derived(actions?.recover === null);
+
+    function why(refusal: Refusal | undefined): string | null {
+        return refusal ? t(`users.detail.blocked.${refusal}`, { name: shown }) : null;
+    }
 
     function roleLabel(name: string | null): string {
         return name === 'operator' || name === 'user' ? t(`roles.name.${name}`) : (name ?? t('users.no_role'));
@@ -163,7 +171,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <Link href="/users" class="tr-button">{t('users.back')}</Link>
     </header>
 
-    {#if canManage && roles.length > 0}
+    {#if actions}
         <section aria-labelledby="h-role" class="tr-panel">
             <h2 id="h-role" class="tr-panel-title">{t('users.detail.role')}</h2>
             <p class="tr-sub">
@@ -176,6 +184,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {#if errors.role && !roleMessageSeen}
                 <p class="tr-error" role="alert">{errors.role}</p>
             {/if}
+            {#if actions.role}
+                <p class="tr-note" role="note">{why(actions.role)}</p>
+            {:else}
             <div class="tr-role-cell">
                 <select id="role-select" class="tr-select" aria-label={t('users.role_of', { name: shown })} value={chosen} onchange={(e) => { chosenRole = e.currentTarget.value; roleMessageSeen = true; }}>
                     {#each roles as option (option)}
@@ -186,6 +197,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     {t('users.save_role')}
                 </button>
             </div>
+            {/if}
         </section>
     {/if}
 
@@ -207,7 +219,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {/if}
     </section>
 
-    <SecondFactors userId={account.id} name={shown} {mfa} canReset={canRecover} onreset={() => router.reload({ only: ['mfa', 'entries'] })} />
+    <SecondFactors userId={account.id} name={shown} {mfa} canReset={actions?.reset === null} blocked={why(actions?.reset)} onreset={() => router.reload({ only: ['mfa', 'entries'] })} />
 
     <section aria-labelledby="h-contact" class="tr-panel">
         <h2 id="h-contact" class="tr-panel-title">{t('users.detail.contact')}</h2>
@@ -215,10 +227,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <AccountEmailForm
             {email}
             action="/users/{account.id}/email"
-            release={canManage ? `/users/${account.id}/email/pending` : null}
+            release={actions && !actions.email ? `/users/${account.id}/email/pending` : null}
             label={t('users.detail.email_of', { name: shown })}
             submit={t('users.detail.email_save')}
-            locked={canManage ? null : t('users.detail.read_only')}
+            locked={actions ? why(actions.email) : t('users.detail.read_only')}
             operator
         />
     </section>
@@ -252,7 +264,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <p class="tr-error" role="alert">{errors.remove}</p>
             {/if}
 
-            {#if !account.last_operator}
+            {#if actions?.lock === 'permissions'}
+                <p class="tr-note" role="note">{why(actions.lock)}</p>
+            {/if}
+
+            {#if actions?.lock === null}
                 <div class="tr-danger-row">
                     <div>
                         <h3 class="tr-danger-title">{t(account.locked_at ? 'users.unlock' : 'users.lock', { name: shown })}</h3>
@@ -287,9 +303,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     <h3 class="tr-danger-title">{t('users.detail.recovery_title')}</h3>
                     <RecoveryInvitation userId={account.id} name={shown} hasAddress={email.confirmed !== null} />
                 </div>
+            {:else if actions?.recover === 'invitations'}
+                <div class="tr-danger-row tr-danger-row--stacked">
+                    <h3 class="tr-danger-title">{t('users.detail.recovery_title')}</h3>
+                    <p class="tr-sub">{why(actions.recover)}</p>
+                </div>
             {/if}
 
-            {#if removal && !account.last_operator}
+            {#if removal}
                 <div class="tr-danger-row">
                     <div>
                         <h3 class="tr-danger-title">{t('users.remove.button')}</h3>
@@ -299,7 +320,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 </div>
             {/if}
 
-            {#if account.last_operator}
+            {#if actions?.remove === 'last_operator'}
                 <p class="tr-note" role="note">{t('users.detail.last_operator', { name: shown })}</p>
             {/if}
         </section>

@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Accounts\AccountActions;
 use App\Accounts\AccountRemoval;
 use App\Accounts\CannotRemoveSelf;
 use App\Accounts\VisibleGrants;
@@ -83,6 +84,7 @@ final class UserController extends Controller
         private readonly LiveConnections $live,
         private readonly LoginMethodGuard $loginMethods,
         private readonly LoginMethodSettings $methodSettings,
+        private readonly AccountActions $actions,
     ) {}
 
     /** Accounts on one page of the list: a list of hundreds is a page nobody scrolls (issue #282). */
@@ -154,6 +156,8 @@ final class UserController extends Controller
     {
         $user->load(['roles:id,name', 'identities']);
         $providerNames = OidcProvider::namesByKey($user->identities->pluck('provider_key'));
+        // What this person may do with this account, by the checks the actions run; null without `users.manage`.
+        $actions = $this->may($actor, Permission::UsersManage) ? $this->actions->of($actor, $user) : null;
 
         return Inertia::render('admin/UserDetail', [
             'account' => [
@@ -165,13 +169,12 @@ final class UserController extends Controller
                 'self' => $user->id === $actor->id,
                 'password' => $user->password !== null,
                 'invited_at' => $this->invitedAt($user),
-                'last_operator' => $this->isLastOperator($user),
             ],
-            // What the removal takes with it; nothing for who may not remove the account.
-            'removal' => $this->may($actor, Permission::UsersManage) && $user->id !== $actor->id ? $this->removal->preview($user) : null,
+            'actions' => $actions,
+            // What the removal takes with it; nothing where the account may not be removed.
+            'removal' => $actions !== null && $actions['remove'] === null ? $this->removal->preview($user) : null,
             // The roles the account can be given (role and lock are on this page, not on the list; issue #282).
-            // Whether the actions show is read from the shared prop `permissions`.
-            'roles' => Role::query()->where('guard_name', Roles::GUARD)->orderBy('id')->pluck('name')->all(),
+            'roles' => $actions['roles'] ?? [],
             'email' => AccountEmailState::of($user, $this->policy),
             // Whether the account's own ways work now; an identity carries its own answer.
             'usable' => [
@@ -218,12 +221,6 @@ final class UserController extends Controller
             ?->redeemed_at?->toIso8601String();
     }
 
-    /** The only account that could still run the installation; it can be neither locked nor removed. */
-    private function isLastOperator(User $user): bool
-    {
-        return $user->locked_at === null && $user->getRoleNames()->contains(Roles::OPERATOR) && $this->guard->activeOperators() === 1;
-    }
-
     /**
      * Removes the account for good (issue #284, ADR-0025). The route asks for
      * `users.manage` and a fresh confirmation; AccountRemoval decides the rest.
@@ -268,7 +265,7 @@ final class UserController extends Controller
                 // lock raised later lets two requests of one account wait for each other.
                 $this->guard->lockAccounts([$user, $actor]);
                 $this->guard->lockPermissionsOf($user);
-                $this->guard->assertCanGrant($by, $user->grantedPermissions());
+                $this->guard->assertReaches($by, $user);
             });
         } catch (PrivilegeEscalation $e) {
             return $this->refuse($request, 'privilege_escalation', 403, 'email', $e->getMessage(), $e->permissions);
@@ -300,7 +297,7 @@ final class UserController extends Controller
             $this->confirmation->release($user, $by, function () use ($by, $actor, $user): void {
                 $this->guard->lockAccounts([$user], [$actor]);
                 $this->guard->lockPermissionsOf($user);
-                $this->guard->assertCanGrant($by, $user->grantedPermissions());
+                $this->guard->assertReaches($by, $user);
             });
         } catch (PrivilegeEscalation $e) {
             return $this->refuse($request, 'privilege_escalation', 403, 'email', $e->getMessage(), $e->permissions);
@@ -328,8 +325,8 @@ final class UserController extends Controller
                 $this->guard->lockPermissionsOf($user);
                 // Giving a role needs its permissions; taking one away needs
                 // the permissions the account holds now.
-                $this->guard->assertCanGrant($by, RoleGuard::permissionsOfRole($locked));
-                $this->guard->assertCanGrant($by, $user->grantedPermissions());
+                $this->guard->assertMayGive($by, $locked);
+                $this->guard->assertReaches($by, $user);
                 $this->guard->assertKeepsAnOperator(fn () => $user->syncRoles([$locked]));
                 // In the transaction: no change without its entry.
                 $this->audit->record(AuditAction::RoleAssigned, $by, $user, ['role' => $locked->name, 'previous' => $previous]);
@@ -377,7 +374,7 @@ final class UserController extends Controller
                 $this->guard->lockAccounts([$user], [$actor]);
                 $this->guard->lockPermissionsOf($user);
                 // Nobody locks (or unlocks) an account that can do more than they can.
-                $this->guard->assertCanGrant($by, $user->grantedPermissions());
+                $this->guard->assertReaches($by, $user);
                 if ($locked) {
                     $this->guard->assertKeepsAnOperator(fn () => $user->forceFill(['locked_at' => now()])->save());
                 } else {

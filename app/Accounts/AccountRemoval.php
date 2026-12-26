@@ -105,7 +105,7 @@ final class AccountRemoval
                 }
                 $this->guard->lockPermissionsOf($account);
                 // Nobody removes an account that can do more than they can.
-                $this->guard->assertCanGrant($by, $account->grantedPermissions());
+                $this->guard->assertReaches($by, $account);
 
                 $revoked = $this->revokeIssued($id, $by);
                 $this->forgetOrigin($id);

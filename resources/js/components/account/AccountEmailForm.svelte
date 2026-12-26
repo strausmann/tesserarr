@@ -61,7 +61,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let value = $state('');
     let sending = $state(false);
     const disabled = $derived(!email.entry.allowed || locked !== null);
-    const fieldless = $derived(operator && !email.entry.allowed);
+    const fieldless = $derived(operator && disabled);
 
     const until = $derived(
         email.pending_until === null

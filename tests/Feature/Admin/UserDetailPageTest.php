@@ -9,6 +9,7 @@ use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Audit\AuditLogger;
+use App\Authorization\Permission;
 use App\Authorization\Roles;
 use App\Connections\Connection;
 use App\Connections\ConnectionTester;
@@ -72,7 +73,8 @@ it('says of every way to sign in whether it works now, by what is switched on', 
 
 it('keeps the log from who may not read it', function () {
     $anna = User::factory()->withRole(Roles::USER)->create();
-    $reader = reader('users.view', 'users.manage', 'grants.manage');
+    // With the permissions of the account: who lacks them may not remove it.
+    $reader = reader('users.view', 'users.manage', 'grants.manage', ...array_map(fn (Permission $p) => $p->value, Roles::permissionsOf(Roles::USER)));
 
     $this->actingAs($reader)->get("/users/{$anna->id}")->assertInertia(fn (Assert $page) => $page
         ->where('entries', null)
@@ -118,7 +120,7 @@ it('says when an account needs no rule or sees nothing', function () {
 
 it('counts what a removal takes and names the last operator', function () {
     $operator = User::factory()->operator()->create();
-    $reader = reader('users.view', 'users.manage');
+    $reader = reader(...array_map(fn (Permission $p) => $p->value, Permission::assignableToUsers()));
     $anna = User::factory()->operator()->create();
     app(InvitationService::class)->issue(Actor::user($anna));
     $anna->createToken('t', ['catalog.browse']);
@@ -127,10 +129,10 @@ it('counts what a removal takes and names the last operator', function () {
 
     $this->actingAs($reader)->get("/users/{$anna->id}")->assertInertia(fn (Assert $page) => $page
         ->where('removal', ['invitations' => 1, 'grants' => 1, 'passkeys' => 1, 'api_accesses' => 1])
-        ->where('account.last_operator', false));
+        ->where('actions.remove', null));
 
     $anna->delete();
-    $this->actingAs($reader)->get("/users/{$operator->id}")->assertInertia(fn (Assert $page) => $page->where('account.last_operator', true));
+    $this->actingAs($reader)->get("/users/{$operator->id}")->assertInertia(fn (Assert $page) => $page->where('actions.remove', 'last_operator')->where('removal', null));
 });
 
 it('refuses an invitation for an account that is gone instead of failing on the database', function () {

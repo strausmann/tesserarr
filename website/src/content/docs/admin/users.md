@@ -65,6 +65,10 @@ The last active operator cannot be locked, demoted or removed. Lock or demote so
 hold yourself: an account can never change an account that can do more than it can. Nobody can lock their own account
 in the web interface.
 
+The user's page offers only what you may do with that account. Where the server would refuse, the page says why instead
+of showing the button: the account holds permissions yours lacks, it is the last operator, or a recovery invitation
+needs the permission to issue invitations.
+
 ## Removing an account
 
 On the user's page, *Remove user* in the danger zone deletes an account for good. It needs the permission to manage users

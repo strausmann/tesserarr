@@ -70,6 +70,10 @@ Der letzte aktive Betreiber lässt sich weder sperren noch herabstufen oder entf
 nur ein Konto, dessen Rechte du selbst hast: Ein Konto kann nie ein Konto ändern, das mehr darf als es selbst. Das eigene
 Konto lässt sich in der Weboberfläche nicht sperren.
 
+Die Seite eines Nutzers bietet nur an, was du mit diesem Konto tun darfst. Würde der Server ablehnen, steht dort statt
+des Knopfes der Grund: Das Konto hat Rechte, die deinem fehlen, es ist der letzte Betreiber, oder für eine
+Wiederherstellungs-Einladung fehlt das Recht, Einladungen auszustellen.
+
 ## Ein Konto entfernen
 
 Auf der Seite des Nutzers löscht *Nutzer entfernen* im Gefahrenbereich ein Konto endgültig. Dafür braucht es das Recht,
