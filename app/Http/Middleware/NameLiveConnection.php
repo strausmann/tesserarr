@@ -18,7 +18,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Names the account of a WebSocket connection to Reverb: an accepted channel
  * authorisation (/broadcasting/auth) is signed again with `channel_data`
- * holding the account id, which the client passes on with its subscription and
+ * holding the account id and its sign-in epoch, which the client passes on with its subscription and
  * Reverb keeps with the connection. That is what lets the connections of one
  * account be closed (App\Broadcasting\LiveConnections): Reverb matches the
  * `user_id`, which private channels do not carry on their own. A refusal is
@@ -40,7 +40,7 @@ final class NameLiveConnection
             $data = $response->getData(true);
             $broadcaster = $this->broadcasting->connection();
             if (is_array($data) && isset($data['auth']) && str_starts_with($channel, 'private-') && $broadcaster instanceof PusherBroadcaster) {
-                $signed = json_decode($broadcaster->getPusher()->authorizeChannel($channel, $socket, (string) json_encode(['user_id' => (string) $user->getKey()])), true);
+                $signed = json_decode($broadcaster->getPusher()->authorizeChannel($channel, $socket, (string) json_encode(['user_id' => (string) $user->getKey(), 'epoch' => (int) $user->sign_in_epoch])), true);
                 $response->setData([...$data, ...(array) $signed]);
             }
         }

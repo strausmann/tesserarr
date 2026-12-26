@@ -10,9 +10,11 @@ use App\Authorization\Roles;
 use App\Models\User;
 use Database\Seeders\RolesSeeder;
 use Illuminate\Contracts\Process\InvokedProcess;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Process;
 use Spatie\Permission\Models\Role;
 use Tests\Support\ReverbClient;
@@ -40,16 +42,24 @@ beforeEach(function () {
     Broadcast::purge('reverb');
     require base_path('routes/channels.php');
 
-    $this->reverb = Process::path(base_path())->forever()
-        ->env(['APP_ENV' => 'testing', 'REVERB_ALLOWED_ORIGINS' => 'localhost'])
-        ->start([PHP_BINARY, 'artisan', 'reverb:start', '--host=127.0.0.1', "--port={$this->port}"]);
+    // The check of the open sockets stays at its 30 seconds, so these tests see the closing call alone.
+    startReverb();
+});
+
+/** @param array<string, string> $env */
+function startReverb(array $env = []): void
+{
+    $test = test();
+    $test->reverb = Process::path(base_path())->forever()
+        ->env(['APP_ENV' => 'testing', 'REVERB_ALLOWED_ORIGINS' => 'localhost', ...$env])
+        ->start([PHP_BINARY, 'artisan', 'reverb:start', '--host=127.0.0.1', "--port={$test->port}"]);
     $deadline = microtime(true) + 20;
-    while (@file_get_contents("http://127.0.0.1:{$this->port}/up") === false) {
-        expect($this->reverb->running())->toBeTrue($this->reverb->output().$this->reverb->errorOutput())
+    while (@file_get_contents("http://127.0.0.1:{$test->port}/up") === false) {
+        expect($test->reverb->running())->toBeTrue($test->reverb->output().$test->reverb->errorOutput())
             ->and(microtime(true))->toBeLessThan($deadline, 'Reverb did not come up');
         usleep(50_000);
     }
-});
+}
 
 afterEach(function () {
     /** @var InvokedProcess $reverb */
@@ -162,7 +172,7 @@ it('keeps a socket with the account of its first subscription', function () {
     [$watcher, $client, $subscription] = heldSignature($this->port);
     expect(subscribeAndListen($client, $subscription))->toBe(['pusher_internal:subscription_succeeded', true]);
     $other = User::factory()->operator()->create(['username' => 'op-one']);
-    $data = (string) json_encode(['user_id' => (string) $other->id]);
+    $data = (string) json_encode(['user_id' => (string) $other->id, 'epoch' => 0]);
 
     // A signature the application really gave the other account for this very socket.
     $client->send('pusher:subscribe', ['channel' => 'private-satellites', 'auth' => signedByApp($client, 'private-satellites', $data), 'channel_data' => $data]);
@@ -190,4 +200,69 @@ it('refuses a private channel without the account it was signed for', function (
     $auth = config('broadcasting.connections.reverb.key').':'.hash_hmac('sha256', $client->socketId.':private-status', (string) config('broadcasting.connections.reverb.secret'));
 
     expect(subscribeAndListen($client, ['channel' => 'private-status', 'auth' => $auth]))->toBe(['pusher:subscription_error', false]);
+});
+
+/** Restarts the server with a check of its sockets every second, and subscribes a watcher. */
+function watcherWithSweep(): array
+{
+    test()->reverb->signal(SIGKILL);
+    test()->reverb->wait();
+    startReverb(['TESSERARR_TEST_LIVE_SWEEP' => '1']);
+    [$watcher, $client, $subscription] = heldSignature(test()->port);
+    expect(subscribeAndListen($client, $subscription))->toBe(['pusher_internal:subscription_succeeded', true]);
+
+    return [$watcher, $client];
+}
+
+/** Whether the server closes the socket within a few checks. */
+function closedByTheServer(ReverbClient $client): bool
+{
+    $deadline = microtime(true) + 5;
+    while (stillConnected($client)) {
+        if (microtime(true) > $deadline) {
+            return false;
+        }
+        usleep(200_000);
+    }
+
+    return true;
+}
+
+it('closes the socket at its next check when the closing call did not arrive', function () {
+    $operator = User::factory()->operator()->create(['username' => 'op-one']);
+    [$watcher, $client] = watcherWithSweep();
+    // Nothing listens there: the call of the removal fails.
+    config(['broadcasting.connections.reverb.options.port' => 1]);
+    Broadcast::purge('reverb');
+    $warnings = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $entry) use (&$warnings) {
+        $warnings[] = $entry->context;
+    });
+
+    app(AccountRemoval::class)->remove($watcher, $operator);
+
+    expect(array_column($warnings, 'account'))->toBe([$watcher->id]);
+    expect(closedByTheServer($client))->toBeTrue();
+});
+
+it('closes the socket at its next check when nothing called at all', function (Closure $revoke) {
+    [$watcher, $client] = watcherWithSweep();
+
+    $revoke($watcher);
+
+    expect(closedByTheServer($client))->toBeTrue();
+})->with([
+    'the account is gone' => [fn (User $watcher) => DB::table('users')->where('id', $watcher->id)->delete()],
+    'locked' => [fn (User $watcher) => $watcher->forceFill(['locked_at' => now()])->save()],
+    'another role' => [fn (User $watcher) => $watcher->syncRoles([Roles::USER])],
+    'the permission taken from the role' => [fn () => Role::findByName('watcher', Roles::GUARD)->syncPermissions([])],
+    'its sessions were ended' => [fn (User $watcher) => $watcher->forceFill(['sign_in_epoch' => 1])->save()],
+]);
+
+it('leaves the socket of an account that may still listen open over the checks', function () {
+    [, $client] = watcherWithSweep();
+
+    usleep(2_500_000);
+
+    expect(stillConnected($client))->toBeTrue();
 });

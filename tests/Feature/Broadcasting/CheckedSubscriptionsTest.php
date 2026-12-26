@@ -8,7 +8,11 @@ declare(strict_types=1);
 use App\Authorization\Roles;
 use App\Broadcasting\ChannelAccess;
 use App\Broadcasting\CheckedSubscriptions;
+use App\Broadcasting\SocketSweep;
 use App\Models\User;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Laravel\Reverb\Application;
 use Laravel\Reverb\Contracts\ApplicationProvider;
 use Laravel\Reverb\Contracts\Connection;
@@ -49,6 +53,8 @@ function fakeConnection(string $id = '1.1'): Connection
         /** @var list<string> */
         public array $events = [];
 
+        public bool $closed = false;
+
         public function __construct(WebSocketConnection $socket, Application $application, ?string $origin, private readonly string $socketId)
         {
             parent::__construct($socket, $application, $origin);
@@ -71,14 +77,17 @@ function fakeConnection(string $id = '1.1'): Connection
 
         public function control(string $type = Frame::OP_PING): void {}
 
-        public function terminate(): void {}
+        public function terminate(): void
+        {
+            $this->closed = true;
+        }
     };
 }
 
 /** Subscribes with what /broadcasting/auth would sign for the account; answers the event sent back. */
 function subscribeAs(Connection $connection, string $channel, ?string $userId, ?string $data = null, ?string $auth = null): string
 {
-    $data ??= $userId === null ? null : (string) json_encode(['user_id' => $userId]);
+    $data ??= $userId === null ? null : (string) json_encode(['user_id' => $userId, 'epoch' => 0]);
     $signed = $connection->id().':'.$channel.':'.$data;
     $auth ??= 'key:'.hash_hmac('sha256', $signed, $connection->app()->secret());
 
@@ -158,4 +167,70 @@ it('keeps a socket with the account of its first subscription', function () {
     expect(subscribeAs($connection, 'private-status', (string) $first->id))->toBe('pusher_internal:subscription_succeeded')
         ->and(subscribeAs($connection, 'private-satellites', (string) $second->id))->toBe('pusher:subscription_error')
         ->and(subscribeAs($connection, 'private-satellites', (string) $first->id))->toBe('pusher_internal:subscription_succeeded');
+});
+
+it('refuses a signature made before the sessions of the account were ended', function () {
+    $user = User::factory()->operator()->create();
+    $user->forceFill(['sign_in_epoch' => 1])->save();
+
+    expect(subscribeAs(fakeConnection(), 'private-status', (string) $user->id))->toBe('pusher:subscription_error');
+});
+
+/** Makes every query fail, as a database that does not answer; answers how to undo it. */
+function breakDatabase(): Closure
+{
+    $default = (string) config('database.default');
+    config(['database.connections.gone' => [...config("database.connections.{$default}"), 'port' => 1], 'database.default' => 'gone']);
+
+    return fn () => config(['database.default' => $default]);
+}
+
+it('keeps the sockets of an account that may still listen, and closes the others', function () {
+    $stays = User::factory()->operator()->create();
+    $goes = User::factory()->operator()->create();
+    $connections = [fakeConnection('3.1'), fakeConnection('3.2')];
+    subscribeAs($connections[0], 'private-status', (string) $stays->id);
+    subscribeAs($connections[1], 'private-status', (string) $goes->id);
+    $goes->forceFill(['locked_at' => now()])->save();
+
+    app(SocketSweep::class)->run();
+
+    expect([$connections[0]->closed, $connections[1]->closed])->toBe([false, true]);
+});
+
+it('asks once for the accounts and once for their permissions, however many sockets are open', function () {
+    foreach (User::factory()->operator()->count(3)->create() as $index => $user) {
+        $connection = fakeConnection("4.{$index}");
+        subscribeAs($connection, 'private-status', (string) $user->id);
+        subscribeAs($connection, 'private-satellites', (string) $user->id);
+    }
+    $queries = 0;
+    DB::listen(function () use (&$queries) {
+        $queries++;
+    });
+
+    app(SocketSweep::class)->run();
+
+    expect($queries)->toBe(2);
+});
+
+it('closes every socket once the database has not answered for too long, and not before', function () {
+    $connection = fakeConnection('5.1');
+    subscribeAs($connection, 'private-status', (string) User::factory()->operator()->create()->id);
+    $sweep = app(SocketSweep::class);
+    $warnings = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $entry) use (&$warnings) {
+        $warnings[] = $entry->context;
+    });
+    $repair = breakDatabase();
+
+    $this->travel(SocketSweep::UNCHECKED_SECONDS - SocketSweep::EVERY_SECONDS)->seconds();
+    $sweep->run();
+    $early = $connection->closed;
+    $this->travel(SocketSweep::EVERY_SECONDS)->seconds();
+    $sweep->run();
+    $repair();
+
+    expect([$early, $connection->closed])->toBe([false, true]);
+    expect($warnings)->toHaveCount(2);
 });

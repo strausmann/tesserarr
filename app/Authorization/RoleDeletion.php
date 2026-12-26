@@ -84,9 +84,7 @@ final class RoleDeletion
         }, self::ATTEMPTS);
 
         // What a moved member has open ends with the old role (ADR-0025).
-        foreach ($moved as $id) {
-            $this->live->close((int) $id);
-        }
+        $this->live->closeAll(array_map(intval(...), array_values($moved)));
 
         return $count;
     }

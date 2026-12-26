@@ -161,9 +161,7 @@ final class RoleController extends Controller
         // What a member has open ends with the permission (ADR-0025): the pages still allowed subscribe again.
         if ($lost) {
             $members = DB::table('model_has_roles')->where('model_type', (new User)->getMorphClass())->where('role_id', $role->getKey())->pluck('model_id');
-            foreach ($members as $id) {
-                $this->live->close((int) $id);
-            }
+            $this->live->closeAll(array_values(array_map(intval(...), $members->all())));
         }
 
         return to_route('roles.index');

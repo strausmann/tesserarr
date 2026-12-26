@@ -73,6 +73,7 @@ final class CheckedSubscriptions extends EventHandler
         $id = is_array($claims) ? ($claims['user_id'] ?? null) : null;
         $user = is_string($id) && ctype_digit($id) ? User::query()->find((int) $id) : null;
 
-        return $user instanceof User && $this->access->allows($user, $name) ? (string) $user->getKey() : null;
+        // A signature from before the account's sessions were ended (a newer sign-in epoch) opens nothing.
+        return $user instanceof User && ($claims['epoch'] ?? null) === $user->sign_in_epoch && $this->access->allows($user, $name) ? (string) $user->getKey() : null;
     }
 }

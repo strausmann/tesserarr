@@ -10,12 +10,15 @@ namespace App\Broadcasting;
 use App\Authorization\Authorizer;
 use App\Authorization\Permission;
 use App\Models\User;
+use Closure;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Who may have which private channel of routes/channels.php, as of now. The
  * HTTP authorisation asks through the gate, with the session of the request;
  * the WebSocket server asks this class again when the channel is subscribed
- * (CheckedSubscriptions), where there is no session.
+ * (CheckedSubscriptions) and while it stays subscribed (SocketSweep), where
+ * there is no session.
  */
 final class ChannelAccess
 {
@@ -38,5 +41,20 @@ final class ChannelAccess
         }
 
         return $channel === self::ACCOUNT.$user->getKey() && ! $user->isBlocked();
+    }
+
+    /**
+     * allows() for many accounts at once, as they were just read: one query for all their permissions.
+     *
+     * @param  Collection<int, User>  $users
+     * @return Closure(User, string): bool
+     */
+    public function among(Collection $users): Closure
+    {
+        $granted = User::grantedPermissionsOfAll($users->modelKeys());
+
+        return fn (User $user, string $channel): bool => $user->locked_at === null && (isset(self::PERMISSIONS[$channel])
+            ? in_array(self::PERMISSIONS[$channel], $granted[$user->id] ?? [], true)
+            : $channel === self::ACCOUNT.$user->id);
     }
 }
