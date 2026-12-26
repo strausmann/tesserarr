@@ -94,7 +94,7 @@ final class LiveDatabase
         fclose($theirs);
 
         try {
-            $answer = unserialize($this->receive($ours), ['allowed_classes' => false]);
+            $answer = json_decode($this->receive($ours), true);
         } finally {
             fclose($ours);
             posix_kill($child, SIGKILL);
@@ -128,7 +128,7 @@ final class LiveDatabase
             $answer = ['failed' => $e::class];
         }
 
-        $bytes = serialize($answer);
+        $bytes = (string) json_encode($answer);
         while ($bytes !== '' && ($written = fwrite($pipe, $bytes)) !== false && $written > 0) {
             $bytes = substr($bytes, $written);
         }
