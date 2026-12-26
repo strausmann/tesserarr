@@ -76,12 +76,19 @@ Auf der Seite des Nutzers löscht *Nutzer entfernen* im Gefahrenbereich ein Kont
 Nutzer zu verwalten, und einen frischen zweiten Faktor. Tesserarr nennt vorher, was wegfällt:
 
 - das Konto mit E-Mail-Adresse, Anmeldewegen, Sitzungen, zweiten Faktoren, Rolle, API-Token und individuellen
-  Freigaben; der Zugang endet sofort, auch bei offener Live-Verbindung;
+  Freigaben; der Zugang endet sofort (zu offenen Live-Verbindungen siehe unten);
 - jede offene Einladung, die das Konto ausgestellt hat, wird widerrufen;
 - noch wartende E-Mails für das Konto werden verworfen.
 
 Was bleibt: Einträge im [Protokoll](/tesserarr/de/admin/audit-log/) nennen das Konto als `bob (entfernt)`, und eine
-angenommene Einladung bleibt ohne Notiz und Adresse. Das Entfernen lässt sich nicht rückgängig machen.
+angenommene Einladung bleibt ohne Notiz und Adresse. Das Entfernen lässt sich hier nicht rückgängig machen; eine vorher
+angelegte Sicherung enthält das Konto noch, und wer sie [zurückspielt](/tesserarr/de/admin/backups-and-upgrades/), holt
+das Konto samt Zugang zurück.
+
+**Offene Live-Verbindungen.** Seiten, die sich selbst aktualisieren, halten eine Verbindung offen. Entfernen, Sperren,
+ein Rollenwechsel und ein entfernter zweiter Faktor schließen sie sofort. Kommt dieser Aufruf nicht an, schließt der
+Live-Server sie bei seiner nächsten Prüfung, also innerhalb von etwa 30 Sekunden. Erreicht der Live-Server die
+Datenbank zwei Minuten lang nicht, schließt er alle offenen Verbindungen.
 
 Niemand entfernt das eigene Konto, den letzten aktiven Betreiber oder ein Konto, das mehr darf als er selbst. Sperre ein
 Konto, wenn du jemanden nur vorübergehend aussperren willst.

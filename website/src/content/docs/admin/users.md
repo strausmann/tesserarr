@@ -71,12 +71,18 @@ On the user's page, *Remove user* in the danger zone deletes an account for good
 and a fresh second factor, and Tesserarr first says what goes:
 
 - the account with its email address, ways to sign in, sessions, second factors, role, API tokens and individual shares;
-  access ends at once, also for an open live connection;
+  access ends at once (for an open live connection, see below);
 - every open invitation the account had issued is revoked;
 - mail still waiting for the account is dropped.
 
 What stays: entries in the [audit log](/tesserarr/admin/audit-log/) name the account as `bob (removed)`, and an accepted
-invitation stays without its note and address. A removal cannot be undone.
+invitation stays without its note and address. A removal cannot be undone here; a backup taken before still holds the
+account, and [restoring it](/tesserarr/admin/backups-and-upgrades/) brings the account back with its access.
+
+**Open live connections.** Pages that update by themselves keep a connection open. A removal, a lock, a change of role
+and a removed second factor close it right away. Should that call not arrive, the live server closes it at its next
+check, within about 30 seconds. When the live server cannot reach the database for two minutes, it closes every open
+connection.
 
 Nobody removes their own account, the last active operator, or an account that may do more than they may. Lock an
 account when you only want to keep someone out for a while.

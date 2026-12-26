@@ -5,7 +5,8 @@ description: Jede Verwaltungsaktion, aus der Weboberfläche, über die API und v
 
 Tesserarr protokolliert jede Verwaltungsaktion: Einladungen, Anmeldewege, Rollen, Token, Freigaben und
 Wiederherstellungen, egal wer sie auslöst und wie (Weboberfläche, API oder `artisan`). Das Protokoll wird nur ergänzt,
-nie geändert (bis auf das Aufräumen nach Aufbewahrungsfrist, unten), und nennt Menschen über ihre Nutzer-ID, nicht über ihre E-Mail-Adresse. Satelliten schreiben kein eigenes
+nie geändert (bis auf das Aufräumen nach Aufbewahrungsfrist, unten), und nennt Menschen über ihre Nutzer-ID, nicht über ihre E-Mail-Adresse. Eine Ausnahme: Der Eintrag über das Entfernen
+eines Kontos behält dessen Benutzernamen, damit das Protokoll es weiter benennen kann. Satelliten schreiben kein eigenes
 Protokoll: Sie melden Ergebnisse, und die Zentrale protokolliert sie (Entscheidung 0009).
 
 ## Was ein Eintrag enthält
@@ -13,7 +14,7 @@ Protokoll: Sie melden Ergebnisse, und die Zentrale protokolliert sie (Entscheidu
 | Feld | Inhalt |
 | --- | --- |
 | Zeit | Wann es geschah |
-| Wer und Herkunft | Das Konto (mit seinem aktuellen Namen) oder die Konsole mit dem Betriebssystem-Nutzer, der `artisan` ausgeführt hat; Herkunft ist *Oberfläche*, *CLI* oder *API* |
+| Wer und Herkunft | Das Konto (mit seinem aktuellen Namen; ein entferntes als `bob (entfernt)`) oder die Konsole mit dem Betriebssystem-Nutzer, der `artisan` ausgeführt hat; Herkunft ist *Oberfläche*, *CLI* oder *API* |
 | Aktion | Was getan wurde, mit seinem Schlüssel, zum Beispiel `role.update` |
 | Ergebnis | *Erledigt*, oder *Abgelehnt*, wenn eine Schutzregel es verhindert hat (ein fehlendes Recht, der letzte Betreiber) |
 
@@ -74,5 +75,6 @@ php artisan tesserarr:audit:prune
 ## Das Protokoll lesen
 
 *Protokoll* in der Navigation (Recht `audit.view`) zeigt zehn Einträge je Seite, die neuesten zuerst, mit *Neuere* und
-*Ältere*. Filtern lässt sich nach Zeitraum (24 Stunden, 7 Tage, 30 Tage), nach Person oder Konsole, nach Aktion und
-nach Herkunft.
+*Ältere*. Filtern lässt sich nach Zeitraum (24 Stunden, 7 Tage, 30 Tage), nach Person oder Konsole (auch nach entfernten Konten),
+nach Aktion und nach Herkunft. *Im Protokoll filtern* auf der Seite eines Kontos zeigt alles, was dieses Konto getan
+hat und was mit ihm getan wurde.

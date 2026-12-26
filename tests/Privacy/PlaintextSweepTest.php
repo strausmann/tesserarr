@@ -29,7 +29,7 @@ use function Tests\Support\readySmtpAccount;
 
 /*
 | The plain-text sweep (task 23a, Spec 16.16): the final check of task 8a.
-| Nine flows run through the application, each with an address made up for
+| Ten flows run through the application, each with an address made up for
 | it (sweep-<random>@example.invalid), and after every step the whole
 | application is searched for that address: every text column of every
 | table, the stored sessions (as Base64 and decoded), every log file and the
