@@ -119,6 +119,10 @@ for (const locale of ['de-DE', 'en-US']) {
                             await page.goto(view.path(ids), {
                                 waitUntil: 'networkidle',
                             });
+                            // A page whose script failed is blank, and a blank page passes every rule.
+                            await expect(
+                                page.getByRole('heading', { level: 1 }).first(),
+                            ).toBeAttached();
                             if (viewport.width <= PHONE_MAX_WIDTH) {
                                 await assertPhoneRules(page);
                             } else {

@@ -152,3 +152,13 @@ it('names a removed account in the filter too, and finds what it did', function 
     $this->actingAs($operator)->get("/audit?who=user:{$anna->id}")->assertInertia(fn (Assert $page) => $page
         ->where('total', 1)->where('entries.0.who', 'anna (removed)'));
 });
+
+it('offers an account once, even when the log says of an existing one that it was removed', function () {
+    $operator = User::factory()->operator()->create();
+    $anna = User::factory()->create(['username' => 'anna']);
+    // What a restored or seeded log may hold: the page keys its choices by the value, so a second one breaks it.
+    app(AuditLogger::class)->record(AuditAction::UserRemoved, Actor::user($operator), $anna, ['user' => 'anna']);
+
+    $this->actingAs($operator)->get('/audit')->assertInertia(fn (Assert $page) => $page
+        ->where('people', fn ($people) => collect($people)->where('value', "user:{$anna->id}")->count() === 1));
+});

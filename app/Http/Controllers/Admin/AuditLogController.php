@@ -95,7 +95,8 @@ final class AuditLogController extends Controller
     private function people(?string $who): array
     {
         $users = User::query()->orderBy('username')->get(['id', 'username', 'display_name']);
-        $removed = $this->presenter->removedNames();
+        // One choice per account: the page keys them by their value.
+        $removed = $this->presenter->removedNames()->except($users->modelKeys());
         $people = [
             ...array_values($users->map(fn (User $user) => ['value' => 'user:'.$user->id, 'label' => $user->shownName()])->all()),
             ...array_values($removed->map(fn (string $name, int $id) => ['value' => 'user:'.$id, 'label' => $name])->all()),

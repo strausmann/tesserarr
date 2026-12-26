@@ -75,7 +75,7 @@ class HandleInertiaRequests extends Middleware
             'translations' => $this->translations($locale),
             'audience' => $audience->value,
             // The name of the account's role, as the navigation shows it under the name.
-            'role' => $user?->getRoleNames()->first(),
+            'role' => $user?->roles()->value('name'),
             'permissions' => Permission::values($granted),
             'version' => AddVersionHeader::running(),
             // The host passkeys are bound to (task 11): the page explains a
