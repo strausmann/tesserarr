@@ -480,7 +480,7 @@ it('issues no invitation when the factor is not there, and never for the own acc
     expect(Invitation::query()->count())->toBe(0)
         ->and($operator->refresh()->two_factor_secret)->not->toBeNull()
         // Each refusal is in the log, with its reason (review round 1, M7).
-        ->and(AuditEntry::query()->where('action', AuditAction::FactorReset->value)->where('outcome', AuditOutcome::Denied)->pluck('context')->map(fn ($c) => $c['reason'] ?? null)->all())
+        ->and(AuditEntry::query()->where('action', AuditAction::FactorReset->value)->where('outcome', AuditOutcome::Denied)->orderBy('id')->pluck('context')->map(fn ($c) => $c['reason'] ?? null)->all())
         ->toBe(['not_there', 'not_there', 'own_account']);
     // An unknown factor never passes the form; refused by the service it is logged too.
     expect(fn () => app(FactorReset::class)->reset($operator, $sam, 'sms'))->toThrow(FactorResetRefused::class);

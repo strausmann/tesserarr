@@ -317,7 +317,8 @@ it('stores the note encrypted and refuses control characters in it', function ()
     $issued = invitations()->issue(Actor::console(), note: '  For Sam  ');
 
     expect($issued->invitation->fresh()?->note)->toBe('For Sam')
-        ->and((string) DB::table('invitations')->value('note'))->not->toContain('Sam')
+        // Not 'Sam' alone: the random characters of a ciphertext spell that now and then. They hold no space.
+        ->and((string) DB::table('invitations')->value('note'))->not->toContain('For Sam')
         ->and(fn () => invitations()->issue(Actor::console(), note: "a\u{0007}b"))->toThrow(InvalidArgumentException::class)
         ->and(fn () => invitations()->issue(Actor::console(), note: str_repeat('n', 101)))->toThrow(InvalidArgumentException::class);
 });
