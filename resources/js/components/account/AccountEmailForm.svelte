@@ -34,6 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         release = null,
         suggestion = null,
         locked = null,
+        operator = false,
     }: {
         email: EmailState;
         /** Where the address is sent (PUT). */
@@ -48,6 +49,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         suggestion?: string | null;
         /** Why the field stays locked although entry is allowed. */
         locked?: string | null;
+        /**
+         * The page of another account: where no address can be entered, there is no field, and the reason says
+         * where to change that.
+         */
+        operator?: boolean;
     } = $props();
 
     const errors = $derived(((page.props as { errors?: Record<string, string> }).errors ?? {}) as Record<string, string>);
@@ -55,6 +61,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let value = $state('');
     let sending = $state(false);
     const disabled = $derived(!email.entry.allowed || locked !== null);
+    const fieldless = $derived(operator && !email.entry.allowed);
 
     const until = $derived(
         email.pending_until === null
@@ -93,7 +100,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     </dl>
 
     {#if !email.entry.allowed && email.entry.reason}
-        <p class="tr-settings-locked" id="email-locked">{t(`account.email.disabled.${email.entry.reason}`)}</p>
+        <p class="tr-settings-locked" id="email-locked">{t(`${operator ? 'users.detail.email_disabled' : 'account.email.disabled'}.${email.entry.reason}`)}</p>
     {:else if locked}
         <p class="tr-settings-locked" id="email-locked">{locked}</p>
     {/if}
@@ -105,19 +112,23 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             send(value);
         }}
     >
-        <Field
-            purpose="email"
-            {label}
-            bind:value
-            name="email"
-            required
-            {disabled}
-            error={errors.email ?? null}
-        />
+        {#if !fieldless}
+            <Field
+                purpose="email"
+                {label}
+                bind:value
+                name="email"
+                required
+                {disabled}
+                error={errors.email ?? null}
+            />
+        {/if}
         <div class="tr-email-actions">
-            <button type="submit" class="tr-button tr-button--primary" disabled={disabled || sending || value.trim() === ''}>
-                {submit}
-            </button>
+            {#if !fieldless}
+                <button type="submit" class="tr-button tr-button--primary" disabled={disabled || sending || value.trim() === ''}>
+                    {submit}
+                </button>
+            {/if}
             {#if suggestion && !disabled}
                 <button type="button" class="tr-button" disabled={sending} onclick={() => send(suggestion)}>
                     {t('account.email.use_suggestion', { address: suggestion })}

@@ -41,19 +41,20 @@ final class AuditPresenter
     }
 
     /**
-     * The names of removed accounts, from their removal entries.
+     * The names of removed accounts, from their removal entries, marked as removed.
      *
-     * @param  array<array-key, mixed>  $ids
+     * @param  array<array-key, mixed>|null  $ids  null for every removed account
      * @return Collection<int, string>
      */
-    private function removedNames(array $ids): Collection
+    public function removedNames(?array $ids = null): Collection
     {
         if ($ids === []) {
             return new Collection;
         }
 
         return AuditEntry::query()->where('action', AuditAction::UserRemoved->value)->where('subject_type', 'user')
-            ->whereIn('subject_id', $ids)->where('outcome', AuditOutcome::Done->value)->get(['subject_id', 'context'])
+            ->when($ids !== null, fn (Builder $any) => $any->whereIn('subject_id', $ids))
+            ->where('outcome', AuditOutcome::Done->value)->orderBy('id')->get(['subject_id', 'context'])
             ->mapWithKeys(fn (AuditEntry $entry) => [(int) $entry->subject_id => __('users.removed_name', ['name' => (string) ($entry->context['user'] ?? '')])]);
     }
 

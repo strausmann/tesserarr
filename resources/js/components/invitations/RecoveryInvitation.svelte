@@ -13,12 +13,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      * binds a new sign-in method to this account, which keeps its role,
      * shares and history. Its link is shown once and lasts one day: it opens
      * an existing account (InvitationService::RECOVERY_DEFAULT_HOURS).
+     * The link can also be mailed where the account has a confirmed address (`hasAddress`).
      */
     let {
         userId,
         name,
+        hasAddress = false,
         copy = (text: string) => navigator.clipboard.writeText(text),
-    }: { userId: number; name: string; copy?: (text: string) => Promise<void> } = $props();
+    }: { userId: number; name: string; hasAddress?: boolean; copy?: (text: string) => Promise<void> } = $props();
 
     let url = $state<string | null>(null);
     let error = $state('');
@@ -59,10 +61,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {#if error}
         <p class="tr-error" role="alert">{error}</p>
     {/if}
-    <label class="tr-check">
-        <input type="checkbox" bind:checked={send} />
-        <span>{t('invitations.recovery.send')}</span>
-    </label>
+    {#if hasAddress}
+        <label class="tr-check">
+            <input type="checkbox" bind:checked={send} />
+            <span>{t('invitations.recovery.send')}</span>
+        </label>
+    {/if}
     <button type="button" class="tr-button self-start" aria-haspopup="dialog" disabled={sending} onclick={issue}>
         {t('invitations.recovery.issue')}
     </button>

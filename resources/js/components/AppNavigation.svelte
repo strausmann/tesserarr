@@ -29,6 +29,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const audience = $derived(
         ((page.props as { audience?: Audience }).audience ?? 'guest') as Audience,
     );
+    // The account's role by its name: an account of an own role is no "operator".
+    const role = $derived((page.props as { role?: string | null }).role ?? null);
+    const roleLabel = $derived(
+        role === 'operator' || role === 'user' ? t(`roles.name.${role}`) : (role ?? t('users.no_role')),
+    );
     const groups = $derived(
         navigationFor(audience, (page.props as { permissions?: string[] }).permissions),
     );
@@ -67,10 +72,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <div class="tr-nav-foot">
         <Link href="/account" class="tr-nav-account">
             <span class="font-bold">{user.display_name || user.username}</span>
-            <span class="text-ink-2"
-                >{t(audience === 'friend' ? 'nav.role.friend' : 'nav.role.operator')} · {t(
-                    'nav.account',
-                )}</span
+            <span class="text-ink-2 wrap-anywhere"
+                >{audience === 'friend' ? t('nav.role.friend') : roleLabel} · {t('nav.account')}</span
             >
         </Link>
         <Link

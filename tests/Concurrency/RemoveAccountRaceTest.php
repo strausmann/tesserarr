@@ -52,6 +52,11 @@ function holder(): ConnectionInterface
 /** The removal of $target by $actor in a child process whose application name the test can see. */
 function removalChild(string $target, string $actor): InvokedProcess
 {
+    return scenarioChild('RemoveAccount', $target, $actor);
+}
+
+function scenarioChild(string $scenario, string ...$arguments): InvokedProcess
+{
     // The barrier is bound, as the command requires, but for a point this child never reaches.
     return Process::path(base_path())->timeout(60)->env([
         'APP_ENV' => 'testing',
@@ -59,7 +64,7 @@ function removalChild(string $target, string $actor): InvokedProcess
         'TESSERARR_TEST_BARRIER' => 'advisory',
         'TESSERARR_TEST_BARRIER_POINT' => 'email.claim',
         'TESSERARR_TEST_BARRIER_KEY' => (string) crc32('removal-child'),
-    ])->start([PHP_BINARY, 'artisan', 'tesserarr:test:race', '--', 'email.claim', 'RemoveAccount', $target, $actor]);
+    ])->start([PHP_BINARY, 'artisan', 'tesserarr:test:race', '--', 'email.claim', $scenario, ...$arguments]);
 }
 
 it('keeps one operator when two removals each take one of the two at the same time', function () {
@@ -176,4 +181,27 @@ it('refuses when the permission to remove is taken from the actor’s role at th
     expect($result->successful())->toBeTrue($result->output())
         ->and($result->output())->toContain('not_allowed')
         ->and(User::query()->find($anna->id))->not->toBeNull();
+});
+
+it('takes the invitation before the account when one is revoked, the order of a removal', function () {
+    $operator = User::factory()->operator()->create(['username' => 'op-one']);
+    $invitation = app(InvitationService::class)->issue(Actor::user($operator), InvitationKind::Access)->invitation;
+
+    // A removal holds the invitation it will revoke and then locks the accounts, the actor among them.
+    $removal = holder();
+    $removal->beginTransaction();
+    try {
+        $removal->select('select id from invitations where id = ? for update', [$invitation->id]);
+        $child = scenarioChild('RevokeInvitation', (string) $invitation->id, 'op-one');
+        expect(ChildLockWait::until($removal, 'removal-child', fn () => $child->running(), 30))->toBeNull($child->latestOutput());
+
+        // Free at once: the revocation waits for the invitation and holds no account yet.
+        $removal->select('select id from users where id = ? for update nowait', [$operator->id]);
+    } finally {
+        $removal->rollBack();
+    }
+
+    $result = $child->wait();
+    expect($result->successful())->toBeTrue($result->output())
+        ->and(DB::table('invitations')->whereNotNull('revoked_at')->count())->toBe(1);
 });

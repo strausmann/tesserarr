@@ -5,6 +5,7 @@
 
 declare(strict_types=1);
 
+use App\Accounts\AccountRemoval;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
@@ -138,3 +139,16 @@ it('answers every value of the cursors with the first page, never an error', fun
     'a fraction' => ['before=1.5'],
     'page, which this list does not know' => ['page=99999999999999999999'],
 ]);
+
+it('names a removed account in the filter too, and finds what it did', function () {
+    $operator = User::factory()->operator()->create();
+    $anna = User::factory()->operator()->create(['username' => 'anna']);
+    app(AuditLogger::class)->record(AuditAction::RoleDeleted, Actor::user($anna), null, ['role' => 'deputy']);
+    app(AccountRemoval::class)->remove($anna, $operator);
+
+    $this->actingAs($operator)->get("/audit?who=account:{$anna->id}")->assertInertia(fn (Assert $page) => $page
+        ->where('people', fn ($people) => collect($people)->contains(fn ($person) => $person['value'] === "user:{$anna->id}" && $person['label'] === 'anna (removed)')
+            && collect($people)->firstWhere('value', "account:{$anna->id}")['label'] === __('audit.who.involving', ['name' => 'anna (removed)'])));
+    $this->actingAs($operator)->get("/audit?who=user:{$anna->id}")->assertInertia(fn (Assert $page) => $page
+        ->where('total', 1)->where('entries.0.who', 'anna (removed)'));
+});

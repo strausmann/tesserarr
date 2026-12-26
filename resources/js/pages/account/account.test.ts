@@ -394,6 +394,51 @@ describe('User detail', () => {
         ...over,
     });
 
+    it.each(['switched_off', 'no_transport', 'reauth_required'])(
+        'has no address field where none can be entered (%s), says where to change that, and can still free a reservation',
+        async (reason) => {
+            await render(
+                UserDetail,
+                props({
+                    email: {
+                        confirmed: null,
+                        pending: 'new@example.org',
+                        pending_until: '2026-11-28T10:00:00+00:00',
+                        entry: { allowed: false, reason },
+                    },
+                }),
+                { permissions: ['users.manage'] },
+            );
+
+            expect(document.querySelector('input[name="email"]')).toBeNull();
+            expect(button('users.detail.email_save')).toBeUndefined();
+            expect(button('account.email.release')).toBeDefined();
+            expect(document.body.textContent).toContain(
+                `users.detail.email_disabled.${reason}`,
+            );
+        },
+    );
+
+    it.each([
+        ['old@example.org', 1],
+        [null, 0],
+    ])(
+        'offers to mail a recovery invitation only to a confirmed address (%s)',
+        async (confirmed, boxes) => {
+            await render(
+                UserDetail,
+                props({ email: { ...noEmail, confirmed } }),
+                { permissions: ['users.manage', 'invitations.create'] },
+            );
+
+            expect(
+                document.querySelectorAll(
+                    '.tr-danger-zone input[type="checkbox"]',
+                ),
+            ).toHaveLength(boxes);
+        },
+    );
+
     it('does not call a way active that is switched off', async () => {
         await render(
             UserDetail,
@@ -732,6 +777,9 @@ describe('User detail', () => {
             permissions: ['users.manage'],
             errors: { remove: 'refused removal' },
         });
+        expect(document.body.textContent).not.toContain(
+            'users.detail.last_operator',
+        );
         expect(document.body.textContent).toContain('refused removal');
         button('users.remove.button')!.click();
         flushSync();

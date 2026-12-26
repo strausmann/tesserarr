@@ -87,17 +87,22 @@ final class AuditLogController extends Controller
     }
 
     /**
-     * Who the log can be filtered by; an account asked about (from its page) is one more choice.
+     * Who the log can be filtered by: every account, the removed ones included, and an account asked about (from
+     * its page) as one more choice.
      *
      * @return list<array{value: string, label: string}>
      */
     private function people(?string $who): array
     {
         $users = User::query()->orderBy('username')->get(['id', 'username', 'display_name']);
-        $people = array_values($users->map(fn (User $user) => ['value' => 'user:'.$user->id, 'label' => $user->shownName()])->all());
+        $removed = $this->presenter->removedNames();
+        $people = [
+            ...array_values($users->map(fn (User $user) => ['value' => 'user:'.$user->id, 'label' => $user->shownName()])->all()),
+            ...array_values($removed->map(fn (string $name, int $id) => ['value' => 'user:'.$id, 'label' => $name])->all()),
+        ];
         if ($who !== null && str_starts_with($who, 'account:')) {
             $id = (int) substr($who, strlen('account:'));
-            $name = $users->firstWhere('id', $id)?->shownName() ?? '#'.$id;
+            $name = $users->firstWhere('id', $id)?->shownName() ?? $removed->get($id) ?? '#'.$id;
             array_unshift($people, ['value' => $who, 'label' => __('audit.who.involving', ['name' => $name])]);
         }
 

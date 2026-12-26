@@ -160,6 +160,8 @@ final class InvitationService
     public function revoke(int $invitationId, Actor $by): void
     {
         $this->db->transaction(function () use ($invitationId, $by): void {
+            // The invitation before the accounts, the order of a redemption and of a removal (ADR-0025).
+            $this->db->table('invitations')->where('id', $invitationId)->lockForUpdate()->first(['id']);
             $this->guard->lockAccounts([], [$by->user]);
             $this->assertMay($by, [Permission::InvitationsRevoke]);
 

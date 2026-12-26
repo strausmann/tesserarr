@@ -214,6 +214,7 @@ it('gives a friend the friend navigation and an operator the operator one', func
     $this->actingAs($user)->get($audience === 'friend' ? '/shared' : '/dashboard')->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('audience', $audience)
+            ->where('role', $role)
             ->where('permissions', fn ($granted) => collect($has)->every(fn ($p) => collect($granted)->contains($p))
                 && collect($lacks)->every(fn ($p) => ! collect($granted)->contains($p))));
 })->with([

@@ -219,6 +219,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             label={t('users.detail.email_of', { name: shown })}
             submit={t('users.detail.email_save')}
             locked={canManage ? null : t('users.detail.read_only')}
+            operator
         />
     </section>
 
@@ -284,7 +285,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <!-- Its own explanation, checkbox and link come with it: heading above, not beside. -->
                 <div class="tr-danger-row tr-danger-row--stacked">
                     <h3 class="tr-danger-title">{t('users.detail.recovery_title')}</h3>
-                    <RecoveryInvitation userId={account.id} name={shown} />
+                    <RecoveryInvitation userId={account.id} name={shown} hasAddress={email.confirmed !== null} />
                 </div>
             {/if}
 
@@ -298,7 +299,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 </div>
             {/if}
 
-            <p class="tr-note" role="note">{t(account.last_operator ? 'users.detail.last_operator' : 'users.detail.last_operator_general', { name: shown })}</p>
+            {#if account.last_operator}
+                <p class="tr-note" role="note">{t('users.detail.last_operator', { name: shown })}</p>
+            {/if}
         </section>
     {/if}
 </div>
