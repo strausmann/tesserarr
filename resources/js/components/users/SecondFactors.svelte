@@ -30,6 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         name,
         mfa,
         canReset,
+        blocked = null,
         copy = (text: string) => navigator.clipboard.writeText(text),
         onreset,
     }: {
@@ -37,6 +38,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         name: string;
         mfa: Mfa;
         canReset: boolean;
+        /** Why the factor cannot be removed, where it cannot. */
+        blocked?: string | null;
         copy?: (text: string) => Promise<void>;
         onreset?: () => void;
     } = $props();
@@ -127,6 +130,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {#if canReset && hasFactor}
         <p class="tr-sub">{t('users.mfa.reset_lead', { name })}</p>
         <button type="button" class="tr-button tr-button--danger self-start" aria-haspopup="dialog" onclick={ask}>{t('users.mfa.reset')}</button>
+    {:else if blocked && hasFactor}
+        <p class="tr-note" role="note">{blocked}</p>
     {/if}
 </section>
 

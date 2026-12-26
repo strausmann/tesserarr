@@ -5,11 +5,13 @@
 
 declare(strict_types=1);
 
+use App\Accounts\AccountRemoval;
 use App\Audit\Actor;
 use App\Identity\Identity;
 use App\Invitations\InvitationService;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
+use App\Privacy\EmailConfirmation;
 use App\Settings\Settings;
 use Database\Seeders\RolesSeeder;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +29,7 @@ use function Tests\Support\readySmtpAccount;
 
 /*
 | The plain-text sweep (task 23a, Spec 16.16): the final check of task 8a.
-| Nine flows run through the application, each with an address made up for
+| Ten flows run through the application, each with an address made up for
 | it (sweep-<random>@example.invalid), and after every step the whole
 | application is searched for that address: every text column of every
 | table, the stored sessions (as Base64 and decoded), every log file and the
@@ -342,6 +344,19 @@ it('leaves the test address nowhere in plain text, base64 or decoded session dat
         ->and(TableSweeper::columns())->not->toBe([])
         ->and(count(TableSweeper::columns()))->toBeGreaterThan(40)
         ->and($ledger->checkpoints())->toBeGreaterThan(15);
+
+    // 10. the account is removed while a mail for it waits (ADR-0025). Last: it takes the account's stored sessions
+    //     with it, which the counts above are about.
+    $waiting = $ledger->address('mail waiting for an account that is removed');
+    readySmtpAccount(closedPort());
+    $queued = DB::table('jobs')->count();
+    app(EmailConfirmation::class)->request($newcomer, $waiting, Actor::user($operator));
+    // The link to the new address, and the notice to the old one.
+    expect(DB::table('jobs')->count())->toBeGreaterThan($queued);
+    app(AccountRemoval::class)->remove($newcomer, $operator->refresh());
+    expect(DB::table('users')->where('id', $newcomer->id)->exists())->toBeFalse()
+        ->and(DB::table('jobs')->count())->toBe($queued);
+    $ledger->check('account removed');
 
     // Each flow has one address; the address sits in the application in one form only: the ciphertext.
     expect($ledger->hits())->toBe([]);

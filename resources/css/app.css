@@ -1816,6 +1816,80 @@
         background: var(--tr-surface);
     }
 
+    /* The account page (issue #284): the title with the role and state tags, ways to sign in with their state, and
+       one row per action of the danger zone (stacked on a phone, side by side from 700 px). */
+    .tr-title-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--tr-space-3);
+    }
+
+    .tr-title-row > h1 {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .tr-activity-row.tr-way {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--tr-space-3);
+    }
+
+    .tr-way-text {
+        overflow-wrap: anywhere;
+        display: flex;
+        flex: 1 1 12rem;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+
+    .tr-tag--ok {
+        color: var(--tr-ok);
+    }
+
+    .tr-danger-row {
+        display: flex;
+        flex-direction: column;
+        gap: var(--tr-space-3);
+        padding-top: var(--tr-space-3);
+        border-top: 1px solid var(--tr-line);
+        overflow-wrap: anywhere;
+    }
+
+    .tr-danger-title {
+        margin: 0;
+        font-weight: var(--tr-weight-bold);
+    }
+
+    @media (min-width: 700px) {
+        .tr-danger-row {
+            flex-direction: row;
+            align-items: flex-start;
+            justify-content: space-between;
+        }
+
+        .tr-danger-row > * {
+            flex: 0 1 26rem;
+        }
+
+        .tr-danger-row > button {
+            flex: 0 0 auto;
+        }
+
+        .tr-danger-row.tr-danger-row--stacked {
+            flex-direction: column;
+        }
+
+        .tr-danger-row--stacked > * {
+            flex: 0 0 auto;
+            max-width: 26rem;
+        }
+    }
+
     .tr-filters {
         display: flex;
         flex-wrap: wrap;

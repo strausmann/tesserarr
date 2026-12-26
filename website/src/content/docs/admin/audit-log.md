@@ -5,7 +5,8 @@ description: Every administrative action, from the web interface, the API and th
 
 Tesserarr records every administrative action: invitations, sign-in methods, roles, tokens, grants and recoveries,
 whoever triggered them and however (web interface, API or `artisan`). The log is append-only (apart from the retention prune below) and names people by their
-user ID, not by their e-mail address. Satellites write no log of their own: they report results, and the central
+user ID, not by their e-mail address. One exception: the entry for removing an account keeps its username, so that the
+log can still name it. Satellites write no log of their own: they report results, and the central
 instance records them (decision record 0009).
 
 ## What an entry holds
@@ -13,7 +14,7 @@ instance records them (decision record 0009).
 | Field | Content |
 | --- | --- |
 | Time | When it happened |
-| Who and origin | The account (shown by its current name), or the console with the operating-system user that ran `artisan`; the origin is *web interface*, *CLI* or *API* |
+| Who and origin | The account (shown by its current name; a removed one as `bob (removed)`), or the console with the operating-system user that ran `artisan`; the origin is *web interface*, *CLI* or *API* |
 | Action | What was done, with its key, for example `role.update` |
 | Result | *Done*, or *Refused* when a guard rule stopped it (a permission the actor lacks, the last operator) |
 
@@ -71,4 +72,6 @@ php artisan tesserarr:audit:prune
 ## Reading the log
 
 *Audit log* in the navigation (permission `audit.view`) shows ten entries per page, newest first, with *Newer* and
-*Older*. Filter by period (24 hours, 7 days, 30 days), by person or the console, by action and by origin.
+*Older*. Filter by period (24 hours, 7 days, 30 days), by person or the console (removed accounts included), by action
+and by origin. *Filter in the log* on the page of an account shows everything that account did and everything done to
+it.

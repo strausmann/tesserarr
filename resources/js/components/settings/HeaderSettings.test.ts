@@ -187,7 +187,7 @@ describe('Header settings', () => {
         expect(save().disabled).toBe(false);
     });
 
-    it('shows the refusal next to the switch and puts the switch back (ADR-0022)', async () => {
+    it('shows the refusal next to the switch and puts the switch back (ADR-0025)', async () => {
         inertia.page.props.errors = {
             enabled: 'Accounts that would be left without a way to sign in: 2.',
         };

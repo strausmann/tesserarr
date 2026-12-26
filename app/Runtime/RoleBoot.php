@@ -10,6 +10,7 @@ namespace App\Runtime;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\Ui\VersionController;
 use App\Http\Middleware\AddLiveStamp;
+use App\Http\Middleware\NameLiveConnection;
 use App\Identity\Oidc\OidcLogoController;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
@@ -77,7 +78,7 @@ final class RoleBoot
         Route::middleware('session-api')->prefix('api/v1/app')->name('app-api.')->group($routes.'/api_app.php');
         Route::middleware('token-api')->prefix('api/v1')->name('api.')->group($routes.'/api.php');
 
-        Broadcast::routes(['middleware' => ['web', AddLiveStamp::class]]);
+        Broadcast::routes(['middleware' => ['web', AddLiveStamp::class, NameLiveConnection::class]]);
         require $routes.'/channels.php';
     }
 

@@ -163,6 +163,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('users/{user}/role', [UserController::class, 'updateRole'])->middleware('can:users.manage')->defaults('audited', true)->name('users.role');
     Route::post('users/{user}/lock', [UserController::class, 'lock'])->middleware('can:users.manage')->defaults('audited', true)->name('users.lock');
     Route::delete('users/{user}/lock', [UserController::class, 'unlock'])->middleware('can:users.manage')->defaults('audited', true)->name('users.unlock');
+    // Removing an account for good (issue #284, ADR-0025): a fresh confirmation, its own counter.
+    Route::delete('users/{user}', [UserController::class, 'destroy'])->middleware(['can:users.manage', 'confirmed:remove_account', 'throttle:10,1,users.destroy'])->defaults('audited', true)->name('users.destroy');
 
     Route::get('roles', [RoleController::class, 'index'])->middleware('can:roles.manage')->name('roles.index');
     Route::post('roles', [RoleController::class, 'store'])->middleware('can:roles.manage')->defaults('audited', true)->name('roles.store');

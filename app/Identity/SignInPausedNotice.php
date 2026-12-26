@@ -44,11 +44,11 @@ final class SignInPausedNotice
             return;
         }
         $zone = (string) $this->settings->resolveMany([SettingKey::TimeZone])[SettingKey::TimeZone->value]->value;
-        Mail::to($address)->locale($user->locale)->queue(new SignInPausedMail(
+        Mail::to($address)->locale($user->locale)->queue((new SignInPausedMail(
             $user->username,
             $until->setTimezone($zone !== '' ? $zone : 'UTC')->format('H:i'),
             $user->pgp_public_key,
             $user->passkeys()->exists(),
-        ));
+        ))->forAccount($user->id));
     }
 }

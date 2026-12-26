@@ -5,7 +5,7 @@
 
 declare(strict_types=1);
 
-use App\Authorization\Permission;
+use App\Broadcasting\ChannelAccess;
 use App\Models\User;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Gate;
@@ -22,7 +22,7 @@ Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
 });
 
 // The status page: the state of the connections (task 22).
-Broadcast::channel('status', static fn (User $user): bool => Gate::forUser($user)->allows(Permission::StatusView->value));
+Broadcast::channel('status', static fn (User $user): bool => Gate::forUser($user)->allows(ChannelAccess::PERMISSIONS['status']->value));
 
 // The satellites page: their state and their jobs (task 22).
-Broadcast::channel('satellites', static fn (User $user): bool => Gate::forUser($user)->allows(Permission::SatellitesManage->value));
+Broadcast::channel('satellites', static fn (User $user): bool => Gate::forUser($user)->allows(ChannelAccess::PERMISSIONS['satellites']->value));

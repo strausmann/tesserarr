@@ -35,6 +35,9 @@ setzt du dort, nicht hier. Jede Version ergänzt die Variablen ihrer Funktionen 
 | `REVERB_UPSTREAM` | `reverb:8081` | Am Container `web` gesetzt: wohin der Webserver `/app` weiterleitet. |
 | `REVERB_ALLOWED_ORIGINS` | der Host von `APP_URL` | Hostnamen, durch Kommas getrennt, deren Seiten einen Socket öffnen dürfen. |
 
+Der Container `reverb` liest die Datenbank: Bevor er ein Abonnement annimmt, prüft er, ob das Konto den Kanal noch
+haben darf. Gib ihm dieselben Datenbank-Einstellungen wie dem Container `web`.
+
 ## Mail
 
 | Variable | Standard | Bedeutung |

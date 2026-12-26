@@ -190,6 +190,11 @@ function auditedRouteCalls(): array
             'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->put("/users/{$c['user']->id}/role", ['role' => Roles::OPERATOR]),
             'expect' => $onUser(AuditAction::RoleAssigned),
         ],
+        'users.destroy' => [
+            'setup' => fn () => ['user' => $friend(), 'operator' => $operator()],
+            'call' => fn (array $c) => $confirmed($c['operator'])->delete("/users/{$c['user']->id}"),
+            'expect' => $onUser(AuditAction::UserRemoved),
+        ],
         'users.lock' => [
             'setup' => fn () => ['user' => $friend(), 'operator' => $operator()],
             'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->post("/users/{$c['user']->id}/lock"),

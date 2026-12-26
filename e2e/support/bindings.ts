@@ -59,10 +59,6 @@ const ISSUE_285 = 'https://github.com/strausmann/tesserarr/issues/285';
 const OPEN_BOARDS = 'e2e/artboard-open-boards.spec.ts';
 const PLEX_SETTINGS = 'e2e/plex-settings.spec.ts';
 const CATALOG_FILLED = 'e2e/catalog-filled.spec.ts';
-const NOT_YET = (reason: string, ref = ISSUE_285): Binding => ({
-    deferred: { until: '0.1.0', ref, reason },
-});
-const ISSUE_284 = 'https://github.com/strausmann/tesserarr/issues/284';
 
 const omitted = (items: string[], until: string, ref: string): Omission[] =>
     items.map((item) => ({ item, until, ref }));
@@ -195,10 +191,31 @@ export const bindings: Record<string, Binding> = {
     },
     'Users.dc.html': { view: 'Users', viewport: 'desktop' },
     'Users-Phone.dc.html': { view: 'Users (phone)', viewport: 'phone' },
-    'User-Detail.dc.html': NOT_YET(
-        'role, shares, log filter and danger zone are not built',
-        ISSUE_284,
-    ),
+    // The board's account is "Sam", the gate opens the colleague. On a wide screen the sidebar holds a link "Rollen und
+    // Rechte" of its own, so that one is checked on the phone view, which holds the same sections stacked.
+    'User-Detail.dc.html': {
+        view: 'User detail',
+        viewport: 'desktop',
+        omit: [
+            ...[
+                'Sam',
+                'Medienfreigaben, die Sam sieht',
+                'combobox:Rolle von Sam',
+                'textbox:E-Mail-Adresse von Sam',
+                'button:Sam sperren',
+            ].map((item) => ({
+                item,
+                checkedBy: {
+                    view: 'User detail',
+                    as: item.replace('Sam', 'E2E Colleague'),
+                },
+            })),
+            {
+                item: 'link:Rollen und Rechte',
+                checkedBy: { view: 'User detail (phone)' },
+            },
+        ],
+    },
     'Roles.dc.html': { view: 'Roles', viewport: 'desktop' },
     'Tokens.dc.html': { view: 'API tokens', viewport: 'desktop' },
     'Account.dc.html': { view: 'My account (operator)', viewport: 'desktop' },

@@ -20,6 +20,9 @@ enum AuditAction: string
     case UserLocked = 'user.lock';
     case UserUnlocked = 'user.unlock';
     case UserRenamed = 'user.rename';
+    // An account removed (ADR-0025): the entry carries the username, which the log shows from then on, and how
+    // many invitations, grants, passkeys and API accesses went with it. Never an address.
+    case UserRemoved = 'user.removed';
     case SettingChanged = 'setting.update';
     // The account address (task 8a): the request (a link is sent), the
     // confirmation, an address already in use, and an operator releasing a

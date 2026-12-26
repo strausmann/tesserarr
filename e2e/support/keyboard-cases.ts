@@ -1456,6 +1456,37 @@ export const keyboardCases: KeyboardCase[] = [
             ),
     },
     {
+        // The question before removing an account (issue #284): it is opened, never answered.
+        name: 'question before removing a colleague',
+        covers: [
+            'resources/js/components/users/RemoveAccount.svelte#dialog:users.remove.title',
+        ],
+        path: '/users',
+        as: 'operator',
+        prepare: async (page) => {
+            await equipColleague(page);
+        },
+        open: async (page) => {
+            await openColleague(page);
+        },
+        focus: async (page) => {
+            await page
+                .getByRole('button', { name: label('users.remove.button') })
+                .click();
+            const dialog = page.getByRole('dialog', {
+                name: labelContains('users.remove.title', {
+                    name: 'E2E Colleague',
+                }),
+            });
+            await expect(dialog).toBeVisible();
+
+            return {
+                field: dialog.locator(':focus'),
+                buttons: await footerButtons(dialog),
+            };
+        },
+    },
+    {
         // The role of an account, on the page of the account (not in the list: issue #282): a native select.
         name: 'role of an account on its page',
         covers: [

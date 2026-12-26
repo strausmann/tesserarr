@@ -71,6 +71,7 @@ it('signs in the fixture account of the role with that role and redirects to its
     'friend' => ['friend', 'user', 'friend.home'],
     'operator' => ['operator', 'operator', 'dashboard'],
     'colleague' => ['colleague', 'user', 'friend.home'],
+    'leaver' => ['leaver', 'user', 'friend.home'],
 ]);
 
 // The colleague is the account the keyboard cases open dialogs of that need something to show: the second factors

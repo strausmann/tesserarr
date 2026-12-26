@@ -240,7 +240,7 @@ final class OidcSignIn
         $this->audit->record(AuditAction::IdentityAutoLinked, Actor::guest(), $user, ['provider' => (int) $provider->getKey()]);
         $address = $user->confirmedEmail();
         if ($address !== null) {
-            Mail::to($address)->locale($user->locale)->queue(new IdentityAutoLinkedMail($user->username, $provider->display_name, $user->pgp_public_key));
+            Mail::to($address)->locale($user->locale)->queue((new IdentityAutoLinkedMail($user->username, $provider->display_name, $user->pgp_public_key))->forAccount($user->id));
         }
 
         return $this->result($provider, $user, $claim, $claims, true, $identity);

@@ -16,6 +16,8 @@ use Illuminate\Support\Collection;
  * and id only; the names are looked up here, at the moment the entries are
  * shown, from the accounts as they are now (display name, or username).
  * Addresses are never resolved: the log page shows names, never an address.
+ * An account that was removed is named by the username its removal entry
+ * carries, marked as removed (ADR-0025).
  *
  * Used by the audit log page, the user detail page and "My account"
  * (the account's own activity).
@@ -28,12 +30,32 @@ final class AuditPresenter
      *
      * @return Builder<AuditEntry>
      */
-    public static function involving(User $user): Builder
+    public static function involving(User|int $user): Builder
     {
-        return AuditEntry::query()->where(function (Builder $q) use ($user) {
-            $q->where(fn (Builder $acted) => $acted->whereIn('actor_type', [Actor::USER, Actor::TOKEN])->where('actor_id', $user->id))
-                ->orWhere(fn (Builder $subject) => $subject->where('subject_type', 'user')->where('subject_id', $user->id));
+        $id = $user instanceof User ? $user->id : $user;
+
+        return AuditEntry::query()->where(function (Builder $q) use ($id) {
+            $q->where(fn (Builder $acted) => $acted->whereIn('actor_type', [Actor::USER, Actor::TOKEN])->where('actor_id', $id))
+                ->orWhere(fn (Builder $subject) => $subject->where('subject_type', 'user')->where('subject_id', $id));
         });
+    }
+
+    /**
+     * The names of removed accounts, from their removal entries, marked as removed.
+     *
+     * @param  array<array-key, mixed>|null  $ids  null for every removed account
+     * @return Collection<int, string>
+     */
+    public function removedNames(?array $ids = null): Collection
+    {
+        if ($ids === []) {
+            return new Collection;
+        }
+
+        return AuditEntry::query()->where('action', AuditAction::UserRemoved->value)->where('subject_type', 'user')
+            ->when($ids !== null, fn (Builder $any) => $any->whereIn('subject_id', $ids))
+            ->where('outcome', AuditOutcome::Done->value)->orderBy('id')->get(['subject_id', 'context'])
+            ->mapWithKeys(fn (AuditEntry $entry) => [(int) $entry->subject_id => __('users.removed_name', ['name' => (string) ($entry->context['user'] ?? '')])]);
     }
 
     /**
@@ -47,6 +69,7 @@ final class AuditPresenter
             ->filter()->unique()->values();
         $names = User::query()->whereIn('id', $ids)->get(['id', 'username', 'display_name'])
             ->mapWithKeys(fn (User $user) => [$user->id => $user->shownName()]);
+        $names = $names->union($this->removedNames($ids->reject(fn ($id) => $names->has($id))->all()));
 
         return array_values($entries->map(fn (AuditEntry $entry) => [
             'id' => $entry->id,

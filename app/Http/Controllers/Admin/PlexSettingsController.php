@@ -39,7 +39,7 @@ use Inertia\Inertia;
  * - Switching Plex on, and any change of the trust, needs a fresh second
  *   factor (SecurityAction::PlexSignIn): both decide who can enter and what
  *   they still have to prove. Switching it off asks for none, but is refused while an account
- *   would be left without a usable way to sign in (ADR-0022).
+ *   would be left without a usable way to sign in (ADR-0025).
  * - Each stored setting is logged by the settings store (`setting.update`)
  *   with its key and, for the switch, its new state.
  */
@@ -89,7 +89,7 @@ final class PlexSettingsController extends Controller
             if ($enabled) {
                 $set();
             } else {
-                // Switching off takes the way in from every account that has no other one (ADR-0022, #222).
+                // Switching off takes the way in from every account that has no other one (ADR-0025, #222).
                 try {
                     $this->guard->assertNoneLockedOut(LoginMethod::Plex->value, null, $set);
                 } catch (SignInMethodsInUse $inUse) {

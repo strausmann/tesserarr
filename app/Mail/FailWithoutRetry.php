@@ -7,8 +7,11 @@ declare(strict_types=1);
 
 namespace App\Mail;
 
+use App\Privacy\EmailNormalizer;
 use Closure;
 use Illuminate\Mail\SendQueuedMailable;
+use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * Job middleware of every queued mail: a delivery that failed in a way the
@@ -19,19 +22,51 @@ use Illuminate\Mail\SendQueuedMailable;
  *
  * The job lands in failed_jobs with MailDeliveryFailed, which names the
  * reason (submission_unknown, draft_not_removed) and nothing of the mail.
+ * Any other failure whose text names an address is replaced by one too:
+ * failed_jobs.exception is stored in plain text.
+ *
+ * A mail for an account that has been removed (ADR-0025) is dropped, also
+ * when it fails after the removal: nothing of it is sent, retried or stored.
  */
 final class FailWithoutRetry
 {
     public function handle(SendQueuedMailable $job, Closure $next): void
     {
+        if ($this->accountGone($job)) {
+            return;
+        }
+
         try {
-            SendAttempt::during($job->attempts(), fn () => $next($job));
+            try {
+                SendAttempt::during($job->attempts(), fn () => $next($job));
+            } catch (MailDeliveryFailed $failed) {
+                throw $failed;
+            } catch (Throwable $e) {
+                throw EmailNormalizer::containsAddress((string) $e) ? MailDeliveryFailed::from($e) : $e;
+            }
         } catch (MailDeliveryFailed $failed) {
+            if ($this->accountGone($job)) {
+                return;
+            }
             if ($failed->retry) {
                 throw $failed;
             }
 
             $job->fail($failed);
+        } catch (Throwable $e) {
+            if ($this->accountGone($job)) {
+                return;
+            }
+
+            throw $e;
         }
+    }
+
+    /** @phpstan-impure the account may be removed while the mail is being sent */
+    private function accountGone(SendQueuedMailable $job): bool
+    {
+        $id = $job->mailable->accountId ?? null;
+
+        return is_int($id) && ! DB::table('users')->where('id', $id)->exists();
     }
 }

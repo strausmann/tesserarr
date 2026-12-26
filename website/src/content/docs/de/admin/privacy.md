@@ -49,7 +49,8 @@ nie in der Datenbank, in einem Protokoll oder im Browser. Die Zentrale startet o
 
 - Jeder sieht seine eigenen Adressen und seine eigene Aktivität unter *Mein Konto*.
 - Die Konto-Adressen anderer sehen nur Inhaber von `users.view`.
-- Das Protokoll speichert Kennungen, nie Namen oder Adressen; die Namen werden beim Anzeigen nachgeschlagen.
+- Das Protokoll speichert Kennungen, nie Adressen; die Namen werden beim Anzeigen nachgeschlagen. Eine Ausnahme: Der
+  Eintrag über das Entfernen eines Kontos behält dessen Benutzernamen, damit das Protokoll es weiter benennen kann.
 - Jeder Protokollkanal ersetzt Adressen durch `[email]`, auch in den Meldungen und Aufrufketten von Fehlern. Das
   Zugriffsprotokoll schreibt das Token eines Bestätigungslinks als `[redacted]`.
 
@@ -76,7 +77,7 @@ nie in der Datenbank, in einem Protokoll oder im Browser. Die Zentrale startet o
 Ein Test läuft in der CI bei jedem Pull Request: `tests/Privacy/PlaintextSweepTest.php`, der Job „PHP — plain-text sweep
 for personal data“. Er sucht den Klartext einer Adresse überall dort, wo die Anwendung ihn hinterlassen haben könnte.
 
-Er lässt neun Abläufe durch die Anwendung laufen, jeden mit einer eigens erfundenen Adresse:
+Er lässt zehn Abläufe durch die Anwendung laufen, jeden mit einer eigens erfundenen Adresse:
 
 1. eine neue Person per Mail einladen,
 2. die Einladung mit einem Passwort einlösen,
@@ -87,7 +88,8 @@ Er lässt neun Abläufe durch die Anwendung laufen, jeden mit einer eigens erfun
 7. eine erste Anmeldung über den Header, der ebenfalls eine Adresse meldet,
 8. eine Mail, die sich nicht zustellen lässt: einmal an einen Port, an dem niemand lauscht, und zweimal an einen
    Server, der den Empfänger in seiner Ablehnung nennt,
-9. ein Formular, dessen Prüfung fehlschlägt.
+9. ein Formular, dessen Prüfung fehlschlägt,
+10. ein Konto entfernen, während eine Mail dafür wartet.
 
 Die Mail liefert ein echter Queue-Worker aus. Nach jedem Schritt sucht der Test:
 

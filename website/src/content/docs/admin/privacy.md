@@ -49,7 +49,8 @@ and refuses a `TESSERARR_PII_KEY` that equals `APP_KEY`.
 
 - Everyone sees their own addresses and their own activity under *My account*.
 - The account addresses of others are shown only to holders of `users.view`.
-- The audit log stores ids, never names or addresses; names are looked up when the log is shown.
+- The audit log stores ids, never addresses; names are looked up when the log is shown. One exception: the entry for
+  removing an account keeps its username, so that the log can still name it.
 - Every log channel replaces addresses with `[email]`, also in the messages and traces of errors. The access log
   writes the token of a confirmation link as `[redacted]`.
 
@@ -76,7 +77,7 @@ and refuses a `TESSERARR_PII_KEY` that equals `APP_KEY`.
 A test runs in CI on every pull request: `tests/Privacy/PlaintextSweepTest.php`, the job "PHP — plain-text sweep for
 personal data". It looks for the plain text of an address everywhere the application could have left it.
 
-It runs nine flows through the application, each with an address made up for it:
+It runs ten flows through the application, each with an address made up for it:
 
 1. inviting a new person by mail,
 2. redeeming the invitation with a password,
@@ -87,7 +88,8 @@ It runs nine flows through the application, each with an address made up for it:
 7. a first sign-in through the header, which reports an address too,
 8. a mail that cannot be delivered: once to a port nobody listens on, and twice to a server that names the recipient in
    its refusal,
-9. a form that fails its validation.
+9. a form that fails its validation,
+10. removing an account while a mail for it waits.
 
 A real queue worker delivers the mail. After every step the test searches:
 

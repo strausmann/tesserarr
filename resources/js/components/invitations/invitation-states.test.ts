@@ -343,6 +343,7 @@ describe('RecoveryInvitation: copying and mail', () => {
         });
         vi.stubGlobal('fetch', fetchMock);
         await render(RecoveryInvitation, {
+            hasAddress: true,
             userId: 42,
             name: 'Sam',
             ...props,

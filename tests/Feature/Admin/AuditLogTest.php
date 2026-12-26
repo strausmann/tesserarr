@@ -5,6 +5,7 @@
 
 declare(strict_types=1);
 
+use App\Accounts\AccountRemoval;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
@@ -77,6 +78,20 @@ it('filters by period, origin, actor and action', function () {
     $this->get('/audit?period=1y')->assertSessionHasErrors('period');
 });
 
+it('filters to an account as the page of the account lists it: what it did and what was done to it', function () {
+    $operator = User::factory()->operator()->create(['username' => 'alice']);
+    $anna = User::factory()->create(['username' => 'anna', 'display_name' => '']);
+    logEntries(1, Actor::user($anna));
+    app(AuditLogger::class)->record(AuditAction::UserRenamed, Actor::user($operator), $anna);
+    logEntries(1, Actor::user($operator));
+
+    $this->actingAs($operator)->get("/audit?who=account:{$anna->id}")->assertInertia(fn (Assert $page) => $page
+        ->where('total', 2)
+        // The select shows what it is filtered by.
+        ->where('people', fn ($people) => collect($people)->contains(fn ($person) => $person['value'] === "account:{$anna->id}" && str_contains($person['label'], 'anna'))));
+    $this->get("/audit?who=user:{$anna->id}")->assertInertia(fn (Assert $page) => $page->where('total', 1));
+});
+
 it('names a person by their current username, never by an address', function () {
     $operator = User::factory()->operator()->create(['username' => 'alice', 'display_name' => '', 'email' => 'alice@example.org']);
     logEntries(1, Actor::user($operator));
@@ -124,3 +139,26 @@ it('answers every value of the cursors with the first page, never an error', fun
     'a fraction' => ['before=1.5'],
     'page, which this list does not know' => ['page=99999999999999999999'],
 ]);
+
+it('names a removed account in the filter too, and finds what it did', function () {
+    $operator = User::factory()->operator()->create();
+    $anna = User::factory()->operator()->create(['username' => 'anna']);
+    app(AuditLogger::class)->record(AuditAction::RoleDeleted, Actor::user($anna), null, ['role' => 'deputy']);
+    app(AccountRemoval::class)->remove($anna, $operator);
+
+    $this->actingAs($operator)->get("/audit?who=account:{$anna->id}")->assertInertia(fn (Assert $page) => $page
+        ->where('people', fn ($people) => collect($people)->contains(fn ($person) => $person['value'] === "user:{$anna->id}" && $person['label'] === 'anna (removed)')
+            && collect($people)->firstWhere('value', "account:{$anna->id}")['label'] === __('audit.who.involving', ['name' => 'anna (removed)'])));
+    $this->actingAs($operator)->get("/audit?who=user:{$anna->id}")->assertInertia(fn (Assert $page) => $page
+        ->where('total', 1)->where('entries.0.who', 'anna (removed)'));
+});
+
+it('offers an account once, even when the log says of an existing one that it was removed', function () {
+    $operator = User::factory()->operator()->create();
+    $anna = User::factory()->create(['username' => 'anna']);
+    // What a restored or seeded log may hold: the page keys its choices by the value, so a second one breaks it.
+    app(AuditLogger::class)->record(AuditAction::UserRemoved, Actor::user($operator), $anna, ['user' => 'anna']);
+
+    $this->actingAs($operator)->get('/audit')->assertInertia(fn (Assert $page) => $page
+        ->where('people', fn ($people) => collect($people)->where('value', "user:{$anna->id}")->count() === 1));
+});

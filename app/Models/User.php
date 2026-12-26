@@ -140,23 +140,41 @@ class User extends Authenticatable implements PasskeyUser, PermissionSubject
      */
     public function grantedPermissions(): array
     {
-        /** @var list<string> $names */
-        $names = DB::table('model_has_roles')
+        /** @var int $id */
+        $id = $this->getKey();
+
+        return self::grantedPermissionsOfAll([$id])[$id] ?? [];
+    }
+
+    /**
+     * grantedPermissions() of many accounts in one query (the check of the
+     * open WebSockets). An account without a permission has no entry.
+     *
+     * @param  array<int, mixed>  $ids
+     * @return array<int, list<Permission>>
+     */
+    public static function grantedPermissionsOfAll(array $ids): array
+    {
+        $rows = DB::table('model_has_roles')
             ->join('role_has_permissions', 'role_has_permissions.role_id', '=', 'model_has_roles.role_id')
             ->join('permissions', 'permissions.id', '=', 'role_has_permissions.permission_id')
-            ->where('model_has_roles.model_type', $this->getMorphClass())
-            ->where('model_has_roles.model_id', $this->getKey())
+            ->where('model_has_roles.model_type', (new self)->getMorphClass())
+            ->whereIn('model_has_roles.model_id', $ids)
             ->where('permissions.guard_name', Roles::GUARD)
             ->distinct()
-            ->pluck('permissions.name')
-            ->all();
+            ->get(['model_has_roles.model_id as id', 'permissions.name']);
 
-        // satellite.execute belongs to satellites only: a role row that carries it
-        // must not give a user a permission the satellite routes cannot serve.
-        return Permission::ordered(array_values(array_filter(array_map(
-            fn (string $name) => Permission::tryFrom($name),
-            $names,
-        ), fn (?Permission $p) => $p !== null && $p !== Permission::SatelliteExecute)));
+        $granted = [];
+        foreach ($rows->groupBy('id') as $id => $names) {
+            // satellite.execute belongs to satellites only: a role row that carries it
+            // must not give a user a permission the satellite routes cannot serve.
+            $granted[(int) $id] = Permission::ordered(array_values(array_filter(
+                $names->map(fn (object $row) => Permission::tryFrom((string) $row->name))->all(),
+                fn (?Permission $p) => $p !== null && $p !== Permission::SatelliteExecute,
+            )));
+        }
+
+        return $granted;
     }
 
     /** Locked now, read from the database. */

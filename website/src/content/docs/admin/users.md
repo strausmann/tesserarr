@@ -1,6 +1,6 @@
 ---
 title: Users
-description: Accounts, usernames, contact addresses, roles and locking an account.
+description: Accounts, usernames, contact addresses, roles, locking and removing an account.
 ---
 
 Every person who uses Tesserarr has one account. New accounts come in through an
@@ -32,7 +32,9 @@ Nothing scrolls sideways and no word is cut in the middle.
 
 The user list shows only what you need to find someone: the name, the username, the role, how they sign in and whether
 the account is locked. It shows 25 accounts to a page; *Previous page* and *Next page* below the list move on. A row is
-a link: it opens the page of the account, where the role, the addresses, the second factors and the lock are. The audit
+a link: it opens the page of the account, where the role, the addresses, the second factors and the lock are. A way to
+sign in that the account has set up but that is switched off on this installation reads *Switched off* there, not
+*Active*. The audit
 log on a phone shows each entry as a short card: what happened in bold, below it who did it, where from and when, and
 the details on request.
 
@@ -63,6 +65,31 @@ The last active operator cannot be locked, demoted or removed. Lock or demote so
 hold yourself: an account can never change an account that can do more than it can. Nobody can lock their own account
 in the web interface.
 
-Accounts are not deleted in the web interface; lock an account instead.
+The user's page offers only what you may do with that account. Where the server would refuse, the page says why instead
+of showing the button: the account holds permissions yours lacks, it is the last operator, or a recovery invitation
+needs the permission to issue invitations.
+
+## Removing an account
+
+On the user's page, *Remove user* in the danger zone deletes an account for good. It needs the permission to manage users
+and a fresh second factor, and Tesserarr first says what goes:
+
+- the account with its email address, ways to sign in, sessions, second factors, role, API tokens and individual shares;
+  access ends at once (for an open live connection, see below);
+- every open invitation the account had issued is revoked;
+- mail still waiting for the account is dropped.
+
+What stays: entries in the [audit log](/tesserarr/admin/audit-log/) name the account as `bob (removed)`, and an accepted
+invitation stays without its note and address. A removal cannot be undone here; a backup taken before still holds the
+account, and [restoring it](/tesserarr/admin/backups-and-upgrades/) brings the account back with its access.
+
+**Open live connections.** Pages that update by themselves keep a connection open. A removal, a lock, a change of role
+and a removed second factor close it right away. Should that call not arrive, the live server closes it at its next
+check, within about 30 seconds. When the database does not answer (it is stopped, hangs, or a table stays locked), the
+live server keeps running and keeps the connections; after two minutes without an answer (at the latest about two and a
+half) it closes every open connection. New live connections are refused while the database does not answer.
+
+Nobody removes their own account, the last active operator, or an account that may do more than they may. Lock an
+account when you only want to keep someone out for a while.
 
 Every change on this page is written to the [audit log](/tesserarr/admin/audit-log/).

@@ -17,6 +17,7 @@ use App\Authorization\PrivilegeEscalation;
 use App\Authorization\RoleDeletion;
 use App\Authorization\RoleGuard;
 use App\Authorization\Roles;
+use App\Broadcasting\LiveConnections;
 use App\Http\Controllers\Controller;
 use App\Identity\Rules\DisplayName;
 use App\Models\User;
@@ -54,6 +55,7 @@ final class RoleController extends Controller
         private readonly RoleGuard $guard,
         private readonly AuditLogger $audit,
         private readonly RoleDeletion $deletion,
+        private readonly LiveConnections $live,
     ) {}
 
     public function index(#[CurrentUser] User $actor): Response
@@ -127,7 +129,7 @@ final class RoleController extends Controller
         $after = Permission::ordered(Permission::fromValues($validated['permissions'] ?? []));
 
         try {
-            DB::transaction(function () use ($by, $actor, $role, $after, $name): void {
+            $lost = DB::transaction(function () use ($by, $actor, $role, $after, $name): bool {
                 // Every check after the locks (the actor's account, then the
                 // role), on the role as it is now.
                 $this->guard->lockAccounts([], [$actor]);
@@ -143,6 +145,8 @@ final class RoleController extends Controller
                     'added' => Permission::values(array_values(array_diff_key(self::keyed($after), self::keyed($before)))),
                     'removed' => Permission::values(array_values(array_diff_key(self::keyed($before), self::keyed($after)))),
                 ]);
+
+                return array_diff_key(self::keyed($before), self::keyed($after)) !== [];
             }, 3);
         } catch (BuiltInRoleImmutable $e) {
             $this->audit->record(AuditAction::RoleChanged, $by, $role, ['role' => $name], AuditOutcome::Denied);
@@ -152,6 +156,12 @@ final class RoleController extends Controller
             $this->audit->record(AuditAction::RoleChanged, $by, $role, ['role' => $name, 'refused' => Permission::values($e->permissions)], AuditOutcome::Denied);
 
             return $this->refuse($request, 'privilege_escalation', 403, 'permissions', $e->getMessage(), $e->permissions);
+        }
+
+        // What a member has open ends with the permission (ADR-0025): the pages still allowed subscribe again.
+        if ($lost) {
+            $members = DB::table('model_has_roles')->where('model_type', (new User)->getMorphClass())->where('role_id', $role->getKey())->pluck('model_id');
+            $this->live->closeAll(array_values(array_map(intval(...), $members->all())));
         }
 
         return to_route('roles.index');

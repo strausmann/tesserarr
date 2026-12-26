@@ -213,11 +213,11 @@ final class EmailConfirmation
             self::LINK_MINUTES,
             $fresh->username,
             $fresh->pgp_public_key,
-        ))->afterCommit());
+        ))->forAccount($fresh->id)->afterCommit());
 
         $old = $fresh->confirmedEmail();
         if ($sent['old'] && $old !== null) {
-            Mail::to($old)->locale($fresh->locale)->queue((new EmailChangeRequestedMail($fresh->username, $fresh->pgp_public_key))->afterCommit());
+            Mail::to($old)->locale($fresh->locale)->queue((new EmailChangeRequestedMail($fresh->username, $fresh->pgp_public_key))->forAccount($fresh->id)->afterCommit());
         }
     }
 

@@ -12,6 +12,7 @@ use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Audit\AuditOutcome;
 use App\Authorization\PrivilegeEscalation;
+use App\Broadcasting\LiveConnections;
 use App\Invitations\InvitationKind;
 use App\Invitations\InvitationService;
 use App\Invitations\IssuedInvitation;
@@ -34,7 +35,7 @@ use Illuminate\Database\ConnectionInterface;
  * its last second factor. Every reset is logged (`user.factor_reset`), a
  * refused one as denied.
  *
- * Exempt from the lockout rule of ADR-0022 (LoginMethodGuard::assertNoneLockedOut) on purpose, and the reason is the
+ * Exempt from the lockout rule of ADR-0025 (LoginMethodGuard::assertNoneLockedOut) on purpose, and the reason is the
  * recovery invitation: a reset of `passkey` or `all` does delete passkeys, which are a way to sign in, but it issues the
  * account a recovery invitation in the same transaction, so the account has a way back for as long as that invitation
  * is valid (it runs out, and an operator can revoke it). Refusing the reset would take away the operator's last resort
@@ -55,6 +56,7 @@ final class FactorReset
         private readonly MfaPolicy $policy,
         private readonly AuditLogger $audit,
         private readonly EmailConfirmation $email,
+        private readonly LiveConnections $live,
     ) {}
 
     /**
@@ -73,7 +75,7 @@ final class FactorReset
                 throw new FactorResetRefused(FactorResetRefused::UNKNOWN_FACTOR);
             }
 
-            return $this->db->transaction(function () use ($actor, $user, $factor, $passkeyId, &$context): IssuedInvitation {
+            $issued = $this->db->transaction(function () use ($actor, $user, $factor, $passkeyId, &$context): IssuedInvitation {
                 // Locks the accounts and checks the permissions first.
                 $issued = $this->invitations->issue(Actor::user($actor), InvitationKind::Recovery, $user);
                 $context['invitation'] = (int) $issued->invitation->getKey();
@@ -101,6 +103,11 @@ final class FactorReset
 
                 return $issued;
             }, 3);
+
+            // The sessions are over: what they have open ends with them (ADR-0025).
+            $this->live->close((int) $user->getKey());
+
+            return $issued;
         } catch (PrivilegeEscalation $refused) {
             $this->audit->record(AuditAction::FactorReset, Actor::user($actor), $user, $context, AuditOutcome::Denied);
 

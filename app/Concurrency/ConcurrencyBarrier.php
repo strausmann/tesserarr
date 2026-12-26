@@ -35,6 +35,8 @@ interface ConcurrencyBarrier
         'satellite.claim',
         // Task 22b: two requests create a share on the same real path (the manual form and the import from Plex): after the changes, before the check under the lock `media_shares.root`.
         'media-share.root-check',
+        // Issue #284: two removals of accounts start at the same moment (reached by the race scenario, before the call).
+        'account.remove',
     ];
 
     public function reached(string $point): void;

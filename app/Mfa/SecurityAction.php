@@ -45,6 +45,8 @@ enum SecurityAction: string
     // Task 19 (review I1): a stored key or token is sent to the address of its connection; pointing it at
     // another scheme, host or port needs a proof.
     case ConnectionAddress = 'connection_address';
+    // Removing an account for good (issue #284, ADR-0025).
+    case RemoveAccount = 'remove_account';
 
     /**
      * Setting up the first second factor: the one change an account without

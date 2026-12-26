@@ -54,6 +54,7 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0019](0019-friend-plex-link-opens-the-library.md) | A friend's Plex link opens the library | accepted | 2026-12-15 |
 | [0020](0020-media-shares-from-plex-closed-roots-and-path-pairs.md) | Media shares from Plex libraries, closed roots and path pairs | accepted | 2026-12-15 |
 | [0021](0021-audit-retention-prune-as-the-one-exception-to-append-only.md) | The audit retention prune, the one exception to the append-only log | accepted | 2026-12-23 |
-| [0022](0022-operator-changes-never-lock-an-account-out.md) | Operator changes never lock an account out of its last way to sign in | accepted | 2026-12-23 |
+| [0022](0022-operator-changes-never-lock-an-account-out.md) | Operator changes never lock an account out of its last way to sign in | superseded by 0025 | 2026-12-23 |
 | [0023](0023-security-headers-and-an-enforced-content-security-policy.md) | Security headers and an enforced Content Security Policy | accepted | 2026-12-23 |
 | [0024](0024-every-limited-route-names-its-counter.md) | Every limited route names its counter; shared counters are named on purpose | accepted | 2026-12-23 |
+| [0025](0025-removing-an-account-and-operator-changes.md) | Removing an account, and operator changes never lock an account out | accepted | 2026-12-25 |

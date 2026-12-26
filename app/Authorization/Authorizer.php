@@ -81,6 +81,17 @@ class Authorizer
             : AuthorizationDecision::deny(AuthorizationDecision::TOKEN_LACKS_PERMISSION);
     }
 
+    /**
+     * Whether the owner holds the permission now, whatever the request: the
+     * first condition of allows(). Only for what an authorised request has
+     * opened already and that must end with the permission (a WebSocket
+     * subscription, App\Broadcasting\ChannelAccess); never to let a request in.
+     */
+    public function holds(PermissionSubject $owner, Permission $permission): bool
+    {
+        return ! $owner->isBlocked() && in_array($permission, $owner->grantedPermissions(), true);
+    }
+
     /** Signed in through `web` as $owner, on a route of the `web` or `session-api` group. */
     private function isSessionOf(Authenticatable $owner): bool
     {

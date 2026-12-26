@@ -55,9 +55,19 @@ without a version is not planned: the data model does not allow it, and building
 | `Connection-Edit-Phone.dc.html` | The field `Neuer API-Schlüssel`, open from the start | A stored key shows as stored with `Ersetzen`, at every width as on the desktop artboard; the field opens on demand | none |
 | `Connection-Edit.dc.html` (Sonarr, Radarr, Prowlarr) | `Ausführungsort` | A satellite runs a Syncthing check only (`ConnectionKind::viaSatellite()`); a Sonarr is always asked by the central instance | none |
 | `Friend-Share-OpenInPlex.dc.html` | The headings `Startseite` and `Meine Freigaben` | Out of date (decided by the maintainer on 25 December 2026): the page says `Was mit dir geteilt wird` and `Deine Freigaben`, as `Friend-Home.dc.html` does (two artboards, one page) | none |
-| `Settings-Auth.dc.html` | Switches for `Passkey` and `Benutzername und Passwort` | ADR-0022 point 9: neither has a switch in this version; the page shows them as always on | none |
+| `Connection-Edit.dc.html`, `Connection-Edit-Phone.dc.html` | Under the test result: what the instance reports (`Stammordner`, `Qualitätsprofile`, `Tags`) | The test asks for state, version and latency; nothing else is read or kept | none |
+| `Connection-Edit-Syncthing.dc.html` | Under the test result: `Geräte`, `Ordner`, `Relay` | The test asks for state, version and latency; the folders have their own section, devices and relays belong to the Syncthing work | 0.2.0 |
+| `Connection-Edit.dc.html`, `Connection-Edit-Phone.dc.html`, `Connection-Edit-Syncthing.dc.html` | `Version v… · aktuell v… · geprüft vor …` | Nothing compares a version with the latest release yet (`README.md`, roadmap: version check for all connections) | 0.2.0 |
+| `Connection-Edit.dc.html`, `Connection-Edit-Syncthing.dc.html` | The sentence `Tesserarr liest aus … nur …` and the state beside the title | The line under the title names the kind and the short name; the state is shown by the test section, and the sentence would name reads that do not happen | none |
+| `Settings-Auth.dc.html` | Switches for `Passkey` and `Benutzername und Passwort` | ADR-0025 point 9: neither has a switch in this version; the page shows them as always on | none |
 | `Settings-Auth.dc.html` | `Plex` and the header sign-in as rows inside `Anmeldewege`, and a description of its own under `Passkey` and `Benutzername und Passwort` | Each of the two holds fields and switches of its own, so each is a card below `Anmeldewege`; the two fixed methods have one line that says why there is no switch, which is what a person on this page needs to know | none |
 | `Settings-Auth.dc.html` | The choice `Einladungen gelten` in `Konten und Einladungen` | The setting `invitations.default_days` has one place already, the general settings; the page shows its value and names that place | none |
+| `User-Detail.dc.html` | The sentence `Der letzte Betreiber kann weder gesperrt noch entfernt werden` on every account | It shows on the account it applies to, the last operator, and names them; on any other page it would explain nothing | none |
+| `User-Detail.dc.html` | In the line under the name, `zuletzt da` | The data model keeps no time of the last visit of an account | 0.2.0 |
+| `User-Detail.dc.html` | `Gruppen` | There are no groups yet | 0.2.0 |
+| `User-Detail.dc.html` | `Verbindungswege` | The ways a user gets media belong to the Syncthing work | 0.2.0 |
+| `User-Detail.dc.html` | `Syncthing-Geräte`, `Übertragungsverlauf`, `Bereitstellungsdauer` | No device, transfer or provisioning is recorded yet | 0.2.0 |
+| `User-Detail.dc.html` | `Verknüpfte Instanz` and `Verknüpfung widerrufen` in `Gefahrenbereich` | Linking instances is the work of 0.4.0 | 0.4.0 |
 
 ## Deliberate deviations from the issues
 

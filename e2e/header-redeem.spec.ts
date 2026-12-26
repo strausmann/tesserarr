@@ -39,7 +39,7 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async ({ browser, playwright }) => {
     // The accounts of these persons gone first: the users page of the UI gate lists every account, and an account
-    // whose only way in is the portal makes the switching off refuse (ADR-0022).
+    // whose only way in is the portal makes the switching off refuse (ADR-0025).
     const request = await playwright.request.newContext();
     try {
         await removePortalAccounts(request);

@@ -10,6 +10,7 @@ namespace App\Authorization;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
+use App\Broadcasting\LiveConnections;
 use App\Models\User;
 use Illuminate\Database\ConnectionInterface;
 use Spatie\Permission\Models\Role;
@@ -37,6 +38,7 @@ final class RoleDeletion
         private readonly RoleGuard $guard,
         private readonly ConnectionInterface $db,
         private readonly AuditLogger $audit,
+        private readonly LiveConnections $live,
     ) {}
 
     /**
@@ -47,7 +49,8 @@ final class RoleDeletion
      */
     public function delete(Actor $by, Role $role): int
     {
-        return $this->db->transaction(function () use ($by, $role): int {
+        $moved = [];
+        $count = $this->db->transaction(function () use ($by, $role, &$moved): int {
             // Lock order as in every role change: the accounts first (in id
             // order), the role after them. The members are read once to know
             // which accounts to lock and again after the role is locked: an
@@ -65,6 +68,7 @@ final class RoleDeletion
                 $this->guard->lockAccount($late);
             }
             $members = User::role($roleNow)->get();
+            $moved = $members->modelKeys();
             if ($members->isNotEmpty()) {
                 $this->guard->assertCanGrant($by, Roles::permissionsOf(Roles::USER));
             }
@@ -78,5 +82,10 @@ final class RoleDeletion
 
             return $members->count();
         }, self::ATTEMPTS);
+
+        // What a moved member has open ends with the old role (ADR-0025).
+        $this->live->closeAll(array_map(intval(...), array_values($moved)));
+
+        return $count;
     }
 }

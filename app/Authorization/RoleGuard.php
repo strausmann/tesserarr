@@ -92,6 +92,34 @@ final class RoleGuard
     }
 
     /**
+     * May $actor change the account $user? Nobody changes an account that can
+     * do more than they can. Lock first where the answer decides a change
+     * (lockPermissionsOf).
+     *
+     * @throws PrivilegeEscalation
+     */
+    public function assertReaches(Actor $actor, User $user): void
+    {
+        $this->assertCanGrant($actor, $user->grantedPermissions());
+    }
+
+    /**
+     * Giving a role needs its permissions.
+     *
+     * @throws PrivilegeEscalation
+     */
+    public function assertMayGive(Actor $actor, Role $role): void
+    {
+        $this->assertCanGrant($actor, self::permissionsOfRole($role));
+    }
+
+    /** The only account that could still run the installation: it keeps its role and is neither locked nor removed. */
+    public function isOnlyActiveOperator(User $user): bool
+    {
+        return $user->locked_at === null && $user->getRoleNames()->contains(Roles::OPERATOR) && $this->activeOperators() === 1;
+    }
+
+    /**
      * Locks the account row for a change of its roles or its lock. Every
      * path that changes an account's roles takes it first, so a grant check
      * that read that account's permissions (lockPermissionsOf) finishes first, or

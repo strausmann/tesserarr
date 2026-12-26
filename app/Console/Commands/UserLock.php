@@ -13,6 +13,7 @@ use App\Audit\AuditLogger;
 use App\Audit\AuditOutcome;
 use App\Authorization\LastOperatorProtected;
 use App\Authorization\RoleGuard;
+use App\Broadcasting\LiveConnections;
 use App\Console\Commands\Concerns\FindsAccounts;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +27,7 @@ final class UserLock extends Command
 
     protected $description = 'Lock an account: it is signed out and cannot sign in or use its tokens; keeps at least one active operator';
 
-    public function handle(RoleGuard $guard, AuditLogger $audit): int
+    public function handle(RoleGuard $guard, AuditLogger $audit, LiveConnections $live): int
     {
         $user = $this->findAccount((string) $this->argument('username'));
         if ($user === null) {
@@ -51,6 +52,7 @@ final class UserLock extends Command
             return self::FAILURE;
         }
 
+        $live->close((int) $user->getKey());
         $this->info(sprintf('Account %s locked.', $this->describe($user)));
 
         return self::SUCCESS;

@@ -26,7 +26,7 @@ import { friendHome } from './artboards/friend-home';
 import type { Page } from '@playwright/test';
 import {
     ensureOwnRole,
-    openFirstAccount,
+    openColleagueAccount,
     openPasswordForm,
     openShareRules,
     seedStartPage,
@@ -231,16 +231,40 @@ export const gatedViews: GatedView[] = [
         expect: users.expect,
         inState: users.inState,
     },
-    // The account of a person: the list is opened first and the first account followed (a detail page has an id).
-    // No artboard is compared (headings and controls stay empty); the view is here for the gate at every size.
+    // The account of a person (issue #284), opened from the list (a detail page has an id): the artboard's "Sam" is
+    // the e2e colleague. Left out on purpose, with the version that brings it (docs/designs/0.1.0/README.md):
+    // "Gruppen", the connection ways, the linked instance, the Syncthing devices and the transfer history. On a wide
+    // screen the sidebar holds a link "Rollen und Rechte" of its own, so that one is checked on the phone only.
     {
         name: 'User detail',
         path: '/users',
         as: 'operator',
         artboard: userDetail.artboard,
         locale: 'de-DE',
-        prepare: openFirstAccount,
-        expect: { headings: [], controls: [], states: ['filled'] },
+        viewport: 'desktop',
+        prepare: openColleagueAccount,
+        expect: {
+            headings: ofColleague(userDetail.expect.headings),
+            controls: ofColleague(
+                without(userDetail.expect.controls, ['link:Rollen und Rechte']),
+            ),
+            states: ['filled'],
+        },
+    },
+    // No phone artboard: the same sections stacked, the danger zone last.
+    {
+        name: 'User detail (phone)',
+        path: '/users',
+        as: 'operator',
+        artboard: userDetail.artboard,
+        locale: 'de-DE',
+        viewport: 'phone',
+        prepare: openColleagueAccount,
+        expect: {
+            headings: ofColleague(userDetail.expect.headings),
+            controls: ofColleague(userDetail.expect.controls),
+            states: ['filled'],
+        },
     },
     {
         name: 'Roles',
@@ -635,6 +659,11 @@ export const gatedViews: GatedView[] = [
         inState: usersPhone.inState,
     },
 ];
+
+/** The labels of the account artboard, for the account the gate opens. */
+function ofColleague(list: string[]): string[] {
+    return list.map((item) => item.replace('Sam', 'E2E Colleague'));
+}
 
 /** The expectation of a board in the words of the page. */
 export function boardExpect(spec: ArtboardSpec): ArtboardExpectation {

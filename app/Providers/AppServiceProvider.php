@@ -7,7 +7,9 @@ namespace App\Providers;
 use App\Authorization\Authorizer;
 use App\Authorization\Permission;
 use App\Authorization\PermissionSubject;
+use App\Broadcasting\CheckedSubscriptions;
 use App\Broadcasting\LiveStamp;
+use App\Broadcasting\StartLiveServer;
 use App\Concurrency\AdvisoryConcurrencyBarrier;
 use App\Concurrency\ConcurrencyBarrier;
 use App\Concurrency\NullConcurrencyBarrier;
@@ -53,6 +55,8 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Laravel\Reverb\Protocols\Pusher\EventHandler;
+use Laravel\Reverb\Servers\Reverb\Console\Commands\StartServer;
 use Laravel\Sanctum\Contracts\HasAbilities;
 use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
@@ -84,6 +88,11 @@ class AppServiceProvider extends ServiceProvider
         // Stateless: it reads request and guard on every call. A binding, not
         // a class name in the gates, so a test can decorate it.
         $this->app->bind(Authorizer::class);
+
+        // Reverb asks again before a private channel is subscribed (ADR-0025).
+        $this->app->singleton(EventHandler::class, CheckedSubscriptions::class);
+        // And while it is subscribed: `reverb:start` checks its open sockets itself.
+        $this->app->bind(StartServer::class, StartLiveServer::class);
 
         // Personal data (task 8a): the keys are fixed for the process and read
         // from the environment only. Built on first use, so artisan commands

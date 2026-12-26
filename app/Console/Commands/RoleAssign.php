@@ -16,6 +16,7 @@ use App\Authorization\Permission;
 use App\Authorization\PrivilegeEscalation;
 use App\Authorization\RoleGuard;
 use App\Authorization\Roles;
+use App\Broadcasting\LiveConnections;
 use App\Console\Commands\Concerns\FindsAccounts;
 use App\Console\Support\TerminalText;
 use Illuminate\Console\Command;
@@ -36,7 +37,7 @@ final class RoleAssign extends Command
 
     protected $description = 'Give an account a role (replaces its current role); keeps at least one active operator';
 
-    public function handle(RoleGuard $guard, AuditLogger $audit): int
+    public function handle(RoleGuard $guard, AuditLogger $audit, LiveConnections $live): int
     {
         $user = $this->findAccount((string) $this->argument('username'));
         if ($user === null) {
@@ -76,6 +77,7 @@ final class RoleAssign extends Command
             return self::FAILURE;
         }
 
+        $live->close((int) $user->getKey());
         $this->info(sprintf('Role %s given to %s.', TerminalText::safe((string) $role->name), $this->describe($user)));
 
         return self::SUCCESS;

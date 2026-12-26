@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { expect } from '@playwright/test';
+import { expect, request } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import type {
     ArtboardExpectation,
@@ -171,12 +171,47 @@ export async function openByAddress(page: Page, link: string): Promise<void> {
 }
 
 /**
- * Opens the page of the first account of the list (the operator who signed in): the detail page needs an id, and the
- * list is the page a person starts from.
+ * The artboard draws the account of an instance that takes account addresses. The e2e instance does not (the setting
+ * is off, and without the field the page says where to switch it on: e2e/remove-account.spec.ts), and switching it on
+ * would need a mail account and change other views. So only this page is told that an address can be entered.
  */
-export async function openFirstAccount(page: Page): Promise<void> {
+async function allowAccountAddresses(page: Page): Promise<void> {
+    // Changed in the page, after it is parsed and before its scripts run. An answer that Playwright fulfils itself
+    // would not do: Chromium then blocks the page's own assets (private network access).
+    await page.addInitScript(() => {
+        document.addEventListener('readystatechange', () => {
+            const data = document.querySelector('script[data-page]');
+            if (
+                /\/users\/\d+$/.test(window.location.pathname) &&
+                data?.textContent
+            ) {
+                data.textContent = data.textContent.replace(
+                    /"entry":\{"allowed":false,"reason":"[a-z_]+"\}/,
+                    '"entry":{"allowed":true,"reason":null}',
+                );
+            }
+        });
+    });
+}
+
+/**
+ * Opens the page of the colleague, the account with something to show that is not the operator's own (issue #284):
+ * only such a page has the whole danger zone. The colleague is made by its sign-in in a context of its own, so the
+ * session of the page stays the operator's.
+ */
+export async function openColleagueAccount(page: Page): Promise<void> {
+    await allowAccountAddresses(page);
     await page.goto('/users');
-    await openByAddress(page, 'a[href*="/users/"]:visible');
+    const context = await request.newContext({
+        baseURL: new URL(page.url()).origin,
+    });
+    await context.get('/_testing/login/colleague');
+    await context.dispose();
+    await page.goto('/users');
+    await openByAddress(
+        page,
+        'a[href*="/users/"]:has-text("E2E Colleague"):visible',
+    );
     await expect(page).toHaveURL(/\/users\/\d+$/);
 }
 
@@ -446,10 +481,11 @@ export const stateFixtures: Record<
             ).toBeDisabled();
         },
     },
-    // The page of an account (issue #15, #282) has no artboard compared: the view is here for the gate (widths, focus,
-    // axe, the phone rules) at every size. The new share, the open links and the rules of a share show the data of
-    // their boards, handed to the page (e2e/support/board-data.ts).
-    'User detail': { filled: openFirstAccount },
+    // The page of an account (issue #284) is opened for the colleague: only another account has the whole danger zone.
+    // The new share, the open links and the rules of a share show the data of their boards, handed to the page
+    // (e2e/support/board-data.ts).
+    'User detail': { filled: openColleagueAccount },
+    'User detail (phone)': { filled: openColleagueAccount },
     'New media share': { filled: showPlexProposals },
     'Connections (open)': { filled: showOpenConnections },
     'Rules of a share': {

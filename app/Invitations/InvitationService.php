@@ -114,10 +114,13 @@ final class InvitationService
                 $this->assertMay($by, $kind === InvitationKind::Recovery
                     ? [Permission::InvitationsCreate, Permission::UsersManage]
                     : [Permission::InvitationsCreate]);
+                if ($forUser !== null && ! $this->db->table('users')->where('id', $forUser->getKey())->exists()) {
+                    // Removed while this request waited for its lock (ADR-0025): there is nothing to recover.
+                    throw new InvalidInvitationRequest(InvalidInvitationRequest::KIND);
+                }
                 if ($forUser !== null) {
                     // A way into the account: only for who could give it every permission it holds.
-                    $this->guard->lockPermissionsOf($forUser);
-                    $this->guard->assertCanGrant($by, $forUser->grantedPermissions());
+                    $this->assertMayRecover($by, $forUser);
                 } else {
                     // The new account gets the built-in role `user`: only for who holds its permissions
                     // (Spec 9.4, nobody gives what they do not have).
@@ -156,6 +159,8 @@ final class InvitationService
     public function revoke(int $invitationId, Actor $by): void
     {
         $this->db->transaction(function () use ($invitationId, $by): void {
+            // The invitation before the accounts, the order of a redemption and of a removal (ADR-0025).
+            $this->db->table('invitations')->where('id', $invitationId)->lockForUpdate()->first(['id']);
             $this->guard->lockAccounts([], [$by->user]);
             $this->assertMay($by, [Permission::InvitationsRevoke]);
 
@@ -417,11 +422,11 @@ final class InvitationService
      *
      * Both accounts are locked FOR SHARE first (accounts before roles, the
      * order of RoleGuard), so a concurrent change of either waits. The
-     * invitation row is already locked by the UPDATE of consume(); deleting
-     * the account locks its row first and cascades to the invitation, the
-     * other order. PostgreSQL ends such a deadlock by aborting one side, and
-     * the redemption runs again (attempts of the outer transaction); task 16
-     * builds the deletion and checks the order there.
+     * invitation row is already locked by the UPDATE of consume(); the
+     * removal of an account (App\Accounts\AccountRemoval) locks the
+     * invitations it changes before the accounts, the same order, so a
+     * redemption and a removal never wait for each other in a circle
+     * (tests/Concurrency/RemoveAccountRaceTest.php).
      *
      * @throws RedemptionRefused
      */
@@ -440,9 +445,7 @@ final class InvitationService
 
         try {
             $actor = Actor::user($issuer);
-            $this->assertMay($actor, [Permission::InvitationsCreate, Permission::UsersManage]);
-            $this->guard->lockPermissionsOf($target);
-            $this->guard->assertCanGrant($actor, $target->grantedPermissions());
+            $this->assertMayRecover($actor, $target);
         } catch (PrivilegeEscalation) {
             throw new RedemptionRefused(InvitationNotRedeemable::ISSUER_LACKS_PERMISSION);
         }
@@ -585,6 +588,21 @@ final class InvitationService
             // The own reservation ran out, or another redemption holds it.
             default => InvitationNotRedeemable::RESERVED,
         };
+    }
+
+    /**
+     * May $by open $account with a recovery invitation? `invitations.create`,
+     * `users.manage` and every permission the account holds (a recovery
+     * invitation is a way into it). The page of the account asks this too
+     * (App\Accounts\AccountActions).
+     *
+     * @throws PrivilegeEscalation
+     */
+    public function assertMayRecover(Actor $by, User $account): void
+    {
+        $this->assertMay($by, [Permission::InvitationsCreate, Permission::UsersManage]);
+        $this->guard->lockPermissionsOf($account);
+        $this->guard->assertReaches($by, $account);
     }
 
     /**

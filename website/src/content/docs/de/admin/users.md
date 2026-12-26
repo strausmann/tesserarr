@@ -1,6 +1,6 @@
 ---
 title: Nutzer
-description: Konten, Benutzernamen, Kontaktadressen, Rollen und das Sperren eines Kontos.
+description: Konten, Benutzernamen, Kontaktadressen, Rollen, das Sperren und Entfernen eines Kontos.
 ---
 
 Jede Person, die Tesserarr nutzt, hat ein Konto. Neue Konten entstehen nur über eine
@@ -36,7 +36,8 @@ wird in der Mitte getrennt.
 Die Nutzerliste zeigt nur, was du zum Finden brauchst: den Namen, den Benutzernamen, die Rolle, den Anmeldeweg und ob
 das Konto gesperrt ist. Sie zeigt 25 Konten je Seite; *Vorherige Seite* und *Nächste Seite* unter der Liste blättern
 weiter. Eine Zeile ist ein Link: Sie öffnet die Seite des Kontos, auf der die Rolle, die Adressen, die zweiten Faktoren
-und die Sperre liegen. Das Protokoll zeigt am Handy jeden Eintrag als kurze Karte: oben fett, was geschah, darunter wer
+und die Sperre liegen. Ein Anmeldeweg, den das Konto eingerichtet hat, der auf dieser Installation aber abgeschaltet ist,
+steht dort als *Abgeschaltet*, nicht als *Aktiv*. Das Protokoll zeigt am Handy jeden Eintrag als kurze Karte: oben fett, was geschah, darunter wer
 es getan hat, von wo und wann, die Einzelheiten auf Wunsch.
 
 ## Rollen
@@ -69,6 +70,33 @@ Der letzte aktive Betreiber lässt sich weder sperren noch herabstufen oder entf
 nur ein Konto, dessen Rechte du selbst hast: Ein Konto kann nie ein Konto ändern, das mehr darf als es selbst. Das eigene
 Konto lässt sich in der Weboberfläche nicht sperren.
 
-Konten werden in der Weboberfläche nicht gelöscht; sperre ein Konto stattdessen.
+Die Seite eines Nutzers bietet nur an, was du mit diesem Konto tun darfst. Würde der Server ablehnen, steht dort statt
+des Knopfes der Grund: Das Konto hat Rechte, die deinem fehlen, es ist der letzte Betreiber, oder für eine
+Wiederherstellungs-Einladung fehlt das Recht, Einladungen auszustellen.
+
+## Ein Konto entfernen
+
+Auf der Seite des Nutzers löscht *Nutzer entfernen* im Gefahrenbereich ein Konto endgültig. Dafür braucht es das Recht,
+Nutzer zu verwalten, und einen frischen zweiten Faktor. Tesserarr nennt vorher, was wegfällt:
+
+- das Konto mit E-Mail-Adresse, Anmeldewegen, Sitzungen, zweiten Faktoren, Rolle, API-Token und individuellen
+  Freigaben; der Zugang endet sofort (zu offenen Live-Verbindungen siehe unten);
+- jede offene Einladung, die das Konto ausgestellt hat, wird widerrufen;
+- noch wartende E-Mails für das Konto werden verworfen.
+
+Was bleibt: Einträge im [Protokoll](/tesserarr/de/admin/audit-log/) nennen das Konto als `bob (entfernt)`, und eine
+angenommene Einladung bleibt ohne Notiz und Adresse. Das Entfernen lässt sich hier nicht rückgängig machen; eine vorher
+angelegte Sicherung enthält das Konto noch, und wer sie [zurückspielt](/tesserarr/de/admin/backups-and-upgrades/), holt
+das Konto samt Zugang zurück.
+
+**Offene Live-Verbindungen.** Seiten, die sich selbst aktualisieren, halten eine Verbindung offen. Entfernen, Sperren,
+ein Rollenwechsel und ein entfernter zweiter Faktor schließen sie sofort. Kommt dieser Aufruf nicht an, schließt der
+Live-Server sie bei seiner nächsten Prüfung, also innerhalb von etwa 30 Sekunden. Antwortet die Datenbank nicht (sie
+ist gestoppt, hängt, oder eine Tabelle bleibt gesperrt), läuft der Live-Server weiter und behält die Verbindungen; nach
+zwei Minuten ohne Antwort (spätestens nach etwa zweieinhalb) schließt er alle offenen Verbindungen. Neue
+Live-Verbindungen lehnt er ab, solange die Datenbank nicht antwortet.
+
+Niemand entfernt das eigene Konto, den letzten aktiven Betreiber oder ein Konto, das mehr darf als er selbst. Sperre ein
+Konto, wenn du jemanden nur vorübergehend aussperren willst.
 
 Jede Änderung auf dieser Seite landet im [Protokoll](/tesserarr/de/admin/audit-log/).

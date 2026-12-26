@@ -48,17 +48,31 @@ afterEach(() => {
 });
 
 describe('the navigation', () => {
-    it('names an account by its display name, and an operator as one', () => {
+    it('names an account by its display name, and by the name of its role', () => {
         render({
             audience: 'operator',
+            role: 'operator',
             permissions: [],
             version: '1.2.3',
             auth: { user: { username: 'kim', display_name: 'Kim Example' } },
         });
 
         expect(text('.tr-nav-account')).toBe(
-            'Kim Example nav.role.operator · nav.account',
+            'Kim Example roles.name.operator · nav.account',
         );
+    });
+
+    it.each([
+        ['Deputy', 'Deputy'],
+        [null, 'users.no_role'],
+    ])('calls an account with the role %s no operator', (role, label) => {
+        render({
+            audience: 'operator',
+            role,
+            auth: { user: { username: 'kim', display_name: null } },
+        });
+
+        expect(text('.tr-nav-account')).toBe(`kim ${label} · nav.account`);
     });
 
     it('falls back to the username, and marks the page a friend is on', () => {

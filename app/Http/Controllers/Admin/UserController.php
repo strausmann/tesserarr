@@ -7,6 +7,10 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Accounts\AccountActions;
+use App\Accounts\AccountRemoval;
+use App\Accounts\CannotRemoveSelf;
+use App\Accounts\VisibleGrants;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
@@ -18,9 +22,14 @@ use App\Authorization\Permission;
 use App\Authorization\PrivilegeEscalation;
 use App\Authorization\RoleGuard;
 use App\Authorization\Roles;
+use App\Broadcasting\LiveConnections;
 use App\Http\Controllers\Controller;
 use App\Identity\Identity;
+use App\Identity\LoginMethod;
+use App\Identity\LoginMethodGuard;
+use App\Identity\LoginMethodSettings;
 use App\Identity\Oidc\OidcProvider;
+use App\Invitations\Invitation;
 use App\Invitations\InvitationView;
 use App\Mfa\MfaPolicy;
 use App\Mfa\RecoveryCodes;
@@ -70,6 +79,12 @@ final class UserController extends Controller
         private readonly SettingsRegistry $settings,
         private readonly MfaPolicy $mfa,
         private readonly RecoveryCodes $codes,
+        private readonly AccountRemoval $removal,
+        private readonly VisibleGrants $visibleGrants,
+        private readonly LiveConnections $live,
+        private readonly LoginMethodGuard $loginMethods,
+        private readonly LoginMethodSettings $methodSettings,
+        private readonly AccountActions $actions,
     ) {}
 
     /** Accounts on one page of the list: a list of hundreds is a page nobody scrolls (issue #282). */
@@ -141,6 +156,8 @@ final class UserController extends Controller
     {
         $user->load(['roles:id,name', 'identities']);
         $providerNames = OidcProvider::namesByKey($user->identities->pluck('provider_key'));
+        // What this person may do with this account, by the checks the actions run; null without `users.manage`.
+        $actions = $this->may($actor, Permission::UsersManage) ? $this->actions->of($actor, $user) : null;
 
         return Inertia::render('admin/UserDetail', [
             'account' => [
@@ -150,21 +167,33 @@ final class UserController extends Controller
                 'role' => $user->roles->first()?->getAttribute('name'),
                 'locked_at' => $user->locked_at?->toIso8601String(),
                 'self' => $user->id === $actor->id,
+                'password' => $user->password !== null,
+                'invited_at' => $this->invitedAt($user),
             ],
+            'actions' => $actions,
+            // What the removal takes with it; nothing where the account may not be removed.
+            'removal' => $actions !== null && $actions['remove'] === null ? $this->removal->preview($user) : null,
             // The roles the account can be given (role and lock are on this page, not on the list; issue #282).
-            // Whether the actions show is read from the shared prop `permissions`.
-            'roles' => Role::query()->where('guard_name', Roles::GUARD)->orderBy('id')->pluck('name')->all(),
+            'roles' => $actions['roles'] ?? [],
             'email' => AccountEmailState::of($user, $this->policy),
+            // Whether the account's own ways work now; an identity carries its own answer.
+            'usable' => [
+                'password' => $this->methodSettings->enabled(LoginMethod::Password),
+                'passkey' => $this->methodSettings->enabled(LoginMethod::Passkey),
+            ],
             'identities' => $user->identities->map(fn (Identity $identity) => [
                 'id' => $identity->id,
                 'method' => $identity->method,
                 'provider_key' => $identity->provider_key,
                 'name' => $providerNames[$identity->provider_key] ?? null,
                 'provider_email' => $identity->email,
+                'usable' => $this->loginMethods->identityUsable($identity->method, $identity->provider_key),
             ])->values()->all(),
-            'entries' => $this->presenter->present(
+            // The log only for who may read it (issue #284), the folders only for who keeps the rules.
+            'entries' => $this->may($actor, Permission::AuditView) ? $this->presenter->present(
                 AuditPresenter::involving($user)->orderByDesc('id')->limit(self::RECENT_ENTRIES)->get(),
-            ),
+            ) : null,
+            'shares' => $this->may($actor, Permission::GrantsManage) ? $this->visibleGrants->of($user) : null,
             // Second factors (task 12, User-Detail.dc.html "Zweiter Faktor (MFA)"):
             // never a secret or a code, the passkeys by name.
             'mfa' => [
@@ -179,6 +208,43 @@ final class UserController extends Controller
                 'recovery' => ['remaining' => $this->codes->remaining($user), 'exists' => $this->codes->exists($user), 'total' => RecoveryCodes::COUNT],
             ],
         ]);
+    }
+
+    private function may(User $actor, Permission $permission): bool
+    {
+        return $this->authorizer->allows($actor, null, $permission)->allowed;
+    }
+
+    private function invitedAt(User $user): ?string
+    {
+        return Invitation::query()->where('redeemed_by_user_id', $user->id)->whereNotNull('redeemed_at')->orderBy('id')->first()
+            ?->redeemed_at?->toIso8601String();
+    }
+
+    /**
+     * Removes the account for good (issue #284, ADR-0025). The route asks for
+     * `users.manage` and a fresh confirmation; AccountRemoval decides the rest.
+     */
+    public function destroy(Request $request, User $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
+    {
+        $username = $user->username;
+
+        try {
+            $this->removal->remove($user, $actor);
+        } catch (CannotRemoveSelf) {
+            return $this->refuse($request, 'cannot_remove_self', 422, 'remove', __('users.cannot_remove_self'));
+        } catch (PrivilegeEscalation $e) {
+            return $this->refuse($request, 'privilege_escalation', 403, 'remove', $e->getMessage(), $e->permissions);
+        } catch (LastOperatorProtected $e) {
+            return $this->refuse($request, 'last_operator', 409, 'remove', $e->getMessage());
+        }
+
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            return response()->json(['removed' => true]);
+        }
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('users.removed', ['name' => $username])]);
+
+        return to_route('users.index', status: 303);
     }
 
     /**
@@ -199,7 +265,7 @@ final class UserController extends Controller
                 // lock raised later lets two requests of one account wait for each other.
                 $this->guard->lockAccounts([$user, $actor]);
                 $this->guard->lockPermissionsOf($user);
-                $this->guard->assertCanGrant($by, $user->grantedPermissions());
+                $this->guard->assertReaches($by, $user);
             });
         } catch (PrivilegeEscalation $e) {
             return $this->refuse($request, 'privilege_escalation', 403, 'email', $e->getMessage(), $e->permissions);
@@ -231,7 +297,7 @@ final class UserController extends Controller
             $this->confirmation->release($user, $by, function () use ($by, $actor, $user): void {
                 $this->guard->lockAccounts([$user], [$actor]);
                 $this->guard->lockPermissionsOf($user);
-                $this->guard->assertCanGrant($by, $user->grantedPermissions());
+                $this->guard->assertReaches($by, $user);
             });
         } catch (PrivilegeEscalation $e) {
             return $this->refuse($request, 'privilege_escalation', 403, 'email', $e->getMessage(), $e->permissions);
@@ -259,8 +325,8 @@ final class UserController extends Controller
                 $this->guard->lockPermissionsOf($user);
                 // Giving a role needs its permissions; taking one away needs
                 // the permissions the account holds now.
-                $this->guard->assertCanGrant($by, RoleGuard::permissionsOfRole($locked));
-                $this->guard->assertCanGrant($by, $user->grantedPermissions());
+                $this->guard->assertMayGive($by, $locked);
+                $this->guard->assertReaches($by, $user);
                 $this->guard->assertKeepsAnOperator(fn () => $user->syncRoles([$locked]));
                 // In the transaction: no change without its entry.
                 $this->audit->record(AuditAction::RoleAssigned, $by, $user, ['role' => $locked->name, 'previous' => $previous]);
@@ -274,6 +340,9 @@ final class UserController extends Controller
 
             return $this->refuse($request, 'last_operator', 409, 'role', $e->getMessage());
         }
+
+        // A channel the account subscribed to is asked again, with its new permissions.
+        $this->live->close($user->id);
 
         // Back to the page the change was made on (the account page), not to the list; a toast says it was done.
         Inertia::flash('toast', ['type' => 'success', 'message' => __('users.role_saved')]);
@@ -305,7 +374,7 @@ final class UserController extends Controller
                 $this->guard->lockAccounts([$user], [$actor]);
                 $this->guard->lockPermissionsOf($user);
                 // Nobody locks (or unlocks) an account that can do more than they can.
-                $this->guard->assertCanGrant($by, $user->grantedPermissions());
+                $this->guard->assertReaches($by, $user);
                 if ($locked) {
                     $this->guard->assertKeepsAnOperator(fn () => $user->forceFill(['locked_at' => now()])->save());
                 } else {
@@ -322,6 +391,10 @@ final class UserController extends Controller
             $this->audit->record($action, $by, $user, [], AuditOutcome::Denied);
 
             return $this->refuse($request, 'last_operator', 409, 'lock', $e->getMessage());
+        }
+
+        if ($locked) {
+            $this->live->close($user->id);
         }
 
         // Back to the page the change was made on (the account page), not to the list; a toast says it was done.
