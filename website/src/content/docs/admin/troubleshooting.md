@@ -11,6 +11,10 @@ description: First checks when something does not work.
 | Every request appears to come from the proxy | `TESSERARR_TRUSTED_PROXIES` lists the proxy and the proxy sets `X-Forwarded-For`. The self-test check *Reverse proxy* warns about it ([details](/tesserarr/install/reverse-proxy/#when-the-proxy-is-not-trusted)). |
 | A page says "Live disconnected" | The live connection is not there: [checks on the status page](/tesserarr/admin/status/#when-the-page-says-live-disconnected). |
 | `413` on an API request | The body is above 64 KiB, the limit of `/api/`. |
+| `400` on every request through a proxy or a health check | The `Host` header is neither the host of `APP_URL` nor listed in `TESSERARR_TRUSTED_HOSTS` ([configuration](/tesserarr/install/configuration/)). |
+| `migrate` says "the backup directory is not writable" | The backup folder belongs to another user than `10001`. The `prepare` service of [the compose template](/tesserarr/install/getting-started/) sets this. |
+| The WebSocket answers with error `4009` or `4001` | `4009`: the page was opened under another address than `APP_URL`. `4001`: the key in the request is not `REVERB_APP_KEY`. |
+| A satellite is `unhealthy` | No heartbeat was answered: `docker compose logs tesserarr-satellite` on the satellite's host ([satellite](/tesserarr/install/satellite/#health-check)). |
 
 This page grows with every release.
 

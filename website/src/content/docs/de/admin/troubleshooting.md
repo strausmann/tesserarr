@@ -11,6 +11,10 @@ description: Erste Prüfungen, wenn etwas nicht funktioniert.
 | Jede Anfrage scheint vom Proxy zu kommen | `TESSERARR_TRUSTED_PROXIES` nennt den Proxy, und der Proxy setzt `X-Forwarded-For`. Die Prüfung *Reverse Proxy* des Selbsttests warnt davor ([Details](/tesserarr/de/install/reverse-proxy/#wenn-dem-proxy-nicht-vertraut-wird)). |
 | Eine Seite zeigt „Live getrennt“ | Die Live-Verbindung fehlt: [Prüfungen auf der Statusseite](/tesserarr/de/admin/status/#wenn-die-seite-live-getrennt-zeigt). |
 | `413` bei einer API-Anfrage | Der Körper ist größer als 64 KiB, die Grenze von `/api/`. |
+| `400` bei jeder Anfrage über einen Proxy oder eine Gesundheitsprüfung | Die Kopfzeile `Host` ist weder der Host aus `APP_URL` noch in `TESSERARR_TRUSTED_HOSTS` eingetragen ([Konfiguration](/tesserarr/de/install/configuration/)). |
+| `migrate` meldet „the backup directory is not writable“ | Der Sicherungsordner gehört einem anderen Benutzer als `10001`. Der Dienst `prepare` der [Compose-Vorlage](/tesserarr/de/install/getting-started/) stellt das ein. |
+| Der WebSocket antwortet mit Fehler `4009` oder `4001` | `4009`: Die Seite wurde unter einer anderen Adresse als `APP_URL` geöffnet. `4001`: Der Schlüssel in der Anfrage ist nicht `REVERB_APP_KEY`. |
+| Ein Satellit ist `unhealthy` | Kein Lebenszeichen wurde beantwortet: `docker compose logs tesserarr-satellite` auf dem Host des Satelliten ([Satellit](/tesserarr/de/install/satellite/#gesundheitsprüfung)). |
 
 Diese Seite wächst mit jeder Version.
 
