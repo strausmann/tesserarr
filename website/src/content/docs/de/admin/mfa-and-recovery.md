@@ -128,3 +128,18 @@ anderen Weg zurück als die oben genannten.
 `user.totp_setup`, `user.totp_enable`, `user.totp_remove`, `user.passkey_add`, `user.passkey_rename`,
 `user.passkey_remove`, `user.recovery_codes`, `user.recovery_code_use`, `user.factor_reset`. Kein Eintrag enthält einen
 Code, ein Geheimnis oder den Namen eines Passkeys.
+
+## Prüfe es
+
+```bash
+docker compose exec web php artisan tesserarr:setup:status --user alice
+```
+
+```text
+second_factor  open            required
+mail           open            optional
+...
+3 of 7 steps handled. Next: second_factor.
+```
+
+Bei `second_factor` steht `done`, sobald das Konto seinen Faktor und unbenutzte Wiederherstellungscodes hat.

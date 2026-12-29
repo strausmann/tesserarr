@@ -28,3 +28,15 @@ Sie läuft nur gegen eine `https`-Adresse; ein Token kannst du stattdessen einf�
 ## Medienfreigaben aus deinen Bibliotheken
 
 Die Bibliotheken einer Plex-Verbindung, die antwortet, lassen sich als Medienfreigaben übernehmen; die Ordner, wie Plex sie sieht, werden in die Ordner übersetzt, wie Tesserarr sie sieht ([Medienfreigaben](/tesserarr/de/admin/media-shares/#medienfreigaben-aus-plex-anlegen)). Tesserarr liest die Bibliotheken nur; es schreibt nichts nach Plex. Eine so angelegte Freigabe merkt sich die Verbindung und die Bibliothek, aus der sie stammt.
+
+## Prüfe es
+
+```bash
+docker compose exec web php artisan tesserarr:connection:test --kind plex
+```
+
+```text
+Plex [plex] plex: ok, version 1.42.2, 42 ms
+```
+
+`unauthorized` heißt, dass das Token nicht mehr gilt: Melde dich erneut bei Plex an.

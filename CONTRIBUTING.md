@@ -652,6 +652,9 @@ still available as the artifact `website-dist`.
   the English and the German page change in the same pull request. The `locale parity` job fails when a page exists in one
   language only.
 - Every feature comes with its page, in the pull request that builds it.
+- A page shows a command and its expected answer: a `bash` block followed by a `text` block. A page with nothing to run is
+  listed with its reason in `website/scripts/page-commands.test.mjs`, which fails otherwise.
+- The compose template for installations is `deploy/compose.yaml` with `deploy/env.example`; the guide downloads both.
 - Internal links start with the base path, `/tesserarr/…/` with the trailing slash, as long as the site sits under the
   repository name on GitHub Pages. `starlight-links-validator` fails the build on a broken internal link and on a relative
   one.

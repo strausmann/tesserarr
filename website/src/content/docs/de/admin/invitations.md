@@ -59,3 +59,17 @@ widerrufen, abgelaufen), bekommt für jeden Grund dieselbe Antwort; der Grund st
 
 **Stand:** Einladungen kommen mit 0.1.0. Die Anmeldewege, die sie einlösen (Passwort und Passkey, OIDC, Plex, die Kopfzeile
 eines Forward-Auth-Proxys), werden in derselben Version nach und nach eingeschaltet.
+
+## Prüfe es
+
+```bash
+docker compose exec web php artisan tesserarr:invite --note Alex --days 3
+```
+
+```text
+Invitation 2, valid until 2027-01-01T22:32:27+00:00. It can be redeemed once:
+https://media.example.org/invite#<token>
+The link is shown only now. Pass it on in a way you trust.
+```
+
+`tesserarr:invite:revoke 2` nimmt sie zurück: `Invitation 2 revoked: its link no longer works.`

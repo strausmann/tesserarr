@@ -166,3 +166,18 @@ des Index einer Freigabe auf der Kommandozeile schreibt ebenfalls einen Eintrag.
 
 Pfad-Zuordnungen (wie Plex und die Arr-Dienste einen Ordner sehen) gehören zum Datenmodell, aber nichts in dieser
 Version zeigt oder setzt sie. Sie kommen mit 0.2.0.
+
+## Prüfe es
+
+Lies eine Freigabe neu ein und sieh, ob die Ordner gefunden wurden:
+
+```bash
+docker compose exec web php artisan tesserarr:index:rebuild Movies
+```
+
+```text
+"Movies": incremental scan done, 2 folders written, 0 removed.
+```
+
+Für eine Freigabe auf diesem Host brauchen `web` und `worker` den eingebundenen Ordner, siehe
+[Erste Schritte](/tesserarr/de/install/getting-started/#medien-auf-diesem-host).

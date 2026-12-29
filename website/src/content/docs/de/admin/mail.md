@@ -189,3 +189,18 @@ Schlüssel, falls es einen hat. Die Adresse wird nie ausgegeben.
 mit den Laravel-Variablen `MAIL_*` oder `jmap` mit `TESSERARR_JMAP_SESSION_URL` und einem Token oder App-Passwort.
 Solange er gesetzt ist, sagt die Seite der Mail-Einstellungen das: Mail geht dann über diesen Mailer hinaus, und die
 Testmail auf der Seite prüft das dort eingerichtete Konto, nicht den Mailer, der sendet.
+
+## Prüfe es
+
+```bash
+docker compose exec web php artisan tesserarr:setup:status
+```
+
+```text
+...
+mail           done            optional
+...
+```
+
+`open` heißt, dass das Mail-Konto noch nicht eingerichtet und bereit ist. Eine gescheiterte Zustellung findest du mit
+`docker compose logs worker`.

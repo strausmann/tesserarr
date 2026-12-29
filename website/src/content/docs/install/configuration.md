@@ -100,3 +100,26 @@ operation: a variable that is set locks its field in the interface.
 | `TESSERARR_RELEASE_CHECK` | `false` | Opt-in. `true`: the central instance asks the GitHub releases of Tesserarr every six hours whether a newer release exists, with only the user agent `Tesserarr`, and shows it to the operator under "About". `false` sends nothing. See [version and updates](/tesserarr/using/updates/). |
 | `TESSERARR_RELEASE_CHECK_TIMEOUT` | `5` | Seconds the check waits for an answer. |
 | `TESSERARR_RELEASE_CHECK_URL` | the latest release of `strausmann/tesserarr` on `api.github.com` | Where the check asks, for a mirror that answers like the GitHub releases API. |
+
+## Variables of the compose file
+
+`deploy/compose.yaml` reads two more from `.env`: `TESSERARR_IMAGE_TAG` (the image tag, required) and
+`TESSERARR_HTTP_BIND` (where the web server listens on the host, default `127.0.0.1:8080`).
+
+## Check it
+
+Compose stops with the name of a missing required variable. With a complete `.env` it lists the services:
+
+```bash
+docker compose config --services
+```
+
+```text
+postgres
+prepare
+migrate
+reverb
+scheduler
+web
+worker
+```

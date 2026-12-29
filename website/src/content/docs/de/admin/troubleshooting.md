@@ -13,3 +13,16 @@ description: Erste Prüfungen, wenn etwas nicht funktioniert.
 | `413` bei einer API-Anfrage | Der Körper ist größer als 64 KiB, die Grenze von `/api/`. |
 
 Diese Seite wächst mit jeder Version.
+
+## Prüfe es
+
+```bash
+docker compose exec web php artisan tesserarr:selftest
+```
+
+```text
+OK    database       The database answers.
+OK    migrations     Every migration of this release has run.
+...
+Result: ok
+```

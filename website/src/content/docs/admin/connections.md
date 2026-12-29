@@ -116,3 +116,17 @@ whether it answered. Nothing the service says is shown, redirects are not follow
 ## Remove
 
 **Remove connection** forgets address and key. Nothing changes at the service.
+
+## Check it
+
+```bash
+docker compose exec web php artisan tesserarr:connection:test --all
+```
+
+```text
+Plex [plex] plex: ok, version 1.42.2, 42 ms
+Sonarr [sonarr] sonarr: ok, version 4.0.15, 6 ms
+Syncthing [syncthing] syncthing: ok, version v2.2.0, 6 ms
+```
+
+The command ends with exit code 0 only when every connection is `ok`.

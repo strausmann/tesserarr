@@ -139,3 +139,16 @@ healthcheck:
 
 Das Protokoll der Konsole steht auf der [Protokollseite](/tesserarr/de/admin/audit-log/): Jeder Befehl, der etwas
 ändert, schreibt einen Eintrag mit der Herkunft *CLI*.
+
+## Prüfe es
+
+```bash
+docker compose exec web php artisan tesserarr:selftest
+```
+
+```text
+OK    database       The database answers.
+OK    migrations     Every migration of this release has run.
+...
+Result: ok
+```

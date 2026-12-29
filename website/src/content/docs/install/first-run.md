@@ -13,7 +13,7 @@ holding the one-time **setup code** can become the first operator.
    First run: no operator yet. Setup code (valid 24 hours, once): <43 characters>
    ```
 
-   Or print a new one at any time with `docker compose exec web artisan tesserarr:setup-code`. A new code makes every
+   Or print a new one at any time with `docker compose exec web php artisan tesserarr:setup-code`. A new code makes every
    older one invalid.
 2. Open the instance in the browser. Enter the code and choose **Continue**.
 3. Pick a user name and a passkey (recommended) or a password. You are signed in as the operator.
@@ -55,3 +55,18 @@ The step **Create a media share** shows the libraries of every Plex server that 
 
 From the command line, `artisan tesserarr:setup:status` prints the same list (`--json` for scripts, `--user=` to see it
 as one account).
+
+## Check it
+
+```bash
+docker compose exec web php artisan tesserarr:setup:status --user alice
+```
+
+```text
+second_factor  open            required
+mail           open            optional
+...
+3 of 7 steps handled. Next: second_factor.
+```
+
+`second_factor` says `done` once the account has its factor and unused recovery codes.

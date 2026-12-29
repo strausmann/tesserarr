@@ -78,3 +78,15 @@ php artisan tesserarr:audit:prune
 *Ältere*. Filtern lässt sich nach Zeitraum (24 Stunden, 7 Tage, 30 Tage), nach Person oder Konsole (auch nach entfernten Konten),
 nach Aktion und nach Herkunft. *Im Protokoll filtern* auf der Seite eines Kontos zeigt alles, was dieses Konto getan
 hat und was mit ihm getan wurde.
+
+## Prüfe es
+
+Sieh, was die Aufbewahrungsfrist löschen würde, ohne zu löschen:
+
+```bash
+docker compose exec web php artisan tesserarr:audit:prune --dry-run
+```
+
+```text
+0 audit entries older than 365 days would be deleted
+```

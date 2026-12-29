@@ -134,3 +134,16 @@ healthcheck:
 
 The audit log of the console is on the [audit page](/tesserarr/admin/audit-log/): every command that changes something
 writes an entry with the origin *CLI*.
+
+## Check it
+
+```bash
+docker compose exec web php artisan tesserarr:selftest
+```
+
+```text
+OK    database       The database answers.
+OK    migrations     Every migration of this release has run.
+...
+Result: ok
+```

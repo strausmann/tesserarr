@@ -26,3 +26,18 @@ dieser Seite und in der App unter `/docs/api` (Scalar, für angemeldete Nutzer).
    Dokument abweicht, fehlt oder neu ist. Führe den Export aus und checke die Datei mit der Änderung der Route ein.
 2. **API-Qualitätstor.** `scripts/openapi_quality.py` liest das exportierte Dokument und schlägt bei jeder Operation fehl,
    der eine Angabe aus der Tabelle oben fehlt. Lokal: `python3 scripts/openapi_quality.py`.
+
+## Prüfe es
+
+Stell ein Token für ein Recht aus und frag, wer es ist:
+
+```bash
+docker compose exec web php artisan tesserarr:token:issue --name check --preset arr alice
+curl -s -H "Authorization: Bearer <token>" https://media.example.org/api/v1/me
+```
+
+```text
+{"id":1,"username":"alice","display_name":"Alice","permissions":["catalog.browse"]}
+```
+
+Widerrufe es danach mit `tesserarr:token:revoke <id>`; die ID ist die Zahl vor dem `|`.

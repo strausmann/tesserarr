@@ -93,3 +93,17 @@ Nobody removes their own account, the last active operator, or an account that m
 account when you only want to keep someone out for a while.
 
 Every change on this page is written to the [audit log](/tesserarr/admin/audit-log/).
+
+## Check it
+
+Lock and unlock work without the interface, too (the last active operator cannot be locked):
+
+```bash
+docker compose exec web php artisan tesserarr:user:lock alice
+docker compose exec web php artisan tesserarr:user:unlock alice
+```
+
+```text
+Account Alice, alice (id 1) locked.
+Account Alice, alice (id 1) unlocked.
+```

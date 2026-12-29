@@ -345,3 +345,17 @@ einzurichten. Ein sitzungsweites „Passwort bestätigen“ gibt es nicht mehr.
 
 Siehe [Ersteinrichtung](/tesserarr/de/install/first-run/): Solange es keinen Betreiber gibt, macht der Einrichtungscode
 den ersten.
+
+## Prüfe es
+
+Bevor du einen OpenID-Connect-Anbieter anlegst, prüf, ob die Instanz sein Discovery-Dokument erreicht:
+
+```bash
+docker compose exec web curl -s -o /dev/null -w "%{http_code}\n" https://auth.example.org/.well-known/openid-configuration
+```
+
+```text
+200
+```
+
+`000` heißt, der Container erreicht den Anbieter nicht (Name, Route oder Zertifikat).

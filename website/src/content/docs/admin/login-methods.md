@@ -320,3 +320,17 @@ There is no session-wide "confirm password" any more.
 ## First run
 
 See [First run](/tesserarr/install/first-run/): while no operator exists, the setup code makes the first one.
+
+## Check it
+
+Before you add an OpenID Connect provider, check that the instance reaches its discovery document:
+
+```bash
+docker compose exec web curl -s -o /dev/null -w "%{http_code}\n" https://auth.example.org/.well-known/openid-configuration
+```
+
+```text
+200
+```
+
+`000` means the container cannot reach the provider (name, route or certificate).

@@ -116,3 +116,24 @@ minutes. Use `docker inspect` or your monitoring on the container health, not a 
 
 *Revoke satellite* on its page (or `tesserarr:satellite:revoke`) blocks the token at once and gives up its open jobs. The
 container keeps running but is refused and pauses for 15 minutes between tries. Its media shares stay registered.
+
+## Check it
+
+About a minute after the start, on the machine of the satellite:
+
+```bash
+docker compose ps --format "{{.Service}} {{.Health}}"
+```
+
+```text
+tesserarr-satellite healthy
+```
+
+`unhealthy` means that no heartbeat was answered: read `docker compose logs tesserarr-satellite`.
+
+## Update, roll back, remove
+
+A satellite keeps no data. To update or to roll back, set the image tag and run `docker compose up -d`; run it with the
+same version as the central instance. Back up nothing but your compose file: a lost token is replaced by revoking the
+satellite and registering it again. To remove it, run `docker compose down`, delete the token file and revoke the
+satellite.

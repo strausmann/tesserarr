@@ -89,3 +89,13 @@ php artisan tesserarr:token:revoke 42
 `tesserarr:token:issue` erzeugt ein Token für das genannte Konto, begrenzt auf das, was dieses Konto hat, und gibt es
 einmal auf einer eigenen Zeile aus. `tesserarr:token:revoke` nimmt die Kennung des Tokens, die Zahl vor dem Strich.
 Beides steht mit der Konsole als Herkunft im Protokoll.
+
+## Prüfe es
+
+```bash
+docker compose exec web php artisan tesserarr:role:assign alice operator
+```
+
+```text
+Role operator given to Alice, alice (id 1).
+```

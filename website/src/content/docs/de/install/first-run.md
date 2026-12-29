@@ -13,7 +13,7 @@ wer den einmaligen **Einrichtungscode** hat, kann der erste Betreiber werden.
    First run: no operator yet. Setup code (valid 24 hours, once): <43 Zeichen>
    ```
 
-   Oder lass dir jederzeit einen neuen geben: `docker compose exec web artisan tesserarr:setup-code`. Ein neuer Code macht
+   Oder lass dir jederzeit einen neuen geben: `docker compose exec web php artisan tesserarr:setup-code`. Ein neuer Code macht
    jeden älteren ungültig.
 2. Öffne die Instanz im Browser. Gib den Code ein und wähle **Weiter**.
 3. Wähle einen Benutzernamen und einen Passkey (empfohlen) oder ein Passwort. Du bist als Betreiber angemeldet.
@@ -58,3 +58,18 @@ Der Schritt **Medienfreigabe anlegen** zeigt die Bibliotheken jedes Plex-Servers
 
 Auf der Kommandozeile gibt `artisan tesserarr:setup:status` dieselbe Liste aus (`--json` für Skripte, `--user=` für die
 Sicht eines Kontos).
+
+## Prüfe es
+
+```bash
+docker compose exec web php artisan tesserarr:setup:status --user alice
+```
+
+```text
+second_factor  open            required
+mail           open            optional
+...
+3 of 7 steps handled. Next: second_factor.
+```
+
+Bei `second_factor` steht `done`, sobald das Konto seinen Faktor und unbenutzte Wiederherstellungscodes hat.

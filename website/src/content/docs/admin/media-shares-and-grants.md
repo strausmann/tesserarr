@@ -83,3 +83,17 @@ Every rule that is written, removed or taken up again writes **its own entry** (
 entries, in the same transaction as the change: if an entry cannot be written, no rule changes. Only rules that really
 changed are logged (a folder that had no rule to remove writes nothing). A reread of a folder writes the entry of the
 share.
+
+## Check it
+
+```bash
+docker compose exec web php artisan tesserarr:grant:list
+```
+
+```text
++--------+--------+-----------+
+| Share  | Folder | For       |
++--------+--------+-----------+
+| Movies | Alpha  | everybody |
++--------+--------+-----------+
+```

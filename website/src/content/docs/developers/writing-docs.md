@@ -27,3 +27,19 @@ node --test website/scripts/*.test.mjs && node website/scripts/check-locale-pari
 python3 scripts/privacy_scan.py website/src website/public website/openapi
 python3 scripts/privacy_scan.py --suffix .html --suffix .xml website/dist
 ```
+
+## Check it
+
+```bash
+node website/scripts/check-locale-parity.mjs
+node --test website/scripts/page-commands.test.mjs
+```
+
+```text
+locale parity: every page exists in en and de
+...
+# fail 0
+```
+
+The second command fails for a page that shows no command with its expected answer. Add a `bash` block and a `text` block
+after it, or list the page in that file with the reason why it has nothing to run.

@@ -27,3 +27,15 @@ SABnzbd-Download-Client ein und importiert, was über Syncthing ankommt.
 **Stand:** Verfügbar seit 0.1.0; siehe [Verbindungen](/tesserarr/de/admin/connections/).
 
 **Adressen:** Die Adresse darf absichtlich privat sein (deine Dienste laufen im eigenen Netz). Wer Verbindungen verwalten darf, kann Tesserarr daher jeden erreichbaren Host prüfen lassen; siehe [Verbindungen](/tesserarr/de/admin/connections/#wer-dein-netz-abtasten-kann).
+
+## Prüfe es
+
+```bash
+docker compose exec web php artisan tesserarr:connection:test --kind sonarr
+docker compose exec web php artisan tesserarr:connection:test --kind radarr
+```
+
+```text
+Sonarr [sonarr] sonarr: ok, version 4.0.15, 6 ms
+Radarr [radarr] radarr: ok, version 6.0.4, 6 ms
+```

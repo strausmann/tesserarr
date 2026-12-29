@@ -13,3 +13,16 @@ description: First checks when something does not work.
 | `413` on an API request | The body is above 64 KiB, the limit of `/api/`. |
 
 This page grows with every release.
+
+## Check it
+
+```bash
+docker compose exec web php artisan tesserarr:selftest
+```
+
+```text
+OK    database       The database answers.
+OK    migrations     Every migration of this release has run.
+...
+Result: ok
+```

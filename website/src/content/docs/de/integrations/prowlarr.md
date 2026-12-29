@@ -13,3 +13,13 @@ Stammordner und keine Qualitätsprofile, deshalb wird nichts weiter gelesen. Gre
 **Stand:** Verfügbar seit 0.1.0; siehe [Verbindungen](/tesserarr/de/admin/connections/).
 
 **Adressen:** Die Adresse darf absichtlich privat sein (deine Dienste laufen im eigenen Netz). Wer Verbindungen verwalten darf, kann Tesserarr daher jeden erreichbaren Host prüfen lassen; siehe [Verbindungen](/tesserarr/de/admin/connections/#wer-dein-netz-abtasten-kann).
+
+## Prüfe es
+
+```bash
+docker compose exec web php artisan tesserarr:connection:test --kind prowlarr
+```
+
+```text
+Prowlarr [prowlarr] prowlarr: ok, version 2.0.5, 7 ms
+```

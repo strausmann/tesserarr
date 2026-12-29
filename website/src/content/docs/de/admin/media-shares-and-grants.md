@@ -91,3 +91,17 @@ Jede Regel, die geschrieben, entfernt oder wieder aufgenommen wird, schreibt **e
 über 120 Ordner schreibt 120 Einträge, in derselben Transaktion wie die Änderung: Lässt sich ein Eintrag nicht
 schreiben, ändert sich keine Regel. Protokolliert werden nur Regeln, die sich wirklich geändert haben (ein Ordner ohne
 Regel zum Wegnehmen schreibt nichts). Das erneute Lesen eines Ordners schreibt den Eintrag der Freigabe.
+
+## Prüfe es
+
+```bash
+docker compose exec web php artisan tesserarr:grant:list
+```
+
+```text
++--------+--------+-----------+
+| Share  | Folder | For       |
++--------+--------+-----------+
+| Movies | Alpha  | everybody |
++--------+--------+-----------+
+```

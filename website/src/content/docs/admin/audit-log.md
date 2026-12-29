@@ -75,3 +75,15 @@ php artisan tesserarr:audit:prune
 *Older*. Filter by period (24 hours, 7 days, 30 days), by person or the console (removed accounts included), by action
 and by origin. *Filter in the log* on the page of an account shows everything that account did and everything done to
 it.
+
+## Check it
+
+See what the retention would delete, without deleting:
+
+```bash
+docker compose exec web php artisan tesserarr:audit:prune --dry-run
+```
+
+```text
+0 audit entries older than 365 days would be deleted
+```

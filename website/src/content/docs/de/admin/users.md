@@ -100,3 +100,17 @@ Niemand entfernt das eigene Konto, den letzten aktiven Betreiber oder ein Konto,
 Konto, wenn du jemanden nur vorübergehend aussperren willst.
 
 Jede Änderung auf dieser Seite landet im [Protokoll](/tesserarr/de/admin/audit-log/).
+
+## Prüfe es
+
+Sperren und Entsperren gehen auch ohne Oberfläche (den letzten aktiven Betreiber kannst du nicht sperren):
+
+```bash
+docker compose exec web php artisan tesserarr:user:lock alice
+docker compose exec web php artisan tesserarr:user:unlock alice
+```
+
+```text
+Account Alice, alice (id 1) locked.
+Account Alice, alice (id 1) unlocked.
+```

@@ -57,3 +57,18 @@ Die Zähler enthalten nur einen Hash der Adresse mit einem Schlüssel, nie die A
 
 Anfragekörper sind zweifach begrenzt: der Webserver im Image weist Körper über 2 MiB ab, die Anwendung Körper über 64 KiB
 auf `/api/` mit `413`. Eine Proxy-Grenze darunter schadet nicht; eine höhere bewirkt nichts.
+
+## Prüfe es
+
+```bash
+curl -s https://media.example.org/up
+docker compose logs web --tail 1
+```
+
+```text
+ok
+web-1  | 203.0.113.7 - - [29/Dec/2026:22:22:14 +0000] "GET /up HTTP/1.1" 200 2 "-" "curl/8.14.1"
+```
+
+Die Zeile beginnt mit der Adresse des Clients. Steht dort die Adresse des Proxys, stimmt `TESSERARR_TRUSTED_PROXIES`
+nicht.

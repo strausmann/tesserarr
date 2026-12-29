@@ -53,3 +53,18 @@ The counters hold only a keyed hash of the address, never the address itself.
 
 Request bodies are limited twice: the image's web server refuses bodies above 2 MiB, the application refuses bodies
 above 64 KiB on `/api/` with `413`. A proxy limit below these values breaks nothing; a higher one has no effect.
+
+## Check it
+
+```bash
+curl -s https://media.example.org/up
+docker compose logs web --tail 1
+```
+
+```text
+ok
+web-1  | 203.0.113.7 - - [29/Dec/2026:22:22:14 +0000] "GET /up HTTP/1.1" 200 2 "-" "curl/8.14.1"
+```
+
+The line starts with the address of the client. When it shows the address of the proxy, `TESSERARR_TRUSTED_PROXIES` is
+not right.

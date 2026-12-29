@@ -100,3 +100,26 @@ Normalbetrieb ungesetzt: Eine gesetzte Variable sperrt ihr Feld in der Oberfläc
 | `TESSERARR_RELEASE_CHECK` | `false` | Nur auf Wunsch. `true`: Die Zentrale fragt alle sechs Stunden bei den GitHub-Releases von Tesserarr nach, ob es eine neuere Version gibt, nur mit dem User-Agent `Tesserarr`; der Betreiber sieht es unter „Über“. `false` sendet nichts. Siehe [Version und Aktualisierungen](/tesserarr/de/using/updates/). |
 | `TESSERARR_RELEASE_CHECK_TIMEOUT` | `5` | Sekunden, die die Prüfung auf eine Antwort wartet. |
 | `TESSERARR_RELEASE_CHECK_URL` | das neueste Release von `strausmann/tesserarr` auf `api.github.com` | Wo die Prüfung fragt, für einen Spiegel, der wie die Releases-API von GitHub antwortet. |
+
+## Variablen der Compose-Datei
+
+`deploy/compose.yaml` liest zwei weitere aus der `.env`: `TESSERARR_IMAGE_TAG` (der Image-Tag, Pflicht) und
+`TESSERARR_HTTP_BIND` (wo der Webserver auf dem Host lauscht, Standard `127.0.0.1:8080`).
+
+## Prüfe es
+
+Compose bricht mit dem Namen einer fehlenden Pflichtvariable ab. Mit vollständiger `.env` listet es die Dienste:
+
+```bash
+docker compose config --services
+```
+
+```text
+postgres
+prepare
+migrate
+reverb
+scheduler
+web
+worker
+```
