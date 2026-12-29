@@ -140,6 +140,7 @@
         {
             "description": "The documentation website (website/) is published to GitHub Pages, not part of the image: one group, chore(deps).",
             "matchFileNames": ["website/package.json"],
+            "semanticCommitType": "chore",
             "groupName": "website"
         },
         {
