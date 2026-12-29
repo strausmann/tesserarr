@@ -20,6 +20,7 @@ import urllib.parse
 import urllib.request
 
 KEY = "v2-experiment-key"
+IDS = {}  # device ids of both sides, filled by main()
 SIDES = {
     "sender": ("http://sender:8384", "/sender"),
     "receiver": ("http://receiver:8384", "/receiver"),
@@ -80,10 +81,18 @@ def file_info(side, folder, name):
         raise
 
 
+def receiver_entries(folder, name):
+    """The receiver's entries in the sender's availability list of a file."""
+    info = file_info("sender", folder, name) or {}
+    return [peer for peer in info.get("availability") or [] if peer["id"] == IDS["receiver"]]
+
+
 def receiver_has_current_version(folder, name):
-    """True when the sender's index lists the receiver as holder of the current version."""
-    info = file_info("sender", folder, name)
-    return bool(info) and IDS["receiver"] in [peer["id"] for peer in info.get("availability") or []]
+    """True when the receiver holds the whole current version.
+
+    An entry with fromTemporary stands for blocks of a download still running.
+    """
+    return any(peer.get("fromTemporary") is False for peer in receiver_entries(folder, name))
 
 
 def receiver_status(folder):
@@ -153,18 +162,22 @@ def signal_scenario():
     print("\n## signal: sender sendonly, receiver receiveonly, sender limited to 1024 KiB/s")
     make_folder(folder, "sendonly", "receiveonly")
     api("sender", "PATCH", f"/rest/config/devices/{IDS['receiver']}", {"maxSendKbps": 1024})
-    write("sender", folder, "large.bin", 8 << 20)
+    # The availability answer asks about the first block: fetch that one first, so that
+    # a running download shows up as a temporary entry.
+    api("receiver", "PATCH", f"/rest/config/folders/{folder}", {"blockPullOrder": "inOrder"})
+    write("sender", folder, "large.bin", 24 << 20)
     scan(folder)
     samples = []
 
     def finished():
         state = completion(folder)
         present = os.path.exists(path("receiver", folder, "large.bin"))
-        sample = (state["needBytes"] > 0, receiver_has_current_version(folder, "large.bin"), present)
+        temporary = any(peer.get("fromTemporary") for peer in receiver_entries(folder, "large.bin"))
+        sample = (state["needBytes"] > 0, receiver_has_current_version(folder, "large.bin"), present, temporary)
         if not samples or samples[-1] != sample:
             samples.append(sample)
-            report("a sample", has_current=sample[1], receiver_file=sample[2], **state)
-        return sample == (False, True, True)
+            report("a sample", has_current=sample[1], receiver_file=sample[2], temporary_entry=temporary, **state)
+        return sample == (False, True, True, False)
 
     wait_for("the large file", finished, 90)
     api("sender", "PATCH", f"/rest/config/devices/{IDS['receiver']}", {"maxSendKbps": 0})
@@ -196,20 +209,25 @@ def signal_scenario():
            **completion(folder))
 
 
-for side in SIDES:
-    wait_for(f"the {side} API", lambda side=side: api(side, "GET", "/rest/system/status"), 90)
-IDS = {side: api(side, "GET", "/rest/system/status")["myID"] for side in SIDES}
-for side, peer in (("sender", "receiver"), ("receiver", "sender")):
-    api(side, "PATCH", "/rest/config/options", {
-        "globalAnnounceEnabled": False, "localAnnounceEnabled": False, "relaysEnabled": False,
-        "natEnabled": False, "urAccepted": -1, "crashReportingEnabled": False, "limitBandwidthInLan": True,
-    })
-    api(side, "PUT", f"/rest/config/devices/{IDS[peer]}",
-        {"deviceID": IDS[peer], "name": peer, "addresses": [f"tcp://{peer}:22000"]})
+def main():
+    for side in SIDES:
+        wait_for(f"the {side} API", lambda side=side: api(side, "GET", "/rest/system/status"), 90)
+    IDS.update({side: api(side, "GET", "/rest/system/status")["myID"] for side in SIDES})
+    for side, peer in (("sender", "receiver"), ("receiver", "sender")):
+        api(side, "PATCH", "/rest/config/options", {
+            "globalAnnounceEnabled": False, "localAnnounceEnabled": False, "relaysEnabled": False,
+            "natEnabled": False, "urAccepted": -1, "crashReportingEnabled": False, "limitBandwidthInLan": True,
+        })
+        api(side, "PUT", f"/rest/config/devices/{IDS[peer]}",
+            {"deviceID": IDS[peer], "name": peer, "addresses": [f"tcp://{peer}:22000"]})
 
-print("Syncthing " + api("sender", "GET", "/rest/system/version")["version"])
-for sender_type in ("sendonly", "sendreceive"):
-    for receiver_type in ("receiveonly", "sendreceive"):
-        ignore_scenario(sender_type, receiver_type)
-signal_scenario()
-print("\ndone")
+    print("Syncthing " + api("sender", "GET", "/rest/system/version")["version"])
+    for sender_type in ("sendonly", "sendreceive"):
+        for receiver_type in ("receiveonly", "sendreceive"):
+            ignore_scenario(sender_type, receiver_type)
+    signal_scenario()
+    print("\ndone")
+
+
+if __name__ == "__main__":
+    main()

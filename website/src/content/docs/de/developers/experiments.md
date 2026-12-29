@@ -51,7 +51,13 @@ Empfängers auf „Nur empfangen“ steht; mit „Senden & Empfangen“ auf beid
 ### Gibt es ein verlässliches Signal für „vollständig abgeholt“?
 
 Ja, je Datei: `GET /rest/db/file?folder=…&file=…` beim Absender nennt unter `availability` die Geräte, die die aktuelle
-Version haben. Der Empfänger steht dort, sobald er die ganze Datei hat (Ordnertypen „Nur senden“ und „Nur empfangen“).
+Version haben. Ein Eintrag mit `"fromTemporary": false` heißt, dass der Empfänger die ganze Datei hat (Ordnertypen „Nur
+senden“ und „Nur empfangen“).
+
+- **Prüfe `fromTemporary`, nicht nur die Geräte-ID.** Ein Eintrag mit `true` steht für Blöcke eines noch laufenden
+  Downloads ([Quelltext von Syncthing 2.2.0](https://github.com/syncthing/syncthing/blob/v2.2.0/lib/model/model.go#L2666-L2706)).
+  Die Läufe dieses Versuchs haben keinen solchen Eintrag erzeugt; die Regel sichert
+  `python3 -m unittest discover -s e2e/experiments/v2` ab.
 
 - Es beschreibt den Stand **jetzt**. Hat der Empfänger die Datei wegverschoben, fiel er wieder aus der Liste. Wer „hat sie
   einmal abgeholt“ braucht, muss sich das erste Mal merken.

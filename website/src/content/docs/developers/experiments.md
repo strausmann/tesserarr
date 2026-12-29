@@ -50,7 +50,13 @@ Only; with Send & Receive on both sides it destroys the original.
 ### Is there a reliable "fully fetched" signal?
 
 Yes, per file: `GET /rest/db/file?folder=…&file=…` on the sender lists in `availability` the devices that hold the current
-version. The receiver appears there once it has the whole file (folder types Send Only and Receive Only).
+version. An entry with `"fromTemporary": false` means the receiver has the whole file (folder types Send Only and Receive
+Only).
+
+- **Read `fromTemporary`, not only the device ID.** An entry with `true` stands for blocks of a download that is still
+  running ([Syncthing 2.2.0 source](https://github.com/syncthing/syncthing/blob/v2.2.0/lib/model/model.go#L2666-L2706)).
+  The runs of this experiment produced no such entry; the rule is covered by
+  `python3 -m unittest discover -s e2e/experiments/v2`.
 
 - It describes **now**. When the receiver moved the file away, the receiver dropped out of the list again. Whoever needs
   "has fetched it once" must remember the first time.
