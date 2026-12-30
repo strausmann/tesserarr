@@ -81,6 +81,12 @@ final class CarryOver
         return $result;
     }
 
+    /** As MfaPolicy::hasSecondFactor, over what was read from one database. */
+    private function hasFactor(AccessRecords $records, int $id): bool
+    {
+        return $records->accounts[$id]['totp'] !== null || in_array($id, array_column($records->passkeys, 'user'), true);
+    }
+
     private function sharesAnything(AccessRecords $backup, AccessRecords $now): bool
     {
         foreach (array_keys($backup->accounts) as $id) {
@@ -242,6 +248,10 @@ final class CarryOver
             };
             $lock = sprintf('tesserarr:user:lock --id=%d', $id);
             $resetFactor = ['reset it on the Users page of this account under second factors, or lock the account', $lock];
+            // An own factor is asked for at every sign-in (ADR-0029); without it the sign-in alone is enough again.
+            if ($this->hasFactor($now, $id) && ! $this->hasFactor($backup, $id)) {
+                $add('second factor set up since the backup is gone: signing in works without one again', 'have the account set it up again on its Account page; until then lock it', $lock);
+            }
             foreach ($backup->passkeys as $key => $passkey) {
                 if ($passkey['user'] === $id && ! isset($now->passkeys[$key])) {
                     $add(sprintf('passkey "%s" removed since the backup', $passkey['name']), ...$resetFactor);

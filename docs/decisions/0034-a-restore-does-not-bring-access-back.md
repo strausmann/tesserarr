@@ -37,8 +37,8 @@ would return in the state of the backup, undoing every revocation made since.
    `--without-comparison` is given. Installations are told apart by a number in `instance_identity`, never by entries
    that retention deletes. A backup without a number is compared, unless it shares no account, token or satellite with
    the database in use; then it counts as not comparable.
-7. Ways in of an existing account (passkeys, second factors, identities, password, recovery codes), access rules, rights
-   and loosened second factor rules are reported per account, never changed.
+7. Ways in of an existing account (passkeys, second factors, identities, password, recovery codes), second factors set
+   up since that are gone, access rules, rights and loosened second factor rules are reported per account, never changed.
 8. The output names things, never tokens, hashes or addresses of accounts. The log entry of the restore holds numbers,
    fixed words and the file name of the backup, never a provider name. Suggested commands are built from fixed words and
    numbers. The log entry goes into the restored database.

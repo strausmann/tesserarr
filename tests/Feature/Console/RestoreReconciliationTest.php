@@ -918,6 +918,26 @@ it('moves a backup without an installation number only when told not to compare'
         ->and(DB::table('personal_access_tokens')->count())->toBe(1);
 });
 
+it('reports a second factor that is gone after the restore', function () {
+    $totp = account('careful');
+    $key = account('keyholder');
+    $still = account('both');
+    DB::table('users')->where('id', $still->id)->update(['two_factor_secret' => 'sealed', 'two_factor_confirmed_at' => now()]);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('users')->where('id', $totp->id)->update(['two_factor_secret' => 'sealed-new', 'two_factor_confirmed_at' => now()]);
+    DB::table('passkeys')->insert(['user_id' => $key->id, 'name' => 'new key', 'credential_id' => 'cred-9', 'credential' => '{}']);
+    DB::table('passkeys')->insert(['user_id' => $still->id, 'name' => 'another', 'credential_id' => 'cred-10', 'credential' => '{}']);
+
+    $output = restoreOutput();
+
+    expect($output)->toContain('#'.$totp->id.' careful: second factor set up since the backup is gone')
+        ->toContain('tesserarr:user:lock --id='.$totp->id)
+        ->toContain('#'.$key->id.' keyholder: second factor set up since the backup is gone')
+        ->not->toContain('#'.$still->id.' both: second factor')
+        ->not->toContain('Nothing was revoked')->not->toContain('sealed')
+        ->and(AuditEntry::query()->where('action', 'database.restore')->sole()->context['accounts_to_check'])->toBe([$totp->id, $key->id]);
+});
+
 it('counts an account or satellite with the same id but another creation time as gone', function () {
     $user = account('somebody');
     $satellite = satellite('attic');
