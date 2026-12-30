@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it, vi } from 'vitest';
-import { guardHistory } from './history-guard';
+import { guardHistory, noteAccount } from './history-guard';
 
 function fakeWindow(state: unknown, type = 'navigate') {
     const listeners: ((event: PopStateEvent) => void)[] = [];
@@ -13,7 +13,19 @@ function fakeWindow(state: unknown, type = 'navigate') {
         }),
     };
     const reload = vi.fn();
+    const storage = (items: Map<string, string>) => ({
+        getItem: (name: string) => items.get(name) ?? null,
+        setItem: (name: string, value: string) => items.set(name, value),
+        removeItem: (name: string) => items.delete(name),
+    });
+    const tab = new Map([
+        ['historyKey', 'key'],
+        ['historyIv', 'iv'],
+    ]);
+    const shared = new Map<string, string>();
     const win = {
+        sessionStorage: storage(tab),
+        localStorage: storage(shared),
         history,
         location: { reload },
         performance: { getEntriesByType: () => [{ type }] },
@@ -34,7 +46,7 @@ function fakeWindow(state: unknown, type = 'navigate') {
         return stopImmediatePropagation;
     };
 
-    return { win, history, reload, pop };
+    return { win, history, reload, pop, tab, shared };
 }
 
 const clear = { page: { component: 'admin/Users', props: { users: [] } } };
@@ -83,5 +95,62 @@ describe('guardHistory', () => {
         guardHistory(win);
 
         expect(history.replaceState).not.toHaveBeenCalled();
+    });
+});
+
+describe('the account of a tab', () => {
+    it.each([
+        ['another account', 8],
+        ['nobody', null],
+    ])('drops the key of the tab once an answer is for %s', (_name, next) => {
+        const { win, tab } = fakeWindow(null);
+        noteAccount(7, win);
+
+        noteAccount(next, win);
+
+        expect(tab.has('historyKey')).toBe(false);
+        expect(tab.has('historyIv')).toBe(false);
+    });
+
+    it('keeps the key on the first page and while the account stays', () => {
+        const { win, tab } = fakeWindow(null);
+
+        noteAccount(7, win);
+        noteAccount(7, win);
+
+        expect(tab.has('historyKey')).toBe(true);
+    });
+
+    it('drops the key before going back once another tab heard of another account', () => {
+        const { win, tab, shared, pop } = fakeWindow(null);
+        noteAccount(7, win);
+        guardHistory(win);
+        shared.set('tesserarr.last-account', '8');
+
+        const stop = pop(sealed);
+
+        expect(tab.has('historyKey')).toBe(false);
+        // Inertia cannot read the entry any more and asks the server.
+        expect(stop).not.toHaveBeenCalled();
+    });
+
+    it('drops the key when the tab is loaded again behind another one', () => {
+        const { win, tab, shared } = fakeWindow(sealed, 'back_forward');
+        noteAccount(7, win);
+        shared.set('tesserarr.last-account', '');
+
+        guardHistory(win);
+
+        expect(tab.has('historyKey')).toBe(false);
+    });
+
+    it('keeps the key when going back in step with the other tabs', () => {
+        const { win, tab, pop } = fakeWindow(null);
+        noteAccount(7, win);
+        guardHistory(win);
+
+        pop(sealed);
+
+        expect(tab.has('historyKey')).toBe(true);
     });
 });

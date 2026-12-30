@@ -122,6 +122,26 @@ for (const [context, origin, form] of [
             }
         });
 
+        test('Back in a second tab shows nothing once the account signed out in the first', async ({
+            context,
+            page,
+        }) => {
+            await readAccounts(page, origin);
+            const other = await context.newPage();
+            await other.goto(`${origin}/account`);
+            await other.getByRole('button', { name: 'Abmelden' }).click();
+            await expect(other).toHaveURL(`${origin}/login`);
+            await signInAt(other, origin, 'friend');
+            await other.waitForLoadState('networkidle');
+
+            const asked = page.waitForResponse(`${origin}/users`);
+            await page.goBack();
+            await asked;
+            await page.waitForLoadState('networkidle');
+
+            await expect(accounts(page)).toHaveCount(0);
+        });
+
         test('Back shows nothing of the account before once another one signed in', async ({
             page,
         }) => {

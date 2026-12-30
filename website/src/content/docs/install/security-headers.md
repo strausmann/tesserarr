@@ -29,8 +29,8 @@ The interface keeps the pages a person has seen in the browser history, so that 
 - Over plain http a browser cannot encrypt. The interface then shows no kept page at all: Back loads the page from the
   server.
 
-The key belongs to one tab. A second tab that was signed in keeps its own history until it loads a page again; close
-the other tabs on a shared computer.
+Other tabs of the same browser follow: before Back shows anything, a tab drops its key when another tab has heard of
+another account or of none.
 
 ### HSTS: off until you switch it on
 

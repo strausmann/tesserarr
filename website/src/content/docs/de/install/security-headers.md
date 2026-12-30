@@ -30,8 +30,8 @@ Die Oberfläche behält die gesehenen Seiten im Verlauf des Browsers, damit „Z
 - Über reines http kann ein Browser nicht verschlüsseln. Die Oberfläche zeigt dann keine aufbewahrte Seite: „Zurück“
   lädt die Seite vom Server.
 
-Der Schlüssel gehört zu einem Tab. Ein zweiter Tab, der angemeldet war, behält seinen Verlauf, bis er wieder eine Seite
-lädt; schließ auf einem gemeinsam genutzten Rechner die anderen Tabs.
+Andere Tabs desselben Browsers ziehen mit: Bevor „Zurück“ etwas zeigt, verwirft ein Tab seinen Schlüssel, wenn ein
+anderer Tab von einem anderen Konto oder von keinem erfahren hat.
 
 ### HSTS: aus, bis du es einschaltest
 

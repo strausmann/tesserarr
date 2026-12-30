@@ -24,7 +24,8 @@ application does not trust, a request over https arrives as http.
    `__Host-` prefix where its attributes allow it. `SESSION_SECURE_COOKIE` overrides. The self-test reports a request
    for that host that arrived as http.
 2. A page of a signed-in account is `no-store` and, where the browser can encrypt (https or localhost), its history
-   entry is encrypted; the key is dropped on every page without an account and on the first page of an account. Over
+   entry is encrypted; the key is dropped on every page without an account and on the first page of an account, in
+   every tab of the browser. Over
    plain http the client shows no kept page. Encryption is never asked of a page over plain http.
 3. A route asks its permission before it looks up the record it names, so a missing and a forbidden record answer alike.
 4. The audit log keeps an account as its ID; names are looked up when it is shown.
@@ -38,8 +39,8 @@ application does not trust, a request over https arrives as http.
 
 ## Consequences
 
-Sessions of an https installation end once. Such an installation must be opened over https. Another open tab keeps its
-own history key.
+Sessions of an https installation end once. Such an installation must be opened over https. The browser keeps the ID
+of the last account in local storage.
 
 ## Enforced by
 
