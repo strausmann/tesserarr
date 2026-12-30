@@ -186,7 +186,7 @@ widerrufen, ein privater Schlüssel oder mehr als ein Schlüssel im Block. Läuf
 eingereiht wurde, scheitert diese Mail, statt unverschlüsselt hinauszugehen.
 
 Ein Block wird auch abgelehnt, wenn er etwas anderes enthält als die Pakete eines öffentlichen Schlüssels (etwa
-komprimierte Daten). Die Prüfung läuft getrennt vom Webserver mit einer Grenze für Zeit und Speicher; ein Schlüssel,
+komprimierte Daten). Prüfung und jede Verschlüsselung laufen getrennt vom Webserver mit einer Grenze für Zeit und Speicher; ein Schlüssel,
 der darin nicht durchkommt, etwa mit ungewöhnlich großen Parametern, wird abgelehnt. Die üblichen Arten gehen durch.
 
 Ein hinterlegter Schlüssel, der inzwischen abgelaufen ist oder widerrufen wurde, fällt auf, bevor etwas verschickt

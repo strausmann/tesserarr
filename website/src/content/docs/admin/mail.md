@@ -167,7 +167,7 @@ audit log records `mail.withheld_no_key`.
 
 Keys are refused when they cannot encrypt: no encryption subkey, expired, revoked, a private key, or more than one key in
 the block. A block is also refused when it holds anything but the packets of a public key (compressed data, for
-example). The check runs apart from the web server with a limit of time and memory; a key that does not get through it,
+example). The check and each encryption run apart from the web server with a limit of time and memory; a key that does not get through it,
 such as one with unusually large parameters, is refused. The usual kinds pass. A key that expires after an invitation was queued makes
 that mail fail instead of going out unencrypted.
 

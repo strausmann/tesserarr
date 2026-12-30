@@ -7,10 +7,7 @@ declare(strict_types=1);
 
 namespace App\Mail;
 
-use OpenPGP\OpenPGP;
-use OpenPGP\Type\KeyInterface;
 use SensitiveParameter;
-use Throwable;
 
 /**
  * The OpenPGP public key of a recipient (php-privacy/openpgp, RFC 9580). It is
@@ -26,15 +23,14 @@ final class RecipientKey
     public const MAX_BYTES = 65536;
 
     private function __construct(
-        public readonly KeyInterface $key,
         #[SensitiveParameter] public readonly string $armored,
         public readonly string $fingerprint,
         public readonly KeyFacts $facts,
     ) {}
 
     /**
-     * The shape of the block first (PublicKeyPackets), then the library in a process with limits (KeyCheck). Only a
-     * key that passed both is read here, for the encryption: what was checked in time there is checked in time here.
+     * The shape of the block first (PublicKeyPackets), then the library in a process with limits (KeyCheck). The key
+     * is never read by the library in this process.
      *
      * @throws InvalidRecipientKey
      */
@@ -56,13 +52,8 @@ final class RecipientKey
         if ($facts->reason !== null) {
             throw new InvalidRecipientKey($facts->reason);
         }
-        try {
-            $key = OpenPGP::readPublicKeys($armored)[0];
-        } catch (Throwable) {
-            throw new InvalidRecipientKey('unreadable');
-        }
 
-        return new self($key, $armored, (string) $facts->fingerprint, $facts);
+        return new self($armored, (string) $facts->fingerprint, $facts);
     }
 
     /** What is known of a stored key, also of one that no longer encrypts; null when the check tells nothing. */

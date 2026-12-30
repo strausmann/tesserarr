@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 use App\Mail\InvalidRecipientKey;
 use App\Mail\KeyCheck;
+use App\Mail\KeyFacts;
+use App\Mail\PgpMimeEncrypter;
 use App\Mail\PublicKeyPackets;
 use App\Mail\RecipientKey;
 use OpenPGP\Common\Armor;
@@ -16,6 +18,7 @@ use OpenPGP\Enum\KeyAlgorithm;
 use OpenPGP\Enum\KeyType;
 use OpenPGP\Enum\RSAKeySize;
 use OpenPGP\OpenPGP;
+use Symfony\Component\Mime\Email;
 use Tests\Support\Mail\CraftedKeys;
 use Tests\Support\Mail\TestKeys;
 
@@ -111,7 +114,11 @@ function answeredInTime(string $armored): string
 
 it('ends the check of a key that would take the library too long', function () {
     // RSA with an exponent as long as its modulus: each of the signatures is slow to check.
-    expect(answeredInTime(signedKey(CraftedKeys::RSA, CraftedKeys::rsa(3072, 3071), 250)))->toBe('too_costly');
+    app()->instance(KeyCheck::class, new KeyCheck(1.0));
+    $started = hrtime(true);
+
+    expect(refusedAs(signedKey(CraftedKeys::RSA, CraftedKeys::rsa(3072, 3071), 250)))->toBe('too_costly')
+        ->and((hrtime(true) - $started) / 1e9)->toBeLessThan(3.0);
 });
 
 it('answers in time for keys built to be expensive', function (int $algorithm, string $material, int $count) {
@@ -133,6 +140,36 @@ it('refuses a key the library cannot read without running out of memory', functi
     }
 
     expect(answeredInTime($key->toPublic()->armor()))->not->toBe('accepted');
+});
+
+it('refuses a key the library judges as usable but cannot encrypt to', function () {
+    // A valid encryption subkey beside a revoked signing subkey and a revoked user id: judging passes, the
+    // encryption asks for the preferences of the user id and the library calls itself without end.
+    $key = OpenPGP::generateKey(['Loop <loop@example.invalid>'], TestKeys::PASSPHRASE, KeyType::Ecc, curve: Ecc::Ed25519);
+    $key = $key->addSubkey(TestKeys::PASSPHRASE, KeyAlgorithm::EdDsaLegacy, curve: Ecc::Ed25519, forSigning: true)->decrypt(TestKeys::PASSPHRASE);
+    foreach ($key->getSubkeys() as $subkey) {
+        if ($subkey->isSigningKey()) {
+            $key = $key->revokeSubkey($subkey->getKeyID());
+        }
+    }
+    $armored = $key->revokeUser('Loop <loop@example.invalid>')->toPublic()->armor();
+
+    expect(KeyFacts::judge($armored)->reason)->toBeNull()
+        ->and(answeredInTime($armored))->not->toBe('accepted');
+});
+
+it('sends nothing and goes on when the encryption does not end', function () {
+    $script = (string) tempnam(sys_get_temp_dir(), 'key-check-');
+    file_put_contents($script, '<?php $all = []; while (true) { $all[] = str_repeat("x", 1 << 20); }');
+    [$public] = TestKeys::pair();
+    $email = (new Email)->text('the link');
+
+    try {
+        expect(fn () => (new PgpMimeEncrypter(new KeyCheck(10.0, $script)))->seal($email, $public))->toThrow(InvalidRecipientKey::class);
+        expect($email->getTextBody())->toBe('the link');
+    } finally {
+        unlink($script);
+    }
 });
 
 it('ends a check by its time and by its memory', function (string $code, float $seconds) {

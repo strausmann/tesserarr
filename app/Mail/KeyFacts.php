@@ -28,8 +28,8 @@ final class KeyFacts
     ) {}
 
     /**
-     * Asks the library. It checks signatures with whatever the key names, so this runs only in the process of
-     * KeyCheck, which ends it when it takes too long or too much memory. Needs no framework.
+     * Asks the library. It checks signatures with whatever the key names, so this runs only as part of KeyWork, in
+     * the process of KeyCheck. Needs no framework.
      */
     public static function judge(#[SensitiveParameter] string $armored): self
     {

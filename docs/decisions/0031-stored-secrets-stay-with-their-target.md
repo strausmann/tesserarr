@@ -26,8 +26,10 @@ outside services differed in what they accepted as an answer.
    environment and refuses the address ranges of one shared list (`AddressRanges`).
 3. A secret on a satellite goes to the configured address including its path.
 4. Of a PGP key, own code checks only the shape (size, number of packets, no compressed or encrypted packet, one
-   public key) and changes nothing. Whether it is valid, revoked or expired the library decides, in a process with a
-   limit of time and memory; a check that does not end refuses the key. What a page shows of a key is noted
+   public key) and changes nothing. Whether it is valid, revoked or expired the library decides. Everything it does
+   with the key, the encryption included, runs in a process with a limit of time and memory: a probe is encrypted
+   when the key is stored, and each mail is checked and encrypted there. Work that does not end refuses the key;
+   nothing goes out unencrypted. What a page shows of a key is noted
    (encrypted) when it is stored.
 
 ## Rejected alternatives
