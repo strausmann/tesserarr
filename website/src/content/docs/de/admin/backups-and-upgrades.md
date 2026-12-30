@@ -71,6 +71,10 @@ Der einmalige Container `migrate` führt `artisan tesserarr:migrate` aus, bevor 
    Start, braucht keine.
 3. Erst dann migriert er.
 
+Vor all dem wartet er bis zu 60 Sekunden auf den Datenbankserver, denn ein Neustart aller Container auf einmal (eine
+Stack-Verwaltung, ein Neustart des Hosts) hält ihre Reihenfolge nicht ein. Geht die Verbindung vor der ersten Migration
+verloren, fängt er von vorn an, höchstens dreimal. Ab der ersten Migration versucht er nichts ein zweites Mal.
+
 Die Version im Dateinamen ist die Version, die gerade migrieren wollte. Der Dump enthält also den Stand **davor**.
 
 ## Wenn eine Migration scheitert

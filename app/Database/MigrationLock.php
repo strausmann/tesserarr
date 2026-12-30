@@ -18,5 +18,8 @@ interface MigrationLock
      */
     public function acquire(int $timeoutSeconds): bool;
 
+    /** Whether the lock is still held: it falls when its session ends. */
+    public function held(): bool;
+
     public function release(): void;
 }

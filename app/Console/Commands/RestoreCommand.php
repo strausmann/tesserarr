@@ -14,6 +14,9 @@ use App\Database\Backup\DatabaseRestorer;
 use App\Database\Backup\DatabaseSwap;
 use App\Database\Backup\PreMigrateBackups;
 use App\Database\Backup\RestoreFailed;
+use App\Database\DatabaseFailure;
+use App\Database\DatabaseUnavailable;
+use App\Database\DatabaseWait;
 use App\Database\MigrationLock;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
@@ -49,11 +52,12 @@ final class RestoreCommand extends Command
 
     protected $signature = 'tesserarr:restore
         {file? : name of a backup in the backup folder; without it the backups are listed}
-        {--remove-leftovers : drop the databases an interrupted restore left behind}';
+        {--remove-leftovers : drop the databases an interrupted restore left behind}
+        {--database-timeout=60 : seconds to wait for the database server to answer}';
 
     protected $description = 'Restore a backup into the database; the current database is kept under another name';
 
-    public function handle(DatabaseRestorer $restorer, DatabaseSwap $swap, MigrationLock $lock): int
+    public function handle(DatabaseRestorer $restorer, DatabaseSwap $swap, MigrationLock $lock, DatabaseWait $wait): int
     {
         $backups = new PreMigrateBackups((string) config('tesserarr.backup.dir'));
         $file = $this->argument('file');
@@ -62,7 +66,7 @@ final class RestoreCommand extends Command
                 return $this->refuse('--remove-leftovers takes no file name.');
             }
 
-            return $this->locked($lock, fn (): int => $this->removeLeftovers($swap));
+            return $this->locked($wait, $lock, fn (): int => $this->removeLeftovers($swap));
         }
         if (! is_string($file)) {
             $this->table(['Backup', 'Taken', 'State'], $backups->offered());
@@ -82,18 +86,23 @@ final class RestoreCommand extends Command
             return $this->refuse($failure->getMessage().'.', $failure instanceof RestoreFailed ? $failure->lines : []);
         }
 
-        return $this->locked($lock, fn (): int => $this->restore($restorer, $swap, $lock, $path));
+        return $this->locked($wait, $lock, fn (): int => $this->restore($restorer, $swap, $lock, $path));
     }
 
     /**
      * @param  callable(): int  $run
      */
-    private function locked(MigrationLock $lock, callable $run): int
+    private function locked(DatabaseWait $wait, MigrationLock $lock, callable $run): int
     {
         try {
+            $wait->until((int) $this->option('database-timeout'), function (string $state): void {
+                $this->line(sprintf('Waiting for the database: %s.', $state));
+            });
             if (! $lock->acquire(1)) {
                 return $this->refuse('A tesserarr:migrate or another tesserarr:restore is running.');
             }
+        } catch (DatabaseUnavailable $unavailable) {
+            return $this->refuse($unavailable->getMessage().'.');
         } catch (Throwable $failure) {
             return $this->refuse(sprintf('The database server cannot be asked (%s).', $failure::class));
         }
@@ -131,7 +140,7 @@ final class RestoreCommand extends Command
                 return $this->refuse('The database is in use. Stop web, worker, scheduler and reverb first.');
             }
         } catch (Throwable $failure) {
-            return $this->refuse($failure->getMessage().'.');
+            return $this->refuse($this->describe($failure));
         }
 
         $name = basename($path);
@@ -144,7 +153,7 @@ final class RestoreCommand extends Command
                 return $this->refuse(sprintf('A database called %s exists already; run the command again.', $old));
             }
         } catch (Throwable $failure) {
-            return $this->refuse($failure->getMessage().'.');
+            return $this->refuse($this->describe($failure));
         }
         $this->info(sprintf('Restoring %s into a new database …', $name));
         $created = false;
@@ -248,6 +257,14 @@ final class RestoreCommand extends Command
         }
 
         return $failed ? SymfonyCommand::FAILURE : SymfonyCommand::SUCCESS;
+    }
+
+    /** A failure of the database in fixed words: its own message names the host and the user. */
+    private function describe(Throwable $failure): string
+    {
+        return DatabaseFailure::isDatabase($failure)
+            ? 'The database cannot be used: '.DatabaseFailure::reason($failure).'.'
+            : $failure->getMessage().'.';
     }
 
     /**

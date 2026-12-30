@@ -547,6 +547,11 @@ it('reports the original failure when releasing the lock fails', function () {
             return true;
         }
 
+        public function held(): bool
+        {
+            return true;
+        }
+
         public function release(): void
         {
             throw new RuntimeException('connection lost');
@@ -680,6 +685,11 @@ it('keeps the original exception when releasing the lock fails as well', functio
     app()->instance(MigrationLock::class, new class implements MigrationLock
     {
         public function acquire(int $timeoutSeconds): bool
+        {
+            return true;
+        }
+
+        public function held(): bool
         {
             return true;
         }

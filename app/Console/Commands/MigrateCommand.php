@@ -16,7 +16,12 @@ use App\Database\Backup\CompleteState;
 use App\Database\Backup\DatabaseDumper;
 use App\Database\Backup\DatabaseSwap;
 use App\Database\Backup\PreMigrateBackups;
+use App\Database\DatabaseFailure;
+use App\Database\DatabaseUnavailable;
+use App\Database\DatabaseWait;
 use App\Database\MigrationLock;
+use App\Database\MigrationLockGuard;
+use App\Database\MigrationLockLost;
 use App\Settings\SettingsRegistry;
 use Illuminate\Console\Command;
 use Illuminate\Database\Migrations\Migrator;
@@ -42,6 +47,11 @@ use Throwable;
  * backup is named `…-mid-upgrade.dump`. A database without the row is taken as
  * complete, and the row is written before anything changes.
  *
+ * Before anything it waits for the database server (DatabaseWait). When the
+ * connection is lost before the first migration, it starts over, three times at
+ * most; from the first migration on nothing is tried again, and no further
+ * migration starts without the lock.
+ *
  * The whole sequence holds the MigrationLock (a PostgreSQL advisory lock), so
  * two migrate containers never dump and migrate at the same time, and no
  * restore runs next to it. What an interrupted restore left behind is reported:
@@ -54,15 +64,61 @@ use Throwable;
  */
 final class MigrateCommand extends Command
 {
+    /** How often the run starts over when the connection is lost before the first migration. */
+    private const ATTEMPTS = 3;
+
     protected $signature = 'tesserarr:migrate
-        {--lock-timeout=300 : seconds to wait for another tesserarr:migrate or tesserarr:restore}';
+        {--lock-timeout=300 : seconds to wait for another tesserarr:migrate or tesserarr:restore}
+        {--database-timeout=60 : seconds to wait for the database server to answer}';
 
     protected $description = 'Back up the database, then run the pending migrations';
 
-    public function handle(Migrator $migrator, DatabaseDumper $dumper, MigrationLock $lock, DatabaseSwap $swap): int
+    /** True from the first migration on: nothing is tried a second time then. */
+    private bool $migrating = false;
+
+    public function handle(Migrator $migrator, DatabaseDumper $dumper, DatabaseSwap $swap, DatabaseWait $wait, MigrationLockGuard $guard): int
     {
         $this->log('migrate.start');
 
+        for ($attempt = 1; ; $attempt++) {
+            $this->migrating = false;
+            try {
+                $wait->until((int) $this->option('database-timeout'), function (string $state): void {
+                    $this->line(sprintf('Waiting for the database: %s.', $state));
+                    $this->log('migrate.database_waiting', ['state' => $state]);
+                });
+
+                return $this->attempt($migrator, $dumper, app(MigrationLock::class), $swap, $guard);
+            } catch (DatabaseUnavailable $unavailable) {
+                return $this->unavailable($unavailable->getMessage());
+            } catch (Throwable $failure) {
+                if ($this->migrating || ! DatabaseFailure::isDatabase($failure)) {
+                    throw $failure;
+                }
+                if (DatabaseFailure::transient($failure) === null) {
+                    return $this->unavailable('The database cannot be used: '.DatabaseFailure::reason($failure));
+                }
+                if ($attempt >= self::ATTEMPTS) {
+                    return $this->unavailable(sprintf('The connection to the database was lost %d times', self::ATTEMPTS));
+                }
+                $this->warn('The connection to the database was lost before anything was migrated; starting over.');
+                $this->log('migrate.connection_lost', ['attempt' => $attempt], 'warning');
+                $swap->reconnect();
+            }
+        }
+    }
+
+    private function unavailable(string $reason): int
+    {
+        $this->error($reason.'; nothing was migrated.');
+        $this->log('migrate.database_unavailable', ['reason' => $reason], 'error');
+
+        return SymfonyCommand::FAILURE;
+    }
+
+    /** Everything under the lock. Up to the first migration it may be run again. */
+    private function attempt(Migrator $migrator, DatabaseDumper $dumper, MigrationLock $lock, DatabaseSwap $swap, MigrationLockGuard $guard): int
+    {
         if (! $lock->acquire((int) $this->option('lock-timeout'))) {
             $this->error('Another tesserarr:migrate or tesserarr:restore is running; nothing was migrated.');
             $this->log('migrate.locked', [], 'error');
@@ -83,8 +139,9 @@ final class MigrateCommand extends Command
                 return SymfonyCommand::FAILURE;
             }
 
-            return $this->migrate($migrator, $dumper, $keep);
+            return $this->migrate($migrator, $dumper, $keep, $lock, $guard);
         } finally {
+            $guard->watch(null);
             // A failed release must not replace the result or the original
             // failure; the session lock falls when the connection ends anyway.
             try {
@@ -123,13 +180,16 @@ final class MigrateCommand extends Command
                 $this->log('migrate.restore_leftovers', ['databases' => $leftovers], 'warning');
             }
         } catch (Throwable $failure) {
+            if (DatabaseFailure::transient($failure) !== null) {
+                throw $failure;
+            }
             $this->log('migrate.database_check_failed', ['error' => $failure::class], 'warning');
         }
 
         return true;
     }
 
-    private function migrate(Migrator $migrator, DatabaseDumper $dumper, int $keep): int
+    private function migrate(Migrator $migrator, DatabaseDumper $dumper, int $keep, MigrationLock $lock, MigrationLockGuard $guard): int
     {
         $state = new CompleteState;
         $pending = $this->pending($migrator);
@@ -167,6 +227,10 @@ final class MigrateCommand extends Command
             try {
                 $backup = $backups->write($dumper, (string) config('app.version'), $half);
             } catch (BackupFailed $failed) {
+                // A server that restarts takes the dump and the lock with it.
+                if (! $lock->held()) {
+                    throw new MigrationLockLost;
+                }
                 $this->error('Backup failed, nothing was migrated: '.$failed->getMessage());
                 $this->log('migrate.backup_failed', ['reason' => $failed->getMessage()], 'error');
 
@@ -184,11 +248,19 @@ final class MigrateCommand extends Command
         // A failing migration is reported by its class only: the message of a
         // QueryException carries SQL and bindings, so it reaches neither the log
         // nor the console, and it is not rethrown to the console kernel either.
+        if (! $lock->held()) {
+            throw new MigrationLockLost;
+        }
+        $this->migrating = true;
+        $guard->watch($lock);
         try {
             $code = $this->call('migrate', ['--force' => true]);
         } catch (Throwable $failure) {
             $code = null;
             $error = $failure::class;
+            if ($failure instanceof MigrationLockLost) {
+                $this->error($failure->getMessage().' So no further migration was run.');
+            }
         }
         if ($code !== SymfonyCommand::SUCCESS) {
             $error ??= 'exit code '.var_export($code, true);
@@ -245,6 +317,10 @@ final class MigrateCommand extends Command
         try {
             $state->record($ran);
         } catch (Throwable $failure) {
+            // Before the first migration the run starts over instead.
+            if (! $this->migrating && DatabaseFailure::transient($failure) !== null) {
+                throw $failure;
+            }
             $this->error(sprintf('The state of the database could not be recorded (%s); run the command again.', $failure::class));
             $this->log('migrate.state_not_recorded', ['error' => $failure::class], 'error');
 

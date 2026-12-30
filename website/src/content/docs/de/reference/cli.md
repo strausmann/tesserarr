@@ -202,7 +202,7 @@ Back up the database, then run the pending migrations
 ### Aufruf
 
 ```text
-tesserarr:migrate [--lock-timeout [LOCK-TIMEOUT]]
+tesserarr:migrate [--lock-timeout [LOCK-TIMEOUT]] [--database-timeout [DATABASE-TIMEOUT]]
 ```
 
 ### Optionen
@@ -210,6 +210,7 @@ tesserarr:migrate [--lock-timeout [LOCK-TIMEOUT]]
 | Option | Beschreibung | Standard |
 | --- | --- | --- |
 | `--lock-timeout` | seconds to wait for another tesserarr:migrate or tesserarr:restore | `300` |
+| `--database-timeout` | seconds to wait for the database server to answer | `60` |
 
 ## `tesserarr:pii:rotate`
 
@@ -244,7 +245,7 @@ Restore a backup into the database; the current database is kept under another n
 ### Aufruf
 
 ```text
-tesserarr:restore [--remove-leftovers] [--] [<file>]
+tesserarr:restore [--remove-leftovers] [--database-timeout [DATABASE-TIMEOUT]] [--] [<file>]
 ```
 
 ### Argumente
@@ -258,6 +259,7 @@ tesserarr:restore [--remove-leftovers] [--] [<file>]
 | Option | Beschreibung | Standard |
 | --- | --- | --- |
 | `--remove-leftovers` | drop the databases an interrupted restore left behind |  |
+| `--database-timeout` | seconds to wait for the database server to answer | `60` |
 
 ## `tesserarr:role:assign`
 
