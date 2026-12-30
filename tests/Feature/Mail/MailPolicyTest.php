@@ -17,8 +17,8 @@ use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Settings\Settings;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\Mail\TestKeys;
 

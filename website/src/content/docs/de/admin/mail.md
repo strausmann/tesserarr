@@ -175,7 +175,9 @@ Empfänger einen Schlüssel hat: Der Betreff bleibt lesbar, Text und Link gibt e
 - Für eine Einladung an jemand Neuen fügst du dessen öffentlichen Schlüssel neben der Adresse in den Einladungsdialog
   ein. Adresse und Schlüssel werden nur für diese eine Mail verwendet und nicht mit der Einladung gespeichert.
 
-**Empfänger ohne PGP-Schlüssel:** Du legst fest, ob solche Mails **unverschlüsselt** hinausgehen (Standard) oder
+**Empfänger ohne PGP-Schlüssel:** Die Einstellung gilt nur für Einladungs- und Wiederherstellungsmails; der Link zum
+Bestätigen einer Adresse und die Hinweise an ein Konto gehen immer hinaus, ohne Schlüssel unverschlüsselt.
+Du legst fest, ob solche Einladungen **unverschlüsselt** hinausgehen (Standard) oder
 **gar nicht**. Mit **Nicht senden** wird die Einladung trotzdem erstellt, Dialog und Kommandozeile zeigen den Link zum
 Weitergeben, und das Protokoll vermerkt `mail.withheld_no_key`.
 
@@ -184,7 +186,10 @@ widerrufen, ein privater Schlüssel oder mehr als ein Schlüssel im Block. Läuf
 eingereiht wurde, scheitert diese Mail, statt unverschlüsselt hinauszugehen.
 
 Ein Block wird auch abgelehnt, wenn er etwas anderes enthält als die Pakete eines öffentlichen Schlüssels (etwa
-komprimierte Daten), mehr als 200 Pakete oder übergroßes Schlüsselmaterial.
+komprimierte Daten). Angenommen werden RSA mit höchstens 8192 Bit (öffentlicher Exponent höchstens 64 Bit), DSA mit
+höchstens 3072 Bit, ElGamal mit höchstens 8192 Bit und die gängigen elliptischen Kurven (NIST, Brainpool,
+Ed25519/Curve25519, Ed448/X448), mit höchstens 32 Schlüsseln und Unterschlüsseln und 100 eigenen Signaturen.
+Beglaubigungen durch andere werden übergangen, ebenso widerrufene Benutzerkennungen und Unterschlüssel.
 
 Ein hinterlegter Schlüssel, der inzwischen abgelaufen ist oder widerrufen wurde, fällt auf, bevor etwas verschickt
 wird: **Mein Konto** markiert ihn, ein Bestätigungslink für das Konto wird mit dem Hinweis abgelehnt, den Schlüssel zu

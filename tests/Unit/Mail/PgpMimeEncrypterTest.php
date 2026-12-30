@@ -6,8 +6,8 @@
 declare(strict_types=1);
 
 use App\Mail\InvalidRecipientKey;
-use App\Mail\MailDeliveryFailed;
 use App\Mail\InvitationMail;
+use App\Mail\MailDeliveryFailed;
 use App\Mail\PgpMimeEncrypter;
 use App\Mail\RecipientKey;
 use Illuminate\Mail\Events\MessageSent;

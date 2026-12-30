@@ -117,7 +117,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('account/email/resend', [AccountController::class, 'resendEmail'])->defaults('audited', true)->name('account.email.resend');
     // The key decides whether mail to the account is encrypted: a security
     // change, confirmed with a fresh second factor (task 11).
-    Route::put('account/pgp-key', [PgpKeyController::class, 'update'])->middleware('confirmed:pgp_key')->defaults('audited', true)->name('account.pgp-key');
+    Route::put('account/pgp-key', [PgpKeyController::class, 'update'])->middleware(['confirmed:pgp_key', 'throttle:10,1,account.pgp-key'])->defaults('audited', true)->name('account.pgp-key');
     Route::delete('account/pgp-key', [PgpKeyController::class, 'destroy'])->middleware('confirmed:pgp_key')->defaults('audited', true)->name('account.pgp-key.destroy');
 
     // More ways to sign in (task 16; Account.dc.html, "Verbundene Anmeldewege"). Linking uses up a

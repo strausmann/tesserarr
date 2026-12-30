@@ -47,7 +47,7 @@ final class RecipientKey
         }
 
         // Headers first: what the library would unpack or could not check in time never reaches it.
-        $packets = PublicKeyPackets::of($armored);
+        ['packets' => $packets, 'revoked' => $revokedKey] = PublicKeyPackets::of($armored);
         try {
             $keys = OpenPGP::readPublicKeys($packets, false);
         } catch (Throwable) {
@@ -61,14 +61,14 @@ final class RecipientKey
             throw new InvalidRecipientKey('private_key');
         }
 
+        if ($revokedKey) {
+            throw new InvalidRecipientKey('revoked');
+        }
+
         try {
-            $revoked = $key->isRevoked();
             $expires = $key->getExpirationTime();
         } catch (Throwable) {
             throw new InvalidRecipientKey('unreadable');
-        }
-        if ($revoked) {
-            throw new InvalidRecipientKey('revoked');
         }
         if ($expires !== null && CarbonImmutable::instance($expires)->lte(CarbonImmutable::now())) {
             throw new InvalidRecipientKey('expired');
@@ -87,7 +87,7 @@ final class RecipientKey
     public static function fingerprintOf(#[SensitiveParameter] string $armored): ?string
     {
         try {
-            $keys = OpenPGP::readPublicKeys(PublicKeyPackets::of($armored), false);
+            $keys = OpenPGP::readPublicKeys(PublicKeyPackets::of($armored)['packets'], false);
             $key = $keys[0] ?? null;
 
             return $key instanceof KeyInterface ? strtoupper($key->getFingerprint(true)) : null;

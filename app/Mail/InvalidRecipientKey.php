@@ -15,7 +15,7 @@ use InvalidArgumentException;
  */
 final class InvalidRecipientKey extends InvalidArgumentException
 {
-    public const REASONS = ['unreadable', 'private_key', 'multiple_keys', 'no_encryption_key', 'expired', 'revoked', 'too_large'];
+    public const REASONS = ['unreadable', 'private_key', 'multiple_keys', 'no_encryption_key', 'expired', 'revoked', 'too_large', 'unsupported'];
 
     public function __construct(public readonly string $reason)
     {

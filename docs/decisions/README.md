@@ -61,3 +61,4 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0026](0026-restore-into-a-new-database.md) | A restore swaps in a new database; the database records its complete state | proposed | 2026-12-30 |
 | [0027](0027-no-start-with-placeholder-secrets.md) | Production does not start with an empty or placeholder secret | proposed | 2026-12-30 |
 | [0028](0028-migrate-waits-and-starts-over-before-the-first-migration.md) | `migrate` waits for the database and starts over only before the first migration | proposed | 2026-12-30 |
+| [0031](0031-stored-secrets-stay-with-their-target.md) | A stored secret stays with its target, and every answer from outside is limited | proposed | 2026-12-30 |

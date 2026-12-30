@@ -5,13 +5,12 @@
 
 declare(strict_types=1);
 
-use Tests\Support\Mail\TestKeys;
-use App\Mfa\SecurityAction;
-use App\Mail\RecipientKey;
 use App\Accounts\AccountRemoval;
 use App\Audit\Actor;
 use App\Identity\Identity;
 use App\Invitations\InvitationService;
+use App\Mail\RecipientKey;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Privacy\EmailConfirmation;
@@ -21,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\Support\Mail\SmtpSink;
+use Tests\Support\Mail\TestKeys;
 use Tests\Support\Sweep\Ledger;
 use Tests\Support\Sweep\LogSweeper;
 use Tests\Support\Sweep\SessionDecoder;

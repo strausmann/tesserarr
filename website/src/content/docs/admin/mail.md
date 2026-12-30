@@ -159,13 +159,18 @@ subject stays readable, the text and the link exist only encrypted.
 - For an invitation to somebody new, paste their public key next to the address in the invitation dialog. The address and
   the key are used for this one mail and are not stored with the invitation.
 
-**Recipients without a PGP key:** choose whether such mail goes out **unencrypted** (the default) or **not at all**.
+**Recipients without a PGP key:** choose whether invitation and recovery mail to them goes out **unencrypted** (the default) or **not at all**.
+The setting covers only these two: the link that confirms an address and the notices to an account are always sent,
+unencrypted when the account has no key.
 With **Do not send**, the invitation is still made, the dialog and the command line show the link to pass on, and the
 audit log records `mail.withheld_no_key`.
 
 Keys are refused when they cannot encrypt: no encryption subkey, expired, revoked, a private key, or more than one key in
 the block. A block is also refused when it holds anything but the packets of a public key (compressed data, for
-example), more than 200 packets or oversized key material. A key that expires after an invitation was queued makes
+example). Accepted are RSA with at most 8192 bits (public exponent at most 64 bits), DSA with at most 3072 bits,
+ElGamal with at most 8192 bits and the common elliptic curves (NIST, Brainpool, Ed25519/Curve25519, Ed448/X448), with
+at most 32 keys and subkeys and 100 signatures of the key's own. Certifications by others are ignored, as are revoked
+user ids and subkeys. A key that expires after an invitation was queued makes
 that mail fail instead of going out unencrypted.
 
 A stored key that has expired or was revoked since is noticed before anything is sent: **My account** marks it, a
