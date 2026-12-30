@@ -55,6 +55,53 @@ it('asks for no Reverb secret without Reverb, and for no password with a databas
     expect(RequiredSecrets::unset($config))->toBe([]);
 });
 
+it('asks the realtime server for the database password and the Reverb values only', function () {
+    $config = secretsConfig(['app.key' => '', 'tesserarr.pii.key' => null, 'tesserarr.pii.blind_index_key' => 'CHANGE_ME']);
+    expect(RequiredSecrets::unsetForRealtime($config))->toBe([]);
+
+    $config = secretsConfig([
+        'database.connections.pgsql.password' => 'CHANGE_ME',
+        'broadcasting.connections.reverb.secret' => '',
+    ]);
+    expect(RequiredSecrets::unsetForRealtime($config))->toBe(['DB_PASSWORD', 'REVERB_APP_SECRET']);
+});
+
+/** @return array<string, string> the environment of a production Reverb process without the web's secrets */
+function reverbEnvironment(string $reverbKey): array
+{
+    return [
+        'APP_ENV' => 'production',
+        'APP_KEY' => '',
+        'TESSERARR_PII_KEY' => '',
+        'TESSERARR_BLIND_INDEX_KEY' => '',
+        'DB_PASSWORD' => (string) config('database.connections.pgsql.password'),
+        'BROADCAST_CONNECTION' => 'reverb',
+        'REVERB_APP_ID' => 'tesserarr',
+        'REVERB_APP_KEY' => $reverbKey,
+        'REVERB_APP_SECRET' => 'set',
+    ];
+}
+
+it('runs Reverb in production without APP_KEY and the personal data keys', function () {
+    $process = new Process([PHP_BINARY, 'artisan', 'reverb:start', '--host=127.0.0.1', '--port='.closedLocalPort()], base_path(), reverbEnvironment('a-key'), null, 60);
+    $process->start();
+    $process->waitUntil(fn (string $type, string $output) => str_contains($output, 'Starting server'));
+    $running = $process->isRunning();
+    $output = $process->getOutput().$process->getErrorOutput();
+    $process->stop(5);
+
+    expect($running)->toBeTrue($output)->and($output)->toContain('Starting server');
+});
+
+it('does not start Reverb with a placeholder value of its own', function () {
+    $process = new Process([PHP_BINARY, 'artisan', 'reverb:start', '--host=127.0.0.1', '--port='.closedLocalPort()], base_path(), reverbEnvironment('CHANGE_ME'), null, 60);
+    $process->run();
+    $output = $process->getOutput().$process->getErrorOutput();
+
+    expect($process->getExitCode())->not->toBe(0)->and($output)->toContain('REVERB_APP_KEY')->toContain('CHANGE_ME')
+        ->not->toContain('APP_KEY,')->not->toContain('TESSERARR_PII_KEY');
+});
+
 it('stops a production instance at start and names the variable', function (string $environment, bool $stops) {
     $process = new Process([PHP_BINARY, 'artisan', 'tesserarr:migrate', '--lock-timeout=1'], base_path(), [
         'APP_ENV' => $environment,

@@ -205,6 +205,15 @@ export function composeFor(opts: {
         `    image: docker.io/bstrausmann/tesserarr:${opts.version}`,
         '    command: ["satellite"]',
         '    restart: unless-stopped',
+        // The satellite only reads media and calls the central instance: it needs
+        // no capability and writes only its health file below /tmp.
+        '    security_opt:',
+        '      - no-new-privileges:true',
+        '    cap_drop:',
+        '      - ALL',
+        '    read_only: true',
+        '    tmpfs:',
+        '      - /tmp',
         '    environment:',
         '      TESSERARR_ROLE: satellite',
         `      TESSERARR_CENTRAL_URL: ${opts.centralUrl}`,

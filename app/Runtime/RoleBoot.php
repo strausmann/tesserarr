@@ -14,11 +14,9 @@ use App\Http\Middleware\NameLiveConnection;
 use App\Identity\Oidc\OidcLogoController;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Fortify;
-use ReflectionNamedType;
 
 /**
  * Applies the instance role before any other provider boots.
@@ -29,6 +27,11 @@ use ReflectionNamedType;
  */
 final class RoleBoot
 {
+    /** Route parameters that hold the id of a row. */
+    private const NUMERIC_PARAMETERS = ['grant', 'identity', 'invitation', 'job', 'passkey', 'pin', 'prefix', 'provider', 'role', 'satellite', 'share', 'token', 'user'];
+
+    private const NUMERIC_ID = '[0-9]{1,18}';
+
     public static function apply(Application $app, InstanceRole $role): void
     {
         $app->instance(InstanceRole::class, $role);
@@ -84,28 +87,23 @@ final class RoleBoot
         Broadcast::routes(['middleware' => ['web', 'throttle:120,1,broadcasting/auth', AddLiveStamp::class, NameLiveConnection::class]]);
         require $routes.'/channels.php';
 
-        self::constrainIds();
+        self::boundNumericIds();
     }
 
     /**
-     * A route parameter that stands for an id (an action takes it as int, or as a model) is digits only, and few
-     * enough for the database column: anything else is no route (404), never a type or a query error. It replaces
-     * `whereNumber`, which also lets a number through that no column holds.
+     * Every id of a row is a 64 bit number. A parameter that takes one is
+     * bounded to 18 digits for every route here, so a longer number or a word
+     * is a route that does not exist (404) instead of an error of PHP or of
+     * the database. A parameter with a constraint of its own keeps it (the
+     * slug of `auth/oidc/{provider}`). A new id parameter goes into this list;
+     * tests/Feature/Security/RouteInputTest.php fails until it does.
      */
-    private static function constrainIds(): void
+    private static function boundNumericIds(): void
     {
         foreach (Route::getRoutes()->getRoutes() as $route) {
-            $names = $route->parameterNames();
-            if ($names === []) {
-                continue;
-            }
-            foreach ($route->signatureParameters() as $parameter) {
-                $type = $parameter->getType();
-                if (! in_array($parameter->getName(), $names, true) || ! $type instanceof ReflectionNamedType) {
-                    continue;
-                }
-                if ($type->getName() === 'int' || is_subclass_of($type->getName(), Model::class)) {
-                    $route->where($parameter->getName(), '[0-9]{1,18}');
+            foreach (array_intersect($route->parameterNames(), self::NUMERIC_PARAMETERS) as $name) {
+                if (in_array($route->wheres[$name] ?? null, [null, '[0-9]+'], true)) {
+                    $route->where($name, self::NUMERIC_ID);
                 }
             }
         }

@@ -8,10 +8,38 @@
 # Guide: https://strausmann.github.io/tesserarr/install/getting-started/
 name: tesserarr
 
-x-app: &app
+# No container gains a privilege it did not start with, and none holds a Linux
+# capability it does not need. Its file system is read-only; what it writes while
+# it runs goes to a tmpfs or to a bind mount.
+x-hardening: &hardening
+    security_opt:
+        - no-new-privileges:true
+    cap_drop:
+        - ALL
+    read_only: true
+
+x-service: &service
+    <<: *hardening
     image: docker.io/bstrausmann/tesserarr:${TESSERARR_IMAGE_TAG:?set TESSERARR_IMAGE_TAG in .env}
     pull_policy: missing
     restart: unless-stopped
+    # What the application writes while it runs; none of it has to survive the container.
+    tmpfs:
+        - /tmp
+        - /app/storage/app:uid=10001,gid=10001,mode=0700
+        - /app/storage/framework:uid=10001,gid=10001,mode=0700
+        - /app/storage/framework/cache:uid=10001,gid=10001,mode=0700
+        - /app/storage/framework/sessions:uid=10001,gid=10001,mode=0700
+        - /app/storage/framework/views:uid=10001,gid=10001,mode=0700
+        - /app/storage/logs:uid=10001,gid=10001,mode=0700
+    depends_on:
+        postgres:
+            condition: service_healthy
+        migrate:
+            condition: service_completed_successfully
+
+x-app: &app
+    <<: *service
     env_file:
         - path: .env
           required: true
@@ -26,17 +54,23 @@ x-app: &app
         REVERB_HOST: reverb
         REVERB_PORT: '8081'
         REVERB_SCHEME: http
-    depends_on:
-        postgres:
-            condition: service_healthy
-        migrate:
-            condition: service_completed_successfully
 
 services:
     postgres:
+        <<: *hardening
         image: postgres:18.7-trixie@sha256:c699303802144847d238196173655dbbecf7a96aeca1565f2b02eb671a1f0b6b
         pull_policy: missing
         restart: unless-stopped
+        # The image starts as root, takes over its data folder and drops to the postgres user.
+        cap_add:
+            - CHOWN
+            - DAC_OVERRIDE
+            - FOWNER
+            - SETGID
+            - SETUID
+        tmpfs:
+            - /tmp
+            - /var/run/postgresql
         environment:
             POSTGRES_DB: tesserarr
             POSTGRES_USER: tesserarr
@@ -58,9 +92,12 @@ services:
     # 10001 and writes its backups there. It also refuses a database password that
     # is still CHANGE_ME. Runs once per "up", with no network.
     prepare:
+        <<: *hardening
         image: docker.io/bstrausmann/tesserarr:${TESSERARR_IMAGE_TAG:?set TESSERARR_IMAGE_TAG in .env}
         pull_policy: missing
         user: '0:0'
+        cap_add:
+            - CHOWN
         entrypoint: ['sh', '-c']
         command:
             - >-
@@ -96,6 +133,17 @@ services:
         command: ['web']
         ports:
             - '${TESSERARR_HTTP_BIND:-127.0.0.1:8080}:8080'
+        tmpfs:
+            - /tmp
+            - /app/storage/app:uid=10001,gid=10001,mode=0700
+            - /app/storage/framework:uid=10001,gid=10001,mode=0700
+            - /app/storage/framework/cache:uid=10001,gid=10001,mode=0700
+            - /app/storage/framework/sessions:uid=10001,gid=10001,mode=0700
+            - /app/storage/framework/views:uid=10001,gid=10001,mode=0700
+            - /app/storage/logs:uid=10001,gid=10001,mode=0700
+            # The state of the web server (Caddy).
+            - /data/caddy:uid=10001,gid=10001,mode=0700
+            - /config/caddy:uid=10001,gid=10001,mode=0700
         volumes:
             # The status page lists the backups and warns when the folder cannot be written.
             - ./data/backups:/var/lib/tesserarr/backups
@@ -126,9 +174,34 @@ services:
             start_period: 120s
             retries: 3
 
+    # The server of the live updates is the only process that talks to browsers
+    # besides "web". It does not read .env as a whole: neither APP_KEY nor the
+    # keys of the personal data reach it.
     reverb:
-        <<: *app
+        <<: *service
         command: ['reverb']
+        environment:
+            TESSERARR_ROLE: central
+            DB_CONNECTION: pgsql
+            DB_HOST: postgres
+            DB_PORT: '5432'
+            DB_DATABASE: tesserarr
+            DB_USERNAME: tesserarr
+            DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+            BROADCAST_CONNECTION: reverb
+            REVERB_HOST: reverb
+            REVERB_PORT: '8081'
+            REVERB_SCHEME: http
+            APP_URL: ${APP_URL:-}
+            REVERB_APP_ID: ${REVERB_APP_ID:-}
+            REVERB_APP_KEY: ${REVERB_APP_KEY:-}
+            REVERB_APP_SECRET: ${REVERB_APP_SECRET:-}
+            # Taken from .env only when they are set there.
+            REVERB_ALLOWED_ORIGINS:
+            REVERB_APP_MAX_CHANNELS_PER_CONNECTION:
+            REVERB_APP_MAX_CONNECTIONS:
+            REVERB_SERVER_PORT:
+            LOG_LEVEL:
         healthcheck:
             test: ['CMD', 'php', '/app/artisan', 'tesserarr:health', '--role=reverb']
             interval: 60s

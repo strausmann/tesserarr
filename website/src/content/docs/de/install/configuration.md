@@ -38,6 +38,16 @@ setzt du dort, nicht hier. Jede Version ergänzt die Variablen ihrer Funktionen 
 Der Container `reverb` liest die Datenbank: Bevor er ein Abonnement annimmt, prüft er, ob das Konto den Kanal noch
 haben darf. Gib ihm dieselben Datenbank-Einstellungen wie dem Container `web`.
 
+Von den Geheimnissen braucht `reverb` sonst nichts: `deploy/compose.yaml` gibt ihm nur `DB_PASSWORD`, `APP_URL` und die
+`REVERB_*`-Werte, weder `APP_KEY` noch die Schlüssel der Personendaten. Hast du in der `.env` eine Variable für Reverb
+ergänzt, die die Compose-Datei nicht nennt, trage sie in einer `compose.override.yaml` unter `reverb` ein.
+
+## Passwörter
+
+| Variable | Vorgabe | Bedeutung |
+| --- | --- | --- |
+| `TESSERARR_PASSWORD_BREACH_CHECK` | `true` | Ein neues Passwort wird gegen bekannte Datenlecks geprüft. Die Instanz schickt die ersten fünf Zeichen des SHA-1-Hashs des Passworts an `api.pwnedpasswords.com` und vergleicht die Antwort selbst; Passwort und ganzer Hash verlassen sie nie. Antwortet der Dienst nicht innerhalb von fünf Sekunden, wird das Passwort angenommen. `false` sendet nichts; die übrigen Passwortregeln bleiben. |
+
 ## Mail
 
 | Variable | Standard | Bedeutung |

@@ -45,7 +45,7 @@ Am nächsten Morgen zeigt `ls -l /srv/backups` die Datei des Tages mit einer Gr�
 
 ## Aktualisieren
 
-Eine Aktualisierung ist ein neuer Image-Tag. PostgreSQL ist in der `compose.yaml` festgelegt: Hebt ein Release die Version an, übernimm auch die neue Datei. Setz `TESSERARR_IMAGE_TAG` in der `.env`, dann:
+Eine Aktualisierung ist ein neuer Image-Tag. PostgreSQL ist in der `compose.yaml` festgelegt: Ändert ein Release die Datei, übernimm auch die neue. Setz `TESSERARR_IMAGE_TAG` in der `.env`, dann:
 
 ```bash
 docker compose up -d --wait
@@ -154,7 +154,10 @@ eine beschädigte Datei oder eine gescheiterte Wiederherstellung lassen die benu
 `pg_restore`, zeigt der Befehl die letzten Fehlerzeilen, ohne die darin zitierten Werte, und sagt, was als Nächstes zu
 tun ist.
 
-Setz dann `TESSERARR_IMAGE_TAG` auf den vorherigen Tag zurück und:
+Setz dann `TESSERARR_IMAGE_TAG` auf den vorherigen Tag zurück. Hast du mit der Aktualisierung die `compose.yaml`
+ersetzt, leg auch die vorherige Datei zurück: Ein älteres Image startet mit einer neueren Datei womöglich nicht. Der
+Dienst `reverb` eines Images von vor der aktuellen Datei braucht zum Beispiel den Anwendungsschlüssel, den die aktuelle
+Datei ihm nicht mehr gibt. Dann:
 
 ```bash
 docker compose up -d --wait
@@ -162,7 +165,7 @@ docker compose logs migrate
 ```
 
 Das Log meldet `Nothing to migrate; no backup written.` Lief bei der Aktualisierung keine Migration, reichen der
-vorherige Tag und `docker compose up -d --wait`.
+vorherige Tag mit seiner `compose.yaml` und `docker compose up -d --wait`.
 
 Läuft alles, entferne die aufgehobene Datenbank mit dem Namen aus der Ausgabe:
 

@@ -41,13 +41,18 @@ use App\Runtime\RoleBoot;
 use App\Settings\Settings;
 use App\Settings\SettingsRegistry;
 use App\Support\SelfTest\Heartbeat;
+use App\Validation\QuietPwnedVerifier;
+use App\Validation\TypeStrictValidator;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\ScheduledTaskStarting;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Contracts\Translation\Translator;
+use Illuminate\Contracts\Validation\UncompromisedVerifier;
 use Illuminate\Database\Events\MigrationStarted;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Mail\MailManager;
@@ -61,6 +66,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Factory as ValidationFactory;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Reverb\Protocols\Pusher\EventHandler;
 use Laravel\Reverb\Protocols\Pusher\Server as PusherServer;
@@ -155,6 +161,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        $this->stopAfterAFailedType();
 
         $this->refuseToStartWithPlaceholderSecrets();
         $this->refuseToServeWithoutPiiKeys();
@@ -194,20 +201,31 @@ class AppServiceProvider extends ServiceProvider
         );
     }
 
+    /** A list where a rule asks for text is refused with 422 and reaches no later rule (TypeStrictValidator). */
+    private function stopAfterAFailedType(): void
+    {
+        $this->callAfterResolving('validator', function (ValidationFactory $factory): void {
+            $factory->resolver(fn (Translator $translator, array $data, array $rules, array $messages, array $attributes) => new TypeStrictValidator($translator, $data, $rules, $messages, $attributes));
+        });
+    }
+
     /**
      * In production no process of the central instance starts with a secret
-     * that is empty or still the CHANGE_ME of deploy/env.example.
+     * that is empty or still the CHANGE_ME of deploy/env.example. The
+     * realtime server is given fewer secrets and is asked for those only.
      */
     private function refuseToStartWithPlaceholderSecrets(): void
     {
         if (app(InstanceRole::class) !== InstanceRole::Central || ! $this->app->environment('production')) {
             return;
         }
-        if (! $this->servesOrMigrates() && ! $this->app->runningConsoleCommand('reverb:start')) {
+        $realtime = $this->app->runningConsoleCommand('reverb:start');
+        if (! $realtime && ! $this->servesOrMigrates()) {
             return;
         }
 
-        $unset = RequiredSecrets::unset($this->app->make('config'));
+        $config = $this->app->make('config');
+        $unset = $realtime ? RequiredSecrets::unsetForRealtime($config) : RequiredSecrets::unset($config);
         if ($unset !== []) {
             throw new RuntimeException(sprintf('Set a value for %s in .env: empty or still CHANGE_ME.', implode(', ', $unset)));
         }
@@ -241,8 +259,10 @@ class AppServiceProvider extends ServiceProvider
     /**
      * The same processes do not start when the header sign-in is set up
      * wrongly (task 15, Go audit #5.2): a shared secret shorter than 32 bytes,
-     * a proxy entry that is no address, an unknown portal. An empty secret is
-     * no mistake: the method is just not set up and refuses every request.
+     * a proxy entry that is no address, an unknown portal, a secret without a
+     * subject header (a portal without a stable key and no
+     * TESSERARR_HEADER_AUTH_HEADER_SUBJECT). An empty secret is no mistake:
+     * the method is just not set up and refuses every request.
      */
     private function refuseToServeWithBadHeaderAuthSettings(): void
     {
@@ -361,14 +381,19 @@ class AppServiceProvider extends ServiceProvider
             app()->isProduction(),
         );
 
-        Password::defaults(fn (): ?Password => app()->isProduction()
-            ? Password::min(12)
-                ->mixedCase()
-                ->letters()
-                ->numbers()
-                ->symbols()
-                ->uncompromised()
-            : null,
-        );
+        Password::defaults(function (): ?Password {
+            if (! app()->isProduction()) {
+                return null;
+            }
+            $rule = Password::min(12)->mixedCase()->letters()->numbers()->symbols();
+
+            return config('tesserarr.password_breach_check.enabled') ? $rule->uncompromised() : $rule;
+        });
+
+        // The service that is asked has five seconds, not the framework's thirty: it fails open either way.
+        $this->app->extend(UncompromisedVerifier::class, fn (UncompromisedVerifier $verifier, Application $app) => new QuietPwnedVerifier(
+            $app->make(HttpFactory::class),
+            (int) $app->make('config')->get('tesserarr.password_breach_check.timeout'),
+        ));
     }
 }

@@ -59,7 +59,7 @@ it('sees a model that is type-hinted (self-test of the reading)', function () {
 });
 
 /** The URI of $route with $value for every parameter. */
-function uriWith(Route $route, array $values): string
+function answerUri(Route $route, array $values): string
 {
     return '/'.ltrim((string) preg_replace_callback('/\{(\w+)\??\}/', fn (array $m) => (string) ($values[$m[1]] ?? $values['*']), $route->uri()), '/');
 }
@@ -84,8 +84,8 @@ it('answers someone without the permission the same for an existing row and a mi
     $existing = ['user' => $other->id, 'role' => Role::findByName('user', 'web')->id, '*' => 1];
 
     foreach (parameterRoutesBehindAPermission() as $route) {
-        $there = callAs($route, $nobody, uriWith($route, $existing));
-        $gone = callAs($route, $nobody, uriWith($route, ['*' => 999_999_999]));
+        $there = callAs($route, $nobody, answerUri($route, $existing));
+        $gone = callAs($route, $nobody, answerUri($route, ['*' => 999_999_999]));
 
         $label = implode('|', $route->methods()).' '.$route->uri();
         expect($gone->status())->toBe($there->status(), $label)
@@ -97,7 +97,7 @@ it('answers a value that is no id with 404 or a refusal, never with a server err
     $operator = User::factory()->operator()->create();
 
     foreach (parameterRoutesBehindAPermission() as $route) {
-        $response = callAs($route, $operator, uriWith($route, ['*' => $value]));
+        $response = callAs($route, $operator, answerUri($route, ['*' => $value]));
 
         expect($response->status())->toBeLessThan(500, implode('|', $route->methods()).' '.$route->uri().' answered '.$response->status());
     }
