@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -26,5 +27,10 @@ return new class extends Migration
             $table->timestampTz('blocked_until')->nullable();
             $table->primary(['user_id', 'bidx']);
         });
+
+        // Addresses reserved before this table: they started a day before they run out.
+        DB::statement("insert into email_reservation_history (user_id, bidx, first_reserved_at)
+            select user_id, bidx, reserved_until - interval '24 hours' from account_email_claims
+            where kind = 'pending' and reserved_until is not null");
     }
 };

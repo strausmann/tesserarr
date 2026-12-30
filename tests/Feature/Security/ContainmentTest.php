@@ -38,6 +38,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Mail;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
@@ -510,6 +511,18 @@ it('lets the account ask again once the wait after a release is over', function 
     expect($user->refresh()->pending_email)->toBe('wanted@example.org');
     // The new reservation counts from now, and a release blocks again.
     $service->release($user, Actor::cli('test'));
+    expect(fn () => $service->request($user, 'wanted@example.org', Actor::cli('test')))->toThrow(EmailReservationBlocked::class);
+});
+
+it('knows the reservations made before the history was kept', function () {
+    $user = User::factory()->create();
+    $service = app(EmailConfirmation::class);
+    $service->request($user, 'wanted@example.org', Actor::cli('test'));
+    Schema::drop('email_reservation_history');
+    (require database_path('migrations/2026_12_30_100000_create_email_reservation_history.php'))->up();
+
+    $service->release($user, Actor::cli('test'));
+
     expect(fn () => $service->request($user, 'wanted@example.org', Actor::cli('test')))->toThrow(EmailReservationBlocked::class);
 });
 
