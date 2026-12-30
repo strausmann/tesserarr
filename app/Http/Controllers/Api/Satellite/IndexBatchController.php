@@ -10,6 +10,7 @@ namespace App\Http\Controllers\Api\Satellite;
 use App\Http\Controllers\Controller;
 use App\Indexing\BatchRefused;
 use App\Indexing\FolderIndexEntry;
+use App\Indexing\IndexRunner;
 use App\Indexing\IndexWriter;
 use App\Indexing\InvalidIndexEntry;
 use App\MediaShares\MediaShare;
@@ -39,6 +40,9 @@ final class IndexBatchController extends Controller
     /** The most entries one batch holds. */
     public const MAX_ENTRIES = 500;
 
+    /** The highest batch number: far above what the largest index needs, signs of life of a long scan included. */
+    public const MAX_BATCH_NO = 10_000;
+
     public function __construct(
         private readonly IndexWriter $writer,
         private readonly ConnectionInterface $db,
@@ -55,7 +59,8 @@ final class IndexBatchController extends Controller
      * `final`: the folders of the scan that were not reported are then removed,
      * and the batches 1 to `batch_no` must all have arrived (409 otherwise). Each
      * batch counts as a sign of life of the job, which expires after 5 minutes
-     * without one.
+     * without one. A batch that would take the index of the share past its ceiling
+     * answers 422 `too_many_entries`.
      */
     #[Endpoint(operationId: 'satellite.jobs.index_batch')]
     #[PathParameter('job', 'The id of the job, as the claim answered it', type: 'integer', example: 42)]
@@ -68,7 +73,7 @@ final class IndexBatchController extends Controller
     public function __invoke(Request $request, int $job, #[CurrentUser('sanctum')] Satellite $satellite): JsonResponse|Response
     {
         $valid = $request->validate([
-            'batch_no' => ['required', 'integer', 'min:1', 'max:1000000'],
+            'batch_no' => ['required', 'integer', 'min:1', 'max:'.self::MAX_BATCH_NO],
             'final' => ['required', 'boolean'],
             'entries' => ['present', 'array', 'max:'.self::MAX_ENTRIES],
             'entries.*.path' => ['present', 'string', 'max:'.FolderIndexEntry::MAX_PATH_BYTES],
@@ -108,6 +113,13 @@ final class IndexBatchController extends Controller
      */
     private function take(Satellite $satellite, int $jobId, int $batchNo, bool $final, array $entries): void
     {
+        // The satellite first, then its job: the order of a revocation (SatelliteRegistrar::revoke), so the two cannot
+        // wait for each other.
+        $locked = Satellite::query()->whereKey($satellite->getKey())->lockForUpdate()->first();
+        if ($locked === null || $locked->revoked_at !== null) {
+            throw new BatchRefused('not_found', 404);
+        }
+
         /** @var SatelliteJob|null $job */
         $job = SatelliteJob::query()->whereKey($jobId)->where('satellite_id', $satellite->getKey())->lockForUpdate()->first();
         if ($job === null) {
@@ -146,6 +158,13 @@ final class IndexBatchController extends Controller
             $this->writer->apply($share, $entries, $scope, $final, Carbon::parse((string) $runStart));
         } catch (InvalidIndexEntry $outside) {
             throw new BatchRefused($outside->getMessage(), 422);
+        }
+
+        // While a scan runs, what was renamed or removed is still there beside what replaced it: twice the ceiling.
+        // The final batch has removed it, so then the ceiling itself holds.
+        $stored = $this->db->table('folder_index')->where('media_share_id', $share->getKey())->count();
+        if ($stored > IndexRunner::maxEntries() * ($final ? 1 : 2)) {
+            throw new BatchRefused('too_many_entries', 422);
         }
 
         // A scan can run longer than the 5 minutes a claimed job may be silent, and longer than a heartbeat interval.

@@ -107,10 +107,25 @@ it('refuses every job when no Syncthing address is configured', function () {
     Http::assertNothingSent();
 });
 
-it('accepts its own address with or without the default port and a path prefix', function () {
+it('accepts its own address with or without the default port and a trailing slash', function () {
     Http::fake(['*' => Http::response(['version' => 'v2.1.7'], 200)]);
 
-    $runner = syncthingRunner(SATELLITE_SYNCTHING_KEY, 'http://syncthing.example.invalid');
+    $runner = syncthingRunner(SATELLITE_SYNCTHING_KEY, 'http://syncthing.example.invalid/sync/');
 
-    expect($runner->run('syncthing_check', ['base_url' => 'http://syncthing.example.invalid:80'])->result['state'])->toBe('ok');
+    expect($runner->run('syncthing_check', ['base_url' => 'http://syncthing.example.invalid:80/sync'])->result['state'])->toBe('ok');
 });
+
+// A reverse proxy may serve other applications below the same origin: the key goes to the configured path only.
+it('refuses another path of the same origin', function (string $type, string $configured, string $asked) {
+    Http::fake();
+
+    $outcome = syncthingRunner(SATELLITE_SYNCTHING_KEY, $configured)->run($type, ['base_url' => $asked]);
+
+    expect($outcome->result)->toBe(['error' => 'address_not_allowed']);
+    Http::assertNothingSent();
+})->with(['syncthing_check', 'syncthing_folders'])->with([
+    'below the root' => ['http://127.0.0.1:8384', 'http://127.0.0.1:8384/other'],
+    'above the path' => ['http://127.0.0.1:8384/syncthing', 'http://127.0.0.1:8384'],
+    'beside the path' => ['http://127.0.0.1:8384/syncthing', 'http://127.0.0.1:8384/syncthing-other'],
+    'another case' => ['http://127.0.0.1:8384/syncthing', 'http://127.0.0.1:8384/Syncthing'],
+]);

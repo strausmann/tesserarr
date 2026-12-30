@@ -43,6 +43,17 @@ final class ConnectionAddress
         return self::origin($a) === self::origin($b);
     }
 
+    /** The same origin and the same path (case counts, a trailing slash does not). */
+    public static function sameAddress(string $a, string $b): bool
+    {
+        return self::sameOrigin($a, $b) && self::path($a) === self::path($b);
+    }
+
+    private static function path(string $url): string
+    {
+        return rtrim((string) parse_url($url, PHP_URL_PATH), '/');
+    }
+
     private static function origin(string $url): string
     {
         $parts = parse_url(strtolower($url)) ?: [];
