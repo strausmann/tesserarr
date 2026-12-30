@@ -84,12 +84,12 @@ on:
         description: "Image tag (without v prefix), e.g. 0.1.0. Leave empty to build a dev/branch image instead."
         required: false
 
-# The build legs push by digest and need no OIDC token. Only the merge job
-# signs, so only it asks for `id-token: write`. A caller (release.yml,
-# preview-image.yml) caps these grants and must grant at least the same.
+# Write rights sit on the job that needs them: the build legs push by digest
+# and the merge job tags and signs (`id-token: write` only there). A caller
+# (release.yml, preview-image.yml) caps these grants and must grant at least
+# the same.
 permissions:
   contents: read
-  packages: write
 
 # Per-ref grouping: cancel an older in-progress run on the same branch when
 # a new push arrives. Release and manually-dispatched builds are NEVER
@@ -146,6 +146,21 @@ jobs:
             exit 1
           fi
 
+      # Without a tag this publishes the rolling `dev` image, which is built
+      # from the default branch only. A manual run on another branch would
+      # publish an image under the branch name, so it is refused.
+      - name: Refuse an empty tag outside the default branch
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF: ${{ github.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
+        run: |
+          set -euo pipefail
+          if [ -z "$INPUT_TAG" ] && [ "$REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
+            echo "::error::Give a release tag, or run this on the default branch"
+            exit 1
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref || (inputs.tag && (startsWith(inputs.tag, 'v') && format('refs/tags/{0}', inputs.tag) || format('refs/tags/v{0}', inputs.tag))) || '' }}
@@ -192,6 +207,9 @@ jobs:
     name: Build (${{ matrix.arch }})
     needs: detect
     if: needs.detect.outputs.exists == 'true'
+    permissions:
+      contents: read
+      packages: write
     # arm64 on the native runner only when ARM64_NATIVE_RUNNER is "true"
     # (public repository); otherwise every leg runs on ubuntu-24.04.
     runs-on: ${{ (matrix.arch == 'arm64' && vars.ARM64_NATIVE_RUNNER == 'true') && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
@@ -725,7 +743,10 @@ jobs:
       # the branch ruleset. Tags are not a publishing ref: releases are built
       # on main. A called workflow sees the caller's ref, and Fulcio writes that
       # ref into the certificate. A build from any other ref is published
-      # unsigned, so no certificate for it can match the identity.
+      # unsigned. That is a rule of this file, not a barrier: a branch runs its
+      # own copy of it and could sign. What holds is the verifying side: the
+      # documented expression accepts this workflow on main or a milestone
+      # branch only, and a run cannot choose the ref its certificate names.
       - name: Sign the index by digest
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
