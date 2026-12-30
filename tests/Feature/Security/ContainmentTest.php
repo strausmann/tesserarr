@@ -526,6 +526,22 @@ it('knows the reservations made before the history was kept', function () {
     expect(fn () => $service->request($user, 'wanted@example.org', Actor::cli('test')))->toThrow(EmailReservationBlocked::class);
 });
 
+it('keeps the wait for an address asked for again after the key changed', function () {
+    $user = User::factory()->create();
+    $service = app(EmailConfirmation::class);
+    $service->request($user, 'wanted@example.org', Actor::cli('test'));
+    $service->request($user, 'other@example.org', Actor::cli('test'));
+    $old = (string) config('tesserarr.pii.blind_index_key');
+    config(['tesserarr.pii.blind_index_key' => str_repeat('n', 32), 'tesserarr.pii.blind_index_previous_key' => $old]);
+    app()->forgetInstance(PiiKeys::class);
+
+    $service = app(EmailConfirmation::class);
+    $service->request($user, 'wanted@example.org', Actor::cli('test'));
+    $service->release($user, Actor::cli('test'));
+
+    expect(fn () => $service->request($user, 'wanted@example.org', Actor::cli('test')))->toThrow(EmailReservationBlocked::class);
+});
+
 it('keeps the wait when the blind index key changes', function () {
     $user = User::factory()->create();
     $service = app(EmailConfirmation::class);

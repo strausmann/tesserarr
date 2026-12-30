@@ -533,6 +533,14 @@ final class EmailConfirmation
             $first = Date::parse((string) $row->first_reserved_at);
             $end = $first->addHours(self::RESERVATION_HOURS);
             if ($end->isAfter($now)) {
+                // Kept under the index the claim is written with, which a change of the key has moved since (and
+                // release() looks it up by).
+                $this->db->table('email_reservation_history')
+                    ->where('user_id', $userId)->whereIn('bidx', BlindIndex::candidates($email))->delete();
+                $this->db->table('email_reservation_history')->insert(
+                    ['user_id' => $userId, 'bidx' => $bidx, 'first_reserved_at' => $row->first_reserved_at, 'blocked_until' => null],
+                );
+
                 return $end;
             }
             $free = $end->addHours(self::RESERVATION_HOURS);
