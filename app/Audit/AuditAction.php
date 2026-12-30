@@ -145,6 +145,7 @@ enum AuditAction: string
     // `tesserarr:pii:rotate`. Entries without a subject; the context holds
     // counts and the name of the backup file, never a value of a row.
     case DatabaseMigrated = 'database.migrate';
+    case DatabaseRestored = 'database.restore';
     case PiiRotated = 'pii.rotate';
     // The scheduled prune of the audit log (ADR-0021, audit.retention_days): how many entries went, and the edge.
     // Never an entry's content. Written only when something was deleted.

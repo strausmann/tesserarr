@@ -25,7 +25,7 @@ final class SelfTest extends Command
     protected $signature = 'tesserarr:selftest
         {--json : print the result as JSON}';
 
-    protected $description = 'Check the instance (database, migrations, worker, scheduler, Reverb, storage, app key, passkey host, sign-in timebox); exit 0 unless one failed';
+    protected $description = 'Check the instance (database, migrations, worker, scheduler, Reverb, storage, app key, stored secrets, personal data keys, passkey host, sign-in timebox); exit 0 unless one failed';
 
     public function handle(Checks $checks, InstanceRole $role): int
     {

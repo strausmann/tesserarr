@@ -10,7 +10,8 @@
 #   1. a fresh database: one backup pre-migrate-*.dump, mode 0600, owned by
 #      UID 10001, readable by pg_restore --list; the schema exists afterwards
 #   2. a second run: nothing pending, no new backup
-#   3. an unwritable backup directory: exit code not 0 and nothing migrated
+#   3. tesserarr:restore of that backup: the backup state is live, the old database kept
+#   4. an unwritable backup directory: exit code not 0 and nothing migrated
 set -euo pipefail
 
 image="${1:-tesserarr:dev}"
@@ -105,6 +106,19 @@ grep -q 'Nothing to migrate' <<< "$output" || fail "the second run did not repor
 count="$(docker run --rm -v "$backups":/b --entrypoint sh "$image" -c 'ls /b/pre-migrate-*.dump | wc -l')"
 [ "$count" -eq 1 ] || fail "the second run wrote a backup although nothing was pending ($count files)"
 echo "ok: nothing pending, no new backup"
+
+# The image's own pg_restore puts that backup (the empty database) back; the
+# migrated database is kept under another name.
+docker run --rm --network "$network" \
+    -e APP_KEY="$app_key" -e DB_CONNECTION=pgsql -e DB_HOST="$run_id-db" -e DB_PORT=5432 -e DB_DATABASE=tesserarr \
+    -e DB_USERNAME=tesserarr -e DB_PASSWORD=tesserarr -e CACHE_STORE=array \
+    -v "$backups":/var/lib/tesserarr/backups \
+    "$image" artisan tesserarr:restore "${dumps[0]}" >/dev/null || fail "tesserarr:restore exited with $?"
+[ "$(tables)" -eq 0 ] || fail "the restored database is not the one of the backup"
+kept="$(docker exec "$run_id-db" psql -U tesserarr -d tesserarr -tAc "select datname from pg_database where datname like 'tesserarr_before_%'")"
+[ -n "$kept" ] || fail "the database as it was is gone"
+[ "$(docker exec "$run_id-db" psql -U tesserarr -d "$kept" -tAc "select count(*) from information_schema.tables where table_schema = 'public'")" -gt 0 ] || fail "the kept database is empty"
+echo "ok: the backup was restored into a new database, the old one is kept"
 
 # A database with pending migrations and a backup directory the image cannot
 # write to: the run must fail before it migrates anything.

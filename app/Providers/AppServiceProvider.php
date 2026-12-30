@@ -14,7 +14,10 @@ use App\Concurrency\AdvisoryConcurrencyBarrier;
 use App\Concurrency\ConcurrencyBarrier;
 use App\Concurrency\NullConcurrencyBarrier;
 use App\Database\Backup\DatabaseDumper;
+use App\Database\Backup\DatabaseRestorer;
+use App\Database\Backup\DatabaseSwap;
 use App\Database\Backup\PgDump;
+use App\Database\Backup\PgRestore;
 use App\Database\MigrationLock;
 use App\Database\PostgresMigrationLock;
 use App\Http\Security\HstsMaxAge;
@@ -31,6 +34,7 @@ use App\Privacy\PiiEncrypter;
 use App\Privacy\PiiKeys;
 use App\Privacy\RedactingLogManager;
 use App\Runtime\InstanceRole;
+use App\Runtime\RequiredSecrets;
 use App\Runtime\RoleBoot;
 use App\Settings\Settings;
 use App\Settings\SettingsRegistry;
@@ -60,6 +64,7 @@ use Laravel\Reverb\Servers\Reverb\Console\Commands\StartServer;
 use Laravel\Sanctum\Contracts\HasAbilities;
 use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
+use RuntimeException;
 use Strausmann\JmapClient\Discovery\DnsResolver;
 use Strausmann\JmapClient\Discovery\HostGuard;
 use Strausmann\JmapClient\Discovery\SystemDnsResolver;
@@ -83,6 +88,8 @@ class AppServiceProvider extends ServiceProvider
             DB::connection()->getConfig(),
             (string) config('tesserarr.backup.pg_dump'),
         ));
+        $this->app->bind(DatabaseRestorer::class, fn () => new PgRestore(DB::connection()->getConfig()));
+        $this->app->bind(DatabaseSwap::class, fn () => new DatabaseSwap(DB::connection()->getConfig()));
         $this->app->bind(MigrationLock::class, fn () => new PostgresMigrationLock(DB::connection()));
 
         // Stateless: it reads request and guard on every call. A binding, not
@@ -133,6 +140,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
 
+        $this->refuseToStartWithPlaceholderSecrets();
         $this->refuseToServeWithoutPiiKeys();
         $this->refuseToServeWithBadHeaderAuthSettings();
         $this->warnAboutBadHstsSetting();
@@ -166,6 +174,25 @@ class AppServiceProvider extends ServiceProvider
             [JobProcessing::class, ScheduledTaskStarting::class],
             static fn () => app(SettingsRegistry::class)->forget(),
         );
+    }
+
+    /**
+     * In production no process of the central instance starts with a secret
+     * that is empty or still the CHANGE_ME of deploy/env.example.
+     */
+    private function refuseToStartWithPlaceholderSecrets(): void
+    {
+        if (app(InstanceRole::class) !== InstanceRole::Central || ! $this->app->environment('production')) {
+            return;
+        }
+        if (! $this->servesOrMigrates() && ! $this->app->runningConsoleCommand('reverb:start')) {
+            return;
+        }
+
+        $unset = RequiredSecrets::unset($this->app->make('config'));
+        if ($unset !== []) {
+            throw new RuntimeException(sprintf('Set a value for %s in .env: empty or still CHANGE_ME.', implode(', ', $unset)));
+        }
     }
 
     /**

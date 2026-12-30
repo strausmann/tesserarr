@@ -13,6 +13,7 @@ use App\Audit\AuditLogger;
 use App\Database\Backup\BackupFailed;
 use App\Database\Backup\DatabaseDumper;
 use App\Database\Backup\PreMigrateBackups;
+use App\Database\Backup\UpgradeMarker;
 use App\Database\MigrationLock;
 use App\Settings\SettingsRegistry;
 use Illuminate\Console\Command;
@@ -32,10 +33,13 @@ use Throwable;
  *   3. `migrate --force`, then keep the newest backups (the setting backups.keep of
  *      the interface, default 5; TESSERARR_BACKUP_KEEP overrides it).
  *
+ * After a run that stopped half-way (UpgradeMarker), the next backup is named
+ * `…-mid-upgrade.dump` and the output names the last complete one.
+ *
  * The whole sequence holds the MigrationLock (a PostgreSQL advisory lock), so
  * two migrate containers never dump and migrate at the same time. Migrations
- * only go forward; going back means restoring the backup with the previous
- * image.
+ * only go forward; going back means restoring the backup (tesserarr:restore)
+ * and running the previous image.
  *
  * Logged with origin `cli`: start, the backup's file name and size, the result.
  * Never data from the database.
@@ -90,9 +94,16 @@ final class MigrateCommand extends Command
             return SymfonyCommand::SUCCESS;
         }
 
-        $backups = new PreMigrateBackups((string) config('tesserarr.backup.dir'));
+        $directory = (string) config('tesserarr.backup.dir');
+        $backups = new PreMigrateBackups($directory);
+        $marker = new UpgradeMarker($directory);
+        $ran = $this->ran($migrator);
+        $complete = $marker->halfFinishedSince($ran);
         try {
-            $backup = $backups->write($dumper, (string) config('app.version'));
+            $backup = $backups->write($dumper, (string) config('app.version'), $complete !== null);
+            if ($complete === null) {
+                $marker->begin($ran, $backup->name());
+            }
         } catch (BackupFailed $failed) {
             $this->error('Backup failed, nothing was migrated: '.$failed->getMessage());
             $this->log('migrate.backup_failed', ['reason' => $failed->getMessage()], 'error');
@@ -101,6 +112,11 @@ final class MigrateCommand extends Command
         }
         $this->info(sprintf('Backup written: %s (%d bytes)', $backup->name(), $backup->bytes));
         $this->log('migrate.backup_written', ['file' => $backup->name(), 'bytes' => $backup->bytes]);
+        if ($complete !== null) {
+            $backups->pruneMidUpgrade();
+            $this->warn(sprintf('An earlier upgrade stopped half-way, so this backup is not the state before it. That state is in %s.', $complete));
+            $this->log('migrate.half_finished', ['complete_backup' => $complete], 'warning');
+        }
 
         // A failing migration is reported by its class only: the message of a
         // QueryException carries SQL and bindings, so it reaches neither the log
@@ -114,11 +130,15 @@ final class MigrateCommand extends Command
         if ($code !== SymfonyCommand::SUCCESS) {
             $error ??= 'exit code '.var_export($code, true);
             $this->error(sprintf('Migration failed (%s); the backup %s is kept.', $error, $backup->name()));
+            $this->line(sprintf('To go back to the state before the upgrade: tesserarr:restore %s', $complete ?? $backup->name()));
             $this->log('migrate.failed', ['pending' => $pending, 'error' => $error, 'backup' => $backup->name()], 'error');
 
             return SymfonyCommand::FAILURE;
         }
 
+        if (! $marker->finish()) {
+            $this->log('migrate.marker_left', [], 'warning');
+        }
         $removed = $backups->prune($keep);
         $this->log('migrate.done', ['migrated' => $pending, 'backup' => $backup->name(), 'pruned' => $removed]);
         $this->audit($pending, $backup->name());
@@ -130,9 +150,14 @@ final class MigrateCommand extends Command
     {
         $paths = array_merge($migrator->paths(), [$this->laravel->databasePath('migrations')]);
         $files = $migrator->getMigrationFiles($paths);
-        $ran = $migrator->repositoryExists() ? $migrator->getRepository()->getRan() : [];
 
-        return count(array_diff(array_keys($files), $ran));
+        return count(array_diff(array_keys($files), $this->ran($migrator)));
+    }
+
+    /** @return list<string> */
+    private function ran(Migrator $migrator): array
+    {
+        return $migrator->repositoryExists() ? array_values($migrator->getRepository()->getRan()) : [];
     }
 
     /**

@@ -114,6 +114,76 @@ it('skips the backup when nothing is pending', function () {
         ->and(is_dir($this->backupDir) ? dumpNames($this->backupDir) : [])->toBe([]);
 });
 
+/**
+ * Registers two migrations: the first creates t4_probe, the second fails.
+ */
+function halfFinishedUpgrade(string $dir): void
+{
+    pendingProbeMigration($dir);
+    file_put_contents($dir.'/2099_01_02_000000_broken.php', <<<'PHP'
+        <?php
+
+        use Illuminate\Database\Migrations\Migration;
+        use Illuminate\Support\Facades\DB;
+
+        return new class extends Migration
+        {
+            public function up(): void
+            {
+                DB::statement("select * from t4_missing_table");
+            }
+        };
+        PHP);
+}
+
+it('keeps the last complete backup when an upgrade stops half way', function () {
+    config(['tesserarr.setting_env.TESSERARR_BACKUP_KEEP' => '1']);
+    halfFinishedUpgrade($this->migrationDir);
+    useDumper(fn (string $path) => file_put_contents($path, 'before the upgrade'));
+    $this->artisan('tesserarr:migrate')->assertExitCode(1);
+    $complete = dumpNames($this->backupDir)[0];
+
+    foreach (range(1, 2) as $again) {
+        $this->travel(1)->seconds();
+        useDumper(fn (string $path) => file_put_contents($path, 'half migrated'));
+        $this->artisan('tesserarr:migrate')
+            ->expectsOutputToContain('tesserarr:restore '.$complete)
+            ->assertExitCode(1);
+    }
+    $names = dumpNames($this->backupDir);
+    expect($names)->toHaveCount(2)
+        ->and($names[0])->toBe($complete)
+        ->and($names[1])->toEndWith('-mid-upgrade.dump')
+        ->and(file_get_contents($this->backupDir.'/'.$complete))->toBe('before the upgrade');
+
+    // The fixed release finishes the upgrade: the complete backup still stands.
+    unlink($this->migrationDir.'/2099_01_02_000000_broken.php');
+    file_put_contents($this->migrationDir.'/2099_01_03_000000_noop.php', "<?php\nreturn new class extends Illuminate\\Database\\Migrations\\Migration { public function up(): void {} };\n");
+    $this->travel(1)->seconds();
+    $this->artisan('tesserarr:migrate')->assertExitCode(0);
+    expect(dumpNames($this->backupDir))->toHaveCount(2)->toContain($complete);
+
+    // And the next upgrade starts clean again.
+    file_put_contents($this->migrationDir.'/2099_01_04_000000_noop.php', "<?php\nreturn new class extends Illuminate\\Database\\Migrations\\Migration { public function up(): void {} };\n");
+    $this->travel(1)->seconds();
+    $this->artisan('tesserarr:migrate')->assertExitCode(0);
+    $newest = dumpNames($this->backupDir);
+    expect(end($newest))->not->toContain('mid-upgrade');
+});
+
+it('takes a normal backup when the failed run applied nothing', function () {
+    file_put_contents($this->migrationDir.'/2099_01_02_000000_broken.php', "<?php\nreturn new class extends Illuminate\\Database\\Migrations\\Migration { public function up(): void { throw new RuntimeException('no'); } };\n");
+    app('migrator')->path($this->migrationDir);
+    useDumper(fn (string $path) => file_put_contents($path, 'dump'));
+
+    $this->artisan('tesserarr:migrate')->assertExitCode(1);
+    $this->travel(1)->seconds();
+    $this->artisan('tesserarr:migrate')->assertExitCode(1);
+
+    expect(implode("\n", dumpNames($this->backupDir)))->not->toContain('mid-upgrade')
+        ->and(dumpNames($this->backupDir))->toHaveCount(2);
+});
+
 it('writes a non-empty 0600 dump before migrating', function () {
     pendingProbeMigration($this->migrationDir);
     $tableAtDumpTime = null;
