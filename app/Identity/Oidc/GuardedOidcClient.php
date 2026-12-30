@@ -11,7 +11,7 @@ use GuzzleHttp\Client;
 use GuzzleHttp\RequestOptions;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
-use RuntimeException;
+use Strausmann\JmapClient\ResponseGuard;
 use Throwable;
 
 /**
@@ -34,7 +34,8 @@ final class GuardedOidcClient implements OidcHttpClient
             throw new OidcTransportFailed($request, $refused->getMessage(), $refused);
         }
 
-        $limit = (int) config('tesserarr.oidc.max_response_bytes', 1048576);
+        // Not decoded, not through a proxy, and no longer than the limit, counted on the bytes received.
+        $limits = new ResponseGuard((int) config('tesserarr.oidc.max_response_bytes', 1048576));
         $client = new Client([
             RequestOptions::ALLOW_REDIRECTS => false,
             RequestOptions::CONNECT_TIMEOUT => (float) config('tesserarr.oidc.connect_timeout', 5),
@@ -44,24 +45,15 @@ final class GuardedOidcClient implements OidcHttpClient
             // Guzzle 8 refuses CURLOPT_PROTOCOLS in the curl options (it sets
             // it itself from this option): with it, every request failed.
             RequestOptions::PROTOCOLS => ['https'],
-            // Never through a proxy: Guzzle and libcurl would take one from
-            // HTTPS_PROXY/ALL_PROXY, and the request would leave the checked,
-            // pinned address (rereview N2). An empty proxy is a final "none".
-            RequestOptions::PROXY => '',
             'curl' => [
                 CURLOPT_RESOLVE => [self::resolveEntry($host, $port, $ip)],
             ],
-            RequestOptions::PROGRESS => function (int $expected, int $received) use ($limit): void {
-                if ($expected > $limit || $received > $limit) {
-                    throw new RuntimeException('The answer of the OIDC provider is too large.');
-                }
-            },
-        ]);
+        ] + $limits->options());
 
         try {
-            return $client->send($request);
+            return $client->send($request->withHeader('Accept-Encoding', 'identity'));
         } catch (Throwable $e) {
-            // A transport error, a refused TLS certificate, an answer over the limit (PROGRESS).
+            // A transport error, a refused TLS certificate, an answer over the limit or encoded (ResponseGuard).
             throw new OidcTransportFailed($request, 'The OIDC provider could not be reached.', $e);
         }
     }

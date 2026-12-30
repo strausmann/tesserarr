@@ -9,6 +9,7 @@ namespace Strausmann\JmapClient\Auth;
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Strausmann\JmapClient\Discovery\Challenge;
 use Strausmann\JmapClient\Discovery\DiscoveredSession;
@@ -17,6 +18,7 @@ use Strausmann\JmapClient\Exceptions\JmapConnectionFailed;
 use Strausmann\JmapClient\Exceptions\OAuthFailed;
 use Strausmann\JmapClient\JmapClient;
 use Strausmann\JmapClient\JmapSession;
+use Strausmann\JmapClient\ResponseGuard;
 
 /**
  * Finds the authorization server of a JMAP session and reads its metadata.
@@ -113,12 +115,14 @@ final class MetadataClient
         $url = $session->apiUrl;
         $options = $this->guard->check($url);
         try {
-            $response = $this->http->timeout(JmapClient::TIMEOUT)
-                ->connectTimeout(JmapClient::CONNECT_TIMEOUT)
-                ->withoutRedirecting()
-                ->acceptJson()
-                ->withOptions($options)
-                ->post($url, ['using' => [JmapSession::CORE], 'methodCalls' => []]);
+            $response = ResponseGuard::send(
+                $this->http->timeout(JmapClient::TIMEOUT)
+                    ->connectTimeout(JmapClient::CONNECT_TIMEOUT)
+                    ->withoutRedirecting()
+                    ->acceptJson()
+                    ->withOptions($options),
+                static fn (PendingRequest $request) => $request->post($url, ['using' => [JmapSession::CORE], 'methodCalls' => []]),
+            );
         } catch (ConnectionException) {
             throw new JmapConnectionFailed('the challenge request');
         }
@@ -131,12 +135,14 @@ final class MetadataClient
     {
         $options = $this->guard->check($url);
         try {
-            $response = $this->http->timeout(JmapClient::TIMEOUT)
-                ->connectTimeout(JmapClient::CONNECT_TIMEOUT)
-                ->withoutRedirecting()
-                ->acceptJson()
-                ->withOptions($options)
-                ->get($url);
+            $response = ResponseGuard::send(
+                $this->http->timeout(JmapClient::TIMEOUT)
+                    ->connectTimeout(JmapClient::CONNECT_TIMEOUT)
+                    ->withoutRedirecting()
+                    ->acceptJson()
+                    ->withOptions($options),
+                static fn (PendingRequest $request) => $request->get($url),
+            );
         } catch (ConnectionException) {
             throw new JmapConnectionFailed('the metadata request');
         }

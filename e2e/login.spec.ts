@@ -6,6 +6,12 @@ import type { Server } from 'node:net';
 import { expect, test } from './support/test';
 import type { CDPSession, Page } from '@playwright/test';
 import { signInAs } from './support/gate';
+import {
+    newSubject,
+    personAtPortal,
+    pickPortal,
+    setHeaderSignIn,
+} from './support/header-portal';
 
 // Sign-in with a passkey end to end (task 11): an invitation is redeemed with
 // a new passkey of Chromium's virtual authenticator (user verification on),
@@ -41,26 +47,32 @@ test.afterAll(async () => {
     );
 });
 
-async function virtualAuthenticator(page: Page): Promise<CDPSession> {
+const AUTHENTICATOR = {
+    protocol: 'ctap2',
+    transport: 'internal',
+    hasResidentKey: true,
+    hasUserVerification: true,
+    isUserVerified: true,
+    automaticPresenceSimulation: true,
+} as const;
+
+async function virtualAuthenticator(
+    page: Page,
+): Promise<{ cdp: CDPSession; authenticatorId: string }> {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('WebAuthn.enable');
-    await cdp.send('WebAuthn.addVirtualAuthenticator', {
-        options: {
-            protocol: 'ctap2',
-            transport: 'internal',
-            hasResidentKey: true,
-            hasUserVerification: true,
-            isUserVerified: true,
-            automaticPresenceSimulation: true,
-        },
-    });
+    const { authenticatorId } = await cdp.send(
+        'WebAuthn.addVirtualAuthenticator',
+        { options: AUTHENTICATOR },
+    );
 
-    return cdp;
+    return { cdp, authenticatorId };
 }
 
-async function newInvitationLink(page: Page): Promise<string> {
+/** A link to redeem: for a new account, or a recovery of the account `user`. */
+async function newInvitationLink(page: Page, user?: number): Promise<string> {
     await signInAs(page, 'operator');
-    const link = await page.evaluate(async () => {
+    const link = await page.evaluate(async (forUser) => {
         const cookie = document.cookie
             .split('; ')
             .find((c) => c.startsWith('XSRF-TOKEN='));
@@ -75,11 +87,11 @@ async function newInvitationLink(page: Page): Promise<string> {
                     (cookie ?? '').slice('XSRF-TOKEN='.length),
                 ),
             },
-            body: JSON.stringify({ days: 1 }),
+            body: JSON.stringify({ days: 1, user: forUser }),
         });
 
         return ((await response.json()) as { url: string }).url;
-    });
+    }, user);
     await page.context().clearCookies();
 
     return new URL(link).pathname + new URL(link).hash;
@@ -170,4 +182,166 @@ test('redeems an invitation with a new passkey and signs in with it afterwards',
     await page.getByRole('button', { name: 'Mit Passkey anmelden' }).click();
     await page.waitForURL((url) => url.pathname !== '/login');
     await expect(page).not.toHaveURL(/\/login/);
+});
+
+test('asks an ordinary account for its own passkey, and recovers it by passkey, password or portal', async ({
+    page,
+    browser,
+}) => {
+    test.setTimeout(200_000);
+    const link = await newInvitationLink(page);
+    const { cdp, authenticatorId } = await virtualAuthenticator(page);
+    const username = `e2e-own-${Date.now() % 100000}`;
+    const password = `A long passphrase 7 for ${username}!`;
+
+    await page.goto(local + link);
+    await page.getByRole('button', { name: 'Los geht’s' }).click();
+    await page
+        .getByRole('radio', { name: /^Benutzername und Passwort/ })
+        .click();
+    await page.getByRole('textbox', { name: 'Benutzername' }).fill(username);
+    await page.getByLabel('Passwort', { exact: true }).fill(password);
+    await page.getByLabel('Passwort wiederholen').fill(password);
+    await page.getByRole('button', { name: 'Konto anlegen' }).click();
+    await page.waitForURL((url) => !url.pathname.startsWith('/invite'));
+
+    // Another browser is signed in already and has something typed, before the account has a factor.
+    const elsewhere = await browser.newContext();
+    const other = await elsewhere.newPage();
+    await other.goto(`${local}/login`);
+    await other
+        .getByRole('textbox', { name: 'Benutzername oder E-Mail' })
+        .fill(username);
+    await other.getByLabel('Passwort', { exact: true }).fill(password);
+    await other.getByRole('button', { name: 'Anmelden', exact: true }).click();
+    await other.waitForURL((url) => url.pathname !== '/login');
+    await other.goto(`${local}/account`);
+    const key = other.getByLabel('Öffentlicher Schlüssel (optional)');
+    const typed =
+        '-----BEGIN PGP PUBLIC KEY BLOCK-----\nnot finished yet\n-----END PGP PUBLIC KEY BLOCK-----';
+    await key.fill(typed);
+
+    // A factor set up by choice: nothing makes one mandatory for this account.
+    await page.goto(`${local}/account`);
+    await page.getByRole('button', { name: 'Passkey hinzufügen' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Passwort', { exact: true }).fill(password);
+    await dialog
+        .getByRole('button', { name: 'Mit Passwort bestätigen' })
+        .click();
+    await page.waitForURL('**/account/recovery-codes');
+    const recoveryCode = await page
+        .getByRole('list', { name: 'Deine neuen Wiederherstellungscodes' })
+        .locator('code')
+        .first()
+        .innerText();
+    await page.context().clearCookies();
+
+    // The open page in the other browser is not left by itself: a dialog, the text stays, and "Weiter"
+    // leads to the factor and back to this page.
+    await other.getByRole('button', { name: 'Schlüssel speichern' }).click();
+    const door = other.getByRole('dialog', { name: 'Zweiter Faktor nötig' });
+    await expect(door).toBeVisible();
+    await expect(key).toHaveValue(typed);
+    expect(new URL(other.url()).pathname).toBe('/account');
+    await door.getByRole('button', { name: 'Weiter' }).click();
+    await other.waitForURL('**/mfa/challenge');
+    await other
+        .getByRole('button', { name: 'Wiederherstellungscode verwenden' })
+        .click();
+    await other.getByLabel('Wiederherstellungscode').fill(recoveryCode);
+    await other.getByRole('button', { name: 'Weiter', exact: true }).click();
+    await other.waitForURL('**/account');
+    await elsewhere.close();
+
+    await page.goto(`${local}/login`);
+    await page
+        .getByRole('textbox', { name: 'Benutzername oder E-Mail' })
+        .fill(username);
+    await page.getByLabel('Passwort', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
+
+    await page.waitForURL('**/mfa/challenge');
+    await expect(
+        page.getByRole('heading', { name: 'Zweiter Faktor' }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Mit Passkey bestätigen' }).click();
+    await page.waitForURL((url) => url.pathname !== '/mfa/challenge');
+    await page.goto(`${local}/account`);
+    await expect(
+        page.getByRole('heading', { name: 'Mein Konto' }),
+    ).toBeVisible();
+
+    const id = await page.evaluate(async () => {
+        const response = await fetch('/api/v1/app/me', {
+            headers: { 'X-Requested-With': 'tesserarr' },
+        });
+
+        return ((await response.json()) as { id: number }).id;
+    });
+    await page.context().clearCookies();
+    // The redemption routes are limited per minute and address: let the window of the steps above run out.
+    await page.waitForTimeout(61_000);
+
+    // Recovery with a password: the account still has its passkey, so it is told first and has to tick.
+    const byPassword = await newInvitationLink(page, id);
+    await page.goto(local + byPassword);
+    await page.getByRole('button', { name: 'Los geht’s' }).click();
+    await page
+        .getByRole('radio', { name: /^Benutzername und Passwort/ })
+        .click();
+    await page.getByLabel('Passwort', { exact: true }).fill(password);
+    await page.getByLabel('Passwort wiederholen').fill(password);
+    const create = page.getByRole('button', { name: 'Konto anlegen' });
+    await expect(create).toBeDisabled();
+    await page
+        .getByRole('checkbox', {
+            name: 'Verstanden, ich werde danach gefragt.',
+        })
+        .check();
+    await create.click();
+    await page.waitForURL('**/mfa/challenge');
+    await page.context().clearCookies();
+
+    // Recovery with a new passkey, the old one gone: in without any further question.
+    const byPasskey = await newInvitationLink(page, id);
+    await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId });
+    await cdp.send('WebAuthn.addVirtualAuthenticator', {
+        options: AUTHENTICATOR,
+    });
+    await page.goto(local + byPasskey);
+    await page.getByRole('button', { name: 'Los geht’s' }).click();
+    await page.getByRole('button', { name: 'Passkey anlegen' }).click();
+    await page.waitForURL((url) => !url.pathname.startsWith('/invite'));
+    await page.goto(`${local}/account`);
+    await expect(
+        page.getByRole('heading', { name: 'Mein Konto' }),
+    ).toBeVisible();
+
+    // Recovery through the portal, which does not prove the factor: the same tick, then the factor.
+    if (pickPortal === '') {
+        return;
+    }
+    await page.context().clearCookies();
+    const throughPortal = await newInvitationLink(page, id);
+    await setHeaderSignIn(browser, true);
+    const person = await personAtPortal(browser, newSubject());
+    try {
+        const portal = await person.newPage();
+        await portal.goto(`${pickPortal}${throughPortal}`);
+        const go = portal.getByRole('button', {
+            name: 'Mit deiner Portal-Anmeldung weiter',
+        });
+        await expect(go).toBeDisabled();
+        await portal
+            .getByRole('checkbox', {
+                name: 'Verstanden, ich werde danach gefragt.',
+            })
+            .check();
+        await go.click();
+        await portal.waitForURL('**/mfa/challenge');
+    } finally {
+        await person.close();
+        await setHeaderSignIn(browser, false);
+    }
 });

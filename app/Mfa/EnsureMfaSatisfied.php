@@ -15,9 +15,11 @@ use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Holds a signed-in account that needs a second factor (MfaPolicy) and whose
- * session has none at the door (Spec 9.3): every session route answers with
- * the way to one, except the routes of that way.
+ * Holds a signed-in account that needs a second factor, or has one of its own
+ * (MfaPolicy::requiredInSession), and whose session has proven none at the
+ * door (Spec 9.3, ADR-0029): every session route answers with the way to one,
+ * except the routes of that way and the pages whose proof is the token of
+ * their own link (PROVED_BY_TOKEN).
  *
  * - The account has no second factor yet: to `mfa.enroll` (set up a passkey
  *   or the authenticator app; ENROLMENT lists what that needs).
@@ -25,7 +27,10 @@ use Symfony\Component\HttpFoundation\Response;
  *   (CHALLENGE).
  *
  * A request that wants JSON (the session API) gets 403 `mfa_required` with
- * the next step instead. Signing out always works.
+ * the next step instead, and so does an Inertia form or partial reload: the
+ * open page keeps what was typed and says what is missing, and `background`
+ * tells it whether nobody pressed anything (a reload or the channel
+ * authorisation), which it announces only once. Signing out always works.
  *
  * A session of an auto-linked identity whose account has no second factor
  * (any more) is signed out instead of sent to set one up (task review I1).
@@ -51,6 +56,17 @@ final class EnsureMfaSatisfied
         // The new recovery codes, shown once right after the first factor.
         'account.recovery-codes',
         'account.recovery-codes.fresh',
+    ];
+
+    /**
+     * Pages whose proof is the token in the fragment of their link, open to a session that has not proven its
+     * factor: the door would drop the fragment on the way, and they give nothing a guest does not get.
+     */
+    public const PROVED_BY_TOKEN = [
+        'email.confirm.show',
+        'email.confirm',
+        'invite.show',
+        'invite.check',
     ];
 
     /** Route names an account with a second factor may use before it proved it in this session. */
@@ -102,13 +118,20 @@ final class EnsureMfaSatisfied
                 : redirect()->route('login');
         }
         $route = (string) $request->route()?->getName();
-        if (in_array($route, $enrol ? self::ENROLMENT : self::CHALLENGE, true)) {
+        if (in_array($route, [...($enrol ? self::ENROLMENT : self::CHALLENGE), ...self::PROVED_BY_TOKEN], true)) {
             return $next($request);
         }
 
         $next = $enrol ? 'mfa.enroll' : 'mfa.challenge';
-        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
-            return response()->json(['error' => 'mfa_required', 'next' => $enrol ? 'enroll' : 'challenge', 'message' => __('mfa.required')], 403);
+        $inertia = $request->header('X-Inertia') !== null;
+        $onOpenPage = $inertia && (! $request->isMethod('GET') || $request->header('X-Inertia-Partial-Component') !== null);
+        if ($onOpenPage || ($request->expectsJson() && ! $inertia)) {
+            return response()->json([
+                'error' => 'mfa_required',
+                'next' => $enrol ? 'enroll' : 'challenge',
+                'background' => $request->isMethod('GET') || $request->is('broadcasting/auth'),
+                'message' => __('mfa.required'),
+            ], 403);
         }
 
         // A page asked for comes back after the factor (url.intended); a form post does not.

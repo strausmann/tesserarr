@@ -10,10 +10,12 @@ use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Audit\AuditOutcome;
 use App\Authorization\Roles;
+use App\Mail\RecipientKey;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Privacy\EmailClaimThrottled;
 use App\Privacy\EmailConfirmation;
+use App\Privacy\EmailKeyUnusable;
 use App\Settings\Settings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -39,11 +41,11 @@ beforeEach(function () {
     $this->base = (int) (AuditEntry::query()->max('id') ?? 0);
 });
 
-/** An account with $public stored as its key, as the key page stores it. */
+/** An account with $public stored as its key, as the key page stores it: with what the key says of itself. */
 function accountWithKey(string $public, ?User $user = null): User
 {
     $user ??= User::factory()->create();
-    $user->forceFill(['pgp_public_key' => trim($public), 'pgp_fingerprint' => 'EXAMPLE'])->save();
+    $user->forceFill(['pgp_public_key' => trim($public), 'pgp_key_facts' => json_encode(RecipientKey::factsOf($public)?->toArray())])->save();
 
     return $user;
 }
@@ -89,6 +91,49 @@ it('refuses a confirmation link while the account key no longer encrypts', funct
         ->and($entry->context)->toEqualCanonicalizing(['reason' => 'key_invalid', 'key' => $kind]);
 })->with(['expired', 'revoked']);
 
+// The stored key is checked before the transaction of the request; inside it, only that the key is still the one
+// checked. $authorise runs first inside: it stands for whoever replaces the key in between.
+it('checks again when the key was replaced between its check and the lock of the account', function () {
+    readySmtpAccount(25);
+    [$public] = TestKeys::pair();
+    [$expired] = TestKeys::pair('expired');
+    $user = accountWithKey($public);
+    $attempts = 0;
+
+    $request = function () use ($user, $expired, &$attempts): void {
+        app(EmailConfirmation::class)->request($user, 'sam@example.invalid', Actor::user($user), function () use ($user, $expired, &$attempts): void {
+            if (++$attempts === 1) {
+                accountWithKey($expired, $user->fresh());
+            }
+        });
+    };
+
+    expect($request)->toThrow(EmailKeyUnusable::class)
+        ->and($attempts)->toBe(2)
+        ->and($user->fresh()->pending_email)->toBeNull()
+        ->and(DB::table('jobs')->count())->toBe(0);
+});
+
+it('sends no link while the key is replaced again and again', function () {
+    readySmtpAccount(25);
+    [$public] = TestKeys::pair();
+    $user = accountWithKey($public);
+    $attempts = 0;
+
+    $request = function () use ($user, $public, &$attempts): void {
+        app(EmailConfirmation::class)->request($user, 'sam@example.invalid', Actor::user($user), function () use ($user, $public, &$attempts): void {
+            $attempts++;
+            // The same key written anew: the column holds another ciphertext.
+            accountWithKey($public, $user->fresh())->forceFill(['pgp_public_key' => trim($public).str_repeat("\n", $attempts)])->save();
+        });
+    };
+
+    expect($request)->toThrow(EmailKeyUnusable::class, __('account.email.key_changed'))
+        ->and($attempts)->toBe(3)
+        ->and($user->fresh()->pending_email)->toBeNull()
+        ->and(DB::table('jobs')->count())->toBe(0);
+});
+
 it('tells an operator that the account key no longer encrypts', function () {
     readySmtpAccount(25);
     [$public] = TestKeys::pair('expired');
@@ -109,7 +154,7 @@ it('shows on the account page whether the stored key still encrypts', function (
     $user = accountWithKey($public);
 
     $this->actingAs($user)->get('/account')->assertInertia(fn (Assert $page) => $page
-        ->where('pgp.fingerprint', 'EXAMPLE')
+        ->where('pgp.fingerprint', RecipientKey::factsOf($public)?->fingerprint)
         ->where('pgp.state', $state));
 })->with([
     'usable' => ['normal', 'usable'],

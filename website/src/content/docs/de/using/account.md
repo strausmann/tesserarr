@@ -4,8 +4,9 @@ description: Passkeys, der zweite Faktor, Wiederherstellungscodes und deine eige
 ---
 
 - **Passkeys.** Ein Passkey mit Benutzerbestätigung zählt allein schon als zwei Faktoren.
-- **Zweiter Faktor.** Mit Passwort fügst du einen Passkey oder eine Authenticator-App (TOTP) hinzu, wenn der Betreiber es
-  verlangt.
+- **Zweiter Faktor.** Einen Passkey oder eine Authenticator-App (TOTP) kannst du jederzeit hinzufügen, und du musst es,
+  wenn der Betreiber es verlangt. Hat dein Konto einen, fragt Tesserarr bei jeder Anmeldung danach, außer du hast dich
+  mit einem Passkey oder über einen Anbieter angemeldet, dem der Betreiber dafür vertraut.
 - **Authenticator-App.** *Neu einrichten* ersetzt sie, sobald der erste Code der neuen bestätigt ist; bis dahin gilt
   die alte weiter. *Entfernen* geht nicht, solange sie dein letzter zweiter Faktor ist und dein Konto einen braucht.
 - **Wiederherstellungscodes.** Zehn Codes, entstehen mit deinem ersten zweiten Faktor, einmal angezeigt, jeder einmal

@@ -153,6 +153,18 @@ describe('the PGP key of an account', () => {
         },
     );
 
+    it('offers to remove or replace a stored key that has not been checked yet', async () => {
+        await render({ fingerprint: null, status: 'unchecked' });
+
+        expect(document.querySelector('dl')).toBeNull();
+        expect(document.querySelector('#pgp-state')?.textContent?.trim()).toBe(
+            'account.pgp.state.unchecked',
+        );
+        expect(document.querySelector('[role="alert"]')).toBeNull();
+        expect(button('account.pgp.remove')).toBeDefined();
+        expect(document.body.textContent).toContain('account.pgp.replace');
+    });
+
     it('removes the key only after the second click, which can be taken back', async () => {
         await render({ fingerprint: FINGERPRINT });
 

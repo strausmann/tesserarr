@@ -236,6 +236,21 @@ it('throws UplinkFailed with a code and the status, never with the answer', func
     $this->fail('the refusal was not raised');
 });
 
+it('takes over the reason of a refusal only when it is one it knows', function (string $message, string $reason) {
+    $http = new Factory;
+    $http->preventStrayRequests();
+    $http->fake(fn () => Http::response(['message' => $message], 422));
+    $settings = AgentSettings::fromConfig(['central_url' => 'https://central.example.org', 'token' => 'tsr_token-for-tests', 'roots' => 'tv=/srv/tv', 'health_file' => sys_get_temp_dir().'/t18a-health-'.getmypid()]);
+    $root = indexTree(['a/' => []]);
+
+    $outcome = indexRunner($root, new CentralClient($http, $settings, '0.1.0-test'))->run('index_scan', ['root' => 'tv', 'path' => '', 'mode' => 'full'], 5);
+
+    expect($outcome->result)->toBe(['error' => $reason, 'status' => 422]);
+})->with([
+    'the index is full' => ['too_many_entries', 'too_many_entries'],
+    'anything else' => ['An entry lies outside the scanned folder.', 'central_refused'],
+]);
+
 // I3 (Codex on PR 234): a subtree scan corrects the DB; the next incremental scan must not write the old picture back.
 it('puts a subtree scan into what it remembers, sizes of the folders above included', function () {
     $root = indexTree(['a/' => ['b/' => []]]);

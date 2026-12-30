@@ -71,7 +71,7 @@ final class FirstFactorController extends Controller
         ]);
         $username = $reservation->kind === InvitationKind::Recovery ? null : (string) $valid['username'];
 
-        $redeemed = $this->complete($request, $reservation, LoginMethod::Password, $username, FirstFactor::password((string) $valid['password']));
+        $redeemed = $this->complete($request, $reservation, LoginMethod::Password, $username, FirstFactor::password((string) $valid['password']), $request->boolean('second_factor_acknowledged'));
 
         return redirect()->to($this->home($redeemed));
     }
@@ -126,18 +126,22 @@ final class FirstFactorController extends Controller
         return response()->json(['redirect' => $this->home($redeemed)]);
     }
 
-    private function complete(Request $request, Reservation $reservation, LoginMethod $method, ?string $username, FirstFactor $factor): RedeemedInvitation
+    private function complete(Request $request, Reservation $reservation, LoginMethod $method, ?string $username, FirstFactor $factor, bool $factorAcknowledged = false): RedeemedInvitation
     {
         // Password and passkey belong to the account: the identity names it by its key.
         $claim = new IdentityClaim($method, 'local', (string) $reservation->accountId, username: $username, displayName: $username, usernameChosen: $username !== null);
 
         try {
-            $redeemed = $this->invitations->complete($reservation, $claim, $factor, (string) $request->ip());
+            $redeemed = $this->invitations->complete($reservation, $claim, $factor, (string) $request->ip(), $factorAcknowledged);
         } catch (UsernameTaken) {
             // Taken between the check and the account (#208): the person's to fix. The reservation is kept (nothing
             // was used up), the passkey options are gone with this request, so the page asks for new ones.
             throw ValidationException::withMessages(['username' => __('invitations.redeem.username_taken')]);
-        } catch (InvitationNotRedeemable) {
+        } catch (InvitationNotRedeemable $refused) {
+            if ($refused->reason === InvitationNotRedeemable::FACTOR_UNACKNOWLEDGED) {
+                // Nothing was used up and the reservation stays: tick the box and send it again.
+                throw ValidationException::withMessages(['second_factor_acknowledged' => __('invitations.redeem.second_factor_required')]);
+            }
             Reservation::forget($request->session(), $reservation->invitationId);
             abort(403, __('invitations.redeem.reservation_gone'));
         }

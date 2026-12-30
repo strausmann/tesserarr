@@ -61,6 +61,8 @@ const READ_ONLY_COMMANDS = [
     'tesserarr:setup:status',
     // Asks GitHub for the newest release and keeps the answer in the cache.
     'tesserarr:release-check',
+    // Notes what a stored PGP key says of itself; derived from the key, no decision of anybody.
+    'tesserarr:pgp:check-keys',
     // The satellite process: it has no database to write an entry to; its
     // work arrives as jobs the central instance audits.
     'tesserarr:satellite:run',

@@ -3,7 +3,13 @@
 
 import { describe, expect, it } from 'vitest';
 import type { MailAccount } from './mail';
-import { mailState, pollDelay, safeHttpsUrl, sourceLabel } from './mail';
+import {
+    mailState,
+    pollDelay,
+    safeHttpsUrl,
+    smtpPasswordNeeded,
+    sourceLabel,
+} from './mail';
 
 const account = (over: Partial<MailAccount>): MailAccount => ({
     transport: 'jmap',
@@ -68,5 +74,43 @@ describe('mail settings', () => {
         ]) {
             expect(safeHttpsUrl(unsafe), String(unsafe)).toBeNull();
         }
+    });
+});
+
+describe('smtpPasswordNeeded', () => {
+    const stored = {
+        host: 'smtp.example.org',
+        port: 587,
+        encryption: 'starttls' as const,
+        username: 'tesserarr',
+        password_set: true,
+    };
+    const form = {
+        host: 'smtp.example.org',
+        port: '587',
+        encryption: 'starttls' as const,
+        username: 'tesserarr',
+    };
+
+    it.each([
+        ['nothing changed', {}, false],
+        ['the server in capitals', { host: 'SMTP.example.org' }, false],
+        ['stronger encryption', { encryption: 'tls' as const }, false],
+        ['no user name, so no password', { username: '' }, false],
+        ['another server', { host: 'smtp.example.net' }, true],
+        ['another port', { port: '25' }, true],
+        ['another user name', { username: 'somebody' }, true],
+        ['weaker encryption', { encryption: 'auto' as const }, true],
+    ])('%s', (_name, change, needed) => {
+        expect(smtpPasswordNeeded(stored, { ...form, ...change })).toBe(needed);
+    });
+
+    it('asks for nothing without a stored password', () => {
+        expect(
+            smtpPasswordNeeded(
+                { ...stored, password_set: false },
+                { ...form, host: 'smtp.example.net' },
+            ),
+        ).toBe(false);
     });
 });

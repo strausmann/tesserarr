@@ -5,6 +5,7 @@
 
 declare(strict_types=1);
 
+use const Tests\Support\MAIL_DISCOVERY;
 use const Tests\Support\MAIL_HOST;
 
 use App\Audit\Actor;
@@ -190,7 +191,7 @@ it('signs in with a device code and becomes ready', function () {
     ]);
     pendingDiscovery();
 
-    ($this->as)()->post('/settings/mail/device')->assertSessionHasNoErrors();
+    ($this->as)()->post('/settings/mail/device', ['discovery' => MAIL_DISCOVERY])->assertSessionHasNoErrors();
     ($this->as)()->get('/settings/mail')->assertInertia(fn (Assert $page) => $page
         ->where('pending.step', 'device')
         ->where('pending.device.user_code', 'WDJB-MJHT')
@@ -222,7 +223,7 @@ it('starts the authorization code sign-in and completes it on the callback', fun
     fakeJmapServer([], ['https://mail.example.org/auth/token' => Http::response(Jmap::fixture('token.json'))]);
     pendingDiscovery();
 
-    $location = ($this->as)()->post('/settings/mail/code', ['client_id' => 'tesserarr'], ['X-Inertia' => 'true'])->assertStatus(409)->headers->get('X-Inertia-Location');
+    $location = ($this->as)()->post('/settings/mail/code', ['discovery' => MAIL_DISCOVERY, 'client_id' => 'tesserarr'], ['X-Inertia' => 'true'])->assertStatus(409)->headers->get('X-Inertia-Location');
     parse_str((string) parse_url((string) $location, PHP_URL_QUERY), $query);
     expect($location)->toStartWith('https://mail.example.org/login?')
         ->and($query['redirect_uri'])->toBe(url('admin/mail/oauth/callback'))
@@ -230,7 +231,7 @@ it('starts the authorization code sign-in and completes it on the callback', fun
 
     ($this->as)()->get('/admin/mail/oauth/callback?state=forged&code=x')->assertRedirect('/settings/mail')->assertSessionHasErrors('code');
     pendingDiscovery();
-    $location = ($this->as)()->post('/settings/mail/code', ['client_id' => 'tesserarr'], ['X-Inertia' => 'true'])->headers->get('X-Inertia-Location');
+    $location = ($this->as)()->post('/settings/mail/code', ['discovery' => MAIL_DISCOVERY, 'client_id' => 'tesserarr'], ['X-Inertia' => 'true'])->headers->get('X-Inertia-Location');
     parse_str((string) parse_url((string) $location, PHP_URL_QUERY), $query);
     ($this->as)()->get('/admin/mail/oauth/callback?'.http_build_query(['state' => $query['state'], 'code' => 'EXAMPLE_code']))->assertRedirect('/settings/mail')->assertSessionHasNoErrors();
 
@@ -241,7 +242,7 @@ it('starts the authorization code sign-in and completes it on the callback', fun
 it('connects with a token or an app password only when the session may send', function () {
     fakeJmapServer();
     pendingDiscovery();
-    ($this->as)()->post('/settings/mail/secret', ['method' => 'token', 'secret' => 'EXAMPLE_token'])->assertSessionHasNoErrors();
+    ($this->as)()->post('/settings/mail/secret', ['discovery' => MAIL_DISCOVERY, 'method' => 'token', 'secret' => 'EXAMPLE_token'])->assertSessionHasNoErrors();
     expect(MailAccount::current()->jmap_auth)->toBe('token')->and(MailAccount::current()->isReady())->toBeTrue();
 });
 
@@ -266,7 +267,7 @@ it('makes a reconnected account ready even when a worker flagged the old sign-in
     }]);
     fakeJmapServer();
 
-    ($this->as)()->post('/settings/mail/secret', ['method' => 'token', 'secret' => 'EXAMPLE_token'])->assertSessionHasNoErrors();
+    ($this->as)()->post('/settings/mail/secret', ['discovery' => MAIL_DISCOVERY, 'method' => 'token', 'secret' => 'EXAMPLE_token'])->assertSessionHasNoErrors();
 
     $account = MailAccount::current();
     expect($account->state)->toBe(MailAccount::READY)
@@ -281,7 +282,7 @@ it('refuses a token or an app password whose session may not send', function () 
     $session['uploadUrl'] = MAIL_HOST.'/jmap/upload/{accountId}/';
     Http::fake([MAIL_HOST.'/jmap/session' => Http::response($session)]);
     pendingDiscovery();
-    ($this->as)()->post('/settings/mail/secret', ['method' => 'password', 'jmap_username' => 'tesserarr', 'secret' => bin2hex(random_bytes(8))])
+    ($this->as)()->post('/settings/mail/secret', ['discovery' => MAIL_DISCOVERY, 'method' => 'password', 'jmap_username' => 'tesserarr', 'secret' => bin2hex(random_bytes(8))])
         ->assertSessionHasErrors(['secret' => __('mail.error.missing_mail_scope')]);
     expect(MailAccount::current()->isReady())->toBeFalse();
 });
@@ -350,7 +351,7 @@ it('reports an error, and saves nothing, when the account was disconnected while
     fakeJmapServer();
     $connected = mailEntries($this->base, AuditAction::MailConnected)->count();
 
-    ($this->as)()->post('/settings/mail/secret', ['method' => 'token', 'secret' => 'EXAMPLE_token'])
+    ($this->as)()->post('/settings/mail/secret', ['discovery' => MAIL_DISCOVERY, 'method' => 'token', 'secret' => 'EXAMPLE_token'])
         ->assertSessionHasErrors(['secret' => 'The mail account was disconnected meanwhile. Set it up again.']);
 
     expect(MailAccount::query()->count())->toBe(0)
@@ -371,7 +372,7 @@ it('writes the account from the settings page under the lock of the token refres
     fakeJmapServer();
     pendingDiscovery();
     $held = [];
-    ($this->as)()->post('/settings/mail/secret', ['method' => 'token', 'secret' => 'EXAMPLE_token'])->assertSessionHasNoErrors();
+    ($this->as)()->post('/settings/mail/secret', ['discovery' => MAIL_DISCOVERY, 'method' => 'token', 'secret' => 'EXAMPLE_token'])->assertSessionHasNoErrors();
     $connect = $held;
     $held = [];
     ($this->as)()->delete('/settings/mail')->assertSessionHasNoErrors();
@@ -460,7 +461,7 @@ it('reports an own key that no longer encrypts instead of failing', function (st
     readySmtpAccount($sink->port);
     [$public] = TestKeys::pair($kind);
     // Stored while it still encrypted; it expired or was revoked since.
-    $this->operator->forceFill(['pgp_public_key' => $public, 'pgp_fingerprint' => 'EXAMPLE'])->save();
+    $this->operator->forceFill(['pgp_public_key' => $public])->save();
 
     ($this->as)()->post('/settings/mail/test')->assertRedirect()->assertSessionHasErrors(['test' => __('mail.error.key_invalid')]);
     $sink->stop();
@@ -537,7 +538,7 @@ it('never redirects to an authorization endpoint that is not https', function (s
     $metadata['authorization_endpoint'] = $url;
     pendingDiscovery(['metadata' => $metadata]);
 
-    $response = ($this->as)()->post('/settings/mail/code', ['client_id' => 'tesserarr'], ['X-Inertia' => 'true']);
+    $response = ($this->as)()->post('/settings/mail/code', ['discovery' => MAIL_DISCOVERY, 'client_id' => 'tesserarr'], ['X-Inertia' => 'true']);
 
     $response->assertSessionHasErrors(['code' => __('mail.error.invalid_metadata')]);
     expect($response->headers->get('X-Inertia-Location'))->toBeNull();
@@ -548,9 +549,9 @@ it('never flashes the mail secret, the sender address or a mail user name into t
     $flashed = fn () => json_encode(session()->getOldInput());
 
     // password without a username fails validation: Laravel flashes the old input.
-    ($this->as)()->post('/settings/mail/secret', ['method' => 'password', 'secret' => $secret])->assertSessionHasErrors('jmap_username');
+    ($this->as)()->post('/settings/mail/secret', ['discovery' => MAIL_DISCOVERY, 'method' => 'password', 'secret' => $secret])->assertSessionHasErrors('jmap_username');
     expect($flashed())->toContain('password')->not->toContain($secret);
-    ($this->as)()->post('/settings/mail/secret', ['method' => 'nope', 'jmap_username' => 'jmap-user@example.invalid', 'secret' => $secret])->assertSessionHasErrors('method');
+    ($this->as)()->post('/settings/mail/secret', ['discovery' => MAIL_DISCOVERY, 'method' => 'nope', 'jmap_username' => 'jmap-user@example.invalid', 'secret' => $secret])->assertSessionHasErrors('method');
     expect($flashed())->toContain('nope')->not->toContain('jmap-user@example.invalid')->not->toContain($secret);
     ($this->as)()->post('/settings/mail/discover', ['from_address' => 'sender@example.invalid', 'session_url' => 'http://not-https'])->assertSessionHasErrors('session_url');
     expect($flashed())->toContain('not-https')->not->toContain('sender@example.invalid');
@@ -566,7 +567,7 @@ it('uses the client id the operator typed for a device sign-in when the server r
     pendingDiscovery(['metadata' => $metadata]);
 
     ($this->as)()->get('/settings/mail')->assertInertia(fn (Assert $page) => $page->where('pending.registers', false));
-    ($this->as)()->post('/settings/mail/device', ['client_id' => 'tesserarr-device'])->assertSessionHasNoErrors();
+    ($this->as)()->post('/settings/mail/device', ['discovery' => MAIL_DISCOVERY, 'client_id' => 'tesserarr-device'])->assertSessionHasNoErrors();
 
     Http::assertSent(fn (Request $r) => $r->url() === 'https://mail.example.org/auth/device' && $r['client_id'] === 'tesserarr-device');
     Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/auth/register'));
@@ -578,7 +579,7 @@ it('says what to do when the mail server refuses to register a client for the de
     Http::fake(['https://mail.example.org/auth/register' => Http::response($body, $status, ['Content-Type' => $contentType])]);
     pendingDiscovery();
 
-    ($this->as)()->post('/settings/mail/device', [])
+    ($this->as)()->post('/settings/mail/device', ['discovery' => MAIL_DISCOVERY])
         ->assertSessionHasErrors(['client_id' => __("mail.error.{$reason}")])
         ->assertSessionDoesntHaveErrors(['device']);
 
@@ -604,7 +605,7 @@ it('offers the client id field after a refused registration, and keeps the sign-
     Http::fake(['https://mail.example.org/auth/register' => Http::response('{"status":400}', 400, ['Content-Type' => 'application/problem+json'])]);
     pendingDiscovery();
 
-    ($this->as)()->from('/settings/mail')->followingRedirects()->post('/settings/mail/device', [])->assertInertia(fn (Assert $page) => $page
+    ($this->as)()->from('/settings/mail')->followingRedirects()->post('/settings/mail/device', ['discovery' => MAIL_DISCOVERY])->assertInertia(fn (Assert $page) => $page
         ->where('pending.registers', true)
         ->where('errors.client_id', __('mail.error.registration_rejected'))
         ->has('pending.methods'));
@@ -618,8 +619,8 @@ it('does not let a refused registration take away the typed client id', function
     ]);
     pendingDiscovery();
 
-    ($this->as)()->post('/settings/mail/device', [])->assertSessionHasErrors('client_id');
-    ($this->as)()->post('/settings/mail/device', ['client_id' => 'tesserarr-device'])->assertSessionHasNoErrors();
+    ($this->as)()->post('/settings/mail/device', ['discovery' => MAIL_DISCOVERY])->assertSessionHasErrors('client_id');
+    ($this->as)()->post('/settings/mail/device', ['discovery' => MAIL_DISCOVERY, 'client_id' => 'tesserarr-device'])->assertSessionHasNoErrors();
 
     Http::assertSent(fn (Request $r) => $r->url() === 'https://mail.example.org/auth/device' && $r['client_id'] === 'tesserarr-device');
 });

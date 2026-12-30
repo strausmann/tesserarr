@@ -180,7 +180,7 @@ it('mails a recovery invitation to the confirmed address of the account, encrypt
     Mail::fake();
     [$public] = TestKeys::pair();
     $owner = User::factory()->withConfirmedEmail('owner@example.invalid')->create();
-    $owner->forceFill(['pgp_public_key' => $public, 'pgp_fingerprint' => RecipientKey::fromArmored($public)->fingerprint])->save();
+    $owner->forceFill(['pgp_public_key' => $public])->save();
     $issued = app(InvitationService::class)->issue(Actor::console(), InvitationKind::Recovery, $owner);
 
     expect(invitationMailer()->send($issued, null, null, Actor::console()))->toBe(MailDelivery::Encrypted);

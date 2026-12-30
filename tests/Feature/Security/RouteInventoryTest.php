@@ -5,6 +5,8 @@
 
 declare(strict_types=1);
 
+use const Tests\Support\MAIL_DISCOVERY;
+
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
@@ -387,7 +389,7 @@ function auditedRouteCalls(): array
         ],
         'settings.mail.discover' => [
             'setup' => function () use ($operator) {
-                fakeMailDns(['jmap.example.net' => ['192.0.2.30']]);
+                fakeMailDns(['jmap.example.net' => ['93.184.216.30']]);
                 Http::fake([
                     'https://jmap.example.net/jmap/session' => Http::response(Jmap::fixture('session-anonymous.json')),
                     'https://jmap.example.net/*' => Http::response('', 404),
@@ -410,7 +412,7 @@ function auditedRouteCalls(): array
 
                 return ['operator' => $operator()];
             },
-            'call' => fn (array $c) => $confirmed($c['operator'])->post('/settings/mail/device'),
+            'call' => fn (array $c) => $confirmed($c['operator'])->post('/settings/mail/device', ['discovery' => MAIL_DISCOVERY]),
             'expect' => $onMail(AuditAction::MailSignInStarted),
         ],
         'settings.mail.code' => [
@@ -419,7 +421,7 @@ function auditedRouteCalls(): array
 
                 return ['operator' => $operator()];
             },
-            'call' => fn (array $c) => $confirmed($c['operator'])->post('/settings/mail/code', ['client_id' => 'tesserarr']),
+            'call' => fn (array $c) => $confirmed($c['operator'])->post('/settings/mail/code', ['client_id' => 'tesserarr', 'discovery' => MAIL_DISCOVERY]),
             'expect' => $onMail(AuditAction::MailSignInStarted),
         ],
         'settings.mail.secret' => [
@@ -429,7 +431,7 @@ function auditedRouteCalls(): array
 
                 return ['operator' => $operator()];
             },
-            'call' => fn (array $c) => $confirmed($c['operator'])->post('/settings/mail/secret', ['method' => 'token', 'secret' => 'EXAMPLE_token']),
+            'call' => fn (array $c) => $confirmed($c['operator'])->post('/settings/mail/secret', ['method' => 'token', 'secret' => 'EXAMPLE_token', 'discovery' => MAIL_DISCOVERY]),
             'expect' => $onMail(AuditAction::MailConnected),
         ],
         'settings.mail.policy' => [
@@ -528,7 +530,7 @@ function auditedRouteCalls(): array
         ],
         'settings.oidc.update' => [
             'setup' => fn () => ['operator' => $operator(), 'provider' => oidcProvider('updated')],
-            'call' => fn (array $c) => $confirmed($c['operator'])->put('/settings/sign-in/oidc/'.$c['provider']->id, oidcForm(['slug' => 'updated', 'client_secret' => '', 'display_name' => 'Renamed'])),
+            'call' => fn (array $c) => $confirmed($c['operator'])->put('/settings/sign-in/oidc/'.$c['provider']->id, oidcForm(['slug' => 'updated', 'display_name' => 'Renamed'])),
             'expect' => fn (array $c) => [AuditAction::OidcProviderChanged, 'oidc_provider', (int) $c['provider']->id],
         ],
         'settings.oidc.destroy' => [

@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <script lang="ts">
     import type { Snippet } from 'svelte';
     import ConfirmDialog from '@/components/account/ConfirmDialog.svelte';
+    import DoorDialog from '@/components/DoorDialog.svelte';
     import { Toaster } from '@/components/ui/sonner';
 
     /**
@@ -20,4 +21,5 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {@render children?.()}
 </main>
 <ConfirmDialog />
+<DoorDialog />
 <Toaster />

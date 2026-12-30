@@ -112,6 +112,18 @@ it('leaves out what is not a library and cuts what is too long', function () {
         ->and($libraries[0]->locations)->toBe(['/data/a']);
 });
 
+it('takes control and direction characters out of a title and keeps the joiners of a script', function () {
+    Http::fake(['*' => Http::response(sections([
+        ['key' => '1', 'type' => 'movie', 'title' => "Films\u{202E}\u{2066}\u{0007}\u{200F}\nand\tmore"],
+        ['key' => '2', 'type' => 'movie', 'title' => "a\u{200C}b \u{1F468}\u{200D}\u{1F469}"],
+    ]), 200)]);
+
+    $libraries = app(PlexReader::class)->libraries(connectionOf(ConnectionKind::Plex));
+
+    expect($libraries[0]->title)->toBe('Films and more')
+        ->and($libraries[1]->title)->toBe("a\u{200C}b \u{1F468}\u{200D}\u{1F469}");
+});
+
 it('never writes to the server', function () {
     Http::fake(['*' => Http::response(sections([]), 200)]);
 
