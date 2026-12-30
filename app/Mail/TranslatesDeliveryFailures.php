@@ -28,6 +28,10 @@ trait TranslatesDeliveryFailures
             return parent::send($mailer);
         } catch (TransportExceptionInterface $e) {
             throw MailDeliveryFailed::from($e);
+        } catch (InvalidRecipientKey $invalid) {
+            // The key expired or was revoked since the mail was queued: it is not sent in plain text, and no later
+            // attempt can do better. Counted like every mail that stopped (WorkerCheck).
+            throw new MailDeliveryFailed($invalid::class.':key_'.$invalid->reason, retry: false, reason: 'key_'.$invalid->reason);
         }
     }
 }

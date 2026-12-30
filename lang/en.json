@@ -168,6 +168,7 @@
     "audit.action.identity.linked": "Sign-in method connected",
     "audit.action.identity.unlinked": "Sign-in method disconnected",
     "audit.action.invitation.mail": "Invitation sent by mail",
+    "audit.action.invitation.mail_failed": "Invitation mail not delivered",
     "audit.action.mail.connect": "Mail account connected",
     "audit.action.mail.disconnect": "Mail account removed",
     "audit.action.mail.signin": "Mail sign-in started",

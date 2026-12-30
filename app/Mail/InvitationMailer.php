@@ -89,6 +89,7 @@ final class InvitationMailer
         if ($account !== null) {
             $mail->forAccount($account->id);
         }
+        $mail->forInvitation((int) $invitation->getKey());
         Mail::to($email)->locale($locale)->queue($mail->afterCommit());
 
         $delivery = $key !== null ? MailDelivery::Encrypted : MailDelivery::Plain;

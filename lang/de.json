@@ -168,6 +168,7 @@
     "audit.action.identity.linked": "Anmeldeweg verbunden",
     "audit.action.identity.unlinked": "Anmeldeweg gelöst",
     "audit.action.invitation.mail": "Einladung per Mail verschickt",
+    "audit.action.invitation.mail_failed": "Einladungsmail nicht zugestellt",
     "audit.action.mail.connect": "Mailkonto verbunden",
     "audit.action.mail.disconnect": "Mailkonto entfernt",
     "audit.action.mail.signin": "Mail-Anmeldung gestartet",
