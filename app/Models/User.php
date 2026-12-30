@@ -8,6 +8,7 @@ use App\Authorization\Permission;
 use App\Authorization\PermissionSubject;
 use App\Authorization\Roles;
 use App\Identity\Identity;
+use App\Mail\KeyFacts;
 use App\Privacy\EncryptedPii;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -51,6 +52,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property string|null $pending_email_bidx
  * @property Carbon|null $pending_email_reserved_until
  * @property string|null $pgp_public_key (task 10a; decrypted)
+ * @property string|null $pgp_key_facts what the key says of itself (App\Mail\KeyFacts as JSON; decrypted)
  * @property Carbon|null $email_verified_at the starter kit's column, unused
  * @property string|null $password
  * @property Carbon|null $locked_at
@@ -67,7 +69,7 @@ use Spatie\Permission\Traits\HasRoles;
  */
 #[Fillable(['username', 'display_name', 'password'])]
 #[Guarded(self::ACCOUNT_EMAIL_FIELDS)]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_pending_secret', 'two_factor_recovery_codes', 'remember_token', ...self::ACCOUNT_EMAIL_FIELDS, 'pgp_public_key'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_pending_secret', 'two_factor_recovery_codes', 'remember_token', ...self::ACCOUNT_EMAIL_FIELDS, 'pgp_public_key', 'pgp_key_facts'])]
 class User extends Authenticatable implements PasskeyUser, PermissionSubject
 {
     /** @use HasFactory<UserFactory> */
@@ -91,6 +93,12 @@ class User extends Authenticatable implements PasskeyUser, PermissionSubject
     public function identities(): HasMany
     {
         return $this->hasMany(Identity::class);
+    }
+
+    /** What is known of the stored PGP key without reading it again, or null. */
+    public function pgpKeyFacts(): ?KeyFacts
+    {
+        return $this->pgp_key_facts === null ? null : KeyFacts::fromArray(json_decode($this->pgp_key_facts, true));
     }
 
     /** The account address that counts: the confirmed one, or none. */
@@ -202,6 +210,7 @@ class User extends Authenticatable implements PasskeyUser, PermissionSubject
             'pending_email' => EncryptedPii::class,
             'pending_email_reserved_until' => 'datetime',
             'pgp_public_key' => EncryptedPii::class,
+            'pgp_key_facts' => EncryptedPii::class,
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'locked_at' => 'datetime',

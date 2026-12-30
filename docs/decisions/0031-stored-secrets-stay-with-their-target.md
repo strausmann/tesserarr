@@ -25,12 +25,16 @@ outside services differed in what they accepted as an answer.
 2. A client of an outside service limits the size of the answer, takes no compressed one, uses no proxy from the
    environment and refuses the address ranges of one shared list (`AddressRanges`).
 3. A secret on a satellite goes to the configured address including its path.
-4. A PGP key is judged by its packets before the library reads it (algorithms, parameter sizes, number of keys and
-   of signatures of its own); the library gets no revocation and no certification of others (`PublicKeyPackets`).
+4. Of a PGP key, own code checks only the shape (size, number of packets, no compressed or encrypted packet, one
+   public key) and changes nothing. Whether it is valid, revoked or expired the library decides, in a process with a
+   limit of time and memory; a check that does not end refuses the key. What a page shows of a key is noted
+   (encrypted) when it is stored.
 
 ## Rejected alternatives
 
 - Dropping the stored secret on every change of the settings: changes of unrelated fields would need it again.
+- Judging algorithms, parameter sizes and signatures of a key in own code: a second reading of OpenPGP, which lost
+  meaning the library keeps (the expiry of a revoked user id) and left expensive kinds open.
 - A second confirmation for looking up a mail server: the lookup sends no secret and changes no working account.
 
 ## Consequences

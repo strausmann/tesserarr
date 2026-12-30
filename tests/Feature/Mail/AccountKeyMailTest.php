@@ -40,11 +40,11 @@ beforeEach(function () {
     $this->base = (int) (AuditEntry::query()->max('id') ?? 0);
 });
 
-/** An account with $public stored as its key, as the key page stores it. */
+/** An account with $public stored as its key, as the key page stores it: with what the key says of itself. */
 function accountWithKey(string $public, ?User $user = null): User
 {
     $user ??= User::factory()->create();
-    $user->forceFill(['pgp_public_key' => trim($public)])->save();
+    $user->forceFill(['pgp_public_key' => trim($public), 'pgp_key_facts' => json_encode(RecipientKey::factsOf($public)?->toArray())])->save();
 
     return $user;
 }
@@ -110,7 +110,7 @@ it('shows on the account page whether the stored key still encrypts', function (
     $user = accountWithKey($public);
 
     $this->actingAs($user)->get('/account')->assertInertia(fn (Assert $page) => $page
-        ->where('pgp.fingerprint', RecipientKey::fingerprintOf($public))
+        ->where('pgp.fingerprint', RecipientKey::factsOf($public)?->fingerprint)
         ->where('pgp.state', $state));
 })->with([
     'usable' => ['normal', 'usable'],

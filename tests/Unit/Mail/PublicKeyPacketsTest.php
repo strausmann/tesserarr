@@ -6,6 +6,7 @@
 declare(strict_types=1);
 
 use App\Mail\InvalidRecipientKey;
+use App\Mail\KeyCheck;
 use App\Mail\PublicKeyPackets;
 use App\Mail\RecipientKey;
 use OpenPGP\Common\Armor;
@@ -19,8 +20,9 @@ use Tests\Support\Mail\CraftedKeys;
 use Tests\Support\Mail\TestKeys;
 
 /*
-| A key is judged by its packet headers before the OpenPGP library reads it
-| (PublicKeyPackets): a small block must not cost much memory or time.
+| A key block must not cost much memory or time: its shape is checked from the
+| packet headers (PublicKeyPackets), and the OpenPGP library reads it in a
+| process with limits (KeyCheck).
 */
 
 /** A packet in the new header format with a five-octet length. */
@@ -71,25 +73,16 @@ it('refuses packets that do not belong into a public key', function (string $byt
     'longer than the block' => ["\xCD\x10x", 'unreadable'],
     'no packet header' => ['abc', 'unreadable'],
     'nothing' => ['', 'unreadable'],
-    'too many packets' => [str_repeat(packet(13, 'x'), PublicKeyPackets::MAX_PACKETS + 1), 'too_large'],
-    'too large key material' => [packet(6, str_repeat('x', PublicKeyPackets::MAX_KEY_BYTES + 1)), 'too_large'],
+    'too many packets' => [packet(6, 'x').str_repeat(packet(13, 'x'), PublicKeyPackets::MAX_PACKETS), 'too_large'],
+    'a user id before the key' => [packet(13, 'x'), 'unreadable'],
+    'two keys' => [packet(6, 'x').packet(6, 'x'), 'multiple_keys'],
 ]);
 
 it('reads real keys, expired and revoked ones too', function (string $kind, string $expected) {
     [$public] = TestKeys::pair($kind);
 
-    expect(PublicKeyPackets::of($public)['packets'])->not->toBe('')
-        ->and(refusedAs($public))->toBe($expected);
+    expect(refusedAs($public))->toBe($expected);
 })->with([['normal', 'accepted'], ['sign-only', 'no_encryption_key'], ['expired', 'expired'], ['revoked', 'revoked']]);
-
-function refusedWithin(string $armored, float $seconds): string
-{
-    $started = hrtime(true);
-    $reason = refusedAs($armored);
-    expect((hrtime(true) - $started) / 1e9)->toBeLessThan($seconds);
-
-    return $reason;
-}
 
 /** A key of $algorithm with $count direct key signatures that fail at the public key operation. */
 function signedKey(int $algorithm, string $material, int $count): string
@@ -103,38 +96,65 @@ function signedKey(int $algorithm, string $material, int $count): string
     return CraftedKeys::armor(CraftedKeys::packet(6, $body), ...$signatures);
 }
 
-it('refuses parameters no real key has before any signature is checked', function (int $algorithm, string $material) {
-    expect(refusedWithin(signedKey($algorithm, $material, 90), 0.5))->toBe('unsupported');
+/** The answer for $armored, which has to come within the limits of the check. */
+function answeredInTime(string $armored): string
+{
+    memory_reset_peak_usage();
+    $before = memory_get_usage();
+    $started = hrtime(true);
+    $reason = refusedAs($armored);
+    expect((hrtime(true) - $started) / 1e9)->toBeLessThan(KeyCheck::SECONDS + 2.0)
+        ->and(memory_get_peak_usage() - $before)->toBeLessThan(16 * 1024 * 1024);
+
+    return $reason;
+}
+
+it('ends the check of a key that would take the library too long', function () {
+    // RSA with an exponent as long as its modulus: each of the signatures is slow to check.
+    expect(answeredInTime(signedKey(CraftedKeys::RSA, CraftedKeys::rsa(3072, 3071), 250)))->toBe('too_costly');
+});
+
+it('answers in time for keys built to be expensive', function (int $algorithm, string $material, int $count) {
+    // Not refused for its length: the library was asked.
+    expect(answeredInTime(signedKey($algorithm, $material, $count)))->not->toBe('too_large');
 })->with([
-    'rsa modulus over 8192 bits' => [CraftedKeys::RSA, CraftedKeys::rsa(16384)],
-    'rsa exponent over 64 bits' => [CraftedKeys::RSA, CraftedKeys::rsa(3072, 3071)],
-    'dsa prime over 3072 bits' => [CraftedKeys::DSA, CraftedKeys::dsa(4096, 256)],
-    'dsa group order of 3000 bits' => [CraftedKeys::DSA, CraftedKeys::dsa(3072, 3000)],
-    'elgamal prime over 8192 bits' => [CraftedKeys::ELGAMAL, CraftedKeys::elgamal(8200)],
-    'an unknown curve' => [CraftedKeys::ECDSA, CraftedKeys::ec("\x2B\x81\x04\x00\x0A")],
-    'an unknown algorithm' => [99, "\x00\x01\x01"],
+    'many signatures' => [CraftedKeys::RSA, CraftedKeys::rsa(8192), 250],
+    'rsa 16384' => [CraftedKeys::RSA, CraftedKeys::rsa(16384), 199],
+    'ed448 with many signatures' => [28, str_repeat("\x5A", 57), 250],
+    'dsa with a group order of 3000 bits' => [CraftedKeys::DSA, CraftedKeys::dsa(3072, 3000), 199],
 ]);
 
-it('refuses a number that is not written in its shortest form', function () {
-    $padded = pack('n', 2048)."\x00".str_repeat("\x81", 255).pack('n', 17)."\x01\x00\x01";
+it('refuses a key the library cannot read without running out of memory', function () {
+    // Signing and encryption subkey both revoked: the library calls itself until the memory is gone.
+    $key = OpenPGP::generateKey(['Two <two@example.invalid>'], TestKeys::PASSPHRASE, KeyType::Ecc, curve: Ecc::Ed25519);
+    $key = $key->addSubkey(TestKeys::PASSPHRASE, KeyAlgorithm::EdDsaLegacy, curve: Ecc::Ed25519, forSigning: true)->decrypt(TestKeys::PASSPHRASE);
+    foreach ($key->getSubkeys() as $subkey) {
+        $key = $key->revokeSubkey($subkey->getKeyID());
+    }
 
-    expect(refusedAs(CraftedKeys::armor(CraftedKeys::packet(6, CraftedKeys::body(CraftedKeys::RSA, $padded)))))->toBe('unreadable');
+    expect(answeredInTime($key->toPublic()->armor()))->not->toBe('accepted');
 });
 
-it('refuses more signatures of its own than a real key has', function () {
-    $material = CraftedKeys::rsa(8192);
+it('ends a check by its time and by its memory', function (string $code, float $seconds) {
+    $script = (string) tempnam(sys_get_temp_dir(), 'key-check-');
+    file_put_contents($script, "<?php {$code}");
+    $started = hrtime(true);
 
-    expect(refusedWithin(signedKey(CraftedKeys::RSA, $material, PublicKeyPackets::MAX_SIGNATURES + 1), 0.5))->toBe('too_large')
-        // At the limit the library checks them all, with the largest key that passes: still quick.
-        ->and(refusedWithin(signedKey(CraftedKeys::RSA, $material, PublicKeyPackets::MAX_SIGNATURES), 3.0))->not->toBe('too_large');
-});
+    try {
+        (new KeyCheck($seconds, $script))->facts('unused');
+        $reason = 'answered';
+    } catch (InvalidRecipientKey $invalid) {
+        $reason = $invalid->reason;
+    } finally {
+        unlink($script);
+    }
 
-it('refuses more subkeys than a real key has', function () {
-    $body = CraftedKeys::body(CraftedKeys::RSA, CraftedKeys::rsa(2048));
-    $subkeys = str_repeat(CraftedKeys::packet(14, $body), PublicKeyPackets::MAX_KEYS);
-
-    expect(refusedAs(CraftedKeys::armor(CraftedKeys::packet(6, $body), $subkeys)))->toBe('too_large');
-});
+    expect($reason)->toBe('too_costly')->and((hrtime(true) - $started) / 1e9)->toBeLessThan($seconds + 2.0);
+})->with([
+    'never ends' => ['sleep(30);', 0.5],
+    'takes all the memory' => ['$all = []; while (true) { $all[] = str_repeat("x", 1 << 20); }', 10.0],
+    'says nothing' => ['exit(0);', 5.0],
+]);
 
 /** The armored public key of $key with $extra packets behind it. */
 function withPackets(string $armored, string ...$extra): string
@@ -142,36 +162,31 @@ function withPackets(string $armored, string ...$extra): string
     return armoredKey(Armor::decode($armored)->assert(ArmorType::PublicKey)->getData().implode('', $extra));
 }
 
-it('takes a key that others certified many times without checking their signatures', function () {
+it('takes a key that others certified many times', function () {
     [$public] = TestKeys::pair();
     $other = CraftedKeys::body(CraftedKeys::RSA, CraftedKeys::rsa(4096));
     $certifications = [];
     for ($i = 0; $i < 300; $i++) {
         $certifications[] = CraftedKeys::signature($other, 0x10, salt: $i);
     }
-    // Behind the user id, where certifications of others stand.
-    $packets = Armor::decode($public)->assert(ArmorType::PublicKey)->getData();
 
-    expect(PublicKeyPackets::of(withPackets($public, ...$certifications))['packets'])->toBe($packets)
-        ->and(refusedWithin(withPackets($public, ...$certifications), 2.0))->toBe('accepted');
+    expect(answeredInTime(withPackets($public, ...$certifications)))->toBe('accepted');
 });
 
-it('reads a key whose signing and encryption subkeys are both revoked', function () {
-    // Revoked subkeys are left out before the library reads the key, so it checks no revocation.
-    $key = OpenPGP::generateKey(['Two <two@example.invalid>'], TestKeys::PASSPHRASE, KeyType::Ecc, curve: Ecc::Ed25519);
-    $key = $key->addSubkey(TestKeys::PASSPHRASE, KeyAlgorithm::EdDsaLegacy, curve: Ecc::Ed25519, forSigning: true)->decrypt(TestKeys::PASSPHRASE);
-    foreach ($key->getSubkeys() as $subkey) {
-        $key = $key->revokeSubkey($subkey->getKeyID());
-    }
+it('does not take an expired key for valid when its only user id is revoked', function () {
+    $key = OpenPGP::generateKey(['Old <old@example.invalid>'], TestKeys::PASSPHRASE, KeyType::Ecc, curve: Ecc::Ed25519, keyExpiry: 86400, time: new DateTimeImmutable('-3 days'));
+    $key = $key->decrypt(TestKeys::PASSPHRASE)->revokeUser('Old <old@example.invalid>');
 
-    expect(refusedWithin($key->toPublic()->armor(), 2.0))->toBe('no_encryption_key');
+    expect(refusedAs($key->toPublic()->armor()))->not->toBe('accepted');
 });
 
-it('takes the usual kinds of key', function (KeyType $type, ?Ecc $curve, ?RSAKeySize $size) {
+it('takes the usual kinds of key and notes what a page shows of them', function (KeyType $type, ?Ecc $curve, ?RSAKeySize $size) {
     $key = OpenPGP::generateKey(['U <u@example.invalid>'], TestKeys::PASSPHRASE, $type, rsaKeySize: $size ?? RSAKeySize::Normal, curve: $curve ?? Ecc::Ed25519);
+    $armored = $key->toPublic()->armor();
 
-    expect(refusedWithin($key->toPublic()->armor(), 2.0))->toBe('accepted')
-        ->and(RecipientKey::fingerprintOf($key->toPublic()->armor()))->toHaveLength(40);
+    expect(answeredInTime($armored))->toBe('accepted')
+        ->and(RecipientKey::factsOf($armored)?->fingerprint)->toHaveLength(40)
+        ->and(RecipientKey::factsOf($armored)?->state())->toBe('usable');
 })->with([
     'rsa 2048' => [KeyType::Rsa, null, RSAKeySize::Normal],
     'rsa 4096' => [KeyType::Rsa, null, RSAKeySize::UltraHigh],

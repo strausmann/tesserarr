@@ -7,7 +7,6 @@ declare(strict_types=1);
 
 namespace App\Mail;
 
-use Carbon\CarbonImmutable;
 use OpenPGP\OpenPGP;
 use OpenPGP\Type\KeyInterface;
 use SensitiveParameter;
@@ -18,8 +17,8 @@ use Throwable;
  * accepted only when it can encrypt now: exactly one key in one armored block,
  * no private key, a valid encryption (sub)key, not expired, not revoked. The
  * armored text holds the recipient's address and is personal data: it is
- * stored encrypted (users.pgp_public_key) and never logged. The fingerprint leads
- * to the same person, so it is not stored: it is read from the key where shown.
+ * stored encrypted (users.pgp_public_key) and never logged. What pages show of
+ * it (KeyFacts) is stored encrypted beside it.
  */
 final class RecipientKey
 {
@@ -30,12 +29,18 @@ final class RecipientKey
         public readonly KeyInterface $key,
         #[SensitiveParameter] public readonly string $armored,
         public readonly string $fingerprint,
+        public readonly KeyFacts $facts,
     ) {}
 
-    /** @throws InvalidRecipientKey */
+    /**
+     * The shape of the block first (PublicKeyPackets), then the library in a process with limits (KeyCheck). Only a
+     * key that passed both is read here, for the encryption: what was checked in time there is checked in time here.
+     *
+     * @throws InvalidRecipientKey
+     */
     public static function fromArmored(#[SensitiveParameter] string $armored): self
     {
-        $armored = trim(str_replace("\r\n", "\n", $armored));
+        $armored = self::normalise($armored);
         if (strlen($armored) > self::MAX_BYTES) {
             throw new InvalidRecipientKey('too_large');
         }
@@ -45,55 +50,37 @@ final class RecipientKey
         if (substr_count($armored, '-----BEGIN PGP PUBLIC KEY BLOCK-----') !== 1) {
             throw new InvalidRecipientKey(str_contains($armored, '-----BEGIN PGP PUBLIC KEY BLOCK-----') ? 'multiple_keys' : 'unreadable');
         }
+        PublicKeyPackets::assert($armored);
 
-        // Headers first: what the library would unpack or could not check in time never reaches it.
-        ['packets' => $packets, 'revoked' => $revokedKey] = PublicKeyPackets::of($armored);
+        $facts = app(KeyCheck::class)->facts($armored);
+        if ($facts->reason !== null) {
+            throw new InvalidRecipientKey($facts->reason);
+        }
         try {
-            $keys = OpenPGP::readPublicKeys($packets, false);
+            $key = OpenPGP::readPublicKeys($armored)[0];
         } catch (Throwable) {
             throw new InvalidRecipientKey('unreadable');
         }
-        if (count($keys) !== 1) {
-            throw new InvalidRecipientKey($keys === [] ? 'unreadable' : 'multiple_keys');
-        }
-        $key = $keys[0];
-        if (! $key instanceof KeyInterface || $key->isPrivate()) {
-            throw new InvalidRecipientKey('private_key');
-        }
 
-        if ($revokedKey) {
-            throw new InvalidRecipientKey('revoked');
-        }
-
-        try {
-            $expires = $key->getExpirationTime();
-        } catch (Throwable) {
-            throw new InvalidRecipientKey('unreadable');
-        }
-        if ($expires !== null && CarbonImmutable::instance($expires)->lte(CarbonImmutable::now())) {
-            throw new InvalidRecipientKey('expired');
-        }
-
-        try {
-            $key->getEncryptionKeyPacket();
-        } catch (Throwable) {
-            throw new InvalidRecipientKey('no_encryption_key');
-        }
-
-        return new self($key, $armored, strtoupper($key->getFingerprint(true)));
+        return new self($key, $armored, (string) $facts->fingerprint, $facts);
     }
 
-    /** The fingerprint of a stored key, whether or not it still encrypts; null when it cannot be read. */
-    public static function fingerprintOf(#[SensitiveParameter] string $armored): ?string
+    /** What is known of a stored key, also of one that no longer encrypts; null when the check tells nothing. */
+    public static function factsOf(#[SensitiveParameter] string $armored): ?KeyFacts
     {
         try {
-            $keys = OpenPGP::readPublicKeys(PublicKeyPackets::of($armored)['packets'], false);
-            $key = $keys[0] ?? null;
+            $armored = self::normalise($armored);
+            PublicKeyPackets::assert($armored);
 
-            return $key instanceof KeyInterface ? strtoupper($key->getFingerprint(true)) : null;
-        } catch (Throwable) {
+            return app(KeyCheck::class)->facts($armored);
+        } catch (InvalidRecipientKey) {
             return null;
         }
+    }
+
+    private static function normalise(string $armored): string
+    {
+        return trim(str_replace("\r\n", "\n", $armored));
     }
 
     /** @return array<string, string> */

@@ -167,10 +167,8 @@ audit log records `mail.withheld_no_key`.
 
 Keys are refused when they cannot encrypt: no encryption subkey, expired, revoked, a private key, or more than one key in
 the block. A block is also refused when it holds anything but the packets of a public key (compressed data, for
-example). Accepted are RSA with at most 8192 bits (public exponent at most 64 bits), DSA with at most 3072 bits,
-ElGamal with at most 8192 bits and the common elliptic curves (NIST, Brainpool, Ed25519/Curve25519, Ed448/X448), with
-at most 32 keys and subkeys and 100 signatures of the key's own. Certifications by others are ignored, as are revoked
-user ids and subkeys. A key that expires after an invitation was queued makes
+example). The check runs apart from the web server with a limit of time and memory; a key that does not get through it,
+such as one with unusually large parameters, is refused. The usual kinds pass. A key that expires after an invitation was queued makes
 that mail fail instead of going out unencrypted.
 
 A stored key that has expired or was revoked since is noticed before anything is sent: **My account** marks it, a

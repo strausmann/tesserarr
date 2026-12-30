@@ -186,10 +186,8 @@ widerrufen, ein privater Schlüssel oder mehr als ein Schlüssel im Block. Läuf
 eingereiht wurde, scheitert diese Mail, statt unverschlüsselt hinauszugehen.
 
 Ein Block wird auch abgelehnt, wenn er etwas anderes enthält als die Pakete eines öffentlichen Schlüssels (etwa
-komprimierte Daten). Angenommen werden RSA mit höchstens 8192 Bit (öffentlicher Exponent höchstens 64 Bit), DSA mit
-höchstens 3072 Bit, ElGamal mit höchstens 8192 Bit und die gängigen elliptischen Kurven (NIST, Brainpool,
-Ed25519/Curve25519, Ed448/X448), mit höchstens 32 Schlüsseln und Unterschlüsseln und 100 eigenen Signaturen.
-Beglaubigungen durch andere werden übergangen, ebenso widerrufene Benutzerkennungen und Unterschlüssel.
+komprimierte Daten). Die Prüfung läuft getrennt vom Webserver mit einer Grenze für Zeit und Speicher; ein Schlüssel,
+der darin nicht durchkommt, etwa mit ungewöhnlich großen Parametern, wird abgelehnt. Die üblichen Arten gehen durch.
 
 Ein hinterlegter Schlüssel, der inzwischen abgelaufen ist oder widerrufen wurde, fällt auf, bevor etwas verschickt
 wird: **Mein Konto** markiert ihn, ein Bestätigungslink für das Konto wird mit dem Hinweis abgelehnt, den Schlüssel zu

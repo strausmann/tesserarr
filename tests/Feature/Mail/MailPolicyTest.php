@@ -165,7 +165,7 @@ it('sets and removes the own pgp key, shows its fingerprint and never sends the 
     expect($page->getContent())->not->toContain('BEGIN PGP PUBLIC KEY');
 
     $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::PgpKey))->delete('/account/pgp-key')->assertSessionHasNoErrors();
-    expect($user->refresh()->pgp_public_key)->toBeNull()->and(RecipientKey::fingerprintOf('not a key'))->toBeNull();
+    expect($user->refresh()->pgp_public_key)->toBeNull()->and($user->pgp_key_facts)->toBeNull()->and(RecipientKey::factsOf('not a key'))->toBeNull();
 
     $logged = AuditEntry::query()->where('id', '>', $base)->whereIn('action', [AuditAction::PgpKeySet->value, AuditAction::PgpKeyRemoved->value])->get();
     expect($logged)->toHaveCount(2)

@@ -21,10 +21,6 @@ final class CraftedKeys
 
     public const DSA = 17;
 
-    public const ELGAMAL = 16;
-
-    public const ECDSA = 19;
-
     private const TIME = 1_700_000_000;
 
     /** A multiprecision integer of exactly $bits bits (RFC 9580, 3.2). */
@@ -46,17 +42,6 @@ final class CraftedKeys
     public static function dsa(int $p, int $q): string
     {
         return self::mpi($p).self::mpi($q).self::mpi($p - 8).self::mpi($p - 9);
-    }
-
-    public static function elgamal(int $p): string
-    {
-        return self::mpi($p).self::mpi(2).self::mpi($p - 9);
-    }
-
-    /** An elliptic curve key of the curve with the dotted identifier bytes $oid. */
-    public static function ec(string $oid): string
-    {
-        return chr(strlen($oid)).$oid.self::mpi(515);
     }
 
     public static function body(int $algorithm, string $material, int $version = 4): string
