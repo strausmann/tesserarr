@@ -9,6 +9,7 @@ use App\Authorization\Permission;
 use App\Authorization\PermissionSubject;
 use App\Broadcasting\CheckedSubscriptions;
 use App\Broadcasting\LiveStamp;
+use App\Broadcasting\OriginCheckingServer;
 use App\Broadcasting\StartLiveServer;
 use App\Concurrency\AdvisoryConcurrencyBarrier;
 use App\Concurrency\ConcurrencyBarrier;
@@ -62,6 +63,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Reverb\Protocols\Pusher\EventHandler;
+use Laravel\Reverb\Protocols\Pusher\Server as PusherServer;
 use Laravel\Reverb\Servers\Reverb\Console\Commands\StartServer;
 use Laravel\Sanctum\Contracts\HasAbilities;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -80,6 +82,9 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         RoleBoot::apply($this->app, InstanceRole::fromEnv());
+
+        // Reverb's origin check compares the scheme and the port too (AllowedOrigins).
+        $this->app->bind(PusherServer::class, OriginCheckingServer::class);
 
         // What the mail sender remembers of the sends it began (issue 202): the first attempt sends at once, later ones look first.
         $this->app->singleton(SendLedger::class, MailSendLedger::class);

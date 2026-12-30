@@ -7,8 +7,15 @@ declare(strict_types=1);
 
 use App\Authorization\Roles;
 use App\Broadcasting\AllowedOrigins;
+use App\Broadcasting\OriginCheckingServer;
 use App\Models\User;
 use App\Satellites\Satellite;
+use Laravel\Reverb\Application;
+use Laravel\Reverb\Connection;
+use Laravel\Reverb\Contracts\WebSocketConnection;
+use Laravel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
+use Laravel\Reverb\Protocols\Pusher\Exceptions\InvalidOrigin;
+use Laravel\Reverb\Protocols\Pusher\Server;
 use Spatie\Permission\Models\Role;
 
 /*
@@ -95,11 +102,60 @@ it('refuses an account token on /broadcasting/auth as well', function () {
     $this->withToken($plain)->postJson('/broadcasting/auth', channelAsk('status'))->assertForbidden();
 });
 
-it('lets only the host of the application URL open a socket, unless the operator names others', function (?string $named, ?string $appUrl, array $expected) {
+it('lets only the address of the application URL open a socket, unless the operator names others', function (?string $named, ?string $appUrl, array $expected) {
     expect(AllowedOrigins::from($named, $appUrl))->toBe($expected);
 })->with([
-    'the application URL' => [null, 'https://tesserarr.example.org', ['tesserarr.example.org']],
-    'with a port' => [null, 'http://localhost:8080', ['localhost']],
+    'the application URL' => [null, 'https://tesserarr.example.org', ['https://tesserarr.example.org']],
+    'with a path and the default port' => [null, 'https://Tesserarr.example.org:443/app', ['https://tesserarr.example.org']],
+    'with a port' => [null, 'http://localhost:8080', ['http://localhost:8080']],
     'named by the operator' => ['a.example.org, b.example.org', 'https://a.example.org', ['a.example.org', 'b.example.org']],
     'no application URL' => [null, null, ['*']],
+    'an application URL without a scheme' => [null, 'tesserarr.example.org', ['*']],
 ]);
+
+it('compares the scheme, the host and the port of an origin with an allowed address', function (array $allowed, ?string $origin, bool $expected) {
+    expect(AllowedOrigins::allows($allowed, $origin))->toBe($expected);
+})->with([
+    'the same address' => [['https://tesserarr.example.org'], 'https://tesserarr.example.org', true],
+    'the default port written out' => [['https://tesserarr.example.org'], 'https://tesserarr.example.org:443', true],
+    'upper case' => [['https://tesserarr.example.org'], 'HTTPS://Tesserarr.Example.org', true],
+    'the plain http page of the same host' => [['https://tesserarr.example.org'], 'http://tesserarr.example.org', false],
+    'another port of the same host' => [['https://tesserarr.example.org'], 'https://tesserarr.example.org:8443', false],
+    'another host' => [['https://tesserarr.example.org'], 'https://elsewhere.example.net', false],
+    'no origin' => [['https://tesserarr.example.org'], null, false],
+    'an opaque origin' => [['https://tesserarr.example.org'], 'null', false],
+    'a host name of the operator, any scheme and port' => [['a.example.org'], 'http://a.example.org:8080', true],
+    'a host pattern of the operator' => [['*.example.org'], 'https://b.example.org', true],
+    'an address of the operator' => [['https://a.example.org:8443'], 'https://a.example.org', false],
+    'anything' => [['*'], 'https://elsewhere.example.net', true],
+]);
+
+it('runs the socket server of Reverb with this comparison', function (string $origin, bool $allowed) {
+    app()->instance(ChannelManager::class, Mockery::mock(ChannelManager::class));
+    $server = app(Server::class);
+    $application = Mockery::mock(Application::class);
+    $application->shouldReceive('allowedOrigins')->andReturn(['https://tesserarr.example.org']);
+    $connection = new Connection(Mockery::mock(WebSocketConnection::class), $application, $origin);
+    $verify = fn () => (new ReflectionMethod($server, 'verifyOrigin'))->invoke($server, $connection);
+
+    expect($server)->toBeInstanceOf(OriginCheckingServer::class);
+    $allowed ? expect($verify())->toBeNull() : expect($verify)->toThrow(InvalidOrigin::class);
+})->with([
+    'the page of the application' => ['https://tesserarr.example.org', true],
+    'the same host over http' => ['http://tesserarr.example.org', false],
+]);
+
+it('answers a guest who asks for a channel without the private prefix with 403, not with an error', function (string $channel) {
+    $response = $this->postJson('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => $channel]);
+
+    $response->assertForbidden();
+    expect($response->getContent())->not->toContain('TypeError')->not->toContain('trace');
+})->with(['status', 'satellites', 'App.Models.User.1']);
+
+it('limits how often the channel authorisation is asked', function () {
+    foreach (range(1, 120) as $i) {
+        $this->post('/broadcasting/auth', channelAsk('status'))->assertForbidden();
+    }
+
+    $this->post('/broadcasting/auth', channelAsk('status'))->assertTooManyRequests();
+});

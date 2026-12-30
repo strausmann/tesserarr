@@ -78,7 +78,8 @@ final class RoleBoot
         Route::middleware('session-api')->prefix('api/v1/app')->name('app-api.')->group($routes.'/api_app.php');
         Route::middleware('token-api')->prefix('api/v1')->name('api.')->group($routes.'/api.php');
 
-        Broadcast::routes(['middleware' => ['web', AddLiveStamp::class, NameLiveConnection::class]]);
+        // Limited: a page subscribes to a handful of channels, a guest to none.
+        Broadcast::routes(['middleware' => ['web', 'throttle:120,1,broadcasting/auth', AddLiveStamp::class, NameLiveConnection::class]]);
         require $routes.'/channels.php';
     }
 
