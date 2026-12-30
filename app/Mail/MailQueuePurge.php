@@ -36,10 +36,35 @@ final class MailQueuePurge
     {
         $known = array_map(EmailNormalizer::normalize(...), $addresses);
 
+        $this->drop(function (\stdClass $row, bool $failed) use ($accountId, $known, $addresses): bool {
+            $mailable = $this->mailable((string) $row->payload);
+
+            return ($mailable !== null && $this->concerns($mailable, $accountId, $known))
+                || ($failed && $this->names((string) $row->exception, $addresses));
+        });
+    }
+
+    /**
+     * Takes the recovery links of an account out of the queue: they were
+     * addressed before its address changed (ADR-0030). Mail without a link,
+     * the notice about the change among it, stays.
+     */
+    public function forgetRecoveryLinks(int $accountId): void
+    {
+        $this->drop(function (\stdClass $row) use ($accountId): bool {
+            $mailable = $this->mailable((string) $row->payload);
+
+            return $mailable instanceof RecoveryInvitationMail && $mailable->accountId === $accountId;
+        });
+    }
+
+    /** @param  callable(\stdClass, bool): bool  $concerns  the row of the queue, and whether it is a failed job */
+    private function drop(callable $concerns): void
+    {
         foreach ($this->tables() as [$connection, $table, $failed]) {
             $db = $this->databases->connection($connection);
             foreach ($db->table($table)->orderBy('id')->cursor() as $row) {
-                if ($this->concerns((string) $row->payload, $accountId, $known) || ($failed && $this->names((string) $row->exception, $addresses))) {
+                if ($concerns($row, $failed)) {
                     $db->table($table)->where('id', $row->id)->delete();
                 }
             }
@@ -71,32 +96,12 @@ final class MailQueuePurge
     }
 
     /** @param list<string> $known normalised addresses */
-    private function concerns(string $payload, int $accountId, array $known): bool
+    private function concerns(Mailable $mailable, int $accountId, array $known): bool
     {
-        $data = json_decode($payload, true);
-        $command = is_array($data) ? ($data['data']['command'] ?? null) : null;
-        if (! is_string($command) || ($data['data']['commandName'] ?? null) !== SendQueuedMailable::class) {
-            return false;
-        }
-
-        try {
-            // Only an encrypted payload is read (every mail of the application is queued encrypted): what reaches
-            // unserialize was written with the app key, and the framework unserializes it the same way to send it.
-            $job = unserialize((string) $this->encrypter->decrypt($command)); // nosemgrep: php.lang.security.unserialize-use.unserialize-use
-        } catch (DecryptException) {
-            return false;
-        }
-        if (! $job instanceof SendQueuedMailable) {
-            return false;
-        }
-        $mailable = $job->mailable;
         if (($mailable->accountId ?? null) === $accountId) {
             return true;
         }
 
-        if (! $mailable instanceof Mailable) {
-            return false;
-        }
         foreach ($mailable->to as $recipient) {
             if (in_array(EmailNormalizer::normalize((string) $recipient['address']), $known, true)) {
                 return true;
@@ -104,6 +109,26 @@ final class MailQueuePurge
         }
 
         return false;
+    }
+
+    /** The mail a queued or failed job holds; null for any other job, and for a payload that cannot be read. */
+    private function mailable(string $payload): ?Mailable
+    {
+        $data = json_decode($payload, true);
+        $command = is_array($data) ? ($data['data']['command'] ?? null) : null;
+        if (! is_string($command) || ($data['data']['commandName'] ?? null) !== SendQueuedMailable::class) {
+            return null;
+        }
+
+        try {
+            // Only an encrypted payload is read (every mail of the application is queued encrypted): what reaches
+            // unserialize was written with the app key, and the framework unserializes it the same way to send it.
+            $job = unserialize((string) $this->encrypter->decrypt($command)); // nosemgrep: php.lang.security.unserialize-use.unserialize-use
+        } catch (DecryptException) {
+            return null;
+        }
+
+        return $job instanceof SendQueuedMailable && $job->mailable instanceof Mailable ? $job->mailable : null;
     }
 
     /** @param list<string> $addresses */

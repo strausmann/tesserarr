@@ -23,5 +23,13 @@ wenn nur noch wenige übrig sind.
 ## Alles verloren?
 
 Frag einen Betreiber. Er entfernt den verlorenen Faktor und gibt dir eine **Wiederherstellungs-Einladung**: einen Link,
-der deinem Konto einen neuen Anmeldeweg hinzufügt. Freigaben, Token und Verlauf bleiben. Solange der Link offen ist, bist
-du überall abgemeldet.
+der deinem Konto einen neuen Anmeldeweg hinzufügt. Freigaben und Verlauf bleiben.
+
+## Was wann endet
+
+- Entfernt der Betreiber einen Faktor, bist du sofort überall abgemeldet. Ein Wiederherstellungslink ohne entfernten
+  Faktor ändert nichts, bis er eingelöst wird.
+- Wird der Wiederherstellungslink eingelöst, bist du überall abgemeldet, „Angemeldet bleiben“ endet und deine
+  API-Token sind widerrufen.
+- Ein neues Passwort meldet deine anderen Sitzungen ab; die, in der du es änderst, bleibt, deine API-Token auch.
+- Eine Sperre meldet dich überall ab; Entsperren bringt keine Sitzung zurück.

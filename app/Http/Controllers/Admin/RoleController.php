@@ -19,7 +19,11 @@ use App\Authorization\RoleGuard;
 use App\Authorization\Roles;
 use App\Broadcasting\LiveConnections;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\RequireConfirmation;
 use App\Identity\Rules\DisplayName;
+use App\Invitations\InvitationService;
+use App\Mfa\ConfirmationProofs;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use Closure;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -56,6 +60,8 @@ final class RoleController extends Controller
         private readonly AuditLogger $audit,
         private readonly RoleDeletion $deletion,
         private readonly LiveConnections $live,
+        private readonly InvitationService $invitations,
+        private readonly ConfirmationProofs $proofs,
     ) {}
 
     public function index(#[CurrentUser] User $actor): Response
@@ -81,12 +87,14 @@ final class RoleController extends Controller
                 'built_in' => Roles::isBuiltIn((string) $role->getAttribute('name')),
                 'permissions' => Permission::values(RoleGuard::permissionsOfRole($role)),
                 'members' => (int) ($members[$role->getKey()] ?? 0),
+                // Open invitation links its members issued: a change or the deletion may end some (ADR-0030).
+                'open_links' => $this->invitations->countLinksOfRole($role),
             ])->all(),
             'grantable' => Permission::values($this->guard->grantableBy(Actor::user($actor))),
         ]);
     }
 
-    public function store(Request $request, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
+    public function store(Request $request, #[CurrentUser] User $actor): \Symfony\Component\HttpFoundation\Response
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:64', new DisplayName, $this->newRoleName()],
@@ -95,6 +103,11 @@ final class RoleController extends Controller
         $permissions = Permission::ordered(Permission::fromValues($validated['permissions'] ?? []));
         $name = trim((string) $validated['name']);
         $by = Actor::user($actor);
+        // A new role with administrative permissions needs a fresh second factor (ADR-0030).
+        if (array_intersect(Permission::values($permissions), Permission::values(Permission::administrative())) !== []
+            && $this->proofs->consume($request->session(), $actor, SecurityAction::ChangeRole) === null) {
+            return RequireConfirmation::refusal($request, SecurityAction::ChangeRole);
+        }
 
         try {
             $role = DB::transaction(function () use ($by, $actor, $name, $permissions): Role {
@@ -129,10 +142,13 @@ final class RoleController extends Controller
         $after = Permission::ordered(Permission::fromValues($validated['permissions'] ?? []));
 
         try {
-            $lost = DB::transaction(function () use ($by, $actor, $role, $after, $name): bool {
+            [$lost, $ended] = DB::transaction(function () use ($by, $actor, $role, $after, $name): array {
                 // Every check after the locks (the actor's account, then the
                 // role), on the role as it is now.
-                $this->guard->lockAccounts([], [$actor]);
+                // Members whose open invitation links the change may end: their links first, then their
+                // accounts with the actor's (ADR-0025 order).
+                $issuers = $this->invitations->holdLinksOfRole($role);
+                $this->guard->lockAccounts([], [$actor, ...$issuers]);
                 $locked = $this->guard->lockRole($role, forUpdate: true);
                 $before = RoleGuard::permissionsOfRole($locked);
                 // Removing a permission needs it as much as adding one.
@@ -146,7 +162,12 @@ final class RoleController extends Controller
                     'removed' => Permission::values(array_values(array_diff_key(self::keyed($before), self::keyed($after)))),
                 ]);
 
-                return array_diff_key(self::keyed($before), self::keyed($after)) !== [];
+                $ended = 0;
+                foreach ($issuers as $issuer) {
+                    $ended += $this->invitations->revokeNoLongerAllowed($issuer, $by);
+                }
+
+                return [array_diff_key(self::keyed($before), self::keyed($after)) !== [], $ended];
             }, 3);
         } catch (BuiltInRoleImmutable $e) {
             $this->audit->record(AuditAction::RoleChanged, $by, $role, ['role' => $name], AuditOutcome::Denied);
@@ -162,6 +183,9 @@ final class RoleController extends Controller
         if ($lost) {
             $members = DB::table('model_has_roles')->where('model_type', (new User)->getMorphClass())->where('role_id', $role->getKey())->pluck('model_id');
             $this->live->closeAll(array_values(array_map(intval(...), $members->all())));
+        }
+        if ($ended > 0) {
+            Inertia::flash('toast', ['type' => 'success', 'message' => __('users.links_revoked', ['count' => $ended])]);
         }
 
         return to_route('roles.index');

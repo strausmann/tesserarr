@@ -500,8 +500,11 @@ it('still redeems an access invitation from the console or from an issuer who ma
 it('refuses a recovery invitation for an account that is locked now, also one from the console', function () {
     $sam = User::factory()->withRole(Roles::USER)->create();
     $byOperator = invitations()->issue(Actor::user($this->operator), InvitationKind::Recovery, $sam);
-    $byConsole = invitations()->issue(Actor::console(), InvitationKind::Recovery, $sam);
+    // Its own account: a newer recovery link would revoke the first (ADR-0030).
+    $kim = User::factory()->withRole(Roles::USER)->create();
+    $byConsole = invitations()->issue(Actor::console(), InvitationKind::Recovery, $kim);
     $sam->forceFill(['locked_at' => now()])->save();
+    $kim->forceFill(['locked_at' => now()])->save();
 
     foreach ([$byOperator, $byConsole] as $i => $issued) {
         expect(fn () => invitations()->redeem($issued->plainToken, claim("l{$i}"), '192.0.2.94'))->toThrow(InvitationNotRedeemable::class)
@@ -510,8 +513,8 @@ it('refuses a recovery invitation for an account that is locked now, also one fr
     expect($sam->identities()->count())->toBe(0)
         ->and(refusedReasons())->toBe(['target_locked', 'target_locked']);
 
-    $sam->forceFill(['locked_at' => null])->save();
-    expect(invitations()->redeem($byConsole->plainToken, claim('after'), '192.0.2.95')->user->id)->toBe($sam->id);
+    $kim->forceFill(['locked_at' => null])->save();
+    expect(invitations()->redeem($byConsole->plainToken, claim('after'), '192.0.2.95')->user->id)->toBe($kim->id);
 });
 
 it('names the field of an invitation that cannot be made as asked', function () {

@@ -12,6 +12,7 @@ use App\Authorization\Roles;
 use App\Invitations\Invitation;
 use App\Invitations\InvitationKind;
 use App\Invitations\InvitationService;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -132,7 +133,7 @@ it('does not tell the name of the account to a role that may not see accounts', 
     $managers->givePermissionTo([Permission::InvitationsCreate->value, Permission::UsersManage->value]);
     $manager = User::factory()->withRole('managers')->create();
 
-    $response = appAs($manager)->postJson('/api/v1/app/invitations', ['user' => $target->id])->assertCreated();
+    $response = appAs($manager)->withSession(confirmedFor($manager, SecurityAction::RecoveryLink))->postJson('/api/v1/app/invitations', ['user' => $target->id])->assertCreated();
 
     expect($response->json('invitation.kind'))->toBe('recovery')->and($response->json('invitation.for_user'))->toBeNull()
         ->and($response->getContent())->not->toContain('quiet-name');
@@ -146,7 +147,7 @@ it('does not tell the name of the account after a factor reset either, to a role
     $this->flushSession();
     $manager = accountWithCustomRole(...$permissions);
 
-    $response = appAs($manager)->postJson("/api/v1/app/users/{$target->id}/factors/reset", ['factor' => 'all'])->assertCreated();
+    $response = appAs($manager)->withSession(confirmedFor($manager, SecurityAction::ResetFactors))->postJson("/api/v1/app/users/{$target->id}/factors/reset", ['factor' => 'all'])->assertCreated();
 
     expect($response->json('invitation.kind'))->toBe('recovery')->and($response->json('invitation.for_user'))->toBe($shown);
 })->with([
@@ -157,18 +158,18 @@ it('does not tell the name of the account after a factor reset either, to a role
 it('issues a recovery invitation from the interface only with users.manage and the account’s permissions', function () {
     $sam = User::factory()->withRole(Roles::USER)->create(['username' => 'sam']);
 
-    appAs($this->operator)->postJson('/api/v1/app/invitations', ['user' => $sam->id])->assertCreated()
+    appAs($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::RecoveryLink))->postJson('/api/v1/app/invitations', ['user' => $sam->id])->assertCreated()
         ->assertJsonPath('invitation.kind', 'recovery')->assertJsonPath('invitation.for_user', 'sam');
 
     $inviters = Role::create(['name' => 'inviters', 'guard_name' => Roles::GUARD]);
     $inviters->givePermissionTo([Permission::InvitationsCreate->value]);
     $helper = User::factory()->withRole('inviters')->create();
 
-    appAs($helper)->postJson('/api/v1/app/invitations', ['user' => $sam->id])->assertForbidden()
+    appAs($helper)->withSession(confirmedFor($helper, SecurityAction::RecoveryLink))->postJson('/api/v1/app/invitations', ['user' => $sam->id])->assertForbidden()
         ->assertJsonPath('message', 'privilege_escalation');
-    appAs($helper)->postJson('/api/v1/app/invitations', ['user' => 999999])->assertUnprocessable();
+    appAs($helper)->withSession(confirmedFor($helper, SecurityAction::RecoveryLink))->postJson('/api/v1/app/invitations', ['user' => 999999])->assertUnprocessable();
     // A recovery invitation lasts three days at most; the answer names the field.
-    appAs($this->operator)->postJson('/api/v1/app/invitations', ['user' => $sam->id, 'days' => 4])->assertUnprocessable()
+    appAs($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::RecoveryLink))->postJson('/api/v1/app/invitations', ['user' => $sam->id, 'days' => 4])->assertUnprocessable()
         ->assertJsonValidationErrors(['days' => __('invitations.invalid.days')]);
 
     expect(Invitation::query()->where('kind', InvitationKind::Recovery)->count())->toBe(1);

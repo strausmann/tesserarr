@@ -10,6 +10,12 @@ const inertia = vi.hoisted(() => ({
     router: { put: vi.fn(), post: vi.fn(), delete: vi.fn(), get: vi.fn() },
 }));
 
+// A fresh confirmation is given at once here; the dialog has its own tests.
+vi.mock('@/lib/confirmation.svelte', async (original) => ({
+    ...(await original()),
+    ensureConfirmed: vi.fn(() => Promise.resolve(true)),
+}));
+
 vi.mock('@inertiajs/svelte', async (original) => ({
     ...(await original<Record<string, unknown>>()),
     page: inertia.page,
@@ -21,6 +27,9 @@ const { default: Users } = await import('./Users.svelte');
 const { default: Audit } = await import('./Audit.svelte');
 
 let app: ReturnType<typeof mount> | undefined;
+
+// Past the confirmation, which answers on its own turn of the loop.
+const answered = () => new Promise((resolve) => setTimeout(resolve));
 
 async function render(
     component: unknown,
@@ -129,11 +138,13 @@ describe('Roles', () => {
             (b) => b.textContent?.trim() === 'roles.save',
         )!;
         save.click();
+        await answered();
         expect(inertia.router.put).not.toHaveBeenCalled();
 
         boxes()[2].click();
         flushSync();
         save.click();
+        await answered();
 
         expect(inertia.router.put).toHaveBeenCalledTimes(1);
         expect(inertia.router.put.mock.calls[0][0]).toBe('/roles/3');
@@ -371,10 +382,12 @@ describe('Roles, saving several roles', () => {
         box('4:users.view').click();
         flushSync();
         button('roles.save').click();
+        await answered();
 
         expect(inertia.router.put).toHaveBeenCalledTimes(1);
         expect(inertia.router.put.mock.calls[0][0]).toBe('/roles/3');
         pending.shift()!();
+        await answered();
         expect(inertia.router.put).toHaveBeenCalledTimes(2);
         expect(inertia.router.put.mock.calls[1]).toEqual([
             '/roles/4',
@@ -399,6 +412,7 @@ describe('Roles, saving several roles', () => {
             .click();
         flushSync();
         button('roles.save').click();
+        await answered();
 
         expect(inertia.router.put).toHaveBeenCalledTimes(1);
     });
@@ -735,6 +749,7 @@ describe('on a phone', () => {
         [...document.querySelectorAll('button')]
             .find((b) => b.textContent?.trim() === 'roles.save')!
             .click();
+        await answered();
         expect(inertia.router.put.mock.calls[0]).toEqual([
             '/roles/3',
             { permissions: ['users.view', 'audit.view'] },

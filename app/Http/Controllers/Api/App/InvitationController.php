@@ -11,6 +11,7 @@ use App\Audit\Actor;
 use App\Authorization\Permission;
 use App\Authorization\PrivilegeEscalation;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\RequireConfirmation;
 use App\Http\Ui\Audience;
 use App\Invitations\InvalidInvitationRequest;
 use App\Invitations\InvitationKind;
@@ -20,6 +21,8 @@ use App\Invitations\InvitationService;
 use App\Invitations\InvitationView;
 use App\Mail\InvitationMailer;
 use App\Mail\MailDelivery;
+use App\Mfa\ConfirmationProofs;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -39,14 +42,19 @@ final class InvitationController extends Controller
     public function __construct(
         private readonly InvitationService $invitations,
         private readonly InvitationMailer $mailer,
+        private readonly ConfirmationProofs $proofs,
     ) {}
 
-    public function store(Request $request, #[CurrentUser] User $actor): JsonResponse
+    public function store(Request $request, #[CurrentUser] User $actor): \Symfony\Component\HttpFoundation\Response
     {
         $request->validate(['user' => ['nullable', 'integer', 'exists:users,id'], 'send_mail' => ['nullable', 'boolean']]);
         [$ttl, $note] = InvitationRequest::read($request);
         [$email, $key] = InvitationRequest::recipient($request);
         $for = $request->filled('user') ? User::query()->findOrFail((int) $request->integer('user')) : null;
+        // A recovery link is a way into another account: it needs a fresh second factor (ADR-0030).
+        if ($for !== null && $this->proofs->consume($request->session(), $actor, SecurityAction::RecoveryLink) === null) {
+            return RequireConfirmation::refusal($request, SecurityAction::RecoveryLink);
+        }
 
         try {
             $issued = $this->invitations->issue(

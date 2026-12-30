@@ -8,11 +8,16 @@ declare(strict_types=1);
 use App\Audit\AuditEntry;
 use App\Authorization\Permission;
 use App\Authorization\Roles;
+use App\Http\Middleware\RequireConfirmation;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
 
 /** A custom role whose permissions the operator can change. */
+// The fresh confirmation of a role change has its own tests (ContainmentTest).
+beforeEach(fn () => $this->withoutMiddleware(RequireConfirmation::class));
+
 function customRole(string $name, array $permissions): Role
 {
     $role = Role::create(['name' => $name, 'guard_name' => 'web']);
@@ -69,6 +74,7 @@ it('creates a custom role with permissions the actor holds and logs it', functio
     $operator = User::factory()->operator()->create();
 
     $this->actingAs($operator)
+        ->withSession(confirmedFor($operator, SecurityAction::ChangeRole))
         ->post('/roles', ['name' => 'co-maintainer', 'permissions' => ['audit.view', 'catalog.browse']])
         ->assertRedirect('/roles');
 

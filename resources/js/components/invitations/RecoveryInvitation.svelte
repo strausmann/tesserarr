@@ -4,6 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script lang="ts">
     import Dialog from '@/components/ui/Dialog.svelte';
+    import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
     import {
         issueInvitation,
@@ -23,11 +24,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         userId,
         name,
         hasAddress = false,
+        openLinks = 0,
+        confirm = ensureConfirmed,
         copy = (text: string) => navigator.clipboard.writeText(text),
     }: {
         userId: number;
         name: string;
         hasAddress?: boolean;
+        /** Open recovery links of the account: a new one ends them (ADR-0030). */
+        openLinks?: number;
+        confirm?: typeof ensureConfirmed;
         copy?: (text: string) => Promise<void>;
     } = $props();
 
@@ -40,6 +46,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let mail = $state<MailDelivery>('none');
 
     async function issue(): Promise<void> {
+        if (
+            !(await confirm(
+                'recovery_link',
+                t('confirmation.action.recovery_link'),
+            ))
+        ) {
+            return;
+        }
         sending = true;
         error = '';
         const result = await issueInvitation(
@@ -71,6 +85,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <div class="flex flex-col gap-2">
     <p class="tr-sub">{t('invitations.recovery.lead')}</p>
+    {#if openLinks > 0}
+        <p class="tr-note" role="note">
+            {t('users.links.recovery', { count: openLinks })}
+        </p>
+    {/if}
     {#if error}
         <p class="tr-error" role="alert">{error}</p>
     {/if}

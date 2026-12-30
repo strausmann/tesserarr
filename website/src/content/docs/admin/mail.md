@@ -3,7 +3,8 @@ title: Mail
 description: Send invitations and recovery links by mail over SMTP or JMAP, PGP/MIME encrypted where the recipient has a key.
 ---
 
-Tesserarr sends three kinds of mail: invitations, recovery invitations and the links that confirm an account address.
+Tesserarr sends invitations, recovery invitations, the links that confirm an account address and short notices to an
+account (a recovery link was issued, the address changes).
 It sends them from **one sending account**, which you set up on the page **Mail settings** (`/settings/mail`, **Mail & PGP** under Administration in the navigation, also linked from the invitation dialog; saving a change asks for a fresh passkey or authenticator code). Mail is optional:
 without it, links are passed on by hand and accounts sign in without an address.
 
@@ -150,7 +151,10 @@ subject stays readable, the text and the link exist only encrypted.
 
 **Recipients without a PGP key:** choose whether such mail goes out **unencrypted** (the default) or **not at all**.
 With **Do not send**, the invitation is still made, the dialog and the command line show the link to pass on, and the
-audit log records `mail.withheld_no_key`.
+audit log records `mail.withheld_no_key`. **Do not send** holds for every mail, without exception: an account without a
+key cannot ask for the mail that confirms an address (the request is refused with a hint to add a key first, which needs
+a passkey or an authenticator app), the notices to an account (a recovery link was issued, the address changes) are not
+sent, and the test mail is refused.
 
 Keys are refused when they cannot encrypt: no encryption subkey, expired, revoked, a private key, or more than one key in
 the block. A key that expires after an invitation was queued makes that mail fail instead of going out unencrypted.

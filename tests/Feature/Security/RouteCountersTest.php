@@ -91,7 +91,7 @@ const LIMITS = [
     'app-api.grants.reactivate' => ['60,1,grants.reactivate'],
     'app-api.grants.destroy' => ['60,1,grants.destroy'],
     'api.me' => ['token-api-token'],
-    'api.invitations.store' => ['token-api-token'],
+    'api.invitations.store' => ['token-api-token', '30,1,api.invitations.store'],
     'api.invitations.destroy' => ['token-api-token'],
     'api.satellite.heartbeat' => ['token-api-token'],
     'api.satellite.jobs.claim' => ['token-api-token'],
@@ -261,7 +261,7 @@ const NAMED = [
     'passkeys' => '10/60 30/60',
     'plex-callback' => '30/60',
     'plex-start' => '10/60',
-    'setup' => '5/60 20/3600',
+    'setup' => '5/60 20/3600 300/3600',
     'token-api-token' => '300/60',
     'two-factor' => '5/60 20/3600',
 ];

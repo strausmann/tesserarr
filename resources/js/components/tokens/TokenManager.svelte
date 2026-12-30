@@ -51,6 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let selectedId = $state<number | null>(null);
     let confirming = $state(false);
     let revokeError = $state<string | null>(null);
+    let revokeInvitations = $state(false);
 
     // The token shown in detail: the chosen one, else the newest.
     const selected = $derived(
@@ -93,8 +94,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         const gone = selected;
+        const withInvitations =
+            revokeInvitations && (gone.open_invitations ?? 0) > 0;
         revokeError = null;
-        if (await revokeToken(gone, send)) {
+        if (await revokeToken(gone, send, withInvitations)) {
             confirming = false;
             if (issued?.token.id === gone.id) {
                 issued = null;
@@ -213,7 +216,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                 <button
                                     type="button"
                                     class="tr-button tr-button--danger"
-                                    onclick={() => (confirming = true)}
+                                    onclick={() => {
+                                        revokeInvitations = false;
+                                        confirming = true;
+                                    }}
                                 >
                                     {t('tokens.revoke')}
                                 </button>
@@ -275,6 +281,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             title={t('tokens.revoke_title', { name: selected.name })}
         >
             <p>{t('tokens.revoke_confirm')}</p>
+            {#if (selected.open_invitations ?? 0) > 0}
+                <label class="tr-check">
+                    <input type="checkbox" bind:checked={revokeInvitations} />
+                    <span>
+                        {t('tokens.revoke_invitations', {
+                            count: selected.open_invitations ?? 0,
+                        })}
+                    </span>
+                </label>
+            {/if}
             {#if revokeError}
                 <p class="tr-error" role="alert">{revokeError}</p>
             {/if}

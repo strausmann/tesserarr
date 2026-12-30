@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 use App\Authorization\Roles;
 use App\Broadcasting\LiveConnections;
+use App\Http\Middleware\RequireConfirmation;
 use App\Mfa\FactorReset;
 use App\Mfa\SecurityAction;
 use App\Models\User;
@@ -21,6 +22,9 @@ use Pusher\Pusher;
 */
 
 /** Replaces the broadcaster by one whose Pusher client is $pusher. */
+// The fresh confirmation of a role change has its own tests (ContainmentTest).
+beforeEach(fn () => $this->withoutMiddleware(RequireConfirmation::class));
+
 function broadcastThrough(Pusher $pusher): void
 {
     $factory = Mockery::mock(Factory::class);

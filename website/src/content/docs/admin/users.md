@@ -53,7 +53,10 @@ The first operator: once the first invitation is redeemed, give that account the
 
 ## Locking an account
 
-A locked account is signed out on its next request, cannot sign in and its tokens stop working. Its data stays. On the
+A locked account is signed out on its next request, cannot sign in and its tokens stop working. Its data stays. The
+lock also ends every session and "remember me" sign-in for good (unlocking restores none) and revokes the open links the
+account issued or that were made for it; the question before the lock says how many. Giving or changing a role asks for
+a fresh passkey or authenticator code and revokes the open invitations the account could no longer issue. On the
 user's page the lock is in the danger zone at the end; Tesserarr asks once before it locks.
 
 ```bash

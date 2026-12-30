@@ -28,11 +28,14 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  * becomes the first operator. Once an operator exists, the page is gone (404).
  *
  * The code is redeemed like an invitation: reserved here, completed by
- * FirstFactorController. Throttled to 5 attempts a minute per address and 20
- * an hour in total (limiter `setup`).
+ * FirstFactorController. Throttled per address and on refused codes in total
+ * (limiter `setup`).
  */
 final class SetupController extends Controller
 {
+    /** Request attribute of a refused code, counted by the limiter `setup`. */
+    public const REFUSED = 'setup.refused';
+
     public function __construct(
         private readonly SetupCode $setup,
         private readonly InvitationService $invitations,
@@ -62,17 +65,24 @@ final class SetupController extends Controller
             ? Invitation::query()->open()->where('token_hash', Invitation::hashOf($code))->first()
             : null;
         if ($invitation === null || $invitation->kind !== InvitationKind::Setup) {
-            return back()->withErrors(['code' => __('setup.code_invalid')]);
+            return $this->refused($request);
         }
 
         try {
             $reservation = $this->invitations->reserve($code, (string) $request->ip());
         } catch (InvitationNotRedeemable) {
-            return back()->withErrors(['code' => __('setup.code_invalid')]);
+            return $this->refused($request);
         }
         $reservation->store($request->session());
 
         return redirect()->route('setup.show');
+    }
+
+    private function refused(Request $request): RedirectResponse
+    {
+        $request->attributes->set(self::REFUSED, true);
+
+        return back()->withErrors(['code' => __('setup.code_invalid')]);
     }
 
     /** @return array{invitation: int, until: string}|null */

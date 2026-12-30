@@ -14,6 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Dialog from '@/components/ui/Dialog.svelte';
     import Field from '@/components/ui/Field.svelte';
     import type { DataColumn } from '@/lib/data-list';
+    import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
     import { useCompact } from '@/lib/media.svelte';
 
@@ -29,13 +30,21 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         built_in: boolean;
         permissions: string[];
         members: number;
+        // Open invitation links its members issued (ADR-0030).
+        open_links?: number;
     };
 
     let {
         groups,
         roles,
         grantable,
-    }: { groups: Group[]; roles: Role[]; grantable: string[] } = $props();
+        confirm = ensureConfirmed,
+    }: {
+        groups: Group[];
+        roles: Role[];
+        grantable: string[];
+        confirm?: typeof ensureConfirmed;
+    } = $props();
 
     const errors = $derived(
         ((page.props as { errors?: Record<string, string> }).errors ??
@@ -81,11 +90,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     function save(): void {
         const queue = changed.map((r) => ({
             id: r.id,
+            openLinks: r.open_links ?? 0,
             permissions: [...(draft[r.id] ?? [])],
         }));
-        const next = (): void => {
+        const next = async (): Promise<void> => {
             const item = queue.shift();
             if (item) {
+                // Each change needs its own fresh proof; cancelling stops the rest.
+                const label =
+                    item.openLinks > 0
+                        ? `${t('confirmation.action.change_role')} ${t('users.links.role_change', { count: item.openLinks })}`
+                        : t('confirmation.action.change_role');
+                if (!(await confirm('change_role', label))) {
+                    return;
+                }
                 router.put(
                     `/roles/${item.id}`,
                     { permissions: item.permissions },
@@ -97,7 +115,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 );
             }
         };
-        next();
+        void next();
     }
 
     // The boxes are one tab stop (roving tabindex): Tab reaches the matrix
@@ -543,6 +561,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     onclose={() => (deleting = null)}
 >
     <p>{t('roles.delete_confirm.body', { count: deleting?.members ?? 0 })}</p>
+    {#if (deleting?.open_links ?? 0) > 0}
+        <p>
+            {t('users.links.role_change', { count: deleting?.open_links ?? 0 })}
+        </p>
+    {/if}
     {#snippet footer()}
         <button
             type="button"

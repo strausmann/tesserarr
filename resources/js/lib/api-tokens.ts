@@ -18,6 +18,8 @@ export type TokenRow = {
     last_used_at: string | null;
     expires_at: string | null;
     mine: boolean;
+    /** Open invitation links issued with it (ADR-0030). */
+    open_invitations?: number;
     owner: { id: number; username: string; display_name: string } | null;
 };
 
@@ -148,10 +150,11 @@ export function revokeUrl(token: TokenRow): string {
 export async function revokeToken(
     token: TokenRow,
     send?: typeof fetch,
+    withInvitations = false,
 ): Promise<boolean> {
     try {
         const response = await appRequest(
-            revokeUrl(token),
+            revokeUrl(token) + (withInvitations ? '?revoke_invitations=1' : ''),
             'DELETE',
             undefined,
             send,

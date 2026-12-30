@@ -1,0 +1,451 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+use App\Audit\Actor;
+use App\Authorization\Permission;
+use App\Authorization\Roles;
+use App\Identity\IdentityClaim;
+use App\Identity\LoginMethod;
+use App\Invitations\InvalidInvitationRequest;
+use App\Invitations\Invitation;
+use App\Invitations\InvitationKind;
+use App\Invitations\InvitationNotRedeemable;
+use App\Invitations\InvitationService;
+use App\Invitations\SetupCode;
+use App\Mail\ConfirmEmailMail;
+use App\Mail\EmailChangeRequestedMail;
+use App\Mail\RecoveryInvitationMail;
+use App\Mail\RecoveryLinkIssuedMail;
+use App\Mail\WithoutKeyPolicy;
+use App\Mfa\MfaPolicy;
+use App\Mfa\SecurityAction;
+use App\Mfa\SignInEpoch;
+use App\Models\User;
+use App\Privacy\AccountEmailPolicy;
+use App\Privacy\EmailConfirmation;
+use App\Privacy\EmailKeyRequired;
+use App\Privacy\EmailReservationBlocked;
+use App\Privacy\InvalidConfirmationLink;
+use App\Settings\Settings;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Spatie\Permission\Models\Role;
+use Tests\Support\Mail\TestKeys;
+use Tests\TestCase;
+
+/*
+| What ends when an account is contained (ADR-0030): a lock, a recovery, a
+| new password and a demotion take sessions and open links with them; a way
+| into another account asks for a fresh second factor.
+*/
+
+beforeEach(function () {
+    $this->realMail = Mail::getFacadeRoot();
+    Mail::fake();
+    app(Settings::class)->set(AccountEmailPolicy::SETTING, true, Actor::cli('test'));
+    $this->operator = User::factory()->create(['username' => 'op']);
+    $this->operator->assignRole(Roles::OPERATOR);
+});
+
+/** A request of the interface to its own API, as $user. */
+function ui(User $user): TestCase
+{
+    return test()->actingAs($user)->withHeader('X-Requested-With', 'tesserarr');
+}
+
+function links(): InvitationService
+{
+    return app(InvitationService::class);
+}
+
+function recoveryFor(User $target, ?User $by = null): Invitation
+{
+    return links()->issue($by === null ? Actor::cli('test') : Actor::user($by), InvitationKind::Recovery, $target)->invitation;
+}
+
+function accessBy(User $issuer): Invitation
+{
+    return links()->issue(Actor::user($issuer))->invitation;
+}
+
+function oidcClaim(string $subject): IdentityClaim
+{
+    return new IdentityClaim(LoginMethod::Oidc, 'example', $subject, 'name-'.$subject);
+}
+
+function revoked(Invitation $invitation): bool
+{
+    return $invitation->refresh()->revoked_at !== null;
+}
+
+/** An account with an own role that has exactly $permissions. */
+function staff(Permission ...$permissions): User
+{
+    return accountWithCustomRole(...$permissions);
+}
+
+/** An account that may issue access invitations. */
+function inviter(): User
+{
+    return staff(Permission::InvitationsCreate, Permission::CatalogBrowse, Permission::TokensManageOwn);
+}
+
+/* --- G-1: a recovery link is a way into another account --- */
+
+it('asks for a fresh factor before a recovery link is made, and none for an access invitation', function () {
+    $target = User::factory()->create();
+
+    ui($this->operator)->postJson('/api/v1/app/invitations', ['user' => $target->id])
+        ->assertForbidden()->assertJson(['error' => 'confirmation_required', 'action' => 'recovery_link']);
+    expect(Invitation::query()->count())->toBe(0);
+
+    ui($this->operator)->postJson('/api/v1/app/invitations', [])->assertCreated();
+    ui($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::RecoveryLink))
+        ->postJson('/api/v1/app/invitations', ['user' => $target->id])->assertCreated();
+});
+
+it('asks for a fresh factor before a factor is reset', function () {
+    $target = User::factory()->create();
+    withConfirmedTotp($target);
+
+    ui($this->operator)->postJson("/api/v1/app/users/{$target->id}/factors/reset", ['factor' => 'totp'])
+        ->assertForbidden()->assertJson(['action' => 'reset_factors']);
+    expect($target->refresh()->two_factor_secret)->not->toBeNull();
+
+    ui($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::ResetFactors))
+        ->postJson("/api/v1/app/users/{$target->id}/factors/reset", ['factor' => 'totp'])->assertSuccessful();
+});
+
+it('makes no recovery link for the own account, also with a proof', function () {
+    ui($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::RecoveryLink))
+        ->postJson('/api/v1/app/invitations', ['user' => $this->operator->id])
+        ->assertUnprocessable()->assertJsonValidationErrors('user');
+    expect(Invitation::query()->count())->toBe(0);
+});
+
+it('makes no recovery link through an API access', function () {
+    $target = User::factory()->create();
+    $token = $this->operator->createToken('script', ['invitations.create', 'users.manage'])->accessToken;
+
+    expect(fn () => links()->issue(Actor::token($token, $this->operator), InvitationKind::Recovery, $target))
+        ->toThrow(InvalidInvitationRequest::class)
+        ->and(Invitation::query()->count())->toBe(0);
+});
+
+it('tells the owner of a confirmed address about every recovery link, without the link', function () {
+    $target = User::factory()->withConfirmedEmail('sam@example.org')->create();
+
+    $issued = links()->issue(Actor::cli('test'), InvitationKind::Recovery, $target);
+
+    Mail::assertQueued(RecoveryLinkIssuedMail::class, fn (RecoveryLinkIssuedMail $mail) => $mail->hasTo('sam@example.org')
+        && ! str_contains($mail->render(), $issued->plainToken));
+});
+
+it('announces nothing for an account without a confirmed address', function () {
+    recoveryFor(User::factory()->create());
+
+    Mail::assertNothingQueued();
+});
+
+/* --- B: who may do what --- */
+
+it('asks for a fresh factor before a role is given or changed', function () {
+    $target = User::factory()->create();
+    $role = Role::create(['name' => 'helpers', 'guard_name' => Roles::GUARD]);
+
+    ui($this->operator)->putJson("/users/{$target->id}/role", ['role' => 'operator'])
+        ->assertForbidden()->assertJson(['action' => 'change_role']);
+    ui($this->operator)->putJson("/roles/{$role->getKey()}", ['permissions' => ['audit.view']])
+        ->assertForbidden()->assertJson(['action' => 'change_role']);
+    expect($target->refresh()->hasRole(Roles::OPERATOR))->toBeFalse()
+        ->and($role->refresh()->permissions)->toHaveCount(0);
+
+    ui($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::ChangeRole))
+        ->put("/users/{$target->id}/role", ['role' => 'operator'])->assertSessionHasNoErrors();
+    expect($target->refresh()->hasRole(Roles::OPERATOR))->toBeTrue();
+});
+
+it('asks for a fresh factor to make a role with administrative permissions, not for a plain one', function () {
+    ui($this->operator)->postJson('/roles', ['name' => 'auditors', 'permissions' => ['audit.view']])
+        ->assertForbidden()->assertJson(['action' => 'change_role']);
+    ui($this->operator)->post('/roles', ['name' => 'readers', 'permissions' => ['catalog.browse']])
+        ->assertSessionHasNoErrors();
+
+    expect(Role::query()->whereIn('name', ['auditors', 'readers'])->pluck('name')->all())->toBe(['readers']);
+});
+
+it('asks for a fresh factor to switch the second factor for everybody off, not on', function () {
+    everybodyNeedsMfa(true);
+    withConfirmedTotp($this->operator);
+
+    ui($this->operator)->putJson('/settings/sign-in', ['mfa_everybody' => false])
+        ->assertForbidden()->assertJson(['action' => 'mfa_policy']);
+    expect(app(MfaPolicy::class)->requiredForEverybody())->toBeTrue();
+
+    ui($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::MfaPolicy))
+        ->put('/settings/sign-in', ['mfa_everybody' => false])->assertSessionHasNoErrors();
+    expect(app(MfaPolicy::class)->requiredForEverybody())->toBeFalse();
+});
+
+/* --- G-2 and B1: what a lock, a recovery and a demotion end --- */
+
+it('ends sessions, remember-me and open links with a lock, and unlocking brings none back', function (bool $console) {
+    $target = inviter();
+    $target->forceFill(['remember_token' => 'remembered'])->save();
+    $issued = accessBy($target);
+    $recovery = recoveryFor($target);
+    $other = accessBy($this->operator);
+
+    if ($console) {
+        $this->artisan('tesserarr:user:lock', ['username' => $target->username])->assertSuccessful();
+        $this->artisan('tesserarr:user:unlock', ['username' => $target->username])->assertSuccessful();
+    } else {
+        ui($this->operator)->post("/users/{$target->id}/lock")->assertSessionHasNoErrors();
+        ui($this->operator)->delete("/users/{$target->id}/lock")->assertSessionHasNoErrors();
+    }
+
+    $target->refresh();
+    expect($target->sign_in_epoch)->toBe(1)
+        ->and($target->remember_token)->toBeNull()
+        ->and(revoked($issued))->toBeTrue()
+        ->and(revoked($recovery))->toBeTrue()
+        ->and(revoked($other))->toBeFalse();
+
+    // A session from before the lock is over.
+    $this->actingAs($target)->withSession([SignInEpoch::SESSION_KEY => 0])->get('/settings/profile')->assertRedirect(route('login'));
+})->with(['interface' => false, 'console' => true]);
+
+it('keeps one open recovery link per account: a newer one and a reset end the older', function () {
+    $target = User::factory()->create();
+    withConfirmedTotp($target);
+    $first = recoveryFor($target);
+    $second = recoveryFor($target);
+    expect(revoked($first))->toBeTrue()->and(revoked($second))->toBeFalse();
+
+    ui($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::ResetFactors))
+        ->postJson("/api/v1/app/users/{$target->id}/factors/reset", ['factor' => 'totp'])->assertSuccessful();
+
+    expect(revoked($second))->toBeTrue()
+        ->and(Invitation::query()->open()->where('for_user_id', $target->id)->count())->toBe(1);
+});
+
+it('takes the account back when a recovery link is redeemed', function () {
+    $target = User::factory()->create();
+    $target->forceFill(['remember_token' => 'remembered'])->save();
+    $target->createToken('script');
+    $issued = links()->issue(Actor::cli('test'), InvitationKind::Recovery, $target);
+    // A second open link, as a restore or an older release could leave one.
+    $other = recoveryFor($target);
+    DB::table('invitations')->where('id', $issued->invitation->id)->update(['revoked_at' => null]);
+
+    links()->redeem($issued->plainToken, oidcClaim('back'), '192.0.2.1');
+
+    $target->refresh();
+    expect($target->sign_in_epoch)->toBe(1)
+        ->and($target->remember_token)->toBeNull()
+        ->and($target->tokens()->count())->toBe(0)
+        ->and(revoked($other))->toBeTrue();
+});
+
+it('revokes for good what a demoted account could not issue any more', function (string $path) {
+    $role = Role::create(['name' => 'inviters', 'guard_name' => Roles::GUARD]);
+    $role->syncPermissions(['invitations.create', 'catalog.browse', 'tokens.manage_own']);
+    $issuer = User::factory()->create(['username' => 'ina']);
+    $issuer->assignRole($role);
+    $link = accessBy($issuer);
+    $session = confirmedFor($this->operator, SecurityAction::ChangeRole);
+
+    match ($path) {
+        'interface' => ui($this->operator)->withSession($session)->put("/users/{$issuer->id}/role", ['role' => Roles::USER])->assertSessionHasNoErrors(),
+        'console' => $this->artisan('tesserarr:role:assign', ['username' => 'ina', 'role' => Roles::USER])->assertSuccessful(),
+        'role changed' => ui($this->operator)->withSession($session)->put("/roles/{$role->getKey()}", ['permissions' => ['catalog.browse']])->assertSessionHasNoErrors(),
+        'role deleted' => ui($this->operator)->delete("/roles/{$role->getKey()}")->assertSessionHasNoErrors(),
+    };
+
+    expect(revoked($link))->toBeTrue();
+})->with(['interface', 'console', 'role changed', 'role deleted']);
+
+it('keeps what the new role still allows', function () {
+    $issuer = inviter();
+    $link = accessBy($issuer);
+
+    $this->artisan('tesserarr:role:assign', ['username' => $issuer->username, 'role' => Roles::OPERATOR])->assertSuccessful();
+
+    expect(revoked($link))->toBeFalse();
+});
+
+it('offers to revoke the links an API access made when it is revoked', function (bool $withLinks) {
+    $token = $this->operator->createToken('bot', ['invitations.create'])->accessToken;
+    $link = links()->issue(Actor::token($token, $this->operator))->invitation;
+
+    ui($this->operator)->deleteJson("/api/v1/app/tokens/{$token->getKey()}".($withLinks ? '?revoke_invitations=1' : ''))->assertNoContent();
+
+    expect(revoked($link))->toBe($withLinks);
+})->with(['with its links' => true, 'the access alone' => false]);
+
+it('ends the other sessions with a new password and keeps this one and the API accesses', function () {
+    $user = User::factory()->create(['password' => 'the-old-password-1']);
+    $user->forceFill(['remember_token' => 'remembered'])->save();
+    $user->createToken('script');
+
+    $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::ChangePassword))->put('/settings/password', [
+        'current_password' => 'the-old-password-1',
+        'password' => 'a-new-password-of-length-2',
+        'password_confirmation' => 'a-new-password-of-length-2',
+    ])->assertSessionHasNoErrors();
+
+    $user->refresh();
+    expect($user->sign_in_epoch)->toBe(1)
+        ->and($user->remember_token)->toBeNull()
+        ->and($user->tokens()->count())->toBe(1)
+        ->and(session(SignInEpoch::SESSION_KEY))->toBe(1);
+});
+
+/* --- a new address --- */
+
+function confirmTokenFor(User $user, string $address): string
+{
+    app(EmailConfirmation::class)->request($user, $address, Actor::cli('test'));
+    $token = '';
+    Mail::assertQueued(ConfirmEmailMail::class, function (ConfirmEmailMail $mail) use ($address, &$token) {
+        if ($mail->hasTo($address)) {
+            $token = substr($mail->url, (int) strrpos($mail->url, '#') + 1);
+        }
+
+        return $mail->hasTo($address);
+    });
+
+    return $token;
+}
+
+it('ends open recovery links when the address is replaced, and not for a first address', function () {
+    $first = User::factory()->create();
+    $kept = recoveryFor($first);
+    app(EmailConfirmation::class)->confirm(confirmTokenFor($first, 'first@example.org'));
+
+    $moving = User::factory()->withConfirmedEmail('old@example.org')->create();
+    $sent = recoveryFor($moving);
+    app(EmailConfirmation::class)->confirm(confirmTokenFor($moving, 'new@example.org'));
+
+    expect(revoked($kept))->toBeFalse()->and(revoked($sent))->toBeTrue();
+    Mail::assertQueued(EmailChangeRequestedMail::class, fn (EmailChangeRequestedMail $mail) => $mail->hasTo('old@example.org'));
+});
+
+it('takes the queued recovery mail out of the queue when the address is replaced, and keeps the notice', function () {
+    Mail::swap($this->realMail);
+    config(['queue.default' => 'database']);
+    $user = User::factory()->withConfirmedEmail('old@example.org')->create();
+    $link = links()->issue(Actor::cli('test'), InvitationKind::Recovery, $user);
+    Mail::to('old@example.org')->queue((new RecoveryInvitationMail($link->url, 'soon', 'Tesserarr', $user->username))->forAccount($user->id));
+    Mail::to('old@example.org')->queue((new EmailChangeRequestedMail($user->username))->forAccount($user->id));
+    $before = DB::table('jobs')->count();
+
+    DB::table('users')->where('id', $user->id)->update(['pending_email' => $user->getRawOriginal('email'), 'pending_email_bidx' => 'next', 'pending_email_reserved_until' => now()->addDay()]);
+    DB::table('account_email_claims')->insert(['bidx' => 'next', 'user_id' => $user->id, 'kind' => 'pending', 'reserved_until' => now()->addDay()]);
+    DB::table('email_confirmations')->insert(['user_id' => $user->id, 'email_bidx' => 'next', 'token_hash' => hash('sha256', 'the-token'), 'expires_at' => now()->addHour(), 'created_at' => now()]);
+    app(EmailConfirmation::class)->confirm('the-token');
+
+    expect(DB::table('jobs')->count())->toBe($before - 1);
+});
+
+it('confirms no address for a locked account', function () {
+    $user = User::factory()->create();
+    $token = confirmTokenFor($user, 'late@example.org');
+    $user->forceFill(['locked_at' => now()])->save();
+
+    expect(fn () => app(EmailConfirmation::class)->confirm($token))->toThrow(InvalidConfirmationLink::class)
+        ->and($user->refresh()->email_confirmed_at)->toBeNull();
+});
+
+/* --- G-3: how long an address can be held --- */
+
+it('holds an address for 24 hours from the first time, however often the account switches', function () {
+    $this->freezeSecond();
+    $user = User::factory()->create();
+    $service = app(EmailConfirmation::class);
+    $service->request($user, 'wanted@example.org', Actor::cli('test'));
+    $end = $user->refresh()->pending_email_reserved_until;
+
+    $this->travel(20)->hours();
+    $service->request($user, 'other@example.org', Actor::cli('test'));
+    $service->request($user, 'wanted@example.org', Actor::cli('test'));
+    expect($user->refresh()->pending_email_reserved_until?->equalTo($end))->toBeTrue();
+
+    $this->travel(5)->hours();
+    $service->releaseExpired(Actor::cli('test'));
+    expect(fn () => $service->request($user, 'wanted@example.org', Actor::cli('test')))->toThrow(EmailReservationBlocked::class);
+
+    $this->travel(24)->hours();
+    $service->request($user, 'wanted@example.org', Actor::cli('test'));
+});
+
+it('makes the account wait after an operator released the address', function () {
+    $user = User::factory()->create();
+    $service = app(EmailConfirmation::class);
+    $service->request($user, 'wanted@example.org', Actor::cli('test'));
+    $service->release($user, Actor::cli('test'));
+
+    expect(fn () => $service->request($user, 'wanted@example.org', Actor::cli('test')))->toThrow(EmailReservationBlocked::class);
+    // Somebody else may have it at once.
+    $service->request(User::factory()->create(), 'wanted@example.org', Actor::cli('test'));
+});
+
+/* --- I-1: `mail.without_key` holds for every mail --- */
+
+it('asks for no address it could only mail unencrypted', function () {
+    app(Settings::class)->set(WithoutKeyPolicy::SETTING, WithoutKeyPolicy::Withhold->value, Actor::cli('test'));
+    $user = User::factory()->create();
+
+    expect(fn () => app(EmailConfirmation::class)->request($user, 'plain@example.org', Actor::user($user)))->toThrow(EmailKeyRequired::class)
+        ->and($user->refresh()->pending_email)->toBeNull()
+        ->and(DB::table('account_email_claims')->count())->toBe(0);
+    Mail::assertNothingQueued();
+
+    $user->forceFill(['pgp_public_key' => TestKeys::pair()[0]])->save();
+    app(EmailConfirmation::class)->request($user, 'plain@example.org', Actor::user($user));
+    Mail::assertQueued(ConfirmEmailMail::class);
+});
+
+it('withholds a notice without a link as well', function () {
+    app(Settings::class)->set(WithoutKeyPolicy::SETTING, WithoutKeyPolicy::Withhold->value, Actor::cli('test'));
+
+    recoveryFor(User::factory()->withConfirmedEmail('sam@example.org')->create());
+
+    Mail::assertNothingQueued();
+});
+
+/* --- the first run --- */
+
+it('lets the operator in after strangers were refused, and counts refusals only', function () {
+    $this->operator->delete();
+    $code = app(SetupCode::class)->issue(Actor::cli('test'));
+
+    foreach (range(1, 25) as $i) {
+        $this->withServerVariables(['REMOTE_ADDR' => "198.51.100.{$i}"])->post('/setup', ['code' => 'wrong']);
+    }
+
+    $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9'])->post('/setup', ['code' => $code])->assertRedirect(route('setup.show'));
+});
+
+it('still redeems nothing for an address that used its five tries', function () {
+    $this->operator->delete();
+    app(SetupCode::class)->issue(Actor::cli('test'));
+
+    foreach (range(1, 5) as $i) {
+        $this->post('/setup', ['code' => 'wrong']);
+    }
+
+    $this->post('/setup', ['code' => 'wrong'])->assertTooManyRequests();
+});
+
+it('refuses a link of a locked issuer as before', function () {
+    $issuer = inviter();
+    $issued = links()->issue(Actor::user($issuer));
+    $issuer->forceFill(['locked_at' => now()])->save();
+
+    expect(fn () => links()->redeem($issued->plainToken, oidcClaim('x'), '192.0.2.1'))->toThrow(InvitationNotRedeemable::class);
+});

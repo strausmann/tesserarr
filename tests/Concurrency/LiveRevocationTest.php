@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 use App\Accounts\AccountRemoval;
 use App\Authorization\Roles;
+use App\Http\Middleware\RequireConfirmation;
 use App\Models\User;
 use Database\Seeders\RolesSeeder;
 use Illuminate\Contracts\Process\InvokedProcess;
@@ -25,6 +26,9 @@ use Tests\Support\ReverbClient;
 | only what is already subscribed. What the account may no longer have is
 | refused at the moment of subscribing (ADR-0025).
 */
+
+// The fresh confirmation of these changes has its own tests (ContainmentTest).
+beforeEach(fn () => $this->withoutMiddleware(RequireConfirmation::class));
 
 beforeEach(function () {
     (new RolesSeeder)->run();

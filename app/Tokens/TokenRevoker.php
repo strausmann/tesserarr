@@ -10,6 +10,7 @@ namespace App\Tokens;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
+use App\Invitations\OpenLinks;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -26,14 +27,20 @@ final class TokenRevoker
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly ConnectionInterface $db,
+        private readonly OpenLinks $links,
     ) {}
 
     /**
+     * @param  bool  $withInvitations  also revoke the open invitation links issued with it (ADR-0030)
+     *
      * @throws ModelNotFoundException when the token is already gone
      */
-    public function revoke(PersonalAccessToken $token, Actor $by): void
+    public function revoke(PersonalAccessToken $token, Actor $by, bool $withInvitations = false): void
     {
-        $this->db->transaction(function () use ($token, $by): void {
+        $this->db->transaction(function () use ($token, $by, $withInvitations): void {
+            if ($withInvitations) {
+                $this->links->revoke($this->links->issuedByToken((int) $token->getKey(), (int) $token->getAttribute('tokenable_id')), $by, 'token_revoked');
+            }
             /** @var PersonalAccessToken|null $locked */
             $locked = PersonalAccessToken::query()->whereKey($token->getKey())->lockForUpdate()->first();
             if ($locked === null) {

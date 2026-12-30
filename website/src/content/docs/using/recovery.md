@@ -22,4 +22,12 @@ used. Make new codes when only a few are left.
 ## Lost everything?
 
 Ask an operator. They remove the lost factor and give you a **recovery invitation**: a link that adds a new sign-in
-method to your account. Your shares, tokens and history stay. While the link is open, you are signed out everywhere.
+method to your account. Your shares and history stay.
+
+## What ends when
+
+- When the operator removes a factor, you are signed out everywhere at once. A recovery link without a removed factor
+  changes nothing until it is used.
+- Using a recovery link signs you out everywhere, ends your "remember me" sign-ins and revokes your API tokens.
+- A new password signs out your other sessions; the one you change it in stays, and so do your API tokens.
+- A lock signs you out everywhere; unlocking brings no session back.

@@ -85,17 +85,34 @@ final class SignInSettingsController extends Controller
         if ($allowed === ($this->settings->get(AccountEmailPolicy::SETTING, false) === true)) {
             $allowed = null;
         }
-        // The switch decides whether the instance collects addresses: it needs what the mail settings need
-        // (`settings.manage` and a fresh `mail_settings` proof). Both are checked before anything is written.
+        $everybody = array_key_exists('mfa_everybody', $valid) ? (bool) $valid['mfa_everybody'] : null;
+        if ($everybody === $this->policy->requiredForEverybody()) {
+            $everybody = null;
+        }
+
+        // What needs a fresh proof: the address switch (it decides whether the instance collects addresses, so it
+        // needs what the mail settings need) and switching the second factor for everybody off (ADR-0030).
+        $needed = [];
         if ($allowed !== null) {
             abort_unless($this->authorizer->allows($user, null, Permission::SettingsManage)->allowed, 403);
-            if ($this->proofs->consume($request->session(), $user, SecurityAction::MailSettings) === null) {
-                return RequireConfirmation::refusal($request, SecurityAction::MailSettings);
+            $needed[] = SecurityAction::MailSettings;
+        }
+        if ($everybody === false) {
+            $needed[] = SecurityAction::MfaPolicy;
+        }
+        // All proofs are there before one is used up, and all before anything is written.
+        foreach ($needed as $action) {
+            if (! $this->proofs->has($request->session(), $user, $action)) {
+                return RequireConfirmation::refusal($request, $action);
+            }
+        }
+        foreach ($needed as $action) {
+            if ($this->proofs->consume($request->session(), $user, $action) === null) {
+                return RequireConfirmation::refusal($request, $action);
             }
         }
 
-        $everybody = array_key_exists('mfa_everybody', $valid) ? (bool) $valid['mfa_everybody'] : null;
-        if ($everybody !== null && $everybody !== $this->policy->requiredForEverybody()) {
+        if ($everybody !== null) {
             $this->settings->set(MfaPolicy::SETTING, $everybody, Actor::user($user));
         }
         if ($allowed !== null) {

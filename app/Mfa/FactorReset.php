@@ -93,12 +93,13 @@ final class FactorReset
                 // A set-up the owner abandoned must not be confirmable after the reset.
                 TotpSecrets::dropPending($user);
                 // A link the owner began in a session that is ending now is not finished by anyone else.
-                $this->email->release($user, Actor::user($actor));
+                $this->email->release($user, Actor::user($actor), block: false);
                 $this->db->table('link_intents')->where('user_id', $user->getKey())->whereNull('used_at')->update(['used_at' => now()]);
                 if (! $this->policy->hasSecondFactor($user->refresh())) {
                     $this->codes->forget($user);
                 }
-                $this->signOut($user);
+                // Whoever held the lost device may hold a session too (review round 1, M5).
+                SignInEpoch::raise($user);
                 $this->audit->record(AuditAction::FactorReset, Actor::user($actor), $user, $context);
 
                 return $issued;
@@ -131,16 +132,5 @@ final class FactorReset
         $passkeys = $user->passkeys()->delete();
 
         return $totp || $passkeys > 0;
-    }
-
-    /**
-     * Ends every session of the account, whatever the session driver: the
-     * sign-in epoch goes up (SignOutLockedAccount compares it with the one
-     * the session got at sign-in), and "remember me" cannot sign it in again
-     * (review round 1, M5).
-     */
-    private function signOut(User $user): void
-    {
-        $user->forceFill(['remember_token' => null, 'sign_in_epoch' => $user->sign_in_epoch + 1])->save();
     }
 }

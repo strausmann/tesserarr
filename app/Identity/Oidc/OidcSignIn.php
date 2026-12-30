@@ -23,6 +23,7 @@ use App\Identity\LoginMethod;
 use App\Invitations\InvitationNotRedeemable;
 use App\Invitations\InvitationService;
 use App\Mail\IdentityAutoLinkedMail;
+use App\Mail\OutgoingMail;
 use App\Mfa\AmrEvaluator;
 use App\Mfa\MfaPolicy;
 use App\Models\User;
@@ -30,7 +31,6 @@ use App\Privacy\EmailConfirmation;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Facades\Mail;
 
 /**
  * Turns the verified ID token of an OIDC sign-in into an account (task 13).
@@ -240,7 +240,7 @@ final class OidcSignIn
         $this->audit->record(AuditAction::IdentityAutoLinked, Actor::guest(), $user, ['provider' => (int) $provider->getKey()]);
         $address = $user->confirmedEmail();
         if ($address !== null) {
-            Mail::to($address)->locale($user->locale)->queue((new IdentityAutoLinkedMail($user->username, $provider->display_name, $user->pgp_public_key))->forAccount($user->id));
+            app(OutgoingMail::class)->queue($address, $user->locale, (new IdentityAutoLinkedMail($user->username, $provider->display_name, $user->pgp_public_key))->forAccount($user->id));
         }
 
         return $this->result($provider, $user, $claim, $claims, true, $identity);

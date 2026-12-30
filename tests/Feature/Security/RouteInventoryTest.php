@@ -20,6 +20,7 @@ use App\Identity\Oidc\OidcProviderLogos;
 use App\Invitations\InvitationService;
 use App\Invitations\Reservation;
 use App\Mail\ConfirmEmailMail;
+use App\Mail\WithoutKeyPolicy;
 use App\MediaShares\MediaShare;
 use App\MediaShares\Plex\PlexImportPrefix;
 use App\Mfa\ConfirmationProofs;
@@ -187,7 +188,7 @@ function auditedRouteCalls(): array
         ],
         'users.role' => [
             'setup' => fn () => ['user' => $friend(), 'operator' => $operator()],
-            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->put("/users/{$c['user']->id}/role", ['role' => Roles::OPERATOR]),
+            'call' => fn (array $c) => $confirmed($c['operator'])->put("/users/{$c['user']->id}/role", ['role' => Roles::OPERATOR]),
             'expect' => $onUser(AuditAction::RoleAssigned),
         ],
         'users.destroy' => [
@@ -212,7 +213,7 @@ function auditedRouteCalls(): array
         ],
         'roles.update' => [
             'setup' => fn () => ['role' => Role::create(['name' => 'editors', 'guard_name' => Roles::GUARD]), 'operator' => $operator()],
-            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->put("/roles/{$c['role']->id}", ['permissions' => ['audit.view']]),
+            'call' => fn (array $c) => $confirmed($c['operator'])->put("/roles/{$c['role']->id}", ['permissions' => ['audit.view']]),
             'expect' => $onRole(AuditAction::RoleChanged),
         ],
         'roles.destroy' => [
@@ -440,6 +441,8 @@ function auditedRouteCalls(): array
         'settings.mail.test' => [
             'setup' => function () {
                 readySmtpAccount(closedPort());
+                // The policy call above may have switched plain mail off (ADR-0030).
+                app(Settings::class)->set(WithoutKeyPolicy::SETTING, WithoutKeyPolicy::Send->value, Actor::cli('test'));
 
                 return ['operator' => User::factory()->operator()->withConfirmedEmail()->create()];
             },

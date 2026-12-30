@@ -22,7 +22,7 @@ use SensitiveParameter;
  * encrypted (ShouldBeEncrypted) and exists nowhere else: the address and the
  * key of a person without an account are not stored with the invitation.
  */
-final class InvitationMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
+final class InvitationMail extends Mailable implements EncryptableMail, ShouldBeEncrypted, ShouldQueue
 {
     use ComposesAppMail, Queueable, SerializesModels, TranslatesDeliveryFailures;
 

@@ -23,6 +23,9 @@ final class InvalidInvitationRequest extends InvalidArgumentException
 
     public const KIND = 'kind';
 
+    // A recovery link for the own account, or through an API access (ADR-0030).
+    public const USER = 'user';
+
     public function __construct(public readonly string $field)
     {
         parent::__construct($field);

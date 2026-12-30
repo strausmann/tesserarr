@@ -8,7 +8,8 @@ description: Einen zweiten Faktor verlangen und jemanden wieder hereinlassen, de
 - **Jedes Konto mit einem Verwaltungsrecht, immer.** Das ist jedes Recht außer dem Katalog-Lesen (`catalog.browse`) und
   den eigenen API-Token (`tokens.manage_own`). Die eingebaute Rolle *Betreiber* hat alle; eine eigene Rolle mit nur einem
   davon, etwa `audit.view`, zählt genauso. Die Regel lässt sich nicht abschalten.
-- **Alle**, wenn du unter *Einstellungen → Anmeldung* den Schalter *Zweiter Faktor für alle Pflicht* einschaltest. Die
+- **Alle**, wenn du unter *Einstellungen → Anmeldung* den Schalter *Zweiter Faktor für alle Pflicht* einschaltest.
+  Ausschalten verlangt einen frischen Passkey oder Code der Authenticator-App. Die
   Änderung landet im [Protokoll](/tesserarr/de/admin/audit-log/).
 
 ## Was als zweiter Faktor zählt
@@ -94,11 +95,13 @@ Alle müssen 0 sein. OIDC-Client-Geheimnisse tragen kein solches Datum: Speicher
 ## Wenn jemand sein Gerät verloren hat
 
 Auf der Detailseite des Nutzers unter *Zweiter Faktor (MFA)*: **Faktor entfernen und Wiederherstellungs-Einladung
-ausstellen**. Du wählst die Authenticator-App, einen Passkey oder alle. In einem Schritt:
+ausstellen**. Dafür braucht es einen frischen Passkey oder Code der Authenticator-App. Du wählst die
+Authenticator-App, einen Passkey oder alle. In einem Schritt:
 
 1. der Faktor wird entfernt,
 2. eine [Wiederherstellungs-Einladung](/tesserarr/de/admin/invitations/) für das Konto entsteht (einmal angezeigt, auf
-   Wunsch per Mail),
+   Wunsch per Mail); ältere offene Wiederherstellungslinks des Kontos werden widerrufen, und eine bestätigte Adresse
+   erfährt, dass ein Link ausgestellt wurde,
 3. das Konto wird überall abgemeldet, „Angemeldet bleiben“ endet,
 4. seine Wiederherstellungscodes gehen mit dem letzten zweiten Faktor,
 5. was die Person begonnen und nicht beendet hat, geht ebenfalls: eine Einrichtung der Authenticator-App, die auf ihren ersten Code
@@ -109,16 +112,19 @@ Nie das eine ohne das andere: Ein Faktor geht nur zusammen mit einer Wiederherst
 `users.manage`, `invitations.create` und jedes Recht, das das Konto hat; ein abgelehntes Zurücksetzen wird als abgelehnt
 protokolliert und ändert nichts. Deine eigenen Faktoren änderst du unter *Mein Konto*.
 
-**Was ein Zurücksetzen nicht entfernt.** Das Passwort, die verknüpften Anmelde-Identitäten (OIDC, Plex, Kopfzeile), die
-API-Token und die bestätigte Adresse des Kontos bleiben. Wurde das Konto übernommen und nicht nur ein Gerät verloren,
-genügt das Zurücksetzen allein nicht. Danach:
+**Was ein Zurücksetzen nicht entfernt.** Das Passwort, die nicht ausgewählten Passkeys, die verknüpften
+Anmelde-Identitäten (OIDC, Plex, Kopfzeile), die
+API-Token, der hinterlegte öffentliche PGP-Schlüssel und die bestätigte Adresse des Kontos bleiben. Wurde das Konto übernommen und nicht nur ein Gerät verloren,
+genügt das Zurücksetzen allein nicht. Sperre das Konto zuerst (`tesserarr:user:lock`): Das meldet es überall ab und
+widerruft seine offenen Links. Dann:
 
-1. Die API-Token des Kontos widerrufen (die Seite *API-Token* listet mit `tokens.manage_all` die Token aller Konten; sie
-   funktionieren nicht, solange das Konto gesperrt ist, siehe Punkt 4).
-2. Identitäten entfernen, denen du nicht traust, und die Person, wenn sie einverstanden ist, ein neues Passwort setzen
-   lassen (die Wiederherstellungs-Einladung lässt sie neue Anmeldewege wählen).
-3. Die bestätigte Adresse prüfen und ändern, wenn sie nicht ihre ist.
-4. Das Konto währenddessen sperren (`tesserarr:user:lock`) und danach wieder entsperren.
+1. Die API-Token des Kontos widerrufen (die Seite *API-Token* listet mit `tokens.manage_all` die Token aller Konten).
+2. Die bestätigte Adresse und den PGP-Schlüssel prüfen: Wiederherstellungs-Mail geht an diese Adresse, verschlüsselt
+   mit diesem Schlüssel.
+3. Das Konto entsperren und erst dann den Faktor zurücksetzen, mit Auswahl „alle“, damit der Wiederherstellungslink
+   nach dem Aufräumen entsteht.
+4. Ist die Person wieder drin: unbekannte Identitäten und Passkeys entfernen lassen, den PGP-Schlüssel unter
+   *Verschlüsselung* ersetzen oder entfernen und ein neues Passwort setzen.
 
 Die Wiederherstellungs-Einladung gilt begrenzt und lässt sich widerrufen: Bis sie eingelöst ist, hat das Konto keinen
 anderen Weg zurück als die oben genannten.

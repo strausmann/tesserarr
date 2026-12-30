@@ -42,7 +42,9 @@ navigation.
 
 Under *Roles and permissions* you create a role, tick its permissions and save. You can tick only the permissions you
 hold yourself, and you can change or delete a role only when you hold all of its permissions. Deleting a role gives its
-accounts the role *User*. Each change is logged with the permissions added and removed.
+accounts the role *User*. Each change is logged with the permissions added and removed. Changing a role, giving a role to
+an account and making a role with administrative permissions ask for a fresh passkey or authenticator code. An open
+invitation of an account whose role no longer allows it is revoked.
 
 ## How a permission is checked
 
@@ -74,7 +76,8 @@ away. On the token path a token may make 300 requests a minute and a source addr
 429.
 
 A token stops working when it is revoked, when it expires and while its owner is locked. Issuing, refused issuing and
-revoking are logged with the token's id, name and permissions, never the token.
+revoking are logged with the token's id, name and permissions, never the token. Revoking a token that made open
+invitations offers to revoke those, too.
 
 ### From the command line
 

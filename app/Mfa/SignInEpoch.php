@@ -17,6 +17,11 @@ use Illuminate\Support\Facades\DB;
  * `sign_in_epoch` into its session; raising the number in the database makes
  * every older session outdated (SignOutLockedAccount ends it). A session
  * without a number counts as epoch 0.
+ *
+ * raise() is the one way a change ends what is signed in (ADR-0030): a lock, a
+ * redeemed recovery link, a new password, a factor reset. "Remember me" goes
+ * with it, or it would start a new session with the new number. Live
+ * connections are closed by the caller, after the transaction.
  */
 final class SignInEpoch
 {
@@ -25,6 +30,14 @@ final class SignInEpoch
     public static function remember(Session $session, User $user): void
     {
         $session->put(self::SESSION_KEY, self::current($user));
+    }
+
+    public static function raise(User $user): void
+    {
+        DB::table('users')->where('id', $user->getKey())
+            ->update(['remember_token' => null, 'sign_in_epoch' => DB::raw('sign_in_epoch + 1')]);
+        $user->forceFill(['remember_token' => null, 'sign_in_epoch' => self::current($user)]);
+        $user->syncOriginalAttributes(['remember_token', 'sign_in_epoch']);
     }
 
     public static function outdated(Session $session, User $user): bool
