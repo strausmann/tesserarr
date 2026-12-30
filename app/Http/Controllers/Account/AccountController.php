@@ -224,8 +224,8 @@ final class AccountController extends Controller
     }
 
     /**
-     * From what was noted when the key was stored (no page checks a key): the fingerprint, and `usable`, a reason of
-     * InvalidRecipientKey, or null without a key.
+     * From what was noted of the key (no page checks a key): the fingerprint, and `usable`, a reason of
+     * InvalidRecipientKey, `unchecked` while nothing is noted yet, or null without a key.
      *
      * @return array{fingerprint: ?string, state: ?string}
      */
@@ -236,6 +236,6 @@ final class AccountController extends Controller
         }
         $facts = $user->pgpKeyFacts();
 
-        return ['fingerprint' => $facts?->fingerprint, 'state' => $facts === null ? 'unreadable' : $facts->state()];
+        return ['fingerprint' => $facts?->fingerprint, 'state' => $facts === null ? 'unchecked' : $facts->state()];
     }
 }

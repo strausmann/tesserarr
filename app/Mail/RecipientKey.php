@@ -32,9 +32,42 @@ final class RecipientKey
      * The shape of the block first (PublicKeyPackets), then the library in a process with limits (KeyCheck). The key
      * is never read by the library in this process.
      *
-     * @throws InvalidRecipientKey
+     * @throws InvalidRecipientKey also when the check did not come to an end: a key handed in must pass it
      */
     public static function fromArmored(#[SensitiveParameter] string $armored): self
+    {
+        try {
+            return self::checked($armored);
+        } catch (KeyCheckFailed $failed) {
+            throw new InvalidRecipientKey($failed->busy ? 'busy' : 'too_costly');
+        }
+    }
+
+    /**
+     * For a key that is stored already, before a mail to it is queued: throws only when the check says the key cannot
+     * be used. A check without a result says nothing about the key; the worker checks again when it sends, and never
+     * sends in plain text.
+     *
+     * @return string the block as a mail takes it
+     *
+     * @throws InvalidRecipientKey
+     */
+    public static function assertUsable(#[SensitiveParameter] string $armored): string
+    {
+        try {
+            self::checked($armored);
+        } catch (KeyCheckFailed) {
+            // See above.
+        }
+
+        return self::normalise($armored);
+    }
+
+    /**
+     * @throws InvalidRecipientKey
+     * @throws KeyCheckFailed
+     */
+    private static function checked(#[SensitiveParameter] string $armored): self
     {
         $armored = self::normalise($armored);
         if (strlen($armored) > self::MAX_BYTES) {
@@ -56,7 +89,7 @@ final class RecipientKey
         return new self($armored, (string) $facts->fingerprint, $facts);
     }
 
-    /** What is known of a stored key, also of one that no longer encrypts; null when the check tells nothing. */
+    /** What is known of a stored key, also of one that cannot be used; null when the check did not come to an end. */
     public static function factsOf(#[SensitiveParameter] string $armored): ?KeyFacts
     {
         try {
@@ -64,7 +97,9 @@ final class RecipientKey
             PublicKeyPackets::assert($armored);
 
             return app(KeyCheck::class)->facts($armored);
-        } catch (InvalidRecipientKey) {
+        } catch (InvalidRecipientKey $invalid) {
+            return new KeyFacts($invalid->reason);
+        } catch (KeyCheckFailed) {
             return null;
         }
     }

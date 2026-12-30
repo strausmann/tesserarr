@@ -7,10 +7,11 @@ declare(strict_types=1);
 
 namespace App\Mail;
 
+use Illuminate\Contracts\Cache\Lock;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use SensitiveParameter;
-use Symfony\Component\Process\Exception\ProcessSignaledException;
-use Symfony\Component\Process\Exception\ProcessTimedOutException;
+use Symfony\Component\Process\Exception\ExceptionInterface as ProcessException;
 use Symfony\Component\Process\PhpExecutableFinder;
 use Symfony\Component\Process\Process;
 
@@ -19,7 +20,12 @@ use Symfony\Component\Process\Process;
  * memory. A key can name parameters and signatures that take the library
  * arbitrarily long or all the memory there is; inside a request that cannot be
  * stopped. A process of its own, not a fork: the web server runs PHP in
- * threads. A check that does not end properly refuses the key.
+ * threads. A check that does not end properly is KeyCheckFailed.
+ *
+ * The process gets an empty environment but for KEPT: it reads input from
+ * outside and needs none of the secrets of this one. No more than SLOTS run at
+ * once for the web requests, and as many for the console and the queue, so
+ * that requests cannot take the worker's turn.
  */
 final class KeyCheck
 {
@@ -31,12 +37,24 @@ final class KeyCheck
 
     public const MEMORY = '128M';
 
-    public function __construct(private readonly float $seconds = self::SECONDS, private readonly ?string $script = null) {}
+    public const SLOTS = 3;
+
+    /** How long a check waits for one of the slots. */
+    public const WAIT_SECONDS = 2.0;
+
+    /** What the process inherits: how to find PHP and its settings, and the locale. */
+    private const KEPT = ['PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'PHPRC', 'PHP_INI_SCAN_DIR'];
+
+    public function __construct(
+        private readonly float $seconds = self::SECONDS,
+        private readonly ?string $script = null,
+        private readonly float $wait = self::WAIT_SECONDS,
+    ) {}
 
     /**
      * What the key says of itself, after a probe was encrypted to it.
      *
-     * @throws InvalidRecipientKey `too_costly` when the work did not end
+     * @throws KeyCheckFailed
      */
     public function facts(#[SensitiveParameter] string $armored): KeyFacts
     {
@@ -47,6 +65,7 @@ final class KeyCheck
      * $message encrypted to the key, as an armored OpenPGP message. Judging and encrypting run in the one process.
      *
      * @throws InvalidRecipientKey
+     * @throws KeyCheckFailed
      */
     public function seal(#[SensitiveParameter] string $armored, #[SensitiveParameter] string $message): string
     {
@@ -61,22 +80,26 @@ final class KeyCheck
     /**
      * @return array{KeyFacts, ?string}
      *
-     * @throws InvalidRecipientKey
+     * @throws KeyCheckFailed
      */
     private function work(#[SensitiveParameter] string $armored, #[SensitiveParameter] string $message): array
     {
-        $php = (new PhpExecutableFinder)->find(false);
-        $process = new Process(
-            [$php === false ? 'php' : $php, '-d', 'memory_limit='.self::MEMORY, '-d', 'display_errors=0', '-d', 'log_errors=0', $this->script ?? base_path('scripts/judge-pgp-key.php')],
-            input: json_encode(['key' => $armored, 'message' => base64_encode($message)], JSON_THROW_ON_ERROR),
-            timeout: $this->seconds,
-        );
+        $slot = $this->slot();
 
         try {
+            $php = (new PhpExecutableFinder)->find(false);
+            $process = new Process(
+                [$php === false ? 'php' : $php, '-d', 'memory_limit='.self::MEMORY, '-d', 'display_errors=0', '-d', 'log_errors=0', $this->script ?? base_path('scripts/judge-pgp-key.php')],
+                env: self::environment(),
+                input: json_encode(['key' => $armored, 'message' => base64_encode($message)], JSON_THROW_ON_ERROR),
+                timeout: $this->seconds,
+            );
             $process->run();
-        } catch (ProcessTimedOutException|ProcessSignaledException) {
-            // Also a child that a signal ended, a segfault for one.
-            throw new InvalidRecipientKey('too_costly');
+        } catch (ProcessException) {
+            // It ran too long, a signal ended it (a segfault for one), or it did not start.
+            throw new KeyCheckFailed;
+        } finally {
+            $slot->release();
         }
 
         $answer = $process->isSuccessful() ? json_decode($process->getOutput(), true) : null;
@@ -84,10 +107,47 @@ final class KeyCheck
         if ($facts === null) {
             Log::warning('A public key check ended without an answer.', ['exit' => $process->getExitCode()]);
 
-            throw new InvalidRecipientKey('too_costly');
+            throw new KeyCheckFailed;
         }
         $sealed = $answer['sealed'] ?? null;
 
         return [$facts, is_string($sealed) ? $sealed : null];
+    }
+
+    /**
+     * One of the SLOTS of this side, held in the cache that all processes share. It frees itself when its holder died.
+     *
+     * @throws KeyCheckFailed when none came free in time
+     */
+    private function slot(): Lock
+    {
+        $side = app()->runningInConsole() ? 'console' : 'web';
+        $until = microtime(true) + $this->wait;
+
+        do {
+            for ($slot = 0; $slot < self::SLOTS; $slot++) {
+                $lock = Cache::lock("pgp-key-check:{$side}:{$slot}", (int) ceil($this->seconds) + 5);
+                if ($lock->get()) {
+                    return $lock;
+                }
+            }
+            usleep(100_000);
+        } while (microtime(true) < $until);
+
+        throw new KeyCheckFailed(busy: true);
+    }
+
+    /**
+     * Symfony passes on what getenv() and $_ENV hold; every name of those, and of $_SERVER, is switched off unless it
+     * is one of KEPT.
+     *
+     * @return array<string, false>
+     */
+    private static function environment(): array
+    {
+        // Names only, to switch them off: Symfony passes $_ENV on, so it has to be looked at here.
+        $names = array_map(strval(...), array_keys(getenv() + $_ENV + $_SERVER)); // @phpstan-ignore disallowed.variable (only the names, so that nothing of it is inherited)
+
+        return array_fill_keys(array_diff($names, self::KEPT), false);
     }
 }

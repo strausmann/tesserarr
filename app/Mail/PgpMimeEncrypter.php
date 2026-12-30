@@ -43,6 +43,7 @@ final class PgpMimeEncrypter
      * checked and the body encrypted in one run of KeyCheck; a failure sends nothing.
      *
      * @throws InvalidRecipientKey
+     * @throws KeyCheckFailed
      */
     public function seal(Email $email, #[SensitiveParameter] string $armored): void
     {

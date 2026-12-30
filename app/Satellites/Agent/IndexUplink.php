@@ -29,6 +29,9 @@ final class IndexUplink
 
     private const RETRY_WAITS = [1, 2, 4];
 
+    /** What the central instance may name as the reason of a refusal. */
+    private const REASONS = ['too_many_entries'];
+
     /** The longest a Retry-After makes the uplink wait; the job expires after 5 minutes without a sign. */
     public const MAX_RETRY_AFTER = 120;
 
@@ -148,7 +151,10 @@ final class IndexUplink
 
             // 5xx, 429 and no answer are worth another try; the rest is an answer.
             if ($reply->status !== 0 && $reply->status !== 429 && $reply->status < 500) {
-                throw new UplinkFailed('central_refused', $reply->status);
+                // The reason of a refusal is taken over only when it is one of REASONS.
+                $reason = $reply->json['message'] ?? null;
+
+                throw new UplinkFailed(is_string($reason) && in_array($reason, self::REASONS, true) ? $reason : 'central_refused', $reply->status);
             }
         }
 

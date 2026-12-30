@@ -238,7 +238,7 @@ final class EmailConfirmation
             return null;
         }
         try {
-            RecipientKey::fromArmored($armored);
+            RecipientKey::assertUsable($armored);
         } catch (InvalidRecipientKey $invalid) {
             return $invalid->reason;
         }

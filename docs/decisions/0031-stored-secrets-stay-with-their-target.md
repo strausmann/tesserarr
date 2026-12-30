@@ -28,9 +28,10 @@ outside services differed in what they accepted as an answer.
 4. Of a PGP key, own code checks only the shape (size, number of packets, no compressed or encrypted packet, one
    public key) and changes nothing. Whether it is valid, revoked or expired the library decides. Everything it does
    with the key, the encryption included, runs in a process with a limit of time and memory: a probe is encrypted
-   when the key is stored, and each mail is checked and encrypted there. Work that does not end refuses the key;
-   nothing goes out unencrypted. What a page shows of a key is noted
-   (encrypted) when it is stored.
+   when the key is stored, and each mail is checked and encrypted there. That process inherits no secret, and only
+   a few run at once. Work that does not end says nothing about the key: a key handed in is refused, a mail is tried
+   again a few times; nothing goes out unencrypted. What a page shows of a key is noted (encrypted) when it is
+   stored, or later by the scheduler; a migration reads no key.
 
 ## Rejected alternatives
 
@@ -47,7 +48,7 @@ A satellite behind a reverse proxy path has to name that path in `TESSERARR_SATE
 
 `tests/Feature/Mail/SecretBindingTest.php`, `tests/Feature/Connections/HostileAnswerTest.php`,
 `tests/Unit/Connections/AddressRangesTest.php`, `tests/Unit/Satellites/SyncthingCheckTest.php`,
-`tests/Unit/Mail/PublicKeyPacketsTest.php`.
+`tests/Unit/Mail/PublicKeyPacketsTest.php`, `tests/Feature/Mail/KeyCheckBoundsTest.php`.
 
 ## Revisit when
 

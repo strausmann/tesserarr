@@ -423,7 +423,7 @@ final class MailSetup
         // it is built: checked first, so the page names the reason.
         if ($operator->pgp_public_key !== null) {
             try {
-                RecipientKey::fromArmored($operator->pgp_public_key);
+                RecipientKey::assertUsable($operator->pgp_public_key);
             } catch (InvalidRecipientKey $invalid) {
                 $this->audit->record(AuditAction::MailTested, $by, $account, ['transport' => $account->transport, 'reason' => 'key_invalid', 'key' => $invalid->reason], AuditOutcome::Denied);
 

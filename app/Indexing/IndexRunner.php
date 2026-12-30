@@ -187,20 +187,21 @@ final class IndexRunner
         $batch = [];
         $max = self::maxEntries();
         $taken = 0;
+        $bound = null;
         foreach ($scanner->scan($real, $scopePath, $mode, $known) as $entry) {
             if (++$taken > $max) {
                 throw new IndexScanFailed('too_many_entries');
             }
             // Flush before adding: the scanned folder comes last and must be in the final batch.
             if (count($batch) >= self::BATCH_SIZE) {
-                $delta = $delta->plus($this->write($share, $batch, $scopePath, false, $runStart));
+                $delta = $delta->plus($this->write($share, $batch, $scopePath, false, $runStart, $bound));
                 $token = $this->holdLock($share, $token);
                 $batch = [];
             }
             $batch[] = $entry;
         }
 
-        return $delta->plus($this->write($share, $batch, $scopePath, true, $runStart));
+        return $delta->plus($this->write($share, $batch, $scopePath, true, $runStart, $bound));
     }
 
     /**
@@ -211,11 +212,11 @@ final class IndexRunner
      *
      * @throws IndexScanFailed
      */
-    private function write(MediaShare $share, array $batch, string $scopePath, bool $final, CarbonInterface $runStart): IndexDelta
+    private function write(MediaShare $share, array $batch, string $scopePath, bool $final, CarbonInterface $runStart, ?int &$bound): IndexDelta
     {
-        return $this->db->transaction(function () use ($share, $batch, $scopePath, $final, $runStart): IndexDelta {
+        return $this->db->transaction(function () use ($share, $batch, $scopePath, $final, $runStart, &$bound): IndexDelta {
             $delta = $this->writer->apply($share, $batch, $scopePath, $final, $runStart);
-            if ($this->writer->pastCeiling($share, $final)) {
+            if ($this->writer->pastCeiling($share, $final, count($batch), $bound)) {
                 throw new IndexScanFailed('too_many_entries');
             }
 

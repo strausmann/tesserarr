@@ -23,6 +23,7 @@ use Dedoc\Scramble\Attributes\Endpoint;
 use Dedoc\Scramble\Attributes\PathParameter;
 use Dedoc\Scramble\Attributes\Response as ResponseDoc;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -42,9 +43,13 @@ final class IndexBatchController extends Controller
     /** The highest batch number: far above what the largest index needs, signs of life of a long scan included. */
     public const MAX_BATCH_NO = 10_000;
 
+    /** How long the bound of a running scan is remembered. */
+    private const BOUND_SECONDS = 86_400;
+
     public function __construct(
         private readonly IndexWriter $writer,
         private readonly ConnectionInterface $db,
+        private readonly Cache $cache,
     ) {}
 
     /**
@@ -159,9 +164,15 @@ final class IndexBatchController extends Controller
             throw new BatchRefused($outside->getMessage(), 422);
         }
 
-        if ($this->writer->pastCeiling($share, $final)) {
+        // What the batches before this one showed (IndexWriter::pastCeiling); when lost, the table is counted again.
+        // Under the lock of the job, so two batches of it do not write it at once.
+        $key = "index-ceiling:{$job->getKey()}";
+        $known = $this->cache->get($key);
+        $bound = is_int($known) ? $known : null;
+        if ($this->writer->pastCeiling($share, $final, count($entries), $bound)) {
             throw new BatchRefused('too_many_entries', 422);
         }
+        $this->cache->put($key, $bound, self::BOUND_SECONDS);
 
         // A scan can run longer than the 5 minutes a claimed job may be silent, and longer than a heartbeat interval.
         $this->db->table('satellite_jobs')->where('id', $job->getKey())->update(['claimed_at' => $now]);

@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 use App\Mail\InvalidRecipientKey;
 use App\Mail\KeyCheck;
+use App\Mail\KeyCheckFailed;
 use App\Mail\KeyFacts;
 use App\Mail\PgpMimeEncrypter;
 use App\Mail\PublicKeyPackets;
@@ -164,7 +165,7 @@ it('sends nothing and goes on when the encryption does not end', function () {
     $email = (new Email)->text('the link');
 
     try {
-        expect(fn () => (new PgpMimeEncrypter(new KeyCheck(10.0, $script)))->seal($email, $public))->toThrow(InvalidRecipientKey::class);
+        expect(fn () => (new PgpMimeEncrypter(new KeyCheck(10.0, $script)))->seal($email, $public))->toThrow(KeyCheckFailed::class);
         expect($email->getTextBody())->toBe('the link');
     } finally {
         unlink($script);
@@ -177,15 +178,12 @@ it('ends a check by its time and by its memory', function (string $code, float $
     $started = hrtime(true);
 
     try {
-        (new KeyCheck($seconds, $script))->facts('unused');
-        $reason = 'answered';
-    } catch (InvalidRecipientKey $invalid) {
-        $reason = $invalid->reason;
+        expect(fn () => (new KeyCheck($seconds, $script))->facts('unused'))->toThrow(KeyCheckFailed::class);
     } finally {
         unlink($script);
     }
 
-    expect($reason)->toBe('too_costly')->and((hrtime(true) - $started) / 1e9)->toBeLessThan($seconds + 2.0);
+    expect((hrtime(true) - $started) / 1e9)->toBeLessThan($seconds + 2.0);
 })->with([
     'never ends' => ['sleep(30);', 0.5],
     'takes all the memory' => ['$all = []; while (true) { $all[] = str_repeat("x", 1 << 20); }', 10.0],

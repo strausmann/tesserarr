@@ -26,6 +26,12 @@ happens when a delivery fails.
 
    It follows at most three redirects, https only. A server whose address is in a private network (LAN, VPN, carrier-grade NAT …) is refused until you switch on **Allow mail servers in private networks**. Found nothing? Tick
    **Enter the session address myself** and enter it, for example `https://mail.example.org/jmap/session`.
+
+   NAT64 counts as private: on a host that reaches IPv4 servers only through NAT64 and DNS64, the name of a public
+   mail server resolves to an address of the NAT64 prefix (`64:ff9b::/96` and `64:ff9b:1::/48`) and is refused, because
+   such an address can lead to any IPv4 address, your own network included. **Allow mail servers in private networks**
+   lets it through, and with it every other private address. To keep the check, give the host an IPv4 address or use a
+   mail server with a native IPv6 address.
 2. **Sign in with the mail account.** When the server offers it, Tesserarr tries to register itself as a client and shows a
    **code**. A server may refuse that registration (see the Stalwart example); the page then says so, opens the
    **Client ID** field and leaves the other ways below it open. Open the sign-in page of the mail server, sign in as the sending account and enter the code; Tesserarr
@@ -74,6 +80,8 @@ What a failed attempt leaves behind, and what you can rely on, depends on how th
 A mail that failed for good is a **failed job**. The **Queue worker** line of the [self-test](/tesserarr/admin/status/#self-test)
 warns when there are any from the **last 7 days**: it names their number and the reasons (`submission_unknown`,
 `draft_not_removed`, `key_expired` or `key_revoked` for a key that stopped encrypting after the mail was queued,
+`key_check` when the check of the recipient's key did not come to an end in any attempt, for example on an overloaded
+host,
 `max_attempts` for a job the queue ended for having been tried too often, `delivery`), never an address or a link.
 The entry names the reason and nothing of the recipient. For an invitation the audit log also says that it was not
 delivered (`invitation.mail_failed`), with the reason. On the console:
@@ -167,9 +175,17 @@ audit log records `mail.withheld_no_key`.
 
 Keys are refused when they cannot encrypt: no encryption subkey, expired, revoked, a private key, or more than one key in
 the block. A block is also refused when it holds anything but the packets of a public key (compressed data, for
-example). The check and each encryption run apart from the web server with a limit of time and memory; a key that does not get through it,
-such as one with unusually large parameters, is refused. The usual kinds pass. A key that expires after an invitation was queued makes
-that mail fail instead of going out unencrypted.
+example). The check and each encryption run in a process of their own, with a limit of time and memory and without
+the environment of the application. At most three run at once for web requests; when they are all busy, the page asks
+to try again. A key that is handed in and does not get through the check, such as one with unusually large parameters,
+is refused. The usual kinds pass. A key that expires after an invitation was queued makes that mail fail instead of
+going out unencrypted. When a check does not come to an end while a mail is sent, the mail is tried again (up to three
+attempts) and is never sent unencrypted; the setting for recipients without a key does not change that.
+
+What **My account** shows of a key is noted when it is stored. For keys that have nothing noted yet (stored before this
+was introduced), the scheduler notes it a few at a time, every five minutes (`artisan tesserarr:pgp:check-keys` does
+the same at once); until then the page calls the key not checked yet. A stored key that cannot be decrypted stays
+unchecked and is named in the log by its account number.
 
 A stored key that has expired or was revoked since is noticed before anything is sent: **My account** marks it, a
 confirmation link for the account is refused with a hint to replace or remove the key (the audit log records

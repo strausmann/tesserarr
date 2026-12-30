@@ -27,6 +27,8 @@ if (app(InstanceRole::class) === InstanceRole::Central) {
     // An unconfirmed account address holds its blind index for 24 hours at
     // most (App\Privacy\EmailConfirmation).
     Schedule::command('tesserarr:email:release-expired')->hourly()->withoutOverlapping(10);
+    // Stored PGP keys of which nothing is noted yet (App\Mail\UncheckedKeys), a few per run.
+    Schedule::command('tesserarr:pgp:check-keys')->everyFiveMinutes()->withoutOverlapping(10);
     // The audit entries older than audit.retention_days (App\Audit\AuditPruner, ADR-0021), once a day in the night;
     // an unclear period deletes nothing. The lock is released after 60 minutes, so a crashed run does not block the next day.
     Schedule::command('tesserarr:audit:prune')->dailyAt('03:17')->withoutOverlapping(60);

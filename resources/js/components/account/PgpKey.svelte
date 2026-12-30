@@ -27,8 +27,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             ? null
             : status === 'expired' || status === 'revoked'
               ? `account.pgp.state.${status}`
-              : 'account.pgp.state.unusable',
+              : status === 'unchecked'
+                ? 'account.pgp.state.unchecked'
+                : 'account.pgp.state.unusable',
     );
+    /** A stored key has a state, also while its fingerprint is not known. */
+    const stored = $derived(fingerprint !== null || status !== null);
 
     const errors = $derived(
         ((page.props as { errors?: Record<string, string> }).errors ??
@@ -86,19 +90,25 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <h2 id="h-pgp" class="tr-panel-title">{t('account.pgp.title')}</h2>
     <p class="tr-sub">{t('account.pgp.lead')}</p>
 
-    {#if fingerprint}
-        <dl class="tr-email-state">
-            <div>
-                <dt class="tr-sub">{t('account.pgp.fingerprint')}</dt>
-                <dd>
-                    <code class="tr-code tr-fingerprint">
-                        {fingerprintGroups(fingerprint)}
-                    </code>
-                </dd>
-            </div>
-        </dl>
+    {#if stored}
+        {#if fingerprint}
+            <dl class="tr-email-state">
+                <div>
+                    <dt class="tr-sub">{t('account.pgp.fingerprint')}</dt>
+                    <dd>
+                        <code class="tr-code tr-fingerprint">
+                            {fingerprintGroups(fingerprint)}
+                        </code>
+                    </dd>
+                </div>
+            </dl>
+        {/if}
         {#if stateNotice}
-            <p id="pgp-state" class="tr-field-error" role="alert">
+            <p
+                id="pgp-state"
+                class={status === 'unchecked' ? 'tr-sub' : 'tr-field-error'}
+                role={status === 'unchecked' ? 'status' : 'alert'}
+            >
                 {t(stateNotice)}
             </p>
         {/if}
@@ -140,7 +150,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     >
         <div class="tr-field">
             <label for="pgp-key" class="tr-field-label">
-                {fingerprint
+                {stored
                     ? t('account.pgp.replace')
                     : t('account.pgp.field')}
             </label>

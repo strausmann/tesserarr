@@ -66,6 +66,7 @@ it('requires ShouldBeEncrypted on every mailable and notification', function () 
         'App\\Mail\\InvalidRecipientKey',
         'App\\Mail\\InvitationMailer',
         'App\\Mail\\KeyCheck',
+        'App\\Mail\\KeyCheckFailed',
         'App\\Mail\\KeyFacts',
         'App\\Mail\\KeyWork',
         'App\\Mail\\MailAccount',
@@ -87,6 +88,7 @@ it('requires ShouldBeEncrypted on every mailable and notification', function () 
         'App\\Mail\\SendAttempt',
         'App\\Mail\\TranslatesDeliveryFailures',
         'App\\Mail\\Transport\\AccountTransport',
+        'App\\Mail\\UncheckedKeys',
         'App\\Mail\\WithoutKeyPolicy',
     ]);
     expect($mailables)->toContain(InvitationMail::class, RecoveryInvitationMail::class, TestMail::class);

@@ -122,6 +122,43 @@ it('refuses batches of a satellite that would grow the index of a share past its
     expect(indexedPaths($ctx['share']->id))->toBe(['a', 'b', 'c', 'd']);
 });
 
+/** How often the folders of a share are counted while $work runs. */
+function countsOfTheIndex(Closure $work): int
+{
+    $counts = 0;
+    DB::listen(function ($query) use (&$counts): void {
+        if (str_starts_with($query->sql, 'select count(*)') && str_contains($query->sql, 'from "folder_index"')) {
+            $counts++;
+        }
+    });
+    $work();
+
+    return $counts;
+}
+
+it('counts the index of a share once in a scan of several batches, not once a batch', function () {
+    $folders = [];
+    foreach (range(1, 2 * IndexRunner::BATCH_SIZE + 1) as $i) {
+        $folders[sprintf('d%04d/', $i)] = [];
+    }
+    $share = indexShare(indexTree($folders));
+    app(IndexRunner::class)->run($share, ScanMode::Full);
+
+    expect(countsOfTheIndex(fn () => app(IndexRunner::class)->run($share, ScanMode::Full)))->toBe(1);
+});
+
+it('counts the index once over the batches of a satellite, and again only near the ceiling', function () {
+    config()->set('tesserarr.index.max_entries', 3);
+    $ctx = claimedIndexJob();
+
+    // Twice the ceiling is 6 while the scan runs: two batches fit the bound, the third makes it count.
+    expect(countsOfTheIndex(function () use ($ctx): void {
+        postBatch($ctx, 1, [wireEntry('a'), wireEntry('b')])->assertNoContent();
+        postBatch($ctx, 2, [wireEntry('c'), wireEntry('d')])->assertNoContent();
+    }))->toBe(1)
+        ->and(countsOfTheIndex(fn () => postBatch($ctx, 3, [wireEntry('e'), wireEntry('f'), wireEntry('g')])->assertStatus(422)))->toBe(1);
+});
+
 it('refuses a batch number no scan reaches', function () {
     $ctx = claimedIndexJob();
 

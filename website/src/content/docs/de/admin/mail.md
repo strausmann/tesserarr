@@ -29,6 +29,12 @@ steht unter [Zustellung und Wiederholungen](#zustellung-und-wiederholungen).
    VPN, Carrier-Grade-NAT …) lehnt Tesserarr ab, bis du **Mailserver in privaten Netzen erlauben**
    einschaltest. Nichts gefunden? Setze den Haken bei **Session-Adresse selbst eingeben** und trage sie ein, zum
    Beispiel `https://mail.example.org/jmap/session`.
+
+   NAT64 gilt als privat: Auf einem Host, der IPv4-Server nur über NAT64 und DNS64 erreicht, löst der Name eines
+   öffentlichen Mailservers auf eine Adresse des NAT64-Präfixes auf (`64:ff9b::/96` und `64:ff9b:1::/48`) und wird
+   abgelehnt, weil eine solche Adresse zu jeder IPv4-Adresse führen kann, auch in dein eigenes Netz.
+   **Mailserver in privaten Netzen erlauben** lässt ihn durch, und damit auch jede andere private Adresse. Soll die
+   Prüfung bleiben, gib dem Host eine IPv4-Adresse oder nimm einen Mailserver mit einer eigenen IPv6-Adresse.
 2. **Mit dem Mailkonto anmelden.** Bietet der Server es an, versucht Tesserarr, sich als Client zu registrieren, und
    zeigt einen **Code**. Ein Server kann diese Registrierung ablehnen (siehe Beispiel Stalwart); die Seite sagt es dann,
    öffnet das Feld **Client-ID** und lässt die anderen Wege darunter offen. Öffne die Anmeldeseite des Mailservers, melde dich als Absenderkonto an und gib den Code ein; Tesserarr
@@ -84,6 +90,9 @@ nichts vom Empfänger.
 Der Grund `key_expired` oder `key_revoked` heißt: Der Schlüssel verschlüsselt nicht mehr, seit die Mail eingereiht
 wurde. Bei einer Einladung steht außerdem im Audit-Protokoll, dass sie nicht zugestellt wurde
 (`invitation.mail_failed`), mit dem Grund.
+
+Der Grund `key_check` heißt: Die Prüfung des Empfängerschlüssels kam in keinem Versuch zu Ende, etwa auf einem
+überlasteten Host. Über den Schlüssel selbst sagt das nichts.
 
 Auf der Konsole:
 
@@ -186,8 +195,18 @@ widerrufen, ein privater Schlüssel oder mehr als ein Schlüssel im Block. Läuf
 eingereiht wurde, scheitert diese Mail, statt unverschlüsselt hinauszugehen.
 
 Ein Block wird auch abgelehnt, wenn er etwas anderes enthält als die Pakete eines öffentlichen Schlüssels (etwa
-komprimierte Daten). Prüfung und jede Verschlüsselung laufen getrennt vom Webserver mit einer Grenze für Zeit und Speicher; ein Schlüssel,
-der darin nicht durchkommt, etwa mit ungewöhnlich großen Parametern, wird abgelehnt. Die üblichen Arten gehen durch.
+komprimierte Daten). Prüfung und jede Verschlüsselung laufen in einem eigenen Prozess mit einer Grenze für Zeit und
+Speicher und ohne die Umgebung der Anwendung. Für Webanfragen laufen höchstens drei gleichzeitig; sind alle belegt,
+bittet die Seite um einen neuen Versuch. Ein Schlüssel, der hinterlegt werden soll und nicht durch die Prüfung kommt,
+etwa mit ungewöhnlich großen Parametern, wird abgelehnt. Die üblichen Arten gehen durch. Kommt eine Prüfung beim
+Versand nicht zu Ende, wird die Mail erneut versucht (bis zu drei Versuche) und nie unverschlüsselt verschickt; die
+Einstellung für Empfänger ohne Schlüssel ändert daran nichts.
+
+Was **Mein Konto** von einem Schlüssel zeigt, wird beim Hinterlegen festgehalten. Für Schlüssel, zu denen noch nichts
+festgehalten ist (vorher hinterlegt), holt der Scheduler das nach, alle fünf Minuten einige
+(`artisan tesserarr:pgp:check-keys` tut dasselbe sofort); bis dahin nennt die Seite den Schlüssel noch nicht geprüft.
+Ein hinterlegter Schlüssel, der sich nicht entschlüsseln lässt, bleibt ungeprüft und steht mit der Kontonummer im
+Protokoll.
 
 Ein hinterlegter Schlüssel, der inzwischen abgelaufen ist oder widerrufen wurde, fällt auf, bevor etwas verschickt
 wird: **Mein Konto** markiert ihn, ein Bestätigungslink für das Konto wird mit dem Hinweis abgelehnt, den Schlüssel zu

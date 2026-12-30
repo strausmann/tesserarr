@@ -17,7 +17,8 @@ Tesserarr speichert so wenig Personendaten wie möglich, und was es speichert, l
 
 Der Fingerabdruck eines PGP-Schlüssels wird nicht im Klartext gespeichert: Er führt zum Schlüssel auf einem
 Schlüsselserver und dort zu Name und Adresse. Was *Mein Konto* über einen Schlüssel zeigt (Fingerabdruck, Ablauf), wird
-beim Hinterlegen vermerkt, verschlüsselt wie der Schlüssel (`users.pgp_key_facts`).
+beim Hinterlegen vermerkt (bei früher hinterlegten Schlüsseln holt der Scheduler das nach), verschlüsselt wie der
+Schlüssel (`users.pgp_key_facts`).
 
 Eine Adresse wird über einen Blindindex gefunden: einen HMAC-SHA256 der Adresse mit einem eigenen Schlüssel,
 `TESSERARR_BLIND_INDEX_KEY`. Die Adresse wird vorher vereinheitlicht (Leerzeichen außen entfernt, Unicode NFC,
