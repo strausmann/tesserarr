@@ -15,11 +15,17 @@ use Symfony\Component\Process\Process;
 /**
  * pg_restore for the custom-format files of PgDump, with the same environment
  * (password and TLS settings, never as arguments). A failure reports the exit
- * code only: pg_restore's messages can quote rows of the database. PostgreSQL's
- * own log has the details.
+ * code and the last error lines, filtered: pg_restore's messages can quote rows
+ * and connection data, so only its own error lines stay, without the values they
+ * quote. PostgreSQL's
+ * own log has the rest.
  */
 final class PgRestore implements DatabaseRestorer
 {
+    private const ERROR_LINES = 3;
+
+    private const MAX_ERROR_LENGTH = 200;
+
     /**
      * @param  array<string, mixed>  $connection  the connection's configuration (Connection::getConfig())
      */
@@ -61,7 +67,9 @@ final class PgRestore implements DatabaseRestorer
      */
     private function run(array $command): void
     {
-        $process = new Process($command, null, (new PgDump($this->connection))->environment(), null, $this->timeoutSeconds);
+        // Untranslated messages: the filter below reads pg_restore's own prefixes.
+        $environment = ['LC_ALL' => 'C'] + (new PgDump($this->connection))->environment();
+        $process = new Process($command, null, $environment, null, $this->timeoutSeconds);
         try {
             $process->run();
         } catch (ProcessTimedOutException) {
@@ -73,7 +81,49 @@ final class PgRestore implements DatabaseRestorer
         }
 
         if (! $process->isSuccessful()) {
-            throw new RestoreFailed(sprintf('pg_restore exited with code %s', var_export($process->getExitCode(), true)));
+            throw new RestoreFailed(
+                sprintf('pg_restore exited with code %s', var_export($process->getExitCode(), true)),
+                $this->errorLines($process->getErrorOutput()),
+            );
         }
+    }
+
+    /**
+     * pg_restore's own error lines. DETAIL, CONTEXT, HINT and "Command was"
+     * lines quote the database and are left out.
+     *
+     * @return list<string>
+     */
+    private function errorLines(string $stderr): array
+    {
+        $lines = preg_grep('/^pg_restore: (error|warning):/', explode("\n", mb_scrub($stderr))) ?: [];
+
+        return array_map($this->filtered(...), array_slice(array_values($lines), -self::ERROR_LINES));
+    }
+
+    private function filtered(string $line): string
+    {
+        $password = (string) ($this->connection['password'] ?? '');
+        if ($password !== '') {
+            $line = str_replace($password, '***', $line);
+        }
+        $line = (string) preg_replace(
+            [
+                '~\b(postgres(?:ql)?://)\S+~i',
+                '~\b(host|hostaddr|user|password|dbname)=\S+~',
+                '~\((?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f]*:[0-9a-f:]+)\)~i',
+                '~(?<!\p{L})\'[^\']*(?:\'|$)~u',
+            ],
+            ['$1…', '$1=…', '(…)', '\'…\''],
+            trim($line),
+        );
+        // A quoted text stays only where it names an object of the database.
+        $line = (string) preg_replace_callback(
+            '~(\b(?:table|relation|constraint|column|type|database|schema|index|sequence|function|extension)\s+)?"[^"]*(?:"|$)~u',
+            static fn (array $match): string => ($match[1] ?? '') !== '' ? $match[0] : '"…"',
+            $line,
+        );
+
+        return mb_strimwidth($line, 0, self::MAX_ERROR_LENGTH, '…');
     }
 }

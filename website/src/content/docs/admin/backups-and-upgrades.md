@@ -121,7 +121,8 @@ Restored pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.82.dump. The data
 ```
 
 The command reads the file first and writes into a new database. Only when that worked it renames the database in use
-and puts the new one in its place. A wrong name, a damaged file or a failed restore changes nothing.
+and puts the new one in its place. A wrong name, a damaged file or a failed restore changes nothing. When `pg_restore`
+fails, the command shows its last error lines, with the values they quote left out, and says what to do next.
 
 Then set `TESSERARR_IMAGE_TAG` back to the previous tag and:
 

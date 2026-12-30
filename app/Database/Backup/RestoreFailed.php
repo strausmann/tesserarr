@@ -10,6 +10,14 @@ namespace App\Database\Backup;
 use RuntimeException;
 
 /**
- * A backup could not be read. The message is safe for the console and the log.
+ * A backup could not be read or restored. The message is safe for the console
+ * and the log; the lines of pg_restore are filtered for the console only.
  */
-final class RestoreFailed extends RuntimeException {}
+final class RestoreFailed extends RuntimeException
+{
+    /** @param  list<string>  $lines */
+    public function __construct(string $message, public readonly array $lines = [])
+    {
+        parent::__construct($message);
+    }
+}

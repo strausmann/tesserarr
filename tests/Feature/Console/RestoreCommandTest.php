@@ -27,6 +27,9 @@ final class FakeRestorer implements DatabaseRestorer
 
     public ?string $restoreFails = null;
 
+    /** @var list<string> */
+    public array $errorLines = [];
+
     public function verify(string $path): void
     {
         if ($this->verifyFails !== null) {
@@ -37,7 +40,7 @@ final class FakeRestorer implements DatabaseRestorer
     public function restore(string $path, string $database): void
     {
         if ($this->restoreFails !== null) {
-            throw new RestoreFailed($this->restoreFails);
+            throw new RestoreFailed($this->restoreFails, $this->errorLines);
         }
         $this->restoredInto[] = $database;
         databasePdo($database)->exec('create table from_backup (content text)');
@@ -55,6 +58,20 @@ function databasePdo(string $database): PDO
         (string) $config['password'],
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
     );
+}
+
+/** A closed connection leaves pg_stat_activity a moment later; the command counts it. */
+function waitUntilUnused(string $database): void
+{
+    $query = databasePdo('postgres')->prepare('select count(*) from pg_stat_activity where datname = ?');
+    for ($attempt = 0; $attempt < 100; $attempt++) {
+        $query->execute([$database]);
+        if ((int) $query->fetchColumn() === 0) {
+            return;
+        }
+        usleep(50_000);
+    }
+    throw new RuntimeException('the database is still in use');
 }
 
 /** @return list<string> the databases whose name starts with $prefix */
@@ -82,6 +99,7 @@ beforeEach(function () {
     $this->live = 'restore_test_'.bin2hex(random_bytes(4));
     databasePdo('postgres')->exec("create database {$this->live} template template0");
     databasePdo($this->live)->exec('create table in_use (id int)');
+    waitUntilUnused($this->live);
     app()->bind(DatabaseSwap::class, fn () => new DatabaseSwap(['database' => $this->live] + config('database.connections.pgsql')));
 
     $this->restorer = new FakeRestorer;
@@ -173,6 +191,44 @@ it('drops the new database and keeps the old one when the restore fails', functi
         ->and(hasTableIn($this->live, 'in_use'))->toBeTrue()
         ->and(implode("\n", $this->logged))->toContain('restore.failed');
 })->with(['pg_restore exited with code 1', 'pg_restore timed out after 3600 s', 'pg_restore could not be run']);
+
+it('shows what pg_restore said, the state of the system and what to do next', function () {
+    $this->restorer->restoreFails = 'pg_restore exited with code 1';
+    $this->restorer->errorLines = ['pg_restore: error: COPY failed for table "users"'];
+
+    $this->artisan('tesserarr:restore', ['file' => DUMP_NAME])
+        ->expectsOutputToContain('pg_restore: error: COPY failed for table "users"')
+        ->expectsOutputToContain('The database in use is unchanged')
+        ->expectsOutputToContain('run tesserarr:restore again')
+        ->assertExitCode(1);
+
+    expect(implode("\n", $this->logged))->not->toContain('COPY failed');
+});
+
+it('says where the data is when the databases could not be put back', function () {
+    app()->bind(DatabaseSwap::class, fn () => new class(['database' => $this->live] + config('database.connections.pgsql')) extends DatabaseSwap
+    {
+        private int $renames = 0;
+
+        public function rename(string $from, string $to): void
+        {
+            if (++$this->renames > 1) {
+                throw new RuntimeException('rename refused');
+            }
+            parent::rename($from, $to);
+        }
+    });
+
+    $this->artisan('tesserarr:restore', ['file' => DUMP_NAME])
+        ->expectsOutputToContain('Rename it back before you start the application')
+        ->doesntExpectOutputToContain('unchanged')
+        ->assertExitCode(1);
+
+    $names = databasesStarting($this->live);
+    expect($names)->toHaveCount(2)
+        ->and($names[0])->toStartWith($this->live.'_before_')
+        ->and($names[1])->toStartWith($this->live.'_restore_');
+});
 
 it('refuses while another connection uses the database', function () {
     $open = databasePdo($this->live);

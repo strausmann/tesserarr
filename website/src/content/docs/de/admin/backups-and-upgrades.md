@@ -124,7 +124,8 @@ Restored pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.82.dump. The data
 
 Der Befehl liest die Datei zuerst und schreibt in eine neue Datenbank. Erst wenn das geklappt hat, benennt er die
 benutzte Datenbank um und setzt die neue an ihre Stelle. Ein falscher Name, eine beschädigte Datei oder eine
-gescheiterte Wiederherstellung ändern nichts.
+gescheiterte Wiederherstellung ändern nichts. Scheitert `pg_restore`, zeigt der Befehl die letzten Fehlerzeilen, ohne die
+darin zitierten Werte, und sagt, was als Nächstes zu tun ist.
 
 Setz dann `TESSERARR_IMAGE_TAG` auf den vorherigen Tag zurück und:
 

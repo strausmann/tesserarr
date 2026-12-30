@@ -13,11 +13,13 @@ use App\Audit\AuditLogger;
 use App\Database\Backup\DatabaseRestorer;
 use App\Database\Backup\DatabaseSwap;
 use App\Database\Backup\PreMigrateBackups;
+use App\Database\Backup\RestoreFailed;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Throwable;
 
 /**
@@ -66,7 +68,7 @@ final class RestoreCommand extends Command
                 return $this->refuse('The database is in use. Stop web, worker, scheduler and reverb first.');
             }
         } catch (Throwable $failure) {
-            return $this->refuse($failure->getMessage().'.');
+            return $this->refuse($failure->getMessage().'.', $failure instanceof RestoreFailed ? $failure->lines : []);
         }
 
         $name = basename($path);
@@ -75,22 +77,26 @@ final class RestoreCommand extends Command
         $old = substr($swap->database(), 0, 40).'_before_'.$stamp;
         $this->info(sprintf('Restoring %s into a new database …', $name));
         $created = false;
+        // True while no database carries the name the application expects.
+        $stranded = false;
         try {
             $swap->create($new);
             $created = true;
             $restorer->restore($path, $new);
             $swap->rename($swap->database(), $old);
+            $stranded = true;
             try {
                 $swap->rename($new, $swap->database());
             } catch (Throwable $failure) {
                 $swap->rename($old, $swap->database());
+                $stranded = false;
                 throw $failure;
             }
         } catch (Throwable $failure) {
-            if ($created) {
+            if ($created && ! $stranded) {
                 $this->discard($swap, $new);
             }
-            $this->error(sprintf('Restore failed: %s. The database in use is unchanged; `docker compose logs postgres` has the details.', $failure->getMessage()));
+            $this->report($failure, $swap->database(), $stranded ? $old : null, $new);
             $this->log('restore.failed', ['backup' => $name, 'error' => $failure::class], 'error');
 
             return SymfonyCommand::FAILURE;
@@ -108,12 +114,48 @@ final class RestoreCommand extends Command
         return SymfonyCommand::SUCCESS;
     }
 
-    private function refuse(string $reason): int
+    /**
+     * @param  list<string>  $lines
+     */
+    private function refuse(string $reason, array $lines = []): int
     {
+        $this->errorLines($lines);
         $this->error($reason.' Nothing was changed.');
         $this->log('restore.refused', [], 'error');
 
         return SymfonyCommand::FAILURE;
+    }
+
+    /**
+     * A failed restore: what pg_restore said, the state of the databases and the
+     * next step. The lines go to the console only, never into the log.
+     *
+     * @param  string|null  $stranded  the name of the database as it was, when it could not be renamed back
+     */
+    private function report(Throwable $failure, string $database, ?string $stranded, string $restored): void
+    {
+        $this->errorLines($failure instanceof RestoreFailed ? $failure->lines : []);
+        $this->error(sprintf('Restore failed: %s.', $failure->getMessage()));
+        if ($stranded === null) {
+            $this->line('The database in use is unchanged.');
+            $this->line('Next: fix the cause and run tesserarr:restore again, with this backup or another one (without a name it lists them). `docker compose logs postgres` has the full messages.');
+
+            return;
+        }
+        $user = (string) config('database.connections.pgsql.username');
+        $this->line(sprintf('No database is called %s now. The database as it was is called %s, the restored one %s.', $database, $stranded, $restored));
+        $this->line('Rename it back before you start the application:');
+        $this->line(sprintf('docker compose exec postgres psql -U %s -d postgres -c \'alter database "%s" rename to "%s"\'', $user, $stranded, $database));
+    }
+
+    /**
+     * @param  list<string>  $lines
+     */
+    private function errorLines(array $lines): void
+    {
+        foreach ($lines as $line) {
+            $this->line('  '.OutputFormatter::escape($line));
+        }
     }
 
     private function discard(DatabaseSwap $swap, string $database): void

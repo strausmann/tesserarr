@@ -15,7 +15,7 @@ use Illuminate\Database\Connectors\ConnectionFactory;
  * drop and rename databases. All of it runs from the `postgres` maintenance
  * database, because PostgreSQL does not rename a database one is connected to.
  */
-final class DatabaseSwap
+class DatabaseSwap
 {
     private ?Connection $maintenance = null;
 
