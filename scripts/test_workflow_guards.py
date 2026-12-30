@@ -448,6 +448,28 @@ class RenovateWebsiteCommitTypeTest(unittest.TestCase):
         self.assertEqual(website[0].get("semanticCommitType"), "chore")
 
 
+class RenovateNpmLockfileTest(unittest.TestCase):
+    def test_npm_install_runs_a_second_time(self) -> None:
+        # Before `npm install`, Renovate deletes the lock entries of the packages it updates. One run of npm 11 or 12
+        # then drops a package whose peer points at them (@semantic-release/github in #227, commit-analyzer before);
+        # a second run adds it again.
+        config = json.loads((ROOT / "renovate.json").read_text())
+        self.assertIn("npmInstallTwice", config.get("postUpdateOptions", []))
+
+
+class RenovateVitePlusGroupTest(unittest.TestCase):
+    def test_a_security_update_stays_in_the_vite_plus_group(self) -> None:
+        # Renovate clears `groupName` for a security update, so vite-plus came without vite and vitest (#302).
+        config = json.loads((ROOT / "renovate.json").read_text())
+        group = next(r for r in config["packageRules"] if r.get("groupName") == "vite-plus")
+        template = config["vulnerabilityAlerts"].get("groupName", "")
+        # The core package is only installed as the alias `vite`; an alert names it by that.
+        names = set(group["matchPackageNames"]) - {"@voidzero-dev/vite-plus-core"}
+        self.assertEqual(set(re.findall(r'\(equals depName "([^"]+)"\)', template)), names)
+        # Every other package keeps the branch name Renovate gives a security update.
+        self.assertIn("}}vite-plus{{else}}{{{datasource}}}-{{{depNameSanitized}}}-vulnerability{{/if}}", template)
+
+
 # A `gh` that answers the calls of pr-metadata.yml from a state file and writes into it.
 FAKE_GH = """#!/usr/bin/env python3
 import json, os, sys
