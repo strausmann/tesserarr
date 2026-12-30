@@ -11,6 +11,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LimitRequestBody;
 use App\Http\Middleware\LimitSatelliteAuthFailures;
 use App\Http\Middleware\LimitTokenPathByAddress;
+use App\Http\Middleware\NoteInsecureRequest;
 use App\Http\Middleware\NoteUntrustedProxy;
 use App\Http\Middleware\RejectInvalidUtf8;
 use App\Http\Middleware\RequireAppHeader;
@@ -83,6 +84,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(RejectInvalidUtf8::class);
         // Counts the requests of a reverse proxy that TESSERARR_TRUSTED_PROXIES does not name (self-test check "proxy").
         $middleware->append(NoteUntrustedProxy::class);
+        // Notes requests that arrive as http although APP_URL is https (self-test check "https").
+        $middleware->append(NoteInsecureRequest::class);
 
         $middleware->alias([
             // The framework's throttle, keyed by an HMAC of the address for a guest (ADR-0024, point 4).
