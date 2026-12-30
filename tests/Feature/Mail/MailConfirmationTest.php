@@ -68,15 +68,15 @@ it('refuses to set or remove the own pgp key without a fresh second factor', fun
     $user = User::factory()->create();
 
     $this->actingAs($user)->from('/account')->put('/account/pgp-key', ['pgp_public_key' => $key])->assertSessionHasErrors('confirmation');
-    expect($user->refresh()->pgp_fingerprint)->toBeNull();
+    expect($user->refresh()->pgp_public_key)->toBeNull();
 
     $this->withSession(confirmedFor($user, SecurityAction::PgpKey))->from('/account')
         ->put('/account/pgp-key', ['pgp_public_key' => $key])->assertSessionHasNoErrors();
-    expect($user->refresh()->pgp_fingerprint)->not->toBeNull();
+    expect($user->refresh()->pgp_public_key)->not->toBeNull();
 
     $this->from('/account')->delete('/account/pgp-key')->assertSessionHasErrors('confirmation');
-    expect($user->refresh()->pgp_fingerprint)->not->toBeNull();
+    expect($user->refresh()->pgp_public_key)->not->toBeNull();
 
     $this->withSession(confirmedFor($user, SecurityAction::PgpKey))->from('/account')->delete('/account/pgp-key')->assertSessionHasNoErrors();
-    expect($user->refresh()->pgp_fingerprint)->toBeNull();
+    expect($user->refresh()->pgp_public_key)->toBeNull();
 });

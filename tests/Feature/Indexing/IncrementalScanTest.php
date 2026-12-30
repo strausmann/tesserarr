@@ -16,6 +16,7 @@ use App\Indexing\IndexWriter;
 use App\Indexing\InvalidIndexEntry;
 use App\Indexing\ScanAlreadyRunning;
 use App\Indexing\ScanMode;
+use App\MediaShares\MediaShareRootRules;
 use App\Satellites\JobStatus;
 use App\Satellites\SatelliteDispatcher;
 use App\Satellites\SatelliteJobs;
@@ -254,7 +255,7 @@ it('has a satellite scan a share behind it and writes what the satellite sent', 
         ['entries' => [wireEntry('tv/a', 10)], 'final' => false],
         ['entries' => [wireEntry('tv', 10, 0, 1), wireEntry('', 10, 0, 1)], 'final' => true],
     ], ['folders' => 3, 'batches' => 2]);
-    $runner = new IndexRunner(app(ConnectionInterface::class), app(IndexWriter::class), $dispatcher);
+    $runner = new IndexRunner(app(ConnectionInterface::class), app(IndexWriter::class), $dispatcher, app(MediaShareRootRules::class));
 
     $delta = $runner->run($ctx['share'], ScanMode::Incremental);
 
@@ -270,7 +271,7 @@ it('fails the scan of a share behind a satellite when the final batch never came
     $ctx = claimedIndexJob(name: 'Cellar NAS');
     DB::table('satellite_jobs')->delete();
     $dispatcher = satelliteAnswering($ctx, [['entries' => [wireEntry('tv/a', 10)], 'final' => false]], ['folders' => 1, 'batches' => 1]);
-    $runner = new IndexRunner(app(ConnectionInterface::class), app(IndexWriter::class), $dispatcher);
+    $runner = new IndexRunner(app(ConnectionInterface::class), app(IndexWriter::class), $dispatcher, app(MediaShareRootRules::class));
 
     expect(fn () => $runner->run($ctx['share'], ScanMode::Full))->toThrow(fn (IndexScanFailed $e) => $e->reason === 'incomplete');
 
@@ -281,7 +282,7 @@ it('names the satellite\'s reason when it reports the scan as failed', function 
     $ctx = claimedIndexJob(name: 'Cellar NAS');
     DB::table('satellite_jobs')->delete();
     $dispatcher = satelliteAnswering($ctx, [], ['error' => 'unknown_root'], 'failed');
-    $runner = new IndexRunner(app(ConnectionInterface::class), app(IndexWriter::class), $dispatcher);
+    $runner = new IndexRunner(app(ConnectionInterface::class), app(IndexWriter::class), $dispatcher, app(MediaShareRootRules::class));
 
     expect(fn () => $runner->run($ctx['share'], ScanMode::Full))->toThrow(fn (IndexScanFailed $e) => $e->reason === 'unknown_root');
 
@@ -300,7 +301,7 @@ it('refuses an unclean scope of a share behind a satellite before any job is que
 
         throw new RuntimeException('the runner queued a job for an unclean scope');
     });
-    $runner = new IndexRunner(app(ConnectionInterface::class), app(IndexWriter::class), $dispatcher);
+    $runner = new IndexRunner(app(ConnectionInterface::class), app(IndexWriter::class), $dispatcher, app(MediaShareRootRules::class));
 
     expect(fn () => $runner->run($ctx['share'], ScanMode::Full, $path))->toThrow(InvalidIndexEntry::class);
 

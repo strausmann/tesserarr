@@ -118,6 +118,10 @@ final class OidcProviderController extends Controller
         if (array_intersect($changed, self::SECURITY_FIELDS) !== [] && ! $this->confirmed($request, $user)) {
             return back()->withErrors(['confirmation' => __('confirmation.required')]);
         }
+        // The stored client secret was given for one issuer: another one gets it only when it is typed again.
+        if (in_array('issuer', $changed, true) && ! in_array('client_secret', array_keys($valid), true)) {
+            throw ValidationException::withMessages(['client_secret' => __('oidc.client_secret_required')]);
+        }
 
         // Again under the row lock: an OIDC sign-in that binds an identity holds
         // the row FOR SHARE (OidcSignIn::whileProviderUnchanged), so an identity

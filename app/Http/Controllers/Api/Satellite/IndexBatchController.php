@@ -23,6 +23,7 @@ use Dedoc\Scramble\Attributes\Endpoint;
 use Dedoc\Scramble\Attributes\PathParameter;
 use Dedoc\Scramble\Attributes\Response as ResponseDoc;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -39,9 +40,16 @@ final class IndexBatchController extends Controller
     /** The most entries one batch holds. */
     public const MAX_ENTRIES = 500;
 
+    /** The highest batch number: far above what the largest index needs, signs of life of a long scan included. */
+    public const MAX_BATCH_NO = 10_000;
+
+    /** How long the bound of a running scan is remembered. */
+    private const BOUND_SECONDS = 86_400;
+
     public function __construct(
         private readonly IndexWriter $writer,
         private readonly ConnectionInterface $db,
+        private readonly Cache $cache,
     ) {}
 
     /**
@@ -55,7 +63,8 @@ final class IndexBatchController extends Controller
      * `final`: the folders of the scan that were not reported are then removed,
      * and the batches 1 to `batch_no` must all have arrived (409 otherwise). Each
      * batch counts as a sign of life of the job, which expires after 5 minutes
-     * without one.
+     * without one. A batch that would take the index of the share past its ceiling
+     * answers 422 `too_many_entries`.
      */
     #[Endpoint(operationId: 'satellite.jobs.index_batch')]
     #[PathParameter('job', 'The id of the job, as the claim answered it', type: 'integer', example: 42)]
@@ -68,7 +77,7 @@ final class IndexBatchController extends Controller
     public function __invoke(Request $request, int $job, #[CurrentUser('sanctum')] Satellite $satellite): JsonResponse|Response
     {
         $valid = $request->validate([
-            'batch_no' => ['required', 'integer', 'min:1', 'max:1000000'],
+            'batch_no' => ['required', 'integer', 'min:1', 'max:'.self::MAX_BATCH_NO],
             'final' => ['required', 'boolean'],
             'entries' => ['present', 'array', 'max:'.self::MAX_ENTRIES],
             'entries.*.path' => ['present', 'string', 'max:'.FolderIndexEntry::MAX_PATH_BYTES],
@@ -108,6 +117,13 @@ final class IndexBatchController extends Controller
      */
     private function take(Satellite $satellite, int $jobId, int $batchNo, bool $final, array $entries): void
     {
+        // The satellite first, then its job: the order of a revocation (SatelliteRegistrar::revoke), so the two cannot
+        // wait for each other.
+        $locked = Satellite::query()->whereKey($satellite->getKey())->lockForUpdate()->first();
+        if ($locked === null || $locked->revoked_at !== null) {
+            throw new BatchRefused('not_found', 404);
+        }
+
         /** @var SatelliteJob|null $job */
         $job = SatelliteJob::query()->whereKey($jobId)->where('satellite_id', $satellite->getKey())->lockForUpdate()->first();
         if ($job === null) {
@@ -147,6 +163,16 @@ final class IndexBatchController extends Controller
         } catch (InvalidIndexEntry $outside) {
             throw new BatchRefused($outside->getMessage(), 422);
         }
+
+        // What the batches before this one showed (IndexWriter::pastCeiling); when lost, the table is counted again.
+        // Under the lock of the job, so two batches of it do not write it at once.
+        $key = "index-ceiling:{$job->getKey()}";
+        $known = $this->cache->get($key);
+        $bound = is_int($known) ? $known : null;
+        if ($this->writer->pastCeiling($share, $final, count($entries), $bound)) {
+            throw new BatchRefused('too_many_entries', 422);
+        }
+        $this->cache->put($key, $bound, self::BOUND_SECONDS);
 
         // A scan can run longer than the 5 minutes a claimed job may be silent, and longer than a heartbeat interval.
         $this->db->table('satellite_jobs')->where('id', $job->getKey())->update(['claimed_at' => $now]);

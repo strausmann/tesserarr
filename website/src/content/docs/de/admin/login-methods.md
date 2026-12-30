@@ -94,6 +94,7 @@ alte; „Logo entfernen“ bringt das neutrale Symbol zurück.
   seine interne ID, nicht den Kurznamen);
 - Client-ID und Client-Geheimnis. Das Geheimnis wird verschlüsselt gespeichert und nie wieder angezeigt; ein leeres
   Feld behält es.
+  Ein gespeichertes Geheimnis gehört zu seinem Issuer: Ändert sich der Issuer, gib das Geheimnis erneut ein.
 
 Einen Anbieter anlegen oder entfernen und seinen Issuer, die Client-ID, das Vertrauen in den zweiten Faktor, `max_age`
 oder die automatische Zuordnung ändern verlangt einen frischen eigenen zweiten Faktor; jede solche Änderung wird mit altem und

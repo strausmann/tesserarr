@@ -122,8 +122,14 @@ nicht vollständig durchlief (der Index des früheren Laufs bleibt); ein Lauf ü
 war. Ein Lauf entfernt die Ordner, die er nicht gefunden hat, aber erst, nachdem er bis zum Ende gelesen hat: Ein Lauf,
 der auf halbem Weg abbricht, entfernt nichts.
 
+Vor jedem Lauf über eine Freigabe auf diesem Server werden die Ordnerregeln erneut geprüft, am aufgelösten Pfad. Eine
+Freigabe, deren Wurzel inzwischen in einen gesperrten Ordner führt oder außerhalb von `TESSERARR_SHARE_ROOTS` liegt,
+wird nicht gelesen (`forbidden_root`, `outside_allowed_roots`).
+
 Grenzen, die du kennen solltest:
 
+- Der Index einer Freigabe nimmt höchstens **500.000 Ordner** auf. Ein Lauf über eine Freigabe mit mehr scheitert mit
+  `too_many_entries`: Prüfe, ob die Wurzel höher gesetzt ist als gemeint, oder teile sie in mehrere Freigaben.
 - Ein Ordner, dessen Pfad unterhalb der Freigabewurzel länger als **2.048 Byte** ist, tiefer als 64 Ebenen liegt oder dessen
   Name kein gültiges UTF-8 ist oder länger als 255 Byte, wird nicht in den Index aufgenommen (samt allem darunter); der
   Lauf zählt ihn als übersprungen.
@@ -151,7 +157,9 @@ Pfad); der Routinelauf über alle Freigaben nicht.
 
 Bei einer Freigabe hinter einem Satelliten liest der Satellit, mit demselben Code wie die Zentrale, und schickt die
 Ordner in Stapeln von höchstens 500 (`POST /api/v1/satellite/jobs/{id}/index-batch`, ein Körper bis 1 MiB; jede andere
-API-Route behält 64 KiB). Ein Satellit merkt sich den Baum seines letzten Laufs über eine ganze Wurzel im Arbeitsspeicher,
+API-Route behält 64 KiB). Dieselbe Obergrenze für Ordner gilt auch hier; während eines Laufs darf der Index das
+Doppelte halten, weil umbenannte Ordner erst an seinem Ende entfernt werden. Eine Wurzel, deren Name ein Steuer- oder
+Richtungszeichen enthält, wird nicht aufgeführt. Ein Satellit merkt sich den Baum seines letzten Laufs über eine ganze Wurzel im Arbeitsspeicher,
 seine inkrementellen Läufe lesen deshalb nur, was sich geändert hat; nach einem Neustart liest der erste Lauf alles. Jeder
 Stapel gilt als Lebenszeichen, und eine lange Verzeichnisliste schickt mindestens einmal je Minute einen leeren Stapel;
 ein Lauf, der länger dauert als die 5 Minuten, die ein stiller Auftrag währen darf, wird deshalb nicht aufgegeben. Ein

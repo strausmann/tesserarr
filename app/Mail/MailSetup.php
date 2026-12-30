@@ -16,6 +16,7 @@ use App\Settings\SettingKey;
 use App\Settings\Settings;
 use App\Settings\SettingsRegistry;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use SensitiveParameter;
 use Strausmann\JmapClient\Auth\AuthorizationCodeFlow;
 use Strausmann\JmapClient\Auth\AuthorizationRequest;
@@ -60,8 +61,11 @@ final class MailSetup
      */
     public const REGISTRATION_REFUSED = ['registration_rejected', 'registration_unavailable', 'registration_not_supported', 'invalid_client_metadata', 'invalid_redirect_uri'];
 
-    /** What the test mail names beyond "it failed": a mail that may have gone out, a draft that stays. */
-    private const DELIVERY_OUTCOMES = ['submission_unknown', 'draft_not_removed'];
+    /**
+     * What the test mail names beyond "it failed": a mail that may have gone out, a draft that stays, a key that could
+     * not be checked just now.
+     */
+    private const DELIVERY_OUTCOMES = ['submission_unknown', 'draft_not_removed', 'key_check'];
 
     public function __construct(
         private readonly AuditLogger $audit,
@@ -93,13 +97,23 @@ final class MailSetup
     }
 
     /**
-     * SMTP. An empty password keeps the stored one.
+     * SMTP. An empty password keeps the stored one, for the same server, port and user name over an
+     * encryption that is not weaker; anything else needs the password again, so a stored one is never
+     * sent somewhere it was not given for.
      *
      * @param  array{host: string, port: int, encryption: string, username: ?string, password: ?string, from_address: string, from_name: ?string}  $input
+     *
+     * @throws MailSetupFailed
      */
     public function saveSmtp(#[SensitiveParameter] array $input, Actor $by): void
     {
-        [$account, $changed] = $this->locked(fn () => $this->writeSmtp($input, $by));
+        try {
+            [$account, $changed] = $this->locked(fn () => $this->writeSmtp($input, $by));
+        } catch (MailSetupFailed $failed) {
+            $this->audit->record(AuditAction::MailSettingsChanged, $by, MailAccount::current(), ['transport' => MailAccount::SMTP, 'reason' => 'kept_secret_for_other_target'], AuditOutcome::Denied);
+
+            throw $failed;
+        }
 
         $this->audit->record(AuditAction::MailSettingsChanged, $by, $account, ['transport' => MailAccount::SMTP, 'fields' => self::fieldNames($changed)]);
     }
@@ -112,6 +126,10 @@ final class MailSetup
     {
         $account = MailAccount::current();
         $password = $input['password'] ?? null;
+        $kept = ($password === null || $password === '') && ($input['username'] ?? '') !== '' && $account->smtp_password !== null;
+        if ($kept && ! self::sameSmtpTarget($account, $input)) {
+            throw new MailSetupFailed('password_required');
+        }
         $account->forceFill([
             'transport' => MailAccount::SMTP,
             'state' => MailAccount::READY,
@@ -131,6 +149,21 @@ final class MailSetup
         $account->save();
 
         return [$account, $changed];
+    }
+
+    /**
+     * Whether the stored password would go where it went before.
+     *
+     * @param  array{host: string, port: int, encryption: string, username: ?string}  $input
+     */
+    private static function sameSmtpTarget(MailAccount $account, array $input): bool
+    {
+        $strength = ['auto' => 0, 'starttls' => 1, 'tls' => 2];
+
+        return strtolower((string) $account->smtp_host) === strtolower($input['host'])
+            && (int) $account->smtp_port === $input['port']
+            && $account->smtp_username === $input['username']
+            && ($strength[$input['encryption']] ?? -1) >= ($strength[(string) $account->smtp_encryption] ?? PHP_INT_MAX);
     }
 
     /**
@@ -170,6 +203,8 @@ final class MailSetup
         $account = MailAccount::current();
         $account->forceFill(['oauth_pending' => json_encode([
             'step' => 'discovered',
+            // What the page showed: a secret or a sign-in is sent back with it (pendingDiscovery).
+            'discovery' => Str::random(32),
             'address' => $address,
             'name' => $fromName,
             'session_url' => $found->sessionUrl,
@@ -192,9 +227,9 @@ final class MailSetup
      *
      * @throws MailSetupFailed
      */
-    public function startDeviceSignIn(?string $clientId, Actor $by): array
+    public function startDeviceSignIn(?string $clientId, ?string $discovery, Actor $by): array
     {
-        [$account, $pending, $server] = $this->pendingDiscovery();
+        [$account, $pending, $server] = $this->pendingDiscovery($discovery);
         try {
             $clientId = $clientId !== null && $clientId !== '' ? $clientId : $this->register($server);
             $device = $this->device->start($server, $clientId);
@@ -277,9 +312,9 @@ final class MailSetup
      *
      * @throws MailSetupFailed
      */
-    public function startCodeSignIn(string $clientId, string $redirectUri, Actor $by): string
+    public function startCodeSignIn(string $clientId, string $redirectUri, ?string $discovery, Actor $by): string
     {
-        [$account, $pending, $server] = $this->pendingDiscovery();
+        [$account, $pending, $server] = $this->pendingDiscovery($discovery);
         try {
             $request = $this->code->begin($server, $clientId, $redirectUri);
         } catch (JmapException $failed) {
@@ -325,9 +360,9 @@ final class MailSetup
      *
      * @throws MailSetupFailed
      */
-    public function connectWithSecret(string $method, ?string $username, #[SensitiveParameter] string $secret, Actor $by): void
+    public function connectWithSecret(string $method, ?string $username, #[SensitiveParameter] string $secret, ?string $discovery, Actor $by): void
     {
-        [$account, $pending] = $this->pendingDiscovery(requireOAuth: false);
+        [$account, $pending] = $this->pendingDiscovery($discovery, requireOAuth: false);
         $candidate = (clone $account)->forceFill([
             'transport' => MailAccount::JMAP,
             'jmap_session_url' => $pending['session_url'],
@@ -391,7 +426,7 @@ final class MailSetup
         // it is built: checked first, so the page names the reason.
         if ($operator->pgp_public_key !== null) {
             try {
-                RecipientKey::fromArmored($operator->pgp_public_key);
+                RecipientKey::assertUsable($operator->pgp_public_key);
             } catch (InvalidRecipientKey $invalid) {
                 $this->audit->record(AuditAction::MailTested, $by, $account, ['transport' => $account->transport, 'reason' => 'key_invalid', 'key' => $invalid->reason], AuditOutcome::Denied);
 
@@ -484,16 +519,24 @@ final class MailSetup
     }
 
     /**
+     * The server looked up last, for a step that sends it something. $discovery is the mark of the
+     * look-up the page showed: a later look-up (another tab, another session) has another one, and
+     * nothing is sent to a server the operator did not see.
+     *
      * @return array{MailAccount, array<string, mixed>, AuthorizationServer}
      *
      * @throws MailSetupFailed
      */
-    private function pendingDiscovery(bool $requireOAuth = true): array
+    private function pendingDiscovery(?string $discovery, bool $requireOAuth = true): array
     {
         $account = MailAccount::current();
         $pending = $this->pending($account);
         if (! is_string($pending['session_url'] ?? null)) {
             throw new MailSetupFailed('discover_first');
+        }
+        $mark = $pending['discovery'] ?? null;
+        if (! is_string($mark) || $discovery === null || ! hash_equals($mark, $discovery)) {
+            throw new MailSetupFailed('server_changed');
         }
         if (! is_array($pending['metadata'] ?? null)) {
             if ($requireOAuth) {

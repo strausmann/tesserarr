@@ -115,8 +115,14 @@ scan of the whole share the status of the share is **ready**, or **failed** if i
 earlier scan stays); a scan of one subtree leaves the status as it was. A scan removes the folders it did not find, but
 only after it has been read to the end: a scan that stops half-way removes nothing.
 
+Before every scan of a share on this server the folder rules are asked again, at the resolved path. A share whose root
+now leads to a forbidden folder, or lies outside `TESSERARR_SHARE_ROOTS`, is not read (`forbidden_root`,
+`outside_allowed_roots`).
+
 Limits to know:
 
+- The index of a share takes at most **500,000 folders**. A scan of a share with more fails with `too_many_entries`:
+  check that its root is not set higher than you meant, or split it into several shares.
 - A folder whose path below the share root is longer than **2,048 bytes**, deeper than 64 levels, or whose name is not
   valid UTF-8 or longer than 255 bytes, is left out of the index (and what is below it); the scan counts it as skipped.
 - A **bind mount or another file system** inside a share is read like any folder: the scan does not compare device
@@ -142,7 +148,9 @@ is not.
 
 For a share behind a satellite the satellite does the reading, with the same code as the central instance, and sends
 the folders in batches of at most 500 (`POST /api/v1/satellite/jobs/{id}/index-batch`, a body of up to 1 MiB; every
-other API route keeps 64 KiB). A satellite remembers the tree of its last scan of a whole root in memory, so its
+other API route keeps 64 KiB). The same ceiling of folders holds; while a scan runs, the index may hold twice as
+many, because renamed folders are removed only at its end. A root whose name holds a control or direction character
+is not listed. A satellite remembers the tree of its last scan of a whole root in memory, so its
 incremental scans read only what changed; after a restart the first scan reads everything. Each batch counts as a sign
 of life, and a long directory listing sends an empty batch at least once a minute, so a scan that takes longer than the
 5 minutes a quiet job may last is not given up. A throttled batch (429) is sent again after the time the central

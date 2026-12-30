@@ -74,6 +74,7 @@ final class MailSettingsController extends Controller
                 'address' => $pending['address'] ?? null,
                 'name' => $pending['name'] ?? null,
                 'session_url' => $pending['session_url'] ?? null,
+                'discovery' => $pending['discovery'] ?? null,
                 'source' => $pending['source'] ?? null,
                 'methods' => $pending['methods'] ?? [],
                 'issuer' => $pending['metadata']['issuer'] ?? null,
@@ -112,7 +113,8 @@ final class MailSettingsController extends Controller
             'from_address' => ['required', 'string', 'email:rfc', 'max:254'],
             'from_name' => ['nullable', 'string', 'max:100'],
         ]);
-        $this->setup->saveSmtp([
+
+        return $this->step('password', fn () => $this->setup->saveSmtp([
             'host' => (string) $input['host'],
             'port' => (int) $input['port'],
             'encryption' => (string) $input['encryption'],
@@ -120,9 +122,7 @@ final class MailSettingsController extends Controller
             'password' => isset($input['password']) ? (string) $input['password'] : null,
             'from_address' => (string) $input['from_address'],
             'from_name' => isset($input['from_name']) ? (string) $input['from_name'] : null,
-        ], Actor::user($user));
-
-        return back();
+        ], Actor::user($user)));
     }
 
     public function discover(Request $request, #[CurrentUser] User $user): RedirectResponse
@@ -143,10 +143,10 @@ final class MailSettingsController extends Controller
 
     public function startDevice(Request $request, #[CurrentUser] User $user): RedirectResponse
     {
-        $input = $request->validate(['client_id' => ['nullable', 'string', 'max:512']]);
+        $input = $request->validate(['client_id' => ['nullable', 'string', 'max:512'], 'discovery' => ['nullable', 'string', 'max:64']]);
 
         try {
-            $this->setup->startDeviceSignIn(isset($input['client_id']) ? (string) $input['client_id'] : null, Actor::user($user));
+            $this->setup->startDeviceSignIn(isset($input['client_id']) ? (string) $input['client_id'] : null, self::discovery($input), Actor::user($user));
         } catch (MailSetupFailed $failed) {
             // A server that refuses to register a client is answered at the field for the client id its
             // administrator made: that is where the page asks for the next step.
@@ -165,9 +165,9 @@ final class MailSettingsController extends Controller
 
     public function startCode(Request $request, #[CurrentUser] User $user): HttpResponse
     {
-        $input = $request->validate(['client_id' => ['required', 'string', 'max:512']]);
+        $input = $request->validate(['client_id' => ['required', 'string', 'max:512'], 'discovery' => ['nullable', 'string', 'max:64']]);
         try {
-            $url = $this->setup->startCodeSignIn((string) $input['client_id'], url(self::CALLBACK), Actor::user($user));
+            $url = $this->setup->startCodeSignIn((string) $input['client_id'], url(self::CALLBACK), self::discovery($input), Actor::user($user));
         } catch (MailSetupFailed $failed) {
             throw ValidationException::withMessages(['code' => self::message($failed)]);
         }
@@ -196,12 +196,14 @@ final class MailSettingsController extends Controller
             'method' => ['required', Rule::in(['token', 'password'])],
             'jmap_username' => ['nullable', 'required_if:method,password', 'string', 'max:255'],
             'secret' => ['required', 'string', 'max:4096'],
+            'discovery' => ['nullable', 'string', 'max:64'],
         ]);
 
         return $this->step('secret', fn () => $this->setup->connectWithSecret(
             (string) $input['method'],
             isset($input['jmap_username']) ? (string) $input['jmap_username'] : null,
             (string) $input['secret'],
+            self::discovery($input),
             Actor::user($user),
         ));
     }
@@ -227,6 +229,16 @@ final class MailSettingsController extends Controller
         $this->setup->disconnect(Actor::user($user));
 
         return back();
+    }
+
+    /**
+     * The mark of the look-up the page showed.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private static function discovery(array $input): ?string
+    {
+        return isset($input['discovery']) ? (string) $input['discovery'] : null;
     }
 
     /** Runs a step; a failure becomes a validation error under $field with a translated reason. */

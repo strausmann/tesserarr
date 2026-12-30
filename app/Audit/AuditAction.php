@@ -50,6 +50,8 @@ enum AuditAction: string
     // tested, and the own PGP key set or removed. Never an address, a key or
     // a token.
     case InvitationMailed = 'invitation.mail';
+    // The queue gave that mail up (context: the reason word).
+    case InvitationMailFailed = 'invitation.mail_failed';
     case MailWithheldNoKey = 'mail.withheld_no_key';
     case MailSettingsChanged = 'mail.update';
     case MailSignInStarted = 'mail.signin';

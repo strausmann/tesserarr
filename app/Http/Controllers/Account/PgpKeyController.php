@@ -40,7 +40,7 @@ final class PgpKeyController extends Controller
             throw ValidationException::withMessages(['pgp_public_key' => __('pgp.invalid.'.$invalid->reason)]);
         }
 
-        $user->forceFill(['pgp_public_key' => $key->armored, 'pgp_fingerprint' => $key->fingerprint])->save();
+        $user->forceFill(['pgp_public_key' => $key->armored, 'pgp_key_facts' => json_encode($key->facts->toArray())])->save();
         $this->audit->record(AuditAction::PgpKeySet, Actor::user($user), $user);
 
         return back();
@@ -48,7 +48,7 @@ final class PgpKeyController extends Controller
 
     public function destroy(#[CurrentUser] User $user): RedirectResponse
     {
-        $user->forceFill(['pgp_public_key' => null, 'pgp_fingerprint' => null])->save();
+        $user->forceFill(['pgp_public_key' => null, 'pgp_key_facts' => null])->save();
         $this->audit->record(AuditAction::PgpKeyRemoved, Actor::user($user), $user);
 
         return back();

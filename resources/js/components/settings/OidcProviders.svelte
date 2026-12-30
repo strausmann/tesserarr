@@ -16,6 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         MFA_TRUSTS,
         needsProof,
         payload,
+        secretNeeded,
         shortIssuer,
         slugFrom,
     } from '@/lib/oidc-providers';
@@ -361,12 +362,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     purpose="api-key"
                     label={t('oidc.field.client_secret')}
                     bind:value={form.client_secret}
-                    required={!current}
+                    required={secretNeeded(form, current)}
                     error={errors.client_secret ?? null}
                     hint={
-                        current?.has_secret
-                            ? t('oidc.field.client_secret_kept')
-                            : ''
+                        !current?.has_secret
+                            ? ''
+                            : secretNeeded(form, current)
+                              ? t('oidc.field.client_secret_needed')
+                              : t('oidc.field.client_secret_kept')
                     }
                 />
                 <Field
