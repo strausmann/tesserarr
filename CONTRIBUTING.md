@@ -197,7 +197,7 @@ is never replaced.
 
 | What | Rule |
 | ---- | ---- |
-| Milestone | The branch decides: a pull request into `milestone/x.y.z` (or from it) gets milestone `x.y.z`, a patch branch `milestone/x.y.x` gets `x.y.x`. Into `main` it is the milestone of the first issue named by `Closes #n` or `Refs #n` in the description, else the open patch milestone, else (for `docs`, `ci`, `chore`, `test`, `refactor`, `build`, `style`) the lowest open minor milestone, because that is the first release that carries it. A `fix` or `perf` on `main` that matches none of these gets `status:needs-triage` and a red check: name an issue or set the milestone |
+| Milestone | The branch decides: a pull request into `milestone/x.y.z` (or from it) gets milestone `x.y.z`, a patch branch `milestone/x.y.x` gets `x.y.x`. Into `main` it is the milestone of the first issue named by `Closes #n` or `Refs #n` in the description, else the open patch milestone, else (for `docs`, `ci`, `chore`, `test`, `refactor`, `build`, `style`) the lowest open minor milestone, because that is the first release that carries it. A `fix` from a Renovate branch also gets the lowest open minor milestone while no patch milestone is open, so that it does not wait for a person; the milestone is then only its place in the list, the fix itself ships with the next patch release. Any other `fix` or `perf` on `main` that matches none of these gets `status:needs-triage` and a red check: name an issue or set the milestone |
 | `type:` label | From the Conventional Commit type of the title: `feat` is `type:feature`, `fix` is `type:bug`, `docs` is `type:docs`, `refactor` is `type:refactor`, `test` is `type:test`, `chore`, `ci`, `build`, `perf`, `style` and `revert` are `type:chore` |
 | `area:` labels | From the changed paths, see `.github/labeler.yml`. Sync pull requests get none |
 | `dependencies` | Pull requests from Renovate |
@@ -860,7 +860,12 @@ and reach a milestone with its sync pull request. Dependabot opens no version up
   the release and registry secrets and build tools make the shipped bundle, so none of these merges by itself.
   `conventional-changelog-writer` is an override of the release toolchain, pinned to 9.2.0 on purpose (#123), and
   Renovate does not touch it. vite, vite-plus, vitest and `@vitest/coverage-v8` move as one group, because vite-plus
-  pins vitest and the vite core exactly.
+  pins vitest and the vite core exactly. A security update of one of them comes in that group too
+  (`vulnerabilityAlerts.groupName`); Renovate would otherwise open it alone, and it could not build. It takes the lowest
+  fixed version while the others take the newest, so a mismatch is possible and the checks refuse it.
+- **npm lockfiles.** Renovate deletes the entries of the updated packages from a lockfile before it runs `npm install`.
+  One run then drops packages whose peer dependency points at them (#227), so it runs twice
+  (`postUpdateOptions: npmInstallTwice`).
 - **Waiting time.** An update is offered once the release is three days old (npm, Composer, GitHub Actions) or two days
   (Docker images); a security fix comes at once. A release without a timestamp is never treated as old enough. Docker Hub
   dates every tag by its last push, so a re-pushed tag starts the wait again for its digest update. GHCR and MCR give no
