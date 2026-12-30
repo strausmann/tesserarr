@@ -815,6 +815,22 @@ it('lets an operator back in with the command it names', function () {
     expect(DB::table('users')->where('id', $this->operator->id)->value('locked_at'))->toBeNull();
 });
 
+it('reports a rule that is active again although its folder was gone since', function () {
+    $share = DB::table('media_shares')->insertGetId(['name' => 'Films', 'site_type' => 'central', 'root_path' => '/srv/films']);
+    $rule = DB::table('grants')->insertGetId(['media_share_id' => $share, 'user_id' => $this->operator->id, 'relative_path' => 'private']);
+    $already = DB::table('grants')->insertGetId(['media_share_id' => $share, 'user_id' => null, 'relative_path' => 'old', 'orphaned_at' => now()]);
+    takeBackup($this->live, $this->snapshot);
+    // As a scan does it when it finds the folder gone.
+    DB::table('grants')->where('id', $rule)->update(['orphaned_at' => now()]);
+
+    $output = restoreOutput();
+
+    expect($output)->toContain('on "Films" "private" switched off since the backup (its folder was gone)')
+        ->toContain('tesserarr:grant:set --rule='.$rule.' --remove')
+        ->not->toContain('--rule='.$already.' ')
+        ->not->toContain('Nothing was revoked');
+});
+
 it('logs providers and methods by number and fixed word, whatever a provider is called', function () {
     $name = 'ops@example.org';
     $kept = provider($this->operator, ['display_name' => $name]);

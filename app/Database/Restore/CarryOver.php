@@ -268,7 +268,9 @@ final class CarryOver
             }
         }
         foreach ($backup->grants as $key => $grant) {
-            if (isset($now->grants[$key])) {
+            $current = $now->grants[$key] ?? null;
+            // Still there, and not one that a scan has switched off since.
+            if ($current !== null && ($grant['orphaned'] || ! $current['orphaned'])) {
                 continue;
             }
             $user = $grant['user'];
@@ -276,7 +278,13 @@ final class CarryOver
             $result->returning[] = [
                 'id' => $user,
                 'username' => $name ?? 'everybody',
-                'what' => sprintf('access rule #%d on "%s" %s removed since the backup', $grant['id'], $grant['share'], $grant['path'] === '' ? '(whole share)' : '"'.$grant['path'].'"'),
+                'what' => sprintf(
+                    'access rule #%d on "%s" %s %s',
+                    $grant['id'],
+                    $grant['share'],
+                    $grant['path'] === '' ? '(whole share)' : '"'.$grant['path'].'"',
+                    $current === null ? 'removed since the backup' : 'switched off since the backup (its folder was gone)',
+                ),
                 'remedy' => 'remove the rule',
                 // Numbers only: a folder or an account can carry any name, and this line is meant to be copied.
                 'command' => sprintf('tesserarr:grant:set --rule=%d --remove', $grant['id']),

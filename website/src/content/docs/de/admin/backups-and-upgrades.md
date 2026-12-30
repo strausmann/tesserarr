@@ -225,7 +225,7 @@ machen. Der Befehl listet es je Konto auf, mit dem Befehl oder der Seite zum Ent
 
 - seit der Sicherung entfernte oder ersetzte Passkeys, Authenticator-Apps und Anmeldeidentitäten,
 - seitdem geänderte Passwörter und benutzte Wiederherstellungscodes,
-- seitdem entfernte Zugriffsregeln,
+- seitdem entfernte Zugriffsregeln und solche, die seitdem unwirksam wurden, weil ihr Ordner fehlte,
 - seitdem entzogene Rollen und Rechte,
 - strengere Regeln zum zweiten Faktor: zweiter Faktor für alle, wie weit einer Anmeldemethode oder einem Anbieter
   vertraut wird, Verknüpfen von Konten über die E-Mail-Adresse.

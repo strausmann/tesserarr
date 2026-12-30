@@ -214,7 +214,7 @@ them per account, with the command or page to take them away:
 
 - passkeys, authenticator apps and sign-in identities removed or replaced since the backup,
 - passwords changed and recovery codes used since the backup,
-- access rules removed since the backup,
+- access rules removed since the backup, or switched off since because their folder was gone,
 - roles and rights taken since the backup,
 - second factor rules that were stricter: the second factor for everybody, how far a sign-in method or provider is
   trusted, linking accounts by e-mail address.

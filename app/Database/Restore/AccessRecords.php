@@ -27,7 +27,7 @@ final readonly class AccessRecords
      * @param  array<string, array{user: int, name: string}>  $passkeys  by id and credential
      * @param  array<string, array{user: int, name: string}>  $identities  by account and subject
      * @param  array<int, list<string>>  $unusedCodes  account => hashes of unused recovery codes
-     * @param  array<string, array{id: int, user: ?int, share: string, path: string}>  $grants
+     * @param  array<string, array{id: int, user: ?int, share: string, path: string, orphaned: bool}>  $grants
      * @param  array<int, array{created_at: string, issuer: string, name: string, enabled: bool, trust: string, autoLink: bool}>  $providers
      * @param  array<string, mixed>  $settings  the sign-in and second factor switches, by key
      * @param  array<int, int>  $lastSeen  account => unix time of its latest session or passkey use
@@ -123,13 +123,15 @@ final readonly class AccessRecords
         $grants = [];
         if ($has('grants') && $has('media_shares')) {
             $rows = $db->table('grants')->join('media_shares', 'media_shares.id', '=', 'grants.media_share_id')
-                ->orderBy('grants.id')->get(['grants.id', 'grants.media_share_id', 'grants.user_id', 'grants.relative_path', 'media_shares.name']);
+                ->orderBy('grants.id')->get(['grants.*', 'media_shares.name']);
             foreach ($rows as $row) {
                 $grants[$row->media_share_id.'|'.($row->user_id ?? '').'|'.$row->relative_path] = [
                     'id' => (int) $row->id,
                     'user' => $row->user_id === null ? null : (int) $row->user_id,
                     'share' => (string) $row->name,
                     'path' => (string) $row->relative_path,
+                    // Its folder was gone: the rule does nothing (Grant::$orphaned_at).
+                    'orphaned' => ((array) $row)['orphaned_at'] ?? null,
                 ];
             }
         }
