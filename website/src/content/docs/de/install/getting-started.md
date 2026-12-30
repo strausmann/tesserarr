@@ -24,6 +24,11 @@ chmod 600 .env
 `compose.yaml` startet PostgreSQL 18, den einmaligen Schritt `migrate` sowie `web`, `worker`, `scheduler` und `reverb`
 aus einem Image. Alle Daten liegen unter `./data`.
 
+Die Container laufen ohne Linux-Capabilities (die Datenbank und der einmalige Schritt `prepare` bekommen die wenigen
+zurück, die sie zum Übernehmen ihrer Datenordner brauchen), können keine Rechte dazugewinnen und haben ein nur lesbares
+Dateisystem: Was sie im Betrieb schreiben, landet in einem tmpfs oder unter `./data`. Ein Dienst, den du in
+`compose.override.yaml` änderst, behält diese Grenzen.
+
 ## .env ausfüllen
 
 Setz `TESSERARR_IMAGE_TAG` und `APP_URL` und gib dann jedem `CHANGE_ME` einen eigenen Wert:

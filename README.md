@@ -244,9 +244,11 @@ attestation. Verifying needs **cosign v3 or newer**. Without a local installatio
 
 ```bash
 docker run --rm ghcr.io/sigstore/cosign/cosign:v3.0.2 verify docker.io/bstrausmann/tesserarr:0.1.0-rc.1 \
-  --certificate-identity-regexp 'https://github.com/strausmann/tesserarr/.*' \
+  --certificate-identity-regexp '^https://github\.com/strausmann/tesserarr/\.github/workflows/docker-publish\.yml@refs/heads/(main|milestone/[0-9]+\.[0-9]+\.(0|x))$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
+
+The identity expression accepts only the publishing workflow on `main` or a milestone branch. Keep it as written.
 
 ## Quick Start
 

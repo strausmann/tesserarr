@@ -165,6 +165,12 @@ describe('composeFor', () => {
         expect(text).toContain('/srv/media:/media:ro');
     });
 
+    it('gives the satellite no capability, no new privileges and a read-only image', () => {
+        expect(text).toContain(
+            '    security_opt:\n      - no-new-privileges:true\n    cap_drop:\n      - ALL\n    read_only: true\n    tmpfs:\n      - /tmp\n',
+        );
+    });
+
     it('has no token of its own, so copying it leaks nothing', () => {
         expect(text).not.toMatch(/tsr_/);
         expect(text).not.toMatch(/TESSERARR_SATELLITE_TOKEN:/);

@@ -42,10 +42,12 @@ If you take longer than ten minutes, nothing is created: open the link again. A 
 - Or enter your **user name or e-mail** and your password. The e-mail works only once you confirmed it on your
   account page; until then use the user name. Upper and lower case do not matter in the user name.
 - A failed sign-in says only that it failed, never whether the name exists. After five attempts in a minute for one
-  name from one address (20 an hour for one name, 30 a minute from one address) you wait a moment. After five failed
-  attempts on your account in a minute, even the right password fails for that minute; wait and try again. After 20
-  failed attempts in an hour, password sign-in pauses until the end of that hour and you get a mail saying until when;
-  a passkey, if you have one, still works.
+  name from one address (20 an hour for one name, 30 a minute from one address) you wait a moment.
+- Your account also counts for itself, whether you type your user name or your e-mail. From one address five tries a
+  minute are checked; after that even the right password fails until the minute is over, and a successful sign-in starts
+  that count again. After 20 failed tries on your account within one clock hour, from any address, sign-in with a
+  password pauses until the hour is over. You get a mail saying until when if your account has a confirmed address. A
+  passkey, if you have one, still works.
 - If your account has a second factor (an authenticator app or a passkey), Tesserarr asks for it after every other way
   of signing in, also after "remember me". Use the passkey, the code of the app or a
   [recovery code](/tesserarr/using/recovery/). A provider the operator trusts for the second factor is not followed by

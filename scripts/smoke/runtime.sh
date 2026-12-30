@@ -8,7 +8,8 @@
 #   1. zend.exception_ignore_args is on (no arguments in stack traces)
 #   2. the satellite role boots without a database (artisan about, exit 0)
 #   3. the process runs as UID 10001
-#   4. code is read-only for that user; storage/ and bootstrap/cache/ are writable
+#   4. code is read-only for that user, bootstrap/cache/ included; only storage/
+#      is writable, and no file carries a setuid or setgid bit
 #   5. the routes of the browser tests are absent: no marker, no route file,
 #      no controller in the class map, and every route of routes/testing.php
 #      answers 404 even with APP_ENV=testing and TESSERARR_E2E_LOGIN=true
@@ -34,17 +35,24 @@ uid="$(docker run --rm --entrypoint id "$image" -u)"
 echo "ok: runs as UID 10001"
 
 docker run --rm --entrypoint sh "$image" -c '
-    for path in /app /app/app /app/vendor /app/config /app/public /app/public/build /app/bootstrap /app/artisan; do
+    for path in /app /app/app /app/vendor /app/config /app/public /app/public/build /app/bootstrap /app/bootstrap/cache /app/bootstrap/cache/*.php /app/artisan; do
         if [ -w "$path" ]; then echo "writable: $path"; exit 1; fi
     done
-    if [ -n "$(find /app -path /app/storage -prune -o -path /app/bootstrap/cache -prune -o -user tesserarr -print -quit)" ]; then
-        echo "owned by tesserarr outside storage/ and bootstrap/cache/"; exit 1
+    if [ -n "$(find /app -path /app/storage -prune -o -user tesserarr -print -quit)" ]; then
+        echo "owned by tesserarr outside storage/"; exit 1
     fi
-    for path in /app/storage/logs /app/storage/framework/views /app/bootstrap/cache; do
+    for path in /app/storage/logs /app/storage/framework/views; do
         if [ ! -w "$path" ]; then echo "not writable: $path"; exit 1; fi
     done
+    for name in packages services; do
+        if [ ! -s "/app/bootstrap/cache/$name.php" ]; then echo "missing: bootstrap/cache/$name.php"; exit 1; fi
+    done
 ' || fail "file ownership: application code must be read-only for the runtime user"
-echo "ok: code read-only, storage/ and bootstrap/cache/ writable"
+echo "ok: code read-only, only storage/ writable"
+
+privileged="$(docker run --rm --user 0 --entrypoint find "$image" / -xdev -type f -perm /6000)"
+[ -z "$privileged" ] || fail "setuid or setgid files in the image: $privileged"
+echo "ok: no setuid or setgid file"
 
 docker run --rm --entrypoint sh "$image" -c '
     for path in /app/.e2e-image /app/routes/testing.php /app/app/Testing; do

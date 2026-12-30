@@ -38,6 +38,13 @@ services:
     image: docker.io/bstrausmann/tesserarr:<version>
     command: ["satellite"]
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
     environment:
       TESSERARR_ROLE: satellite
       TESSERARR_CENTRAL_URL: https://tesserarr.example.org
@@ -51,6 +58,10 @@ secrets:
   tesserarr_satellite_token:
     file: ./tesserarr_satellite_token
 ```
+
+Der Satellit braucht keine Capability und schreibt nur seine Gesundheitsdatei in `/tmp`, der Container läuft deshalb
+nur lesbar. Ergänze dieselben Zeilen in einer Compose-Datei aus einer früheren Version. Token-Datei und Medienordner
+müssen für den Benutzer 10001 lesbar sein.
 
 ## Einstellungen des Satelliten
 

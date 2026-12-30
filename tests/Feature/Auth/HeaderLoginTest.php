@@ -263,7 +263,7 @@ describe('the subject', function () {
         $alice = headerAccount('7');
 
         // The operator switches to Authelia, whose user NAME header now carries "7" for somebody else.
-        enableHeaderAuth(['preset' => 'authelia']);
+        enableHeaderAuth(['preset' => 'authelia', 'headers' => ['subject' => 'Remote-User']]);
         $reasons = headerRefusals(fn () => headerEntry(['Remote-User-Id' => null, 'Remote-User' => '7'])->assertRedirect(route('login')));
 
         $this->assertGuest();
@@ -586,6 +586,28 @@ describe('the settings of the environment', function () {
         'thirty-two bytes' => [str_repeat('s', 32), true],
         'not set' => ['', true],
     ]);
+
+    it('refuses a portal without a stable key until the subject header is set on purpose', function (string $preset) {
+        // ADR-0010 point 4: these portals send a user name, which can be given to somebody else.
+        $config = ['secret' => HEADER_TEST_SECRET, 'preset' => $preset];
+
+        expect(fn () => HeaderAuthConfig::fromConfig($config))
+            ->toThrow(HeaderAuthMisconfigured::class, 'TESSERARR_HEADER_AUTH_HEADER_SUBJECT')
+            ->and(fn () => HeaderAuthConfig::fromConfig([...$config, 'headers' => ['subject' => '  ']]))
+            ->toThrow(HeaderAuthMisconfigured::class, 'TESSERARR_HEADER_AUTH_HEADER_SUBJECT');
+
+        // Naming the header, even the preset's own one, is the operator's decision.
+        $named = HeaderPresets::find($preset)->subject;
+        $setUp = HeaderAuthConfig::fromConfig([...$config, 'headers' => ['subject' => $named]]);
+        expect($setUp->configured())->toBeTrue()->and($setUp->subjectHeader)->toBe($named)->and($setUp->subjectIsStable())->toBeFalse();
+
+        // Without a secret the method is off, and nothing stops the start.
+        expect(HeaderAuthConfig::fromConfig(['preset' => $preset])->configured())->toBeFalse();
+    })->with(['authelia', 'oauth2-proxy', 'traefik-forward-auth']);
+
+    it('needs no subject header for a portal with a stable key', function (string $preset) {
+        expect(HeaderAuthConfig::fromConfig(['secret' => HEADER_TEST_SECRET, 'preset' => $preset])->configured())->toBeTrue();
+    })->with(['authentik', 'pangolin', 'tinyauth']);
 
     it('refuses a proxy entry that is no address, and an unknown portal', function () {
         expect(fn () => HeaderAuthConfig::fromConfig(['proxies' => ['192.0.2.0/33']]))->toThrow(HeaderAuthMisconfigured::class, 'TESSERARR_HEADER_AUTH_PROXIES')

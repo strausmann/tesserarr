@@ -103,7 +103,8 @@ verbunden sind:** Eine Identität ist der Anbieter plus das von ihm vergebene `s
 
 Tesserarr nutzt den Code-Flow mit PKCE (S256), Nonce und State je Anbieter in der Sitzung, schickt `max_age`, nimmt nur
 ID-Tokens an, die mit einem asymmetrischen, vom Anbieter angekündigten Verfahren signiert sind (nie `none`, nie mit dem
-Client-Geheimnis), und prüft Aussteller, Empfänger, Ablauf und Nonce mit 60 Sekunden Uhr-Toleranz. Ein Token für mehrere
+Client-Geheimnis), und prüft Aussteller, Empfänger, Ablauf und Nonce mit 60 Sekunden Uhr-Toleranz. Der Anbieter muss den
+`nonce` der Anfrage im ID-Token zurückgeben, wie OpenID Connect es verlangt: Ein Token ohne ihn wird abgelehnt. Ein Token für mehrere
 Empfänger muss die Client-ID von Tesserarr als berechtigte Partei (`azp`) nennen, und ein vorhandenes `azp` muss diese
 Client-ID sein. Alles stammt aus dem
 ID-Token des Token-Endpunkts, nichts aus der Rückleitungsadresse und nichts vom Userinfo-Endpunkt. Erlaubt sind 20
@@ -243,6 +244,20 @@ behaupten, jemand anderes zu sein.
 | `authelia` | `Remote-User` | **nein** | die `headers` des Reverse-Proxys an der weitergeleiteten Anfrage |
 | `oauth2-proxy` | `X-Auth-Request-Preferred-Username` | **nein** | die `headers` des Reverse-Proxys an der weitergeleiteten Anfrage |
 | `traefik-forward-auth` | `X-Forwarded-User` | **nein** | die `headers` des Reverse-Proxys an der weitergeleiteten Anfrage |
+
+**Ein Wächter ohne unveränderliche Kennung muss ausdrücklich benannt werden.** Mit `authelia`, `oauth2-proxy` oder
+`traefik-forward-auth` und gesetztem Geheimnis startet Tesserarr erst, wenn `TESSERARR_HEADER_AUTH_HEADER_SUBJECT`
+gesetzt ist. `docker compose logs` nennt die Variable und die Kopfzeile des Presets. Nenne eine Kopfzeile, die sich nie
+ändert, wenn dein Wächter eine senden kann; wer die Kopfzeile des Presets einträgt (bei Authelia
+`TESSERARR_HEADER_AUTH_HEADER_SUBJECT=Remote-User`), nimmt in Kauf, was die Warnung darunter beschreibt. Eine
+Installation, die ein solches Preset genutzt hat, muss diese Zeile beim Upgrade ergänzen. Die Kopfzeile bleibt gleich,
+die Konten bleiben also verbunden.
+
+:::danger[Ein neu vergebener Name]
+Wird ein Mensch an einem Benutzernamen erkannt, meldet sich jeder, der diesen Namen später beim Wächter bekommt, im
+alten Konto an, mit dessen Freigaben. Sperre oder entferne das alte Konto unter
+[Benutzer](/tesserarr/de/admin/users/), bevor du den Namen beim Wächter neu vergibst.
+:::
 
 :::caution[Eine Kopfzeile, die sich ändern kann]
 Pangolin, authentik und tinyauth senden eine Kennung, die eine Umbenennung beim Wächter übersteht. Authelia,

@@ -129,7 +129,13 @@ export class UpdateNotice {
         if (version === '') {
             return;
         }
-        if (version !== this.#deps.buildVersion) {
+        if (this.#saysNothing(version)) {
+            return;
+        }
+        if (
+            version !== this.#deps.buildVersion &&
+            !this.#namesTheRelease(version)
+        ) {
             this.#differing++;
             this.#server = version;
 
@@ -152,13 +158,45 @@ export class UpdateNotice {
             this.#again = false;
             const asked = this.#differing;
             const version = (await this.#deps.probe())?.trim() ?? '';
-            if (version !== this.#deps.buildVersion) {
+            if (this.#saysNothing(version)) {
+                continue;
+            }
+            if (
+                version !== this.#deps.buildVersion &&
+                !this.#namesTheRelease(version)
+            ) {
                 this.note(version);
             } else if (asked === this.#differing) {
                 this.#server = null;
             }
         } while (this.#again && this.#server !== null);
         this.#confirming = false;
+    }
+
+    /**
+     * Whether `version` is the bundle's release named without the commit. A
+     * caller who is not signed in is told no commit
+     * (App\Http\Middleware\AddVersionHeader), so it is the answer of the
+     * version check, which sends no cookie.
+     */
+    #namesTheRelease(version: string): boolean {
+        return (
+            !version.includes('+') &&
+            this.#deps.buildVersion.includes('+') &&
+            version === displayVersion(this.#deps.buildVersion)
+        );
+    }
+
+    /**
+     * Such an answer cannot tell two builds of one release apart: it changes
+     * nothing, unless the notice that waits is for another release (a roll
+     * back to this one).
+     */
+    #saysNothing(version: string): boolean {
+        return (
+            this.#namesTheRelease(version) &&
+            (this.#server === null || displayVersion(this.#server) === version)
+        );
     }
 
     /** "Later": close the toast for the version that waits, in every tab. */
