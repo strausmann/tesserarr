@@ -169,7 +169,8 @@ Restore failed: pg_restore exited with code 1.
 The database in use is unchanged and open.
 ```
 
-Er meldet `The databases were swapped all the same`, wenn die Verbindung nach dem Tausch abgerissen ist. Kommt der
+Er meldet `The databases were swapped all the same`, wenn die Verbindung nach dem Tausch abgerissen ist. Hat inzwischen
+eine andere Wiederherstellung oder `migrate` begonnen, sagt er das und überlässt ihr die Datenbank. Kommt der
 Server nicht zurück, nennt er die gesperrte Datenbank und den Befehl, der sie öffnet:
 
 ```text

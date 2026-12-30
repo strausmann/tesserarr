@@ -162,7 +162,8 @@ Restore failed: pg_restore exited with code 1.
 The database in use is unchanged and open.
 ```
 
-It says `The databases were swapped all the same` when the connection broke after the swap. When the server does not
+It says `The databases were swapped all the same` when the connection broke after the swap. When another restore or
+`migrate` has started in the meantime, it says so and leaves the database to that run. When the server does not
 come back, it names the closed database and the command that opens it:
 
 ```text

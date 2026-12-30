@@ -82,7 +82,7 @@ final class RestoreCommand extends Command
             return $this->refuse($failure->getMessage().'.', $failure instanceof RestoreFailed ? $failure->lines : []);
         }
 
-        return $this->locked($lock, fn (): int => $this->restore($restorer, $swap, $path));
+        return $this->locked($lock, fn (): int => $this->restore($restorer, $swap, $lock, $path));
     }
 
     /**
@@ -108,7 +108,7 @@ final class RestoreCommand extends Command
         }
     }
 
-    private function restore(DatabaseRestorer $restorer, DatabaseSwap $swap, string $path): int
+    private function restore(DatabaseRestorer $restorer, DatabaseSwap $swap, MigrationLock $lock, string $path): int
     {
         try {
             $missing = $swap->missingDatabaseHint();
@@ -138,8 +138,17 @@ final class RestoreCommand extends Command
         $stamp = Carbon::now('UTC')->format('YmdHis');
         $new = $swap->restoreName($stamp);
         $old = $swap->keptName($stamp);
+        try {
+            // A second restore within the same second would meet the name of the first.
+            if ($swap->exists($old)) {
+                return $this->refuse(sprintf('A database called %s exists already; run the command again.', $old));
+            }
+        } catch (Throwable $failure) {
+            return $this->refuse($failure->getMessage().'.');
+        }
         $this->info(sprintf('Restoring %s into a new database …', $name));
         $created = false;
+        $swapping = false;
         try {
             $swap->create($new);
             $created = true;
@@ -148,9 +157,10 @@ final class RestoreCommand extends Command
             $this->refuseSessions($swap);
             $restorer->restore($path, $new);
             $this->refuseSessions($swap);
+            $swapping = true;
             $swap->swap($new, $old);
         } catch (Throwable $failure) {
-            $swapped = $this->report($failure, $swap, $old, $new);
+            $swapped = $this->report($failure, $swap, $lock, $old, $new, $swapping);
             if ($created && ! $swapped) {
                 $this->discard($swap, $new);
             }
@@ -257,21 +267,30 @@ final class RestoreCommand extends Command
      * next step. The lines go to the console only, never into the log. The
      * connection to the server may be what failed, so the server is asked over
      * a new one, for a while, before anything is said about the databases.
+     * The swap took place when this run's copy is gone after it was tried:
+     * only the rename takes that name away. The lock may have gone with the
+     * server's session, so the database is opened under a new one.
      *
      * @return bool false only when the server says that nothing was swapped
      */
-    private function report(Throwable $failure, DatabaseSwap $swap, string $kept, string $new): bool
+    private function report(Throwable $failure, DatabaseSwap $swap, MigrationLock $lock, string $kept, string $new, bool $swapping): bool
     {
         $this->errorLines($failure instanceof RestoreFailed ? $failure->lines : []);
         $this->error(sprintf('Restore failed: %s.', $failure instanceof RestoreFailed ? $failure->getMessage() : $failure::class));
+        try {
+            $lock->release();
+        } catch (Throwable $unlock) {
+            $this->log('restore.unlock_failed', ['error' => $unlock::class], 'warning');
+        }
         $swapped = null;
+        $taken = false;
         for ($attempt = 1; $swapped === null && $attempt <= self::SERVER_ATTEMPTS; $attempt++) {
             try {
                 $swap->reconnect();
-                if ($swap->exists($kept)) {
+                if ($swapping && ! $swap->exists($new)) {
                     $swapped = true;
                 } else {
-                    $swap->open();
+                    $taken = ! $this->openUnderNewLock($swap);
                     $swapped = false;
                 }
             } catch (Throwable $unreachable) {
@@ -298,10 +317,31 @@ final class RestoreCommand extends Command
 
             return true;
         }
+        if ($taken) {
+            $this->line('The database in use is unchanged. Another tesserarr:migrate or tesserarr:restore has started meanwhile and looks after it now.');
+
+            return false;
+        }
         $this->line('The database in use is unchanged and open.');
         $this->line('Next: fix the cause and run tesserarr:restore again, with this backup or another one (without a name it lists them). `docker compose logs postgres` has the full messages.');
 
         return false;
+    }
+
+    /** Opens the database unless another run holds the lock by now. */
+    private function openUnderNewLock(DatabaseSwap $swap): bool
+    {
+        $lock = app(MigrationLock::class);
+        if (! $lock->acquire(1)) {
+            return false;
+        }
+        try {
+            $swap->open();
+        } finally {
+            $lock->release();
+        }
+
+        return true;
     }
 
     /**

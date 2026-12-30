@@ -9,6 +9,7 @@ use App\Database\Backup\DatabaseRestorer;
 use App\Database\Backup\DatabaseSwap;
 use App\Database\Backup\RestoreFailed;
 use App\Database\PostgresMigrationLock;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Sleep;
 
@@ -153,6 +154,50 @@ it('says that the swap took place when the connection broke after it', function 
     $this->artisan('tesserarr:restore', ['file' => $this->dump])
         ->expectsOutputToContain('The databases were swapped all the same')
         ->doesntExpectOutputToContain('unchanged')
+        ->assertExitCode(1);
+
+    expect(serverDatabases($this->live))->toHaveCount(2)->each->toBeTrue();
+});
+
+it('leaves the database to a run that took the lock after the connection was lost', function () {
+    $swap = cutOff($this, 'load');
+    $other = serverSession();
+    $this->restorer->during = function () use ($swap, $other) {
+        $swap->cut();
+        // The server's session is gone and its lock with it: another restore
+        // gets the lock and closes the database while it loads.
+        $other->query('select pg_advisory_lock('.PostgresMigrationLock::KEY.", hashtext('{$this->live}'))");
+        $other->exec("alter database {$this->live} allow_connections false");
+    };
+
+    $this->artisan('tesserarr:restore', ['file' => $this->dump])
+        ->expectsOutputToContain('has started meanwhile and looks after it now')
+        ->doesntExpectOutputToContain('unchanged and open')
+        ->assertExitCode(1);
+
+    expect(serverDatabases($this->live))->toBe([$this->live => false]);
+});
+
+it('does not take the copy of an earlier run of the same second for its own swap', function () {
+    $this->travelTo(Carbon::parse('2026-12-01 10:15:00', 'UTC'));
+    cutOff($this, 'never');
+    $this->restorer->during = fn () => serverSession()->exec("create database {$this->live}_before_20261201101500 template template0");
+
+    $this->artisan('tesserarr:restore', ['file' => $this->dump])
+        ->expectsOutputToContain('The database in use is unchanged and open.')
+        ->doesntExpectOutputToContain('swapped all the same')
+        ->assertExitCode(1);
+
+    expect(serverDatabases($this->live))->toBe([$this->live => true, $this->live.'_before_20261201101500' => true]);
+});
+
+it('refuses before it loads anything when the name to keep the database under is taken', function () {
+    $this->travelTo(Carbon::parse('2026-12-01 10:15:00', 'UTC'));
+    cutOff($this, 'never');
+    serverSession()->exec("create database {$this->live}_before_20261201101500 template template0");
+
+    $this->artisan('tesserarr:restore', ['file' => $this->dump])
+        ->expectsOutputToContain('exists already; run the command again. Nothing was changed.')
         ->assertExitCode(1);
 
     expect(serverDatabases($this->live))->toHaveCount(2)->each->toBeTrue();
