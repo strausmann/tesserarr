@@ -13,6 +13,9 @@ description: Erste Prüfungen, wenn etwas nicht funktioniert.
 | `413` bei einer API-Anfrage | Der Körper ist größer als 64 KiB, die Grenze von `/api/`. |
 | `400` bei jeder Anfrage über einen Proxy oder eine Gesundheitsprüfung | Die Kopfzeile `Host` ist weder der Host aus `APP_URL` noch in `TESSERARR_TRUSTED_HOSTS` eingetragen ([Konfiguration](/tesserarr/de/install/configuration/)). |
 | `migrate` meldet „the backup directory is not writable“ | Der Sicherungsordner gehört einem anderen Benutzer als `10001`. Der Dienst `prepare` der [Compose-Vorlage](/tesserarr/de/install/getting-started/) stellt das ein. |
+| `migrate` meldet „Migration failed“ | `up` nicht wiederholen: [wenn eine Migration scheitert](/tesserarr/de/admin/backups-and-upgrades/#wenn-eine-migration-scheitert). |
+| `prepare` oder `migrate` bricht mit „empty or still CHANGE_ME“ ab | Gib den genannten Variablen in der `.env` einen Wert ([Konfiguration](/tesserarr/de/install/configuration/)). Ist PostgreSQL schon mit `CHANGE_ME` gestartet, ändere auch dort das Passwort ([so](/tesserarr/de/install/configuration/#ein-passwort-oder-ein-reverb-geheimnis-ändern)). |
+| Der Selbsttest schlägt bei *Gespeicherte Geheimnisse* oder *Schlüssel für personenbezogene Daten* fehl | Ein Schlüssel in der `.env` gehört nicht zu den Daten: [die Schlüssel prüfen](/tesserarr/de/admin/backups-and-upgrades/#die-schlüssel-prüfen). |
 | Der WebSocket antwortet mit Fehler `4009` oder `4001` | `4009`: Die Seite wurde unter einer anderen Adresse als `APP_URL` geöffnet. `4001`: Der Schlüssel in der Anfrage ist nicht `REVERB_APP_KEY`. |
 | Ein Satellit ist `unhealthy` | Kein Lebenszeichen wurde beantwortet: `docker compose logs tesserarr-satellite` auf dem Host des Satelliten ([Satellit](/tesserarr/de/install/satellite/#gesundheitsprüfung)). |
 

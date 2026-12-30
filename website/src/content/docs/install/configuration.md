@@ -103,12 +103,59 @@ operation: a variable that is set locks its field in the interface.
 
 ## Variables of the compose file
 
-`deploy/compose.yaml` reads two more from `.env`: `TESSERARR_IMAGE_TAG` (the image tag, required) and
-`TESSERARR_HTTP_BIND` (where the web server listens on the host, default `127.0.0.1:8080`).
+`deploy/compose.yaml` reads three more from `.env`: `TESSERARR_IMAGE_TAG` (the image tag, required),
+`TESSERARR_HTTP_BIND` (where the web server listens on the host, default `127.0.0.1:8080`) and `TESSERARR_MEDIA_DIR`
+(a folder with media on this host, mounted read-only as `/media`; empty means none).
+
+## Change a password or a Reverb secret
+
+**Database password.** PostgreSQL keeps the password of its first start, so change it in the database too. Type the new
+password twice when `psql` asks for it, so that it does not land in your shell history:
+
+```bash
+docker compose exec postgres psql -U tesserarr -c '\password tesserarr'
+```
+
+Put the same value into `DB_PASSWORD` in `.env`, then run `docker compose up -d --wait`.
+
+**Reverb.** Set new values for `REVERB_APP_KEY` and `REVERB_APP_SECRET` in `.env`, then run
+`docker compose up -d --wait`. Open pages reconnect after a reload.
+
+After either change the self-test reports no failure:
+
+```bash
+docker compose exec web php artisan tesserarr:selftest
+```
+
+```text
+OK    database       The database answers.
+OK    reverb         The WebSocket server answers.
+...
+Result: ok
+```
+
+The keys `APP_KEY`, `TESSERARR_PII_KEY` and `TESSERARR_BLIND_INDEX_KEY` are changed differently: see the tables above and
+[without the keys](/tesserarr/admin/backups-and-upgrades/#without-the-keys).
+
+**Other secrets** are renewed where they are used:
+
+| Secret | How to renew it |
+| --- | --- |
+| API key of Sonarr, Radarr, Prowlarr or Syncthing | Make a new key in that service, then edit the [connection](/tesserarr/admin/connections/) and type it in. |
+| Plex token | **Sign in again** on the page of the connection. |
+| Client secret of an OpenID Connect provider | Make a new one at the provider, then enter it on the provider's page under [sign-in](/tesserarr/admin/login-methods/#openid-connect). |
+| Header sign-in secret | Set the new value in the guard and in `TESSERARR_HEADER_AUTH_SECRET`, then `docker compose up -d --wait`. Until both match, sign in with another method. |
+| Mail account password or token | Enter the new one on the [mail settings page](/tesserarr/admin/mail/). |
+| Satellite token | Revoke the satellite and register it again ([satellite](/tesserarr/install/satellite/#revoking)). |
+| API token of an account | Revoke it and issue a new one ([roles and tokens](/tesserarr/admin/roles-and-tokens/)). |
+| Token of a tunnel | Put the new one into `tunnel.env`, then `docker compose up -d tunnel` ([tunnels](/tesserarr/install/tunnels/)). |
 
 ## Check it
 
-Compose stops with the name of a missing required variable. With a complete `.env` it lists the services:
+In production the instance does not start while a secret is empty or still `CHANGE_ME`: `APP_KEY`, the two personal data
+keys, `DB_PASSWORD` and, with Reverb, its three values. `docker compose up` then stops at `prepare` or `migrate`, and
+`docker compose logs` names the variable. Compose itself only stops for a missing `TESSERARR_IMAGE_TAG` or
+`DB_PASSWORD`. With a complete `.env` it lists the services:
 
 ```bash
 docker compose config --services

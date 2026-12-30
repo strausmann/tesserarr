@@ -127,6 +127,11 @@ The `<env>` values of `phpunit.xml` do not override variables that are already s
 `base64:…` (the form `compose.dev.yaml` documents for `TESSERARR_PII_KEY` and `TESSERARR_BLIND_INDEX_KEY`) therefore reaches the
 tests as it is; tests that need the key bytes decode it with `PiiKeys::decode()` instead of reading the raw config string.
 
+**Database migrations: expand first, remove later.** Migrations only go forward; going back means restoring the backup
+`tesserarr:migrate` wrote and starting the previous image. A release first adds what the new code needs (a table, a
+column that is nullable or has a default, an index) and leaves what the previous release still uses. Dropping or
+renaming a column or table, or tightening a constraint, comes in the next minor release at the earliest.
+
 ### 5. Commit messages: Conventional Commits
 
 This is **mandatory**. [semantic-release](https://github.com/semantic-release/semantic-release) derives version numbers
@@ -234,6 +239,7 @@ npm run test:coverage                          # Vitest; resources/js/lib 80 %, 
 npm run build
 scripts/e2e/run.sh                             # Playwright against the built image (see "Browser tests")
 python -m pytest scripts/                      # release guard and registry rules (standard library only)
+python3 -m unittest discover -s e2e/experiments/v2   # the rules of experiment V2
 python3 scripts/base_images.py check           # base image pins on the allowlist, matching docker/Dockerfile
 python3 scripts/lockfile_sources.py            # locked downloads only from the expected hosts
 php artisan scramble:export                    # then `git status website/openapi`: nothing may change

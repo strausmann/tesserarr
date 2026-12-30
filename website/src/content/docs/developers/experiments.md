@@ -56,7 +56,7 @@ Only).
 - **Read `fromTemporary`, not only the device ID.** An entry with `true` stands for blocks of a download that is still
   running ([Syncthing 2.2.0 source](https://github.com/syncthing/syncthing/blob/v2.2.0/lib/model/model.go#L2666-L2706)).
   The runs of this experiment produced no such entry; the rule is covered by
-  `python3 -m unittest discover -s e2e/experiments/v2`.
+  `python3 -m unittest discover -s e2e/experiments/v2`, which CI runs.
 
 - It describes **now**. When the receiver moved the file away, the receiver dropped out of the list again. Whoever needs
   "has fetched it once" must remember the first time.

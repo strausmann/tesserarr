@@ -103,12 +103,59 @@ Normalbetrieb ungesetzt: Eine gesetzte Variable sperrt ihr Feld in der Oberfläc
 
 ## Variablen der Compose-Datei
 
-`deploy/compose.yaml` liest zwei weitere aus der `.env`: `TESSERARR_IMAGE_TAG` (der Image-Tag, Pflicht) und
-`TESSERARR_HTTP_BIND` (wo der Webserver auf dem Host lauscht, Standard `127.0.0.1:8080`).
+`deploy/compose.yaml` liest drei weitere aus der `.env`: `TESSERARR_IMAGE_TAG` (der Image-Tag, Pflicht),
+`TESSERARR_HTTP_BIND` (wo der Webserver auf dem Host lauscht, Standard `127.0.0.1:8080`) und `TESSERARR_MEDIA_DIR` (ein
+Ordner mit Medien auf diesem Host, nur lesend als `/media` eingehängt; leer heißt keiner).
+
+## Ein Passwort oder ein Reverb-Geheimnis ändern
+
+**Datenbank-Passwort.** PostgreSQL behält das Passwort seines ersten Starts, ändere es also auch in der Datenbank. Tipp
+das neue Passwort zweimal ein, wenn `psql` danach fragt, damit es nicht in der Shell-Historie landet:
+
+```bash
+docker compose exec postgres psql -U tesserarr -c '\password tesserarr'
+```
+
+Trag denselben Wert als `DB_PASSWORD` in die `.env` ein und führe `docker compose up -d --wait` aus.
+
+**Reverb.** Setz in der `.env` neue Werte für `REVERB_APP_KEY` und `REVERB_APP_SECRET` und führe
+`docker compose up -d --wait` aus. Offene Seiten verbinden sich nach dem Neuladen wieder.
+
+Nach jeder dieser Änderungen meldet der Selbsttest keinen Fehler:
+
+```bash
+docker compose exec web php artisan tesserarr:selftest
+```
+
+```text
+OK    database       The database answers.
+OK    reverb         The WebSocket server answers.
+...
+Result: ok
+```
+
+Die Schlüssel `APP_KEY`, `TESSERARR_PII_KEY` und `TESSERARR_BLIND_INDEX_KEY` werden anders gewechselt: siehe die Tabellen
+oben und [ohne die Schlüssel](/tesserarr/de/admin/backups-and-upgrades/#ohne-die-schlüssel).
+
+**Andere Geheimnisse** erneuerst du dort, wo sie benutzt werden:
+
+| Geheimnis | So erneuerst du es |
+| --- | --- |
+| API-Schlüssel von Sonarr, Radarr, Prowlarr oder Syncthing | Im Dienst einen neuen Schlüssel erzeugen, dann die [Verbindung](/tesserarr/de/admin/connections/) bearbeiten und ihn eintragen. |
+| Plex-Token | **Erneut anmelden** auf der Seite der Verbindung. |
+| Client-Secret eines OpenID-Connect-Anbieters | Beim Anbieter ein neues erzeugen und auf der Seite des Anbieters unter [Anmeldung](/tesserarr/de/admin/login-methods/#openid-connect) eintragen. |
+| Geheimnis der Header-Anmeldung | Den neuen Wert im Wächter und in `TESSERARR_HEADER_AUTH_SECRET` setzen, dann `docker compose up -d --wait`. Solange beide nicht übereinstimmen, melde dich anders an. |
+| Passwort oder Token des Mail-Kontos | Auf der [Seite der Mail-Einstellungen](/tesserarr/de/admin/mail/) neu eintragen. |
+| Satelliten-Token | Den Satelliten widerrufen und neu registrieren ([Satellit](/tesserarr/de/install/satellite/#widerrufen)). |
+| API-Token eines Kontos | Widerrufen und ein neues ausstellen ([Rollen und Token](/tesserarr/de/admin/roles-and-tokens/)). |
+| Token eines Tunnels | Den neuen in `tunnel.env` eintragen, dann `docker compose up -d tunnel` ([Tunnel](/tesserarr/de/install/tunnels/)). |
 
 ## Prüfe es
 
-Compose bricht mit dem Namen einer fehlenden Pflichtvariable ab. Mit vollständiger `.env` listet es die Dienste:
+Im Produktivbetrieb startet die Instanz nicht, solange ein Geheimnis leer oder noch `CHANGE_ME` ist: `APP_KEY`, die
+beiden Schlüssel für personenbezogene Daten, `DB_PASSWORD` und, mit Reverb, dessen drei Werte. `docker compose up` bricht
+dann bei `prepare` oder `migrate` ab, und `docker compose logs` nennt die Variable. Compose selbst bricht nur bei
+fehlendem `TESSERARR_IMAGE_TAG` oder `DB_PASSWORD` ab. Mit vollständiger `.env` listet es die Dienste:
 
 ```bash
 docker compose config --services

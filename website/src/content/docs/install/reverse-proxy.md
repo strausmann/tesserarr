@@ -13,6 +13,36 @@ Caddy, Traefik or nginx.
 - Set `APP_URL` to the public `https://` address.
 - Do not set the security headers at the proxy: the instance sends them itself, see [Security headers](/tesserarr/install/security-headers/).
 
+## Which address to trust
+
+The web server listens on `127.0.0.1:8080` of the host only. What to put into `TESSERARR_TRUSTED_PROXIES` depends on
+where the proxy runs.
+
+**Proxy on the host.** `web` sees it as the gateway of the stack's network:
+
+```bash
+docker network inspect tesserarr_default -f '{{(index .IPAM.Config 0).Gateway}}'
+```
+
+It prints one address. Docker may give the network another range after `docker compose down`, so fix the range in
+`compose.override.yaml` and use that gateway:
+
+```yaml
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 192.0.2.0/24
+          gateway: 192.0.2.1
+```
+
+`192.0.2.0/24` is a range reserved for examples: use a private range nothing else on your network uses.
+
+**Proxy in a container.** It cannot reach `127.0.0.1` of the host. Add it to the override file with a network it shares
+with `web` only and a fixed address, as [for a tunnel connector](/tesserarr/install/tunnels/#give-the-connector-a-network-of-its-own),
+forward to `http://web:8080` and trust that address. If the proxy runs in another compose project, join that network
+there as `external` and give the proxy a fixed address in it.
+
 ## When the proxy is not trusted
 
 The per-address limits count per client address: the token path (600 requests a minute, bad bearers included) and the
@@ -66,5 +96,5 @@ ok
 web-1  | 203.0.113.7 - - [29/Dec/2026:22:22:14 +0000] "GET /up HTTP/1.1" 200 2 "-" "curl/8.14.1"
 ```
 
-The line starts with the address of the client. When it shows the address of the proxy, `TESSERARR_TRUSTED_PROXIES` is
-not right.
+The line starts with the address of the client. When it shows the address of the proxy, put exactly that address into
+`TESSERARR_TRUSTED_PROXIES`, run `docker compose up -d` and check again.

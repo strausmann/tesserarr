@@ -73,9 +73,10 @@ Es gibt keine Registrierungsseite. Hol dir den einmaligen Einrichtungscode und �
 
 ## Medien auf diesem Host
 
-Um Ordner zu teilen, die auf derselben Maschine liegen, ohne [Satellit](/tesserarr/de/install/satellite/), entferne die
-Kommentarzeichen vor den beiden `volumes`-Einträgen für `/media` in `compose.yaml` (`web` und `worker`) und führe dann
-`docker compose up -d` aus. Die Container laufen als Benutzer `10001`, der die Ordner lesen können muss.
+Um Ordner zu teilen, die auf derselben Maschine liegen, ohne [Satellit](/tesserarr/de/install/satellite/), setz
+`TESSERARR_MEDIA_DIR` in der `.env` auf den Ordner, zum Beispiel `TESSERARR_MEDIA_DIR=/srv/media`, und führe
+`docker compose up -d` aus. `web` und `worker` sehen ihn nur lesend als `/media`. Die Container laufen als Benutzer
+`10001`, der die Ordner lesen können muss. Ohne die Einstellung sehen sie einen leeren Ordner, `./data/media`.
 
 ```bash
 docker compose exec worker ls /media

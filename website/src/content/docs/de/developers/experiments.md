@@ -57,7 +57,7 @@ senden“ und „Nur empfangen“).
 - **Prüfe `fromTemporary`, nicht nur die Geräte-ID.** Ein Eintrag mit `true` steht für Blöcke eines noch laufenden
   Downloads ([Quelltext von Syncthing 2.2.0](https://github.com/syncthing/syncthing/blob/v2.2.0/lib/model/model.go#L2666-L2706)).
   Die Läufe dieses Versuchs haben keinen solchen Eintrag erzeugt; die Regel sichert
-  `python3 -m unittest discover -s e2e/experiments/v2` ab.
+  `python3 -m unittest discover -s e2e/experiments/v2` ab, was auch die CI ausführt.
 
 - Es beschreibt den Stand **jetzt**. Hat der Empfänger die Datei wegverschoben, fiel er wieder aus der Liste. Wer „hat sie
   einmal abgeholt“ braucht, muss sich das erste Mal merken.

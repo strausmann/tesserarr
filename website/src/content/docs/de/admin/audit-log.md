@@ -29,7 +29,8 @@ die Einladungsbefehle, `user:lock` und `user:unlock`, `role:assign`, `grant:set`
 `satellite:register` und `satellite:revoke`, `connection:test`, `settings:set`, `index:rebuild` für eine genannte
 Freigabe, `setup-code`, `email:release-expired` (ein Eintrag je freigegebener Reservierung), `audit:prune` (ohne `--dry-run`,
 und nur wenn etwas gelöscht wurde; siehe unten), `pii:rotate` (ohne `--dry-run`; nur Zahlen) und `migrate` (`database.migrate`, geschrieben, sobald die Migrationen gelaufen sind, mit der
-Anzahl und dem Namen der Sicherungsdatei). Befehle, die nur lesen (`grant:list`, `settings:get`, `selftest`, `health`),
+Anzahl und dem Namen der Sicherungsdatei) und `restore` (`database.restore`, in die wiederhergestellte Datenbank
+geschrieben, mit dem Namen der Sicherung). Befehle, die nur lesen (`grant:list`, `settings:get`, `selftest`, `health`),
 schreiben nichts. Ein Test im Repository (`CliAuditTest`) schlägt fehl, wenn ein neuer Befehl in keiner dieser Gruppen
 steht.
 

@@ -103,14 +103,15 @@ Jede Änderung auf dieser Seite landet im [Protokoll](/tesserarr/de/admin/audit-
 
 ## Prüfe es
 
-Sperren und Entsperren gehen auch ohne Oberfläche (den letzten aktiven Betreiber kannst du nicht sperren):
+Sperren und Entsperren gehen auch ohne Oberfläche. Den letzten aktiven Betreiber kannst du nicht sperren; der Befehl
+antwortet dann `Refused: … is the last active operator. Make another account an operator first.`
 
 ```bash
-docker compose exec web php artisan tesserarr:user:lock alice
-docker compose exec web php artisan tesserarr:user:unlock alice
+docker compose exec web php artisan tesserarr:user:lock bob
+docker compose exec web php artisan tesserarr:user:unlock bob
 ```
 
 ```text
-Account Alice, alice (id 1) locked.
-Account Alice, alice (id 1) unlocked.
+Account Bob, bob (id 2) locked.
+Account Bob, bob (id 2) unlocked.
 ```

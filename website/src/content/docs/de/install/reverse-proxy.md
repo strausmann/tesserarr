@@ -14,6 +14,38 @@ Traefik oder nginx.
 - Setze `APP_URL` auf die öffentliche `https://`-Adresse.
 - Setz die Sicherheits-Header nicht am Proxy: Die Instanz sendet sie selbst, siehe [Sicherheits-Header](/tesserarr/de/install/security-headers/).
 
+## Welcher Adresse du vertraust
+
+Der Webserver lauscht nur auf `127.0.0.1:8080` des Hosts. Was in `TESSERARR_TRUSTED_PROXIES` gehört, hängt davon ab, wo
+der Proxy läuft.
+
+**Proxy auf dem Host.** `web` sieht ihn als Gateway des Netzes des Stacks:
+
+```bash
+docker network inspect tesserarr_default -f '{{(index .IPAM.Config 0).Gateway}}'
+```
+
+Der Befehl gibt eine Adresse aus. Docker kann dem Netz nach `docker compose down` einen anderen Bereich geben. Leg den
+Bereich deshalb in `compose.override.yaml` fest und nimm dessen Gateway:
+
+```yaml
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 192.0.2.0/24
+          gateway: 192.0.2.1
+```
+
+`192.0.2.0/24` ist ein für Beispiele reservierter Bereich: Nimm einen privaten Bereich, den in deinem Netz nichts anderes
+nutzt.
+
+**Proxy in einem Container.** Er erreicht `127.0.0.1` des Hosts nicht. Füg ihn in der Override-Datei mit einem Netz, das
+er sich nur mit `web` teilt, und einer festen Adresse hinzu, so wie
+[einen Tunnel-Connector](/tesserarr/de/install/tunnels/#dem-connector-ein-eigenes-netz-geben), leite auf
+`http://web:8080` weiter und vertraue dieser Adresse. Läuft der Proxy in einem anderen Compose-Projekt, binde dieses Netz
+dort als `external` ein und gib dem Proxy darin eine feste Adresse.
+
 ## Wenn dem Proxy nicht vertraut wird
 
 Die Grenzen je Adresse zählen je Client-Adresse: der Token-Pfad (600 Anfragen in der Minute, falsche Bearer
@@ -70,5 +102,5 @@ ok
 web-1  | 203.0.113.7 - - [29/Dec/2026:22:22:14 +0000] "GET /up HTTP/1.1" 200 2 "-" "curl/8.14.1"
 ```
 
-Die Zeile beginnt mit der Adresse des Clients. Steht dort die Adresse des Proxys, stimmt `TESSERARR_TRUSTED_PROXIES`
-nicht.
+Die Zeile beginnt mit der Adresse des Clients. Steht dort die Adresse des Proxys, trag genau diese Adresse in
+`TESSERARR_TRUSTED_PROXIES` ein, führe `docker compose up -d` aus und prüf noch einmal.

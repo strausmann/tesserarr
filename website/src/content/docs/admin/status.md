@@ -106,6 +106,8 @@ found. **Check again** asks the server once more. Looking changes nothing.
 | Live updates (Reverb) | the WebSocket server answers on `REVERB_HOST` and `REVERB_PORT` | it does not (fails); no `REVERB_APP_KEY` or `REVERB_HOST` is set, so the pages poll (warns) |
 | Storage directories | `storage/app`, `storage/framework`, `storage/logs` and `bootstrap/cache` can be written | one cannot (fails) |
 | App key | `APP_KEY` is set and fits the cipher | it is missing or has the wrong length (fails) |
+| Stored secrets | `APP_KEY` (or one of `APP_PREVIOUS_KEYS`) opens every secret stored with it: keys of connections, client secrets of sign-in providers, second factors; with nothing stored it says that there is nothing to check | one cannot be decrypted (fails, and names the column), see [without the keys](/tesserarr/admin/backups-and-upgrades/#without-the-keys) |
+| Personal data keys | `TESSERARR_PII_KEY` opens every stored address, PGP key, note and mail account value, and the blind index key finds the stored addresses; with nothing stored it says so | a value cannot be decrypted or an address is not found (fails, and names the column), or the keys are refused |
 | Passkey host | the relying-party id is the host of `APP_URL` or a parent domain of it, and so is the host of every allowed origin | it is not: passkeys then do not work (fails); `APP_URL` is not https (warns) |
 | Reverse proxy | no sign of a proxy that is not trusted | requests keep arriving with `X-Forwarded-For` from a private address that `TESSERARR_TRUSTED_PROXIES` does not name (warns): see [reverse proxy](/tesserarr/install/reverse-proxy/#when-the-proxy-is-not-trusted) |
 | HSTS | `TESSERARR_HSTS_MAX_AGE` is not set, empty, or a whole number of seconds | it is something else (`300s`, `-5`, a word): then no `Strict-Transport-Security` is sent, although a value is set (warns), see [Security headers](/tesserarr/install/security-headers/) |
@@ -134,6 +136,41 @@ healthcheck:
 
 The audit log of the console is on the [audit page](/tesserarr/admin/audit-log/): every command that changes something
 writes an entry with the origin *CLI*.
+
+## Watch the instance
+
+Tesserarr sends no alarm about itself. Two checks from outside cover it:
+
+| What | How | Alarm when |
+| --- | --- | --- |
+| The web interface | your monitoring (Uptime Kuma, for example) requests `https://media.example.org/up` every minute | the answer is not `200` with `ok` |
+| Database, worker, scheduler, Reverb, keys | `docker compose exec -T web php artisan tesserarr:selftest --json` from cron | the exit code is not 0 |
+| Connections (Sonarr, Radarr, Prowlarr, Plex, Syncthing) | `docker compose exec -T web php artisan tesserarr:connection:test --all` from cron | the exit code is not 0 |
+| Satellites | your monitoring watches the health of the satellite's container ([satellite](/tesserarr/install/satellite/#health-check)) | it is `unhealthy` |
+| Your own [backups](/tesserarr/admin/backups-and-upgrades/#make-a-backup) | `find /srv/backups -name '*.dump' -mtime -1 -size +0` | it prints nothing |
+
+For example, a crontab line that writes a line to the system log when something fails:
+
+```text
+*/10 * * * * cd /opt/tesserarr && docker compose exec -T web php artisan tesserarr:selftest --json > /dev/null || logger -p user.err "tesserarr selftest failed"
+```
+
+The stack's containers also have health checks: `docker compose ps` shows each service as `healthy`.
+
+```bash
+docker compose ps --format "table {{.Service}}\t{{.Status}}"
+```
+
+```text
+SERVICE     STATUS
+postgres    Up 2 days (healthy)
+reverb      Up 2 days (healthy)
+scheduler   Up 2 days (healthy)
+web         Up 2 days (healthy)
+worker      Up 2 days (healthy)
+```
+
+A container that is `unhealthy` is not restarted by itself; read `docker compose logs <service>`.
 
 ## Check it
 

@@ -13,7 +13,7 @@ relays, but the web interface and the API need a reachable address. Tesserarr ha
 | [Cloudflare Tunnel](#cloudflare-tunnel) | your domain is at Cloudflare | your domain |
 | [Tailscale Funnel](#tailscale-funnel) | your homelab is in a tailnet already | a `*.ts.net` name |
 
-**What we tested:** the stack side, with a stand-in connector on the compose network: the trusted proxy address, the
+**What we tested:** the stack side, with a stand-in connector on its own compose network: the trusted proxy address, the
 client address in the access log, the WebSocket upgrade and its origin check. The three services themselves were not run
 with an account; what this page says about them follows the linked documentation of their makers.
 
@@ -28,54 +28,67 @@ with an account; what this page says about them follows the linked documentation
   its own sign-in.
 - Do not add security headers at the tunnel, the instance [sends them itself](/tesserarr/install/security-headers/).
 
-## Give the connector a fixed address
+## Give the connector a network of its own
 
 For a connector that runs as a container, create `compose.override.yaml` next to `compose.yaml`. Compose reads it on its
-own. `192.0.2.0/24` is a range reserved for examples: replace it, here and below, with a private range that nothing else on your network uses.
+own. The connector gets a network `edge` that it shares with `web` only, so it cannot reach the database, and it reads its
+secrets from a file of its own, `tunnel.env`, which the other containers never see. `192.0.2.0/24` is a range reserved
+for examples: replace it, here and below, with a private range that nothing else on your network uses.
 
 ```yaml
 networks:
-  default:
+  edge:
     ipam:
       config:
         - subnet: 192.0.2.0/24
           ip_range: 192.0.2.128/25
           gateway: 192.0.2.1
 services:
+  web:
+    networks:
+      default: {}
+      edge: {}
   tunnel:
     image: <connector image, see below>
     restart: unless-stopped
+    env_file:
+      - tunnel.env
     networks:
-      default:
+      edge:
         ipv4_address: 192.0.2.10
 ```
 
-Then set `TESSERARR_TRUSTED_PROXIES=192.0.2.10` in `.env` and run `docker compose down` and
-`docker compose up -d`: an existing network is not changed in place. The connector reaches the instance at
-`http://web:8080`.
+Create `tunnel.env` with `chmod 600`, set `TESSERARR_TRUSTED_PROXIES=192.0.2.10` in `.env` and run
+`docker compose up -d`. The connector reaches the instance at `http://web:8080`. Check the separation:
+
+```bash
+docker compose exec tunnel getent hosts postgres || echo "postgres: not reachable"
+```
+
+```text
+postgres: not reachable
+```
+
+Some connector images have no shell; then `docker compose config` shows the networks of each service.
 
 ## Pangolin
 
 1. In Pangolin, create a [site](https://docs.pangolin.net/manage/sites/install-newt) and take its endpoint, id and secret.
-2. Use this service in the override file, with the three values in `.env`:
+2. Put them into `tunnel.env`:
 
-```yaml
-  tunnel:
-    image: fosrl/newt
-    restart: unless-stopped
-    environment:
-      PANGOLIN_ENDPOINT: ${PANGOLIN_ENDPOINT}
-      NEWT_ID: ${NEWT_ID}
-      NEWT_SECRET: ${NEWT_SECRET}
-    networks:
-      default:
-        ipv4_address: 192.0.2.10
+```text
+PANGOLIN_ENDPOINT=https://pangolin.example.org
+NEWT_ID=...
+NEWT_SECRET=...
 ```
 
-3. Create an [HTTP resource](https://docs.pangolin.net/manage/resources/public/http-https) on your domain with the
-   target `http`, `web`, `8080`, and switch its
-   [authentication](https://docs.pangolin.net/manage/resources/public/authentication) off.
-4. A target health check that calls the container by name needs that name in `TESSERARR_TRUSTED_HOSTS`, see
+3. In the override file use `image: fosrl/newt:<version>` for the `tunnel` service (a version from the
+   [releases](https://github.com/fosrl/newt/releases)).
+4. Create an [HTTP resource](https://docs.pangolin.net/manage/resources/public/http-https) on your domain with the
+   target `http`, `web`, `8080`. Then open the resource, go to **Authentication** and turn off
+   **Use Platform SSO** (and every other sign-in method you added), so that the
+   [authentication](https://docs.pangolin.net/manage/resources/public/authentication) page shows none.
+5. A target health check that calls the container by name needs that name in `TESSERARR_TRUSTED_HOSTS`, see
    [Configuration](/tesserarr/install/configuration/).
 
 Pangolin serves its resources through Traefik, which
@@ -86,24 +99,19 @@ Pangolin serves its resources through Traefik, which
 1. In the Cloudflare dashboard,
    [create a tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/)
    and copy its token.
-2. Use this service in the override file, with `TUNNEL_TOKEN` in `.env`:
+2. Put it into `tunnel.env` as `TUNNEL_TOKEN=...`.
+3. In the override file use these lines for the `tunnel` service (a version from the
+   [releases](https://github.com/cloudflare/cloudflared/releases)):
 
 ```yaml
-  tunnel:
-    image: cloudflare/cloudflared
-    restart: unless-stopped
+    image: cloudflare/cloudflared:<version>
     command: tunnel --no-autoupdate run
-    environment:
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
-    networks:
-      default:
-        ipv4_address: 192.0.2.10
 ```
 
-3. Add a published application with your host name and the service URL `http://web:8080`. Leave
+4. Add a published application with your host name and the service URL `http://web:8080`. Leave
    [HTTP Host Header](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/cloudflared-parameters/origin-parameters/)
-   empty.
-4. Check that [WebSockets](https://developers.cloudflare.com/network/websockets/) are on for the domain. Cloudflare
+   empty. Add no Cloudflare Access application for this host name.
+5. Check that [WebSockets](https://developers.cloudflare.com/network/websockets/) are on for the domain. Cloudflare
    closes a socket that carries no data for a while; live updates send their own pings.
 
 Cloudflare passes the visitor's address on in
@@ -114,7 +122,7 @@ connection, so it can read the traffic.
 
 Funnel [needs MagicDNS, HTTPS certificates and the `funnel` node attribute](https://tailscale.com/kb/1223/funnel) and
 publishes on port 443, 8443 or 10000 under a `*.ts.net` name. With Tailscale installed on the Docker host, no connector
-container is needed:
+container is needed. Put only this into `compose.override.yaml`:
 
 ```yaml
 networks:
@@ -125,8 +133,9 @@ networks:
           gateway: 192.0.2.1
 ```
 
-Put only this into `compose.override.yaml`, set `APP_URL=https://<machine>.<tailnet>.ts.net` and
-`TESSERARR_TRUSTED_PROXIES=192.0.2.1` (the host, seen from the container), recreate the stack, then publish the port:
+Set `APP_URL=https://<machine>.<tailnet>.ts.net` and `TESSERARR_TRUSTED_PROXIES=192.0.2.1` (the host, seen from the
+container), run `docker compose down` and `docker compose up -d` (an existing network is not changed in place), then
+publish the port:
 
 ```bash
 tailscale funnel --bg 8080
@@ -170,3 +179,26 @@ docker compose exec web php artisan tesserarr:selftest
 
 The access log line starts with the visitor's public address, not with `192.0.2.…`. The self-test keeps
 `OK    proxy          No sign of a reverse proxy that is not trusted.`
+
+## Back up, update and remove the connector
+
+**Back up:** `tunnel.env` and `compose.override.yaml`. The connectors keep nothing else that you need: Newt and
+`cloudflared` take their credentials from `tunnel.env`, and the tunnel itself is defined at the service. Tailscale on the
+host keeps its identity and its Funnel settings in its own state folder (`/var/lib/tailscale`); after a new installation
+of the host, sign in again and repeat `tailscale funnel --bg 8080`.
+
+**Update:** set the new version in the override file, then
+
+```bash
+docker compose pull tunnel
+docker compose up -d tunnel
+docker compose logs tunnel --tail 5
+```
+
+The log reports a connection to your tunnel service. Run the [check](#check-it) again. Tailscale updates with the
+packages of the host.
+
+**Remove:** first delete the resource (Pangolin) or the published application and the tunnel (Cloudflare), so that the
+address stops answering. Then delete the `tunnel` service, the `edge` network and the `web` lines from the override file,
+delete `tunnel.env`, empty `TESSERARR_TRUSTED_PROXIES` in `.env` and run `docker compose up -d --remove-orphans`.
+For Tailscale run `tailscale funnel reset` and check with `tailscale funnel status` that nothing is listed.

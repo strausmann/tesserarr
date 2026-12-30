@@ -96,14 +96,15 @@ Every change on this page is written to the [audit log](/tesserarr/admin/audit-l
 
 ## Check it
 
-Lock and unlock work without the interface, too (the last active operator cannot be locked):
+Lock and unlock work without the interface, too. The last active operator cannot be locked: the command then answers
+`Refused: … is the last active operator. Make another account an operator first.`
 
 ```bash
-docker compose exec web php artisan tesserarr:user:lock alice
-docker compose exec web php artisan tesserarr:user:unlock alice
+docker compose exec web php artisan tesserarr:user:lock bob
+docker compose exec web php artisan tesserarr:user:unlock bob
 ```
 
 ```text
-Account Alice, alice (id 1) locked.
-Account Alice, alice (id 1) unlocked.
+Account Bob, bob (id 2) locked.
+Account Bob, bob (id 2) unlocked.
 ```

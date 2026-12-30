@@ -237,6 +237,22 @@ Look up the newest release of Tesserarr on GitHub and remember it
 tesserarr:release-check
 ```
 
+## `tesserarr:restore`
+
+Restore a backup into the database; the current database is kept under another name
+
+### Aufruf
+
+```text
+tesserarr:restore [<file>]
+```
+
+### Argumente
+
+| Argument | Pflicht | Beschreibung |
+| --- | --- | --- |
+| `file` | nein | name of a backup in the backup folder; without it the backups are listed |
+
 ## `tesserarr:role:assign`
 
 Give an account a role (replaces its current role); keeps at least one active operator
@@ -304,7 +320,7 @@ tesserarr:satellite:run [--once]
 
 ## `tesserarr:selftest`
 
-Check the instance (database, migrations, worker, scheduler, Reverb, storage, app key, passkey host, sign-in timebox); exit 0 unless one failed
+Check the instance (database, migrations, worker, scheduler, Reverb, storage, app key, stored secrets, personal data keys, passkey host, sign-in timebox); exit 0 unless one failed
 
 ### Aufruf
 

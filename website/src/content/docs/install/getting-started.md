@@ -71,9 +71,10 @@ There is no sign-up page. Read the one-time setup code and open your `APP_URL`, 
 
 ## Media on this host
 
-To share folders that lie on the same machine, without a [satellite](/tesserarr/install/satellite/), uncomment the two
-`volumes` lines for `/media` in `compose.yaml` (`web` and `worker`), then run `docker compose up -d`. The containers run
-as user `10001`, which needs to be able to read the folders.
+To share folders that lie on the same machine, without a [satellite](/tesserarr/install/satellite/), set
+`TESSERARR_MEDIA_DIR` in `.env` to the folder, for example `TESSERARR_MEDIA_DIR=/srv/media`, and run
+`docker compose up -d`. `web` and `worker` see it read-only as `/media`. The containers run as user `10001`, which needs
+to be able to read the folders. Without the setting they see an empty folder, `./data/media`.
 
 ```bash
 docker compose exec worker ls /media
