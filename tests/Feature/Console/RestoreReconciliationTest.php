@@ -457,6 +457,8 @@ it('keeps the database in use unchanged when it is stopped during the swap', fun
 it('does not warn about its lock after a failed restore', function () {
     takeBackup($this->live, $this->snapshot);
     $this->restorer->during = fn () => throw new RestoreFailed('pg_restore exited with code 1');
+    // One swap for the command and its lock, as in the application.
+    app()->instance(DatabaseSwap::class, new DatabaseSwap(DB::connection('rec')->getConfig()));
     $logged = [];
     Log::listen(function (MessageLogged $message) use (&$logged): void {
         $logged[] = $message->message;
@@ -506,14 +508,14 @@ it('compares a backup of an older schema, and keeps the number of the installati
 it('reports the ways in that come back, and changes none of them', function () {
     $user = account('traveller');
     $share = DB::table('media_shares')->insertGetId(['name' => 'Films', 'site_type' => 'central', 'root_path' => '/srv/films']);
-    $grant = fn (?int $who, string $path) => DB::table('grants')->insert(['media_share_id' => $share, 'user_id' => $who, 'relative_path' => $path]);
+    $grant = fn (?int $who, string $path): int => (int) DB::table('grants')->insertGetId(['media_share_id' => $share, 'user_id' => $who, 'relative_path' => $path]);
     $passkey = DB::table('passkeys')->insertGetId(['user_id' => $user->id, 'name' => 'old phone', 'credential_id' => 'cred-1', 'credential' => '{}']);
     $identity = DB::table('identities')->insertGetId(['user_id' => $user->id, 'method' => 'oidc', 'provider_key' => 'acme', 'subject' => 'subject-1']);
     $code = str_repeat('d', 64);
     DB::table('recovery_codes')->insert(['user_id' => $user->id, 'factor' => 'totp', 'factor_ref' => 'x', 'code_hash' => $code]);
     DB::table('users')->where('id', $user->id)->update(['two_factor_secret' => 'sealed-old', 'two_factor_confirmed_at' => now()]);
-    $grant($user->id, 'private');
-    $grant(null, '');
+    $userRule = $grant($user->id, 'private');
+    $everybodyRule = $grant(null, '');
     takeBackup($this->live, $this->snapshot);
     DB::table('passkeys')->where('id', $passkey)->delete();
     DB::table('identities')->where('id', $identity)->delete();
@@ -524,8 +526,8 @@ it('reports the ways in that come back, and changes none of them', function () {
     $expected = [
         'passkey "old phone" removed', 'authenticator app removed or replaced', 'sign-in identity oidc/acme unlinked',
         'password changed', '1 recovery code(s) used or replaced',
-        'access rule on "Films" "private" removed', 'tesserarr:grant:set "private" --share-id='.$share.' --user=traveller --remove',
-        'access rule on "Films" (whole share) removed', 'tesserarr:grant:set --whole-share --share-id='.$share.' --remove',
+        'on "Films" "private" removed', 'tesserarr:grant:set --rule='.$userRule.' --remove',
+        '(whole share) removed', 'tesserarr:grant:set --rule='.$everybodyRule.' --remove', 'tesserarr:user:lock --id='.$user->id,
     ];
     $preview = restoreOutput(['--dry-run' => true]);
     expect($preview)->toContain(...$expected)->toContain('Would come back')
@@ -631,4 +633,115 @@ it('writes an audit entry of the console after a restore', function () {
     expect($everything)->not->toContain($token->accessToken->token)
         ->not->toContain($token->plainTextToken)
         ->not->toContain('@example.invalid');
+});
+
+it('suggests commands of fixed words and numbers only, whatever folders and accounts are called', function (string $name) {
+    $user = account('victim');
+    DB::table('users')->where('id', $user->id)->update(['username' => $name]);
+    $share = DB::table('media_shares')->insertGetId(['name' => $name, 'site_type' => 'central', 'root_path' => '/srv/films']);
+    $rule = DB::table('grants')->insertGetId(['media_share_id' => $share, 'user_id' => $user->id, 'relative_path' => $name]);
+    DB::table('passkeys')->insert(['user_id' => $user->id, 'name' => $name, 'credential_id' => 'cred-2', 'credential' => '{}']);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('grants')->delete();
+    DB::table('passkeys')->delete();
+
+    $output = restoreOutput(['--dry-run' => true]);
+
+    $commands = array_values(array_filter(array_map('trim', explode("\n", $output)), static fn (string $line): bool => str_starts_with($line, 'tesserarr:')));
+    expect($commands)->toEqualCanonicalizing(['tesserarr:user:lock --id='.$user->id, 'tesserarr:grant:set --rule='.$rule.' --remove'])
+        // The name is shown, as text.
+        ->and($output)->toContain($name);
+})->with([
+    'a substitution' => ['$(id)'],
+    'backticks' => ['`id`'],
+    'quotes' => ['a" ; id ; "\''],
+    'a leading minus' => ['--all'],
+]);
+
+it('takes the suggested commands as they are written', function () {
+    $user = account('traveller');
+    $share = DB::table('media_shares')->insertGetId(['name' => 'Films', 'site_type' => 'central', 'root_path' => '/srv/films']);
+    $rule = DB::table('grants')->insertGetId(['media_share_id' => $share, 'user_id' => $user->id, 'relative_path' => '$(id)']);
+
+    $this->artisan('tesserarr:grant:set', ['--rule' => (string) $rule, '--remove' => true])->assertExitCode(0);
+    $this->artisan('tesserarr:user:lock', ['--id' => (string) $user->id])->assertExitCode(0);
+
+    expect(DB::table('grants')->count())->toBe(0)
+        ->and(DB::table('users')->where('id', $user->id)->value('locked_at'))->not->toBeNull();
+    $this->artisan('tesserarr:grant:set', ['--rule' => (string) $rule, '--remove' => true])->assertExitCode(1);
+    $this->artisan('tesserarr:grant:set', ['--rule' => '1'])->assertExitCode(1);
+    $this->artisan('tesserarr:user:lock', ['--id' => '1 or 1=1'])->assertExitCode(1);
+    $this->artisan('tesserarr:user:lock', ['username' => 'keeper', '--id' => (string) $user->id])->assertExitCode(1);
+});
+
+/** An OIDC provider and the identity of $user at it. */
+function provider(User $user, array $with = []): int
+{
+    $id = (int) DB::table('oidc_providers')->insertGetId($with + [
+        'slug' => 'p'.Str::random(6), 'display_name' => 'Acme', 'issuer' => 'https://id.example.invalid',
+        'client_id' => 'client', 'enabled' => true, 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    DB::table('identities')->insert(['user_id' => $user->id, 'method' => 'oidc', 'provider_key' => 'oidc:'.$id, 'subject' => Str::random(8)]);
+
+    return $id;
+}
+
+function switched(string $key, mixed $value): void
+{
+    DB::table('app_settings')->updateOrInsert(['key' => $key], ['value' => json_encode($value)]);
+}
+
+it('switches off again the methods and providers switched off or removed since the backup', function () {
+    $disabled = provider($this->operator);
+    $removed = provider($this->operator, ['display_name' => 'Old IdP']);
+    switched('login.plex.enabled', true);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('oidc_providers')->where('id', $disabled)->update(['enabled' => false]);
+    DB::table('oidc_providers')->where('id', $removed)->delete();
+    switched('login.plex.enabled', false);
+    switched('login.passkey.enabled', false);
+
+    $preview = restoreOutput(['--dry-run' => true]);
+    expect($preview)->toContain('Switched off again: sign-in method plex');
+    $output = restoreOutput();
+
+    $settings = DB::table('app_settings')->pluck('value', 'key');
+    expect(DB::table('oidc_providers')->where('enabled', true)->count())->toBe(0)
+        ->and($settings['login.plex.enabled'])->toBe('false')
+        ->and($settings['login.passkey.enabled'])->toBe('false')
+        ->and($output)->toContain('sign-in provider #'.$disabled.' "Acme"')->toContain('"Old IdP"')
+        ->toContain('sign-in method passkey')->not->toContain('STAYS');
+});
+
+it('leaves on what the last operator needs to sign in, and warns', function () {
+    $only = provider($this->operator);
+    DB::table('users')->where('id', $this->operator->id)->update(['password' => null]);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('oidc_providers')->where('id', $only)->update(['enabled' => false]);
+    DB::table('users')->where('id', $this->operator->id)->update(['password' => 'set-meanwhile']);
+
+    $output = restoreOutput();
+
+    expect((bool) DB::table('oidc_providers')->value('enabled'))->toBeTrue()
+        ->and($output)->toContain('WARNING: sign-in provider #'.$only.' "Acme" was switched off or removed since the backup and STAYS ON')
+        ->not->toContain('Nothing was revoked');
+});
+
+it('reports the second factor rules the backup loosens, and changes none', function () {
+    $id = provider($this->operator, ['mfa_trust' => 'trust', 'auto_link_by_verified_email' => true]);
+    switched('login.plex.enabled', true);
+    switched('login.plex.mfa_trust', 'trust');
+    takeBackup($this->live, $this->snapshot);
+    DB::table('oidc_providers')->update(['mfa_trust' => 'require_own', 'auto_link_by_verified_email' => false]);
+    switched('login.plex.mfa_trust', 'require_own');
+    switched('mfa.required', true);
+
+    $output = restoreOutput();
+
+    expect($output)->toContain('the second factor for everybody is off again')
+        ->toContain('the second factor of plex is trusted more than before')
+        ->toContain('sign-in provider #'.$id.' "Acme" has its second factor trusted more than before')
+        ->toContain('links accounts by e-mail address by itself again')
+        ->and(DB::table('oidc_providers')->value('mfa_trust'))->toBe('trust')
+        ->and(DB::table('app_settings')->where('key', 'mfa.required')->exists())->toBeFalse();
 });

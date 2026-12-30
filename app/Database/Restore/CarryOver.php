@@ -37,6 +37,8 @@ use Laravel\Sanctum\PersonalAccessToken;
  */
 final class CarryOver
 {
+    public function __construct(private readonly SignInCarryOver $signIn) {}
+
     /**
      * Writes to $new inside the caller's transaction; the audit entries go to
      * the connection named $connection (the same database).
@@ -67,6 +69,7 @@ final class CarryOver
         });
         $this->reportRights($backup, $now, $result);
         $this->reportWaysIn($backup, $now, $result);
+        $this->signIn->apply($new, $backup, $now, $result);
 
         return $result;
     }
@@ -207,28 +210,30 @@ final class CarryOver
             }
             $current = $now->accounts[$id];
             $name = $account['username'];
-            $add = static function (string $what, string $remedy) use ($result, $id, $name): void {
-                $result->returning[] = ['id' => $id, 'username' => $name, 'what' => $what, 'remedy' => $remedy];
+            $add = static function (string $what, string $remedy, ?string $command = null) use ($result, $id, $name): void {
+                $result->returning[] = ['id' => $id, 'username' => $name, 'what' => $what, 'remedy' => $remedy, 'command' => $command];
             };
-            $resetFactor = sprintf('reset it on the page Users > %s > second factors, or lock: tesserarr:user:lock %s', $name, $name);
+            $lock = sprintf('tesserarr:user:lock --id=%d', $id);
+            $resetFactor = ['reset it on the Users page of this account under second factors, or lock the account', $lock];
             foreach ($backup->passkeys as $key => $passkey) {
                 if ($passkey['user'] === $id && ! isset($now->passkeys[$key])) {
-                    $add(sprintf('passkey "%s" removed since the backup', $passkey['name']), $resetFactor);
+                    $add(sprintf('passkey "%s" removed since the backup', $passkey['name']), ...$resetFactor);
                 }
             }
             if ($account['totp'] !== null && $account['totp'] !== $current['totp']) {
-                $add('authenticator app removed or replaced since the backup', $resetFactor);
+                $add('authenticator app removed or replaced since the backup', ...$resetFactor);
             }
             foreach ($backup->identities as $key => $identity) {
                 if ($identity['user'] === $id && ! isset($now->identities[$key])) {
                     $add(
                         sprintf('sign-in identity %s unlinked since the backup', $identity['name']),
-                        sprintf('the account removes it under Account > sign-in identities; until then: tesserarr:user:lock %s', $name),
+                        'the account removes it under Account > sign-in identities; until then lock it',
+                        $lock,
                     );
                 }
             }
             if ($account['password'] !== null && $account['password'] !== $current['password']) {
-                $add('password changed since the backup: the old one works again', sprintf('have the account change it on its Account page; until then: tesserarr:user:lock %s', $name));
+                $add('password changed since the backup: the old one works again', 'have the account change it on its Account page; until then lock it', $lock);
             }
             $gone = count(array_diff($backup->unusedCodes[$id] ?? [], $now->unusedCodes[$id] ?? []));
             if ($gone > 0) {
@@ -244,13 +249,10 @@ final class CarryOver
             $result->returning[] = [
                 'id' => $user,
                 'username' => $name ?? 'everybody',
-                'what' => sprintf('access rule on "%s" %s removed since the backup', $grant['share'], $grant['path'] === '' ? '(whole share)' : '"'.$grant['path'].'"'),
-                'remedy' => sprintf(
-                    'tesserarr:grant:set %s--share-id=%d %s--remove',
-                    $grant['path'] === '' ? '--whole-share ' : '"'.$grant['path'].'" ',
-                    $grant['shareId'],
-                    $name === null ? '' : '--user='.$name.' ',
-                ),
+                'what' => sprintf('access rule #%d on "%s" %s removed since the backup', $grant['id'], $grant['share'], $grant['path'] === '' ? '(whole share)' : '"'.$grant['path'].'"'),
+                'remedy' => 'remove the rule',
+                // Numbers only: a folder or an account can carry any name, and this line is meant to be copied.
+                'command' => sprintf('tesserarr:grant:set --rule=%d --remove', $grant['id']),
             ];
         }
     }

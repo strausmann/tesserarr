@@ -23,13 +23,21 @@ final class UserLock extends Command
     use FindsAccounts;
 
     protected $signature = 'tesserarr:user:lock
-        {username : the account, by username (never an e-mail address)}';
+        {username? : the account, by username (never an e-mail address)}
+        {--id= : the account by its number, instead of the username}';
 
     protected $description = 'Lock an account: it is signed out and cannot sign in or use its tokens; keeps at least one active operator';
 
     public function handle(RoleGuard $guard, AuditLogger $audit, LiveConnections $live): int
     {
-        $user = $this->findAccount((string) $this->argument('username'));
+        $username = $this->argument('username');
+        $id = $this->option('id');
+        if (is_string($username) === ($id !== null)) {
+            $this->error('Name the account by its username or with --id, not both.');
+
+            return self::FAILURE;
+        }
+        $user = is_string($username) ? $this->findAccount($username) : $this->findAccountById((string) $id);
         if ($user === null) {
             return self::FAILURE;
         }

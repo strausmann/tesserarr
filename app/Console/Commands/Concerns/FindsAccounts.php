@@ -38,6 +38,17 @@ trait FindsAccounts
         return $user;
     }
 
+    private function findAccountById(string $id): ?User
+    {
+        // Digits only: anything else is no number of an account.
+        $user = preg_match('/\A[0-9]{1,18}\z/', $id) === 1 ? User::query()->find((int) $id) : null;
+        if ($user === null) {
+            $this->error(sprintf('No account with the number "%s".', TerminalText::safe($id)));
+        }
+
+        return $user;
+    }
+
     private function describe(User $user): string
     {
         $name = TerminalText::safe($user->display_name);

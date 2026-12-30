@@ -48,12 +48,15 @@ final readonly class RestoreOutcome
         foreach ($carried->returned as $row) {
             $found[] = sprintf('  Account removed since the backup, back and locked: #%d %s', $row['id'], TerminalText::safe($row['username']));
         }
+        foreach ($carried->switchedOff as $what) {
+            $found[] = sprintf('  Switched off again: %s', TerminalText::safe($what));
+        }
         if ($found !== []) {
             $lines[] = ['line', $preview ? 'Would be taken over from the current database:' : 'Taken over from the current database:'];
             foreach ($found as $line) {
                 $lines[] = ['line', $line];
             }
-        } elseif ($carried->leftOpen === []) {
+        } elseif ($carried->leftOpen === [] && $carried->keptOn === []) {
             $lines[] = ['line', 'Nothing was revoked, locked or removed since the backup.'];
         }
         foreach ($carried->leftOpen as $row) {
@@ -85,7 +88,21 @@ final readonly class RestoreOutcome
                     TerminalText::safe($row['what']),
                     TerminalText::safe($row['remedy']),
                 )];
+                if ($row['command'] !== null) {
+                    // On a line of its own, built from fixed words and numbers only.
+                    $lines[] = ['line', '      '.$row['command']];
+                }
             }
+        }
+        foreach ($carried->keptOn as $what) {
+            $lines[] = ['warn', sprintf(
+                'WARNING: %s was switched off or removed since the backup and %s ON: no active operator could sign in without it. Check it now.',
+                TerminalText::safe($what),
+                $preview ? 'would stay' : 'STAYS',
+            )];
+        }
+        foreach ($carried->loosened as $what) {
+            $lines[] = ['warn', sprintf('Check by hand, not changed: %s.', TerminalText::safe($what))];
         }
 
         return $lines;

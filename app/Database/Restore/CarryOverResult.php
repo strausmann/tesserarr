@@ -34,7 +34,22 @@ final class CarryOverResult
     /** @var list<array{id: int, username: string, roles: string, before: string}> rights the backup gives back, not changed. worker-safe: one object per run, never shared. */
     public array $rights = [];
 
-    /** @var list<array{id: int|null, username: string, what: string, remedy: string}> ways in the backup gives back, not changed. worker-safe: one object per run, never shared. */
+    /** @var list<string> methods and providers switched off again. worker-safe: one object per run, never shared. */
+    public array $switchedOff = [];
+
+    /** @var list<int> ids of those providers, for the log. worker-safe: one object per run, never shared. */
+    public array $providersOff = [];
+
+    /** @var list<string> names of those methods, for the log. worker-safe: one object per run, never shared. */
+    public array $methodsOff = [];
+
+    /** @var list<string> methods and providers that stay on so that an operator gets in. worker-safe: one object per run, never shared. */
+    public array $keptOn = [];
+
+    /** @var list<string> second factor rules the backup loosens, not changed. worker-safe: one object per run, never shared. */
+    public array $loosened = [];
+
+    /** @var list<array{id: int|null, username: string, what: string, remedy: string, command: string|null}> ways in the backup gives back, not changed. worker-safe: one object per run, never shared. */
     public array $returning = [];
 
     /**
@@ -51,6 +66,10 @@ final class CarryOverResult
             'accounts_locked' => $ids($this->locked),
             'accounts_returned' => $ids($this->returned),
             'operators_left_open' => $ids($this->leftOpen),
+            'providers_disabled' => $this->providersOff,
+            'methods_disabled' => $this->methodsOff,
+            'kept_enabled' => $this->keptOn,
+            'rules_loosened' => count($this->loosened),
             'rights_regained' => $ids($this->rights),
             'accounts_to_check' => array_values(array_unique(array_filter(array_column($this->returning, 'id'), static fn (?int $id): bool => $id !== null))),
         ];

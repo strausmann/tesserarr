@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 namespace App\Database\Restore;
 
+use App\Mfa\MfaPolicy;
+use App\Mfa\UpstreamMfaTrust;
 use App\Models\User;
 use Illuminate\Database\Connection;
 
@@ -25,7 +27,9 @@ final readonly class AccessRecords
      * @param  array<string, array{user: int, name: string}>  $passkeys  by id and credential
      * @param  array<string, array{user: int, name: string}>  $identities  by account and subject
      * @param  array<int, list<string>>  $unusedCodes  account => hashes of unused recovery codes
-     * @param  array<string, array{user: ?int, share: string, path: string, shareId: int}>  $grants
+     * @param  array<string, array{id: int, user: ?int, share: string, path: string}>  $grants
+     * @param  array<int, array{created_at: string, issuer: string, name: string, enabled: bool, trust: string, autoLink: bool}>  $providers
+     * @param  array<string, mixed>  $settings  the sign-in and second factor switches, by key
      * @param  array<int, int>  $lastSeen  account => unix time of its latest session or passkey use
      */
     private function __construct(
@@ -39,11 +43,13 @@ final readonly class AccessRecords
         public array $unusedCodes,
         public array $grants,
         public array $lastSeen,
+        public array $providers,
+        public array $settings,
     ) {}
 
     public static function none(): self
     {
-        return new self(null, [], [], [], [], [], [], [], [], []);
+        return new self(null, [], [], [], [], [], [], [], [], [], [], []);
     }
 
     public static function read(Connection $db): self
@@ -113,14 +119,38 @@ final readonly class AccessRecords
         $grants = [];
         if ($has('grants') && $has('media_shares')) {
             $rows = $db->table('grants')->join('media_shares', 'media_shares.id', '=', 'grants.media_share_id')
-                ->orderBy('grants.id')->get(['grants.media_share_id', 'grants.user_id', 'grants.relative_path', 'media_shares.name']);
+                ->orderBy('grants.id')->get(['grants.id', 'grants.media_share_id', 'grants.user_id', 'grants.relative_path', 'media_shares.name']);
             foreach ($rows as $row) {
                 $grants[$row->media_share_id.'|'.($row->user_id ?? '').'|'.$row->relative_path] = [
+                    'id' => (int) $row->id,
                     'user' => $row->user_id === null ? null : (int) $row->user_id,
                     'share' => (string) $row->name,
                     'path' => (string) $row->relative_path,
-                    'shareId' => (int) $row->media_share_id,
                 ];
+            }
+        }
+
+        // Columns a backup of an older version does not have read as the default.
+        $providers = [];
+        if ($has('oidc_providers')) {
+            foreach ($db->table('oidc_providers')->orderBy('id')->get() as $row) {
+                $row = (array) $row;
+                $providers[(int) $row['id']] = [
+                    'created_at' => (string) ($row['created_at'] ?? ''),
+                    'issuer' => (string) ($row['issuer'] ?? ''),
+                    'name' => (string) ($row['display_name'] ?? ''),
+                    'enabled' => (bool) ($row['enabled'] ?? false),
+                    'trust' => (string) ($row['mfa_trust'] ?? UpstreamMfaTrust::DEFAULT->value),
+                    'autoLink' => (bool) ($row['auto_link_by_verified_email'] ?? false),
+                ];
+            }
+        }
+
+        $settings = [];
+        if ($has('app_settings')) {
+            $switches = $db->table('app_settings')->where('key', MfaPolicy::SETTING)->orWhere('key', 'like', 'login.%')->pluck('value', 'key');
+            foreach ($switches as $key => $value) {
+                $settings[(string) $key] = json_decode((string) $value, true);
             }
         }
 
@@ -135,6 +165,8 @@ final readonly class AccessRecords
             $unusedCodes,
             $grants,
             $lastSeen,
+            $providers,
+            $settings,
         );
     }
 
