@@ -35,7 +35,9 @@ An account that has or needs a second factor, and has proven none in its session
 interface. That holds for a session which is already open, too: after an update from an earlier build, such a session
 is asked once at its next request. API tokens are not affected. The pages behind a confirmation link and an invitation
 link stay open, because the link is their proof. A page that is already open is not left by itself: it shows a dialog
-("Second factor needed"), and "Continue" leads to the factor and back to the same page.
+("Second factor needed"), and "Continue" leads to the factor and back to the same page. Saving or any other button shows it
+every time; requests the page sends on its own show it once. On the invitation page the two ways on appear instead: the
+factor, or signing out.
 
 - Without any factor yet it lands on *Set up a second factor*: a passkey or the authenticator app, confirmed with its
   password (the one change the password alone may confirm).

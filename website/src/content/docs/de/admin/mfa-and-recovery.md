@@ -38,7 +38,8 @@ und keine Anfrage der Oberfläche. Das gilt auch für eine schon offene Sitzung:
 wird eine solche Sitzung bei der nächsten Anfrage einmal gefragt. API-Token sind nicht betroffen. Die Seiten hinter
 einem Bestätigungs- und einem Einladungslink bleiben offen, weil der Link ihr Nachweis ist. Eine schon offene Seite
 wird nicht von selbst verlassen: Sie zeigt einen Dialog („Zweiter Faktor nötig“), und „Weiter“ führt zum Faktor und
-zurück auf dieselbe Seite.
+zurück auf dieselbe Seite. Speichern oder ein anderer Knopf zeigt ihn jedes Mal, Anfragen, die die Seite von selbst sendet,
+nur einmal. Auf der Einladungsseite erscheinen stattdessen die zwei Wege: zum Faktor oder abmelden.
 
 - Ohne jeden Faktor landet es bei *Zweiten Faktor einrichten*: Passkey oder Authenticator-App, bestätigt mit dem Passwort
   (die einzige Änderung, die das Passwort allein bestätigen darf).
