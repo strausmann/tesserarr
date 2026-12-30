@@ -84,7 +84,7 @@ it('writes one audit entry per folder that was changed, with its path', function
     expect($entries)->toHaveCount(3)
         ->and($entries->map(fn ($e) => $e->context['path'])->all())->toBe(['Serien/Alpha', 'Serien/Beta', 'Filme'])
         ->and($entries[0]->context['audience'])->toBe('all')
-        ->and($entries[2]->context['user'])->toBe($this->friend->username);
+        ->and($entries[2]->context['account'])->toBe($this->friend->id);
 });
 
 it('writes an audit entry for every one of 120 folders granted and revoked, and only for the ones that really changed', function () {

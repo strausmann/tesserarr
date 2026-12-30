@@ -14,6 +14,7 @@ use App\Identity\LoginMethod;
 use App\Models\User;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Http\Request;
+use Laravel\Fortify\Events\TwoFactorAuthenticationChallenged;
 use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
 use Laravel\Fortify\Events\TwoFactorAuthenticationDisabled;
 use Laravel\Fortify\Events\TwoFactorAuthenticationEnabled;
@@ -65,6 +66,17 @@ final class SecondFactorEvents
         ($passkey ? SessionAuthContext::passkey($user) : SessionAuthContext::password($user))->store($this->request->session());
         // The session belongs to the account's current sign-in epoch (operator reset ends older ones).
         SignInEpoch::remember($this->request->session(), $user);
+        if ($event->remember) {
+            SignInEpoch::withdrawStaleRemember($user);
+        }
+    }
+
+    /** The password was right and the code is asked for: what waits for it ends with the account's sessions. */
+    public function challenged(TwoFactorAuthenticationChallenged $event): void
+    {
+        if ($this->request->hasSession()) {
+            $this->request->session()->put('login.epoch', (int) ($event->user->getAttributes()['sign_in_epoch'] ?? 0));
+        }
     }
 
     public function totpSetupStarted(TwoFactorAuthenticationEnabled $event): void
@@ -94,6 +106,7 @@ final class SecondFactorEvents
     public function totpRemoved(TwoFactorAuthenticationDisabled $event): void
     {
         $this->audit->record(AuditAction::TotpRemoved, Actor::user($event->user), $event->user);
+        $this->renewSession($event->user);
         $this->forgetCodesWithoutFactor($event->user);
     }
 
@@ -102,6 +115,7 @@ final class SecondFactorEvents
         $user = $event->user;
         if ($user instanceof User) {
             $this->audit->record(AuditAction::PasskeyRemoved, Actor::user($user), $user, ['passkey' => (int) $event->passkey->getKey()]);
+            $this->renewSession($user);
             $this->forgetCodesWithoutFactor($user);
         }
     }
@@ -114,9 +128,19 @@ final class SecondFactorEvents
         if (! $this->request->hasSession() || ! $this->request->user() instanceof User || ! $this->request->user()->is($user)) {
             return;
         }
+        // A new id: a copy of the cookie from before does not get the factor with it.
+        $this->request->session()->migrate(true);
         SessionAuthContext::proveSecondFactor($this->request->session(), $user, $fallback);
         if (! $this->codes->exists($user)) {
             RecoveryCodeView::offer($this->request->session(), $this->codes->regenerate($user, $factor, $ref));
+        }
+    }
+
+    /** The session of the account itself gets a new id when what proves it changes. */
+    private function renewSession(User $user): void
+    {
+        if ($this->request->hasSession() && $this->request->user() instanceof User && $this->request->user()->is($user)) {
+            $this->request->session()->migrate(true);
         }
     }
 

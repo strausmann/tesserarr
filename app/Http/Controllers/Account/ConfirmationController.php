@@ -155,6 +155,8 @@ final class ConfirmationController extends Controller
     private function confirmed(Request $request, User $user, SecurityAction $action, ProofKind $kind): JsonResponse
     {
         $proof = $this->proofs->issue($request->session(), $user, $action, $kind);
+        // A new id: a copy of the cookie from before does not get the proof with it.
+        $request->session()->migrate(true);
 
         return response()->json([
             'confirmed' => true,

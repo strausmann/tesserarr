@@ -66,6 +66,8 @@ final class AuditPresenter
     {
         $ids = $entries->filter(fn (AuditEntry $e) => in_array($e->actor_type, [Actor::USER, Actor::TOKEN], true))->pluck('actor_id')
             ->merge($entries->where('subject_type', 'user')->pluck('subject_id'))
+            // An entry names a further account by its id only; the name is looked up here.
+            ->merge($entries->map(fn (AuditEntry $e) => $e->context['account'] ?? null))
             ->filter()->unique()->values();
         $names = User::query()->whereIn('id', $ids)->get(['id', 'username', 'display_name'])
             ->mapWithKeys(fn (User $user) => [$user->id => $user->shownName()]);
@@ -96,7 +98,9 @@ final class AuditPresenter
                 default => is_string($entry->context['role'] ?? null) ? $entry->context['role'] : '#'.$entry->subject_id,
             },
             'outcome' => $entry->outcome->value,
-            'context' => $entry->context,
+            'context' => is_int($entry->context['account'] ?? null)
+                ? [...$entry->context, 'user' => (string) ($names[$entry->context['account']] ?? '#'.$entry->context['account'])]
+                : $entry->context,
         ])->all());
     }
 }

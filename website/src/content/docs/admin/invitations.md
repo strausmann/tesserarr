@@ -40,7 +40,8 @@ link is a way into it. Making one asks for a fresh passkey or authenticator code
 account, and an API token makes none. An account has one open recovery link at a time: a newer one, a factor reset, a
 redemption and a change of the account's address revoke the older ones. An owner with a confirmed address is told by
 mail that a link was issued, without the link. Redeeming it signs the account out everywhere, ends its "remember me"
-sign-ins and revokes its API tokens.
+sign-ins, revokes its API tokens and every open invitation it issued (the recovery section says how many), and drops an
+address change still waiting for its link.
 
 ## With artisan
 

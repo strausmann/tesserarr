@@ -77,7 +77,7 @@ it('keeps a role whose name looks like an address manageable and writes the name
     $this->actingAs($operator)->put('/roles/'.$role->id, ['permissions' => ['audit.view', 'catalog.browse']])->assertRedirect();
     $this->actingAs($operator)->put("/users/{$member->id}/role", ['role' => $name])->assertRedirect();
     $this->actingAs($operator)->put("/users/{$member->id}/role", ['role' => Roles::USER])->assertRedirect();
-    $this->actingAs($operator)->delete('/roles/'.$role->id)->assertRedirect('/roles');
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::ChangeRole))->delete('/roles/'.$role->id)->assertRedirect('/roles');
 
     $contexts = AuditEntry::query()->whereIn('action', [
         AuditAction::RoleCreated->value, AuditAction::RoleChanged->value, AuditAction::RoleAssigned->value, AuditAction::RoleDeleted->value,

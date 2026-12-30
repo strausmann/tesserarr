@@ -30,6 +30,10 @@ der deinem Konto einen neuen Anmeldeweg hinzufügt. Freigaben und Verlauf bleibe
 - Entfernt der Betreiber einen Faktor, bist du sofort überall abgemeldet. Ein Wiederherstellungslink ohne entfernten
   Faktor ändert nichts, bis er eingelöst wird.
 - Wird der Wiederherstellungslink eingelöst, bist du überall abgemeldet, „Angemeldet bleiben“ endet und deine
-  API-Token sind widerrufen.
-- Ein neues Passwort meldet deine anderen Sitzungen ab; die, in der du es änderst, bleibt, deine API-Token auch.
-- Eine Sperre meldet dich überall ab; Entsperren bringt keine Sitzung zurück.
+  API-Token sowie die von dir ausgestellten Einladungen sind widerrufen, und ein Adresswechsel, der noch auf seinen Link
+  wartet, verfällt.
+- Ein neues Passwort meldet deine anderen Sitzungen ab; die, in der du es änderst, bleibt, deine API-Token auch. Ein
+  Adresswechsel, der noch auf seinen Link wartet, verfällt, und eine Anmeldung anderswo, die noch nach dem zweiten
+  Faktor fragt, beginnt von vorn.
+- Eine Sperre meldet dich überall ab und verwirft einen Adresswechsel, der noch auf seinen Link wartet; Entsperren bringt
+  nichts davon zurück.

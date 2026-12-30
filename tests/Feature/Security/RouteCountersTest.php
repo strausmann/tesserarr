@@ -261,7 +261,7 @@ const NAMED = [
     'passkeys' => '10/60 30/60',
     'plex-callback' => '30/60',
     'plex-start' => '10/60',
-    'setup' => '5/60 20/3600 300/3600',
+    'setup' => '5/60 20/3600',
     'token-api-token' => '300/60',
     'two-factor' => '5/60 20/3600',
 ];

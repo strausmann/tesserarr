@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Invitations;
 
+use App\Accounts\AccountContainment;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
@@ -15,7 +16,6 @@ use App\Authorization\Permission;
 use App\Authorization\PrivilegeEscalation;
 use App\Authorization\RoleGuard;
 use App\Authorization\Roles;
-use App\Broadcasting\LiveConnections;
 use App\Concurrency\ConcurrencyBarrier;
 use App\Identity\AttachReason;
 use App\Identity\Identity;
@@ -24,7 +24,6 @@ use App\Identity\IdentityLinker;
 use App\Identity\LoginMethod;
 use App\Identity\Rules\Username;
 use App\Identity\UsernameDeriver;
-use App\Mfa\SignInEpoch;
 use App\Models\User;
 use App\Settings\SettingKey;
 use App\Settings\SettingsRegistry;
@@ -90,7 +89,7 @@ final class InvitationService
         private readonly OpenLinks $links,
         private readonly RecoveryNotice $notice,
         private readonly TokenRevoker $tokens,
-        private readonly LiveConnections $live,
+        private readonly AccountContainment $containment,
         private readonly ConcurrencyBarrier $barrier,
     ) {}
 
@@ -258,27 +257,16 @@ final class InvitationService
             throw new InvitationNotRedeemable($result);
         }
 
-        return $this->closeAfterRecovery($result);
-    }
-
-    /** After a recovery, whatever the account had open ends with its sessions (ADR-0030). */
-    private function closeAfterRecovery(RedeemedInvitation $result): RedeemedInvitation
-    {
-        if ($result->kind === InvitationKind::Recovery) {
-            $this->live->close((int) $result->user->getKey());
-        }
-
         return $result;
     }
 
     /**
      * A redeemed recovery link takes the account back (ADR-0030): every
      * session and "remember me" from before ends, its API accesses are revoked
-     * and no other recovery link stays. Runs inside the redemption.
+     * and it is contained like a locked one (AccountContainment). Runs inside the redemption.
      */
     private function takeBack(User $user): void
     {
-        SignInEpoch::raise($user);
         $by = Actor::user($user);
         foreach ($user->tokens()->orderBy('id')->get() as $token) {
             try {
@@ -287,7 +275,7 @@ final class InvitationService
                 // Revoked by somebody else since it was read: nothing left to take.
             }
         }
-        $this->links->revoke($this->links->recoveryFor((int) $user->getKey()), $by, 'account_recovered');
+        $this->containment->contain($user, $by, AccountContainment::RECOVERED);
     }
 
     /**
@@ -373,7 +361,7 @@ final class InvitationService
             throw new InvitationNotRedeemable($result);
         }
 
-        return $this->closeAfterRecovery($result);
+        return $result;
     }
 
     /**
@@ -388,10 +376,10 @@ final class InvitationService
         for ($attempt = 1; ; $attempt++) {
             try {
                 return $this->db->transaction(function () use ($tokenHash, $reservationHash, $claim, $ip, $factor): RedeemedInvitation|string {
-                    // The other recovery links of the account are locked with this one, in id order.
+                    // The links a recovery ends are locked with this one, in id order, before any account (ADR-0025).
                     $recovers = Invitation::query()->where('token_hash', $tokenHash)->value('for_user_id');
                     if ($recovers !== null) {
-                        $this->links->hold($this->links->recoveryFor((int) $recovers));
+                        $this->links->hold($this->links->endedByLock((int) $recovers));
                     }
                     $id = $this->store->consume($tokenHash, $reservationHash);
                     if ($id === null) {
@@ -461,6 +449,11 @@ final class InvitationService
     /** The identity already belongs to an account: sign that one in, leave the invitation unused. */
     private function adopt(Identity $identity, string $tokenHash, IdentityClaim $claim, string $ip): RedeemedInvitation|string
     {
+        // The rollback before let go of the links: they are locked again, before any account (ADR-0025).
+        $recovers = Invitation::query()->where('token_hash', $tokenHash)->value('for_user_id');
+        if ($recovers !== null) {
+            $this->links->hold($this->links->endedByLock((int) $recovers));
+        }
         $invitation = Invitation::query()->where('token_hash', $tokenHash)->first();
         if ($invitation === null) {
             return InvitationNotRedeemable::UNKNOWN;

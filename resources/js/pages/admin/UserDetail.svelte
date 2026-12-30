@@ -86,6 +86,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         links?: {
             lock: number;
             recovery: number;
+            issued?: number;
             roles: Record<string, number>;
         } | null;
         confirm?: typeof ensureConfirmed;
@@ -354,6 +355,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         canReset={actions?.reset === null}
         blocked={why(actions?.reset)}
         openLinks={links?.recovery ?? 0}
+        issuedLinks={links?.issued ?? 0}
         onreset={() => router.reload({ only: ['mfa', 'entries', 'links'] })}
     />
 
@@ -515,6 +517,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         name={shown}
                         hasAddress={email.confirmed !== null}
                         openLinks={links?.recovery ?? 0}
+                        issuedLinks={links?.issued ?? 0}
                     />
                 </div>
             {:else if actions?.recover === 'invitations'}

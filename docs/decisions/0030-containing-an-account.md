@@ -21,13 +21,15 @@ handed out and confirmations already possible must end with them (#34).
 
 ## Decision
 
-1. A recovery link, a reset of second factors, a role change, making or editing a role with administrative permissions
+1. A recovery link, a reset of second factors, a role change, making, editing or deleting a role with administrative permissions
    and switching "second factor for everybody" off need a fresh confirmation. Locking and revoking need none.
 2. A recovery link is made in the interface or on the command line only: never through an API token, never for the own
    account. The owner of a confirmed address is told by mail, without the link.
-3. A lock, a redeemed recovery and a new password raise the sign-in epoch and drop "remember me" (the session that
+3. Containing an account goes one way (`AccountContainment`). A lock, a redeemed recovery, a new password and a factor
+   reset raise the sign-in epoch, drop "remember me", an address change waiting for its link, a sign-in method being
+   linked, a sign-in still waiting for its second factor, and close the live connections after the commit (the session that
    changes the password stays). A recovery also revokes the API tokens of the account; a password change keeps them.
-4. A lock revokes every open link the account issued and every one made for it. A newer recovery link, a factor reset,
+4. A lock and a redeemed recovery revoke every open link the account issued and every one made for it. A newer recovery link, a factor reset,
    a redemption and a replaced account address revoke the other open recovery links of the account.
 5. A role change revokes, for good, the open invitations the account could no longer issue. Revoking an API token may
    take the invitations made with it along: the own ones always, another account's only with `invitations.revoke`.
@@ -45,8 +47,10 @@ handed out and confirmations already possible must end with them (#34).
 
 ## Consequences
 
-An account without a second factor cannot confirm these actions and sets one up first. Scripts that made recovery
-links through the API have to move to the command line or the interface.
+An account without a second factor cannot confirm these actions and sets one up first. The one exception: an account with
+neither a factor nor a confirmed address adds its first PGP key with its password. The token API never made recovery
+links (it ignores the field `user`), so no script changes. What a session proves or may do changes only under a new
+session id.
 
 ## Enforced by
 

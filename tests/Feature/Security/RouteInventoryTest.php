@@ -218,7 +218,7 @@ function auditedRouteCalls(): array
         ],
         'roles.destroy' => [
             'setup' => fn () => ['role' => Role::create(['name' => 'leavers', 'guard_name' => Roles::GUARD]), 'operator' => $operator()],
-            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->delete("/roles/{$c['role']->id}"),
+            'call' => fn (array $c) => $confirmed($c['operator'])->delete("/roles/{$c['role']->id}"),
             'expect' => $onRole(AuditAction::RoleDeleted),
         ],
         'setup.skip' => [

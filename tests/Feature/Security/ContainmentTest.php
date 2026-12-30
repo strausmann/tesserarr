@@ -8,8 +8,10 @@ declare(strict_types=1);
 use App\Audit\Actor;
 use App\Audit\AuditEntry;
 use App\Audit\AuditOutcome;
+use App\Audit\AuditPresenter;
 use App\Authorization\Permission;
 use App\Authorization\Roles;
+use App\Catalog\Grant;
 use App\Identity\IdentityClaim;
 use App\Identity\LoginMethod;
 use App\Invitations\InvalidInvitationRequest;
@@ -34,12 +36,15 @@ use App\Privacy\EmailReservationBlocked;
 use App\Privacy\InvalidConfirmationLink;
 use App\Privacy\PiiKeys;
 use App\Settings\Settings;
+use Illuminate\Broadcasting\Broadcasters\PusherBroadcaster;
+use Illuminate\Contracts\Broadcasting\Factory;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
 use Tests\Support\Mail\TestKeys;
@@ -271,7 +276,7 @@ it('revokes for good what a demoted account could not issue any more', function 
         'interface' => ui($this->operator)->withSession($session)->put("/users/{$issuer->id}/role", ['role' => Roles::USER])->assertSessionHasNoErrors(),
         'console' => $this->artisan('tesserarr:role:assign', ['username' => 'ina', 'role' => Roles::USER])->assertSuccessful(),
         'role changed' => ui($this->operator)->withSession($session)->put("/roles/{$role->getKey()}", ['permissions' => ['catalog.browse']])->assertSessionHasNoErrors(),
-        'role deleted' => ui($this->operator)->delete("/roles/{$role->getKey()}")->assertSessionHasNoErrors(),
+        'role deleted' => ui($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::ChangeRole))->delete("/roles/{$role->getKey()}")->assertSessionHasNoErrors(),
     };
 
     expect(revoked($link))->toBeTrue();
@@ -630,4 +635,182 @@ it('refuses a link of a locked issuer as before', function () {
     $issuer->forceFill(['locked_at' => now()])->save();
 
     expect(fn () => links()->redeem($issued->plainToken, oidcClaim('x'), '192.0.2.1'))->toThrow(InvitationNotRedeemable::class);
+});
+
+/* --- review of #325: one way to contain an account --- */
+
+it('drops an address waiting for its link, and a sign-in method being linked, when the account is contained', function (string $way) {
+    $user = User::factory()->withConfirmedEmail('old@example.org')->create();
+    $token = confirmTokenFor($user, 'thief@example.org');
+    DB::table('link_intents')->insert(['user_id' => $user->id, 'session_id_hash' => str_repeat('a', 64), 'target_method' => 'oidc', 'token_hash' => str_repeat('b', 64), 'expires_at' => now()->addHour()]);
+
+    if ($way === 'locked') {
+        ui($this->operator)->post("/users/{$user->id}/lock")->assertSessionHasNoErrors()->assertRedirect();
+        ui($this->operator)->delete("/users/{$user->id}/lock")->assertSessionHasNoErrors();
+    } else {
+        links()->redeem(links()->issue(Actor::cli('test'), InvitationKind::Recovery, $user)->plainToken, oidcClaim('back'), '192.0.2.1');
+    }
+
+    expect($user->refresh()->pending_email)->toBeNull()
+        ->and(DB::table('link_intents')->where('user_id', $user->id)->whereNull('used_at')->count())->toBe(0)
+        ->and(fn () => app(EmailConfirmation::class)->confirm($token))->toThrow(InvalidConfirmationLink::class);
+})->with(['locked', 'recovered']);
+
+it('revokes the invitations the account issued when a recovery link is redeemed', function (string $way) {
+    $user = inviter();
+    $issued = accessBy($user);
+    $recovery = links()->issue(Actor::cli('test'), InvitationKind::Recovery, $user);
+    expect(revoked($issued))->toBeFalse();
+
+    $claim = oidcClaim('back-'.$way);
+    if ($way === 'known identity') {
+        // Not an account the identity is new to: the redemption takes the other path (adopt).
+        $user->identities()->create(['method' => $claim->method, 'provider_key' => $claim->providerKey, 'subject' => $claim->subject]);
+    }
+    links()->redeem($recovery->plainToken, $claim, '192.0.2.1');
+
+    expect(revoked($issued))->toBeTrue()
+        ->and(AuditEntry::query()->where('action', 'invitation.revoke')->latest('id')->first()?->context['reason'] ?? null)->toBe('account_recovered');
+})->with(['new identity', 'known identity']);
+
+/** The session id a response hands to the browser. */
+function sessionIdOf(TestResponse $response): string
+{
+    return (string) $response->getCookie((string) config('session.cookie'))?->getValue();
+}
+
+it('gives the session a new id when what it proved or may do changes', function (string $step) {
+    $user = User::factory()->create();
+    $old = str_repeat('s', 40);
+    if ($step === 'factor removed') {
+        withConfirmedTotp($user);
+    }
+    // With credentials: a JSON request of the test sends no cookie otherwise.
+    $request = fn () => test()->actingAs($user)->withCredentials()->withCookie((string) config('session.cookie'), $old);
+
+    $response = match ($step) {
+        'password changed' => $request()->withSession(confirmedFor($user, SecurityAction::ChangePassword))->put(route('user-password.update'), ['current_password' => 'password', 'password' => 'a-long-password-1', 'password_confirmation' => 'a-long-password-1']),
+        'confirmed' => $request()->postJson('/confirmation/setup_totp/password', ['password' => 'password']),
+        'factor removed' => $request()->withSession(confirmedFor($user, ...SecurityAction::cases()))->deleteJson('/user/two-factor-authentication'),
+    };
+
+    $response->assertSessionHasNoErrors();
+    expect($response->status())->toBeLessThan(400)
+        ->and(sessionIdOf($response))->not->toBe('')->not->toBe($old);
+})->with(['password changed', 'confirmed', 'factor removed']);
+
+it('ends a copy of the session cookie with the password change', function () {
+    config(['session.driver' => 'database']);
+    $user = User::factory()->create();
+    $cookie = (string) config('session.cookie');
+    $old = sessionIdOf($this->post('/login', ['login' => $user->username, 'password' => 'password']));
+
+    app('auth')->forgetGuards();
+    $response = $this->withSession(confirmedFor($user, SecurityAction::ChangePassword))->withCookie($cookie, $old)->put(route('user-password.update'), ['current_password' => 'password', 'password' => 'a-long-password-1', 'password_confirmation' => 'a-long-password-1']);
+    $response->assertSessionHasNoErrors()->assertRedirect();
+    expect($user->fresh()->password)->not->toBe($user->password);
+    $new = sessionIdOf($response);
+
+    expect($old)->not->toBe('')->and($new)->not->toBe($old)
+        ->and(DB::table('sessions')->where('id', $old)->exists())->toBeFalse();
+    app('auth')->forgetGuards();
+    // The test keeps one session store for every request: emptied, so only the cookie counts.
+    app('session')->driver()->flush();
+    $this->withCookie($cookie, $old)->get('/account')->assertRedirect(route('login'));
+});
+
+it('drops a waiting second-factor question when the account is contained or gets a new password', function (bool $contained) {
+    $user = User::factory()->create();
+    $secret = withConfirmedTotp($user);
+    $this->post('/login', ['login' => $user->username, 'password' => 'password'])->assertRedirect(route('two-factor.login'));
+    if ($contained) {
+        SignInEpoch::raise(User::query()->findOrFail($user->id));
+    }
+
+    $this->post('/two-factor-challenge', ['code' => totpCode($secret)]);
+
+    expect(auth()->check())->toBe(! $contained);
+})->with(['contained' => true, 'nothing changed' => false]);
+
+it('takes back a remember-me cookie written by a sign-in that started before the change', function (bool $raised) {
+    $stale = User::factory()->create();
+    $stale->forceFill(['remember_token' => null])->save();
+    $stale->refresh();
+    if ($raised) {
+        SignInEpoch::raise(User::query()->findOrFail($stale->id));
+    }
+    request()->setLaravelSession(app('session.store'));
+
+    auth()->guard('web')->login($stale, true);
+
+    expect(DB::table('users')->where('id', $stale->id)->value('remember_token') === null)->toBe($raised);
+})->with(['raised in between' => true, 'nothing changed' => false]);
+
+it('takes the right setup code however many codes strangers got wrong', function () {
+    $this->operator->delete();
+    $code = app(SetupCode::class)->issue(Actor::cli('test'));
+    foreach (range(1, 300) as $i) {
+        $this->withServerVariables(['REMOTE_ADDR' => "2001:db8:{$i}::1"])->post('/setup', ['code' => 'wrong']);
+    }
+
+    $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.7'])->post('/setup', ['code' => 'wrong'])->assertTooManyRequests();
+    $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.8'])->post('/setup', ['code' => $code])->assertRedirect(route('setup.show'));
+});
+
+it('closes the live connections only once a recovery inside another transaction has committed', function () {
+    $user = User::factory()->create();
+    $recovery = links()->issue(Actor::cli('test'), InvitationKind::Recovery, $user);
+    $closed = [];
+    $pusher = Mockery::mock(Pusher\Pusher::class);
+    $pusher->shouldReceive('terminateUserConnections')->andReturnUsing(function (string $id) use (&$closed): object {
+        $closed[] = (int) $id;
+
+        return new stdClass;
+    });
+    $factory = Mockery::mock(Factory::class);
+    $factory->shouldReceive('connection')->andReturn(new PusherBroadcaster($pusher));
+    app()->instance(Factory::class, $factory);
+
+    DB::transaction(function () use ($recovery, &$closed): void {
+        links()->redeem($recovery->plainToken, oidcClaim('nested'), '192.0.2.1');
+        expect($closed)->toBe([]);
+    });
+
+    expect($closed)->toBe([$user->id]);
+});
+
+it('asks for a fresh factor before a role is deleted', function () {
+    $role = Role::create(['name' => 'leavers', 'guard_name' => Roles::GUARD]);
+
+    ui($this->operator)->deleteJson("/roles/{$role->getKey()}")->assertForbidden()->assertJson(['action' => 'change_role']);
+    expect(Role::query()->whereKey($role->getKey())->exists())->toBeTrue();
+});
+
+it('sets the first PGP key with the password, only for an account without factor and address', function (string $account, bool $allowed) {
+    $user = match ($account) {
+        'new', 'replacing' => User::factory()->create(),
+        'with address' => User::factory()->withConfirmedEmail('sam@example.org')->create(),
+    };
+    if ($account === 'replacing') {
+        $user->forceFill(['pgp_public_key' => TestKeys::pair()[0]])->save();
+    }
+
+    $response = ui($user)->postJson('/confirmation/pgp_key/password', ['password' => 'password']);
+
+    $response->assertStatus($allowed ? 200 : 403);
+})->with([['new', true], ['with address', false], ['replacing', false]]);
+
+it('writes no username into the log, only the account id, and shows the name', function () {
+    $friend = User::factory()->create(['username' => 'zelda-friend']);
+    $share = indexedShare(['Serien', 'Filme'], 'Logged');
+    ui($this->operator)->postJson("/api/v1/app/shares/{$share->id}/grants/bulk", ['paths' => ['Serien', 'Filme'], 'action' => 'grant', 'audience' => 'user', 'user_id' => $friend->id])->assertOk();
+    ui($this->operator)->deleteJson('/api/v1/app/grants/'.Grant::query()->where('user_id', $friend->id)->value('id'))->assertOk();
+    ui($friend)->patch(route('profile.update'), ['username' => 'zelda-renamed', 'display_name' => 'Zelda'])->assertSessionHasNoErrors();
+    ui(staff(Permission::UsersManage))->deleteJson("/users/{$this->operator->id}");
+
+    $logged = AuditEntry::query()->get()->map(fn (AuditEntry $entry) => json_encode($entry->context))->implode("\n");
+
+    expect($logged)->not->toContain('zelda')->not->toContain('"op"')
+        ->and(collect(app(AuditPresenter::class)->present(AuditEntry::query()->where('action', 'grant.create')->get()))->pluck('context.user')->unique()->all())
+        ->toBe(['Zelda']);
 });

@@ -8,37 +8,67 @@ declare(strict_types=1);
 namespace App\Accounts;
 
 use App\Audit\Actor;
+use App\Broadcasting\LiveConnections;
 use App\Invitations\OpenLinks;
 use App\Mfa\SignInEpoch;
 use App\Models\User;
+use App\Privacy\EmailConfirmation;
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Support\Facades\DB;
 
 /**
- * What a lock ends besides the lock itself (ADR-0030), for the web interface
- * and the console alike: every session and "remember me" of the account, and
- * every open invitation link it issued or that opens it. Unlocking brings
- * none of it back. API accesses stay: a locked account's are refused, and
- * they work again after unlock.
+ * The one way an account is contained (ADR-0030), so that no caller keeps a
+ * list of its own of what has to end:
  *
- * Both methods run inside the transaction of the lock: hold() before the
- * accounts are locked (lock order of ADR-0025), contain() after the change.
- * Live connections are closed by the caller after the commit.
+ * - endSessions(), for a new password and a factor reset: every session and
+ *   "remember me", an address still waiting for its confirmation (with its
+ *   link), a sign-in method being linked, and the open live connections.
+ * - contain(), for a lock and a redeemed recovery link: the same, and every
+ *   open invitation link the account issued or that opens it.
+ *
+ * Unlocking brings none of it back. API accesses are the caller's: a lock
+ * keeps them (refused while locked), a recovery revokes them.
+ *
+ * All methods run inside the transaction of the change: hold() before the
+ * accounts are locked (lock order of ADR-0025), the others after it. Live
+ * connections close once that transaction has committed.
  */
 final class AccountContainment
 {
-    public const REASON = 'account_locked';
+    public const LOCKED = 'account_locked';
 
-    public function __construct(private readonly OpenLinks $links) {}
+    public const RECOVERED = 'account_recovered';
+
+    public function __construct(
+        private readonly OpenLinks $links,
+        private readonly EmailConfirmation $email,
+        private readonly LiveConnections $live,
+        private readonly ConnectionInterface $db,
+    ) {}
 
     public function hold(User $account): void
     {
         $this->links->hold($this->links->endedByLock((int) $account->getKey()));
     }
 
-    /** @return int how many links were revoked */
-    public function contain(User $account, Actor $by): int
+    public function endSessions(User $account, Actor $by): void
     {
         SignInEpoch::raise($account);
+        // No waiting after it: whoever takes the account back may enter their own address at once.
+        $this->email->release($account, $by, block: false);
+        $this->db->table('link_intents')->where('user_id', $account->getKey())->whereNull('used_at')->update(['used_at' => now()]);
+        $id = (int) $account->getKey();
+        DB::afterCommit(fn () => $this->live->close($id));
+    }
 
-        return $this->links->revoke($this->links->endedByLock((int) $account->getKey()), $by, self::REASON);
+    /**
+     * @param  string  $reason  LOCKED or RECOVERED, for the log
+     * @return int how many links were revoked
+     */
+    public function contain(User $account, Actor $by, string $reason = self::LOCKED): int
+    {
+        $this->endSessions($account, $by);
+
+        return $this->links->revoke($this->links->endedByLock((int) $account->getKey()), $by, $reason);
     }
 }

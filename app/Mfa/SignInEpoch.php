@@ -20,8 +20,7 @@ use Illuminate\Support\Facades\DB;
  *
  * raise() is the one way a change ends what is signed in (ADR-0030): a lock, a
  * redeemed recovery link, a new password, a factor reset. "Remember me" goes
- * with it, or it would start a new session with the new number. Live
- * connections are closed by the caller, after the transaction.
+ * with it, or it would start a new session with the new number.
  */
 final class SignInEpoch
 {
@@ -39,6 +38,17 @@ final class SignInEpoch
         $row = DB::selectOne('update users set remember_token = null, sign_in_epoch = sign_in_epoch + 1 where id = ? returning sign_in_epoch', [$user->getKey()]);
         $user->forceFill(['remember_token' => null, 'sign_in_epoch' => (int) ($row->sign_in_epoch ?? 0)]);
         $user->syncOriginalAttributes(['remember_token', 'sign_in_epoch']);
+    }
+
+    /**
+     * A sign-in that loaded the account before the number was raised writes a new "remember me" afterwards, which
+     * would outlive the change: it is taken back.
+     */
+    public static function withdrawStaleRemember(User $user): void
+    {
+        DB::table('users')->where('id', $user->getKey())
+            ->where('sign_in_epoch', '<>', (int) ($user->getAttributes()['sign_in_epoch'] ?? 0))
+            ->update(['remember_token' => null]);
     }
 
     public static function outdated(Session $session, User $user): bool

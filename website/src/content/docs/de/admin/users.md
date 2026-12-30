@@ -60,7 +60,9 @@ Der erste Betreiber: Sobald die erste Einladung eingelöst ist, gibst du diesem 
 Ein gesperrtes Konto wird bei seiner nächsten Anfrage abgemeldet, kann sich nicht anmelden, und seine Token gelten
 nicht mehr. Seine Daten bleiben erhalten. Die Sperre beendet außerdem jede Sitzung und jedes „Angemeldet bleiben“
 endgültig (Entsperren bringt keines zurück) und widerruft die offenen Links, die das Konto ausgestellt hat oder die
-für es ausgestellt wurden; die Rückfrage vor dem Sperren sagt, wie viele. Eine Rolle zu vergeben oder zu ändern
+für es ausgestellt wurden; die Rückfrage vor dem Sperren sagt, wie viele. Ein Adresswechsel, der noch auf seinen Link
+wartet, und ein Anmeldeweg, der gerade verknüpft wird, verfallen ebenfalls. Eine Rolle zu vergeben, zu ändern oder zu
+löschen
 verlangt einen frischen Passkey oder Code der Authenticator-App und widerruft die offenen Einladungen, die das Konto
 nicht mehr ausstellen dürfte. Auf der Seite des Nutzers liegt die Sperre im Gefahrenbereich am Ende; Tesserarr fragt
 einmal nach, bevor es sperrt.

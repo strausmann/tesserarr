@@ -11,6 +11,7 @@ use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Audit\AuditLogger;
 use App\Authorization\Roles;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Settings\SettingsRegistry;
 use Illuminate\Support\Facades\Date;
@@ -112,7 +113,7 @@ it('names the deleted role on the log page, though the role is gone', function (
     $operator = User::factory()->operator()->create();
     $role = Role::create(['name' => 'helpers', 'guard_name' => Roles::GUARD]);
 
-    $this->actingAs($operator)->delete("/roles/{$role->id}")->assertRedirect();
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::ChangeRole))->delete("/roles/{$role->id}")->assertRedirect();
 
     $entry = AuditEntry::query()->where('action', 'role.delete')->sole();
     expect($entry->subject_type)->toBe('role')

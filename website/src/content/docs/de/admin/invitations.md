@@ -43,7 +43,9 @@ ist ein Weg hinein. Das Ausstellen verlangt einen frischen Passkey oder Code der
 Konto stellt niemand einen aus, und ein API-Token stellt keine aus. Ein Konto hat höchstens einen offenen
 Wiederherstellungslink: Ein neuer, ein Faktor-Reset, eine Einlösung und ein Wechsel der Adresse des Kontos widerrufen
 die älteren. Wer eine bestätigte Adresse hat, erfährt per Mail, dass ein Link ausgestellt wurde, ohne den Link. Wird er
-eingelöst, ist das Konto überall abgemeldet, „Angemeldet bleiben“ endet und seine API-Tokens sind widerrufen.
+eingelöst, ist das Konto überall abgemeldet, „Angemeldet bleiben“ endet, seine API-Tokens und alle offenen Einladungen,
+die es ausgestellt hat, sind widerrufen (der Abschnitt zur Wiederherstellung sagt, wie viele), und ein Adresswechsel, der
+noch auf seinen Link wartet, verfällt.
 
 ## Mit artisan
 

@@ -427,9 +427,10 @@ describe('Roles, dialogs and errors', () => {
                 options: { onSuccess?: () => void },
             ) => options.onSuccess?.(),
         );
+        const confirm = vi.fn().mockResolvedValue(true);
         await render(
             Roles,
-            { groups, roles, grantable: ['users.view'] },
+            { groups, roles, grantable: ['users.view'], confirm },
             { errors: { permissions: 'refused' } },
         );
 
@@ -459,14 +460,40 @@ describe('Roles, dialogs and errors', () => {
 
         button('roles.delete').click();
         flushSync();
-        const confirm = [
+        const submit = [
             ...document.querySelectorAll('[role="dialog"] button'),
         ].find((b) => b.textContent?.trim() === 'roles.delete')!;
-        confirm.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        submit.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await new Promise((done) => setTimeout(done));
+        expect(confirm).toHaveBeenCalledWith(
+            'change_role',
+            'confirmation.action.change_role',
+        );
         expect(inertia.router.delete).toHaveBeenCalledWith(
             '/roles/3',
             expect.anything(),
         );
+    });
+
+    it('deletes no role when the confirmation is cancelled', async () => {
+        const confirm = vi.fn().mockResolvedValue(false);
+        inertia.router.delete.mockClear();
+        await render(Roles, {
+            groups,
+            roles,
+            grantable: ['users.view'],
+            confirm,
+        });
+
+        button('roles.delete').click();
+        flushSync();
+        [...document.querySelectorAll('[role="dialog"] button')]
+            .find((b) => b.textContent?.trim() === 'roles.delete')!
+            .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await Promise.resolve();
+
+        expect(confirm).toHaveBeenCalled();
+        expect(inertia.router.delete).not.toHaveBeenCalled();
     });
 
     it('ignores keys other than the arrows, Home and End', async () => {

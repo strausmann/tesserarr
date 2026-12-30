@@ -8,6 +8,7 @@ declare(strict_types=1);
 use App\Accounts\AccountRemoval;
 use App\Authorization\Roles;
 use App\Http\Middleware\RequireConfirmation;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use Database\Seeders\RolesSeeder;
 use Illuminate\Contracts\Process\InvokedProcess;
@@ -132,7 +133,7 @@ it('ends an open subscription when the account loses the channel', function (Clo
     'locked on the console' => [fn () => expect(Artisan::call('tesserarr:user:lock', ['username' => 'watcher']))->toBe(0)],
     'another role on the console' => [fn () => expect(Artisan::call('tesserarr:role:assign', ['username' => 'watcher', 'role' => Roles::USER]))->toBe(0)],
     'the permission taken from the role' => [fn (User $watcher, User $operator) => test()->actingAs($operator)->put('/roles/'.Role::findByName('watcher', Roles::GUARD)->id, ['permissions' => []])->assertRedirect()],
-    'the role deleted' => [fn (User $watcher, User $operator) => test()->actingAs($operator)->delete('/roles/'.Role::findByName('watcher', Roles::GUARD)->id)->assertRedirect()],
+    'the role deleted' => [fn (User $watcher, User $operator) => test()->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::ChangeRole))->delete('/roles/'.Role::findByName('watcher', Roles::GUARD)->id)->assertRedirect()],
 ]);
 
 /** The signature the application would give this socket for the channel with these data. */

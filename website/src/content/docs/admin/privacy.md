@@ -27,7 +27,9 @@ and refuses a `TESSERARR_PII_KEY` that equals `APP_KEY`.
 
 - An account needs no address; it signs in with its username.
 - An address counts only after its owner opened the link sent to it. The link works once and for 60 minutes. Until
-  then the address is reserved for 24 hours; after that anybody may claim it again.
+  then the address is reserved for 24 hours; after that another account may claim it, and the account that held it waits
+  another 24 hours for it. The table `email_reservation_history` remembers this with the blind index of the address, not
+  the address itself.
 - One address belongs to one account. Entering an address that another account holds or reserves is refused with
   "This address is already the address of another account", without naming that account. A user can check ten
   addresses an hour; each refusal is in the audit log.
@@ -41,7 +43,7 @@ and refuses a `TESSERARR_PII_KEY` that equals `APP_KEY`.
 - The address a provider reports stays with that sign-in method. It is not unique, and no sign-in ever changes the
   account address. When an account has no address, *My account* offers the provider's address to take over.
 - Changing your own confirmed address needs a confirmation with your second factor, on every path (also an operator
-  on their own user page); it arrives with a later version.
+  on their own user page).
 - An operator enters an address for somebody on the user's page; it counts once its owner confirms it. A reservation
   can be released there at once.
 

@@ -17,6 +17,7 @@ use App\Invitations\InvitationService;
 use App\Invitations\SetupCode;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -28,13 +29,16 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  * becomes the first operator. Once an operator exists, the page is gone (404).
  *
  * The code is redeemed like an invitation: reserved here, completed by
- * FirstFactorController. Throttled per address and on refused codes in total
- * (limiter `setup`).
+ * FirstFactorController. Throttled per address (limiter `setup`) and on refused
+ * codes in total; the valid code never meets the total limit.
  */
 final class SetupController extends Controller
 {
-    /** Request attribute of a refused code, counted by the limiter `setup`. */
-    public const REFUSED = 'setup.refused';
+    /**
+     * Refused codes an hour over all addresses. It keeps strangers quiet and is no protection of the code: that is
+     * 32 random bytes (256 bits), which no rate of guesses reaches within its hours of validity.
+     */
+    public const REFUSALS_PER_HOUR = 300;
 
     public function __construct(
         private readonly SetupCode $setup,
@@ -65,22 +69,24 @@ final class SetupController extends Controller
             ? Invitation::query()->open()->where('token_hash', Invitation::hashOf($code))->first()
             : null;
         if ($invitation === null || $invitation->kind !== InvitationKind::Setup) {
-            return $this->refused($request);
+            return $this->refused();
         }
 
         try {
             $reservation = $this->invitations->reserve($code, (string) $request->ip());
         } catch (InvitationNotRedeemable) {
-            return $this->refused($request);
+            return $this->refused();
         }
         $reservation->store($request->session());
 
         return redirect()->route('setup.show');
     }
 
-    private function refused(Request $request): RedirectResponse
+    private function refused(): RedirectResponse
     {
-        $request->attributes->set(self::REFUSED, true);
+        // Counted and limited only here: a valid code never gets this far.
+        abort_if(RateLimiter::tooManyAttempts('setup.refused', self::REFUSALS_PER_HOUR), 429);
+        RateLimiter::hit('setup.refused', 3600);
 
         return back()->withErrors(['code' => __('setup.code_invalid')]);
     }

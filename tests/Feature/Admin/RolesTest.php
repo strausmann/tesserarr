@@ -132,7 +132,7 @@ it('moves the members of a deleted custom role to the user role', function () {
     $role = customRole('helper', [Permission::AuditView]);
     $member = User::factory()->withRole('helper')->create();
 
-    $this->actingAs($operator)->delete('/roles/'.$role->id)->assertRedirect('/roles');
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::ChangeRole))->delete('/roles/'.$role->id)->assertRedirect('/roles');
 
     expect(Role::query()->where('name', 'helper')->exists())->toBeFalse()
         ->and($member->fresh()?->getRoleNames()->all())->toBe([Roles::USER])
@@ -177,7 +177,7 @@ it('lets the actor delete an own role without members even when lacking the user
     $actor = coMaintainer();
     $empty = customRole('empty', [Permission::AuditView]);
 
-    $this->actingAs($actor)->delete('/roles/'.$empty->id)->assertRedirect('/roles');
+    $this->actingAs($actor)->withSession(confirmedFor($actor, SecurityAction::ChangeRole))->delete('/roles/'.$empty->id)->assertRedirect('/roles');
 
     expect(Role::query()->where('name', 'empty')->exists())->toBeFalse();
 });

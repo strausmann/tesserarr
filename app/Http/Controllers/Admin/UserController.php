@@ -222,7 +222,7 @@ final class UserController extends Controller
 
     /**
      * @param  list<string>  $roles  the roles the account can be given
-     * @return array{lock: int, recovery: int, roles: array<string, int>}
+     * @return array{lock: int, recovery: int, issued: int, roles: array<string, int>}
      */
     private function linksAtStake(User $user, array $roles): array
     {
@@ -234,6 +234,8 @@ final class UserController extends Controller
         return [
             'lock' => $this->links->endedByLock($user->id)->count(),
             'recovery' => $this->links->recoveryFor($user->id)->count(),
+            // Links the account made itself: they end when a recovery link is used.
+            'issued' => $this->links->issuedBy($user->id)->count(),
             'roles' => $byRole,
         ];
     }
@@ -431,10 +433,6 @@ final class UserController extends Controller
             $this->audit->record($action, $by, $user, [], AuditOutcome::Denied);
 
             return $this->refuse($request, 'last_operator', 409, 'lock', $e->getMessage());
-        }
-
-        if ($locked) {
-            $this->live->close($user->id);
         }
 
         // Back to the page the change was made on (the account page), not to the list; a toast says it was done.

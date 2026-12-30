@@ -27,7 +27,8 @@ use Illuminate\Support\Str;
  *
  * Which kinds an account may use: a passkey when it has one, a TOTP code
  * when its authenticator app is confirmed; the password only when it has
- * neither, and only to set up the first second factor; an account without a
+ * neither, and only to set up the first second factor (or, without a confirmed
+ * address, the first PGP key); an account without a
  * password in that situation a fresh upstream sign-in of the session, once
  * (UpstreamBootstrap, task 13).
  */
@@ -142,7 +143,10 @@ final class ConfirmationProofs
         // A session of an auto-linked identity that waits for the own factor
         // sets up no first one, with no kind of proof (task review I1).
         $pending = $session !== null && SessionAuthContext::of($session, $user)?->pendingIdentityId !== null;
-        if ($kinds === [] && $action->setsUpAFirstFactor() && $user->password !== null && ! $pending) {
+        // The first PGP key of an account that has no factor and no confirmed address yet (ADR-0030): it needs
+        // one before a first address where mail is only sent encrypted.
+        $firstKey = $action === SecurityAction::PgpKey && $user->pgp_public_key === null && $user->confirmedEmail() === null;
+        if ($kinds === [] && ($action->setsUpAFirstFactor() || $firstKey) && $user->password !== null && ! $pending) {
             $kinds[] = ProofKind::PasswordBootstrap;
         }
         // Operator ruling 02.12.2026 (Spec 9.3 item 3): the same condition for

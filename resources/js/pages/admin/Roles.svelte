@@ -218,12 +218,21 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     let deleting = $state<Role | null>(null);
 
-    function remove(): void {
-        if (deleting) {
-            router.delete(`/roles/${deleting.id}`, {
-                preserveScroll: true,
-                onFinish: () => (deleting = null),
-            });
+    async function remove(): Promise<void> {
+        const role = deleting;
+        if (!role) {
+            return;
+        }
+        // Closed first: the confirmation is a dialog of its own.
+        deleting = null;
+        // Deleting a role takes it from its members: like any change of a role (ADR-0030).
+        const openLinks = role.open_links ?? 0;
+        const label =
+            openLinks > 0
+                ? `${t('confirmation.action.change_role')} ${t('users.links.role_change', { count: openLinks })}`
+                : t('confirmation.action.change_role');
+        if (await confirm('change_role', label)) {
+            router.delete(`/roles/${role.id}`, { preserveScroll: true });
         }
     }
 </script>

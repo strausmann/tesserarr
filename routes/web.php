@@ -169,7 +169,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('roles', [RoleController::class, 'index'])->middleware('can:roles.manage')->name('roles.index');
     Route::post('roles', [RoleController::class, 'store'])->middleware('can:roles.manage')->defaults('audited', true)->name('roles.store');
     Route::put('roles/{role}', [RoleController::class, 'update'])->middleware(['can:roles.manage', 'confirmed:change_role'])->defaults('audited', true)->name('roles.update');
-    Route::delete('roles/{role}', [RoleController::class, 'destroy'])->middleware('can:roles.manage')->defaults('audited', true)->name('roles.destroy');
+    Route::delete('roles/{role}', [RoleController::class, 'destroy'])->middleware(['can:roles.manage', 'confirmed:change_role'])->defaults('audited', true)->name('roles.destroy');
 
     // API tokens (Tokens.dc.html, task 9): self-service for the own tokens
     // (seeing and revoking them); the form with tokens.manage_own, every

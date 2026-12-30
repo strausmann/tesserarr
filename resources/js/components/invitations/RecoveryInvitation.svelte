@@ -25,6 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         name,
         hasAddress = false,
         openLinks = 0,
+        issuedLinks = 0,
         confirm = ensureConfirmed,
         copy = (text: string) => navigator.clipboard.writeText(text),
     }: {
@@ -33,6 +34,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         hasAddress?: boolean;
         /** Open recovery links of the account: a new one ends them (ADR-0030). */
         openLinks?: number;
+        /** Open links the account issued itself: they end when the recovery link is used. */
+        issuedLinks?: number;
         confirm?: typeof ensureConfirmed;
         copy?: (text: string) => Promise<void>;
     } = $props();
@@ -88,6 +91,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {#if openLinks > 0}
         <p class="tr-note" role="note">
             {t('users.links.recovery', { count: openLinks })}
+        </p>
+    {/if}
+    {#if issuedLinks > 0}
+        <p class="tr-note" role="note">
+            {t('users.links.issued', { count: issuedLinks })}
         </p>
     {/if}
     {#if error}
