@@ -94,6 +94,9 @@ final class E2eLoginController extends Controller
             app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::RemoveAccount, ProofKind::Totp);
             // And e2e/header-settings.spec.ts switches the header sign-in on (task 15).
             app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::HeaderSignIn, ProofKind::Totp);
+            // And the keyboard checks of a factor reset and of a recovery invitation (ADR-0030).
+            app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::ResetFactors, ProofKind::Totp);
+            app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::RecoveryLink, ProofKind::Totp);
         }
 
         return redirect()->route($role === 'operator' ? 'dashboard' : 'friend.home');
