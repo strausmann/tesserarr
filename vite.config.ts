@@ -146,6 +146,9 @@ export default defineConfig({
             'resources/views/mail/*',
             // Generated: a Scramble export (scripts/test_openapi_quality.py).
             'scripts/fixtures/**',
+            // oxfmt 0.84 formats Svelte files by default. They were not formatted
+            // before; switching it on rewrites 78 files and is a change of its own.
+            '**/*.svelte',
             'website/**',
         ],
         sortTailwindcss: {
