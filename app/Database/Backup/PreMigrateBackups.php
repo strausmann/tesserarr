@@ -71,16 +71,18 @@ final class PreMigrateBackups
      * backup.
      *
      * $locked says whether the session that took the migration lock still holds
-     * it, and is asked once the dump has ended. Its connection does not
-     * reconnect, so a yes means the lock was held for the whole dump and no
-     * other run changed the database under it. A lock lost between that answer
+     * it. It is asked before the stale partial files are removed, as without the
+     * lock one of them may be another run's dump in progress, and again once the
+     * dump has ended. Its connection does not reconnect, so a yes then means the
+     * lock was held for the whole dump and no other run changed the database
+     * under it. A lock lost between that answer
      * and the rename does no harm: the dump is taken by then. Without the lock
      * the dump is discarded.
      *
      * @param  (Closure(): bool)|null  $locked
      *
      * @throws BackupFailed when the dump fails, is aborted or leaves an empty file
-     * @throws MigrationLockLost when the dump succeeded but the lock is gone
+     * @throws MigrationLockLost when the lock is gone, before the dump or after a successful one
      */
     public function write(DatabaseDumper $dumper, string $version, bool $midUpgrade = false, ?Closure $locked = null): BackupFile
     {
@@ -88,6 +90,9 @@ final class PreMigrateBackups
             throw new BackupFailed('the backup directory cannot be created');
         }
 
+        if ($locked !== null && ! $locked()) {
+            throw new MigrationLockLost;
+        }
         $this->removeStalePartials();
 
         $path = $this->directory.'/'.$this->name($version, $midUpgrade);

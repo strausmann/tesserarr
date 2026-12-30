@@ -281,8 +281,8 @@ function flickeringLock(Closure $gone): object
 it('starts over when the lock goes between the last check and the first migration', function () {
     waitMigration($this->migrationDir, '2099_01_01_000000_wait_one', 'wait_one');
     countingDumper(fn (int $call, string $path) => file_put_contents($path, 'dump'));
-    // Questions: after the dump, before the call of migrate, before the first migration.
-    flickeringLock(fn (int $asked) => $asked === 3);
+    // Questions: before and after the dump, before the call of migrate, before the first migration.
+    flickeringLock(fn (int $asked) => $asked === 4);
 
     $this->artisan('tesserarr:migrate')
         ->expectsOutputToContain('lost before anything was migrated; starting over')
@@ -296,7 +296,7 @@ it('starts over when the lock goes between the last check and the first migratio
 it('says nothing was migrated when the lock is gone at every first migration', function () {
     waitMigration($this->migrationDir, '2099_01_01_000000_wait_one', 'wait_one');
     countingDumper(fn (int $call, string $path) => file_put_contents($path, 'dump'));
-    flickeringLock(fn (int $asked) => $asked % 3 === 0);
+    flickeringLock(fn (int $asked) => $asked % 4 === 0);
 
     $this->artisan('tesserarr:migrate')
         ->expectsOutputToContain('lost 3 times; nothing was migrated')
@@ -425,7 +425,7 @@ it('keeps every older backup over three attempts and leaves one of this run', fu
     waitMigration($this->migrationDir, '2099_01_01_000000_wait_one', 'wait_one');
     $dumper = numberedDumper();
     // The lock goes after each finished backup, before the migration starts.
-    flickeringLock($thirdSucceeds ? fn (int $asked) => $asked === 2 || $asked === 4 : fn (int $asked) => $asked % 2 === 0);
+    flickeringLock($thirdSucceeds ? fn (int $asked) => $asked === 3 || $asked === 6 : fn (int $asked) => $asked % 3 === 0);
 
     $this->artisan('tesserarr:migrate')->assertExitCode($thirdSucceeds ? 0 : 1);
 
@@ -454,17 +454,34 @@ it('keeps the older backups and writes none when the lock goes during every dump
         ->and(glob($this->backupDir.'/*.partial') ?: [])->toBe([]);
 });
 
+it('leaves the unfinished dump of another run alone once the lock is gone', function () {
+    File::ensureDirectoryExists($this->backupDir);
+    $theirs = $this->backupDir.'/pre-migrate-20260101T000000.000000Z-0a1b2c3d-1.0.0.dump.partial';
+    file_put_contents($theirs, 'in progress');
+    waitMigration($this->migrationDir, '2099_01_01_000000_wait_one', 'wait_one');
+    $dumper = numberedDumper();
+    flickeringLock(fn (int $asked) => true);
+
+    $this->artisan('tesserarr:migrate')
+        ->expectsOutputToContain('lost 3 times; nothing was migrated')
+        ->assertExitCode(1);
+
+    expect(is_file($theirs))->toBeTrue()
+        ->and(file_get_contents($theirs))->toBe('in progress')
+        ->and($dumper->calls)->toBe(0);
+});
+
 it('keeps the clean backup when the lock goes during a later dump and another run migrates', function () {
     waitMigration($this->migrationDir, '2099_01_01_000000_wait_one', 'wait_one');
     $dumper = numberedDumper();
     flickeringLock(function (int $asked) {
         // Attempt 1 loses the lock after its backup, attempt 2 during its
         // dump, while another run migrates part of the way.
-        if ($asked === 3) {
+        if ($asked === 5) {
             DB::table('migrations')->insert(['migration' => '2099_01_00_000000_elsewhere', 'batch' => 99]);
         }
 
-        return $asked === 2 || $asked === 3;
+        return $asked === 3 || $asked === 5;
     });
 
     $this->artisan('tesserarr:migrate')->assertExitCode(0);
@@ -481,7 +498,7 @@ it('keeps the backup of an earlier attempt when the database has moved on since'
     waitMigration($this->migrationDir, '2099_01_01_000000_wait_one', 'wait_one');
     numberedDumper();
     flickeringLock(function (int $asked) {
-        if ($asked !== 2) {
+        if ($asked !== 3) {
             return false;
         }
         // Another release migrated part of the way while the lock was gone.
