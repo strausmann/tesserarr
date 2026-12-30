@@ -25,6 +25,7 @@ use App\Database\PostgresMigrationLock;
 use App\Http\Security\HstsMaxAge;
 use App\Http\Throttle\AddressKey;
 use App\Identity\Header\HeaderAuthConfig;
+use App\Identity\HostSessionGuard;
 use App\Identity\Oidc\DnsHostResolver;
 use App\Identity\Oidc\GuardedOidcClient;
 use App\Identity\Oidc\HostResolver;
@@ -45,6 +46,7 @@ use App\Validation\QuietPwnedVerifier;
 use App\Validation\TypeStrictValidator;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\Response;
+use Illuminate\Auth\AuthManager;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\ScheduledTaskStarting;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -162,6 +164,9 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
         $this->stopAfterAFailedType();
+
+        $auth = $this->app->make(AuthManager::class);
+        $auth->extend(HostSessionGuard::DRIVER, fn (Application $app, string $name) => HostSessionGuard::make($app, $app->make(AuthManager::class), $name));
 
         $this->refuseToStartWithPlaceholderSecrets();
         $this->refuseToServeWithoutPiiKeys();

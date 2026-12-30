@@ -107,6 +107,30 @@ it('refuses a role name that looks like the name of an existing role', function 
     'the German label of the other built-in role' => 'nutzer',
 ]);
 
+it('stores a role name in one form and refuses one that only differs in what cannot be seen', function (string $name) {
+    $operator = User::factory()->operator()->create();
+    $this->actingAs($operator)->postJson('/roles', ['name' => " Film \u{00A0} Club ", 'permissions' => []])->assertRedirect();
+    expect(Role::query()->where('name', 'Film Club')->exists())->toBeTrue();
+
+    $this->postJson('/roles', ['name' => $name, 'permissions' => []])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('name');
+})->with([
+    'two spaces' => 'Film  Club',
+    'an ideographic space' => "Film\u{3000}Club",
+    'an em space and a space' => "Film\u{2003} Club",
+    'fullwidth letters' => "\u{FF26}ilm Club",
+]);
+
+it('sees an own role stored with two spaces as the same name', function () {
+    $operator = User::factory()->operator()->create();
+    customRole('Movie  Night', [Permission::CatalogBrowse]);
+
+    $this->actingAs($operator)->postJson('/roles', ['name' => 'Movie Night', 'permissions' => []])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('name');
+});
+
 it('takes a role name that only resembles one', function (string $name) {
     $operator = User::factory()->operator()->create();
     customRole('family', [Permission::CatalogBrowse]);

@@ -43,6 +43,7 @@
     "account.codes.title": "Wiederherstellungscodes",
     "account.confirm.button": "Adresse bestätigen",
     "account.confirm.description": "Drück den Knopf, damit diese Adresse die Adresse deines Kontos wird.",
+    "account.confirm.open_again": "Öffne den Link aus der Mail noch einmal, um deine Adresse zu bestätigen.",
     "account.confirm.title": "E-Mail-Adresse bestätigen",
     "account.display.title": "Anzeige",
     "account.edit_profile": "Namen ändern",

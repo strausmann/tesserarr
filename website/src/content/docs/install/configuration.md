@@ -82,11 +82,11 @@ If you added a variable for Reverb to `.env` that the compose file does not list
 ### The session cookie
 
 With an `APP_URL` that starts with `https://`, the session cookie is `Secure` and its name starts with `__Host-`
-(only that exact host, over https, can set it). With `SESSION_DOMAIN` set or another `SESSION_PATH` the prefix is left
-out. With an `http://` `APP_URL` nothing changes and the installation works as before.
+(only that exact host, over https, can set it). The cookie of "remember me" gets the same prefix. With `SESSION_DOMAIN`
+set or another `SESSION_PATH` the prefix is left out. With an `http://` `APP_URL` nothing changes and the installation works as before.
 
-- **After the update that brought this, everybody on an https installation signs in once more**: the cookie has a new
-  name, so the old sessions are not found.
+- **After the update that brought this, everybody on an https installation signs in once more**, also who had chosen
+  "remember me": both cookies have new names. A cookie of the former name is not accepted any more and is removed.
 - Such an installation has to be opened over https. A browser does not send a `Secure` cookie over http, so signing in
   there fails. When a request for the host of `APP_URL` arrives as http, the [self-test](/tesserarr/admin/status/#self-test)
   warns: usually a proxy that is not in `TESSERARR_TRUSTED_PROXIES`, see [reverse proxy](/tesserarr/install/reverse-proxy/).

@@ -20,13 +20,14 @@ application does not trust, a request over https arrives as http.
 
 ## Decision
 
-1. Cookies are `Secure` when `APP_URL` is https, whatever the request looks like; the session cookie then has the
-   `__Host-` prefix where its attributes allow it. `SESSION_SECURE_COOKIE` overrides. The self-test reports a request
-   for that host that arrived as http.
+1. Cookies are `Secure` when `APP_URL` is https, whatever the request looks like; the session cookie and the one of
+   "remember me" then have the `__Host-` prefix where their attributes allow it. `SESSION_SECURE_COOKIE` overrides. The
+   self-test reports a request for that host that arrived as http.
 2. No page is stored (`no-store`). Where the browser can encrypt (https or localhost), the history entry of a page of
-   an account is encrypted. Every answer names its account; a tab drops its key when the server answered for another one
-   or another tab heard of one. A document restored by the browser is loaded again. Over plain http the client shows no
-   kept page, and encryption is never asked there.
+   an account is encrypted. Every answer names its account and when the server looked. A tab drops its key when the
+   server answered for another account, another tab heard of one, a live channel is refused, or the idle time of the
+   sign-in has passed; a late answer about an earlier account is loaded again. A restored document that shows an
+   account is loaded again. Over plain http the client shows no kept page, and encryption is never asked there.
 3. A route asks its permission before it looks up the record it names, so a missing and a forbidden record answer alike.
 4. The audit log keeps an account as its ID; names are looked up when it is shown.
 5. The API allows no cross-origin calls; a socket is accepted from an origin that matches scheme, host and port.
@@ -39,12 +40,13 @@ application does not trust, a request over https arrives as http.
 
 ## Consequences
 
-Sessions of an https installation end once. Such an installation must be opened over https. The browser keeps the ID
-of the last account in local storage.
+Sessions and "remember me" of an https installation end once. Such an installation must be opened over https. The
+browser keeps the ID of the last account in local storage. A tab that hears nothing keeps its pages for Back until the
+idle time has passed.
 
 ## Enforced by
 
-`tests/Feature/Security/SessionCookieTest.php`, `HistoryProtectionTest.php`, `RouteModelAnswersTest.php`,
+`tests/Feature/Security/SessionCookieTest.php`, `RememberCookieTest.php`, `HistoryProtectionTest.php`, `RouteModelAnswersTest.php`,
 `CorsTest.php`, `resources/js/lib/history-guard.test.ts`, `e2e/history.spec.ts`.
 
 ## Revisit when

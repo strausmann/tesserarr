@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { guardHistory, noteAccount } from './history-guard';
 
 function fakeWindow(
@@ -27,16 +27,26 @@ function fakeWindow(
         ['historyIv', 'iv'],
     ]);
     const shared = new Map<string, string>();
+    let tick = () => {};
     const script =
         documentAccount === undefined
             ? null
             : {
                   textContent: JSON.stringify({
-                      props: { accountId: documentAccount },
+                      props: { accountId: documentAccount, accountAt: 100 },
                   }),
               };
     const win = {
-        document: { querySelector: () => script },
+        document: {
+            querySelector: () => script,
+            addEventListener: (
+                name: string,
+                listener: (event: never) => void,
+            ) => listeners.push([name, listener]),
+        },
+        setInterval: (run: () => void) => {
+            tick = run;
+        },
         sessionStorage: storage(tab),
         localStorage: storage(shared),
         history,
@@ -57,7 +67,12 @@ function fakeWindow(
     };
     const show = (persisted: boolean) => emit('pageshow', { persisted });
 
-    return { win, history, reload, pop, show, tab, shared };
+    const wake = () => emit('visibilitychange', {});
+    const timer = () => tick();
+    const last = (account: string, at = 0) =>
+        shared.set('tesserarr.last-account', JSON.stringify({ account, at }));
+
+    return { win, history, reload, pop, show, wake, timer, last, tab, shared };
 }
 
 const clear = { page: { component: 'admin/Users', props: { users: [] } } };
@@ -115,9 +130,9 @@ describe('the account of a tab', () => {
         ['nobody', null],
     ])('drops the key of the tab once an answer is for %s', (_name, next) => {
         const { win, tab } = fakeWindow(null);
-        noteAccount(7, win);
+        noteAccount({ accountId: 7 }, win);
 
-        noteAccount(next, win);
+        noteAccount({ accountId: next }, win);
 
         expect(tab.has('historyKey')).toBe(false);
         expect(tab.has('historyIv')).toBe(false);
@@ -126,17 +141,17 @@ describe('the account of a tab', () => {
     it('keeps the key on the first page and while the account stays', () => {
         const { win, tab } = fakeWindow(null);
 
-        noteAccount(7, win);
-        noteAccount(7, win);
+        noteAccount({ accountId: 7 }, win);
+        noteAccount({ accountId: 7 }, win);
 
         expect(tab.has('historyKey')).toBe(true);
     });
 
     it('drops the key before going back once another tab heard of another account', () => {
-        const { win, tab, shared, pop } = fakeWindow(null);
-        noteAccount(7, win);
+        const { win, tab, last, pop } = fakeWindow(null);
+        noteAccount({ accountId: 7 }, win);
         guardHistory(win);
-        shared.set('tesserarr.last-account', '8');
+        last('8');
 
         const stop = pop(sealed);
 
@@ -147,7 +162,7 @@ describe('the account of a tab', () => {
 
     it('keeps the key when going back in step with the other tabs', () => {
         const { win, tab, pop } = fakeWindow(null);
-        noteAccount(7, win);
+        noteAccount({ accountId: 7 }, win);
         guardHistory(win);
 
         pop(sealed);
@@ -157,7 +172,7 @@ describe('the account of a tab', () => {
 
     it('takes the account of the document first: a sign-in that ended drops the key before the page is shown', () => {
         const { win, tab } = fakeWindow(sealed, 'back_forward', null);
-        noteAccount(7, win);
+        noteAccount({ accountId: 7 }, win);
 
         guardHistory(win);
 
@@ -166,7 +181,7 @@ describe('the account of a tab', () => {
 
     it('keeps the key of a document of the same account', () => {
         const { win, tab } = fakeWindow(sealed, 'back_forward', 7);
-        noteAccount(7, win);
+        noteAccount({ accountId: 7 }, win);
 
         guardHistory(win);
 
@@ -174,17 +189,92 @@ describe('the account of a tab', () => {
     });
 });
 
+describe('a late answer', () => {
+    it('is told apart from the newer one of this tab or another, and drops the key', () => {
+        const { win, tab, shared } = fakeWindow(null);
+        noteAccount({ accountId: null, accountAt: 200 }, win);
+        tab.set('historyKey', 'key');
+
+        expect(noteAccount({ accountId: 7, accountAt: 199 }, win)).toBe(false);
+
+        expect(tab.has('historyKey')).toBe(false);
+        // It does not become the account the other tabs hear of.
+        expect(shared.get('tesserarr.last-account')).toContain('"account":""');
+    });
+
+    it.each([
+        ['a newer answer for another account', 8, 201],
+        ['an older answer for the same account', 7, 199],
+        ['an answer after the clock of the server was set back', 8, -200],
+    ])('is not %s', (_name, accountId, accountAt) => {
+        const { win } = fakeWindow(null);
+        noteAccount({ accountId: 7, accountAt: 200 }, win);
+
+        expect(noteAccount({ accountId, accountAt }, win)).toBe(true);
+    });
+});
+
+describe('a sign-in that runs out without an answer', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    function signedIn() {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const fake = fakeWindow(null);
+        guardHistory(fake.win);
+        noteAccount({ accountId: 7, sessionSeconds: 7200 }, fake.win);
+
+        return fake;
+    }
+
+    it.each([
+        ['the timer', (fake: ReturnType<typeof fakeWindow>) => fake.timer()],
+        ['the tab shown again', (fake) => fake.wake()],
+        ['going back', (fake) => fake.pop(sealed)],
+    ] as [string, (fake: ReturnType<typeof fakeWindow>) => void][])(
+        'drops the key on %s, by the clock',
+        (_name, happens) => {
+            const fake = signedIn();
+            vi.setSystemTime(Date.now() + 7199_000);
+            happens(fake);
+            expect(fake.tab.has('historyKey')).toBe(true);
+
+            vi.setSystemTime(Date.now() + 1000);
+            happens(fake);
+
+            expect(fake.tab.has('historyKey')).toBe(false);
+        },
+    );
+});
+
 describe('a document the browser kept', () => {
-    it('is loaded again, and loses the key when the tab is behind', () => {
-        const { win, tab, shared, reload, show } = fakeWindow(null);
-        noteAccount(7, win);
+    it('is loaded again when it shows an account, and loses the key when the tab is behind', () => {
+        const { win, tab, last, reload, show } = fakeWindow(null);
+        noteAccount({ accountId: 7 }, win);
         guardHistory(win);
-        shared.set('tesserarr.last-account', '');
+        last('');
 
         show(true);
 
         expect(tab.has('historyKey')).toBe(false);
         expect(reload).toHaveBeenCalled();
+    });
+
+    // An invitation or a confirmation link: its token lives in the memory of the document only.
+    it('is left as it is when it shows no account, also after another document of the tab signed in', () => {
+        const { win, reload, show, shared, tab } = fakeWindow(
+            null,
+            'navigate',
+            null,
+        );
+        guardHistory(win);
+        tab.set('tesserarr.tab-account', '7');
+        shared.set('tesserarr.last-account', '{"account":"7","at":300}');
+
+        show(true);
+
+        expect(reload).not.toHaveBeenCalled();
     });
 
     it('is left alone when it was loaded from the server', () => {

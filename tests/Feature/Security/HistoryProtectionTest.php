@@ -64,7 +64,14 @@ it('names the account in every answer, a partial one too', function () {
 
     expect($page['props']['accountId'])->toBe($user->id)
         ->and($partial->json('props.accountId'))->toBe($user->id)
-        ->and($partial->json('props'))->not->toHaveKey('audience');
+        ->and($partial->json('props'))->not->toHaveKey('audience')
+        // When the server looked, and how long an idle sign-in lasts (lib/history-guard.ts).
+        ->and($partial->json('props.accountAt'))->toBeGreaterThan($page['props']['accountAt'])
+        ->and($partial->json('props.sessionSeconds'))->toBe((int) config('session.lifetime') * 60);
+});
+
+it('gives a page without an account no idle time to watch', function () {
+    expect(pageOf($this->get('/login'))['props']['sessionSeconds'])->toBeNull();
 });
 
 it('drops the key after a sign-out, asked by the account or forced on it', function (Closure $end) {
@@ -84,12 +91,18 @@ it('drops the key after a sign-out, asked by the account or forced on it', funct
     }],
 ]);
 
-it('lets nobody keep a copy of a page of an account', function (array $headers) {
-    $response = $this->actingAs(User::factory()->operator()->create())->get('/account', $headers);
+it('lets nobody keep a copy of a page of an account', function (bool $visit) {
+    $this->actingAs(User::factory()->operator()->create());
+    $response = $this->get('/account')->assertOk();
+    if ($visit) {
+        // With the version of the page: the answer is the page as JSON, not the 409 of an outdated tab.
+        $response = $this->get('/account', ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) pageOf($response)['version']])
+            ->assertOk()->assertHeader('X-Inertia', 'true');
+    }
 
     expect($response->headers->hasCacheControlDirective('no-store'))->toBeTrue()
         ->and($response->headers->hasCacheControlDirective('private'))->toBeTrue();
 })->with([
-    'the first load' => [[]],
-    'a visit' => [['X-Inertia' => 'true', 'X-Inertia-Version' => 'x']],
+    'the first load' => [false],
+    'a visit' => [true],
 ]);

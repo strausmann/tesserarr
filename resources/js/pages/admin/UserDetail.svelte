@@ -22,6 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import SharesSeen from '@/components/users/SharesSeen.svelte';
     import type { SharesView } from '@/components/users/SharesSeen.svelte';
     import { locale, t } from '@/lib/i18n';
+    import { isBuiltInRole, roleName } from '@/lib/roles';
     import { identityLabel } from '@/lib/ways';
 
     // One account for the operator (User-Detail.dc.html, issue #284): the role, the ways to sign in, the second
@@ -105,27 +106,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             : null;
     }
 
-    const isBuiltIn = (name: string | null): boolean =>
-        name === 'operator' || name === 'user';
-
-    function roleLabel(name: string | null): string {
-        return isBuiltIn(name)
-            ? t(`roles.name.${name}`)
-            : (name ?? t('users.no_role'));
-    }
-
     /** The built-in roles and the own ones apart, so that a name alone never says which is which. */
     const roleGroups = $derived(
         [
-            { label: 'roles.built_in', roles: roles.filter(isBuiltIn) },
+            { label: 'roles.built_in', roles: roles.filter(isBuiltInRole) },
             {
                 label: 'roles.own',
-                roles: roles.filter((name) => !isBuiltIn(name)),
+                roles: roles.filter((name) => !isBuiltInRole(name)),
             },
         ].filter((group) => group.roles.length > 0),
     );
 
-    const role = $derived(roleLabel(account.role));
+    const role = $derived(roleName(account.role, t));
     const date = (iso: string): string =>
         new Date(iso).toLocaleDateString(locale(), { dateStyle: 'medium' });
 
@@ -292,7 +284,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             <optgroup label={t(group.label)}>
                                 {#each group.roles as option (option)}
                                     <option value={option}>
-                                        {roleLabel(option)}
+                                        {roleName(option, t)}
                                     </option>
                                 {/each}
                             </optgroup>

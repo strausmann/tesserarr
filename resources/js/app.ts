@@ -55,9 +55,12 @@ initializeFlashToast();
 trackVisibleViewport();
 
 // The account the server answered for, on every page it sends (lib/history-guard.ts).
-router.on('beforeUpdate', (event) =>
-    noteAccount(event.detail.page.props.accountId),
-);
+// A late answer about an account that is not signed in any more is not left on the screen.
+router.on('beforeUpdate', (event) => {
+    if (!noteAccount(event.detail.page.props)) {
+        window.location.reload();
+    }
+});
 
 // <html lang> follows the language after Inertia visits too (lib/i18n.ts):
 // `navigate` for visits that change the page, `success` for a form that

@@ -83,11 +83,12 @@ ergänzt, die die Compose-Datei nicht nennt, trage sie in einer `compose.overrid
 ### Das Sitzungs-Cookie
 
 Beginnt `APP_URL` mit `https://`, ist das Sitzungs-Cookie `Secure` und sein Name beginnt mit `__Host-` (nur genau dieser
-Host kann es setzen, und nur über https). Ist `SESSION_DOMAIN` gesetzt oder `SESSION_PATH` ein anderer, entfällt das
-Präfix. Mit einer `APP_URL` mit `http://` ändert sich nichts, die Installation läuft wie bisher.
+Host kann es setzen, und nur über https). Das Cookie von „Angemeldet bleiben“ bekommt dasselbe Präfix. Ist
+`SESSION_DOMAIN` gesetzt oder `SESSION_PATH` ein anderer, entfällt das Präfix. Mit einer `APP_URL` mit `http://` ändert sich nichts, die Installation läuft wie bisher.
 
-- **Nach der Aktualisierung, die das eingeführt hat, melden sich auf einer https-Installation alle einmal neu an**: Das
-  Cookie hat einen neuen Namen, die alten Sitzungen werden nicht mehr gefunden.
+- **Nach der Aktualisierung, die das eingeführt hat, melden sich auf einer https-Installation alle einmal neu an**, auch
+  wer „Angemeldet bleiben“ gewählt hatte: Beide Cookies haben neue Namen. Ein Cookie mit dem bisherigen Namen wird nicht
+  mehr angenommen und gelöscht.
 - Eine solche Installation muss über https geöffnet werden. Über http sendet ein Browser ein `Secure`-Cookie nicht, das
   Anmelden scheitert dort. Kommt eine Anfrage für den Host von `APP_URL` als http an, warnt der
   [Selbsttest](/tesserarr/de/admin/status/#selbsttest): meist ein Proxy, der nicht in `TESSERARR_TRUSTED_PROXIES` steht,

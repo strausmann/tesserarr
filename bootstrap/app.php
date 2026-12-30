@@ -6,6 +6,7 @@ use App\Http\Middleware\AccessLog;
 use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Middleware\AddVersionHeader;
 use App\Http\Middleware\EnsureLoginMethodEnabled;
+use App\Http\Middleware\ForgetPlainRememberCookie;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LimitRequestBody;
@@ -140,6 +141,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'throttle:'.AppServiceProvider::TOKEN_API_TOKEN_LIMITER,
             SubstituteBindings::class,
         ]);
+
+        // Ahead of the sign-in check, which answers a visitor without a session before the rest of the group runs.
+        $middleware->web(prepend: [ForgetPlainRememberCookie::class]);
 
         $middleware->web(append: [
             // Before anything reads the account: a locked one is signed out.

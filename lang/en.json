@@ -43,6 +43,7 @@
     "account.codes.title": "Recovery codes",
     "account.confirm.button": "Confirm the address",
     "account.confirm.description": "Press the button to make this address the address of your account.",
+    "account.confirm.open_again": "Open the link from the mail again to confirm your address.",
     "account.confirm.title": "Confirm your email address",
     "account.display.title": "Display",
     "account.edit_profile": "Edit name",

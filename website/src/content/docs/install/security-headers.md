@@ -24,13 +24,19 @@ go on to show the pages of an account without another load, so no copy of it is 
 
 The interface keeps the pages a person has seen in the browser history, so that Back is instant.
 
-- Over https (and on `localhost`) these entries are encrypted, and the key is dropped on the first page without an
-  account and when another account signs in. Back then asks the server again.
+- Over https (and on `localhost`) these entries are encrypted. A tab drops its key, so that Back asks the server again,
+  as soon as it hears of a change: on a page without an account, on an answer for another account, when the live
+  connection of a page (status, satellites) is refused after a lock or a sign-out, and when the idle time of the sign-in
+  (`SESSION_LIFETIME`) has passed without an answer.
 - Over plain http a browser cannot encrypt. The interface then shows no kept page at all: Back loads the page from the
   server.
 
 Other tabs of the same browser follow: before Back shows anything, a tab drops its key when another tab has heard of
 another account or of none.
+
+A tab cannot act on what it has not heard. When a sign-in is ended on the server (a lock, a reset, a sign-out from
+elsewhere) and no tab of the browser makes a request, a page without a live connection keeps its key until the idle time
+has passed: until then Back still shows the pages it has seen. What is on the screen stays until the next request.
 
 ### HSTS: off until you switch it on
 

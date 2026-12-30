@@ -235,24 +235,6 @@ docker compose up -d --wait
 Satelliten und API-Token funktionieren weiter, denn die Datenbank enthält ihre Hashes. Passkeys funktionieren, solange
 `APP_URL` denselben Hostnamen hat.
 
-## Nach einer Wiederherstellung
-
-Eine Wiederherstellung bringt die Datenbank zurück, wie sie war, auch das, was du seit der Sicherung entzogen hast:
-angemeldete Sitzungen, widerrufene API-Token und Satelliten-Token, offene Einladungen, aufgehobene oder fehlende
-Sperren, verbrauchte Wiederherstellungscodes, entfernte Konten, alte Passwörter und zweite Faktoren. Nach einer
-Wiederherstellung, und sofort, wenn ein Einbruch der Anlass war:
-
-1. Melde alle ab:
-
-   ```bash
-   docker compose exec postgres psql -U tesserarr -d tesserarr -c 'TRUNCATE sessions' -c 'UPDATE users SET remember_token = NULL'
-   ```
-
-2. Sperr wieder, wer gesperrt war, und entferne wieder, wer entfernt war.
-3. Widerrufe wieder die API-Token, Satelliten und Einladungen, die du widerrufen hattest.
-4. Bitte alle, deren zweiter Faktor seither zurückgesetzt oder deren Wiederherstellungscodes verbraucht wurden, sie zu
-   erneuern, oder [setz den Faktor zurück](/tesserarr/de/admin/mfa-and-recovery/#wenn-jemand-sein-gerät-verloren-hat).
-
 ## Die Schlüssel prüfen
 
 Der Selbsttest entschlüsselt gespeicherte Werte. Ein Schlüssel, der nicht zu den Daten gehört, fällt also auf:

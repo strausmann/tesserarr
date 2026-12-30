@@ -226,23 +226,6 @@ Then [check that the keys fit the data](#check-the-keys).
 Satellites and API tokens keep working: the database holds their hashes. Passkeys work as long as `APP_URL` has the same
 host name.
 
-## After a restore
-
-A restore brings back the database as it was, also what you have taken away since that backup: signed-in sessions,
-revoked API tokens and satellite tokens, open invitations, lifted or missing locks, used recovery codes, removed
-accounts, old passwords and second factors. After a restore, and at once when the reason for it was a break-in:
-
-1. Sign everybody out:
-
-   ```bash
-   docker compose exec postgres psql -U tesserarr -d tesserarr -c 'TRUNCATE sessions' -c 'UPDATE users SET remember_token = NULL'
-   ```
-
-2. Lock again who was locked, and remove again who was removed.
-3. Revoke again the API tokens, satellites and invitations you had revoked.
-4. Ask those whose second factor was reset or whose recovery codes were used since then to renew them, or
-   [reset the factor](/tesserarr/admin/mfa-and-recovery/#when-someone-lost-their-device).
-
 ## Check the keys
 
 The self-test decrypts stored values, so a key that does not belong to the data shows up:

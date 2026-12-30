@@ -33,6 +33,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Normalizer;
 use Spatie\Permission\Models\Role;
 use Spoofchecker;
 
@@ -90,12 +91,16 @@ final class RoleController extends Controller
 
     public function store(Request $request, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
     {
+        // Checked and stored in one form, so that two names never differ only in what nobody can see.
+        if (is_string($request->input('name'))) {
+            $request->merge(['name' => self::normalisedName($request->string('name')->toString())]);
+        }
         $validated = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:64', new DisplayName, $this->newRoleName()],
             ...$this->permissionRules(),
         ]);
         $permissions = Permission::ordered(Permission::fromValues($validated['permissions'] ?? []));
-        $name = trim((string) $validated['name']);
+        $name = (string) $validated['name'];
         $by = Actor::user($actor);
 
         try {
@@ -210,7 +215,7 @@ final class RoleController extends Controller
     private function newRoleName(): Closure
     {
         return function (string $attribute, mixed $value, Closure $fail): void {
-            $name = trim((string) $value);
+            $name = (string) $value;
             if (Roles::isBuiltIn($name) || Role::query()->whereRaw('lower(name) = ?', [mb_strtolower($name)])->exists()) {
                 $fail('validation.role.taken')->translate();
 
@@ -267,9 +272,19 @@ final class RoleController extends Controller
         return null;
     }
 
+    /** NFKC, every run of white space one space, none at the ends. */
+    private static function normalisedName(string $name): string
+    {
+        $form = Normalizer::normalize($name, Normalizer::FORM_KC);
+        $name = $form === false ? $name : $form;
+
+        return trim(preg_replace('/[\\s\\p{Z}]+/u', ' ', $name) ?? $name);
+    }
+
     /** @return list<string> */
     private static function writingsOf(string $name): array
     {
+        $name = self::normalisedName($name);
         $lower = mb_strtolower($name);
 
         return array_values(array_unique([
