@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Route as RouteFacade;
+use Illuminate\Testing\TestResponse;
 use Spatie\Permission\Models\Role;
 
 /*
@@ -64,7 +65,7 @@ function uriWith(Route $route, array $values): string
 }
 
 /** Calls $route as $user, the way its group signs in. */
-function callAs(Route $route, User $user, string $uri): Illuminate\Testing\TestResponse
+function callAs(Route $route, User $user, string $uri): TestResponse
 {
     $method = collect($route->methods())->first(fn (string $m) => $m !== 'HEAD');
     test()->flushHeaders();

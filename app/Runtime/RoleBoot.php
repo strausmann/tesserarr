@@ -17,8 +17,8 @@ use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
-use ReflectionNamedType;
 use Laravel\Fortify\Fortify;
+use ReflectionNamedType;
 
 /**
  * Applies the instance role before any other provider boots.
