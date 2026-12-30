@@ -29,7 +29,9 @@ handed out and confirmations already possible must end with them (#34).
    changes the password stays). A recovery also revokes the API tokens of the account; a password change keeps them.
 4. A lock revokes every open link the account issued and every one made for it. A newer recovery link, a factor reset,
    a redemption and a replaced account address revoke the other open recovery links of the account.
-5. A role change revokes, for good, the open invitations the account could no longer issue.
+5. A role change revokes, for good, the open invitations the account could no longer issue. Revoking an API token may
+   take the invitations made with it along: the own ones always, another account's only with `invitations.revoke`.
+   A session is written with the sign-in epoch the account was authenticated or raised with, never a later read.
 6. An unconfirmed address is reserved for 24 hours from the first request, however often the account switches; then
    the account waits 24 hours for that address, also after an operator released it.
 7. `mail.without_key=withhold` holds for every mail; an address that could not be mailed is not requested.

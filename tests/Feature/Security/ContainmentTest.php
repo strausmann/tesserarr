@@ -6,6 +6,8 @@
 declare(strict_types=1);
 
 use App\Audit\Actor;
+use App\Audit\AuditEntry;
+use App\Audit\AuditOutcome;
 use App\Authorization\Permission;
 use App\Authorization\Roles;
 use App\Identity\IdentityClaim;
@@ -31,8 +33,11 @@ use App\Privacy\EmailKeyRequired;
 use App\Privacy\EmailReservationBlocked;
 use App\Privacy\InvalidConfirmationLink;
 use App\Settings\Settings;
+use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
+use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
 use Tests\Support\Mail\TestKeys;
 use Tests\TestCase;
@@ -303,6 +308,82 @@ it('ends the other sessions with a new password and keeps this one and the API a
         ->and($user->remember_token)->toBeNull()
         ->and($user->tokens()->count())->toBe(1)
         ->and(session(SignInEpoch::SESSION_KEY))->toBe(1);
+});
+
+it('lets only who may revoke invitations take those of another account along with its access', function (bool $may) {
+    $issuer = inviter();
+    $token = $issuer->createToken('bot', ['invitations.create'])->accessToken;
+    $link = links()->issue(Actor::token($token, $issuer))->invitation;
+    $permissions = [Permission::TokensManageAll, Permission::CatalogBrowse];
+    $manager = staff(...($may ? [...$permissions, Permission::InvitationsRevoke] : $permissions));
+
+    $response = ui($manager)->deleteJson("/api/v1/app/admin/tokens/{$token->getKey()}?revoke_invitations=1");
+
+    $may ? $response->assertNoContent() : $response->assertForbidden();
+    expect(revoked($link))->toBe($may)
+        ->and($issuer->tokens()->count())->toBe($may ? 0 : 1)
+        ->and(AuditEntry::query()->where('action', 'token.revoke')->where('outcome', AuditOutcome::Denied->value)->count())->toBe($may ? 0 : 1);
+    // Without the box the access goes, as before.
+    if (! $may) {
+        ui($manager)->deleteJson("/api/v1/app/admin/tokens/{$token->getKey()}")->assertNoContent();
+        expect(revoked($link))->toBeFalse();
+    }
+})->with(['may revoke invitations' => true, 'may not' => false]);
+
+it('lets the console take the invitations of any access along', function () {
+    $token = $this->operator->createToken('bot', ['invitations.create'])->accessToken;
+    $link = links()->issue(Actor::token($token, $this->operator))->invitation;
+
+    $this->artisan('tesserarr:token:revoke', ['id' => $token->getKey(), '--revoke-invitations' => true])->assertSuccessful();
+
+    expect(revoked($link))->toBeTrue();
+});
+
+it('offers the box of another account\'s access only to who may revoke invitations', function (bool $may) {
+    $issuer = inviter();
+    $token = $issuer->createToken('bot', ['invitations.create'])->accessToken;
+    links()->issue(Actor::token($token, $issuer));
+    $permissions = [Permission::TokensManageAll, Permission::CatalogBrowse];
+    $manager = staff(...($may ? [...$permissions, Permission::InvitationsRevoke] : $permissions));
+    withConfirmedTotp($manager);
+    everybodyNeedsMfa(false);
+
+    $page = $this->actingAs($manager)->get(route('tokens.index'))->assertOk();
+
+    $page->assertInertia(fn (Assert $inertia) => $inertia->where('tokens.0.open_invitations', $may ? 1 : 0));
+})->with(['may revoke invitations' => true, 'may not' => false]);
+
+it('makes an access invitation through the token API whatever account is named', function () {
+    $target = User::factory()->create();
+    $token = $this->operator->createToken('bot', ['invitations.create', 'users.manage'])->plainTextToken;
+
+    $this->withToken($token)->postJson('/api/v1/invitations', ['user' => $target->id])->assertCreated();
+
+    expect(Invitation::query()->sole()->kind)->toBe(InvitationKind::Access)
+        ->and(Invitation::query()->sole()->for_user_id)->toBeNull();
+});
+
+/* --- a session never takes a number that another change raised --- */
+
+it('does not carry a session past a change that commits while the password is changed', function () {
+    $user = User::factory()->create(['password' => 'the-old-password-1']);
+    $raised = false;
+    Event::listen(TransactionCommitted::class, function () use ($user, &$raised): void {
+        // Somebody else raises the number right after the change of the password.
+        if (! $raised && (int) DB::table('users')->where('id', $user->id)->value('sign_in_epoch') === 1) {
+            $raised = true;
+            SignInEpoch::raise(User::query()->findOrFail($user->id));
+        }
+    });
+
+    $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::ChangePassword))->put('/settings/password', [
+        'current_password' => 'the-old-password-1',
+        'password' => 'a-new-password-of-length-2',
+        'password_confirmation' => 'a-new-password-of-length-2',
+    ])->assertSessionHasNoErrors();
+
+    expect($raised)->toBeTrue()->and(session(SignInEpoch::SESSION_KEY))->toBe(1);
+    $this->get('/settings/profile')->assertRedirect(route('login'));
 });
 
 /* --- a new address --- */

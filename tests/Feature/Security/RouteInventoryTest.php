@@ -442,7 +442,7 @@ function auditedRouteCalls(): array
             'setup' => function () {
                 readySmtpAccount(closedPort());
                 // The policy call above may have switched plain mail off (ADR-0030).
-                app(Settings::class)->set(WithoutKeyPolicy::SETTING, WithoutKeyPolicy::Send->value, Actor::cli('test'));
+                app(Settings::class)->set(WithoutKeyPolicy::SETTING, WithoutKeyPolicy::SendPlain->value, Actor::cli('test'));
 
                 return ['operator' => User::factory()->operator()->withConfirmedEmail()->create()];
             },

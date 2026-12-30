@@ -16,6 +16,7 @@ use App\Http\Controllers\Controller;
 use App\Http\SelfService;
 use App\Invitations\OpenLinks;
 use App\Models\User;
+use App\Tokens\TokenRevoker;
 use App\Tokens\TokenView;
 use Illuminate\Container\Attributes\CurrentUser;
 use Inertia\Inertia;
@@ -38,6 +39,7 @@ final class TokenPageController extends Controller
         private readonly Authorizer $authorizer,
         private readonly RoleGuard $guard,
         private readonly OpenLinks $links,
+        private readonly TokenRevoker $revoker,
     ) {}
 
     public function __invoke(#[CurrentUser] User $user): Response
@@ -63,7 +65,9 @@ final class TokenPageController extends Controller
                 $token,
                 $user,
                 $owners->get((int) $token->getAttribute('tokenable_id')),
-                $this->links->issuedByToken((int) $token->getKey(), (int) $token->getAttribute('tokenable_id'))->count(),
+                $this->revoker->mayRevokeInvitations(Actor::user($user), (int) $token->getAttribute('tokenable_id'))
+                    ? $this->links->issuedByToken((int) $token->getKey(), (int) $token->getAttribute('tokenable_id'))->count()
+                    : 0,
             ))->values()->all(),
             'grantable' => Permission::values($grantable),
             'administrative' => Permission::values(Permission::administrative()),

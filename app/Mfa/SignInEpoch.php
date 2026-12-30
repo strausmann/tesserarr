@@ -29,14 +29,15 @@ final class SignInEpoch
 
     public static function remember(Session $session, User $user): void
     {
-        $session->put(self::SESSION_KEY, self::current($user));
+        // The number the account had when it was authenticated or raised, never a fresh read: a change
+        // that commits in between has to end this session too.
+        $session->put(self::SESSION_KEY, (int) ($user->getAttributes()['sign_in_epoch'] ?? 0));
     }
 
     public static function raise(User $user): void
     {
-        DB::table('users')->where('id', $user->getKey())
-            ->update(['remember_token' => null, 'sign_in_epoch' => DB::raw('sign_in_epoch + 1')]);
-        $user->forceFill(['remember_token' => null, 'sign_in_epoch' => self::current($user)]);
+        $row = DB::selectOne('update users set remember_token = null, sign_in_epoch = sign_in_epoch + 1 where id = ? returning sign_in_epoch', [$user->getKey()]);
+        $user->forceFill(['remember_token' => null, 'sign_in_epoch' => (int) ($row->sign_in_epoch ?? 0)]);
         $user->syncOriginalAttributes(['remember_token', 'sign_in_epoch']);
     }
 

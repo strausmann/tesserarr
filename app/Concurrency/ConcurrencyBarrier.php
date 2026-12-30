@@ -37,6 +37,8 @@ interface ConcurrencyBarrier
         'media-share.root-check',
         // Issue #284: two removals of accounts start at the same moment (reached by the race scenario, before the call).
         'account.remove',
+        // ADR-0030: a sign-in after a redemption, another change of the account in between (reached by the race scenario).
+        'session.epoch',
     ];
 
     public function reached(string $point): void;

@@ -90,7 +90,7 @@ final class TokenController extends Controller
      * `tokens.manage_own` (Spec 9.5, "revocable at any time").
      */
     #[SelfService]
-    public function destroy(Request $request, int $token, #[CurrentUser] User $user): Response
+    public function destroy(Request $request, int $token, #[CurrentUser] User $user): Response|JsonResponse
     {
         $found = PersonalAccessToken::query()
             ->whereKey($token)
@@ -102,12 +102,12 @@ final class TokenController extends Controller
     }
 
     /** Revokes any token of an account (`tokens.manage_all`); a satellite's token is revoked with its satellite. */
-    public function destroyAny(Request $request, int $token, #[CurrentUser] User $user): Response
+    public function destroyAny(Request $request, int $token, #[CurrentUser] User $user): Response|JsonResponse
     {
         return $this->revoke(PersonalAccessToken::query()->where('tokenable_type', $user->getMorphClass())->find($token), $user, $request->boolean('revoke_invitations'));
     }
 
-    private function revoke(?PersonalAccessToken $token, User $user, bool $withInvitations): Response
+    private function revoke(?PersonalAccessToken $token, User $user, bool $withInvitations): Response|JsonResponse
     {
         if ($token === null) {
             abort(404);
@@ -115,6 +115,8 @@ final class TokenController extends Controller
 
         try {
             $this->revoker->revoke($token, Actor::user($user), $withInvitations);
+        } catch (PrivilegeEscalation $refused) {
+            return response()->json(['message' => 'privilege_escalation', 'refused' => Permission::values($refused->permissions)], 403);
         } catch (ModelNotFoundException) {
             abort(404);
         }

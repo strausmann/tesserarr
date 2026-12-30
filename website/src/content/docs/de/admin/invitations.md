@@ -21,7 +21,8 @@ die API und gibst den Link weiter, wie du willst, oder lässt Tesserarr ihn per 
   es ausgestellt hat, und alle Wiederherstellungslinks, die für es bestimmt sind; Entsperren holt keinen zurück. Eine
   Rollenänderung (des Kontos oder dessen, was seine Rolle darf) widerruft die offenen Einladungen, die das Konto nicht
   mehr ausstellen dürfte. Beim Widerruf eines API-Tokens lassen sich die damit erzeugten Einladungen mit widerrufen: ein
-  Häkchen in der Weboberfläche, `tesserarr:token:revoke --revoke-invitations` auf der Kommandozeile. Die Rückfrage sagt,
+  Häkchen in der Weboberfläche, `tesserarr:token:revoke --revoke-invitations` auf der Kommandozeile. Beim eigenen Token
+  braucht das kein Recht, beim Token eines anderen Kontos `invitations.revoke`. Die Rückfrage sagt,
   wie viele Links dabei verfallen.
 - Eine **Wiederherstellungs-Einladung** bindet einen neuen Anmeldeweg an ein **bestehendes** Konto. Rolle, Freigaben,
   Kontingente, das Protokoll und die Syncthing-Kopplung bleiben. Nutze sie, wenn jemand jeden Passkey und Faktor verloren

@@ -19,7 +19,8 @@ through the API, and hand the link on however you like, or let Tesserarr send it
 - **Open links end with what they rest on.** Locking an account revokes every open link it issued and every recovery
   link made for it; unlocking brings none back. A change of role (of the account, or of what its role may do) revokes
   the open invitations the account could no longer issue. Revoking an API token can revoke the invitations made with
-  it, too: a box in the web interface, `tesserarr:token:revoke --revoke-invitations` on the command line. The
+  it, too: a box in the web interface, `tesserarr:token:revoke --revoke-invitations` on the command line. For your own
+  token that needs no permission; for another account's it needs `invitations.revoke`. The
   confirmation says how many links that ends.
 - A **recovery invitation** binds a new sign-in method to an **existing** account. Role, grants, quotas, the audit trail
   and the Syncthing link stay. Use it when someone lost every passkey and factor. It is valid for one day (three at
