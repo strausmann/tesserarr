@@ -10,7 +10,6 @@ namespace Strausmann\JmapClient\Auth;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\PendingRequest;
-use Strausmann\JmapClient\ResponseGuard;
 use Illuminate\Http\Client\Response;
 use Strausmann\JmapClient\Discovery\Challenge;
 use Strausmann\JmapClient\Discovery\DiscoveredSession;
@@ -19,6 +18,7 @@ use Strausmann\JmapClient\Exceptions\JmapConnectionFailed;
 use Strausmann\JmapClient\Exceptions\OAuthFailed;
 use Strausmann\JmapClient\JmapClient;
 use Strausmann\JmapClient\JmapSession;
+use Strausmann\JmapClient\ResponseGuard;
 
 /**
  * Finds the authorization server of a JMAP session and reads its metadata.

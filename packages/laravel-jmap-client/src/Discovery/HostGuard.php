@@ -74,7 +74,6 @@ final class HostGuard
         return ['curl' => [CURLOPT_RESOLVE => ["{$host}:{$port}:{$pinned}"]]];
     }
 
-
     public static function isPublic(string $ip): bool
     {
         return AddressRanges::isPublic($ip);

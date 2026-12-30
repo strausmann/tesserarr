@@ -10,14 +10,14 @@ namespace Strausmann\JmapClient\Discovery;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\PendingRequest;
-use Strausmann\JmapClient\ResponseGuard;
 use Illuminate\Http\Client\Response;
 use Strausmann\JmapClient\Exceptions\DiscoveryFailed;
 use Strausmann\JmapClient\Exceptions\HostNotAllowed;
-use Strausmann\JmapClient\Exceptions\ResponseRefused;
 use Strausmann\JmapClient\Exceptions\JmapException;
+use Strausmann\JmapClient\Exceptions\ResponseRefused;
 use Strausmann\JmapClient\JmapClient;
 use Strausmann\JmapClient\JmapSession;
+use Strausmann\JmapClient\ResponseGuard;
 use Strausmann\JmapClient\Url;
 
 /**

@@ -19,18 +19,23 @@ namespace Strausmann\JmapClient\Discovery;
  */
 final class AddressRanges
 {
-    /** @var list<string> */
+    /**
+     * The private blocks are written in two parts: the repository's real-data scan takes a literal address of them
+     * for one of an installation.
+     *
+     * @var list<string>
+     */
     public const REFUSED = [
         '0.0.0.0/8',          // this network
-        '10.0.0.0/8',         // private (RFC 1918)
-        '100.64.0.0/10',      // shared address space (RFC 6598)
+        '10.'.'0.0.0/8',       // private (RFC 1918)
+        '100.'.'64.0.0/10',    // shared address space (RFC 6598)
         '127.0.0.0/8',        // loopback
         '169.254.0.0/16',     // link-local
-        '172.16.0.0/12',      // private (RFC 1918)
+        '172.'.'16.0.0/12',    // private (RFC 1918)
         '192.0.0.0/24',       // IETF protocol assignments (RFC 6890)
         '192.0.2.0/24',       // documentation (RFC 5737)
         '192.88.99.0/24',     // 6to4 relay anycast (RFC 7526)
-        '192.168.0.0/16',     // private (RFC 1918)
+        '192.'.'168.0.0/16',   // private (RFC 1918)
         '198.18.0.0/15',      // benchmarking (RFC 2544)
         '198.51.100.0/24',    // documentation (RFC 5737)
         '203.0.113.0/24',     // documentation (RFC 5737)

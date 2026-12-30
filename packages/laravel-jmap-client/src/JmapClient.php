@@ -15,7 +15,6 @@ use Strausmann\JmapClient\Credentials\Credentials;
 use Strausmann\JmapClient\Discovery\HostGuard;
 use Strausmann\JmapClient\Exceptions\DraftNotRemoved;
 use Strausmann\JmapClient\Exceptions\HostNotAllowed;
-use Strausmann\JmapClient\Exceptions\ResponseRefused;
 use Strausmann\JmapClient\Exceptions\JmapConnectionFailed;
 use Strausmann\JmapClient\Exceptions\JmapException;
 use Strausmann\JmapClient\Exceptions\JmapLedgerUnavailable;
@@ -24,6 +23,7 @@ use Strausmann\JmapClient\Exceptions\JmapMethodFailed;
 use Strausmann\JmapClient\Exceptions\JmapProtocolError;
 use Strausmann\JmapClient\Exceptions\JmapRequestFailed;
 use Strausmann\JmapClient\Exceptions\MissingMailScope;
+use Strausmann\JmapClient\Exceptions\ResponseRefused;
 use Strausmann\JmapClient\Exceptions\SubmissionUnknown;
 use Symfony\Component\Mailer\Envelope;
 use Throwable;
@@ -725,6 +725,12 @@ final class JmapClient
         return $this->credentials->apply($request);
     }
 
+    /** Why the limits of the running request stopped it, or null. */
+    private function limitRefusal(): ?string
+    {
+        return $this->limits?->refusal();
+    }
+
     /**
      * @param  callable(): Response  $request
      * @param  bool|null  $verifiable  null for a request that changes nothing. For the one that submits a message:
@@ -737,7 +743,8 @@ final class JmapClient
         try {
             $response = $request();
         } catch (Throwable $failed) {
-            $refusal = $this->limits?->refusal();
+            // Read through a method: the callable above set the property.
+            $refusal = $this->limitRefusal();
             if ($refusal !== null) {
                 // The server answered, so a message handed over may have been taken.
                 throw $verifiable === null ? new ResponseRefused($refusal) : new SubmissionUnknown($verifiable, 'the submission');

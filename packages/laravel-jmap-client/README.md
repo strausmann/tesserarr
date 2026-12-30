@@ -45,6 +45,8 @@ The service provider is discovered automatically.
   failure (`$reason`) and never repeat what a server sent: answers of a mail server may name recipients.
 - It sends credentials only to the origin of the session; an `apiUrl` or `uploadUrl` on another origin is refused.
 - It never reuses a refresh token that was replaced, and never retries after `invalid_grant`.
+- It uses no proxy from the environment, decodes no compressed answer and reads at most 4 MiB of one
+  (`Exceptions\ResponseRefused`). Discovery refuses the address ranges of `Discovery\AddressRanges`.
 
 ## Tests
 

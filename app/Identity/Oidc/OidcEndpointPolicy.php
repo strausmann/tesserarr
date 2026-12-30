@@ -28,7 +28,6 @@ use Strausmann\JmapClient\Discovery\AddressRanges;
  */
 final class OidcEndpointPolicy
 {
-
     public function __construct(private readonly HostResolver $resolver) {}
 
     /**

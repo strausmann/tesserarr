@@ -113,6 +113,7 @@ final class MailSettingsController extends Controller
             'from_address' => ['required', 'string', 'email:rfc', 'max:254'],
             'from_name' => ['nullable', 'string', 'max:100'],
         ]);
+
         return $this->step('password', fn () => $this->setup->saveSmtp([
             'host' => (string) $input['host'],
             'port' => (int) $input['port'],
@@ -230,7 +231,11 @@ final class MailSettingsController extends Controller
         return back();
     }
 
-    /** The mark of the look-up the page showed. @param array<string, mixed> $input */
+    /**
+     * The mark of the look-up the page showed.
+     *
+     * @param  array<string, mixed>  $input
+     */
     private static function discovery(array $input): ?string
     {
         return isset($input['discovery']) ? (string) $input['discovery'] : null;

@@ -683,11 +683,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         label={t('mail_settings.field.password')}
                         bind:value={smtp.password}
                         required={passwordNeeded}
-                        hint={passwordNeeded
-                            ? t('mail_settings.hint.password_required')
-                            : account.smtp.password_set
-                              ? t('mail_settings.hint.password_kept')
-                              : ''}
+                        hint={
+                            passwordNeeded
+                                ? t('mail_settings.hint.password_required')
+                                : account.smtp.password_set
+                                  ? t('mail_settings.hint.password_kept')
+                                  : ''
+                        }
                         error={errors.password ?? null}
                     />
                     <Field

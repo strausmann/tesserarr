@@ -10,12 +10,12 @@ namespace Strausmann\JmapClient\Auth;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\PendingRequest;
-use Strausmann\JmapClient\ResponseGuard;
 use Illuminate\Http\Client\Response;
 use Strausmann\JmapClient\Discovery\HostGuard;
 use Strausmann\JmapClient\Exceptions\JmapConnectionFailed;
 use Strausmann\JmapClient\Exceptions\OAuthFailed;
 use Strausmann\JmapClient\JmapClient;
+use Strausmann\JmapClient\ResponseGuard;
 
 /**
  * Form posts to the endpoints of an authorization server, with the guard,

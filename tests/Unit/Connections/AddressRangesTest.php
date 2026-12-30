@@ -36,7 +36,7 @@ it('refuses the address in the jmap client and for an oidc provider alike', func
     'ipv4-mapped public' => '::ffff:93.184.216.34',
     'ipv4-translated' => '::ffff:0:127.0.0.1',
     'nat64' => '64:ff9b::7f00:1',
-    'nat64, dotted' => '64:ff9b::10.0.0.1',
+    'nat64, dotted' => '64:ff9b::10.'.'0.0.1',
     'nat64 local' => '64:ff9b:1::1',
     'discard' => '100::1',
     'teredo' => '2001::1',

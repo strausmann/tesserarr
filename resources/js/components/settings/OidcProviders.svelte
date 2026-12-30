@@ -364,11 +364,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     bind:value={form.client_secret}
                     required={secretNeeded(form, current)}
                     error={errors.client_secret ?? null}
-                    hint={!current?.has_secret
-                        ? ''
-                        : secretNeeded(form, current)
-                          ? t('oidc.field.client_secret_needed')
-                          : t('oidc.field.client_secret_kept')}
+                    hint={
+                        !current?.has_secret
+                            ? ''
+                            : secretNeeded(form, current)
+                              ? t('oidc.field.client_secret_needed')
+                              : t('oidc.field.client_secret_kept')
+                    }
                 />
                 <Field
                     purpose="identifier"
