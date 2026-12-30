@@ -13,6 +13,12 @@ Tesserarr speichert so wenig Personendaten wie möglich, und was es speichert, l
 | Adresse, die ein Anmeldeanbieter gemeldet hat | `identities.email` | genauso verschlüsselt |
 | PGP-Schlüssel für verschlüsselte Mails | `users.pgp_public_key` | genauso verschlüsselt |
 | Mails in der Warteschlange (der Bestätigungslink, später Einladungen) | `jobs`, `failed_jobs` | der Auftrag ist mit `APP_KEY` verschlüsselt; Aufträge leben kurz |
+| Sitzungen (ein Formular mit Eingabefehler behält seine Eingaben dort) | `sessions` | verschlüsselt mit `APP_KEY` (`SESSION_ENCRYPT`, standardmäßig an) |
+
+Der Fingerabdruck eines PGP-Schlüssels wird nicht im Klartext gespeichert: Er führt zum Schlüssel auf einem
+Schlüsselserver und dort zu Name und Adresse. Was *Mein Konto* über einen Schlüssel zeigt (Fingerabdruck, Ablauf), wird
+beim Hinterlegen vermerkt (bei früher hinterlegten Schlüsseln holt der Scheduler das nach), verschlüsselt wie der
+Schlüssel (`users.pgp_key_facts`).
 
 Eine Adresse wird über einen Blindindex gefunden: einen HMAC-SHA256 der Adresse mit einem eigenen Schlüssel,
 `TESSERARR_BLIND_INDEX_KEY`. Die Adresse wird vorher vereinheitlicht (Leerzeichen außen entfernt, Unicode NFC,
@@ -21,7 +27,7 @@ Ohne den Schlüssel verrät der Index nichts.
 
 Beide Schlüssel kommen nur aus der Umgebung (siehe [Konfiguration](/tesserarr/de/install/configuration/)). Sie stehen
 nie in der Datenbank, in einem Protokoll oder im Browser. Die Zentrale startet ohne sie nicht und lehnt einen
-`TESSERARR_PII_KEY` ab, der gleich `APP_KEY` ist.
+`TESSERARR_PII_KEY` oder früheren Schlüssel ab, der gleich `APP_KEY` ist.
 
 ## Adressen: freiwillig, eindeutig, bestätigt
 

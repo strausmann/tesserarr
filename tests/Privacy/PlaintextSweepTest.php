@@ -9,6 +9,8 @@ use App\Accounts\AccountRemoval;
 use App\Audit\Actor;
 use App\Identity\Identity;
 use App\Invitations\InvitationService;
+use App\Mail\RecipientKey;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Privacy\EmailConfirmation;
@@ -18,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\Support\Mail\SmtpSink;
+use Tests\Support\Mail\TestKeys;
 use Tests\Support\Sweep\Ledger;
 use Tests\Support\Sweep\LogSweeper;
 use Tests\Support\Sweep\SessionDecoder;
@@ -344,6 +347,19 @@ it('leaves the test address nowhere in plain text, base64 or decoded session dat
         ->and(TableSweeper::columns())->not->toBe([])
         ->and(count(TableSweeper::columns()))->toBeGreaterThan(40)
         ->and($ledger->checkpoints())->toBeGreaterThan(15);
+
+    // The fingerprint of a PGP key leads to the key on a key server, and there to a name and an address.
+    [$public] = TestKeys::pair();
+    $fingerprint = RecipientKey::fromArmored($public)->fingerprint;
+    test()->actingAs($newcomer->refresh())->withSession(confirmedFor($newcomer, SecurityAction::PgpKey))
+        ->put('/account/pgp-key', ['pgp_public_key' => $public])->assertSessionHasNoErrors();
+    test()->actingAs($newcomer->refresh())->get('/account')->assertOk();
+    expect($newcomer->refresh()->pgp_public_key)->not->toBeNull();
+    foreach ([$fingerprint, strtolower($fingerprint)] as $needle) {
+        expect(TableSweeper::find($needle))->toBe([], 'table, pgp fingerprint')
+            ->and(SessionDecoder::find($needle))->toBe([], 'session, pgp fingerprint')
+            ->and(LogSweeper::find($needle))->toBe([], 'log, pgp fingerprint');
+    }
 
     // 10. the account is removed while a mail for it waits (ADR-0025). Last: it takes the account's stored sessions
     //     with it, which the counts above are about.

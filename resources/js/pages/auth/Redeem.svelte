@@ -17,7 +17,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import HeaderButton from '@/components/HeaderButton.svelte';
     import PlexButton from '@/components/PlexButton.svelte';
     import Field from '@/components/ui/Field.svelte';
+    import { appRequest } from '@/lib/app-api';
+    import { onStay, type Step } from '@/lib/door.svelte';
     import { locale, t } from '@/lib/i18n';
+    import { reload } from '@/lib/reload';
     import { tokenFromHash, tokenFromInput } from '@/lib/invitations';
     import type { OidcButton } from '@/lib/oidc';
 
@@ -37,6 +40,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         inviter: string | null;
         expires_at: string;
         account: string | null;
+        second_factor?: boolean;
+        unproven?: string[];
     };
     type Reservation = { invitation: number; until: string };
 
@@ -47,6 +52,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         plex = false,
         header = false,
         reservation = null,
+        owes = null,
     }: {
         invitation?: Invitation | null;
         methods?: string[];
@@ -54,6 +60,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         plex?: boolean;
         header?: boolean;
         reservation?: Reservation | null;
+        /** A signed-in session that still owes its factor: it chooses between that and signing out (ADR-0029). */
+        owes?: 'challenge' | 'enroll' | null;
     } = $props();
 
     const shared = $derived(
@@ -66,7 +74,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let looking = $state(false);
     let step = $state(0);
     let reserving = $state(false);
-    const shownStep = $derived(reservation ? 1 : step);
+    let acknowledged = $state(false);
+    let leaving = $state(false);
+    let leaveFailed = $state(false);
+    // Signed in elsewhere since the page was opened: the door refused what was pressed here.
+    let refused = $state<Step | null>(null);
+    const owed = $derived(owes ?? refused);
+    const unproven = $derived(invitation?.unproven ?? []);
+    const shownStep = $derived(owed ? 0 : reservation ? 1 : step);
 
     const steps = 2;
 
@@ -84,6 +99,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         if (token !== '' && invitation === null) {
             look(token);
         }
+
+        return onStay((next) => (refused = next));
     });
 
     function reserve(): void {
@@ -98,6 +115,30 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             { token },
             { preserveScroll: true, onFinish: () => (reserving = false) },
         );
+    }
+
+    // Signs out and opens the same link again as a guest: the token goes back into the fragment, which no
+    // server sees, and the page is loaded anew.
+    async function signOutAndRedeem(): Promise<void> {
+        leaving = true;
+        leaveFailed = false;
+        try {
+            const response = await appRequest('/logout', 'POST');
+            if (!response.ok) {
+                throw new Error('logout refused');
+            }
+        } catch {
+            leaveFailed = true;
+            leaving = false;
+
+            return;
+        }
+        window.history.replaceState(
+            window.history.state,
+            '',
+            `/invite#${token}`,
+        );
+        reload();
     }
 
     function look(value: string): void {
@@ -185,29 +226,86 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {#if errors.token}
                     <p class="tr-error" role="alert">{errors.token}</p>
                 {/if}
-                {#if
-                    methods.length > 0 ||
-                    (oidc.length === 0 && !plex && !header)
-                }
-                    <button
-                        type="button"
-                        class="tr-button tr-button--primary tr-redeem-next"
-                        disabled={reserving}
-                        onclick={reserve}
-                    >
-                        {t('invitations.redeem.start')}
-                    </button>
-                {/if}
-                {#if token !== ''}
-                    <OidcButtons providers={oidc} {token} />
-                    {#if plex}
-                        <PlexButton {token} divider={oidc.length === 0} />
+                {#if owed}
+                    <p role="status">{t('invitations.redeem.signed_in')}</p>
+                    {#if leaveFailed}
+                        <p class="tr-error" role="alert">
+                            {t('invitations.redeem.sign_out_failed')}
+                        </p>
                     {/if}
-                    {#if header}
-                        <HeaderButton
+                    {#if token !== ''}
+                        <button
+                            type="button"
+                            class="tr-button tr-button--primary tr-redeem-next"
+                            disabled={leaving}
+                            onclick={signOutAndRedeem}
+                        >
+                            {t('invitations.redeem.sign_out')}
+                        </button>
+                    {/if}
+                    <a class="tr-button self-start" href="/mfa/{owed}">
+                        {t(`invitations.redeem.to_${owed}`)}
+                    </a>
+                {:else}
+                    {#if
+                        methods.length > 0 ||
+                        (oidc.length === 0 && !plex && !header)
+                    }
+                        <button
+                            type="button"
+                            class="tr-button tr-button--primary tr-redeem-next"
+                            disabled={reserving}
+                            onclick={reserve}
+                        >
+                            {t('invitations.redeem.start')}
+                        </button>
+                    {/if}
+                    {#if token !== ''}
+                        {#if unproven.length > 0}
+                            <p id="provider-factor-notice" role="status">
+                                {methods.includes('passkey')
+                                    ? t(
+                                          'invitations.redeem.second_factor_password',
+                                      )
+                                    : t(
+                                          'invitations.redeem.second_factor_password_only',
+                                      )}
+                            </p>
+                            <label class="tr-check">
+                                <input
+                                    type="checkbox"
+                                    aria-describedby="provider-factor-notice"
+                                    bind:checked={acknowledged}
+                                />
+                                <span>
+                                    {t('invitations.redeem.second_factor_ack')}
+                                </span>
+                            </label>
+                        {/if}
+                        <OidcButtons
+                            providers={oidc}
                             {token}
-                            divider={oidc.length === 0 && !plex}
+                            {acknowledged}
+                            locked={unproven
+                                .filter((way) => way.startsWith('oidc:'))
+                                .map((way) => way.slice('oidc:'.length))}
                         />
+                        {#if plex}
+                            <PlexButton
+                                {token}
+                                {acknowledged}
+                                locked={unproven.includes('plex')}
+                                divider={oidc.length === 0}
+                            />
+                        {/if}
+                        {#if header}
+                            <HeaderButton
+                                {token}
+                                {acknowledged}
+                                locked={unproven.includes('header')}
+                                divider={oidc.length === 0 && !plex}
+                            />
+                        {/if}
                     {/if}
                 {/if}
             </section>
@@ -216,6 +314,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 invitation={reservation.invitation}
                 {methods}
                 needsUsername={invitation.kind !== 'recovery'}
+                secondFactor={invitation.second_factor === true}
             />
         {:else}
             <section aria-labelledby="h-method" class="flex flex-col gap-4">

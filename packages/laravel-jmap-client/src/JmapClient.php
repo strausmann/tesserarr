@@ -23,6 +23,7 @@ use Strausmann\JmapClient\Exceptions\JmapMethodFailed;
 use Strausmann\JmapClient\Exceptions\JmapProtocolError;
 use Strausmann\JmapClient\Exceptions\JmapRequestFailed;
 use Strausmann\JmapClient\Exceptions\MissingMailScope;
+use Strausmann\JmapClient\Exceptions\ResponseRefused;
 use Strausmann\JmapClient\Exceptions\SubmissionUnknown;
 use Symfony\Component\Mailer\Envelope;
 use Throwable;
@@ -99,6 +100,9 @@ final class JmapClient
         private readonly float $budget = self::SEND_BUDGET,
         private readonly ?SendLedger $ledger = null,
     ) {}
+
+    /** The limits of the request being sent. */
+    private ?ResponseGuard $limits = null;
 
     /** The moment the budget of the message in hand is used up; null outside sendMessage(). */
     private ?float $deadline = null;
@@ -708,13 +712,23 @@ final class JmapClient
             $timeout = min($timeout, $left);
         }
 
+        // The limits of this one request; send() asks them why it was stopped.
+        $this->limits = new ResponseGuard;
         $request = $this->http->timeout($timeout)
             ->connectTimeout(min(self::CONNECT_TIMEOUT, $timeout))
             ->withoutRedirecting()
             ->acceptJson()
-            ->withOptions($options ?? []);
+            ->withHeaders(['Accept-Encoding' => 'identity'])
+            ->withOptions($options ?? [])
+            ->withOptions($this->limits->options());
 
         return $this->credentials->apply($request);
+    }
+
+    /** Why the limits of the running request stopped it, or null. */
+    private function limitRefusal(): ?string
+    {
+        return $this->limits?->refusal();
     }
 
     /**
@@ -725,9 +739,19 @@ final class JmapClient
      */
     private function send(callable $request, string $step, ?bool $verifiable = null): Response
     {
+        $this->limits = null;
         try {
             $response = $request();
-        } catch (ConnectionException $failed) {
+        } catch (Throwable $failed) {
+            // Read through a method: the callable above set the property.
+            $refusal = $this->limitRefusal();
+            if ($refusal !== null) {
+                // The server answered, so a message handed over may have been taken.
+                throw $verifiable === null ? new ResponseRefused($refusal) : new SubmissionUnknown($verifiable, 'the submission');
+            }
+            if (! $failed instanceof ConnectionException) {
+                throw $failed;
+            }
             // A connection that never stood sent nothing: it is tried again like any other, whatever the request was.
             throw $verifiable === null || self::neverConnected($failed) ? new JmapConnectionFailed($step) : new SubmissionUnknown($verifiable, 'the submission');
         }

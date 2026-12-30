@@ -4,6 +4,7 @@ import AuthLayout from '@/layouts/AuthLayout.svelte';
 import FocusLayout from '@/layouts/FocusLayout.svelte';
 import SettingsLayout from '@/layouts/settings/Layout.svelte';
 import { pageNonce } from '@/lib/csp';
+import { watchDoor } from '@/lib/door.svelte';
 import { initializeFlashToast } from '@/lib/flash-toast';
 import { applyDocumentLanguage } from '@/lib/i18n';
 import { initializeTheme, setDefaultAppearance } from '@/lib/theme.svelte';
@@ -66,6 +67,9 @@ watchInertia(http);
 // Inertia's modal window with the English error page of the server stays closed for it.
 watchThrottled(http);
 keepInertiaQuiet(router);
+
+// A form or background reload of an account that owes its second factor opens a dialog, not the error window.
+watchDoor(router);
 
 // A visit or form that got no answer at all says so (lib/unanswered.ts).
 sayUnanswered(router);

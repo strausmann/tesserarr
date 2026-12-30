@@ -19,7 +19,11 @@ At the second step of the sign-in, or when Tesserarr asks for your second factor
 type one code. Case, spaces and the dash do not matter. Each code works once; the operator sees in the log that one was
 used. Make new codes when only a few are left.
 
-## Lost everything?
+**A code lets you in, but it does not replace what you lost.** If your only passkey or your authenticator app is gone,
+you cannot add a new one or make new codes: those changes ask for the lost factor. Every further sign-in costs a code.
+Ask an operator for a reset **before your codes run out**.
+
+## Lost a factor or everything?
 
 Ask an operator. They remove the lost factor and give you a **recovery invitation**: a link that adds a new sign-in
 method to your account. Your shares and history stay.
@@ -33,3 +37,10 @@ method to your account. Your shares and history stay.
 - A new password signs out your other sessions; the one you change it in stays, and so do your API tokens. An address
   change waiting for its link is dropped, and a sign-in elsewhere that still asks for the second factor starts over.
 - A lock signs you out everywhere and drops an address change waiting for its link; unlocking brings neither back.
+
+If your link does not remove a factor and your account still has one, choose **a new passkey** when you open it. After a
+password, or a sign-in provider that does not count as a second factor, Tesserarr asks for the existing factor or a
+recovery code, and you tick that you know this before the link is used up.
+
+Are you signed in but stuck at the second factor? Open the link anyway: you can enter the factor, or sign out and
+redeem the invitation.

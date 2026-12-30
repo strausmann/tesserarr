@@ -115,6 +115,14 @@ return [
     ],
 
     /*
+    | The most folders the index of one media share takes (App\Indexing\IndexRunner::MAX_ENTRIES). A scan past it
+    | fails with `too_many_entries`.
+    */
+    'index' => [
+        'max_entries' => 500_000,
+    ],
+
+    /*
     | Whether a newer release of Tesserarr has been published. Off unless
     | TESSERARR_RELEASE_CHECK=true: then the scheduler of the central instance
     | asks GitHub every six hours (artisan tesserarr:release-check) with

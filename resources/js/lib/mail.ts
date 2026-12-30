@@ -37,6 +37,8 @@ export type MailPending = {
     address: string | null;
     name: string | null;
     session_url: string | null;
+    /** The mark of this look-up, sent back with a sign-in or a secret: they go to the server shown, or nowhere. */
+    discovery: string | null;
     source: string | null;
     methods: string[];
     issuer: string | null;
@@ -101,4 +103,31 @@ function hasControlOrSpace(value: string): boolean {
     }
 
     return false;
+}
+
+/**
+ * Whether saving needs the stored SMTP password typed again: it is kept only
+ * for the same server, port and user name over an encryption that is not
+ * weaker (App\Mail\MailSetup::sameSmtpTarget, which decides).
+ */
+export function smtpPasswordNeeded(
+    stored: MailAccount['smtp'],
+    form: {
+        host: string;
+        port: string;
+        encryption: 'tls' | 'starttls' | 'auto';
+        username: string;
+    },
+): boolean {
+    if (!stored.password_set || form.username === '') {
+        return false;
+    }
+    const strength = { auto: 0, starttls: 1, tls: 2 };
+
+    return (
+        form.host.trim().toLowerCase() !== stored.host?.toLowerCase() ||
+        Number(form.port) !== stored.port ||
+        form.username !== stored.username ||
+        strength[form.encryption] < strength[stored.encryption ?? 'tls']
+    );
 }

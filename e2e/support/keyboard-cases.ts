@@ -1497,6 +1497,39 @@ export const keyboardCases: KeyboardCase[] = [
         },
     },
     {
+        // The second factor an open page asks for (ADR-0029): the server's refusal is played to the version check.
+        name: 'second factor needed on an open page',
+        covers: [
+            'resources/js/components/DoorDialog.svelte#dialog:mfa.door.title',
+        ],
+        path: '/account',
+        as: 'operator',
+        focus: async (page) => {
+            await page.route('**/api/v1/app/version', (route) =>
+                route.fulfill({
+                    status: 403,
+                    json: {
+                        error: 'mfa_required',
+                        next: 'challenge',
+                        background: false,
+                    },
+                }),
+            );
+            await page.evaluate(() =>
+                window.dispatchEvent(new Event('online')),
+            );
+            const dialog = page.getByRole('dialog', {
+                name: label('mfa.door.title'),
+            });
+            await expect(dialog).toBeVisible();
+
+            return {
+                field: dialog.locator(':focus'),
+                buttons: await footerButtons(dialog),
+            };
+        },
+    },
+    {
         // The role of an account, on the page of the account (not in the list: issue #282): a native select.
         name: 'role of an account on its page',
         covers: [

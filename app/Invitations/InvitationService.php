@@ -25,6 +25,7 @@ use App\Identity\LoginMethod;
 use App\Identity\Rules\Username;
 use App\Identity\UsernameDeriver;
 use App\Mfa\LiveSession;
+use App\Mfa\MfaPolicy;
 use App\Models\User;
 use App\Settings\SettingKey;
 use App\Settings\SettingsRegistry;
@@ -92,6 +93,7 @@ final class InvitationService
         private readonly TokenRevoker $tokens,
         private readonly AccountContainment $containment,
         private readonly ConcurrencyBarrier $barrier,
+        private readonly MfaPolicy $mfa,
     ) {}
 
     /**
@@ -241,14 +243,16 @@ final class InvitationService
      * invitation's account for a recovery one. Logs identity, method, time
      * and source address.
      *
+     * @param  bool  $factorAcknowledged  the person was told that the account's second factor will be asked for
+     *
      * @throws InvitationNotRedeemable
      */
-    public function redeem(#[\SensitiveParameter] string $plainToken, IdentityClaim $claim, string $ip): RedeemedInvitation
+    public function redeem(#[\SensitiveParameter] string $plainToken, IdentityClaim $claim, string $ip, bool $factorAcknowledged = false): RedeemedInvitation
     {
         $hash = Invitation::hashOf($plainToken);
 
         $result = $this->db->transaction(
-            fn (): RedeemedInvitation|string => $this->consumeAndAttach($hash, null, $claim, $ip),
+            fn (): RedeemedInvitation|string => $this->consumeAndAttach($hash, null, $claim, $ip, null, $factorAcknowledged),
             3,
         );
 
@@ -337,11 +341,11 @@ final class InvitationService
      * @throws InvitationNotRedeemable
      * @throws UsernameTaken the name the person chose is taken now: nothing was made, the invitation stays redeemable (#208)
      */
-    public function complete(Reservation $reservation, IdentityClaim $claim, FirstFactor $factor, string $ip): RedeemedInvitation
+    public function complete(Reservation $reservation, IdentityClaim $claim, FirstFactor $factor, string $ip, bool $factorAcknowledged = false): RedeemedInvitation
     {
         try {
             $result = $this->db->transaction(
-                fn (): RedeemedInvitation|string => $this->consumeAndAttach($reservation->tokenHash, $reservation->hash(), $claim, $ip, $factor),
+                fn (): RedeemedInvitation|string => $this->consumeAndAttach($reservation->tokenHash, $reservation->hash(), $claim, $ip, $factor, $factorAcknowledged),
                 3,
             );
         } catch (UsernameTaken $taken) {
@@ -377,11 +381,11 @@ final class InvitationService
      *
      * @return RedeemedInvitation|string the result, or the reason it failed
      */
-    private function consumeAndAttach(string $tokenHash, ?string $reservationHash, IdentityClaim $claim, string $ip, ?FirstFactor $factor = null): RedeemedInvitation|string
+    private function consumeAndAttach(string $tokenHash, ?string $reservationHash, IdentityClaim $claim, string $ip, ?FirstFactor $factor, bool $factorAcknowledged): RedeemedInvitation|string
     {
         for ($attempt = 1; ; $attempt++) {
             try {
-                return $this->db->transaction(function () use ($tokenHash, $reservationHash, $claim, $ip, $factor): RedeemedInvitation|string {
+                return $this->db->transaction(function () use ($tokenHash, $reservationHash, $claim, $ip, $factor, $factorAcknowledged): RedeemedInvitation|string {
                     // The links a recovery ends are locked with this one, in id order, before any account (ADR-0025).
                     $recovers = Invitation::query()->where('token_hash', $tokenHash)->value('for_user_id');
                     if ($recovers !== null) {
@@ -400,6 +404,12 @@ final class InvitationService
                         InvitationKind::Setup => $this->firstOperator($claim, $reservedId),
                         InvitationKind::Access => $this->accessAccount($invitation, $claim, $reservedId),
                     };
+
+                    // Every way of redeeming ends here: without the acknowledgement or the proof, the link is not used up.
+                    if ($invitation->kind === InvitationKind::Recovery && ! $factorAcknowledged && $this->mfa->hasSecondFactor($user)
+                        && ! $this->mfa->redemptionProves($user, $claim->method, $claim->providerKey, $claim->mfaEvidence)) {
+                        throw new RedemptionRefused(InvitationNotRedeemable::FACTOR_UNACKNOWLEDGED);
+                    }
 
                     // Password and passkey belong to the account itself: a
                     // recovery may bring one the account had before.
@@ -517,6 +527,8 @@ final class InvitationService
 
         // For update: the recovery changes the account, and what it issues meanwhile waits for it.
         $this->guard->lockAccounts([$target], [$issuer]);
+        // Read again under the lock: a factor confirmed while this waited for it counts.
+        $target->refresh();
         if ($target->isBlocked()) {
             throw new RedemptionRefused(InvitationNotRedeemable::TARGET_LOCKED);
         }

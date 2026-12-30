@@ -10,6 +10,8 @@ namespace App\Satellites\Agent;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\PendingRequest;
+use Strausmann\JmapClient\Exceptions\ResponseRefused;
+use Strausmann\JmapClient\ResponseGuard;
 
 /**
  * The satellite's calls to the central instance (Spec 16.2, task 18).
@@ -19,8 +21,9 @@ use Illuminate\Http\Client\PendingRequest;
  * - Timeouts of N13: 5 s to connect, 15 s in all.
  * - Certificates are always checked. The only choice is a CA bundle of the
  *   operator (`verify` names the file); there is no way to switch checking off.
- * - Redirects are not followed: the token is only ever sent to the address the
- *   operator named.
+ * - Redirects are not followed, and no proxy from the environment is used: the
+ *   token is only ever sent to the address the operator named.
+ * - An answer larger than MAX_ANSWER, or encoded, is not read (ResponseGuard).
  *
  * A call never throws: a failure to connect is a Reply with status 0.
  */
@@ -29,6 +32,9 @@ final class CentralClient
     public const CONNECT_TIMEOUT = 5;
 
     public const TIMEOUT = 15;
+
+    /** The largest answer read: a job and its payload are a few kilobytes. */
+    public const MAX_ANSWER = 1_048_576;
 
     public function __construct(
         private readonly Factory $http,
@@ -67,8 +73,13 @@ final class CentralClient
     private function send(string $path, array $body): Reply
     {
         try {
-            $response = $this->request()->post($this->settings->centralUrl.$path, $body === [] ? new \stdClass : $body);
-        } catch (ConnectionException) {
+            $response = ResponseGuard::send(
+                $this->request(),
+                fn (PendingRequest $request) => $request->post($this->settings->centralUrl.$path, $body === [] ? new \stdClass : $body),
+                self::MAX_ANSWER,
+            );
+        } catch (ConnectionException|ResponseRefused) {
+            // An answer that is too large or encoded is not read: the call failed.
             return Reply::unreachable();
         }
 

@@ -30,6 +30,12 @@ steht unter [Zustellung und Wiederholungen](#zustellung-und-wiederholungen).
    VPN, Carrier-Grade-NAT …) lehnt Tesserarr ab, bis du **Mailserver in privaten Netzen erlauben**
    einschaltest. Nichts gefunden? Setze den Haken bei **Session-Adresse selbst eingeben** und trage sie ein, zum
    Beispiel `https://mail.example.org/jmap/session`.
+
+   NAT64 gilt als privat: Auf einem Host, der IPv4-Server nur über NAT64 und DNS64 erreicht, löst der Name eines
+   öffentlichen Mailservers auf eine Adresse des NAT64-Präfixes auf (`64:ff9b::/96` und `64:ff9b:1::/48`) und wird
+   abgelehnt, weil eine solche Adresse zu jeder IPv4-Adresse führen kann, auch in dein eigenes Netz.
+   **Mailserver in privaten Netzen erlauben** lässt ihn durch, und damit auch jede andere private Adresse. Soll die
+   Prüfung bleiben, gib dem Host eine IPv4-Adresse oder nimm einen Mailserver mit einer eigenen IPv6-Adresse.
 2. **Mit dem Mailkonto anmelden.** Bietet der Server es an, versucht Tesserarr, sich als Client zu registrieren, und
    zeigt einen **Code**. Ein Server kann diese Registrierung ablehnen (siehe Beispiel Stalwart); die Seite sagt es dann,
    öffnet das Feld **Client-ID** und lässt die anderen Wege darunter offen. Öffne die Anmeldeseite des Mailservers, melde dich als Absenderkonto an und gib den Code ein; Tesserarr
@@ -44,6 +50,12 @@ steht unter [Zustellung und Wiederholungen](#zustellung-und-wiederholungen).
    Die Anmeldung muss das Senden erlauben (OAuth-Scope `urn:ietf:params:oauth:scope:mail`). Ohne ihn antwortet der
    Server, als gäbe es das Senden nicht; Tesserarr sagt das und speichert nichts.
 3. **Testmail senden.** Sie geht an die bestätigte Adresse deines eigenen Kontos.
+
+Anmeldung, Token und App-Passwort gehen an den Server, den die Seite anzeigt. Wurde er inzwischen neu gesucht (anderer
+Tab, andere Sitzung), wird der Schritt abgelehnt, und du prüfst die angezeigte Adresse.
+
+Jede Anfrage an den Mailserver läuft ohne Proxy aus der Umgebung (`HTTPS_PROXY` und Verwandte), und eine komprimierte
+oder mehr als 4 MiB große Antwort wird nicht gelesen.
 
 Tokens werden mit dem Schlüssel für Personendaten (`TESSERARR_PII_KEY`) verschlüsselt gespeichert. Tesserarr erneuert
 das Zugriffstoken kurz vor Ablauf, immer nur ein Prozess zugleich: Der Mailserver stellt jedes Mal ein neues
@@ -74,7 +86,16 @@ Eine Mail, die endgültig scheiterte, ist ein **fehlgeschlagener Auftrag**. Die 
 [Selbsttest](/tesserarr/de/admin/status/#selbsttest) warnt, wenn es welche aus den **letzten 7 Tagen** gibt: Sie nennt ihre
 Zahl und die Gründe (`submission_unknown`, `draft_not_removed`, `max_attempts` für einen Auftrag, den die Warteschlange
 beendete, weil er zu oft versucht wurde, `delivery`), nie eine Adresse oder einen Link. Der Eintrag nennt den Grund und
-nichts vom Empfänger. Auf der Konsole:
+nichts vom Empfänger.
+
+Der Grund `key_expired` oder `key_revoked` heißt: Der Schlüssel verschlüsselt nicht mehr, seit die Mail eingereiht
+wurde. Bei einer Einladung steht außerdem im Audit-Protokoll, dass sie nicht zugestellt wurde
+(`invitation.mail_failed`), mit dem Grund.
+
+Der Grund `key_check` heißt: Die Prüfung des Empfängerschlüssels kam in keinem Versuch zu Ende, etwa auf einem
+überlasteten Host. Über den Schlüssel selbst sagt das nichts.
+
+Auf der Konsole:
 
 - `artisan queue:failed` listet sie.
 - `artisan queue:forget <id>` entfernt einen, nachdem du ihn angesehen hast (die Warnung geht mit ihm), `artisan queue:flush`
@@ -133,7 +154,7 @@ nichts vom Empfänger. Auf der Konsole:
 | `draft_not_removed:<Ablehnung>` | Der Server lehnte die Mail ab (`<Ablehnung>`, zum Beispiel `forbiddenToSend`), und der Entwurf ließ sich nicht zerstören. | Versucht es erneut; der nächste Versuch findet den Entwurf, übermittelt ihn noch einmal und zerstört ihn wieder, wenn das abgelehnt wird. | Lösche den Entwurf im Ordner „Entwürfe“ des Sendekontos, wenn die Versuche aufgebraucht sind. |
 | `max_attempts` | Der Worker wurde im letzten Versuch beendet, nach einer Ablehnung und vor dem Zerstören des Entwurfs. Es bleibt kein Versuch, der aufräumt. | Nichts. | Sieh in den Ordner „Entwürfe“ des Sendekontos und lösche einen Entwurf der Mail. |
 
-Die Testmail auf der Einstellungsseite nennt `submission_unknown` und `draft_not_removed` ebenfalls.
+Die Testmail auf der Einstellungsseite nennt `submission_unknown`, `draft_not_removed` und `key_check` ebenfalls.
 
 ### SMTP: die Mail kann doppelt ankommen
 
@@ -151,6 +172,10 @@ Absender. Ein gespeichertes Passwort wird nie wieder angezeigt; lass das Feld le
 sendet eine Mail im Klartext, wenn der Server kein STARTTLS anbietet, aber nur ohne Benutzernamen: Mit Anmeldung ist
 STARTTLS Pflicht, damit das Passwort nie unverschlüsselt übertragen wird.
 
+Ein gespeichertes Passwort bleibt nur für denselben Server, Port und Benutzernamen und eine Verschlüsselung, die nicht
+schwächer ist. Änderst du eines davon, verlangt das Formular das Passwort erneut: Es wird nie an einen Server
+gesendet, für den es nicht eingegeben wurde.
+
 ## Verschlüsselung mit PGP
 
 Einladungs-, Wiederherstellungs- und Bestätigungsmails werden als **PGP/MIME** (RFC 3156) verschlüsselt, wenn der
@@ -160,7 +185,9 @@ Empfänger einen Schlüssel hat: Der Betreff bleibt lesbar, Text und Link gibt e
 - Für eine Einladung an jemand Neuen fügst du dessen öffentlichen Schlüssel neben der Adresse in den Einladungsdialog
   ein. Adresse und Schlüssel werden nur für diese eine Mail verwendet und nicht mit der Einladung gespeichert.
 
-**Empfänger ohne PGP-Schlüssel:** Du legst fest, ob solche Mails **unverschlüsselt** hinausgehen (Standard) oder
+**Empfänger ohne PGP-Schlüssel:** Die Einstellung gilt nur für Einladungs- und Wiederherstellungsmails; der Link zum
+Bestätigen einer Adresse und die Hinweise an ein Konto gehen immer hinaus, ohne Schlüssel unverschlüsselt.
+Du legst fest, ob solche Einladungen **unverschlüsselt** hinausgehen (Standard) oder
 **gar nicht**. Mit **Nicht senden** wird die Einladung trotzdem erstellt, Dialog und Kommandozeile zeigen den Link zum
 Weitergeben, und das Protokoll vermerkt `mail.withheld_no_key`. **Nicht senden** gilt für jede Mail, ohne Ausnahme: Ein
 Konto ohne Schlüssel kann die Mail, die eine Adresse bestätigt, nicht anfordern (die Anfrage wird mit dem Hinweis
@@ -171,6 +198,20 @@ und die Testmail wird abgelehnt.
 Schlüssel, die nicht verschlüsseln können, werden abgelehnt: ohne Verschlüsselungs-Unterschlüssel, abgelaufen,
 widerrufen, ein privater Schlüssel oder mehr als ein Schlüssel im Block. Läuft ein Schlüssel ab, nachdem eine Einladung
 eingereiht wurde, scheitert diese Mail, statt unverschlüsselt hinauszugehen.
+
+Ein Block wird auch abgelehnt, wenn er etwas anderes enthält als die Pakete eines öffentlichen Schlüssels (etwa
+komprimierte Daten). Prüfung und jede Verschlüsselung laufen in einem eigenen Prozess mit einer Grenze für Zeit und
+Speicher und ohne die Umgebung der Anwendung. Für Webanfragen laufen höchstens drei gleichzeitig; sind alle belegt,
+bittet die Seite um einen neuen Versuch. Ein Schlüssel, der hinterlegt werden soll und nicht durch die Prüfung kommt,
+etwa mit ungewöhnlich großen Parametern, wird abgelehnt. Die üblichen Arten gehen durch. Kommt eine Prüfung beim
+Versand nicht zu Ende, wird die Mail erneut versucht (bis zu drei Versuche) und nie unverschlüsselt verschickt; die
+Einstellung für Empfänger ohne Schlüssel ändert daran nichts.
+
+Was **Mein Konto** von einem Schlüssel zeigt, wird beim Hinterlegen festgehalten. Für Schlüssel, zu denen noch nichts
+festgehalten ist (vorher hinterlegt), holt der Scheduler das nach, alle fünf Minuten einige
+(`artisan tesserarr:pgp:check-keys` tut dasselbe sofort); bis dahin nennt die Seite den Schlüssel noch nicht geprüft.
+Ein hinterlegter Schlüssel, der sich nicht entschlüsseln lässt, bleibt ungeprüft und steht mit der Kontonummer im
+Protokoll.
 
 Ein hinterlegter Schlüssel, der inzwischen abgelaufen ist oder widerrufen wurde, fällt auf, bevor etwas verschickt
 wird: **Mein Konto** markiert ihn, ein Bestätigungslink für das Konto wird mit dem Hinweis abgelehnt, den Schlüssel zu

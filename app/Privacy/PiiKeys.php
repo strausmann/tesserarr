@@ -67,6 +67,10 @@ final readonly class PiiKeys
             if (strlen($decoded) !== self::KEY_BYTES) {
                 throw new PiiKeyRefused('pii_previous_key_invalid');
             }
+            // A previous key still decrypts, so it is held to the same rule as the current one.
+            if ($app !== null && hash_equals($app, $decoded)) {
+                throw new PiiKeyRefused('pii_previous_key_is_app_key');
+            }
             $previous[] = $decoded;
         }
 

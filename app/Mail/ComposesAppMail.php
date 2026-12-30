@@ -112,8 +112,7 @@ trait ComposesAppMail
 
         $armored = $this->recipientKey();
         if ($armored !== null) {
-            $key = RecipientKey::fromArmored($armored);
-            $this->withSymfonyMessage(fn (Email $email) => app(PgpMimeEncrypter::class)->seal($email, $key));
+            $this->withSymfonyMessage(fn (Email $email) => app(PgpMimeEncrypter::class)->seal($email, $armored));
         }
     }
 }

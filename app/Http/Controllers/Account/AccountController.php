@@ -17,8 +17,6 @@ use App\Identity\LoginMethodGuard;
 use App\Identity\LoginMethodSettings;
 use App\Identity\Oidc\OidcProvider;
 use App\Identity\Oidc\OidcProviderRegistry;
-use App\Mail\InvalidRecipientKey;
-use App\Mail\RecipientKey;
 use App\Mfa\ConfirmationProof;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\MfaPolicy;
@@ -118,7 +116,7 @@ final class AccountController extends Controller
             'ways' => $this->ways($user, $identities),
             // The key holds the address and stays on the server; the page shows
             // its fingerprint and whether it still encrypts (expired, revoked …).
-            'pgp' => ['fingerprint' => $user->pgp_fingerprint, 'state' => self::keyState($user->pgp_public_key)],
+            'pgp' => self::pgpKey($user),
             'activity' => $this->presenter->present(
                 AuditPresenter::involving($user)->orderByDesc('id')->limit(self::RECENT_ACTIVITY)->get(),
             ),
@@ -227,18 +225,19 @@ final class AccountController extends Controller
         return back();
     }
 
-    /** usable, a reason of InvalidRecipientKey, or null without a key. */
-    private static function keyState(?string $armored): ?string
+    /**
+     * From what was noted of the key (no page checks a key): the fingerprint, and `usable`, a reason of
+     * InvalidRecipientKey, `unchecked` while nothing is noted yet, or null without a key.
+     *
+     * @return array{fingerprint: ?string, state: ?string}
+     */
+    private static function pgpKey(User $user): array
     {
-        if ($armored === null) {
-            return null;
+        if ($user->pgp_public_key === null) {
+            return ['fingerprint' => null, 'state' => null];
         }
-        try {
-            RecipientKey::fromArmored($armored);
-        } catch (InvalidRecipientKey $invalid) {
-            return $invalid->reason;
-        }
+        $facts = $user->pgpKeyFacts();
 
-        return 'usable';
+        return ['fingerprint' => $facts?->fingerprint, 'state' => $facts === null ? 'unchecked' : $facts->state()];
     }
 }

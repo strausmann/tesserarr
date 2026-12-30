@@ -23,7 +23,7 @@ use SensitiveParameter;
  */
 final class RecoveryInvitationMail extends Mailable implements EncryptableMail, ShouldBeEncrypted, ShouldQueue
 {
-    use ComposesAppMail, Queueable, SerializesModels, TranslatesDeliveryFailures;
+    use ComposesAppMail, Queueable, RecordsUndeliveredInvitation, SerializesModels, TranslatesDeliveryFailures;
 
     public function __construct(
         #[SensitiveParameter] public readonly string $url,

@@ -96,7 +96,7 @@ final class OidcSignIn
                 $redeemed = $this->db->transaction(fn () => $this->whileProviderUnchanged(
                     $provider,
                     function () use ($flow, $claim, $ip) {
-                        $redeemed = $this->invitations->redeem((string) $flow->invitation, $claim, $ip);
+                        $redeemed = $this->invitations->redeem((string) $flow->invitation, $claim, $ip, $flow->factorAcknowledged);
                         $this->unlocked($redeemed->user);
 
                         return $redeemed;

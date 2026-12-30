@@ -29,7 +29,7 @@ final class PiiRotation
 
     /** Column => blind index column of the same address (or null). */
     public const COLUMNS = [
-        'users' => ['email' => 'email_bidx', 'pending_email' => 'pending_email_bidx', 'pgp_public_key' => null],
+        'users' => ['email' => 'email_bidx', 'pending_email' => 'pending_email_bidx', 'pgp_public_key' => null, 'pgp_key_facts' => null],
         'identities' => ['email' => 'email_bidx'],
         'invitations' => ['note' => null],
         // The sending account (task 10a): addresses, user names, passwords, tokens.

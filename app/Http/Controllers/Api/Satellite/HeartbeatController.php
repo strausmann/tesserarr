@@ -88,7 +88,8 @@ final class HeartbeatController extends Controller
         $satellite->forceFill([
             'version' => $valid['version'],
             'capabilities' => array_values(array_intersect(JobType::values(), $valid['capabilities'])),
-            'roots' => array_values(array_unique($valid['roots'])),
+            // A name is shown to the operator: none with a control, format or direction character.
+            'roots' => array_values(array_unique(array_filter($valid['roots'], static fn (string $name) => preg_match('/\p{C}/u', $name) === 0))),
             'active_job_ids' => array_values($valid['active_job_ids']),
             'finished_job_ids' => array_values($valid['finished_job_ids']),
         ])->save();

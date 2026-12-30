@@ -142,3 +142,14 @@ export function needsProof(
 
     return SECURITY_FIELDS.some((field) => form[field] !== before[field]);
 }
+
+/**
+ * Whether the client secret must be typed: for a new provider, and when the
+ * issuer changes (a stored secret is not sent to another issuer).
+ */
+export function secretNeeded(
+    form: OidcProviderForm,
+    row: OidcProviderRow | null,
+): boolean {
+    return row === null || form.issuer !== row.issuer;
+}

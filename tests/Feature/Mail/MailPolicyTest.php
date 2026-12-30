@@ -10,6 +10,7 @@ use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Mail\InvitationMail;
 use App\Mail\MailDelivery;
+use App\Mail\RecipientKey;
 use App\Mail\RecoveryInvitationMail;
 use App\Mail\WithoutKeyPolicy;
 use App\Mfa\SecurityAction;
@@ -17,6 +18,7 @@ use App\Models\User;
 use App\Settings\Settings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\Mail\TestKeys;
 
@@ -97,7 +99,7 @@ it('mails a recovery invitation from the user detail only when asked to', functi
 it('keeps the recovery link when the account key expired since it was stored', function () {
     [$expired] = TestKeys::pair('expired');
     $owner = User::factory()->withConfirmedEmail('owner@example.invalid')->create();
-    $owner->forceFill(['pgp_public_key' => $expired, 'pgp_fingerprint' => str_repeat('A', 40)])->save();
+    $owner->forceFill(['pgp_public_key' => $expired])->save();
 
     ($this->client)($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::RecoveryLink))->postJson('/api/v1/app/invitations', ['user' => $owner->id, 'days' => 1, 'send_mail' => true])
         ->assertCreated()->assertJsonPath('mail', 'key_invalid')->assertJsonStructure(['url']);
@@ -153,19 +155,22 @@ it('sets and removes the own pgp key, shows its fingerprint and never sends the 
 
     $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::PgpKey))->put('/account/pgp-key', ['pgp_public_key' => $public])->assertSessionHasNoErrors();
     $user->refresh();
-    expect($user->pgp_fingerprint)->toMatch('/\A[0-9A-F]{40}\z/')
-        ->and(DB::table('users')->where('id', $user->id)->value('pgp_public_key'))->not->toContain('BEGIN PGP');
+    $fingerprint = RecipientKey::fromArmored($public)->fingerprint;
+    // Encrypted, and the fingerprint is nowhere in the row: it would lead to the same person.
+    expect(DB::table('users')->where('id', $user->id)->value('pgp_public_key'))->not->toContain('BEGIN PGP')
+        ->and(Schema::hasColumn('users', 'pgp_fingerprint'))->toBeFalse()
+        ->and(strtoupper((string) json_encode(DB::table('users')->where('id', $user->id)->first())))->not->toContain($fingerprint);
 
     $page = $this->actingAs($user)->get('/account')->assertOk();
-    $page->assertInertia(fn (Assert $p) => $p->where('pgp.fingerprint', $user->pgp_fingerprint));
+    $page->assertInertia(fn (Assert $p) => $p->where('pgp.fingerprint', $fingerprint));
     expect($page->getContent())->not->toContain('BEGIN PGP PUBLIC KEY');
 
     $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::PgpKey))->delete('/account/pgp-key')->assertSessionHasNoErrors();
-    expect($user->refresh()->pgp_public_key)->toBeNull()->and($user->pgp_fingerprint)->toBeNull();
+    expect($user->refresh()->pgp_public_key)->toBeNull()->and($user->pgp_key_facts)->toBeNull()->and(RecipientKey::factsOf('not a key')?->reason)->toBe('unreadable');
 
     $logged = AuditEntry::query()->where('id', '>', $base)->whereIn('action', [AuditAction::PgpKeySet->value, AuditAction::PgpKeyRemoved->value])->get();
     expect($logged)->toHaveCount(2)
-        ->and(json_encode($logged->pluck('context')))->not->toContain('BEGIN PGP')->not->toContain($user->refresh()->pgp_fingerprint ?? 'x-x');
+        ->and(json_encode($logged->pluck('context')))->not->toContain('BEGIN PGP')->not->toContain($fingerprint);
 });
 
 it('refuses a key that cannot encrypt for the own account', function (string $kind, string $reason) {

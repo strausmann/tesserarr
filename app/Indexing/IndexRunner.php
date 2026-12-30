@@ -9,11 +9,13 @@ namespace App\Indexing;
 
 use App\Execution\PathOutsideShare;
 use App\MediaShares\MediaShare;
+use App\MediaShares\MediaShareRootRules;
 use App\MediaShares\SiteType;
 use App\Satellites\JobStatus;
 use App\Satellites\JobType;
 use App\Satellites\Satellite;
 use App\Satellites\SatelliteDispatcher;
+use Carbon\CarbonInterface;
 use Illuminate\Database\ConnectionInterface;
 use Throwable;
 
@@ -47,10 +49,23 @@ final class IndexRunner
     /** Entries per write, as many as a satellite may send in a batch. */
     public const BATCH_SIZE = 500;
 
+    /**
+     * The most folders one share's index takes (config `tesserarr.index.max_entries`). A media library has some ten
+     * thousand folders, a very large one a hundred thousand; the ceiling is well above that and keeps a satellite, or
+     * a root set too high, from filling the database.
+     */
+    public const MAX_ENTRIES = 500_000;
+
+    public static function maxEntries(): int
+    {
+        return (int) config('tesserarr.index.max_entries', self::MAX_ENTRIES);
+    }
+
     public function __construct(
         private readonly ConnectionInterface $db,
         private readonly IndexWriter $writer,
         private readonly SatelliteDispatcher $dispatcher,
+        private readonly MediaShareRootRules $rules,
     ) {}
 
     /** Whether a scan of $share holds the status and is not taken to have died (the same rule as the takeover in acquire()). */
@@ -151,23 +166,62 @@ final class IndexRunner
     /** @param string $token the lock token; moved on with every batch, so the caller releases with the latest */
     private function runCentral(MediaShare $share, ScanMode $mode, string $scopePath, string &$token): IndexDelta
     {
+        // The folder rules are asked again, at the resolved path: the root may have become a link, and the allowed
+        // roots may have changed, since the share was saved.
+        $stored = (string) $share->root_path;
+        $real = $this->rules->resolve($stored);
+        $broken = $this->rules->refusal($stored, $real);
+        if ($broken !== null) {
+            throw new IndexScanFailed($broken->value);
+        }
+        // Fail closed: only a path the rules were asked about is read, never the stored one.
+        if ($real === null) {
+            throw PathOutsideShare::because(PathOutsideShare::UNREADABLE_ROOT);
+        }
+
         $runStart = now();
         $known = $mode === ScanMode::Incremental ? $this->knownTree($share, $scopePath, $runStart->getTimestamp()) : null;
 
         $scanner = new FolderScanner;
         $delta = new IndexDelta;
         $batch = [];
-        foreach ($scanner->scan((string) $share->root_path, $scopePath, $mode, $known) as $entry) {
+        $max = self::maxEntries();
+        $taken = 0;
+        $bound = null;
+        foreach ($scanner->scan($real, $scopePath, $mode, $known) as $entry) {
+            if (++$taken > $max) {
+                throw new IndexScanFailed('too_many_entries');
+            }
             // Flush before adding: the scanned folder comes last and must be in the final batch.
             if (count($batch) >= self::BATCH_SIZE) {
-                $delta = $delta->plus($this->writer->apply($share, $batch, $scopePath, false, $runStart));
+                $delta = $delta->plus($this->write($share, $batch, $scopePath, false, $runStart, $bound));
                 $token = $this->holdLock($share, $token);
                 $batch = [];
             }
             $batch[] = $entry;
         }
 
-        return $delta->plus($this->writer->apply($share, $batch, $scopePath, true, $runStart));
+        return $delta->plus($this->write($share, $batch, $scopePath, true, $runStart, $bound));
+    }
+
+    /**
+     * One batch, unless the index of the share would then be past its ceiling: the batch is rolled back, and with
+     * the last one what it would have removed and the rules it would have orphaned.
+     *
+     * @param  list<FolderIndexEntry>  $batch
+     *
+     * @throws IndexScanFailed
+     */
+    private function write(MediaShare $share, array $batch, string $scopePath, bool $final, CarbonInterface $runStart, ?int &$bound): IndexDelta
+    {
+        return $this->db->transaction(function () use ($share, $batch, $scopePath, $final, $runStart, &$bound): IndexDelta {
+            $delta = $this->writer->apply($share, $batch, $scopePath, $final, $runStart);
+            if ($this->writer->pastCeiling($share, $final, count($batch), $bound)) {
+                throw new IndexScanFailed('too_many_entries');
+            }
+
+            return $delta;
+        });
     }
 
     private function runSatellite(MediaShare $share, ScanMode $mode, string $scopePath): IndexDelta

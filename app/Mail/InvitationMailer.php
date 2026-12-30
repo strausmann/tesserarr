@@ -60,18 +60,19 @@ final class InvitationMailer
             // A set-up account whose sign-in was refused says so, not "none set up".
             return $this->transport->needsSignIn() ? MailDelivery::ReauthRequired : MailDelivery::NoTransport;
         }
-        if ($account !== null && $key === null && $account->pgp_public_key !== null) {
+        $armored = $key?->armored;
+        if ($account !== null && $armored === null && $account->pgp_public_key !== null) {
             // The invitation is already issued: a stored key that no longer
             // encrypts withholds the mail, it never loses the link.
             try {
-                $key = RecipientKey::fromArmored($account->pgp_public_key);
+                $armored = RecipientKey::assertUsable($account->pgp_public_key);
             } catch (InvalidRecipientKey $invalid) {
                 $this->audit->record(AuditAction::MailWithheldNoKey, $by, $invitation, [...$context, 'reason' => $invalid->reason]);
 
                 return MailDelivery::KeyInvalid;
             }
         }
-        if ($key === null && ! $this->outgoing->allowsPlainText()) {
+        if ($armored === null && ! $this->outgoing->allowsPlainText()) {
             $this->audit->record(AuditAction::MailWithheldNoKey, $by, $invitation, $context);
 
             return MailDelivery::Withheld;
@@ -80,17 +81,18 @@ final class InvitationMailer
         $instance = (string) $this->registry->value(SettingKey::DisplayName);
         $expires = $invitation->expires_at->setTimezone((string) $this->registry->value(SettingKey::TimeZone))->format('Y-m-d H:i T');
         $mail = $account !== null
-            ? new RecoveryInvitationMail($issued->url, $expires, $instance, $account->username, $key?->armored)
-            : new InvitationMail($issued->url, $expires, $instance, $key?->armored);
+            ? new RecoveryInvitationMail($issued->url, $expires, $instance, $account->username, $armored)
+            : new InvitationMail($issued->url, $expires, $instance, $armored);
         $locale = $account !== null && $account->locale !== null ? $account->locale : (string) $this->registry->value(SettingKey::DefaultLocale);
 
         if ($account !== null) {
             $mail->forAccount($account->id);
         }
+        $mail->forInvitation((int) $invitation->getKey());
         $this->outgoing->queue($email, $locale, $mail);
 
-        $delivery = $key !== null ? MailDelivery::Encrypted : MailDelivery::Plain;
-        $this->audit->record(AuditAction::InvitationMailed, $by, $invitation, [...$context, 'encrypted' => $key !== null]);
+        $delivery = $armored !== null ? MailDelivery::Encrypted : MailDelivery::Plain;
+        $this->audit->record(AuditAction::InvitationMailed, $by, $invitation, [...$context, 'encrypted' => $armored !== null]);
 
         return $delivery;
     }

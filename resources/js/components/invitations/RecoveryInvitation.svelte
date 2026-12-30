@@ -88,6 +88,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <div class="flex flex-col gap-2">
     <p class="tr-sub">{t('invitations.recovery.lead')}</p>
+    <p class="tr-sub">{t('invitations.recovery.lost_factor')}</p>
     {#if openLinks > 0}
         <p class="tr-note" role="note">
             {t('users.links.recovery', { count: openLinks })}

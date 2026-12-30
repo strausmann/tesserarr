@@ -21,6 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         mailState,
         pollDelay,
         safeHttpsUrl,
+        smtpPasswordNeeded,
         sourceLabel,
     } from '@/lib/mail';
     import type { MailAccount, MailPending } from '@/lib/mail';
@@ -96,6 +97,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     // SMTP.
     let smtp = $state(start.smtp);
+    const passwordNeeded = $derived(smtpPasswordNeeded(account.smtp, smtp));
+    // The look-up this page shows: a sign-in or a secret is only for that server.
+    const shown = $derived(
+        pending?.discovery ? { discovery: pending.discovery } : {},
+    );
 
     let withoutKey = $state<string>(start.withoutKey);
     let allowPrivate = $state(start.allowPrivate);
@@ -516,8 +522,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                         'post',
                                         '/settings/mail/device',
                                         pending?.registers && !askClientId
-                                            ? {}
-                                            : { client_id: clientId },
+                                            ? shown
+                                            : {
+                                                  client_id: clientId,
+                                                  ...shown,
+                                              },
                                         'device',
                                     )
                                 }
@@ -555,7 +564,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                     send(
                                         'post',
                                         '/settings/mail/code',
-                                        { client_id: clientId },
+                                        { client_id: clientId, ...shown },
                                         'code',
                                     )
                                 }
@@ -605,6 +614,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                         method: secretMethod,
                                         jmap_username: secretUser,
                                         secret,
+                                        ...shown,
                                     },
                                     'secret',
                                     () => (secret = ''),
@@ -672,10 +682,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         purpose="password"
                         label={t('mail_settings.field.password')}
                         bind:value={smtp.password}
+                        required={passwordNeeded}
                         hint={
-                            account.smtp.password_set
-                                ? t('mail_settings.hint.password_kept')
-                                : ''
+                            passwordNeeded
+                                ? t('mail_settings.hint.password_required')
+                                : account.smtp.password_set
+                                  ? t('mail_settings.hint.password_kept')
+                                  : ''
                         }
                         error={errors.password ?? null}
                     />
