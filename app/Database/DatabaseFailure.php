@@ -49,6 +49,7 @@ final class DatabaseFailure
     /** state => what the English message of libpq, PostgreSQL or PgBouncer contains, in lower case */
     private const TRANSIENT = [
         'its name does not resolve yet' => ['could not translate host name'],
+        'it does not answer' => [BoundedProbe::SILENT],
         self::STARTING => ['the database system is starting up', 'the database system is shutting down', 'the database system is in recovery mode', 'the database system is not yet accepting connections', 'the database system is not accepting connections'],
         self::REFUSING => ['connection refused', 'no route to host', 'network is unreachable', 'timeout expired', 'connection timed out', 'server login has been failing', 'pgbouncer cannot connect to server'],
         self::FULL => ['too many clients', 'remaining connection slots', 'query_wait_timeout'],

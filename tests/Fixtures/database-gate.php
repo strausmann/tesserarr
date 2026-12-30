@@ -13,7 +13,8 @@ declare(strict_types=1);
 //
 // <phases> is a comma separated list of `name:milliseconds`, the last one may
 // be `forward`: refuse (nothing listens), starting (the server's own "the
-// database system is starting up"), drop (accepted and closed), forward.
+// database system is starting up"), drop (accepted and closed), mute (forwarded,
+// but the query of the probe never reaches the server), forward.
 // Prints "ready" when the clock starts.
 
 [, $port, $host, $serverPort, $script] = $argv;
@@ -73,8 +74,8 @@ while (true) {
             if ($client === false) {
                 continue;
             }
-            if ($current === 'forward') {
-                $pairs[] = [$client, stream_socket_client("tcp://{$host}:{$serverPort}")];
+            if ($current === 'forward' || $current === 'mute') {
+                $pairs[] = [$client, stream_socket_client("tcp://{$host}:{$serverPort}"), $current === 'mute'];
 
                 continue;
             }
@@ -87,7 +88,7 @@ while (true) {
 
             continue;
         }
-        foreach ($pairs as $key => [$client, $server]) {
+        foreach ($pairs as $key => [$client, $server, $mute]) {
             if ($stream !== $client && $stream !== $server) {
                 continue;
             }
@@ -97,6 +98,9 @@ while (true) {
                 fclose($server);
                 unset($pairs[$key]);
 
+                continue;
+            }
+            if ($mute && $stream === $client && str_contains($data, 'select 1')) {
                 continue;
             }
             fwrite($stream === $client ? $server : $client, $data);

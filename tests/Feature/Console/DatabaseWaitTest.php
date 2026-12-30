@@ -163,6 +163,17 @@ it('stops waiting at the limit', function () {
         ->and($dumper->calls)->toBe(0);
 });
 
+it('keeps its limit when the server connects and then stops answering', function () {
+    behindGate($this, 'mute');
+    $started = microtime(true);
+
+    $this->artisan('tesserarr:migrate', ['--database-timeout' => 2])
+        ->expectsOutputToContain('The database did not become available within 2 seconds: it does not answer; nothing was migrated.')
+        ->assertExitCode(1);
+
+    expect(microtime(true) - $started)->toBeLessThan(25.0);
+});
+
 it('takes the lock again when it is lost while the backup is written', function (bool $dumpFails) {
     waitMigration($this->migrationDir, '2099_01_01_000000_wait_one', 'wait_one');
     $dumper = countingDumper(function (int $call, string $path) use ($dumpFails) {

@@ -21,9 +21,10 @@ answered and failed with a lost connection (#33).
 ## Decision
 
 1. `migrate`, `restore` and the start of the web process wait for the database server, at most 60 seconds per wait
-   (`--database-timeout` for the first two).
+   (`--database-timeout` for the first two). One try to reach the server ends after 8 seconds, also when it connects
+   and then stays silent, so a wait can overrun its limit by that much.
 2. Waited out are: the host name not resolving yet, a server starting up or shutting down, refused or timed out
-   connections, no free connection, a lost connection. They are told by the SQLSTATE or the English message. Anything
+   connections, a server that does not answer, no free connection, a lost connection. They are told by the SQLSTATE or the English message. Anything
    else, a wrong password, a missing database or permission and every unknown cause, ends the run at once. Messages are
    fixed phrases; of the driver only the SQLSTATE is passed on.
 3. `migrate` starts over when the connection or the lock is lost before a migration has begun, three attempts in all.
