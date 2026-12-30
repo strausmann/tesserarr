@@ -11,11 +11,14 @@ use App\Database\Backup\DatabaseSwap;
 use App\Database\Backup\RestoreFailed;
 use App\Models\User;
 use App\Satellites\Satellite;
+use Illuminate\Database\Connection;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Mail\SendQueuedMailable;
 use Illuminate\Notifications\SendQueuedNotifications;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 // What tesserarr:restore does between loading a backup and putting it in use
@@ -28,6 +31,8 @@ const RECONCILE_DUMP = 'pre-migrate-20261201T101500.000001Z-bbbbbbbb-0.1.0.dump'
 /** Loads "the backup": the database the test copied, in place of pg_restore. */
 final class CopyRestorer implements DatabaseRestorer
 {
+    public ?Closure $during = null;
+
     public function __construct(public string $snapshot) {}
 
     public function verify(string $path): void {}
@@ -36,6 +41,9 @@ final class CopyRestorer implements DatabaseRestorer
     {
         databasePdo('postgres')->exec("drop database {$database}");
         databasePdo('postgres')->exec("create database {$database} template {$this->snapshot}");
+        if ($this->during !== null) {
+            ($this->during)();
+        }
     }
 }
 
@@ -108,6 +116,18 @@ function restoreOutput(array $with = []): string
     return $output;
 }
 
+function restoreRefused(array $with = []): string
+{
+    $database = (string) config('database.connections.rec.database');
+    DB::purge('rec');
+    waitUntilUnused($database);
+    $code = Artisan::call('tesserarr:restore', $with + ['file' => RECONCILE_DUMP]);
+    $output = Artisan::output();
+    expect($code)->toBe(1, $output);
+
+    return $output;
+}
+
 beforeEach(function () {
     $this->backupDir = sys_get_temp_dir().'/tesserarr-reconcile-'.bin2hex(random_bytes(6));
     File::ensureDirectoryExists($this->backupDir);
@@ -123,12 +143,11 @@ beforeEach(function () {
     DB::setDefaultConnection('rec');
     // As the application binds it: the configuration of a live connection, with its name.
     app()->bind(DatabaseSwap::class, fn () => new DatabaseSwap(DB::connection('rec')->getConfig()));
-    app()->instance(DatabaseRestorer::class, new CopyRestorer($this->snapshot));
+    $this->restorer = new CopyRestorer($this->snapshot);
+    app()->instance(DatabaseRestorer::class, $this->restorer);
 
     // Somebody who keeps the instance running in every state.
     $this->operator = account('keeper', operator: true);
-    // The newest log entry of the backup: how the current database is recognised.
-    DB::table('audit_entries')->insert(['occurred_at' => now(), 'action' => 'user.lock', 'actor_type' => 'cli', 'context' => '{}', 'outcome' => 'done']);
 });
 
 afterEach(function () {
@@ -249,14 +268,33 @@ it('only reports rights the backup gives back', function () {
         ->toContain('in the current database: user');
 });
 
-it('never locks the last operator, and says so', function () {
+it('keeps exactly one operator open when all would be locked: the one seen last', function () {
+    $second = account('second', operator: true);
+    $removed = account('removed', operator: true);
+    $seen = fn (User $user, int $at) => DB::table('sessions')->insert(['id' => 's'.$user->id, 'user_id' => $user->id, 'payload' => 'x', 'last_activity' => $at]);
     takeBackup($this->live, $this->snapshot);
-    DB::table('users')->where('id', $this->operator->id)->update(['locked_at' => now()]);
+    $seen($this->operator, time() - 500);
+    $seen($second, time() - 10);
+    $seen($removed, time());
+    DB::table('users')->whereIn('id', [$this->operator->id, $second->id])->update(['locked_at' => now()]);
+    DB::table('users')->where('id', $removed->id)->delete();
 
     $output = restoreOutput();
 
-    expect(DB::table('users')->where('id', $this->operator->id)->value('locked_at'))->toBeNull()
-        ->and($output)->toContain('WARNING: #'.$this->operator->id.' keeper')->toContain('NOT locked');
+    expect(DB::table('users')->whereNull('locked_at')->pluck('username')->all())->toBe(['second'])
+        ->and($output)->toContain('WARNING: #'.$second->id.' second was locked since the backup and stays open as the only operator')
+        ->toContain('password, second factors and identities')
+        ->not->toContain('Nothing was revoked');
+});
+
+it('says nothing contradictory when the only operator was locked', function () {
+    takeBackup($this->live, $this->snapshot);
+    DB::table('users')->where('id', $this->operator->id)->update(['locked_at' => now()]);
+
+    $output = restoreOutput(['--dry-run' => true]);
+
+    expect($output)->toContain('keeper was locked since the backup and would stay open')
+        ->not->toContain('Nothing was revoked');
 });
 
 it('locks an operator when another one stays', function () {
@@ -269,23 +307,238 @@ it('locks an operator when another one stays', function () {
     expect(DB::table('users')->where('id', $second->id)->value('locked_at'))->not->toBeNull();
 });
 
-it('restores when the current database is empty, and says that nothing was compared', function (Closure $damage) {
+it('refuses a backup it cannot compare, and restores it only when told', function (Closure $damage, string $reason) {
     $this->operator->createToken('laptop', ['catalog.browse']);
     takeBackup($this->live, $this->snapshot);
     $damage();
 
-    $output = restoreOutput();
+    $refused = restoreRefused();
+    expect($refused)->toContain($reason)->toContain('--without-comparison')->toContain('unchanged and open')
+        ->and(databasesStarting($this->live))->toEqualCanonicalizing([$this->live, $this->snapshot]);
 
-    expect($output)->toContain('Not compared with the current database')
+    $preview = restoreOutput(['--dry-run' => true]);
+    expect($preview)->toContain('would be back')->not->toContain('are back');
+
+    $output = restoreOutput(['--without-comparison' => true]);
+    expect($output)->toContain('Not compared with the current database')->toContain('are back')
         ->and(DB::table('users')->count())->toBe(1)
         ->and(DB::table('personal_access_tokens')->count())->toBe(1)
         ->and(DB::table('users')->value('locked_at'))->toBeNull();
 })->with([
-    'without tables' => [fn () => DB::statement('drop schema public cascade') && DB::statement('create schema public')],
-    'without accounts' => [fn () => DB::table('users')->delete()],
-    // A fresh instance that was set up again, or one restored further back before.
-    'another history' => [fn () => DB::statement('alter table audit_entries disable trigger user') && DB::table('audit_entries')->delete()],
+    'without tables' => [fn () => DB::statement('drop schema public cascade') && DB::statement('create schema public'), 'holds no accounts'],
+    'without accounts' => [fn () => DB::table('users')->delete(), 'holds no accounts'],
+    'damaged' => [fn () => DB::statement('alter table personal_access_tokens rename column token to broken'), 'could not be read'],
+    'of another installation' => [fn () => DB::table('instance_identity')->update(['instance_uuid' => (string) Str::uuid()]), 'another installation'],
 ]);
+
+/** A swap whose reader is lost, or cannot be opened at all. */
+function swapWithReader(string $reader): void
+{
+    app()->bind(DatabaseSwap::class, fn () => new class(DB::connection('rec')->getConfig(), $reader) extends DatabaseSwap
+    {
+        public function __construct(array $connection, private readonly string $reader)
+        {
+            parent::__construct($connection);
+        }
+
+        public function openReader(): ?Connection
+        {
+            return $this->reader === 'none' ? null : parent::openReader();
+        }
+
+        public function close(): void
+        {
+            parent::close();
+            if ($this->reader === 'lost') {
+                endSessionsOf($this->database());
+            }
+        }
+    });
+}
+
+function endSessionsOf(string $database): void
+{
+    databasePdo('postgres')->query("select pg_terminate_backend(pid, 5000) from pg_stat_activity where datname = '{$database}' and backend_type = 'client backend'");
+}
+
+it('does not swap when the connection to the current database is lost before it is read', function (array $with) {
+    $this->operator->createToken('lost laptop', ['catalog.browse']);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('personal_access_tokens')->delete();
+    swapWithReader('lost');
+
+    $output = restoreRefused($with);
+
+    expect($output)->toContain('was lost while reading it')->toContain('unchanged and open')
+        ->and(databasesStarting($this->live))->toEqualCanonicalizing([$this->live, $this->snapshot])
+        ->and(DB::table('personal_access_tokens')->count())->toBe(0);
+})->with(['as usual' => [[]], 'even without comparison' => [['--without-comparison' => true]]]);
+
+it('has read everything before the load: a session lost during it changes nothing', function () {
+    $this->operator->createToken('lost laptop', ['catalog.browse']);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('personal_access_tokens')->delete();
+    $live = $this->live;
+    $this->restorer->during = fn () => endSessionsOf($live);
+
+    $output = restoreOutput();
+
+    expect($output)->toContain('lost laptop')->not->toContain('Not compared')
+        ->and(DB::table('personal_access_tokens')->count())->toBe(0);
+});
+
+it('refuses when the current database cannot be opened', function () {
+    takeBackup($this->live, $this->snapshot);
+    swapWithReader('none');
+
+    expect(restoreRefused())->toContain('could not be opened');
+    expect(restoreOutput(['--without-comparison' => true]))->toContain('Not compared');
+});
+
+it('still compares when the log of the current database is gone', function () {
+    DB::table('audit_entries')->insert(['occurred_at' => now(), 'action' => 'user.lock', 'actor_type' => 'cli', 'context' => '{}', 'outcome' => 'done']);
+    $this->operator->createToken('lost laptop', ['catalog.browse']);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('personal_access_tokens')->delete();
+    // As the retention does it, after long enough.
+    DB::statement('alter table audit_entries disable trigger user');
+    DB::table('audit_entries')->delete();
+    DB::statement('alter table audit_entries enable trigger user');
+
+    $output = restoreOutput();
+
+    expect($output)->toContain('lost laptop')->not->toContain('Not compared')
+        ->and(DB::table('personal_access_tokens')->count())->toBe(0);
+});
+
+it('takes what the newer backup holds and the database in use lacks as revoked', function () {
+    // A, an older backup; then a token and an account; then B; then both are taken away again by restoring A.
+    takeBackup($this->live, $this->snapshot);
+    $newer = $this->live.'_newer';
+    $this->operator->createToken('second phone', ['catalog.browse']);
+    $later = account('later');
+    takeBackup($this->live, $newer);
+    restoreOutput();
+    expect(DB::table('personal_access_tokens')->count())->toBe(0);
+
+    $this->travel(2)->seconds();
+    $this->restorer->snapshot = $newer;
+    $output = restoreOutput();
+
+    expect($output)->toContain('second phone')->toContain('back and locked: #'.$later->id.' later')
+        ->and(DB::table('personal_access_tokens')->count())->toBe(0)
+        ->and(DB::table('users')->where('id', $later->id)->value('locked_at'))->not->toBeNull();
+});
+
+it('keeps the database in use unchanged when it is stopped during the swap', function () {
+    $this->operator->createToken('lost laptop', ['catalog.browse']);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('personal_access_tokens')->delete();
+    app()->bind(DatabaseSwap::class, fn () => new class(DB::connection('rec')->getConfig()) extends DatabaseSwap
+    {
+        private int $renames = 0;
+
+        protected function rename(string $from, string $to): void
+        {
+            if (++$this->renames === 2) {
+                throw new RestoreFailed('stopped between the two renames');
+            }
+            parent::rename($from, $to);
+        }
+    });
+
+    $output = restoreRefused();
+
+    expect($output)->toContain('unchanged and open')
+        ->and(databasesStarting($this->live))->toEqualCanonicalizing([$this->live, $this->snapshot])
+        ->and(DB::table('personal_access_tokens')->count())->toBe(0);
+});
+
+it('does not warn about its lock after a failed restore', function () {
+    takeBackup($this->live, $this->snapshot);
+    $this->restorer->during = fn () => throw new RestoreFailed('pg_restore exited with code 1');
+    $logged = [];
+    Log::listen(function (MessageLogged $message) use (&$logged): void {
+        $logged[] = $message->message;
+    });
+
+    restoreRefused();
+
+    expect($logged)->toContain('restore.failed')->not->toContain('restore.unlock_failed');
+});
+
+/** A backup of before satellites, sign-in epochs and the instance number. */
+function olderBackup(string $snapshot): void
+{
+    databasePdo('postgres')->exec("create database {$snapshot} template template0");
+    config(['database.connections.rec_old' => ['database' => $snapshot] + config('database.connections.pgsql')]);
+    $files = array_filter(glob(database_path('migrations/*.php')), static fn (string $file): bool => basename($file) < '2026_12_02_200000');
+    Artisan::call('migrate', ['--database' => 'rec_old', '--path' => array_values($files), '--realpath' => true, '--force' => true]);
+}
+
+it('compares a backup of an older schema, and keeps the number of the installation', function () {
+    $gone = account('gone');
+    $this->operator->createToken('lost laptop', ['catalog.browse']);
+    olderBackup($this->snapshot);
+    foreach (['users' => ['id', 'username', 'display_name', 'password', 'created_at', 'updated_at'], 'personal_access_tokens' => ['id', 'tokenable_type', 'tokenable_id', 'name', 'token', 'abilities', 'created_at', 'updated_at']] as $table => $columns) {
+        foreach (DB::table($table)->get() as $row) {
+            DB::connection('rec_old')->table($table)->insert(array_intersect_key((array) $row, array_flip($columns)));
+        }
+    }
+    DB::purge('rec_old');
+    waitUntilUnused($this->snapshot);
+    $number = DB::table('instance_identity')->value('instance_uuid');
+    DB::table('personal_access_tokens')->delete();
+    DB::table('users')->where('id', $gone->id)->update(['locked_at' => now()]);
+
+    $output = restoreOutput();
+
+    expect($output)->toContain('lost laptop')->toContain('locked again: #'.$gone->id.' gone')
+        ->and(DB::table('personal_access_tokens')->count())->toBe(0)
+        ->and(DB::table('users')->where('id', $gone->id)->value('locked_at'))->not->toBeNull()
+        ->and(DB::table('instance_identity')->value('instance_uuid'))->toBe($number);
+
+    // The migrations that follow leave the number as it is.
+    expect(Artisan::call('migrate', ['--database' => 'rec', '--force' => true]))->toBe(0)
+        ->and(DB::table('instance_identity')->pluck('instance_uuid')->all())->toBe([$number]);
+});
+
+it('reports the ways in that come back, and changes none of them', function () {
+    $user = account('traveller');
+    $share = DB::table('media_shares')->insertGetId(['name' => 'Films', 'site_type' => 'central', 'root_path' => '/srv/films']);
+    $grant = fn (?int $who, string $path) => DB::table('grants')->insert(['media_share_id' => $share, 'user_id' => $who, 'relative_path' => $path]);
+    $passkey = DB::table('passkeys')->insertGetId(['user_id' => $user->id, 'name' => 'old phone', 'credential_id' => 'cred-1', 'credential' => '{}']);
+    $identity = DB::table('identities')->insertGetId(['user_id' => $user->id, 'method' => 'oidc', 'provider_key' => 'acme', 'subject' => 'subject-1']);
+    $code = str_repeat('d', 64);
+    DB::table('recovery_codes')->insert(['user_id' => $user->id, 'factor' => 'totp', 'factor_ref' => 'x', 'code_hash' => $code]);
+    DB::table('users')->where('id', $user->id)->update(['two_factor_secret' => 'sealed-old', 'two_factor_confirmed_at' => now()]);
+    $grant($user->id, 'private');
+    $grant(null, '');
+    takeBackup($this->live, $this->snapshot);
+    DB::table('passkeys')->where('id', $passkey)->delete();
+    DB::table('identities')->where('id', $identity)->delete();
+    DB::table('recovery_codes')->update(['used_at' => now()]);
+    DB::table('users')->where('id', $user->id)->update(['two_factor_secret' => null, 'two_factor_confirmed_at' => null, 'password' => 'changed-hash']);
+    DB::table('grants')->delete();
+
+    $expected = [
+        'passkey "old phone" removed', 'authenticator app removed or replaced', 'sign-in identity oidc/acme unlinked',
+        'password changed', '1 recovery code(s) used or replaced',
+        'access rule on "Films" "private" removed', 'tesserarr:grant:set "private" --share-id='.$share.' --user=traveller --remove',
+        'access rule on "Films" (whole share) removed', 'tesserarr:grant:set --whole-share --share-id='.$share.' --remove',
+    ];
+    $preview = restoreOutput(['--dry-run' => true]);
+    expect($preview)->toContain(...$expected)->toContain('Would come back')
+        ->and(DB::table('passkeys')->count())->toBe(0);
+
+    $output = restoreOutput();
+
+    expect($output)->toContain(...$expected)->toContain('Came back and was not changed')
+        ->not->toContain($code)->not->toContain('sealed-old')->not->toContain('changed-hash')->not->toContain('subject-1')
+        ->and(DB::table('passkeys')->count())->toBe(1)
+        ->and(DB::table('grants')->count())->toBe(2)
+        ->and(AuditEntry::query()->where('action', 'database.restore')->sole()->context['accounts_to_check'])->toBe([$user->id]);
+});
 
 it('keeps the database in use unchanged when the run stops before the swap', function () {
     $token = $this->operator->createToken('laptop', ['catalog.browse']);
@@ -320,7 +573,7 @@ it('shows the same list with --dry-run and changes nothing', function () {
     expect($output)->toContain('lost laptop')->toContain('A restore would end: 1 session(s)')->toContain('Would be taken over')->toContain('Nothing was changed')
         ->and(databasesStarting($this->live))->toEqualCanonicalizing([$this->live, $this->snapshot])
         ->and(DB::table('sessions')->count())->toBe(1)
-        ->and(DB::table('audit_entries')->count())->toBe(1);
+        ->and(DB::table('audit_entries')->count())->toBe(0);
 });
 
 it('ends access after a restore by hand, without comparing', function () {
@@ -337,11 +590,23 @@ it('ends access after a restore by hand, without comparing', function () {
         ->and(DB::table('audit_entries')->where('action', 'database.restore')->count())->toBe(1);
 });
 
+it('does not report success after a restore by hand into an empty database', function () {
+    DB::statement('drop schema public cascade');
+    DB::statement('create schema public');
+
+    $code = Artisan::call('tesserarr:restore', ['--after-manual-restore' => true]);
+
+    expect($code)->toBe(1)
+        ->and(Artisan::output())->toContain('load the dump with pg_restore first')->not->toContain('Ended in');
+});
+
 it('refuses options that do not go together', function (array $with) {
     $this->artisan('tesserarr:restore', $with)->expectsOutputToContain('Nothing was changed')->assertExitCode(1);
 })->with([
     'a file after a manual restore' => [['file' => RECONCILE_DUMP, '--after-manual-restore' => true]],
     'a preview without a file' => [['--dry-run' => true]],
+    'without comparison and without a file' => [['--without-comparison' => true]],
+    'without comparison in a preview' => [['file' => RECONCILE_DUMP, '--dry-run' => true, '--without-comparison' => true]],
 ]);
 
 it('writes an audit entry of the console after a restore', function () {

@@ -28,7 +28,9 @@ final readonly class RestoreOutcome
         }
         if ($carried->notCompared !== null) {
             $lines[] = ['warn', sprintf('Not compared with the current database: %s.', $carried->notCompared)];
-            $lines[] = ['warn', 'Tokens, satellites and accounts revoked, locked or removed since the backup are back. Check them by hand.'];
+            $lines[] = ['warn', $preview
+                ? 'A restore would refuse without --without-comparison; with it, tokens, satellites and accounts revoked, locked or removed since the backup would be back.'
+                : 'Tokens, satellites and accounts revoked, locked or removed since the backup are back. Check them by hand.'];
 
             return $lines;
         }
@@ -46,25 +48,44 @@ final readonly class RestoreOutcome
         foreach ($carried->returned as $row) {
             $found[] = sprintf('  Account removed since the backup, back and locked: #%d %s', $row['id'], TerminalText::safe($row['username']));
         }
-        $lines[] = ['line', $found === [] ? 'Nothing was revoked, locked or removed since the backup.' : ($preview ? 'Would be taken over from the current database:' : 'Taken over from the current database:')];
-        foreach ($found as $line) {
-            $lines[] = ['line', $line];
+        if ($found !== []) {
+            $lines[] = ['line', $preview ? 'Would be taken over from the current database:' : 'Taken over from the current database:'];
+            foreach ($found as $line) {
+                $lines[] = ['line', $line];
+            }
+        } elseif ($carried->leftOpen === []) {
+            $lines[] = ['line', 'Nothing was revoked, locked or removed since the backup.'];
         }
         foreach ($carried->leftOpen as $row) {
             $lines[] = ['warn', sprintf(
-                'WARNING: #%d %s was locked or removed since the backup and is NOT locked: no other active operator would be left. Check this account now.',
+                'WARNING: #%d %s was %s since the backup and %s open as the only operator, so that somebody can run the instance. Check its password, second factors and identities now.',
                 $row['id'],
                 TerminalText::safe($row['username']),
+                $row['removed'] ? 'removed' : 'locked',
+                $preview ? 'would stay' : 'stays',
             )];
         }
         foreach ($carried->rights as $row) {
             $lines[] = ['warn', sprintf(
-                'Check by hand, not changed: #%d %s has rights again that were taken since the backup (role now: %s; in the current database: %s).',
+                'Check by hand, not changed: #%d %s %s rights again that were taken since the backup (role now: %s; in the current database: %s).',
                 $row['id'],
                 TerminalText::safe($row['username']),
+                $preview ? 'would have' : 'has',
                 TerminalText::safe($row['roles']),
                 TerminalText::safe($row['before']),
             )];
+        }
+        if ($carried->returning !== []) {
+            $lines[] = ['warn', $preview ? 'Would come back and is not changed, check by hand:' : 'Came back and was not changed, check by hand:'];
+            foreach ($carried->returning as $row) {
+                $lines[] = ['warn', sprintf(
+                    '  %s%s: %s. %s',
+                    $row['id'] === null ? '' : '#'.$row['id'].' ',
+                    TerminalText::safe($row['username']),
+                    TerminalText::safe($row['what']),
+                    TerminalText::safe($row['remedy']),
+                )];
+            }
         }
 
         return $lines;

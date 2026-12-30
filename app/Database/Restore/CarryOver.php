@@ -11,27 +11,29 @@ use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Authorization\Roles;
+use App\Database\InstanceIdentity;
 use App\Models\User;
 use App\Satellites\JobStatus;
 use App\Satellites\Satellite;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\PersonalAccessToken;
-use Throwable;
 
 /**
- * Compares a restored database with the one it replaces and takes over what was
- * taken away since the backup (ADR-0034): revoked API tokens and satellites,
- * locked and removed accounts. Rights taken from an account are only reported,
+ * Compares a restored database with what the database in use says
+ * (CurrentState) and takes over what was taken away since the backup
+ * (ADR-0034). It fails closed: a token, satellite or account that the backup
+ * holds and the current database does not is treated as revoked or removed.
+ * Ways in that come back with an account (passkeys, factors, identities,
+ * passwords, recovery codes) and rules and rights are reported, not changed:
  * the operator may be restoring exactly to undo that.
  *
- * The current database is only read. It is compared only when it continues from
- * the backup: it holds the newest audit entry of the backup, with the same id
- * and time. A database of another installation, a fresh one, or one that went
- * back behind the backup before, says nothing about what was taken away.
+ * Only a database of another installation (another instance number) says
+ * nothing about this one. A backup or a database without a number is compared.
  *
  * A token counts as still there only when the current database holds the same
- * id **and** the same hash: ids are reused after a restore.
+ * id **and** the same hash, an account or satellite when it has the same id and
+ * creation time: ids are given out again after a restore.
  */
 final class CarryOver
 {
@@ -39,102 +41,67 @@ final class CarryOver
      * Writes to $new inside the caller's transaction; the audit entries go to
      * the connection named $connection (the same database).
      */
-    public function apply(?Connection $old, Connection $new, string $connection): CarryOverResult
+    public function apply(CurrentState $current, Connection $new, string $connection): CarryOverResult
     {
         $result = new CarryOverResult;
-        try {
-            $result->notCompared = $this->whyNotComparable($old, $new);
-            if ($result->notCompared === null) {
-                /** @var Connection $old */
-                $state = $this->read($old);
-            }
-        } catch (Throwable) {
-            $result->notCompared = 'the current database could not be read';
-        }
-        if ($result->notCompared !== null || ! isset($state)) {
+        $backup = AccessRecords::read($new);
+        // Nothing in the backup gets in: there is nothing to compare.
+        if ($backup->accounts === [] && $backup->tokens === [] && $backup->satellites === []) {
             return $result;
         }
+        $result->notCompared = $current->unavailable;
+        $now = $current->records;
+        if ($result->notCompared === null && $backup->instance !== null && $now->instance !== null && $backup->instance !== $now->instance) {
+            $result->notCompared = 'the current database belongs to another installation';
+        }
+        if ($result->notCompared !== null) {
+            return $result;
+        }
+        if ($backup->instance === null && $now->instance !== null) {
+            InstanceIdentity::ensure($new, $now->instance);
+        }
 
-        DB::usingConnection($connection, function () use ($new, $state, $result): void {
-            $this->revokeTokens($new, $state['tokens'], $result);
-            $this->lockAccounts($new, $state['accounts'], $result);
+        DB::usingConnection($connection, function () use ($new, $backup, $now, $result): void {
+            $this->revokeTokens($new, $backup, $now, $result);
+            $this->lockAccounts($new, $backup, $now, $result);
         });
-        $this->reportRights($new, $state, $result);
+        $this->reportRights($backup, $now, $result);
+        $this->reportWaysIn($backup, $now, $result);
 
         return $result;
     }
 
-    private function whyNotComparable(?Connection $old, Connection $new): ?string
+    private function revokeTokens(Connection $new, AccessRecords $backup, AccessRecords $now, CarryOverResult $result): void
     {
-        if ($old === null) {
-            return 'the current database could not be read';
-        }
-        foreach (['users', 'audit_entries', 'personal_access_tokens'] as $table) {
-            if (! $new->getSchemaBuilder()->hasTable($table)) {
-                return 'the backup is from a schema that cannot be compared';
-            }
-            if (! $old->getSchemaBuilder()->hasTable($table)) {
-                return 'the current database is empty or of another schema';
-            }
-        }
-        if ($old->table('users')->doesntExist()) {
-            return 'the current database is empty';
-        }
-        $marker = $new->table('audit_entries')->orderByDesc('id')->first(['id', 'occurred_at', 'action']);
-        if ($marker === null) {
-            return 'the backup holds no log entry to recognise the current database by';
-        }
-        $continues = $old->table('audit_entries')->where('id', $marker->id)
-            ->where('occurred_at', $marker->occurred_at)->where('action', $marker->action)->exists();
-
-        return $continues ? null : 'the current database does not continue from this backup';
-    }
-
-    /**
-     * @return array{tokens: array<int, string>, accounts: array<int, array{created_at: string, locked: bool}>, rights: array<int, array{permissions: list<string>, roles: list<string>}>}
-     */
-    private function read(Connection $old): array
-    {
-        /** @var array<int, string> $tokens */
-        $tokens = $old->table('personal_access_tokens')->pluck('token', 'id')->all();
-        $accounts = [];
-        foreach ($old->table('users')->get(['id', 'created_at', 'locked_at']) as $row) {
-            $accounts[(int) $row->id] = ['created_at' => (string) $row->created_at, 'locked' => $row->locked_at !== null];
-        }
-
-        return ['tokens' => $tokens, 'accounts' => $accounts, 'rights' => $this->rightsOf($old)];
-    }
-
-    /**
-     * @param  array<int, string>  $current  id => hash of the tokens of the current database
-     */
-    private function revokeTokens(Connection $new, array $current, CarryOverResult $result): void
-    {
-        $audit = app(AuditLogger::class);
-        $satelliteType = (new Satellite)->getMorphClass();
-        $gone = $new->table('personal_access_tokens')->orderBy('id')
-            ->get(['id', 'token', 'name', 'tokenable_type', 'tokenable_id', 'expires_at'])
-            ->filter(fn (object $row): bool => ($current[(int) $row->id] ?? null) !== (string) $row->token);
-
         $satellites = [];
-        foreach ($gone as $row) {
-            if ($row->tokenable_type === $satelliteType) {
-                $satellites[(int) $row->tokenable_id] = true;
-
-                continue;
+        // Satellites that are revoked or gone, whether or not a token of theirs is left.
+        foreach ($backup->satellites as $id => $createdAt) {
+            if (($now->satellites[$id] ?? null) !== $createdAt) {
+                $satellites[$id] = true;
             }
-            $new->table('personal_access_tokens')->where('id', $row->id)->delete();
-            // An expired token was dead anyway; it is not news.
-            if ($row->expires_at !== null && now()->greaterThan((string) $row->expires_at)) {
-                continue;
-            }
-            $result->accesses[] = ['id' => (int) $row->id, 'name' => (string) $row->name, 'owner' => (int) $row->tokenable_id];
-            $subject = (new PersonalAccessToken)->forceFill(['id' => (int) $row->id]);
-            $audit->record(AuditAction::TokenRevoked, Actor::console(), $subject, [
-                'label' => (string) $row->name, 'owner' => (int) $row->tokenable_id, 'after' => 'restore',
-            ]);
         }
+        if ($backup->tokens !== []) {
+            $satelliteType = (new Satellite)->getMorphClass();
+            $gone = $new->table('personal_access_tokens')->orderBy('id')
+                ->get(['id', 'token', 'name', 'tokenable_type', 'tokenable_id', 'expires_at'])
+                ->filter(fn (object $row): bool => ($now->tokens[(int) $row->id] ?? null) !== (string) $row->token);
+            foreach ($gone as $row) {
+                if ($row->tokenable_type === $satelliteType) {
+                    $satellites[(int) $row->tokenable_id] = true;
 
+                    continue;
+                }
+                $new->table('personal_access_tokens')->where('id', $row->id)->delete();
+                // An expired token was dead anyway; it is not news.
+                if ($row->expires_at !== null && now()->greaterThan((string) $row->expires_at)) {
+                    continue;
+                }
+                $result->accesses[] = ['id' => (int) $row->id, 'name' => (string) $row->name, 'owner' => (int) $row->tokenable_id];
+                app(AuditLogger::class)->record(AuditAction::TokenRevoked, Actor::console(), (new PersonalAccessToken)->forceFill(['id' => (int) $row->id]), [
+                    'label' => (string) $row->name, 'owner' => (int) $row->tokenable_id, 'after' => 'restore',
+                ]);
+            }
+        }
         foreach (array_keys($satellites) as $id) {
             $this->revokeSatellite($new, $id, $result);
         }
@@ -142,15 +109,20 @@ final class CarryOver
 
     private function revokeSatellite(Connection $new, int $id, CarryOverResult $result): void
     {
+        if (! $new->getSchemaBuilder()->hasTable('satellites')) {
+            return;
+        }
         $row = $new->table('satellites')->where('id', $id)->whereNull('revoked_at')->first(['name']);
         $new->table('personal_access_tokens')->where('tokenable_type', (new Satellite)->getMorphClass())->where('tokenable_id', $id)->delete();
         if ($row === null) {
             return;
         }
         $new->table('satellites')->where('id', $id)->update(['revoked_at' => now(), 'updated_at' => now()]);
-        $expired = $new->table('satellite_jobs')->where('satellite_id', $id)
-            ->whereIn('status', [JobStatus::Queued->value, JobStatus::Claimed->value])
-            ->update(['status' => JobStatus::Expired->value, 'result' => json_encode(['error' => 'revoked']), 'finished_at' => now(), 'updated_at' => now()]);
+        $expired = $new->getSchemaBuilder()->hasTable('satellite_jobs')
+            ? $new->table('satellite_jobs')->where('satellite_id', $id)
+                ->whereIn('status', [JobStatus::Queued->value, JobStatus::Claimed->value])
+                ->update(['status' => JobStatus::Expired->value, 'result' => json_encode(['error' => 'revoked']), 'finished_at' => now(), 'updated_at' => now()])
+            : 0;
 
         $result->satellites[] = ['id' => $id, 'name' => (string) $row->name];
         app(AuditLogger::class)->record(AuditAction::SatelliteRevoked, Actor::console(), (new Satellite)->forceFill(['id' => $id]), [
@@ -158,33 +130,36 @@ final class CarryOver
         ]);
     }
 
-    /**
-     * @param  array<int, array{created_at: string, locked: bool}>  $current
-     */
-    private function lockAccounts(Connection $new, array $current, CarryOverResult $result): void
+    private function lockAccounts(Connection $new, AccessRecords $backup, AccessRecords $now, CarryOverResult $result): void
     {
         $locked = [];
         $returned = [];
-        foreach ($new->table('users')->orderBy('id')->get(['id', 'username', 'created_at', 'locked_at']) as $row) {
-            $account = ['id' => (int) $row->id, 'username' => (string) $row->username];
-            // The same id with another creation time is another account: the one of the backup is gone.
-            $now = $current[$account['id']] ?? null;
-            if ($now === null || $now['created_at'] !== (string) $row->created_at) {
-                if ($row->locked_at === null) {
-                    $returned[$account['id']] = $account;
+        foreach ($backup->accounts as $id => $account) {
+            $row = ['id' => $id, 'username' => $account['username']];
+            if (! $this->stillThere($id, $backup, $now)) {
+                if (! $account['locked']) {
+                    $returned[$id] = $row;
                 }
-            } elseif ($now['locked'] && $row->locked_at === null) {
-                $locked[$account['id']] = $account;
+            } elseif ($now->accounts[$id]['locked'] && ! $account['locked']) {
+                $locked[$id] = $row;
             }
         }
 
-        // Never lock the last operators: nobody could unlock them in the interface.
-        $operators = $this->activeOperators($new);
+        // One operator stays open when all would be locked: nobody could unlock
+        // anybody in the interface. One that still exists before one that was
+        // removed, then the one seen last.
+        $operators = array_keys(array_filter($backup->rights, static fn (array $rights): bool => in_array(Roles::OPERATOR, $rights['roles'], true)));
+        $operators = array_values(array_filter($operators, static fn (int $id): bool => isset($backup->accounts[$id]) && ! $backup->accounts[$id]['locked']));
         if ($operators !== [] && array_diff($operators, array_keys($locked + $returned)) === []) {
-            foreach ($operators as $id) {
-                $result->leftOpen[] = $locked[$id] ?? $returned[$id];
-                unset($locked[$id], $returned[$id]);
-            }
+            usort($operators, static function (int $a, int $b) use ($locked, $now, $backup): int {
+                $removed = static fn (int $id): int => isset($locked[$id]) ? 0 : 1;
+                $seen = static fn (int $id): int => isset($locked[$id]) ? ($now->lastSeen[$id] ?? 0) : ($backup->lastSeen[$id] ?? 0);
+
+                return [$removed($a), -$seen($a), $a] <=> [$removed($b), -$seen($b), $b];
+            });
+            $keep = $operators[0];
+            $result->leftOpen[] = ['id' => $keep, 'username' => $backup->accounts[$keep]['username'], 'removed' => isset($returned[$keep])];
+            unset($locked[$keep], $returned[$keep]);
         }
 
         foreach ([...$locked, ...$returned] as $account) {
@@ -195,75 +170,87 @@ final class CarryOver
         $result->returned = array_values($returned);
     }
 
-    /** @return list<int> the accounts with the role operator that are not locked */
-    private function activeOperators(Connection $new): array
+    /** The same id with another creation time is another account: the one of the backup is gone. */
+    private function stillThere(int $id, AccessRecords $backup, AccessRecords $now): bool
     {
-        if (! $new->getSchemaBuilder()->hasTable('model_has_roles')) {
-            return [];
-        }
-
-        return array_values(array_map(static fn (mixed $id): int => (int) $id, $new->table('users')
-            ->join('model_has_roles', function ($join): void {
-                $join->on('model_has_roles.model_id', '=', 'users.id')
-                    ->where('model_has_roles.model_type', '=', (new User)->getMorphClass());
-            })
-            ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
-            ->where('roles.name', Roles::OPERATOR)
-            ->where('roles.guard_name', Roles::GUARD)
-            ->whereNull('users.locked_at')
-            ->pluck('users.id')->all()));
+        return isset($now->accounts[$id]) && $now->accounts[$id]['created_at'] === $backup->accounts[$id]['created_at'];
     }
 
-    /**
-     * @return array<int, array{permissions: list<string>, roles: list<string>}>
-     */
-    private function rightsOf(Connection $db): array
+    private function reportRights(AccessRecords $backup, AccessRecords $now, CarryOverResult $result): void
     {
-        if (! $db->getSchemaBuilder()->hasTable('model_has_roles')) {
-            return [];
-        }
-        $rows = $db->table('model_has_roles')
-            ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
-            ->leftJoin('role_has_permissions', 'role_has_permissions.role_id', '=', 'roles.id')
-            ->leftJoin('permissions', 'permissions.id', '=', 'role_has_permissions.permission_id')
-            ->where('model_has_roles.model_type', (new User)->getMorphClass())
-            ->orderBy('permissions.name')
-            ->get(['model_has_roles.model_id as id', 'roles.name as role', 'permissions.name as permission']);
-
-        $rights = [];
-        foreach ($rows as $row) {
-            $id = (int) $row->id;
-            $rights[$id] ??= ['permissions' => [], 'roles' => []];
-            if ($row->permission !== null) {
-                $rights[$id]['permissions'][] = (string) $row->permission;
-            }
-            if (! in_array((string) $row->role, $rights[$id]['roles'], true)) {
-                $rights[$id]['roles'][] = (string) $row->role;
-            }
-        }
-
-        return $rights;
-    }
-
-    /**
-     * @param  array{tokens: array<int, string>, accounts: array<int, array{created_at: string, locked: bool}>, rights: array<int, array{permissions: list<string>, roles: list<string>}>}  $current
-     */
-    private function reportRights(Connection $new, array $current, CarryOverResult $result): void
-    {
-        $returned = array_column($result->returned, 'id');
-        foreach ($this->rightsOf($new) as $id => $rights) {
-            if (! isset($current['accounts'][$id]) || in_array($id, $returned, true)) {
+        foreach ($backup->rights as $id => $rights) {
+            if (! isset($backup->accounts[$id]) || ! $this->stillThere($id, $backup, $now)) {
                 continue;
             }
-            $before = $current['rights'][$id] ?? ['permissions' => [], 'roles' => []];
+            $before = $now->rights[$id] ?? ['permissions' => [], 'roles' => []];
             if (array_diff($rights['permissions'], $before['permissions']) === []) {
                 continue;
             }
             $result->rights[] = [
                 'id' => $id,
-                'username' => (string) $new->table('users')->where('id', $id)->value('username'),
+                'username' => $backup->accounts[$id]['username'],
                 'roles' => implode(', ', $rights['roles']),
                 'before' => $before['roles'] === [] ? 'none' : implode(', ', $before['roles']),
+            ];
+        }
+    }
+
+    /**
+     * What an account that is still there can sign in with again, and rules
+     * that are back. Accounts removed since the backup are locked anyway.
+     */
+    private function reportWaysIn(AccessRecords $backup, AccessRecords $now, CarryOverResult $result): void
+    {
+        foreach ($backup->accounts as $id => $account) {
+            if (! $this->stillThere($id, $backup, $now)) {
+                continue;
+            }
+            $current = $now->accounts[$id];
+            $name = $account['username'];
+            $add = static function (string $what, string $remedy) use ($result, $id, $name): void {
+                $result->returning[] = ['id' => $id, 'username' => $name, 'what' => $what, 'remedy' => $remedy];
+            };
+            $resetFactor = sprintf('reset it on the page Users > %s > second factors, or lock: tesserarr:user:lock %s', $name, $name);
+            foreach ($backup->passkeys as $key => $passkey) {
+                if ($passkey['user'] === $id && ! isset($now->passkeys[$key])) {
+                    $add(sprintf('passkey "%s" removed since the backup', $passkey['name']), $resetFactor);
+                }
+            }
+            if ($account['totp'] !== null && $account['totp'] !== $current['totp']) {
+                $add('authenticator app removed or replaced since the backup', $resetFactor);
+            }
+            foreach ($backup->identities as $key => $identity) {
+                if ($identity['user'] === $id && ! isset($now->identities[$key])) {
+                    $add(
+                        sprintf('sign-in identity %s unlinked since the backup', $identity['name']),
+                        sprintf('the account removes it under Account > sign-in identities; until then: tesserarr:user:lock %s', $name),
+                    );
+                }
+            }
+            if ($account['password'] !== null && $account['password'] !== $current['password']) {
+                $add('password changed since the backup: the old one works again', sprintf('have the account change it on its Account page; until then: tesserarr:user:lock %s', $name));
+            }
+            $gone = count(array_diff($backup->unusedCodes[$id] ?? [], $now->unusedCodes[$id] ?? []));
+            if ($gone > 0) {
+                $add(sprintf('%d recovery code(s) used or replaced since the backup', $gone), 'the account makes a new set under Account > recovery codes');
+            }
+        }
+        foreach ($backup->grants as $key => $grant) {
+            if (isset($now->grants[$key])) {
+                continue;
+            }
+            $user = $grant['user'];
+            $name = $user === null ? null : ($backup->accounts[$user]['username'] ?? null);
+            $result->returning[] = [
+                'id' => $user,
+                'username' => $name ?? 'everybody',
+                'what' => sprintf('access rule on "%s" %s removed since the backup', $grant['share'], $grant['path'] === '' ? '(whole share)' : '"'.$grant['path'].'"'),
+                'remedy' => sprintf(
+                    'tesserarr:grant:set %s--share-id=%d %s--remove',
+                    $grant['path'] === '' ? '--whole-share ' : '"'.$grant['path'].'" ',
+                    $grant['shareId'],
+                    $name === null ? '' : '--user='.$name.' ',
+                ),
             ];
         }
     }

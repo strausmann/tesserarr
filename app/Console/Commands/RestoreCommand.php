@@ -15,6 +15,7 @@ use App\Database\DatabaseFailure;
 use App\Database\DatabaseUnavailable;
 use App\Database\DatabaseWait;
 use App\Database\MigrationLock;
+use App\Database\Restore\CurrentState;
 use App\Database\Restore\RestoreOutcome;
 use App\Database\Restore\RestoreReconciliation;
 use Illuminate\Console\Command;
@@ -60,6 +61,7 @@ final class RestoreCommand extends Command
         {file? : name of a backup in the backup folder; without it the backups are listed}
         {--remove-leftovers : drop the databases an interrupted restore left behind}
         {--dry-run : show what a restore of the file would end and take over, without changing anything}
+        {--without-comparison : restore although the current database cannot be compared (empty, unreadable or of another installation)}
         {--after-manual-restore : after a restore with pg_restore, end sessions, open invitations and links in the database}
         {--database-timeout=60 : seconds to wait for the database server to answer}';
 
@@ -74,6 +76,9 @@ final class RestoreCommand extends Command
     ): int {
         $backups = new PreMigrateBackups((string) config('tesserarr.backup.dir'));
         $file = $this->argument('file');
+        if ($this->option('without-comparison') && (! is_string($file) || $this->option('dry-run') || $this->option('remove-leftovers'))) {
+            return $this->refuse('--without-comparison goes with the restore of a file.');
+        }
         if ($this->option('after-manual-restore')) {
             if (is_string($file) || $this->option('remove-leftovers') || $this->option('dry-run')) {
                 return $this->refuse('--after-manual-restore takes no file name and no other option.');
@@ -134,8 +139,12 @@ final class RestoreCommand extends Command
         try {
             return $run();
         } finally {
+            // After a failed restore the session of this lock is already closed
+            // (report()), and the lock fell with it: nothing to release.
             try {
-                $lock->release();
+                if ($lock->held()) {
+                    $lock->release();
+                }
             } catch (Throwable $unlock) {
                 $this->log('restore.unlock_failed', ['error' => $unlock::class], 'warning');
             }
@@ -156,11 +165,12 @@ final class RestoreCommand extends Command
                 return $this->refuse('The database is missing.');
             }
             $this->info(sprintf('Preview of %s: loading it into a temporary database …', $name));
-            $current = $swap->openReader();
+            $current = CurrentState::capture($swap->openReader());
+            $swap->closeReader();
             $swap->create($new);
             $created = true;
             $restorer->restore($path, $new);
-            $this->show($reconciliation->run($swap->configurationFor($new), $current, $name), preview: true);
+            $this->show($reconciliation->run($swap->configurationFor($new), $current, $name, false), preview: true);
             $this->line('Nothing was changed.');
 
             return SymfonyCommand::SUCCESS;
@@ -252,13 +262,15 @@ final class RestoreCommand extends Command
             $swap->create($new);
             $created = true;
             // Opened before the database is closed, read while nobody can change it.
-            $current = $swap->openReader();
+            $reader = $swap->openReader();
             // Closed first and counted after: no session can start in between.
             $swap->close();
             $this->refuseSessions($swap);
-            $restorer->restore($path, $new);
-            $outcome = $reconciliation->run($swap->configurationFor($new), $current, $name);
+            // Read in full before the load, which can take longer than the server keeps a session.
+            $current = CurrentState::capture($reader);
             $swap->closeReader();
+            $restorer->restore($path, $new);
+            $outcome = $reconciliation->run($swap->configurationFor($new), $current, $name, ! $this->option('without-comparison'));
             $this->refuseSessions($swap);
             $swapping = true;
             $swap->swap($new, $old);
