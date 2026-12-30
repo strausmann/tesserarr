@@ -56,6 +56,11 @@ jobs:
         with:
           node-version: '26'
 
+      # The checker comes from its own lockfile (.github/licence-tools), like every other dependency.
+      - name: Install the licence checker (locked, no scripts)
+        if: steps.app.outputs.exists == 'true'
+        run: npm --prefix .github/licence-tools ci --ignore-scripts --no-audit --no-fund
+
       - name: Install the npm production tree
         if: steps.app.outputs.exists == 'true'
         run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
@@ -63,8 +68,8 @@ jobs:
       - name: Licence lists
         if: steps.app.outputs.exists == 'true'
         run: |
-          composer licenses --format=json --no-dev --locked > "$RUNNER_TEMP/composer-licences.json"
-          npx --yes license-checker-rseidelsohn@5.0.1 --production --excludePrivatePackages --json > "$RUNNER_TEMP/npm-licences.json"
+          composer licenses --no-plugins --format=json --no-dev --locked > "$RUNNER_TEMP/composer-licences.json"
+          .github/licence-tools/node_modules/.bin/license-checker-rseidelsohn --production --excludePrivatePackages --json > "$RUNNER_TEMP/npm-licences.json"
 
       - name: Licence gate
         if: steps.app.outputs.exists == 'true'
@@ -81,6 +86,9 @@ jobs:
       # The release tools run in the release job with write rights, the website builds the public
       # documentation. Both have a lockfile of their own and exist on every branch, with or without the
       # application. The lockfile alone is judged; nothing is installed.
+      - name: npm audit (licence tools)
+        run: npm --prefix .github/licence-tools audit --package-lock-only --omit=dev --audit-level=high
+
       - name: npm audit (release tools)
         run: npm --prefix .github/release-tools audit --package-lock-only --omit=dev --audit-level=high
 
