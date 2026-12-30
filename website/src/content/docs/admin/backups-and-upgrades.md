@@ -181,17 +181,36 @@ It always ends, in the restored database:
 - open invitations, recovery links and setup links,
 - links to confirm an address, requests to link an identity, and mails that still wait to be sent.
 
-It then compares with the database that was in use, which it only reads, and takes over:
+It then compares with the database that was in use, which it only reads and reads in full before the backup is loaded,
+and takes over:
 
 - API tokens and satellites revoked since the backup,
 - accounts locked since the backup,
-- accounts removed since the backup: they come back, locked.
+- accounts removed since the backup: they come back, locked,
+- sign-in methods and sign-in providers switched off or removed since the backup: they are switched off again.
 
-Rights taken from an account since the backup are **not** changed, because you may be restoring to undo exactly that.
-The command lists them for you to check. It never locks the last active operator: it warns instead.
+The comparison errs on the side of less access: a token, satellite or account that the backup holds and the current
+database does not is treated as revoked or removed, even when that is because you restored an older backup before.
+It never leaves the instance without an operator. When every active operator would be locked, exactly one stays open
+(one that still exists, the one seen last) and the command names it: check its password, second factors and identities
+at once. A method or provider without which no operator could sign in stays on, with a warning.
 
-The comparison needs a current database that continues from the backup. When it is empty, unreadable or from another
-history, the restore still runs and says `Not compared with the current database`.
+Some things come back and are **not** changed, because you may be restoring to undo exactly that. The command lists
+them per account, with the command or page to take them away:
+
+- passkeys, authenticator apps and sign-in identities removed or replaced since the backup,
+- passwords changed and recovery codes used since the backup,
+- access rules removed since the backup,
+- roles and rights taken since the backup,
+- second factor rules that were stricter: the second factor for everybody, how far a sign-in method or provider is
+  trusted, linking accounts by e-mail address.
+
+Suggested commands name accounts and rules by their number only, so that they can be copied as they are:
+
+```bash
+docker compose run --rm --no-deps migrate artisan tesserarr:user:lock --id=3
+docker compose run --rm --no-deps migrate artisan tesserarr:grant:set --rule=7 --remove
+```
 
 To see the same list beforehand, without changing anything and while the application runs:
 
@@ -201,13 +220,25 @@ docker compose run --rm --no-deps migrate artisan tesserarr:restore <file> --dry
 
 The result is also an entry in the [audit log](/tesserarr/admin/audit-log/) of the restored database.
 
-**Check by hand afterwards.** These are not compared, so what you changed since the backup is back as it was:
+**Check by hand afterwards.** Share settings, connections and their keys, mail settings and general settings are not
+compared: what you changed since the backup is back as it was. What was created after the backup, such as accounts,
+tokens or satellites, is gone and has to be created again.
 
-- passwords, passkeys and second factors that were changed or removed, and recovery codes used since,
-- linked sign-in identities,
-- access rules, share settings, connections and their keys, sign-in providers, general settings.
+### When the current database cannot be compared
 
-What was created after the backup, such as accounts, tokens or satellites, is gone and has to be created again.
+The command refuses and changes nothing when the database in use holds no accounts, cannot be read, or belongs to
+another installation (every installation has its own number, which travels with its backups). It also stops when the
+connection is lost while the database is being read; run it again then.
+
+When that is expected, for example because the database is damaged or you move a backup to an installation that was set
+up anew, say so:
+
+```bash
+docker compose run --rm --no-deps migrate artisan tesserarr:restore <file> --without-comparison
+```
+
+Nothing is taken over then: tokens, satellites and accounts revoked, locked or removed since the backup are back. Go
+through them by hand.
 
 ### When the connection to the database server is lost
 

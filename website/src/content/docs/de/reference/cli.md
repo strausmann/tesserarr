@@ -79,7 +79,7 @@ Give or take away the grant on one folder of a media share, for one account or f
 ### Aufruf
 
 ```text
-tesserarr:grant:set [--share [SHARE]] [--share-id [SHARE-ID]] [--whole-share] [--user [USER]] [--remove] [--] [<path>]
+tesserarr:grant:set [--share [SHARE]] [--share-id [SHARE-ID]] [--whole-share] [--user [USER]] [--remove] [--rule [RULE]] [--] [<path>]
 ```
 
 ### Argumente
@@ -97,6 +97,7 @@ tesserarr:grant:set [--share [SHARE]] [--share-id [SHARE-ID]] [--whole-share] [-
 | `--whole-share` | the rule is for the whole share, not for a folder (an empty path is refused) |  |
 | `--user` | the account, by username; leave it out for the default grant (everybody) |  |
 | `--remove` | take the rule away instead of giving it |  |
+| `--rule` | with --remove, the number of the rule, instead of folder, share and account |  |
 
 ## `tesserarr:health`
 
@@ -245,7 +246,7 @@ Restore a backup into the database; the current database is kept under another n
 ### Aufruf
 
 ```text
-tesserarr:restore [--remove-leftovers] [--dry-run] [--after-manual-restore] [--database-timeout [DATABASE-TIMEOUT]] [--] [<file>]
+tesserarr:restore [--remove-leftovers] [--dry-run] [--without-comparison] [--after-manual-restore] [--database-timeout [DATABASE-TIMEOUT]] [--] [<file>]
 ```
 
 ### Argumente
@@ -260,6 +261,7 @@ tesserarr:restore [--remove-leftovers] [--dry-run] [--after-manual-restore] [--d
 | --- | --- | --- |
 | `--remove-leftovers` | drop the databases an interrupted restore left behind |  |
 | `--dry-run` | show what a restore of the file would end and take over, without changing anything |  |
+| `--without-comparison` | restore although the current database cannot be compared (empty, unreadable or of another installation) |  |
 | `--after-manual-restore` | after a restore with pg_restore, end sessions, open invitations and links in the database |  |
 | `--database-timeout` | seconds to wait for the database server to answer | `60` |
 
@@ -462,14 +464,20 @@ Lock an account: it is signed out and cannot sign in or use its tokens; keeps at
 ### Aufruf
 
 ```text
-tesserarr:user:lock <username>
+tesserarr:user:lock [--id [ID]] [--] [<username>]
 ```
 
 ### Argumente
 
 | Argument | Pflicht | Beschreibung |
 | --- | --- | --- |
-| `username` | ja | the account, by username (never an e-mail address) |
+| `username` | nein | the account, by username (never an e-mail address) |
+
+### Optionen
+
+| Option | Beschreibung | Standard |
+| --- | --- | --- |
+| `--id` | the account by its number, instead of the username |  |
 
 ## `tesserarr:user:unlock`
 

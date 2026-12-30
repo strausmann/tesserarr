@@ -144,8 +144,7 @@ docker run --rm -v "$backups":/b --entrypoint sh "$image" -c "
 echo "ok: upgraded after a 0600 custom-format backup ($complete)"
 
 # What the next backup holds and somebody takes away afterwards: an account, a
-# token, a session. The log entry is how restore recognises the current database.
-sql tesserarr "insert into audit_entries (action, actor_type, context, outcome, occurred_at) values ('user.lock', 'cli', '{}', 'done', now())" >/dev/null
+# token, a session.
 sql tesserarr "insert into users (id, username, created_at) values (900, 'smokelocked', now())" >/dev/null
 sql tesserarr "insert into personal_access_tokens (id, tokenable_type, tokenable_id, name, token, created_at) values (900, 'App\Models\User', 900, 'smoketoken', repeat('a', 64), now())" >/dev/null
 sql tesserarr "insert into sessions (id, payload, last_activity) values ('smokesession', 'x', 0)" >/dev/null

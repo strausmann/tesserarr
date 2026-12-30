@@ -189,18 +189,37 @@ In der wiederhergestellten Datenbank beendet er immer:
 - offene Einladungen, Wiederherstellungs- und Einrichtungslinks,
 - Links zum Bestätigen einer Adresse, Anfragen zum Verknüpfen einer Identität und noch wartende Mails.
 
-Danach vergleicht er mit der bisher benutzten Datenbank, die er nur liest, und übernimmt:
+Danach vergleicht er mit der bisher benutzten Datenbank, die er nur liest und vollständig liest, bevor die Sicherung
+geladen wird, und übernimmt:
 
 - seit der Sicherung widerrufene API-Token und Satelliten,
 - seit der Sicherung gesperrte Konten,
-- seit der Sicherung entfernte Konten: Sie kommen gesperrt zurück.
+- seit der Sicherung entfernte Konten: Sie kommen gesperrt zurück,
+- seit der Sicherung abgeschaltete oder entfernte Anmeldemethoden und Anmeldeanbieter: Sie werden wieder abgeschaltet.
 
-Rechte, die einem Konto seit der Sicherung entzogen wurden, ändert er **nicht**, denn vielleicht stellst du gerade
-wieder her, um genau das rückgängig zu machen. Er listet sie zum Prüfen auf. Den letzten aktiven Betreiber sperrt er
-nie, er warnt stattdessen.
+Im Zweifel entscheidet der Vergleich für weniger Zugriff: Ein Token, Satellit oder Konto, das in der Sicherung steht und
+in der aktuellen Datenbank fehlt, gilt als widerrufen oder entfernt, auch wenn das daher kommt, dass du zuvor eine ältere
+Sicherung eingespielt hast. Er lässt die Instanz nie ohne Betreiber. Würden alle aktiven Betreiber gesperrt, bleibt genau
+einer offen (einer, den es noch gibt, der zuletzt gesehene), und der Befehl nennt ihn: Prüf sofort sein Passwort, seine
+zweiten Faktoren und Identitäten. Eine Methode oder ein Anbieter, ohne den sich kein Betreiber anmelden könnte, bleibt
+an, mit Warnung.
 
-Der Vergleich braucht eine aktuelle Datenbank, die an die Sicherung anschließt. Ist sie leer, nicht lesbar oder aus einem
-anderen Verlauf, läuft die Wiederherstellung trotzdem und meldet `Not compared with the current database`.
+Manches kommt zurück und wird **nicht** geändert, denn vielleicht stellst du wieder her, um genau das rückgängig zu
+machen. Der Befehl listet es je Konto auf, mit dem Befehl oder der Seite zum Entfernen:
+
+- seit der Sicherung entfernte oder ersetzte Passkeys, Authenticator-Apps und Anmeldeidentitäten,
+- seitdem geänderte Passwörter und benutzte Wiederherstellungscodes,
+- seitdem entfernte Zugriffsregeln,
+- seitdem entzogene Rollen und Rechte,
+- strengere Regeln zum zweiten Faktor: zweiter Faktor für alle, wie weit einer Anmeldemethode oder einem Anbieter
+  vertraut wird, Verknüpfen von Konten über die E-Mail-Adresse.
+
+Vorgeschlagene Befehle nennen Konten und Regeln nur mit ihrer Nummer, du kannst sie also unverändert kopieren:
+
+```bash
+docker compose run --rm --no-deps migrate artisan tesserarr:user:lock --id=3
+docker compose run --rm --no-deps migrate artisan tesserarr:grant:set --rule=7 --remove
+```
 
 So siehst du dieselbe Liste vorher, ohne etwas zu ändern und während die Anwendung läuft:
 
@@ -211,14 +230,25 @@ docker compose run --rm --no-deps migrate artisan tesserarr:restore <Datei> --dr
 Das Ergebnis steht außerdem als Eintrag im [Protokoll](/tesserarr/de/admin/audit-log/) der wiederhergestellten
 Datenbank.
 
-**Danach von Hand prüfen.** Das Folgende wird nicht verglichen, was du seit der Sicherung geändert hast, ist also wieder
-wie damals:
+**Danach von Hand prüfen.** Einstellungen der Freigaben, Verbindungen und ihre Schlüssel, Mail-Einstellungen und
+allgemeine Einstellungen werden nicht verglichen: Was du seit der Sicherung geändert hast, ist wieder wie damals. Was
+nach der Sicherung angelegt wurde, etwa Konten, Token oder Satelliten, ist weg und muss neu angelegt werden.
 
-- geänderte oder entfernte Passwörter, Passkeys und zweite Faktoren sowie seitdem benutzte Wiederherstellungscodes,
-- verknüpfte Anmeldeidentitäten,
-- Zugriffsregeln, Einstellungen der Freigaben, Verbindungen und ihre Schlüssel, Anmeldeanbieter, allgemeine Einstellungen.
+### Wenn die aktuelle Datenbank nicht verglichen werden kann
 
-Was nach der Sicherung angelegt wurde, etwa Konten, Token oder Satelliten, ist weg und muss neu angelegt werden.
+Der Befehl lehnt ab und ändert nichts, wenn die benutzte Datenbank keine Konten enthält, nicht lesbar ist oder zu einer
+anderen Installation gehört (jede Installation hat eine eigene Nummer, die mit ihren Sicherungen mitwandert). Er bricht
+auch ab, wenn die Verbindung beim Lesen der Datenbank abreißt; starte ihn dann erneut.
+
+Ist das erwartet, etwa weil die Datenbank beschädigt ist oder du eine Sicherung in eine neu eingerichtete Installation
+bringst, dann sag es:
+
+```bash
+docker compose run --rm --no-deps migrate artisan tesserarr:restore <Datei> --without-comparison
+```
+
+Dann wird nichts übernommen: Seit der Sicherung widerrufene, gesperrte oder entfernte Token, Satelliten und Konten sind
+zurück. Geh sie von Hand durch.
 
 ### Wenn die Verbindung zum Datenbankserver abreißt
 
