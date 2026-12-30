@@ -477,7 +477,9 @@ path = os.environ["FAKE_GH_STATE"]
 state = json.load(open(path))
 args = sys.argv[1:]
 url = next(a for a in args if a.startswith("repos/"))
-if "/milestones" in url:
+if "/contents/" in url:
+    print(open(os.environ["LABEL_FILE"]).read())
+elif "/milestones" in url:
     print("\\n".join(f"{number}\\t{title}" for number, title in state["milestones"]))
 elif "PATCH" in args:
     number = int(next(a for a in args if a.startswith("milestone=")).split("=")[1])
@@ -496,7 +498,7 @@ class PrMetadataMilestoneTest(unittest.TestCase):
 
     MINORS = ((1, "0.2.0"), (2, "0.1.0"))
 
-    def run_check(self, title: str, head: str, milestones=MINORS, writable: str = "true") -> tuple[int, str | None]:
+    def run_check(self, title: str, head: str, milestones=MINORS, writable: str = "true", labels: tuple[str, ...] = ()) -> tuple[int, str | None]:
         text = (WORKFLOWS / "pr-metadata.yml").read_text()
         script = next(b for b in run_blocks(text) if "final=$(" in b)
         with tempfile.TemporaryDirectory() as tmp:
@@ -504,10 +506,11 @@ class PrMetadataMilestoneTest(unittest.TestCase):
             gh.write_text(FAKE_GH)
             gh.chmod(0o755)
             state = Path(tmp) / "state.json"
-            state.write_text(json.dumps({"milestones": list(milestones), "milestone": "", "labels": []}))
+            state.write_text(json.dumps({"milestones": list(milestones), "milestone": "", "labels": list(labels)}))
             env = {
                 "PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}",
                 "FAKE_GH_STATE": str(state),
+                "LABEL_FILE": str(ROOT / ".github" / "labels.yml"),
                 "REPO": "owner/repo",
                 "PR": "1",
                 "TITLE": title,
@@ -535,9 +538,42 @@ class PrMetadataMilestoneTest(unittest.TestCase):
     def test_a_fix_of_a_person_without_an_issue_is_left_to_a_person(self) -> None:
         self.assertEqual(self.run_check("fix: x", "fix/x"), (1, None))
 
+    def test_a_label_the_label_file_does_not_list_fails_the_check(self) -> None:
+        for label in ("type:ci", "bug", "enhancement"):
+            with self.subTest(label):
+                self.assertEqual(self.run_check("ci: x", "ci/x", labels=(label,))[0], 1)
+
+    def test_listed_labels_pass_the_check(self) -> None:
+        self.assertEqual(self.run_check("ci: x", "ci/x", labels=("type:chore", "area:ci", "status:released"))[0], 0)
+
     def test_a_fork_cannot_use_the_branch_name(self) -> None:
         code, milestone = self.run_check("fix(deps): x", "renovate/main-x", writable="false")
         self.assertEqual((code, milestone), (1, None))
+
+
+class LabelFileTest(unittest.TestCase):
+    """#12: the labels sync deletes every label that labels.yml does not list."""
+
+    def listed(self) -> set[str]:
+        return set(re.findall(r'^- name: "(.*)"$', (ROOT / ".github" / "labels.yml").read_text(), re.M))
+
+    def test_every_label_the_automation_names_is_listed(self) -> None:
+        named: set[str] = set()
+        for form in (ROOT / ".github" / "ISSUE_TEMPLATE").glob("*.yml"):
+            block = re.search(r'(?m)^labels:\n((?:  - .*\n)+)', form.read_text())
+            if block:
+                named.update(re.findall(r'"([^"]+)"', block.group(1)))
+        for match in re.findall(r'"(?:add)?[Ll]abels": \[([^\]]*)\]', (ROOT / "renovate.json").read_text()):
+            named.update(re.findall(r'"([^"]+)"', match))
+        for match in re.findall(r'"(?:labels|releasedLabels)": \[([^\]]*)\]', (ROOT / ".releaserc.json").read_text()):
+            named.update(re.findall(r'"([^"]+)"', match))
+        for match in re.findall(r'(?m)^    labels: \[(.*)\]$', (ROOT / ".github" / "dependabot.yml").read_text()):
+            named.update(name.strip() for name in match.split(","))
+        for workflow in WORKFLOWS.glob("*.yml"):
+            named.update(re.findall(r'--label ([a-z][a-z:-]*)', workflow.read_text()))
+        # One of each source, so that a pattern that stops matching is noticed.
+        self.assertLessEqual({"type:feature", "type:security", "php", "status:released", "github-actions"}, named)
+        self.assertEqual(named - self.listed(), set())
 
 
 if __name__ == "__main__":

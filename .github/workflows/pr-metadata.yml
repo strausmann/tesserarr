@@ -201,4 +201,12 @@ jobs:
             echo "::error::The pull request has no type:* label. Use a Conventional Commit title or set the label by hand.${add_labels[*]:+ Missing: ${add_labels[*]}.}"
             failed=1
           fi
+          # A label added through the API that does not exist is created by GitHub, passes as `type:` or as a
+          # second one, and the next labels sync deletes it again. labels.yml of the default branch is the list.
+          listed=$(gh api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/.github/labels.yml" | sed -nE 's/^- name: "(.*)"$/\1/p')
+          unlisted=$(jq -r '.labels[].name' <<<"$final" | grep -vxF -f <(printf '%s\n' "$listed") || true)
+          if [ -n "$unlisted" ]; then
+            echo "::error::Remove the labels that .github/labels.yml does not list: $(paste -sd, <<<"$unlisted"). A ci change is type:chore. A new label goes into that file first."
+            failed=1
+          fi
           exit "$failed"
