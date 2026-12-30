@@ -15,6 +15,9 @@ name: PR metadata
 #              otherwise, for changes that do not release by themselves (docs, ci,
 #                chore, test, refactor, build, style), the lowest open minor
 #                milestone, which is the first release that carries them
+#              otherwise, for a `fix` from a Renovate branch of this repository
+#                while no patch milestone is open, the lowest open minor milestone:
+#                nobody files an issue for a dependency update
 #              otherwise nothing is set and the label `status:needs-triage` is
 #                added: a `fix` or `perf` on main without an issue needs a person
 #              A milestone that is already set is never changed.
@@ -145,7 +148,8 @@ jobs:
                 patch=$(awk -F'\t' '$2 ~ /^[0-9]+\.[0-9]+\.x$/ { print $2 }' <<<"$milestones")
                 if [ -n "$patch" ] && [ "$(wc -l <<<"$patch")" -eq 1 ]; then
                   wanted="$patch"
-                elif [ "$cc_type" != "fix" ] && [ "$cc_type" != "perf" ] && [ "$cc_type" != "feat" ]; then
+                elif [[ ! "$cc_type" =~ ^(fix|perf|feat)$ ]] \
+                  || { [ -z "$patch" ] && [ "$cc_type" = "fix" ] && [ "$WRITABLE" = true ] && [[ "$HEAD_REF" == renovate/* ]]; }; then
                   wanted=$(awk -F'\t' '$2 ~ /^[0-9]+\.[0-9]+\.[0-9]+$/ { print $2 }' <<<"$milestones" | sort -V | head -n1)
                 fi
               fi

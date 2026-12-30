@@ -14,7 +14,10 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -283,11 +286,12 @@ def steps_of(text: str, job: str) -> list[str]:
     return [b for b in re.split(r"\n      - ", body)[1:]]
 
 
-# The inputs of actions/create-github-app-token at the pinned commit (its action.yml, read for #129):
+# The inputs of actions/create-github-app-token v3 (its action.yml, read for #129 at v3.4.0 and again at v3.5.0):
 # `app-id` is deprecated in favour of `client-id`; main.js reads `client-id` first and falls back to `app-id`.
 # `owner`, `repositories` and `enterprise` are declared too but must stay unused here (test_no_token_step_names_an_owner_or_repositories).
 APP_TOKEN_INPUTS = {"client-id", "app-id", "private-key", "owner", "repositories", "enterprise", "skip-token-revoke", "github-api-url"}
-APP_TOKEN_PIN = "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc"
+# Any commit of major 3, so that a minor or patch update passes; a new major fails until the inputs are read again.
+APP_TOKEN_PIN = re.compile(r"actions/create-github-app-token@[0-9a-f]{40} # v3\.[0-9]+\.[0-9]+")
 
 
 def with_keys(step: str) -> set[str]:
@@ -307,7 +311,7 @@ class RenovateAppCredentialsTest(unittest.TestCase):
         found: dict[str, str] = {}
         for job in re.findall(r"^  ([a-z][a-z-]*):$", text.split("\njobs:\n", 1)[1], re.M):
             for step in steps_of(text, job):
-                if APP_TOKEN_PIN in step:
+                if APP_TOKEN_PIN.search(step):
                     found["client" if "client-id:" in step else "legacy"] = step
         return found
 
@@ -403,6 +407,17 @@ class ToolingAdvisoriesTest(unittest.TestCase):
         lock = json.loads((tools / "package-lock.json").read_text())
         self.assertEqual([k for k in lock["packages"] if k.endswith("node_modules/npm")], [])
 
+    def test_the_release_tools_lock_holds_no_pre_release_of_semantic_release(self) -> None:
+        # npm (12.2.3) cannot move the lockfile from the beta plugins (peer `semantic-release`) to the stable
+        # ones (peer `@semantic-release/core`): an incremental update then drops `commit-analyzer` (#227).
+        lock = json.loads((ROOT / ".github" / "release-tools" / "package-lock.json").read_text())
+        pre_releases = {
+            path: entry["version"]
+            for path, entry in lock["packages"].items()
+            if "node_modules/@semantic-release/" in path and "-" in entry.get("version", "")
+        }
+        self.assertEqual(pre_releases, {})
+
     def test_the_release_names_its_plugins_so_the_default_list_is_never_used(self) -> None:
         # Without "plugins", semantic-release loads its default list, which holds @semantic-release/npm.
         plugins = json.loads((ROOT / ".releaserc.json").read_text())["plugins"]
@@ -421,6 +436,108 @@ class ToolingAdvisoriesTest(unittest.TestCase):
     def test_a_pull_request_tries_the_website_dependencies_under_their_overrides(self) -> None:
         commands = code_lines((WORKFLOWS / "website.yml").read_text())
         self.assertIn("run: node --test website/scripts/dependencies/overrides.test.mjs", commands)
+
+
+class RenovateWebsiteCommitTypeTest(unittest.TestCase):
+    def test_a_website_update_does_not_release_the_application(self) -> None:
+        # config:recommended titles updates of `dependencies` `fix(deps)`; a `fix` releases a patch of the image,
+        # which the website is not part of (#198).
+        rules = json.loads((ROOT / "renovate.json").read_text())["packageRules"]
+        website = [r for r in rules if r.get("matchFileNames") == ["website/package.json"] and r.get("groupName") == "website"]
+        self.assertEqual(len(website), 1)
+        self.assertEqual(website[0].get("semanticCommitType"), "chore")
+
+
+class RenovateNpmLockfileTest(unittest.TestCase):
+    def test_npm_install_runs_a_second_time(self) -> None:
+        # Before `npm install`, Renovate deletes the lock entries of the packages it updates. One run of npm 11 or 12
+        # then drops a package whose peer points at them (@semantic-release/github in #227, commit-analyzer before);
+        # a second run adds it again.
+        config = json.loads((ROOT / "renovate.json").read_text())
+        self.assertIn("npmInstallTwice", config.get("postUpdateOptions", []))
+
+
+class RenovateVitePlusGroupTest(unittest.TestCase):
+    def test_a_security_update_stays_in_the_vite_plus_group(self) -> None:
+        # Renovate clears `groupName` for a security update, so vite-plus came without vite and vitest (#302).
+        config = json.loads((ROOT / "renovate.json").read_text())
+        group = next(r for r in config["packageRules"] if r.get("groupName") == "vite-plus")
+        template = config["vulnerabilityAlerts"].get("groupName", "")
+        # The core package is only installed as the alias `vite`; an alert names it by that.
+        names = set(group["matchPackageNames"]) - {"@voidzero-dev/vite-plus-core"}
+        self.assertEqual(set(re.findall(r'\(equals depName "([^"]+)"\)', template)), names)
+        # Every other package keeps the branch name Renovate gives a security update.
+        self.assertIn("}}vite-plus{{else}}{{{datasource}}}-{{{depNameSanitized}}}-vulnerability{{/if}}", template)
+
+
+# A `gh` that answers the calls of pr-metadata.yml from a state file and writes into it.
+FAKE_GH = """#!/usr/bin/env python3
+import json, os, sys
+path = os.environ["FAKE_GH_STATE"]
+state = json.load(open(path))
+args = sys.argv[1:]
+url = next(a for a in args if a.startswith("repos/"))
+if "/milestones" in url:
+    print("\\n".join(f"{number}\\t{title}" for number, title in state["milestones"]))
+elif "PATCH" in args:
+    number = int(next(a for a in args if a.startswith("milestone=")).split("=")[1])
+    state["milestone"] = dict(state["milestones"])[number]
+elif "POST" in args:
+    state["labels"] += json.load(sys.stdin)["labels"]
+else:
+    title = state["milestone"]
+    print(json.dumps({"milestone": {"title": title} if title else None, "labels": [{"name": n} for n in state["labels"]]}))
+json.dump(state, open(path, "w"))
+"""
+
+
+class PrMetadataMilestoneTest(unittest.TestCase):
+    """Runs the script of pr-metadata.yml against a fake `gh`; needs bash and jq."""
+
+    MINORS = ((1, "0.2.0"), (2, "0.1.0"))
+
+    def run_check(self, title: str, head: str, milestones=MINORS, writable: str = "true") -> tuple[int, str | None]:
+        text = (WORKFLOWS / "pr-metadata.yml").read_text()
+        script = next(b for b in run_blocks(text) if "final=$(" in b)
+        with tempfile.TemporaryDirectory() as tmp:
+            gh = Path(tmp) / "gh"
+            gh.write_text(FAKE_GH)
+            gh.chmod(0o755)
+            state = Path(tmp) / "state.json"
+            state.write_text(json.dumps({"milestones": list(milestones), "milestone": "", "labels": []}))
+            env = {
+                "PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}",
+                "FAKE_GH_STATE": str(state),
+                "REPO": "owner/repo",
+                "PR": "1",
+                "TITLE": title,
+                "BODY": "",
+                "BASE_REF": "main",
+                "HEAD_REF": head,
+                "AUTHOR": "app",
+                "WRITABLE": writable,
+                "GITHUB_STEP_SUMMARY": str(Path(tmp) / "summary.md"),
+            }
+            done = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, check=False)
+            return done.returncode, json.loads(state.read_text())["milestone"] or None
+
+    def test_a_renovate_fix_takes_the_lowest_minor_milestone_when_no_patch_milestone_is_open(self) -> None:
+        self.assertEqual(self.run_check("fix(deps): update dependency x", "renovate/main-x"), (0, "0.1.0"))
+
+    def test_an_open_patch_milestone_still_wins(self) -> None:
+        milestones = (*self.MINORS, (3, "0.1.x"))
+        self.assertEqual(self.run_check("fix(deps): update dependency x", "renovate/main-x", milestones), (0, "0.1.x"))
+
+    def test_several_patch_milestones_are_left_to_a_person(self) -> None:
+        milestones = (*self.MINORS, (3, "0.1.x"), (4, "0.2.x"))
+        self.assertEqual(self.run_check("fix(deps): update dependency x", "renovate/main-x", milestones), (1, None))
+
+    def test_a_fix_of_a_person_without_an_issue_is_left_to_a_person(self) -> None:
+        self.assertEqual(self.run_check("fix: x", "fix/x"), (1, None))
+
+    def test_a_fork_cannot_use_the_branch_name(self) -> None:
+        code, milestone = self.run_check("fix(deps): x", "renovate/main-x", writable="false")
+        self.assertEqual((code, milestone), (1, None))
 
 
 if __name__ == "__main__":

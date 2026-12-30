@@ -3,7 +3,8 @@
     "description": [
         "Self-hosted Renovate (.github/workflows/renovate.yml). See CONTRIBUTING.md, 'Dependencies and licences'.",
         "Automerge only touches files without a code owner (.github/CODEOWNERS): lockfiles, docker/base-images.env (whose images the required check 'Base image pins' keeps on an allowlist). renovate.json itself is owned. Everything else waits for the maintainer: workflow pins and development dependencies come once a week in one pull request each (groups below), majors one by one.",
-        "Renovate merges by itself once every check is green (platformAutomerge is off: the rulesets do not require every check). Two runs a day (renovate.yml): a merge happens in the run after the checks finished."
+        "Renovate merges by itself once every check is green (platformAutomerge is off: the rulesets do not require every check). Two runs a day (renovate.yml): a merge happens in the run after the checks finished.",
+        "postUpdateOptions npmInstallTwice: Renovate deletes the lock entries of the updated packages before npm install, and one run then drops packages whose peer points at them (#227). A security update of one package of the vite-plus group stays in that group (vulnerabilityAlerts.groupName); Renovate would clear the group."
     ],
     "extends": [
         "config:recommended",
@@ -20,11 +21,13 @@
     "automergeStrategy": "squash",
     "platformCommit": "enabled",
     "rangeStrategy": "update-lockfile",
+    "postUpdateOptions": ["npmInstallTwice"],
     "minimumReleaseAge": "3 days",
     "minimumReleaseAgeBehaviour": "timestamp-required",
     "osvVulnerabilityAlerts": true,
     "vulnerabilityAlerts": {
-        "labels": ["dependencies", "type:security"]
+        "labels": ["dependencies", "type:security"],
+        "groupName": "{{#if (or (equals depName \"vite-plus\") (equals depName \"vite\") (equals depName \"vitest\") (equals depName \"@vitest/coverage-v8\"))}}vite-plus{{else}}{{{datasource}}}-{{{depNameSanitized}}}-vulnerability{{/if}}"
     },
     "lockFileMaintenance": {
         "enabled": true,
@@ -140,6 +143,7 @@
         {
             "description": "The documentation website (website/) is published to GitHub Pages, not part of the image: one group, chore(deps).",
             "matchFileNames": ["website/package.json"],
+            "semanticCommitType": "chore",
             "groupName": "website"
         },
         {
