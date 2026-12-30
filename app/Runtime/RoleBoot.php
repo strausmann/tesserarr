@@ -14,8 +14,10 @@ use App\Http\Middleware\NameLiveConnection;
 use App\Identity\Oidc\OidcLogoController;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
+use ReflectionNamedType;
 use Laravel\Fortify\Fortify;
 
 /**
@@ -81,6 +83,32 @@ final class RoleBoot
         // Limited: a page subscribes to a handful of channels, a guest to none.
         Broadcast::routes(['middleware' => ['web', 'throttle:120,1,broadcasting/auth', AddLiveStamp::class, NameLiveConnection::class]]);
         require $routes.'/channels.php';
+
+        self::constrainIds();
+    }
+
+    /**
+     * A route parameter that stands for an id (an action takes it as int, or as a model) is digits only, and few
+     * enough for the database column: anything else is no route (404), never a type or a query error. It replaces
+     * `whereNumber`, which also lets a number through that no column holds.
+     */
+    private static function constrainIds(): void
+    {
+        foreach (Route::getRoutes()->getRoutes() as $route) {
+            $names = $route->parameterNames();
+            if ($names === []) {
+                continue;
+            }
+            foreach ($route->signatureParameters() as $parameter) {
+                $type = $parameter->getType();
+                if (! in_array($parameter->getName(), $names, true) || ! $type instanceof ReflectionNamedType) {
+                    continue;
+                }
+                if ($type->getName() === 'int' || is_subclass_of($type->getName(), Model::class)) {
+                    $route->where($parameter->getName(), '[0-9]{1,18}');
+                }
+            }
+        }
     }
 
     private static function satellite(Application $app): void

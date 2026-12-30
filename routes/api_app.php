@@ -78,7 +78,7 @@ Route::get('connections/{connection}/folders', [ConnectionController::class, 'fo
     ->middleware(['can:connections.view', 'throttle:20,1,connections.folders'])->name('connections.folders');
 Route::post('connections/{connection}/plex/pin', [ConnectionController::class, 'startPin'])->where('connection', '[a-z0-9-]+')
     ->middleware(['can:connections.manage', 'throttle:10,1,connections.plex.pin'])->name('connections.plex.pin');
-Route::post('connections/{connection}/plex/pin/{pin}/poll', [ConnectionController::class, 'pollPin'])->where('connection', '[a-z0-9-]+')->whereNumber('pin')
+Route::post('connections/{connection}/plex/pin/{pin}/poll', [ConnectionController::class, 'pollPin'])->where('connection', '[a-z0-9-]+')->where('pin', '[0-9]{1,18}')
     ->middleware(['can:connections.manage', 'throttle:60,1,connections.plex.poll'])->defaults('audited', true)->name('connections.plex.poll');
 
 // Media shares from the libraries of a Plex server (task 22b). The proposal asks Plex, so each server and each call is limited; the check

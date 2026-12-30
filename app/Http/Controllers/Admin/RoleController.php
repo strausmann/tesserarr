@@ -120,8 +120,11 @@ final class RoleController extends Controller
         return to_route('roles.index');
     }
 
-    public function update(Request $request, Role $role, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
+    public function update(Request $request, int $role, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
     {
+        // Looked up here, after `can:`: a missing row answers like an existing one to who may not (RouteModelAnswersTest).
+        $role = Role::query()->findOrFail($role);
+
         $by = Actor::user($actor);
         $name = (string) $role->getAttribute('name');
 
@@ -170,8 +173,10 @@ final class RoleController extends Controller
     /**
      * Deletes an own role; its members get the role "user" (RoleDeletion).
      */
-    public function destroy(Request $request, Role $role, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
+    public function destroy(Request $request, int $role, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
     {
+        $role = Role::query()->findOrFail($role);
+
         $by = Actor::user($actor);
         $name = (string) $role->getAttribute('name');
 
