@@ -146,6 +146,7 @@ it('runs the socket server of Reverb with this comparison', function (string $or
 ]);
 
 it('answers a guest who asks for a channel without the private prefix with 403, not with an error', function (string $channel) {
+    config(['app.debug' => false]); // as in production: a debug instance names the trace of every error
     $response = $this->postJson('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => $channel]);
 
     $response->assertForbidden();
