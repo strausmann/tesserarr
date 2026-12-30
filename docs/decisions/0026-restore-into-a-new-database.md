@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-# ADR-0026: A restore swaps in a new database; backups of a half upgrade are marked
+# ADR-0026: A restore swaps in a new database; the database records its complete state
 
 - **Status:** proposed
 - **Date:** 2026-12-30
@@ -26,14 +26,18 @@ repeated upgrade attempts wrote backups of a half migrated database that pushed 
    dropped by Tesserarr.
 2. `migrate` and `restore` exclude each other with an advisory lock in the `postgres` maintenance database. A restore
    closes the database for new connections before it loads and refuses while a session is open.
-3. An interrupted restore leaves a `<name>_restore_<time>` copy and possibly a closed database. The next `migrate` or
-   `restore` opens it and names the copy; the copy is removed only with `--remove-leftovers`.
-4. A backup written while an earlier upgrade stopped half way ends in `-mid-upgrade`. Only the newest of these is
-   kept, and it never pushes a complete backup out of the kept set.
-5. The remembered upgrade is forgotten by every run that ends with nothing left to migrate. When Tesserarr was in use
-   since the remembered backup, that backup is no longer recommended without saying what it would lose, and the new one
-   counts as complete.
-6. The output of `pg_restore` reaches the console only as its error lines, without quoted values and connection data,
+3. After a failure the server is asked over a new connection, then the database is opened. A killed restore leaves a
+   `<name>_restore_<time>` copy and possibly a closed database: `migrate`, `restore` and the list of backups open it;
+   the copy is removed only with `--remove-leftovers`. A long database name is cut and carries a hash of the whole
+   name, so copies are matched to one database only.
+4. Every `migrate` run that ends with nothing left to migrate records the applied migrations in the database
+   (`tesserarr_schema_state`, made by the command, not by a migration). A database without the record is taken as
+   complete and gets it before anything changes.
+5. A backup of a database whose applied migrations differ from the record ends in `-mid-upgrade`. Only the newest of
+   these is kept, and it never pushes a complete backup out of the kept set.
+6. After a failed migration the command lists the backups, complete ones first, with their times. It does not guess
+   what happened since.
+7. The output of `pg_restore` reaches the console only as its error lines, without quoted values and connection data,
    and never the log.
 
 ## Rejected alternatives
@@ -43,16 +47,20 @@ repeated upgrade attempts wrote backups of a half migrated database that pushed 
 - One rotation for all backups: repeated attempts evict the only complete backup.
 - Two separate renames with a way back in code: a killed process leaves no database of the expected name.
 - Ending other sessions before the swap: what they wrote during the load would be lost without a word.
+- A marker file next to the backups, corrected by signs of use (heartbeats, audit log): the file and the database
+  drift apart, and each correction opened a new case.
 
 ## Consequences
 
 A restore needs room for a second database, and the kept one has to be removed by hand. Everything written after the
 backup, audit log entries included, is only in the kept database. The database role needs the maintenance database.
+Migrations run by hand with `artisan migrate` are not recorded: the next backup of `tesserarr:migrate` counts as half
+finished.
 
 ## Enforced by
 
-`tests/Feature/Console/RestoreCommandTest.php`, `tests/Unit/Database/PgRestoreTest.php`,
-`tests/Feature/Console/MigrateCommandTest.php`, `scripts/smoke/migrate.sh`.
+`tests/Feature/Console/RestoreCommandTest.php`, `tests/Feature/Console/RestoreConnectionLossTest.php`,
+`tests/Unit/Database/PgRestoreTest.php`, `tests/Feature/Console/MigrateCommandTest.php`, `scripts/smoke/migrate.sh`.
 
 ## Revisit when
 

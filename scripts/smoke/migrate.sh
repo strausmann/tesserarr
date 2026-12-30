@@ -7,11 +7,15 @@
 #
 #   scripts/smoke/migrate.sh [image]     default image: tesserarr:dev
 #
-#   1. a fresh database: one backup pre-migrate-*.dump, mode 0600, owned by
-#      UID 10001, readable by pg_restore --list; the schema exists afterwards
-#   2. a second run: nothing pending, no new backup
-#   3. tesserarr:restore of that backup: the backup state is live, the old database kept
-#   4. an unwritable backup directory: exit code not 0 and nothing migrated
+#   1. an empty database: migrated without a backup, the complete state recorded
+#   2. a second run: nothing pending, no backup
+#   3. a pending migration: one backup pre-migrate-*.dump, mode 0600, owned by
+#      UID 10001, readable by pg_restore --list
+#   4. a failing upgrade: the next backup is -mid-upgrade; after tesserarr:restore
+#      of the complete one the restored database carries its own state
+#   5. the server ends the maintenance session, or restarts, while the real
+#      pg_restore loads: the database in use is unchanged and open again
+#   6. an unwritable backup directory: exit code not 0 and nothing migrated
 set -euo pipefail
 
 image="${1:-tesserarr:dev}"
@@ -32,8 +36,10 @@ fail() {
 cleanup() {
     local rc=$?
     set +e
-    docker rm -f "$run_id-db" >/dev/null 2>&1
+    docker rm -f -v "$run_id-restore" "$run_id-db" >/dev/null 2>&1
     docker network rm "$network" >/dev/null 2>&1
+    rm -f "${probes:-/nonexistent}"/*.php
+    rmdir "${probes:-/nonexistent}" 2>/dev/null
     for dir in "$backups" "${blocked:-}"; do
         if [ -z "$dir" ] || [ ! -d "$dir" ]; then
             continue
@@ -67,66 +73,144 @@ echo "ok: PostgreSQL 18 server, pg_dump 18 in the image"
 app_key="base64:$(head -c 32 /dev/urandom | base64)"
 pii_key="base64:$(head -c 32 /dev/urandom | base64)"
 blind_index_key="base64:$(head -c 32 /dev/urandom | base64)"
-migrate() { # backup-dir [extra docker args...]
-    local dir="$1"
-    shift
-    docker run --rm --network "$network" "$@" \
+probes="$(mktemp -d)"
+chmod 0755 "$probes"
+probe() { # name body-of-up
+    printf '<?php\nreturn new class extends Illuminate\\Database\\Migrations\\Migration { public function up(): void { %s } };\n' "$2" >"$probes/$1.php"
+    chmod 0644 "$probes/$1.php"
+}
+probe 2099_01_01_000000_probe_one 'Illuminate\Support\Facades\DB::statement("create table smoke_one (id int)");'
+probe 2099_01_02_000000_probe_broken 'throw new RuntimeException("smoke");'
+probe 2099_01_03_000000_probe_three 'Illuminate\Support\Facades\DB::statement("create table smoke_three (id int)");'
+
+# The image with the given probe migrations added to its own.
+app() { # backup-dir "probe names" artisan-arguments...
+    local dir="$1" name mounts=()
+    for name in $2; do
+        mounts+=(-v "$probes/$name.php:/app/database/migrations/$name.php:ro")
+    done
+    shift 2
+    docker run --rm --network "$network" "${mounts[@]}" \
         -e APP_KEY="$app_key" -e TESSERARR_PII_KEY="$pii_key" -e TESSERARR_BLIND_INDEX_KEY="$blind_index_key" -e TESSERARR_ROLE=central -e DB_CONNECTION=pgsql \
         -e DB_HOST="$run_id-db" -e DB_PORT=5432 -e DB_DATABASE=tesserarr \
         -e DB_USERNAME=tesserarr -e DB_PASSWORD=tesserarr -e CACHE_STORE=array \
         -v "$dir":/var/lib/tesserarr/backups \
-        "$image" artisan tesserarr:migrate
+        "$image" artisan "$@"
+}
+sql() { # database statement
+    docker exec "$run_id-db" psql -U tesserarr -d "$1" -v ON_ERROR_STOP=1 -tAc "$2"
 }
 tables() {
-    docker exec "$run_id-db" psql -U tesserarr -d tesserarr -tAc \
-        "select count(*) from information_schema.tables where table_schema = 'public'"
+    sql tesserarr "select count(*) from information_schema.tables where table_schema = 'public'"
+}
+dumps() {
+    docker run --rm -v "$backups":/b --entrypoint sh "$image" -c 'cd /b && ls pre-migrate-*.dump 2>/dev/null || true'
+}
+newest() {
+    dumps | tail -n 1
 }
 
 # The bind mount is created by the test, so it belongs to the runner: hand it
 # to the image's user as an operator would (CONTRIBUTING.md).
 docker run --rm -u 0 -v "$backups":/b --entrypoint chown "$image" 10001:10001 /b
 
-migrate "$backups" >/dev/null || fail "tesserarr:migrate on a fresh database exited with $?"
+output="$(app "$backups" "" tesserarr:migrate)" || fail "tesserarr:migrate on an empty database exited with $?"
+grep -q 'no backup needed' <<<"$output" || fail "an empty database was not reported"
 [ "$(tables)" -gt 0 ] || fail "no table after the migration"
-mapfile -t dumps < <(docker run --rm -v "$backups":/b --entrypoint sh "$image" -c 'cd /b && ls pre-migrate-*.dump')
-[ "${#dumps[@]}" -eq 1 ] || fail "expected one backup, found ${#dumps[@]}"
+[ -z "$(dumps)" ] || fail "a backup of the empty database was written"
+[ "$(sql tesserarr 'select count(*) from tesserarr_schema_state')" = 1 ] || fail "no complete state recorded"
+echo "ok: empty database migrated without a backup"
+
+output="$(app "$backups" "" tesserarr:migrate)" || fail "the second run exited with $?"
+grep -q 'Nothing to migrate' <<<"$output" || fail "the second run did not report 'Nothing to migrate'"
+[ -z "$(dumps)" ] || fail "the second run wrote a backup although nothing was pending"
+echo "ok: nothing pending, no backup"
+
+app "$backups" 2099_01_01_000000_probe_one tesserarr:migrate >/dev/null || fail "the upgrade exited with $?"
+complete="$(newest)"
+[ -n "$complete" ] || fail "no backup before the upgrade"
 leftovers="$(docker run --rm -v "$backups":/b --entrypoint sh "$image" -c 'ls /b | grep -c "\.partial$" || true')"
 [ "$leftovers" -eq 0 ] || fail "a .partial file is left in the backup directory"
 docker run --rm -v "$backups":/b --entrypoint sh "$image" -c "
     set -e
-    f=/b/${dumps[0]}
+    f=/b/$complete
     [ \"\$(stat -c '%a %u' \"\$f\")\" = '600 10001' ] || { echo \"mode/owner: \$(stat -c '%a %u' \"\$f\")\"; exit 1; }
     [ -s \"\$f\" ]
     pg_restore --list \"\$f\" >/dev/null
-" || fail "the backup ${dumps[0]} is not a 0600 custom-format dump of UID 10001"
-echo "ok: fresh database migrated after a 0600 custom-format backup (${dumps[0]})"
+" || fail "the backup $complete is not a 0600 custom-format dump of UID 10001"
+echo "ok: upgraded after a 0600 custom-format backup ($complete)"
 
-output="$(migrate "$backups")" || fail "the second run exited with $?"
-grep -q 'Nothing to migrate' <<< "$output" || fail "the second run did not report 'Nothing to migrate'"
-count="$(docker run --rm -v "$backups":/b --entrypoint sh "$image" -c 'ls /b/pre-migrate-*.dump | wc -l')"
-[ "$count" -eq 1 ] || fail "the second run wrote a backup although nothing was pending ($count files)"
-echo "ok: nothing pending, no new backup"
-
-# The image's own pg_restore puts that backup (the empty database) back; the
-# migrated database is kept under another name.
-docker run --rm --network "$network" \
-    -e APP_KEY="$app_key" -e DB_CONNECTION=pgsql -e DB_HOST="$run_id-db" -e DB_PORT=5432 -e DB_DATABASE=tesserarr \
-    -e DB_USERNAME=tesserarr -e DB_PASSWORD=tesserarr -e CACHE_STORE=array \
-    -v "$backups":/var/lib/tesserarr/backups \
-    "$image" artisan tesserarr:restore "${dumps[0]}" >/dev/null || fail "tesserarr:restore exited with $?"
-[ "$(tables)" -eq 0 ] || fail "the restored database is not the one of the backup"
-kept="$(docker exec "$run_id-db" psql -U tesserarr -d tesserarr -tAc "select datname from pg_database where datname like 'tesserarr_before_%'")"
+# A failing upgrade, twice: the second backup is of a half migrated database.
+failing='2099_01_01_000000_probe_one 2099_01_02_000000_probe_broken 2099_01_03_000000_probe_three'
+probe 2099_01_02_000000_probe_broken 'Illuminate\Support\Facades\DB::statement("create table smoke_two (id int)");'
+probe 2099_01_03_000000_probe_three 'throw new RuntimeException("smoke");'
+if app "$backups" "$failing" tesserarr:migrate >/dev/null 2>&1; then fail "the broken upgrade succeeded"; fi
+before_failure="$(newest)"
+if app "$backups" "$failing" tesserarr:migrate >/dev/null 2>&1; then fail "the broken upgrade succeeded"; fi
+grep -q -- '-mid-upgrade' <<<"$(dumps)" || fail "the retry did not mark its backup"
+app "$backups" 2099_01_01_000000_probe_one tesserarr:restore "$before_failure" >/dev/null || fail "tesserarr:restore exited with $?"
+[ -z "$(sql tesserarr "select to_regclass('public.smoke_two')")" ] || fail "the restored database is not the one of the backup"
+kept="$(sql tesserarr "select datname from pg_database where datname like 'tesserarr\_before\_%'")"
 [ -n "$kept" ] || fail "the database as it was is gone"
-[ "$(docker exec "$run_id-db" psql -U tesserarr -d "$kept" -tAc "select count(*) from information_schema.tables where table_schema = 'public'")" -gt 0 ] || fail "the kept database is empty"
-echo "ok: the backup was restored into a new database, the old one is kept"
+[ "$(sql "$kept" "select to_regclass('public.smoke_two')")" = smoke_two ] || fail "the kept database is not the one from before"
+probe 2099_01_03_000000_probe_three 'Illuminate\Support\Facades\DB::statement("create table smoke_three (id int)");'
+app "$backups" "$failing" tesserarr:migrate >/dev/null || fail "the upgrade after the restore exited with $?"
+case "$(dumps | grep -v -- '-mid-upgrade' | tail -n 1)" in
+    "$before_failure") fail "no new backup after the restore" ;;
+esac
+[ "$(dumps | grep -c -- '-mid-upgrade')" = 1 ] || fail "the restored database was taken as half migrated"
+echo "ok: a half upgrade is marked, and a restored database carries its own state"
+
+# The real pg_restore is slowed down by an index whose function sleeps, so
+# that the server can be interrupted while it loads.
+sql tesserarr "create function smoke_slow(int) returns int language plpgsql immutable as 'begin perform pg_sleep(20); return \$1; end'" >/dev/null
+sql tesserarr "create table smoke_slow_table (x int); insert into smoke_slow_table values (1); create index on smoke_slow_table (public.smoke_slow(x))" >/dev/null
+probe 2099_01_04_000000_probe_four '/* nothing */'
+all="$failing 2099_01_04_000000_probe_four"
+app "$backups" "$all" tesserarr:migrate >/dev/null || fail "the upgrade with the slow index exited with $?"
+slow="$(dumps | grep -v -- '-mid-upgrade' | tail -n 1)"
+
+interrupted() { # label command-that-interrupts...
+    local label="$1" code
+    shift
+    docker run -d --name "$run_id-restore" --network "$network" \
+        -e APP_KEY="$app_key" -e DB_CONNECTION=pgsql -e DB_HOST="$run_id-db" -e DB_PORT=5432 -e DB_DATABASE=tesserarr \
+        -e DB_USERNAME=tesserarr -e DB_PASSWORD=tesserarr -e CACHE_STORE=array \
+        -v "$backups":/var/lib/tesserarr/backups \
+        "$image" artisan tesserarr:restore "$slow" >/dev/null
+    for _ in $(seq 1 60); do
+        if [ "$(sql postgres "select count(*) from pg_stat_activity where datname like 'tesserarr\_restore\_%' and query ilike 'create index%'")" != 0 ]; then break; fi
+        sleep 1
+    done
+    "$@" >/dev/null
+    code="$(docker wait "$run_id-restore")"
+    output="$(docker logs "$run_id-restore" 2>&1)"
+    docker rm -v "$run_id-restore" >/dev/null
+    echo "$output"
+    [ "$code" != 0 ] || fail "$label: the interrupted restore reported success"
+    grep -q 'unchanged and open' <<<"$output" || fail "$label: the state was not reported"
+    [ "$(sql postgres "select datallowconn from pg_database where datname = 'tesserarr'")" = t ] || fail "$label: the database stayed closed"
+    [ "$(sql postgres "select count(*) from pg_database where datname like 'tesserarr\_restore\_%'")" = 0 ] || fail "$label: the half loaded copy is left"
+    [ "$(sql tesserarr "select to_regclass('public.smoke_slow_table')")" = smoke_slow_table ] || fail "$label: the database in use was touched"
+    echo "ok: $label"
+}
+terminate_sessions() {
+    sql postgres "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'postgres' and backend_type = 'client backend' and pid <> pg_backend_pid()"
+}
+interrupted 'maintenance session ended while loading' terminate_sessions
+interrupted 'server restarted while loading' docker restart "$run_id-db"
 
 # A database with pending migrations and a backup directory the image cannot
 # write to: the run must fail before it migrates anything.
-docker exec "$run_id-db" psql -U tesserarr -d tesserarr -qc 'drop schema public cascade; create schema public;' >/dev/null 2>&1
+for _ in $(seq 1 60); do
+    if docker exec "$run_id-db" pg_isready -h 127.0.0.1 -U tesserarr -d tesserarr >/dev/null 2>&1; then break; fi
+    sleep 1
+done
+probe 2099_01_05_000000_probe_five 'Illuminate\Support\Facades\DB::statement("create table smoke_five (id int)");'
 blocked="$(mktemp -d)"
 chmod 0555 "$blocked"
-if migrate "$blocked" >/dev/null 2>&1; then
+if app "$blocked" "$all 2099_01_05_000000_probe_five" tesserarr:migrate >/dev/null 2>&1; then
     fail "tesserarr:migrate succeeded without a writable backup directory"
 fi
-[ "$(tables)" -eq 0 ] || fail "tables were created although the backup failed"
+[ -z "$(sql tesserarr "select to_regclass('public.smoke_five')")" ] || fail "a migration ran although the backup failed"
 echo "ok: no backup, no migration"

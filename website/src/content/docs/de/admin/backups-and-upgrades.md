@@ -67,40 +67,43 @@ Der einmalige Container `migrate` führt `artisan tesserarr:migrate` aus, bevor 
 1. Stehen Migrationen an, schreibt er zuerst eine Sicherung mit `pg_dump` nach `./data/backups` und behält die
    neuesten, so viele wie unter den [allgemeinen Einstellungen](/tesserarr/de/admin/settings/) steht (standardmäßig fünf;
    `TESSERARR_BACKUP_KEEP` überschreibt es).
-2. Schlägt die Sicherung fehl oder ist sie leer, hört er auf, ohne zu migrieren.
+2. Schlägt die Sicherung fehl oder ist sie leer, hört er auf, ohne zu migrieren. Eine leere Datenbank, beim ersten
+   Start, braucht keine.
 3. Erst dann migriert er.
 
 Die Version im Dateinamen ist die Version, die gerade migrieren wollte. Der Dump enthält also den Stand **davor**.
 
 ## Wenn eine Migration scheitert
 
-`docker compose up` bricht mit einem Fehler bei `migrate` ab, und die anderen Container starten nicht in der neuen
+`docker compose up` bricht mit einem Fehler bei `migrate` ab, und die anderen Container starten nicht mit der neuen
 Version. `docker compose logs migrate` endet so:
 
 ```text
-Migration failed (Illuminate\Database\QueryException); the backup pre-migrate-…-0.1.0-rc.83.dump is kept.
-To go back to the state before the upgrade: tesserarr:restore pre-migrate-…-0.1.0-rc.83.dump (taken 2026-12-29 22:15:07 UTC; everything entered after that is lost).
+Migration failed (Illuminate\Database\QueryException); the backup pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.83.dump is kept.
+Backups, complete ones first:
+  pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.83.dump  taken 2026-12-29 22:15:07 UTC  complete
+To go back: tesserarr:restore <name>. Everything entered after the time that backup was taken is missing then.
 ```
 
 Wiederhol `up` nicht immer wieder: Die Datenbank kann halb migriert sein. Du kannst
 
-- [zurückrollen](#zurückrollen) auf diese Sicherung und die vorherige Version, oder
+- [zurückrollen](#zurückrollen) auf eine vollständige Sicherung und die vorherige Version, oder
 - auf eine reparierte Version warten und auf sie aktualisieren.
 
-Ein späterer Versuch schreibt trotzdem eine Sicherung, aber vom halb migrierten Stand. Ihr Name endet auf
-`-mid-upgrade.dump`, das Log nennt die Sicherung von vor der Aktualisierung samt Zeitpunkt, und nur die neueste
-`-mid-upgrade`-Datei
-bleibt erhalten. Sie verdrängt nie eine vollständige.
+**Vollständig oder halb fertig.** Am Ende jedes Laufs, nach dem nichts mehr zu migrieren ist, hält `migrate` in der
+Datenbank fest, welche Migrationen gelaufen sind. Eine Sicherung ist *vollständig* (`complete`), wenn die Datenbank zu
+diesem Eintrag passt. Nach einer auf halbem Weg abgebrochenen Aktualisierung passt sie nicht: Spätere Sicherungen enden
+auf `-mid-upgrade.dump`, und nur die neueste davon bleibt erhalten. Sie verdrängt nie eine vollständige. Ein Lauf, nach
+dem nichts mehr zu migrieren ist, hält den Stand neu fest, auch ein Lauf der vorherigen Version auf einer halb
+migrierten Datenbank: Ab dann gilt dieser Stand wieder als vollständig.
 
-War Tesserarr seit dieser Sicherung wieder in Betrieb, etwa weil dazwischen die vorherige Version lief, schreibt der
-nächste Versuch stattdessen eine normale Sicherung: Sie enthält, was seither eingegeben wurde. Das Log sagt dann, dass
-das Einspielen der älteren diese Eingaben verlieren würde. Ein Lauf, nach dem nichts mehr zu migrieren ist, auch einer
-der vorherigen Version, vergisst die abgebrochene Aktualisierung.
+Eine Datenbank ohne diesen Eintrag, etwa aus einer früheren Vorabversion, gilt als vollständig, und das Log sagt das.
 
 ## Zurückrollen
 
-Migrationen gehen nur vorwärts. Um nach einer Aktualisierung mit Migration zurückzugehen, spielst du die Sicherung von
-vor der Migration ein und startest das **vorherige** Image. Alles seit der Aktualisierung Geschriebene ist weg.
+Migrationen gehen nur vorwärts. Um nach einer Aktualisierung mit Migration zurückzugehen, spielst du eine Sicherung von
+vor der Migration ein und startest das **vorherige** Image. Alles, was nach dem Zeitpunkt der Sicherung eingegeben
+wurde, ist weg.
 
 Halt die Anwendung an und liste die Sicherungen, solange `TESSERARR_IMAGE_TAG` noch die neue Version nennt:
 
@@ -110,14 +113,15 @@ docker compose run --rm --no-deps migrate artisan tesserarr:restore
 ```
 
 ```text
-+------------------------------------------------------------------+----------------------------------+
-| Backup                                                           | State                            |
-+------------------------------------------------------------------+----------------------------------+
-| pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.82.dump    | complete, from before an upgrade |
-+------------------------------------------------------------------+----------------------------------+
++---------------------------------------------------------------+-------------------------+----------+
+| Backup                                                        | Taken                   | State    |
++---------------------------------------------------------------+-------------------------+----------+
+| pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.82.dump | 2026-12-29 22:15:07 UTC | complete |
++---------------------------------------------------------------+-------------------------+----------+
 ```
 
-Spiel die neueste **vollständige** (`complete`) ein:
+Die vollständigen stehen zuerst, die neueste oben. Nimm die neueste von vor der Aktualisierung, die du rückgängig machen
+willst:
 
 ```bash
 docker compose run --rm --no-deps migrate artisan tesserarr:restore pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.82.dump
@@ -130,9 +134,10 @@ Restored pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.82.dump. The data
 
 Der Befehl liest die Datei zuerst und schreibt in eine neue Datenbank. Erst wenn das geklappt hat, benennt er die
 benutzte Datenbank um und setzt die neue an ihre Stelle, beides in einem Schritt. Von Anfang bis Ende nimmt die
-Datenbank keine Verbindung an, und weder `migrate` noch eine zweite Wiederherstellung kann laufen. Ein falscher Name, eine beschädigte Datei oder eine
-gescheiterte Wiederherstellung ändern nichts. Scheitert `pg_restore`, zeigt der Befehl die letzten Fehlerzeilen, ohne die
-darin zitierten Werte, und sagt, was als Nächstes zu tun ist.
+Datenbank keine Verbindung an, und weder `migrate` noch eine zweite Wiederherstellung kann laufen. Ein falscher Name,
+eine beschädigte Datei oder eine gescheiterte Wiederherstellung lassen die benutzte Datenbank unverändert. Scheitert
+`pg_restore`, zeigt der Befehl die letzten Fehlerzeilen, ohne die darin zitierten Werte, und sagt, was als Nächstes zu
+tun ist.
 
 Setz dann `TESSERARR_IMAGE_TAG` auf den vorherigen Tag zurück und:
 
@@ -150,12 +155,33 @@ Läuft alles, entferne die aufgehobene Datenbank mit dem Namen aus der Ausgabe:
 docker compose exec postgres dropdb -U tesserarr tesserarr_before_20261230120000
 ```
 
+### Wenn die Verbindung zum Datenbankserver abreißt
+
+Startet der Server während einer Wiederherstellung neu oder beendet er die Sitzung, verbindet sich der Befehl neu (bis
+zu einer halben Minute lang), öffnet die Datenbank und sagt, wie es steht:
+
+```text
+Restore failed: pg_restore exited with code 1.
+The database in use is unchanged and open.
+```
+
+Er meldet `The databases were swapped all the same`, wenn die Verbindung nach dem Tausch abgerissen ist. Kommt der
+Server nicht zurück, nennt er die gesperrte Datenbank und den Befehl, der sie öffnet:
+
+```text
+The database server does not answer. The database tesserarr may be closed for new connections, and the half loaded copy tesserarr_restore_20261230120000 may be left.
+```
+
+```bash
+docker compose exec postgres psql -U tesserarr -d postgres -c 'alter database "tesserarr" allow_connections true'
+```
+
 ### Wenn eine Wiederherstellung abgebrochen wurde
 
-Eine mitten im Lauf gestoppte Wiederherstellung (Strg+C, Neustart des Servers) hat beide Datenbanken getauscht oder
-keine. Sie kann die Datenbank für Verbindungen geschlossen und eine halb geladene Kopie `tesserarr_restore_<Zeit>`
-zurücklassen. Das nächste `docker compose up -d --wait` oder die nächste Wiederherstellung öffnet die Datenbank wieder und
-nennt die Kopie:
+Eine mitten im Lauf gestoppte Wiederherstellung (Strg+C, Neustart des Hosts) hat beide Datenbanken getauscht oder keine.
+Sie kann die Datenbank für Verbindungen geschlossen und eine halb geladene Kopie `tesserarr_restore_<Zeit>`
+zurücklassen. Das nächste `docker compose up -d --wait`, die nächste Wiederherstellung oder die Liste der Sicherungen
+öffnet die Datenbank wieder und nennt die Kopie:
 
 ```text
 An interrupted restore left the database closed for connections; it is open again, with the data from before that restore.
@@ -172,7 +198,7 @@ docker compose run --rm --no-deps migrate artisan tesserarr:restore --remove-lef
 Removed tesserarr_restore_20261230120000.
 ```
 
-Der Befehl entfernt nur solche Kopien, nie eine `_before_`-Datenbank.
+Der Befehl entfernt nur solche Kopien dieser Datenbank, nie eine `_before_`-Datenbank.
 
 ## Auf einem leeren System wiederherstellen
 
