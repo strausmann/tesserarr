@@ -10,7 +10,6 @@ namespace App\Http\Controllers\Api\Satellite;
 use App\Http\Controllers\Controller;
 use App\Indexing\BatchRefused;
 use App\Indexing\FolderIndexEntry;
-use App\Indexing\IndexRunner;
 use App\Indexing\IndexWriter;
 use App\Indexing\InvalidIndexEntry;
 use App\MediaShares\MediaShare;
@@ -160,10 +159,7 @@ final class IndexBatchController extends Controller
             throw new BatchRefused($outside->getMessage(), 422);
         }
 
-        // While a scan runs, what was renamed or removed is still there beside what replaced it: twice the ceiling.
-        // The final batch has removed it, so then the ceiling itself holds.
-        $stored = $this->db->table('folder_index')->where('media_share_id', $share->getKey())->count();
-        if ($stored > IndexRunner::maxEntries() * ($final ? 1 : 2)) {
+        if ($this->writer->pastCeiling($share, $final)) {
             throw new BatchRefused('too_many_entries', 422);
         }
 

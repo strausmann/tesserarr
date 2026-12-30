@@ -6,10 +6,15 @@
 declare(strict_types=1);
 
 use App\Audit\Actor;
+use App\Execution\PathOutsideShare;
 use App\Indexing\FolderScanner;
 use App\Indexing\IndexRunner;
 use App\Indexing\IndexScanFailed;
 use App\Indexing\ScanMode;
+use App\MediaShares\AllowedRoots;
+use App\MediaShares\ForbiddenRoots;
+use App\MediaShares\MediaShareRootRules;
+use App\Models\User;
 use App\Satellites\SatelliteRegistrar;
 use Illuminate\Support\Facades\DB;
 
@@ -60,6 +65,42 @@ it('stops a scan of a share on this server that has more folders than the index 
 
     expect(fn () => app(IndexRunner::class)->run($share, ScanMode::Full))->toThrow(IndexScanFailed::class, 'too_many_entries');
     expect($share->fresh()->index_status)->toBe('failed');
+});
+
+it('does not read a root that cannot be resolved, also when it appears as a link right after', function () {
+    $root = indexTree(['other/' => ['secret/' => []]]);
+    $share = indexShare("{$root}/media");
+    // The rules find no folder; it appears as a link before the scanner would read the stored path.
+    app()->instance(MediaShareRootRules::class, new class(app(ForbiddenRoots::class), app(AllowedRoots::class)) extends MediaShareRootRules
+    {
+        public function resolve(string $path): ?string
+        {
+            symlink(dirname($path).'/other', $path);
+
+            return null;
+        }
+    });
+
+    expect(fn () => app(IndexRunner::class)->run($share, ScanMode::Full))->toThrow(PathOutsideShare::class);
+    expect(indexedPaths($share->id))->toBe([])
+        ->and($share->fresh()->index_status)->toBe('failed');
+});
+
+it('keeps the stored index under the ceiling over scans of parts, and a failed one costs no entry and no rule', function () {
+    config()->set('tesserarr.index.max_entries', 4);
+    $root = indexTree(['a/' => ['old/' => []], 'b/' => []]);
+    $share = indexShare($root);
+    app(IndexRunner::class)->run($share, ScanMode::Full);
+    $grant = grantOn($share, User::factory()->create(), 'a/old')->id;
+
+    // Three folders in the scan of "a", five in the index of the share after it.
+    rmdir("{$root}/a/old");
+    mkdir("{$root}/a/new1");
+    mkdir("{$root}/a/new2");
+
+    expect(fn () => app(IndexRunner::class)->run($share, ScanMode::Full, 'a'))->toThrow(IndexScanFailed::class, 'too_many_entries');
+    expect(indexedPaths($share->id))->toBe(['', 'a', 'a/old', 'b'])
+        ->and(DB::table('grants')->where('id', $grant)->value('orphaned_at'))->toBeNull();
 });
 
 it('takes a share with exactly as many folders as the ceiling', function () {
