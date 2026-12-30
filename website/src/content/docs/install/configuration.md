@@ -107,6 +107,18 @@ operation: a variable that is set locks its field in the interface.
 `TESSERARR_HTTP_BIND` (where the web server listens on the host, default `127.0.0.1:8080`) and `TESSERARR_MEDIA_DIR`
 (a folder with media on this host, mounted read-only as `/media`; empty means none).
 
+## Change the address of the instance
+
+Set the new value in `APP_URL` and in the proxy or [tunnel](/tesserarr/install/tunnels/), then run
+`docker compose up -d --wait`. Live updates and links in mails follow `APP_URL`. Also change:
+
+- **Passkeys** work only on the old host name, unless `TESSERARR_PASSKEY_RP_ID` is a domain that covers both. People
+  sign in another way and add a new passkey.
+- **OpenID Connect providers**: enter the new redirect address at each provider.
+- **Satellites**: set the new `TESSERARR_CENTRAL_URL` and restart them.
+
+`docker compose exec web php artisan tesserarr:selftest` then names, under *Passkey host*, the host passkeys are bound to.
+
 ## Change a password or a Reverb secret
 
 **Database password.** PostgreSQL keeps the password of its first start, so change it in the database too. Type the new

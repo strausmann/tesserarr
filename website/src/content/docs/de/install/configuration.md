@@ -107,6 +107,18 @@ Normalbetrieb ungesetzt: Eine gesetzte Variable sperrt ihr Feld in der Oberfläc
 `TESSERARR_HTTP_BIND` (wo der Webserver auf dem Host lauscht, Standard `127.0.0.1:8080`) und `TESSERARR_MEDIA_DIR` (ein
 Ordner mit Medien auf diesem Host, nur lesend als `/media` eingehängt; leer heißt keiner).
 
+## Die Adresse der Instanz ändern
+
+Trag den neuen Wert in `APP_URL` und im Proxy oder [Tunnel](/tesserarr/de/install/tunnels/) ein, dann
+`docker compose up -d --wait`. Live-Updates und Links in Mails folgen `APP_URL`. Ändere außerdem:
+
+- **Passkeys** funktionieren nur unter dem alten Hostnamen, es sei denn, `TESSERARR_PASSKEY_RP_ID` ist eine Domain, die
+  beide abdeckt. Die Leute melden sich anders an und legen einen neuen Passkey an.
+- **OpenID-Connect-Anbieter**: Trag bei jedem Anbieter die neue Weiterleitungsadresse ein.
+- **Satelliten**: Setz die neue `TESSERARR_CENTRAL_URL` und starte sie neu.
+
+`docker compose exec web php artisan tesserarr:selftest` nennt dann unter *Passkey-Host* den Host, an den die Passkeys gebunden sind.
+
 ## Ein Passwort oder ein Reverb-Geheimnis ändern
 
 **Datenbank-Passwort.** PostgreSQL behält das Passwort seines ersten Starts, ändere es also auch in der Datenbank. Tipp
