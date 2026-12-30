@@ -19,7 +19,7 @@ use Strausmann\JmapClient\Tests\Support;
 /*
 | Session discovery (RFC 8620 §2.2, draft-ietf-mailmaint-pacc): PACC first,
 | then SRV, then /.well-known/jmap; redirects at most three, https only, no
-| private targets unless allowed. The DNS answers documentation addresses.
+| private targets unless allowed. The DNS answers public addresses.
 */
 
 function locatorFor(Factory $http, FakeDns $dns, bool $allowPrivate = false): SessionLocator
@@ -30,8 +30,8 @@ function locatorFor(Factory $http, FakeDns $dns, bool $allowPrivate = false): Se
 function publicDns(array $srv = [], array $extra = []): FakeDns
 {
     return new FakeDns([
-        'example.org' => ['192.0.2.10'],
-        'mail.example.org' => ['192.0.2.20'],
+        'example.org' => ['93.184.216.10'],
+        'mail.example.org' => ['93.184.216.20'],
         ...$extra,
     ], $srv);
 }
@@ -57,7 +57,7 @@ it('prefers a pacc document over srv and well-known', function () {
         'ua-auto-config.example.org/.well-known/user-agent-configuration.json' => Factory::response(Support::fixture('pacc.json')),
         'mail.example.org/jmap/session' => Factory::response(Support::fixture('session-anonymous.json')),
     ]);
-    $dns = publicDns(['_jmap._tcp.example.org' => [['target' => 'other.example.org', 'port' => 443, 'priority' => 0, 'weight' => 0]]], ['ua-auto-config.example.org' => ['192.0.2.30']]);
+    $dns = publicDns(['_jmap._tcp.example.org' => [['target' => 'other.example.org', 'port' => 443, 'priority' => 0, 'weight' => 0]]], ['ua-auto-config.example.org' => ['93.184.216.30']]);
 
     $found = locatorFor($http, $dns)->locate('example.org');
 
@@ -76,7 +76,7 @@ it('uses the srv record before well-known on the domain', function () {
     $dns = publicDns(['_jmap._tcp.example.org' => [
         ['target' => 'backup.example.org.', 'port' => 443, 'priority' => 20, 'weight' => 0],
         ['target' => 'mail.example.org.', 'port' => 8443, 'priority' => 10, 'weight' => 5],
-    ]], ['ua-auto-config.example.org' => ['192.0.2.30']]);
+    ]], ['ua-auto-config.example.org' => ['93.184.216.30']]);
 
     $found = locatorFor($http, $dns)->locate('example.org');
 
@@ -143,8 +143,8 @@ it('reads the schemes and the resource metadata of a challenge', function () {
 it('judges addresses as public or private', function (string $ip, bool $public) {
     expect(HostGuard::isPublic($ip))->toBe($public);
 })->with([
-    ['192.0.2.10', true],
-    ['2001:db8::1', true],
+    ['93.184.216.10', true],
+    ['2606:2800:220:1::1', true],
     [implode('.', [10, 1, 2, 3]), false],
     [implode('.', [172, 16, 0, 1]), false],
     [implode('.', [192, 168, 1, 1]), false],
@@ -162,9 +162,9 @@ it('judges addresses as public or private', function (string $ip, bool $public) 
 ]);
 
 it('pins the request to the addresses it checked', function () {
-    $options = (new HostGuard(new FakeDns(['mail.example.org' => ['192.0.2.20', '2001:db8::20']])))->check('https://mail.example.org/jmap/session');
+    $options = (new HostGuard(new FakeDns(['mail.example.org' => ['93.184.216.20', '2606:2800:220:1::20']])))->check('https://mail.example.org/jmap/session');
 
-    expect($options['curl'][CURLOPT_RESOLVE])->toBe(['mail.example.org:443:192.0.2.20,[2001:db8::20]']);
+    expect($options['curl'][CURLOPT_RESOLVE])->toBe(['mail.example.org:443:93.184.216.20,[2606:2800:220:1::20]']);
     expect(fn () => (new HostGuard(new FakeDns))->check('https://user:pw@mail.example.org/'))->toThrow(HostNotAllowed::class, 'credentials_in_url');
     expect(fn () => (new HostGuard(new FakeDns))->check('https://unknown.example.org/'))->toThrow(HostNotAllowed::class, 'unresolvable');
 });

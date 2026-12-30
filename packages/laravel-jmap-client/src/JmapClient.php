@@ -15,6 +15,7 @@ use Strausmann\JmapClient\Credentials\Credentials;
 use Strausmann\JmapClient\Discovery\HostGuard;
 use Strausmann\JmapClient\Exceptions\DraftNotRemoved;
 use Strausmann\JmapClient\Exceptions\HostNotAllowed;
+use Strausmann\JmapClient\Exceptions\ResponseRefused;
 use Strausmann\JmapClient\Exceptions\JmapConnectionFailed;
 use Strausmann\JmapClient\Exceptions\JmapException;
 use Strausmann\JmapClient\Exceptions\JmapLedgerUnavailable;
@@ -99,6 +100,9 @@ final class JmapClient
         private readonly float $budget = self::SEND_BUDGET,
         private readonly ?SendLedger $ledger = null,
     ) {}
+
+    /** The limits of the request being sent. */
+    private ?ResponseGuard $limits = null;
 
     /** The moment the budget of the message in hand is used up; null outside sendMessage(). */
     private ?float $deadline = null;
@@ -708,11 +712,15 @@ final class JmapClient
             $timeout = min($timeout, $left);
         }
 
+        // The limits of this one request; send() asks them why it was stopped.
+        $this->limits = new ResponseGuard;
         $request = $this->http->timeout($timeout)
             ->connectTimeout(min(self::CONNECT_TIMEOUT, $timeout))
             ->withoutRedirecting()
             ->acceptJson()
-            ->withOptions($options ?? []);
+            ->withHeaders(['Accept-Encoding' => 'identity'])
+            ->withOptions($options ?? [])
+            ->withOptions($this->limits->options());
 
         return $this->credentials->apply($request);
     }
@@ -725,9 +733,18 @@ final class JmapClient
      */
     private function send(callable $request, string $step, ?bool $verifiable = null): Response
     {
+        $this->limits = null;
         try {
             $response = $request();
-        } catch (ConnectionException $failed) {
+        } catch (Throwable $failed) {
+            $refusal = $this->limits?->refusal();
+            if ($refusal !== null) {
+                // The server answered, so a message handed over may have been taken.
+                throw $verifiable === null ? new ResponseRefused($refusal) : new SubmissionUnknown($verifiable, 'the submission');
+            }
+            if (! $failed instanceof ConnectionException) {
+                throw $failed;
+            }
             // A connection that never stood sent nothing: it is tried again like any other, whatever the request was.
             throw $verifiable === null || self::neverConnected($failed) ? new JmapConnectionFailed($step) : new SubmissionUnknown($verifiable, 'the submission');
         }

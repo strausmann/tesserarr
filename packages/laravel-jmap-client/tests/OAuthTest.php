@@ -39,7 +39,7 @@ use Strausmann\JmapClient\Tests\Support;
 
 function oauthGuard(): HostGuard
 {
-    return new HostGuard(new FakeDns(['mail.example.org' => ['192.0.2.20']]));
+    return new HostGuard(new FakeDns(['mail.example.org' => ['93.184.216.20']]));
 }
 
 function oauthServer(): AuthorizationServer
@@ -62,7 +62,7 @@ it('finds the authorization server when the session answers 200 without accounts
         'https://mail.example.org/.well-known/oauth-authorization-server' => Factory::response(Support::fixture('authorization-server.json')),
     ]);
     $guard = oauthGuard();
-    $found = (new SessionLocator($http, new FakeDns(['mail.example.org' => ['192.0.2.20']]), $guard))->fromUrl('https://mail.example.org/jmap/session');
+    $found = (new SessionLocator($http, new FakeDns(['mail.example.org' => ['93.184.216.20']]), $guard))->fromUrl('https://mail.example.org/jmap/session');
     $metadata = new MetadataClient($http, $guard);
 
     expect($found->signInRequired)->toBeTrue()->and($found->challenge)->toBeNull();

@@ -17,7 +17,7 @@ use Strausmann\JmapClient\Tests\Support as Jmap;
 /*
 | Mail fixtures (task 10a): the recorded JMAP and OAuth answers of the package
 | (packages/laravel-jmap-client/tests/Fixtures/jmap), a DNS that answers
-| documentation addresses, and sending accounts in the states the tests need.
+| public addresses, and sending accounts in the states the tests need.
 */
 
 const MAIL_HOST = 'https://mail.example.org';
@@ -25,7 +25,7 @@ const MAIL_HOST = 'https://mail.example.org';
 /** DNS answers for the mail host; nothing in a private network. */
 function fakeMailDns(array $extra = []): FakeDns
 {
-    $dns = new FakeDns(['mail.example.org' => ['192.0.2.20'], 'example.org' => ['192.0.2.10'], ...$extra]);
+    $dns = new FakeDns(['mail.example.org' => ['93.184.216.20'], 'example.org' => ['93.184.216.10'], ...$extra]);
     app()->instance(DnsResolver::class, $dns);
 
     return $dns;

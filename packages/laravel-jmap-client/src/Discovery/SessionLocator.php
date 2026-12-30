@@ -9,9 +9,12 @@ namespace Strausmann\JmapClient\Discovery;
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\PendingRequest;
+use Strausmann\JmapClient\ResponseGuard;
 use Illuminate\Http\Client\Response;
 use Strausmann\JmapClient\Exceptions\DiscoveryFailed;
 use Strausmann\JmapClient\Exceptions\HostNotAllowed;
+use Strausmann\JmapClient\Exceptions\ResponseRefused;
 use Strausmann\JmapClient\Exceptions\JmapException;
 use Strausmann\JmapClient\JmapClient;
 use Strausmann\JmapClient\JmapSession;
@@ -189,13 +192,16 @@ final class SessionLocator
                 throw $refused;
             }
             try {
-                $response = $this->http->timeout(JmapClient::TIMEOUT)
-                    ->connectTimeout(JmapClient::CONNECT_TIMEOUT)
-                    ->withoutRedirecting()
-                    ->acceptJson()
-                    ->withOptions($options)
-                    ->get($url);
-            } catch (ConnectionException) {
+                $response = ResponseGuard::send(
+                    $this->http->timeout(JmapClient::TIMEOUT)
+                        ->connectTimeout(JmapClient::CONNECT_TIMEOUT)
+                        ->withoutRedirecting()
+                        ->acceptJson()
+                        ->withOptions($options),
+                    static fn (PendingRequest $request) => $request->get($url),
+                );
+            } catch (ConnectionException|ResponseRefused) {
+                // An answer that is not read is like none: nothing answers like a session there.
                 return null;
             }
 

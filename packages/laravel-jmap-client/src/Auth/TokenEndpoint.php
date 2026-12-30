@@ -9,6 +9,8 @@ namespace Strausmann\JmapClient\Auth;
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\PendingRequest;
+use Strausmann\JmapClient\ResponseGuard;
 use Illuminate\Http\Client\Response;
 use Strausmann\JmapClient\Discovery\HostGuard;
 use Strausmann\JmapClient\Exceptions\JmapConnectionFailed;
@@ -35,13 +37,15 @@ final class TokenEndpoint
     {
         $options = $this->guard?->check($url) ?? self::httpsOnly($url);
         try {
-            $response = $this->http->timeout(JmapClient::TIMEOUT)
-                ->connectTimeout(JmapClient::CONNECT_TIMEOUT)
-                ->withoutRedirecting()
-                ->acceptJson()
-                ->asForm()
-                ->withOptions($options)
-                ->post($url, $form);
+            $response = ResponseGuard::send(
+                $this->http->timeout(JmapClient::TIMEOUT)
+                    ->connectTimeout(JmapClient::CONNECT_TIMEOUT)
+                    ->withoutRedirecting()
+                    ->acceptJson()
+                    ->asForm()
+                    ->withOptions($options),
+                static fn (PendingRequest $request) => $request->post($url, $form),
+            );
         } catch (ConnectionException) {
             throw new JmapConnectionFailed($step);
         }
@@ -59,13 +63,15 @@ final class TokenEndpoint
     {
         $options = $this->guard?->check($url) ?? self::httpsOnly($url);
         try {
-            $response = $this->http->timeout(JmapClient::TIMEOUT)
-                ->connectTimeout(JmapClient::CONNECT_TIMEOUT)
-                ->withoutRedirecting()
-                ->acceptJson()
-                ->asJson()
-                ->withOptions($options)
-                ->post($url, $body);
+            $response = ResponseGuard::send(
+                $this->http->timeout(JmapClient::TIMEOUT)
+                    ->connectTimeout(JmapClient::CONNECT_TIMEOUT)
+                    ->withoutRedirecting()
+                    ->acceptJson()
+                    ->asJson()
+                    ->withOptions($options),
+                static fn (PendingRequest $request) => $request->post($url, $body),
+            );
         } catch (ConnectionException) {
             throw new JmapConnectionFailed($step);
         }

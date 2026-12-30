@@ -7,7 +7,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Oidc;
 
-use Symfony\Component\HttpFoundation\IpUtils;
+use Strausmann\JmapClient\Discovery\AddressRanges;
 
 /**
  * Which addresses of an OIDC provider the server connects to (task 13). The
@@ -16,9 +16,9 @@ use Symfony\Component\HttpFoundation\IpUtils;
  * for the provider, so it must not reach into the own network (SSRF):
  *
  * - https only, a host, no user info, no fragment;
- * - every address the host resolves to must be public: no private, loopback,
- *   link-local, CGNAT, documentation, multicast or reserved range, IPv4 also
- *   when mapped into IPv6;
+ * - every address the host resolves to must be public: none of the ranges of
+ *   AddressRanges, the one list this application and its JMAP client share
+ *   (private, loopback, link-local, CGNAT, embedded IPv4 and so on);
  * - a host name listed in `tesserarr.oidc.private_hosts`
  *   (TESSERARR_OIDC_PRIVATE_HOSTS, set by whoever runs the container) may
  *   resolve to private addresses. An address literal is never on that list:
@@ -28,13 +28,6 @@ use Symfony\Component\HttpFoundation\IpUtils;
  */
 final class OidcEndpointPolicy
 {
-    /** Ranges besides Symfony's private subnets that a server must not reach for a provider. */
-    private const ALSO_REFUSED = [
-        '192.0.0.0/24',   // IETF protocol assignments (RFC 6890)
-        '224.0.0.0/4',    // multicast
-        'ff00::/8',       // multicast
-        '100::/64',       // discard (RFC 6666)
-    ];
 
     public function __construct(private readonly HostResolver $resolver) {}
 
@@ -98,7 +91,7 @@ final class OidcEndpointPolicy
     /** Whether $ip lies in a range the server does not connect to for a provider. */
     public static function refused(string $ip): bool
     {
-        return IpUtils::isPrivateIp($ip) || IpUtils::checkIp($ip, self::ALSO_REFUSED);
+        return ! AddressRanges::isPublic($ip);
     }
 
     /** @return list<string> */
