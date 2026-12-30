@@ -521,13 +521,15 @@ final class EmailConfirmation
     {
         $row = $this->db->table('email_reservation_history')
             ->where('user_id', $userId)->whereIn('bidx', BlindIndex::candidates($email))
-            ->orderBy('first_reserved_at')->first(['first_reserved_at', 'blocked_until']);
+            ->orderByDesc('first_reserved_at')->first(['first_reserved_at', 'blocked_until']);
 
-        if ($row !== null) {
-            $blocked = $row->blocked_until === null ? null : Date::parse((string) $row->blocked_until);
-            if ($blocked !== null && $blocked->isAfter($now)) {
+        // After a release, its wait alone counts: once over, the address is asked for anew.
+        if ($row !== null && $row->blocked_until !== null) {
+            $blocked = Date::parse((string) $row->blocked_until);
+            if ($blocked->isAfter($now)) {
                 throw new EmailReservationBlocked((int) ceil($now->diffInSeconds($blocked) / 3600));
             }
+        } elseif ($row !== null) {
             $first = Date::parse((string) $row->first_reserved_at);
             $end = $first->addHours(self::RESERVATION_HOURS);
             if ($end->isAfter($now)) {

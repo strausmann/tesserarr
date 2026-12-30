@@ -32,6 +32,7 @@ use App\Privacy\EmailConfirmation;
 use App\Privacy\EmailKeyRequired;
 use App\Privacy\EmailReservationBlocked;
 use App\Privacy\InvalidConfirmationLink;
+use App\Privacy\PiiKeys;
 use App\Settings\Settings;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionCommitted;
@@ -494,6 +495,56 @@ it('makes the account wait after an operator released the address', function () 
     expect(fn () => $service->request($user, 'wanted@example.org', Actor::cli('test')))->toThrow(EmailReservationBlocked::class);
     // Somebody else may have it at once.
     $service->request(User::factory()->create(), 'wanted@example.org', Actor::cli('test'));
+});
+
+it('lets the account ask again once the wait after a release is over', function () {
+    $user = User::factory()->create();
+    $service = app(EmailConfirmation::class);
+    $service->request($user, 'wanted@example.org', Actor::cli('test'));
+    $this->travel(1)->hours();
+    $service->release($user, Actor::cli('test'));
+
+    $this->travel(25)->hours();
+    $service->request($user, 'wanted@example.org', Actor::cli('test'));
+
+    expect($user->refresh()->pending_email)->toBe('wanted@example.org');
+    // The new reservation counts from now, and a release blocks again.
+    $service->release($user, Actor::cli('test'));
+    expect(fn () => $service->request($user, 'wanted@example.org', Actor::cli('test')))->toThrow(EmailReservationBlocked::class);
+});
+
+it('keeps the wait when the blind index key changes', function () {
+    $user = User::factory()->create();
+    $service = app(EmailConfirmation::class);
+    $service->request($user, 'wanted@example.org', Actor::cli('test'));
+    $old = (string) config('tesserarr.pii.blind_index_key');
+    config(['tesserarr.pii.blind_index_key' => str_repeat('n', 32), 'tesserarr.pii.blind_index_previous_key' => $old]);
+    app()->forgetInstance(PiiKeys::class);
+    $this->artisan('tesserarr:pii:rotate')->assertSuccessful();
+
+    app(EmailConfirmation::class)->release($user, Actor::cli('test'));
+    config(['tesserarr.pii.blind_index_previous_key' => null]);
+    app()->forgetInstance(PiiKeys::class);
+
+    expect(fn () => app(EmailConfirmation::class)->request($user, 'wanted@example.org', Actor::cli('test')))->toThrow(EmailReservationBlocked::class);
+});
+
+it('takes the account back although an API access is revoked at the same moment', function () {
+    $target = User::factory()->create();
+    $token = $target->createToken('script')->accessToken;
+    $issued = links()->issue(Actor::user($this->operator), InvitationKind::Recovery, $target);
+    $gone = false;
+    // Right after the recovery read the accesses, somebody else takes this one away.
+    DB::listen(function (QueryExecuted $query) use ($token, &$gone): void {
+        if (! $gone && str_starts_with($query->sql, 'select * from "personal_access_tokens"') && str_contains($query->sql, 'order by')) {
+            $gone = true;
+            DB::table('personal_access_tokens')->where('id', $token->getKey())->delete();
+        }
+    });
+
+    links()->redeem($issued->plainToken, oidcClaim('back'), '192.0.2.1');
+
+    expect($gone)->toBeTrue()->and($target->refresh()->sign_in_epoch)->toBe(1);
 });
 
 /* --- I-1: `mail.without_key` holds for every mail --- */

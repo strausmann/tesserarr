@@ -32,6 +32,7 @@ use App\Tokens\TokenRevoker;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Spatie\Permission\Models\Role;
 
@@ -280,7 +281,11 @@ final class InvitationService
         SignInEpoch::raise($user);
         $by = Actor::user($user);
         foreach ($user->tokens()->orderBy('id')->get() as $token) {
-            $this->tokens->revoke($token, $by);
+            try {
+                $this->tokens->revoke($token, $by);
+            } catch (ModelNotFoundException) {
+                // Revoked by somebody else since it was read: nothing left to take.
+            }
         }
         $this->links->revoke($this->links->recoveryFor((int) $user->getKey()), $by, 'account_recovered');
     }
