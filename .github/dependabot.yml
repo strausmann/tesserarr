@@ -43,6 +43,20 @@ updates:
         update-types: [minor, patch]
         applies-to: version-updates
 
+  # The locked licence checker of licence-gate.yml (not shipped in the image).
+  - package-ecosystem: npm
+    directory: /.github/licence-tools
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Europe/Berlin
+    open-pull-requests-limit: 0
+    labels: [dependencies, javascript]
+    commit-message:
+      prefix: ci
+      include: scope
+
   # The pinned semantic-release toolchain of release.yml (not shipped in the image).
   - package-ecosystem: npm
     directory: /.github/release-tools
