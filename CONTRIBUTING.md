@@ -541,15 +541,16 @@ The `Licence gate (composer, npm)` check judges the **whole** locked dependency 
 changes:
 
 ```bash
-composer licenses --format=json --no-dev --locked > composer-licences.json
-npx --yes license-checker-rseidelsohn@5.0.1 --production --excludePrivatePackages --json > npm-licences.json
+composer licenses --no-plugins --format=json --no-dev --locked > composer-licences.json
+npm --prefix .github/licence-tools ci --ignore-scripts
+.github/licence-tools/node_modules/.bin/license-checker-rseidelsohn --production --excludePrivatePackages --json > npm-licences.json
 php scripts/licence_gate.php composer-licences.json npm-licences.json licence-policy.yml
 ```
 
 It prints every refused package with its licence and exits 1. A Composer licence list is a choice (one allowed entry is
 enough); an npm expression follows SPDX (`OR` needs one allowed side, `AND` needs all). The same job runs `composer audit`
-and `npm audit --omit=dev --audit-level=high`. It runs the same `npm audit` threshold, on the lockfile alone, for the two
-other npm projects: `.github/release-tools/` and `website/`.
+and `npm audit --omit=dev --audit-level=high`. It runs the same `npm audit` threshold, on the lockfile alone, for the
+other npm projects: `.github/licence-tools/`, `.github/release-tools/` and `website/`.
 
 **A new dependency whose licence is on the list needs nothing.** If the gate refuses a package whose real licence is
 acceptable (metadata that is wrong, ambiguous or missing), add an exception in the same pull request:
@@ -601,7 +602,9 @@ and reach a milestone with its sync pull request. Dependabot opens no version up
   kinds `renovate.json` marks `automerge`: updates inside the declared range, which change only `composer.lock` or a
   `package-lock.json`, and patch, minor and digest updates of the base images in `docker/base-images.env`. Those files
   have no code owner (`.github/CODEOWNERS`), and `renovate.json` stays owned, because it decides what merges without
-  review. The ruleset of `main` asks for a code owner's approval, the one of `milestone/**` for no review at all, so on a
+  review. The exception is the tooling under `.github/`: the release tools run with the release key, so nothing in
+  `.github/release-tools/` merges by itself and its lockfile has a code owner; the licence checker in
+  `.github/licence-tools/` is not in the automerge rules either. The ruleset of `main` asks for a code owner's approval, the one of `milestone/**` for no review at all, so on a
   milestone only these `automerge` rules and the required checks stand between an update and the merge; anything else
   waits for the maintainer. Lockfile maintenance
   (Mondays) refreshes the transitive versions and is merged by the maintainer: it has no release timestamps, so the
@@ -794,16 +797,19 @@ workflow's OIDC token), from `main` and `milestone/*` only:
 
 ```bash
 cosign verify docker.io/bstrausmann/tesserarr:0.1.0-rc.1 \
-  --certificate-identity-regexp 'https://github.com/strausmann/tesserarr/.*' \
+  --certificate-identity-regexp '^https://github\.com/strausmann/tesserarr/\.github/workflows/docker-publish\.yml@refs/heads/(main|milestone/[0-9]+\.[0-9]+\.(0|x))$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
+
+The identity expression accepts one workflow file on the branches that are signed. An expression that only names the
+repository would also accept a signature made by any workflow of any branch.
 
 This needs **cosign v3 or newer**. cosign v3 stores the signature as a Sigstore bundle in the OCI referrers of the image;
 cosign v2 does not look there and reports `no signatures found`. Without a local installation, run cosign in a container:
 
 ```bash
 docker run --rm ghcr.io/sigstore/cosign/cosign:v3.0.2 verify docker.io/bstrausmann/tesserarr:0.1.0-rc.1 \
-  --certificate-identity-regexp 'https://github.com/strausmann/tesserarr/.*' \
+  --certificate-identity-regexp '^https://github\.com/strausmann/tesserarr/\.github/workflows/docker-publish\.yml@refs/heads/(main|milestone/[0-9]+\.[0-9]+\.(0|x))$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
