@@ -201,6 +201,10 @@ and the check stays red until the milestone and the `type:` label exist; setting
 The area labels are read from `.github/labeler.yml` of the pull request. A branch gets the file with the next `main`
 into milestone sync; until then its pull requests get a milestone and a type label, but no area labels.
 
+The labels are those of `.github/labels.yml`; the labels sync deletes every other one. GitHub creates a label that is
+added through the API and does not exist, so the check also fails on a label the file (on `main`) does not list: a `ci`
+change is `type:chore`, not `type:ci`, and there is no `bug` or `enhancement` beside `type:bug` and `type:feature`.
+
 Which `type:` label a feature carries decides nothing about the release; the release type comes from the title (see
 [Milestones, branches and releases](#milestones-branches-and-releases)).
 
