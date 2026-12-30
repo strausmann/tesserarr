@@ -88,7 +88,8 @@ symbol.
 - the **redirect address** the form shows, `https://<APP_URL host>/auth/oidc/<short name>/callback`. It contains the
   short name: when you rename it, change it at the provider as well. The identities stay with the provider (they name
   its internal id, not the short name);
-- client ID and client secret. The secret is stored encrypted and never shown again; leave the field empty to keep it.
+- client ID and client secret. The secret is stored encrypted and never shown again; leave the field empty to keep it. A stored secret belongs to its
+  issuer: when the issuer changes, enter the secret again.
 
 Adding or removing a provider, and changing its issuer, client ID, second-factor trust, `max_age` or automatic
 assignment, needs a fresh second factor of your own; each such change is logged with its old and new value (never the secret). **Issuer and

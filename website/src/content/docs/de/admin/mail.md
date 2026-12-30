@@ -44,6 +44,12 @@ steht unter [Zustellung und Wiederholungen](#zustellung-und-wiederholungen).
    Server, als gäbe es das Senden nicht; Tesserarr sagt das und speichert nichts.
 3. **Testmail senden.** Sie geht an die bestätigte Adresse deines eigenen Kontos.
 
+Anmeldung, Token und App-Passwort gehen an den Server, den die Seite anzeigt. Wurde er inzwischen neu gesucht (anderer
+Tab, andere Sitzung), wird der Schritt abgelehnt, und du prüfst die angezeigte Adresse.
+
+Jede Anfrage an den Mailserver läuft ohne Proxy aus der Umgebung (`HTTPS_PROXY` und Verwandte), und eine komprimierte
+oder mehr als 4 MiB große Antwort wird nicht gelesen.
+
 Tokens werden mit dem Schlüssel für Personendaten (`TESSERARR_PII_KEY`) verschlüsselt gespeichert. Tesserarr erneuert
 das Zugriffstoken kurz vor Ablauf, immer nur ein Prozess zugleich: Der Mailserver stellt jedes Mal ein neues
 Aktualisierungstoken aus und widerruft die ganze Anmeldung, wenn ein altes zurückkommt. Lehnt der Mailserver die
@@ -73,7 +79,13 @@ Eine Mail, die endgültig scheiterte, ist ein **fehlgeschlagener Auftrag**. Die 
 [Selbsttest](/tesserarr/de/admin/status/#selbsttest) warnt, wenn es welche aus den **letzten 7 Tagen** gibt: Sie nennt ihre
 Zahl und die Gründe (`submission_unknown`, `draft_not_removed`, `max_attempts` für einen Auftrag, den die Warteschlange
 beendete, weil er zu oft versucht wurde, `delivery`), nie eine Adresse oder einen Link. Der Eintrag nennt den Grund und
-nichts vom Empfänger. Auf der Konsole:
+nichts vom Empfänger.
+
+Der Grund `key_expired` oder `key_revoked` heißt: Der Schlüssel verschlüsselt nicht mehr, seit die Mail eingereiht
+wurde. Bei einer Einladung steht außerdem im Audit-Protokoll, dass sie nicht zugestellt wurde
+(`invitation.mail_failed`), mit dem Grund.
+
+Auf der Konsole:
 
 - `artisan queue:failed` listet sie.
 - `artisan queue:forget <id>` entfernt einen, nachdem du ihn angesehen hast (die Warnung geht mit ihm), `artisan queue:flush`
@@ -150,6 +162,10 @@ Absender. Ein gespeichertes Passwort wird nie wieder angezeigt; lass das Feld le
 sendet eine Mail im Klartext, wenn der Server kein STARTTLS anbietet, aber nur ohne Benutzernamen: Mit Anmeldung ist
 STARTTLS Pflicht, damit das Passwort nie unverschlüsselt übertragen wird.
 
+Ein gespeichertes Passwort bleibt nur für denselben Server, Port und Benutzernamen und eine Verschlüsselung, die nicht
+schwächer ist. Änderst du eines davon, verlangt das Formular das Passwort erneut: Es wird nie an einen Server
+gesendet, für den es nicht eingegeben wurde.
+
 ## Verschlüsselung mit PGP
 
 Einladungs-, Wiederherstellungs- und Bestätigungsmails werden als **PGP/MIME** (RFC 3156) verschlüsselt, wenn der
@@ -166,6 +182,9 @@ Weitergeben, und das Protokoll vermerkt `mail.withheld_no_key`.
 Schlüssel, die nicht verschlüsseln können, werden abgelehnt: ohne Verschlüsselungs-Unterschlüssel, abgelaufen,
 widerrufen, ein privater Schlüssel oder mehr als ein Schlüssel im Block. Läuft ein Schlüssel ab, nachdem eine Einladung
 eingereiht wurde, scheitert diese Mail, statt unverschlüsselt hinauszugehen.
+
+Ein Block wird auch abgelehnt, wenn er etwas anderes enthält als die Pakete eines öffentlichen Schlüssels (etwa
+komprimierte Daten), mehr als 200 Pakete oder übergroßes Schlüsselmaterial.
 
 Ein hinterlegter Schlüssel, der inzwischen abgelaufen ist oder widerrufen wurde, fällt auf, bevor etwas verschickt
 wird: **Mein Konto** markiert ihn, ein Bestätigungslink für das Konto wird mit dem Hinweis abgelehnt, den Schlüssel zu

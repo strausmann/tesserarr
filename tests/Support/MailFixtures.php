@@ -22,6 +22,9 @@ use Strausmann\JmapClient\Tests\Support as Jmap;
 
 const MAIL_HOST = 'https://mail.example.org';
 
+/** The mark of the look-up of pendingDiscovery(), which the page sends back. */
+const MAIL_DISCOVERY = 'the-look-up-the-page-showed';
+
 /** DNS answers for the mail host; nothing in a private network. */
 function fakeMailDns(array $extra = []): FakeDns
 {
@@ -96,6 +99,7 @@ function pendingDiscovery(array $extra = []): MailAccount
     $account = MailAccount::current();
     $account->forceFill(['oauth_pending' => json_encode([
         'step' => 'discovered',
+        'discovery' => MAIL_DISCOVERY,
         'address' => 'tesserarr@example.org',
         'name' => 'Media NAS',
         'session_url' => MAIL_HOST.'/jmap/session',

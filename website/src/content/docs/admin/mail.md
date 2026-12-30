@@ -41,6 +41,12 @@ happens when a delivery fails.
    as if sending did not exist; Tesserarr says so and stores nothing.
 3. **Send a test mail.** It goes to the confirmed address of your own account.
 
+A sign-in, a token or an app password goes to the server the page shows. If the server was looked up again in the
+meantime (another tab, another session), the step is refused and you check the address shown.
+
+Every request to the mail server is made without a proxy from the environment (`HTTPS_PROXY` and its relatives), and
+an answer that is compressed or larger than 4 MiB is not read.
+
 Tokens are stored encrypted with the key for personal data (`TESSERARR_PII_KEY`). Tesserarr renews the access token
 shortly before it expires, one process at a time: the mail server issues a new refresh token each time and revokes the
 whole sign-in when an old one comes back. When the mail server refuses the renewal, the account shows **New sign-in
@@ -67,8 +73,10 @@ What a failed attempt leaves behind, and what you can rely on, depends on how th
 
 A mail that failed for good is a **failed job**. The **Queue worker** line of the [self-test](/tesserarr/admin/status/#self-test)
 warns when there are any from the **last 7 days**: it names their number and the reasons (`submission_unknown`,
-`draft_not_removed`, `max_attempts` for a job the queue ended for having been tried too often, `delivery`), never an
-address or a link. The entry names the reason and nothing of the recipient. On the console:
+`draft_not_removed`, `key_expired` or `key_revoked` for a key that stopped encrypting after the mail was queued,
+`max_attempts` for a job the queue ended for having been tried too often, `delivery`), never an address or a link.
+The entry names the reason and nothing of the recipient. For an invitation the audit log also says that it was not
+delivered (`invitation.mail_failed`), with the reason. On the console:
 
 - `artisan queue:failed` lists them.
 - `artisan queue:forget <id>` removes one after you looked at it (the warning goes with it), `artisan queue:flush` removes all.
@@ -139,6 +147,9 @@ on 465, or STARTTLS only if offered), user name and password if the server wants
 is never shown again; leave the field empty to keep it. "If offered" sends a mail in plain text when the server offers no
 STARTTLS, but only without a user name: with a sign-in, STARTTLS is required, so the password never travels unencrypted.
 
+A stored password is kept only for the same server, port and user name over an encryption that is not weaker. Change
+any of these and the form asks for the password again, so it is never sent to a server it was not entered for.
+
 ## Encryption with PGP
 
 Invitation, recovery and confirmation mail is encrypted as **PGP/MIME** (RFC 3156) when the recipient has a key: the
@@ -153,7 +164,9 @@ With **Do not send**, the invitation is still made, the dialog and the command l
 audit log records `mail.withheld_no_key`.
 
 Keys are refused when they cannot encrypt: no encryption subkey, expired, revoked, a private key, or more than one key in
-the block. A key that expires after an invitation was queued makes that mail fail instead of going out unencrypted.
+the block. A block is also refused when it holds anything but the packets of a public key (compressed data, for
+example), more than 200 packets or oversized key material. A key that expires after an invitation was queued makes
+that mail fail instead of going out unencrypted.
 
 A stored key that has expired or was revoked since is noticed before anything is sent: **My account** marks it, a
 confirmation link for the account is refused with a hint to replace or remove the key (the audit log records
