@@ -30,6 +30,7 @@
  * its own; the tab asks the server again and that fresh answer decides.
  */
 
+import { followDoor } from './door.svelte';
 import { isThrottled, notifyThrottled, retryAfter } from './throttled';
 
 declare const __TESSERARR_BUILD_VERSION__: string | undefined;
@@ -317,6 +318,7 @@ export async function appFetch(
 ): Promise<Response> {
     const response = await fetch(input, init);
     target.note(readVersion(response.headers));
+    await followDoor(response);
     if (notify && isThrottled(response.status)) {
         notifyThrottled(retryAfter(response.headers));
     }

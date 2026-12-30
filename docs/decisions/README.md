@@ -61,4 +61,5 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0026](0026-restore-into-a-new-database.md) | A restore swaps in a new database; the database records its complete state | proposed | 2026-12-30 |
 | [0027](0027-no-start-with-placeholder-secrets.md) | Production does not start with an empty or placeholder secret | superseded | 2026-12-30 |
 | [0028](0028-migrate-waits-and-starts-over-before-the-first-migration.md) | `migrate` waits for the database and starts over only before the first migration | proposed | 2026-12-30 |
+| [0029](0029-an-own-second-factor-is-asked-for-at-every-sign-in.md) | An account's own second factor is asked for at every sign-in | proposed | 2026-12-30 |
 | [0033](0033-each-process-gets-only-the-secrets-it-needs.md) | Each process gets only the secrets it needs, and production does not start without them | proposed | 2026-12-30 |

@@ -47,16 +47,16 @@ final class HeaderSignIn
     ) {}
 
     /** @throws HeaderSignInFailed */
-    public function complete(IdentityClaim $claim, #[SensitiveParameter] ?string $invitation, string $ip): User
+    public function complete(IdentityClaim $claim, #[SensitiveParameter] ?string $invitation, string $ip, bool $factorAcknowledged = false): User
     {
         if ($invitation !== null) {
             try {
-                $user = $this->db->transaction(function () use ($invitation, $claim, $ip): User {
+                $user = $this->db->transaction(function () use ($invitation, $claim, $ip, $factorAcknowledged): User {
                     // The shared lock of the guard, then the switch (LoginMethodGuard::enterMethod, #222).
                     if (! $this->guard->enterMethod(LoginMethod::Header)) {
                         throw new HeaderSignInFailed(HeaderSignInFailed::NOT_CONFIGURED);
                     }
-                    $redeemed = $this->invitations->redeem($invitation, $claim, $ip);
+                    $redeemed = $this->invitations->redeem($invitation, $claim, $ip, $factorAcknowledged);
 
                     return $this->unlocked($redeemed->user);
                 });

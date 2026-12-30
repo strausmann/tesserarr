@@ -49,6 +49,10 @@ fünfmal.
   erfolgreiche Anmeldung beginnt diese Zählung neu. Nach 20 Fehlversuchen für dein Konto innerhalb einer Uhrzeitstunde,
   von beliebigen Adressen, pausiert die Anmeldung mit Passwort, bis die Stunde vorbei ist. Hat dein Konto eine
   bestätigte Adresse, bekommst du eine Mail, bis wann. Ein Passkey, falls du einen hast, funktioniert weiter.
+- Hat dein Konto einen zweiten Faktor (Authenticator-App oder Passkey), fragt Tesserarr nach jeder anderen Art der
+  Anmeldung danach, auch nach „Angemeldet bleiben“. Nimm den Passkey, den Code der App oder einen
+  [Wiederherstellungscode](/tesserarr/de/using/recovery/). Nach einem Anbieter, dem der Betreiber für den zweiten
+  Faktor vertraut, entfällt die Frage, außer dein Konto verwaltet die Instanz.
 
 Auf dem Handy öffnet **Mit Benutzername anmelden** das Passwortformular.
 

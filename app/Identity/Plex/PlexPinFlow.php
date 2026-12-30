@@ -73,7 +73,7 @@ final class PlexPinFlow
      *
      * @throws PlexSignInFailed
      */
-    public function start(string $intent = self::SIGN_IN, #[SensitiveParameter] ?string $invitation = null): PlexPin
+    public function start(string $intent = self::SIGN_IN, #[SensitiveParameter] ?string $invitation = null, bool $factorAcknowledged = false): PlexPin
     {
         $response = $this->send(new HttpRequest('POST', $this->api('/pins'), $this->headers(['Content-Type' => 'application/x-www-form-urlencoded']), 'strong=true'));
         $body = $this->json($response);
@@ -94,6 +94,7 @@ final class PlexPinFlow
             'started_at' => $now->getTimestamp(),
             'intent' => $intent,
             'invitation' => $invitation,
+            'acknowledged' => $factorAcknowledged,
         ]);
 
         return $pin;
@@ -110,7 +111,7 @@ final class PlexPinFlow
     /**
      * What the PIN in this session is for (`sign_in`, `redeem`, `link`) and the invitation token a redemption carries.
      *
-     * @return array{intent: string, invitation: string|null}|null
+     * @return array{intent: string, invitation: string|null, acknowledged: bool}|null
      */
     public function purpose(int $pinId): ?array
     {
@@ -119,7 +120,7 @@ final class PlexPinFlow
             return null;
         }
 
-        return ['intent' => $pending['intent'], 'invitation' => $pending['invitation']];
+        return ['intent' => $pending['intent'], 'invitation' => $pending['invitation'], 'acknowledged' => $pending['acknowledged']];
     }
 
     /**
@@ -202,7 +203,7 @@ final class PlexPinFlow
         return new IdentityClaim(LoginMethod::Plex, self::PROVIDER_KEY, (string) $id, $username, $email, $title, MfaEvidence::NotProven);
     }
 
-    /** @return array{id: int, code: string, expires_at: int, started_at: int, intent: string, invitation: string|null}|null */
+    /** @return array{id: int, code: string, expires_at: int, started_at: int, intent: string, invitation: string|null, acknowledged: bool}|null */
     private function pending(int $pinId): ?array
     {
         $entry = app('request')->session()->get(self::SESSION_KEY);
@@ -215,7 +216,7 @@ final class PlexPinFlow
         }
         $invitation = $entry['invitation'] ?? null;
 
-        return ['id' => $pinId, 'code' => $entry['code'], 'expires_at' => $entry['expires_at'], 'started_at' => $entry['started_at'], 'intent' => $entry['intent'], 'invitation' => is_string($invitation) ? $invitation : null];
+        return ['id' => $pinId, 'code' => $entry['code'], 'expires_at' => $entry['expires_at'], 'started_at' => $entry['started_at'], 'intent' => $entry['intent'], 'invitation' => is_string($invitation) ? $invitation : null, 'acknowledged' => ($entry['acknowledged'] ?? false) === true];
     }
 
     /** The end of the PIN's life as plex.tv reports it: `expiresIn` seconds, `expiresAt`, whichever is sooner, at most MAX_LIFETIME. */

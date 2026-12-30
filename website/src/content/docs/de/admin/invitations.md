@@ -18,8 +18,15 @@ die API und gibst den Link weiter, wie du willst, oder lässt Tesserarr ihn per 
 - Lösen zwei Menschen denselben Link gleichzeitig ein, gelingt es genau einem. Löst dieselbe Person zwei Links
   gleichzeitig ein, entsteht ein Konto, und der zweite Link bleibt unbenutzt.
 - Eine **Wiederherstellungs-Einladung** bindet einen neuen Anmeldeweg an ein **bestehendes** Konto. Rolle, Freigaben,
-  Kontingente, das Protokoll und die Syncthing-Kopplung bleiben. Nutze sie, wenn jemand jeden Passkey und Faktor verloren
-  hat. Sie gilt einen Tag (höchstens drei), und beim Einlösen prüft Tesserarr noch einmal, ob wer sie erstellt hat das
+  Kontingente, das Protokoll und die Syncthing-Kopplung bleiben. Sie entfernt **keinen** zweiten Faktor: Ist ein Gerät
+  verloren, das der zweite Faktor war, nimm stattdessen
+  [Faktor entfernen und Wiederherstellungs-Einladung ausstellen](/tesserarr/de/admin/mfa-and-recovery/#wenn-jemand-sein-gerät-verloren-hat).
+  Hat das Konto noch einen Faktor, bietet die Einlöseseite zuerst einen neuen Passkey an, der selbst als Nachweis zählt.
+  Ein Passwort und ein Anmeldeanbieter, dessen Anmeldung nicht als zweiter Faktor zählt, brauchen einen zusätzlichen
+  Haken, weil Tesserarr danach den vorhandenen Faktor oder einen
+  Wiederherstellungscode verlangt; ohne Haken wird der Link nicht verbraucht. Nimm die einfache Einladung, wenn die
+  Anmeldewege verloren sind und kein Faktor im Weg steht, oder wenn ein neuer Passkey genügt.
+  Sie gilt einen Tag (höchstens drei), und beim Einlösen prüft Tesserarr noch einmal, ob wer sie erstellt hat das
   noch darf: Dieses Konto muss noch bestehen, nicht gesperrt sein, die Rechte zum Erstellen halten und jedes Recht, das
   das Zielkonto inzwischen hat; das Zielkonto selbst darf nicht gesperrt sein.
 

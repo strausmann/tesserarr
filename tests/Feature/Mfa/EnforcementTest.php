@@ -124,6 +124,16 @@ it('blocks every session route except the challenge for a user who has a factor 
     expect(assertDoorEverywhere($auditViewer, EnsureMfaSatisfied::CHALLENGE, 'mfa.challenge'))->toBeGreaterThan(60);
 });
 
+it('blocks every session route except the challenge for an ordinary account with a voluntary factor', function (string $factor) {
+    everybodyNeedsMfa(false);
+    $friend = User::factory()->withRole(Roles::USER)->create();
+    $factor === 'app'
+        ? withConfirmedTotp($friend)
+        : $friend->passkeys()->forceCreate(['user_id' => $friend->id, 'name' => 'Key', 'credential_id' => 'own-'.$friend->id, 'credential' => []]);
+
+    expect(assertDoorEverywhere($friend, EnsureMfaSatisfied::CHALLENGE, 'mfa.challenge'))->toBeGreaterThan(60);
+})->with(['app', 'passkey']);
+
 it('lets the enrolment routes through for that user', function () {
     $auditViewer = accountWithCustomRole(Permission::AuditView);
 

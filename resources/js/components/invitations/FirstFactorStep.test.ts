@@ -29,7 +29,7 @@ const { default: FirstFactorStep } = await import('./FirstFactorStep.svelte');
 
 let app: ReturnType<typeof mount> | undefined;
 
-async function render(): Promise<void> {
+async function render(extra: Record<string, unknown> = {}): Promise<void> {
     inertia.page.props = {
         translations: { 'invitations.redeem.username_taken': taken },
         errors: {},
@@ -41,6 +41,7 @@ async function render(): Promise<void> {
             invitation: 7,
             methods: ['passkey', 'password'],
             needsUsername: true,
+            ...extra,
         },
     });
     flushSync();
@@ -97,5 +98,55 @@ describe('first factor step, passkey path', () => {
         expect(
             document.querySelector('p.tr-error[role="alert"]')?.textContent,
         ).toContain('Something else failed.');
+    });
+});
+
+describe('first factor step, recovery of an account that has a factor', () => {
+    const choosePassword = (): void => {
+        document
+            .querySelectorAll<HTMLButtonElement>('[role="radio"]')[1]!
+            .click();
+        flushSync();
+        for (const field of document.querySelectorAll<HTMLInputElement>(
+            'input[type="password"]',
+        )) {
+            field.value = 'another-horse-battery';
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        flushSync();
+    };
+    const submit = (): HTMLButtonElement =>
+        document.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+
+    it('offers the passkey first, and a password only after the box is ticked', async () => {
+        inertia.router.post.mockReset();
+        await render({ needsUsername: false, secondFactor: true });
+        expect(
+            document
+                .querySelectorAll('[role="radio"]')[0]!
+                .getAttribute('aria-checked'),
+        ).toBe('true');
+        choosePassword();
+        expect(submit().disabled).toBe(true);
+
+        document
+            .querySelector<HTMLInputElement>('input[type="checkbox"]')!
+            .click();
+        flushSync();
+        expect(submit().disabled).toBe(false);
+        submit().form!.requestSubmit();
+        await tick();
+
+        expect(inertia.router.post.mock.calls[0]![1]).toMatchObject({
+            second_factor_acknowledged: true,
+        });
+    });
+
+    it('asks for no tick when the account has no factor', async () => {
+        await render({ needsUsername: false });
+        choosePassword();
+
+        expect(document.querySelector('input[type="checkbox"]')).toBeNull();
+        expect(submit().disabled).toBe(false);
     });
 });

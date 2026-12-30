@@ -116,7 +116,9 @@ session in counts. "Trust if proven" works with authentik, Authelia and Keycloak
 Reference (AMR)"), Entra ID (add `amr` and `auth_time` as optional claims of the ID token in the app registration) and,
 with a reservation, Zitadel. Authelia and oauth2-proxy can also sit in front as a header sign-in; that is a different
 method ([below](#header-sign-in-behind-a-forward-auth-proxy)) and has no `amr`. Whatever the trust setting, an account with administrative rights always
-needs a second factor of its own.
+needs a second factor of its own. "Ask for Tesserarr's own second factor" asks every account that has one, whether
+or not it is mandatory; it does not make an account without a factor set one up
+([who needs a second factor](/tesserarr/admin/mfa-and-recovery/#who-needs-a-second-factor)).
 
 ### Automatic assignment by the confirmed address
 
@@ -183,10 +185,11 @@ dropped; it is not stored, not logged and not shown anywhere.
   linked by hand (never one bound by auto-link), and never when linking. The holder gets an email, if the account has
   a confirmed address, and the log records `mfa.bootstrap.plex`. "Fresh" means "an approval was just completed in this
   browser", not "signed in at Plex again": the approval page uses the session plex.tv may already hold.
-- **A foreign PIN.** Anyone who approves a code somebody else started signs that other browser in. Where Tesserarr asks
-  for its own second factor (the default, and always for administrators) that is not enough on its own. It is
-  enough for an ordinary account under "trust the Plex sign-in", and for the first factor of an account without a
-  password and without a factor. Say so to the people who sign in with Plex: approve only a code you started yourself.
+- **A foreign PIN.** Anyone who approves a code somebody else started signs that other browser in. For an account with
+  a second factor of its own, where Tesserarr asks for it (the default, and always for administrators), that is not
+  enough on its own. It is enough for an ordinary account under "trust the Plex sign-in", for an ordinary account that
+  has no factor and needs none, and for the first factor of an account without a password and without a factor. Say
+  so to the people who sign in with Plex: approve only a code you started yourself, and set up a second factor.
 
 ## Header sign-in behind a forward-auth proxy
 
@@ -282,7 +285,7 @@ the session for ten minutes and used once.
 
 **Second factor.** As with Plex there are two settings: ask for Tesserarr's own second factor (the default) or trust the
 guard. "Trust if proven" is not offered, a header proves nothing. An account with administrative rights always needs its
-own second factor, whatever you choose.
+own second factor, whatever you choose. With the default, an ordinary account that has a factor is asked for it too.
 
 **First factor for an account that came in only through the guard.** An account without a password and without a
 second factor, which comes in only through the guard, sets up its first passkey or authenticator app with a fresh header
