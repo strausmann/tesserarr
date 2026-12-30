@@ -121,7 +121,8 @@ beforeEach(function () {
     config(['database.connections.rec' => ['database' => $this->live] + config('database.connections.pgsql')]);
     $this->defaultConnection = DB::getDefaultConnection();
     DB::setDefaultConnection('rec');
-    app()->bind(DatabaseSwap::class, fn () => new DatabaseSwap(config('database.connections.rec')));
+    // As the application binds it: the configuration of a live connection, with its name.
+    app()->bind(DatabaseSwap::class, fn () => new DatabaseSwap(DB::connection('rec')->getConfig()));
     app()->instance(DatabaseRestorer::class, new CopyRestorer($this->snapshot));
 
     // Somebody who keeps the instance running in every state.

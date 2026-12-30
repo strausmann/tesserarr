@@ -36,8 +36,10 @@ final class RestoreReconciliation
      */
     public function run(array $target, ?Connection $current, ?string $backup, bool $compare = true): RestoreOutcome
     {
+        // The configuration carries the name of the live connection; models
+        // write by that name, so the restored database needs its own.
         /** @var Connection $db */
-        $db = DB::connectUsing(self::CONNECTION, $target, true);
+        $db = DB::connectUsing(self::CONNECTION, ['name' => self::CONNECTION] + $target, true);
         try {
             return $db->transaction(function () use ($db, $current, $backup, $compare): RestoreOutcome {
                 $ended = $this->end->apply($db);
