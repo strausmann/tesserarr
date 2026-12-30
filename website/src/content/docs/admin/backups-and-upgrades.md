@@ -179,7 +179,7 @@ account locked since. So the command reconciles the new database before it puts 
 
 It always ends, in the restored database:
 
-- every session and every "remember me": everybody signs in again,
+- every session and every "remember me", wherever sessions are kept: everybody signs in again,
 - open invitations, recovery links and setup links,
 - links to confirm an address, requests to link an identity, and mails that still wait to be sent.
 
@@ -189,23 +189,25 @@ and takes over:
 - API tokens and satellites revoked since the backup,
 - accounts locked since the backup,
 - accounts removed since the backup: they come back, locked,
-- sign-in methods and sign-in providers switched off or removed since the backup: they are switched off again.
+- sign-in methods and sign-in providers switched off or removed since the backup, and providers whose issuer was
+  changed since: they are switched off.
 
 The comparison errs on the side of less access: a token, satellite or account that the backup holds and the current
 database does not is treated as revoked or removed, even when that is because you restored an older backup before.
 It never leaves the instance without an operator. When every active operator would be locked, exactly one stays open
-(one that still exists, the one seen last) and the command names it: check its password, second factors and identities
-at once.
+and the command names it: check its password, second factors and identities at once. It takes one who can sign in with
+what is switched on today; only when there is none, one for whom a way has to stay on. Among those it prefers an account
+that still exists, then the one seen last.
 
 A method or provider stays on, with a warning, only when it is the last way an operator has to sign in. When no operator
-could sign in anyway, everything is switched off as in the current database, and the command names the way back:
+can sign in after the restore, the command says so and names the way back:
 
 ```bash
 docker compose run --rm --no-deps migrate artisan tesserarr:invite:recovery --id=3
 ```
 
 Add `--enable-password` when the command suggests it: a recovery link sets a password or a passkey, so one of the two
-has to be switched on.
+has to be switched on. The password sign-in is switched on only when the link is issued.
 
 Some things come back and are **not** changed, because you may be restoring to undo exactly that. The command lists
 them per account, with the command or page to take them away:
@@ -240,7 +242,8 @@ tokens or satellites, is gone and has to be created again.
 
 The command refuses and changes nothing when the database in use holds no accounts, cannot be read, or belongs to
 another installation (every installation has its own number, which travels with its backups). It also stops when the
-connection is lost while the database is being read; run it again then.
+connection is lost while the database is being read; run it again then. A backup made before installations had a number
+is refused too when it shares no account, token or satellite with the database in use, as after a move.
 
 When that is expected, for example because the database is damaged or you move a backup to an installation that was set
 up anew, say so:

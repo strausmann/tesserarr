@@ -9,6 +9,8 @@ use App\Audit\AuditEntry;
 use App\Database\Backup\DatabaseRestorer;
 use App\Database\Backup\DatabaseSwap;
 use App\Database\Backup\RestoreFailed;
+use App\Database\InstanceIdentity;
+use App\Mfa\SignInEpoch;
 use App\Models\User;
 use App\Satellites\Satellite;
 use Illuminate\Database\Connection;
@@ -16,6 +18,7 @@ use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Mail\SendQueuedMailable;
 use Illuminate\Notifications\SendQueuedNotifications;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -169,6 +172,7 @@ it('ends every session and remember me', function () {
     $user = DB::table('users')->first();
     expect(DB::table('sessions')->count())->toBe(0)
         ->and($user->remember_token)->toBeNull()
+        ->and(Auth::guard('web')->getProvider()->retrieveByToken($user->id, 'remembered'))->toBeNull()
         // Above any number a session of after the backup can carry.
         ->and((int) $user->sign_in_epoch)->toBeGreaterThan(1_000_000);
 });
@@ -536,7 +540,7 @@ it('reports the ways in that come back, and changes none of them', function () {
     $output = restoreOutput();
 
     expect($output)->toContain(...$expected)->toContain('Came back and was not changed')
-        ->not->toContain($code)->not->toContain('sealed-old')->not->toContain('changed-hash')->not->toContain('subject-1')
+        ->not->toContain('Nothing was revoked')->not->toContain($code)->not->toContain('sealed-old')->not->toContain('changed-hash')->not->toContain('subject-1')
         ->and(DB::table('passkeys')->count())->toBe(1)
         ->and(DB::table('grants')->count())->toBe(2)
         ->and(AuditEntry::query()->where('action', 'database.restore')->sole()->context['accounts_to_check'])->toBe([$user->id]);
@@ -723,7 +727,7 @@ it('leaves on what the last operator needs to sign in, and warns', function () {
     $output = restoreOutput();
 
     expect((bool) DB::table('oidc_providers')->value('enabled'))->toBeTrue()
-        ->and($output)->toContain('WARNING: sign-in provider #'.$only.' "Acme" was switched off or removed since the backup and STAYS ON')
+        ->and($output)->toContain('WARNING: sign-in provider #'.$only.' "Acme" was switched off since the backup and STAYS ON')
         ->not->toContain('Nothing was revoked');
 });
 
@@ -791,7 +795,7 @@ it('keeps the password of an operator rather than a provider', function () {
 
     expect((bool) DB::table('oidc_providers')->value('enabled'))->toBeFalse()
         ->and(DB::table('app_settings')->where('key', 'login.password.enabled')->exists())->toBeFalse()
-        ->and($output)->toContain('sign-in method password was switched off or removed since the backup and STAYS ON')
+        ->and($output)->toContain('sign-in method password was switched off since the backup and STAYS ON')
         ->toContain('Switched off again: sign-in provider #'.$provider);
 });
 
@@ -806,4 +810,165 @@ it('lets an operator back in with the command it names', function () {
     DB::table('users')->where('id', $this->operator->id)->update(['locked_at' => now()]);
     $this->artisan('tesserarr:user:unlock', ['--id' => (string) $this->operator->id])->assertExitCode(0);
     expect(DB::table('users')->where('id', $this->operator->id)->value('locked_at'))->toBeNull();
+});
+
+it('logs providers and methods by number and fixed word, whatever a provider is called', function () {
+    $name = 'ops@example.org';
+    $kept = provider($this->operator, ['display_name' => $name]);
+    DB::table('users')->where('id', $this->operator->id)->update(['password' => null]);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('oidc_providers')->update(['enabled' => false]);
+
+    expect(restoreOutput(['--dry-run' => true]))->toContain($name)->toContain('would stay ON');
+    $output = restoreOutput();
+
+    $context = AuditEntry::query()->where('action', 'database.restore')->sole()->context;
+    expect($output)->toContain('STAYS ON')->toContain($name)
+        ->and($context['providers_kept'])->toBe([$kept])
+        ->and($context['methods_kept'])->toBe([])
+        ->and(json_encode($context))->not->toContain('example.org');
+});
+
+it('logs a switched off provider with an address as its name by number', function () {
+    $off = provider($this->operator, ['display_name' => 'ops@example.org', 'mfa_trust' => 'trust']);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('oidc_providers')->update(['enabled' => false, 'mfa_trust' => 'require_own']);
+
+    expect(restoreOutput())->toContain('ops@example.org');
+
+    $context = AuditEntry::query()->where('action', 'database.restore')->sole()->context;
+    expect($context['providers_disabled'])->toBe([$off])
+        ->and($context['rules_loosened'])->toBe(1)
+        ->and(json_encode($context))->not->toContain('example.org');
+});
+
+it('names a changed issuer and a removed provider as what they are', function () {
+    $moved = provider(account('mover'), ['display_name' => 'Moved']);
+    $removed = provider(account('leaver'), ['display_name' => 'Gone']);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('identities')->delete();
+    DB::table('oidc_providers')->where('id', $moved)->update(['issuer' => 'https://new.example.invalid']);
+    DB::table('oidc_providers')->where('id', $removed)->delete();
+
+    $output = restoreOutput();
+
+    expect($output)->toContain('Switched off, its issuer changed since the backup: sign-in provider #'.$moved.' "Moved"')
+        ->toContain('Switched off, removed since the backup: sign-in provider #'.$removed.' "Gone"')
+        ->not->toContain('Switched off again')
+        ->and(DB::table('oidc_providers')->where('enabled', true)->count())->toBe(0);
+});
+
+it('says that a provider with a changed issuer stays on', function () {
+    $moved = provider($this->operator);
+    DB::table('users')->where('id', $this->operator->id)->update(['password' => null]);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('oidc_providers')->update(['issuer' => 'https://new.example.invalid']);
+
+    expect(restoreOutput())->toContain('sign-in provider #'.$moved.' "Acme" has had its issuer changed since the backup and STAYS ON');
+});
+
+it('has no switch for oidc as a method', function () {
+    switched('login.oidc.enabled', true);
+    takeBackup($this->live, $this->snapshot);
+    switched('login.oidc.enabled', false);
+
+    $output = restoreOutput();
+
+    expect($output)->not->toContain('sign-in method oidc')
+        ->and(DB::table('app_settings')->where('key', 'login.oidc.enabled')->value('value'))->toBe('true');
+});
+
+it('moves a backup without an installation number only when told not to compare', function () {
+    $this->operator->createToken('laptop', ['catalog.browse']);
+    DB::table('instance_identity')->delete();
+    takeBackup($this->live, $this->snapshot);
+    // A newly set up installation: its own number and its own accounts.
+    InstanceIdentity::ensure(DB::connection('rec'));
+    DB::table('users')->delete();
+    DB::table('personal_access_tokens')->delete();
+    $this->travel(5)->seconds();
+    account('fresh', operator: true);
+
+    expect(restoreRefused())->toContain('no installation number')->toContain('--without-comparison')->toContain('unchanged and open');
+    $output = restoreOutput(['--without-comparison' => true]);
+
+    expect($output)->toContain('Not compared with the current database')
+        ->and(DB::table('users')->value('locked_at'))->toBeNull()
+        ->and(DB::table('personal_access_tokens')->count())->toBe(1);
+});
+
+it('leaves open the operator who can sign in with the ways of today', function () {
+    provider($this->operator);
+    DB::table('users')->where('id', $this->operator->id)->update(['password' => null]);
+    $second = account('second', operator: true);
+    takeBackup($this->live, $this->snapshot);
+    // The first one was seen last.
+    DB::table('sessions')->insert(['id' => 'k', 'user_id' => $this->operator->id, 'payload' => 'x', 'last_activity' => time()]);
+    DB::table('users')->update(['locked_at' => now()]);
+    DB::table('oidc_providers')->update(['enabled' => false]);
+
+    $output = restoreOutput();
+
+    expect(DB::table('users')->whereNull('locked_at')->pluck('id')->all())->toBe([$second->id])
+        ->and((bool) DB::table('oidc_providers')->value('enabled'))->toBeFalse()
+        ->and($output)->not->toContain('STAYS ON');
+});
+
+it('names the way back also when nothing was switched off', function () {
+    DB::table('users')->where('id', $this->operator->id)->update(['password' => null]);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('users')->update(['locked_at' => now()]);
+
+    $output = restoreOutput();
+
+    expect($output)->toContain('no active operator can sign in')
+        ->toContain('tesserarr:invite:recovery --id='.$this->operator->id)
+        ->not->toContain('Nothing was revoked');
+});
+
+it('leaves the password sign-in off when no invitation is issued', function () {
+    switched('login.password.enabled', false);
+
+    $this->artisan('tesserarr:invite:recovery', ['--id' => (string) $this->operator->id, '--enable-password' => true, '--days' => '4'])->assertExitCode(1);
+
+    expect(DB::table('app_settings')->where('key', 'login.password.enabled')->value('value'))->toBe('false')
+        ->and(DB::table('invitations')->count())->toBe(0);
+});
+
+it('lifts every account above any epoch a session can carry', function (string $where) {
+    // A number ahead of the clock, as after a clock that was set back.
+    $ahead = time() + 100000;
+    if ($where === 'backup') {
+        DB::table('users')->update(['sign_in_epoch' => $ahead]);
+    }
+    takeBackup($this->live, $this->snapshot);
+    if ($where === 'current') {
+        DB::table('users')->update(['sign_in_epoch' => $ahead]);
+    }
+
+    restoreOutput();
+
+    expect((int) DB::table('users')->value('sign_in_epoch'))->toBeGreaterThan($ahead);
+})->with(['in the backup' => ['backup'], 'in the database in use' => ['current']]);
+
+it('ends the sessions of a backup from before the sign-in epoch', function () {
+    olderBackup($this->snapshot);
+    $columns = array_flip(['id', 'username', 'display_name', 'password', 'created_at', 'updated_at']);
+    foreach (DB::table('users')->get() as $row) {
+        DB::connection('rec_old')->table('users')->insert(array_intersect_key((array) $row, $columns));
+    }
+    DB::purge('rec_old');
+    waitUntilUnused($this->snapshot);
+
+    restoreOutput();
+
+    expect((int) DB::table('users')->value('sign_in_epoch'))->toBeGreaterThan(1_000_000)
+        // The migration that brings the column still runs afterwards.
+        ->and(Artisan::call('migrate', ['--database' => 'rec', '--force' => true]))->toBe(0);
+    // A session of a file or cookie store from before, without a number or with 0.
+    $session = app('session.store');
+    $session->flush();
+    expect(SignInEpoch::outdated($session, User::query()->findOrFail($this->operator->id)))->toBeTrue();
+    $session->put(SignInEpoch::SESSION_KEY, 0);
+    expect(SignInEpoch::outdated($session, User::query()->findOrFail($this->operator->id)))->toBeTrue();
 });

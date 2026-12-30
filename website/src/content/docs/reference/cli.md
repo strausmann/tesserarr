@@ -178,7 +178,7 @@ tesserarr:invite:recovery [--id [ID]] [--enable-password] [--days [DAYS]] [--mai
 | Option | Description | Default |
 | --- | --- | --- |
 | `--id` | the account by its number, instead of the username |  |
-| `--enable-password` | switch the sign-in with a password on first, when a link could not be used without it |  |
+| `--enable-password` | switch the sign-in with a password on with the invitation, when a link could not be used without it |  |
 | `--days` | how many days the link stays valid, 1 to 3 (default: one day) |  |
 | `--mail` | also send the link to the confirmed address of the account, encrypted to its PGP key when it has one |  |
 

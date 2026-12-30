@@ -29,7 +29,8 @@ use Laravel\Sanctum\PersonalAccessToken;
  * the operator may be restoring exactly to undo that.
  *
  * Only a database of another installation (another instance number) says
- * nothing about this one. A backup or a database without a number is compared.
+ * nothing about this one, and so does a backup without a number that shares
+ * nothing with it. Everything else is compared.
  *
  * A token counts as still there only when the current database holds the same
  * id **and** the same hash, an account or satellite when it has the same id and
@@ -56,6 +57,12 @@ final class CarryOver
         if ($result->notCompared === null && $backup->instance !== null && $now->instance !== null && $backup->instance !== $now->instance) {
             $result->notCompared = 'the current database belongs to another installation';
         }
+        // A backup without a number that has nothing in common with the database
+        // in use may come from another installation, as after a move. Comparing
+        // would revoke all of it, so that too needs the operator's word.
+        if ($result->notCompared === null && $backup->instance === null && ! $this->sharesAnything($backup, $now)) {
+            $result->notCompared = 'the backup carries no installation number and shares no account, token or satellite with the current database';
+        }
         if ($result->notCompared !== null) {
             return $result;
         }
@@ -72,6 +79,18 @@ final class CarryOver
         $this->signIn->apply($new, $backup, $now, $result);
 
         return $result;
+    }
+
+    private function sharesAnything(AccessRecords $backup, AccessRecords $now): bool
+    {
+        foreach (array_keys($backup->accounts) as $id) {
+            if ($this->stillThere($id, $backup, $now)) {
+                return true;
+            }
+        }
+
+        return array_intersect_assoc($backup->tokens, $now->tokens) !== []
+            || array_intersect_assoc($backup->satellites, $now->satellites) !== [];
     }
 
     private function revokeTokens(Connection $new, AccessRecords $backup, AccessRecords $now, CarryOverResult $result): void
@@ -149,16 +168,24 @@ final class CarryOver
         }
 
         // One operator stays open when all would be locked: nobody could unlock
-        // anybody in the interface. One that still exists before one that was
-        // removed, then the one seen last.
+        // anybody in the interface. One who can sign in with what is on today,
+        // else one a way has to stay on for; then one that still exists before
+        // one that was removed, then the one seen last.
         $operators = array_keys(array_filter($backup->rights, static fn (array $rights): bool => in_array(Roles::OPERATOR, $rights['roles'], true)));
         $operators = array_values(array_filter($operators, static fn (int $id): bool => isset($backup->accounts[$id]) && ! $backup->accounts[$id]['locked']));
         if ($operators !== [] && array_diff($operators, array_keys($locked + $returned)) === []) {
-            usort($operators, static function (int $a, int $b) use ($locked, $now, $backup): int {
+            $today = [];
+            $atAll = [];
+            foreach ($operators as $id) {
+                $today[$id] = $this->signIn->getsInToday($new, $backup, $now, $id);
+                $atAll[$id] = $this->signIn->getsInAsBackedUp($new, $backup, $id);
+            }
+            usort($operators, static function (int $a, int $b) use ($locked, $now, $backup, $today, $atAll): int {
                 $removed = static fn (int $id): int => isset($locked[$id]) ? 0 : 1;
                 $seen = static fn (int $id): int => isset($locked[$id]) ? ($now->lastSeen[$id] ?? 0) : ($backup->lastSeen[$id] ?? 0);
 
-                return [$removed($a), -$seen($a), $a] <=> [$removed($b), -$seen($b), $b];
+                return [! $today[$a], ! $atAll[$a], $removed($a), -$seen($a), $a]
+                    <=> [! $today[$b], ! $atAll[$b], $removed($b), -$seen($b), $b];
             });
             $keep = $operators[0];
             $result->leftOpen[] = ['id' => $keep, 'username' => $backup->accounts[$keep]['username'], 'removed' => isset($returned[$keep])];

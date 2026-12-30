@@ -21,22 +21,27 @@ would return in the state of the backup, undoing every revocation made since.
 ## Decision
 
 1. The new database is reconciled before the swap, in one transaction. A failure leaves it unused.
-2. Always: every session and remember token ends, open invitations, recovery and setup links, confirmations and link
-   requests are voided, and waiting or failed mails are deleted.
+2. Always: every session and remember token ends, whatever the session store (every sign-in epoch is set above any
+   number a session can carry), open invitations, recovery and setup links, confirmations and link requests are voided,
+   and waiting or failed mails are deleted.
 3. The database in use is only read, in full, before the backup is loaded. A connection lost while reading stops the run.
 4. What the backup holds and the database in use does not is treated as revoked or removed: API tokens and satellites
    are revoked again (tokens compared by id and hash), accounts removed or locked since are locked. Sign-in methods and
-   providers switched off or removed since are switched off again.
-5. When every active operator would be locked, exactly one stays open (one that still exists, seen last) and is named.
-   A method or provider stays on, with a warning, only when switching off exactly that one would leave no operator who
-   can sign in. Where none could before, it is switched off and the command that lets one in is named.
+   providers switched off or removed since, and providers whose issuer changed since, are switched off; the output says
+   which of the three it was.
+5. When every active operator would be locked, exactly one stays open and is named: first one who can sign in with what
+   is on today, else one a way has to stay on for; then one that still exists, seen last. A method or provider stays on,
+   with a warning, only when switching off exactly that one would leave no operator who can sign in. Where no operator
+   can sign in afterwards, the command that lets one in is named.
 6. A database that cannot be compared (no accounts, unreadable, another installation) is refused unless
    `--without-comparison` is given. Installations are told apart by a number in `instance_identity`, never by entries
-   that retention deletes. A database without a number is compared.
+   that retention deletes. A backup without a number is compared, unless it shares no account, token or satellite with
+   the database in use; then it counts as not comparable.
 7. Ways in of an existing account (passkeys, second factors, identities, password, recovery codes), access rules, rights
    and loosened second factor rules are reported per account, never changed.
-8. Output and log hold ids and names, never tokens, hashes or addresses. Suggested commands are built from fixed words
-   and numbers. The log entry goes into the restored database.
+8. The output names things, never tokens, hashes or addresses of accounts. The log entry of the restore holds numbers,
+   fixed words and the file name of the backup, never a provider name. Suggested commands are built from fixed words and
+   numbers. The log entry goes into the restored database.
 9. `--dry-run` shows the same list and changes nothing. `--after-manual-restore` applies rule 2 after `pg_restore`.
 
 ## Rejected alternatives

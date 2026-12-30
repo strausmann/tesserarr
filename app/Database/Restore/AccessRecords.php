@@ -31,6 +31,7 @@ final readonly class AccessRecords
      * @param  array<int, array{created_at: string, issuer: string, name: string, enabled: bool, trust: string, autoLink: bool}>  $providers
      * @param  array<string, mixed>  $settings  the sign-in and second factor switches, by key
      * @param  array<int, int>  $lastSeen  account => unix time of its latest session or passkey use
+     * @param  int  $highestEpoch  the highest sign-in epoch any account has
      */
     private function __construct(
         public ?string $instance,
@@ -45,11 +46,12 @@ final readonly class AccessRecords
         public array $lastSeen,
         public array $providers,
         public array $settings,
+        public int $highestEpoch,
     ) {}
 
     public static function none(): self
     {
-        return new self(null, [], [], [], [], [], [], [], [], [], [], []);
+        return new self(null, [], [], [], [], [], [], [], [], [], [], [], 0);
     }
 
     public static function read(Connection $db): self
@@ -62,9 +64,11 @@ final readonly class AccessRecords
         $tokens = $has('personal_access_tokens') ? $db->table('personal_access_tokens')->pluck('token', 'id')->all() : [];
 
         $accounts = [];
+        $highestEpoch = 0;
         if ($has('users')) {
             foreach ($db->table('users')->orderBy('id')->get() as $row) {
                 $row = (array) $row;
+                $highestEpoch = max($highestEpoch, (int) ($row['sign_in_epoch'] ?? 0));
                 $accounts[(int) $row['id']] = [
                     'created_at' => (string) ($row['created_at'] ?? ''),
                     'locked' => ($row['locked_at'] ?? null) !== null,
@@ -167,6 +171,7 @@ final readonly class AccessRecords
             $lastSeen,
             $providers,
             $settings,
+            $highestEpoch,
         );
     }
 

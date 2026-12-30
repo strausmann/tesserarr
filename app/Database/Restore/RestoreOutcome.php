@@ -48,15 +48,19 @@ final readonly class RestoreOutcome
         foreach ($carried->returned as $row) {
             $found[] = sprintf('  Account removed since the backup, back and locked: #%d %s', $row['id'], TerminalText::safe($row['username']));
         }
-        foreach ($carried->switchedOff as $what) {
-            $found[] = sprintf('  Switched off again: %s', TerminalText::safe($what));
+        foreach ($carried->switchedOff as $row) {
+            $found[] = sprintf(match ($row['why']) {
+                'off' => '  Switched off again: %s',
+                'removed' => '  Switched off, removed since the backup: %s',
+                'issuer' => '  Switched off, its issuer changed since the backup: %s',
+            }, TerminalText::safe($row['what']));
         }
         if ($found !== []) {
             $lines[] = ['line', $preview ? 'Would be taken over from the current database:' : 'Taken over from the current database:'];
             foreach ($found as $line) {
                 $lines[] = ['line', $line];
             }
-        } elseif ($carried->leftOpen === [] && $carried->keptOn === []) {
+        } elseif ([$carried->leftOpen, $carried->rights, $carried->returning, $carried->keptOn, $carried->loosened] === [[], [], [], [], []] && $carried->wayBack === null) {
             $lines[] = ['line', 'Nothing was revoked, locked or removed since the backup.'];
         }
         foreach ($carried->leftOpen as $row) {
@@ -94,10 +98,15 @@ final readonly class RestoreOutcome
                 }
             }
         }
-        foreach ($carried->keptOn as $what) {
+        foreach ($carried->keptOn as $row) {
             $lines[] = ['warn', sprintf(
-                'WARNING: %s was switched off or removed since the backup and %s ON: no active operator could sign in without it. Check it now.',
-                TerminalText::safe($what),
+                'WARNING: %s %s since the backup and %s ON: no active operator could sign in without it. Check it now.',
+                TerminalText::safe($row['what']),
+                match ($row['why']) {
+                    'off' => 'was switched off',
+                    'removed' => 'was removed',
+                    'issuer' => 'has had its issuer changed',
+                },
                 $preview ? 'would stay' : 'STAYS',
             )];
         }

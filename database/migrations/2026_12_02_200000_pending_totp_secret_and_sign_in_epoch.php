@@ -25,8 +25,13 @@ return new class extends Migration
     {
         Schema::table('users', function (Blueprint $table) {
             $table->text('two_factor_pending_secret')->nullable();
-            $table->unsignedInteger('sign_in_epoch')->default(0);
         });
+        // A restore of an older backup adds this column itself (ADR-0034).
+        if (! Schema::hasColumn('users', 'sign_in_epoch')) {
+            Schema::table('users', function (Blueprint $table) {
+                $table->unsignedInteger('sign_in_epoch')->default(0);
+            });
+        }
     }
 
     public function down(): void

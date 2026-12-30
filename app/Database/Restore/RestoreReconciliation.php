@@ -56,7 +56,7 @@ final class RestoreReconciliation
                         $carried->notCompared,
                     ));
                 }
-                $ended = $this->end->apply($db);
+                $ended = $this->end->apply($db, $current?->records->highestEpoch ?? 0);
                 if ($db->getSchemaBuilder()->hasTable('audit_entries')) {
                     DB::usingConnection(self::CONNECTION, fn () => app(AuditLogger::class)->record(
                         AuditAction::DatabaseRestored,

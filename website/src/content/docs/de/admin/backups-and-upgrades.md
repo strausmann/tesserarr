@@ -188,7 +188,7 @@ nimmt.
 
 In der wiederhergestellten Datenbank beendet er immer:
 
-- jede Sitzung und jedes "Angemeldet bleiben": Alle melden sich neu an,
+- jede Sitzung und jedes "Angemeldet bleiben", egal wo Sitzungen gespeichert sind: Alle melden sich neu an,
 - offene Einladungen, Wiederherstellungs- und Einrichtungslinks,
 - Links zum Bestätigen einer Adresse, Anfragen zum Verknüpfen einer Identität und noch wartende Mails.
 
@@ -198,24 +198,27 @@ geladen wird, und übernimmt:
 - seit der Sicherung widerrufene API-Token und Satelliten,
 - seit der Sicherung gesperrte Konten,
 - seit der Sicherung entfernte Konten: Sie kommen gesperrt zurück,
-- seit der Sicherung abgeschaltete oder entfernte Anmeldemethoden und Anmeldeanbieter: Sie werden wieder abgeschaltet.
+- seit der Sicherung abgeschaltete oder entfernte Anmeldemethoden und Anmeldeanbieter sowie Anbieter, deren Aussteller
+  (Issuer) seitdem geändert wurde: Sie werden abgeschaltet.
 
 Im Zweifel entscheidet der Vergleich für weniger Zugriff: Ein Token, Satellit oder Konto, das in der Sicherung steht und
 in der aktuellen Datenbank fehlt, gilt als widerrufen oder entfernt, auch wenn das daher kommt, dass du zuvor eine ältere
 Sicherung eingespielt hast. Er lässt die Instanz nie ohne Betreiber. Würden alle aktiven Betreiber gesperrt, bleibt genau
-einer offen (einer, den es noch gibt, der zuletzt gesehene), und der Befehl nennt ihn: Prüf sofort sein Passwort, seine
-zweiten Faktoren und Identitäten.
+einer offen, und der Befehl nennt ihn: Prüf sofort sein Passwort, seine zweiten Faktoren und Identitäten. Er nimmt
+einen, der sich mit dem anmelden kann, was heute eingeschaltet ist; nur wenn es keinen gibt, einen, für den ein Weg
+anbleiben muss. Darunter bevorzugt er ein Konto, das es noch gibt, dann das zuletzt gesehene.
 
 Eine Methode oder ein Anbieter bleibt nur dann an, mit Warnung, wenn es der letzte Weg ist, auf dem sich ein Betreiber
-anmelden kann. Kann sich ohnehin kein Betreiber anmelden, wird alles wie in der aktuellen Datenbank abgeschaltet, und der
-Befehl nennt den Weg zurück:
+anmelden kann. Kann sich nach der Wiederherstellung kein Betreiber anmelden, sagt der Befehl das und nennt den Weg
+zurück:
 
 ```bash
 docker compose run --rm --no-deps migrate artisan tesserarr:invite:recovery --id=3
 ```
 
 Häng `--enable-password` an, wenn der Befehl es vorschlägt: Ein Wiederherstellungslink setzt ein Passwort oder einen
-Passkey, eines von beiden muss also eingeschaltet sein.
+Passkey, eines von beiden muss also eingeschaltet sein. Die Passwort-Anmeldung wird nur eingeschaltet, wenn der Link
+auch ausgestellt wird.
 
 Manches kommt zurück und wird **nicht** geändert, denn vielleicht stellst du wieder her, um genau das rückgängig zu
 machen. Der Befehl listet es je Konto auf, mit dem Befehl oder der Seite zum Entfernen:
@@ -251,7 +254,9 @@ nach der Sicherung angelegt wurde, etwa Konten, Token oder Satelliten, ist weg u
 
 Der Befehl lehnt ab und ändert nichts, wenn die benutzte Datenbank keine Konten enthält, nicht lesbar ist oder zu einer
 anderen Installation gehört (jede Installation hat eine eigene Nummer, die mit ihren Sicherungen mitwandert). Er bricht
-auch ab, wenn die Verbindung beim Lesen der Datenbank abreißt; starte ihn dann erneut.
+auch ab, wenn die Verbindung beim Lesen der Datenbank abreißt; starte ihn dann erneut. Eine Sicherung aus der Zeit, als
+Installationen noch keine Nummer hatten, lehnt er ebenfalls ab, wenn sie kein Konto, keinen Token und keinen Satelliten
+mit der benutzten Datenbank gemeinsam hat, wie nach einem Umzug.
 
 Ist das erwartet, etwa weil die Datenbank beschädigt ist oder du eine Sicherung in eine neu eingerichtete Installation
 bringst, dann sag es:

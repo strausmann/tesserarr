@@ -9,6 +9,7 @@ namespace App\Database\Restore;
 
 use App\Mail\MailQueuePurge;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Schema\Blueprint;
 
 /**
  * Ends, in a restored database, everything that lets somebody in without
@@ -24,8 +25,12 @@ final class EndAccess
 {
     public function __construct(private readonly MailQueuePurge $mails) {}
 
-    /** Runs inside the caller's transaction. */
-    public function apply(Connection $db): EndedAccess
+    /**
+     * Runs inside the caller's transaction.
+     *
+     * @param  int  $carried  the highest sign-in epoch in the database that was in use
+     */
+    public function apply(Connection $db, int $carried = 0): EndedAccess
     {
         $schema = $db->getSchemaBuilder();
 
@@ -36,15 +41,17 @@ final class EndAccess
         }
 
         if ($schema->hasTable('users')) {
-            if ($schema->hasColumn('users', 'sign_in_epoch')) {
-                // The same means as a sign-out everywhere (SignInEpoch): every
-                // session carries the number it signed in with. The number is
-                // set to the present time, far above any a session can carry,
-                // also one made after the backup, and whatever the session driver.
-                $now = (int) now()->getTimestamp();
-                $db->table('users')->where('sign_in_epoch', '>=', $now)->increment('sign_in_epoch');
-                $db->table('users')->where('sign_in_epoch', '<', $now)->update(['sign_in_epoch' => $now]);
+            // The same means as a sign-out everywhere (SignInEpoch): every
+            // session carries the number it signed in with, whatever the session
+            // driver. A backup of before the column gets it here (its migration
+            // then leaves it alone); without it an old session would count.
+            if (! $schema->hasColumn('users', 'sign_in_epoch')) {
+                $schema->table('users', static fn (Blueprint $table) => $table->unsignedInteger('sign_in_epoch')->default(0));
             }
+            // Above the present time and above every number in either database:
+            // an equal one would let an old session in again.
+            $epoch = max((int) now()->getTimestamp(), $carried + 1, (int) $db->table('users')->max('sign_in_epoch') + 1);
+            $db->table('users')->update(['sign_in_epoch' => $epoch]);
             if ($schema->hasColumn('users', 'remember_token')) {
                 $db->table('users')->update(['remember_token' => null]);
             }

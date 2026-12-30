@@ -18,8 +18,8 @@ use Illuminate\Database\Connection;
 
 /**
  * The part of CarryOver that is about the ways to sign in as a whole
- * (ADR-0034). A method or provider switched off or removed since the backup is
- * switched off again, unless exactly that would leave no active operator who
+ * (ADR-0034). A method or provider switched off or removed since the backup,
+ * or a provider whose issuer changed, is switched off, unless exactly that would leave no active operator who
  * can sign in; then it stays on with a warning. A second factor rule that the
  * backup loosens is reported, not changed.
  */
@@ -29,10 +29,32 @@ final class SignInCarryOver
     {
         $off = $this->switchOffProviders($new, $backup, $now, $result);
         $off += $this->switchOffMethods($new, $backup, $now, $result);
-        if ($off > 0 && ! $this->anOperatorGetsIn($new, $backup)) {
+        if (! $this->anOperatorGetsIn($new, $backup) && ($off > 0 || $this->operators($backup) !== [])) {
             $result->wayBack = $this->wayBack($new, $backup);
         }
         $this->reportLoosened($backup, $now, $result);
+    }
+
+    /**
+     * Whether the account could sign in with a way that is on both in the
+     * backup and in the database in use, so one that survives the restore.
+     * Locks are not asked.
+     */
+    public function getsInToday(Connection $new, AccessRecords $backup, AccessRecords $now, int $id): bool
+    {
+        $methods = array_values(array_filter($this->methodsOn($backup), fn (LoginMethod $method): bool => $this->enabled($now, $method)));
+        $providers = array_values(array_filter(
+            $this->providersOn($backup),
+            fn (int $key): bool => $this->same($now, $key, $backup->providers[$key])['enabled'] ?? false,
+        ));
+
+        return $this->hasAWay($new, $backup, $id, $methods, $providers);
+    }
+
+    /** Whether the account has a way to sign in with what the backup has switched on. */
+    public function getsInAsBackedUp(Connection $new, AccessRecords $backup, int $id): bool
+    {
+        return $this->hasAWay($new, $backup, $id, $this->methodsOn($backup), $this->providersOn($backup));
     }
 
     /**
@@ -62,11 +84,11 @@ final class SignInCarryOver
     {
         $off = 0;
         foreach ($backup->providers as $id => $provider) {
-            $current = $this->same($now, $id, $provider);
-            if (! $provider['enabled'] || ($current !== null && $current['enabled'])) {
+            $why = $this->whyOff($now, $id, $provider);
+            if (! $provider['enabled'] || $why === null) {
                 continue;
             }
-            $what = sprintf('sign-in provider #%d "%s"', $id, $provider['name']);
+            $what = ['what' => sprintf('sign-in provider #%d "%s"', $id, $provider['name']), 'why' => $why];
             $set = static fn (bool $enabled) => fn () => $new->table('oidc_providers')->where('id', $id)->update(['enabled' => $enabled]);
             if ($this->switchOff($new, $backup, $set(false), $set(true))) {
                 $result->switchedOff[] = $what;
@@ -74,10 +96,32 @@ final class SignInCarryOver
                 $off++;
             } else {
                 $result->keptOn[] = $what;
+                $result->providersKept[] = $id;
             }
         }
 
         return $off;
+    }
+
+    /**
+     * Why a provider of the backup must not stay on: it was removed, its issuer
+     * is another one today, or it is switched off. Null when none of these.
+     *
+     * @param  array{created_at: string, issuer: string, name: string, enabled: bool, trust: string, autoLink: bool}  $provider
+     * @return 'off'|'removed'|'issuer'|null
+     */
+    private function whyOff(AccessRecords $now, int $id, array $provider): ?string
+    {
+        $current = $now->providers[$id] ?? null;
+        // Ids are given out again: another creation time is another provider.
+        if ($current === null || $current['created_at'] !== $provider['created_at']) {
+            return 'removed';
+        }
+        if ($current['issuer'] !== $provider['issuer']) {
+            return 'issuer';
+        }
+
+        return $current['enabled'] ? null : 'off';
     }
 
     /** @return int how many were switched off */
@@ -85,12 +129,13 @@ final class SignInCarryOver
     {
         $off = 0;
         // What is weighed last is what stays when it is the last way: the ways
-        // through somebody else first, the account's own passkey last.
-        foreach ([LoginMethod::Oidc, LoginMethod::Header, LoginMethod::Plex, LoginMethod::Password, LoginMethod::Passkey] as $method) {
+        // through somebody else first, the account's own passkey last. There is
+        // no switch for OIDC as a whole, only one for each provider.
+        foreach ([LoginMethod::Header, LoginMethod::Plex, LoginMethod::Password, LoginMethod::Passkey] as $method) {
             if (! $this->enabled($backup, $method) || $this->enabled($now, $method)) {
                 continue;
             }
-            $what = 'sign-in method '.$method->value;
+            $what = ['what' => 'sign-in method '.$method->value, 'why' => 'off'];
             $key = LoginMethodSettings::key($method);
             $stored = $new->table('app_settings')->where('key', $key)->value('value');
             $switched = $this->switchOff(
@@ -107,6 +152,7 @@ final class SignInCarryOver
                 $off++;
             } else {
                 $result->keptOn[] = $what;
+                $result->methodsKept[] = $method->value;
             }
         }
 
@@ -211,46 +257,71 @@ final class SignInCarryOver
             return false;
         }
         $state = AccessRecords::read($new);
-        $schema = $new->getSchemaBuilder();
+        $methods = $this->methodsOn($state);
+        $providers = $this->providersOn($state);
         foreach ($operators as $id) {
             $account = $state->accounts[$id] ?? null;
-            if ($account === null || $account['locked']) {
-                continue;
-            }
-            if ($account['password'] !== null && $this->enabled($state, LoginMethod::Password)) {
+            if ($account !== null && ! $account['locked'] && $this->hasAWay($new, $state, $id, $methods, $providers)) {
                 return true;
-            }
-            if ($this->enabled($state, LoginMethod::Passkey) && $schema->hasTable('passkeys') && $new->table('passkeys')->where('user_id', $id)->exists()) {
-                return true;
-            }
-            if (! $schema->hasTable('identities')) {
-                continue;
-            }
-            foreach ($new->table('identities')->where('user_id', $id)->get(['method', 'provider_key']) as $identity) {
-                if ($this->identityWorks($state, (string) $identity->method, (string) $identity->provider_key)) {
-                    return true;
-                }
             }
         }
 
         return false;
     }
 
-    private function identityWorks(AccessRecords $state, string $method, string $providerKey): bool
+    /** @return list<LoginMethod> */
+    private function methodsOn(AccessRecords $records): array
     {
-        if ($method === LoginMethod::Oidc->value) {
-            foreach ($state->providers as $id => $provider) {
-                if ($providerKey === 'oidc:'.$id) {
-                    return $provider['enabled'];
-                }
-            }
+        return array_values(array_filter(LoginMethod::cases(), fn (LoginMethod $method): bool => $this->enabled($records, $method)));
+    }
 
+    /** @return list<int> */
+    private function providersOn(AccessRecords $records): array
+    {
+        return array_keys(array_filter($records->providers, static fn (array $provider): bool => $provider['enabled']));
+    }
+
+    /**
+     * Whether the account $id of $new can sign in with these methods and
+     * providers. Locks are not asked here.
+     *
+     * @param  list<LoginMethod>  $methods
+     * @param  list<int>  $providers
+     */
+    private function hasAWay(Connection $new, AccessRecords $records, int $id, array $methods, array $providers): bool
+    {
+        if (in_array(LoginMethod::Password, $methods, true) && ($records->accounts[$id]['password'] ?? null) !== null) {
+            return true;
+        }
+        $schema = $new->getSchemaBuilder();
+        if (in_array(LoginMethod::Passkey, $methods, true) && $schema->hasTable('passkeys') && $new->table('passkeys')->where('user_id', $id)->exists()) {
+            return true;
+        }
+        if (! $schema->hasTable('identities')) {
             return false;
         }
-        if ($method === LoginMethod::Plex->value) {
-            return $this->enabled($state, LoginMethod::Plex);
+        foreach ($new->table('identities')->where('user_id', $id)->get(['method', 'provider_key']) as $identity) {
+            if ($this->identityWorks((string) $identity->method, (string) $identity->provider_key, $methods, $providers)) {
+                return true;
+            }
         }
-        if ($method !== LoginMethod::Header->value || ! $this->enabled($state, LoginMethod::Header)) {
+
+        return false;
+    }
+
+    /**
+     * @param  list<LoginMethod>  $methods
+     * @param  list<int>  $providers
+     */
+    private function identityWorks(string $method, string $providerKey, array $methods, array $providers): bool
+    {
+        if ($method === LoginMethod::Oidc->value) {
+            return in_array($providerKey, array_map(static fn (int $id): string => 'oidc:'.$id, $providers), true);
+        }
+        if ($method === LoginMethod::Plex->value) {
+            return in_array(LoginMethod::Plex, $methods, true);
+        }
+        if ($method !== LoginMethod::Header->value || ! in_array(LoginMethod::Header, $methods, true)) {
             return false;
         }
         try {

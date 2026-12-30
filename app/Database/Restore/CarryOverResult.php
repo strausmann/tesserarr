@@ -34,17 +34,23 @@ final class CarryOverResult
     /** @var list<array{id: int, username: string, roles: string, before: string}> rights the backup gives back, not changed. worker-safe: one object per run, never shared. */
     public array $rights = [];
 
-    /** @var list<string> methods and providers switched off again. worker-safe: one object per run, never shared. */
+    /** @var list<array{what: string, why: 'off'|'removed'|'issuer'}> methods and providers switched off, with their names, for the output only. worker-safe: one object per run, never shared. */
     public array $switchedOff = [];
 
     /** @var list<int> ids of those providers, for the log. worker-safe: one object per run, never shared. */
     public array $providersOff = [];
 
-    /** @var list<string> names of those methods, for the log. worker-safe: one object per run, never shared. */
+    /** @var list<string> fixed words of those methods, for the log. worker-safe: one object per run, never shared. */
     public array $methodsOff = [];
 
-    /** @var list<string> methods and providers that stay on so that an operator gets in. worker-safe: one object per run, never shared. */
+    /** @var list<array{what: string, why: 'off'|'removed'|'issuer'}> what stays on so that an operator gets in, with names, for the output only. worker-safe: one object per run, never shared. */
     public array $keptOn = [];
+
+    /** @var list<int> ids of the providers that stay on, for the log. worker-safe: one object per run, never shared. */
+    public array $providersKept = [];
+
+    /** @var list<string> fixed words of the methods that stay on, for the log. worker-safe: one object per run, never shared. */
+    public array $methodsKept = [];
 
     /** Set when no active operator can sign in: the command that changes that. worker-safe: one object per run, never shared. */
     public ?string $wayBack = null;
@@ -56,6 +62,9 @@ final class CarryOverResult
     public array $returning = [];
 
     /**
+     * Numbers and fixed words only: the log refuses anything that looks like an
+     * address, and a provider may be called like one.
+     *
      * @return array<string, mixed> for the audit log
      */
     public function toContext(): array
@@ -71,7 +80,8 @@ final class CarryOverResult
             'operators_left_open' => $ids($this->leftOpen),
             'providers_disabled' => $this->providersOff,
             'methods_disabled' => $this->methodsOff,
-            'kept_enabled' => $this->keptOn,
+            'providers_kept' => $this->providersKept,
+            'methods_kept' => $this->methodsKept,
             'no_operator_gets_in' => $this->wayBack !== null,
             'rules_loosened' => count($this->loosened),
             'rights_regained' => $ids($this->rights),
