@@ -44,10 +44,15 @@ final class EndAccess
             // The same means as a sign-out everywhere (SignInEpoch): every
             // session carries the number it signed in with, whatever the session
             // driver. A backup of before the column gets it here (its migration
-            // then leaves it alone); without it an old session would count.
-            if (! $schema->hasColumn('users', 'sign_in_epoch')) {
-                $schema->table('users', static fn (Blueprint $table) => $table->unsignedInteger('sign_in_epoch')->default(0));
-            }
+            // then leaves it alone); without it an old session would count. A
+            // narrower column is widened first, so that any number fits.
+            $exists = $schema->hasColumn('users', 'sign_in_epoch');
+            $schema->table('users', static function (Blueprint $table) use ($exists): void {
+                $column = $table->unsignedBigInteger('sign_in_epoch')->default(0);
+                if ($exists) {
+                    $column->change();
+                }
+            });
             // Above the present time and above every number in either database:
             // an equal one would let an old session in again.
             $epoch = max((int) now()->getTimestamp(), $carried + 1, (int) $db->table('users')->max('sign_in_epoch') + 1);

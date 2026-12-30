@@ -473,12 +473,12 @@ it('does not warn about its lock after a failed restore', function () {
     expect($logged)->toContain('restore.failed')->not->toContain('restore.unlock_failed');
 });
 
-/** A backup of before satellites, sign-in epochs and the instance number. */
-function olderBackup(string $snapshot): void
+/** A backup of before the migration $before; by default satellites, sign-in epochs and the instance number. */
+function olderBackup(string $snapshot, string $before = '2026_12_02_200000'): void
 {
     databasePdo('postgres')->exec("create database {$snapshot} template template0");
     config(['database.connections.rec_old' => ['database' => $snapshot] + config('database.connections.pgsql')]);
-    $files = array_filter(glob(database_path('migrations/*.php')), static fn (string $file): bool => basename($file) < '2026_12_02_200000');
+    $files = array_filter(glob(database_path('migrations/*.php')), static fn (string $file): bool => basename($file) < $before);
     Artisan::call('migrate', ['--database' => 'rec_old', '--path' => array_values($files), '--realpath' => true, '--force' => true]);
 }
 
@@ -904,9 +904,11 @@ it('moves a backup without an installation number only when told not to compare'
     // A newly set up installation: its own number and its own accounts.
     InstanceIdentity::ensure(DB::connection('rec'));
     DB::table('users')->delete();
+    DB::table('model_has_roles')->delete();
     DB::table('personal_access_tokens')->delete();
     $this->travel(5)->seconds();
-    account('fresh', operator: true);
+    // Its first account has the number the old one had; the number alone says nothing.
+    User::factory()->operator()->create(['id' => $this->operator->id, 'username' => 'fresh']);
 
     expect(restoreRefused())->toContain('no installation number')->toContain('--without-comparison')->toContain('unchanged and open');
     $output = restoreOutput(['--without-comparison' => true]);
@@ -914,6 +916,78 @@ it('moves a backup without an installation number only when told not to compare'
     expect($output)->toContain('Not compared with the current database')
         ->and(DB::table('users')->value('locked_at'))->toBeNull()
         ->and(DB::table('personal_access_tokens')->count())->toBe(1);
+});
+
+it('counts an account or satellite with the same id but another creation time as gone', function () {
+    $user = account('somebody');
+    $satellite = satellite('attic');
+    takeBackup($this->live, $this->snapshot);
+    // As after an earlier restore: the numbers were given out again.
+    DB::table('users')->where('id', $user->id)->update(['created_at' => now()->addHour()]);
+    DB::table('satellites')->where('id', $satellite->id)->update(['created_at' => now()->addHour()]);
+
+    $output = restoreOutput();
+
+    expect($output)->toContain('back and locked: #'.$user->id.' somebody')->toContain('Satellite revoked again: #'.$satellite->id)
+        ->and(DB::table('users')->where('id', $user->id)->value('locked_at'))->not->toBeNull()
+        ->and(DB::table('satellites')->where('id', $satellite->id)->value('revoked_at'))->not->toBeNull();
+});
+
+it('compares a numberless backup that shares a token, also with --without-comparison', function () {
+    $this->operator->createToken('kept', ['catalog.browse']);
+    $this->operator->createToken('lost laptop', ['catalog.browse']);
+    DB::table('instance_identity')->delete();
+    takeBackup($this->live, $this->snapshot);
+    InstanceIdentity::ensure(DB::connection('rec'));
+    // Every account is another one today; only a token is still the same.
+    DB::table('users')->update(['created_at' => now()->addHour()]);
+    DB::table('personal_access_tokens')->where('name', 'lost laptop')->delete();
+
+    $output = restoreOutput(['--without-comparison' => true]);
+
+    expect($output)->toContain('lost laptop')->not->toContain('Not compared')
+        ->and(DB::table('personal_access_tokens')->pluck('name')->all())->toBe(['kept']);
+});
+
+/** The type of the sign-in epoch in the database in use. */
+function epochType(): string
+{
+    return (string) DB::table('information_schema.columns')->where('table_name', 'users')->where('column_name', 'sign_in_epoch')->value('data_type');
+}
+
+it('takes sign-in epochs beyond 32 bits, whatever the backup holds', function (string $before) {
+    olderBackup($this->snapshot, $before);
+    $columns = array_flip(['id', 'username', 'display_name', 'password', 'created_at', 'updated_at']);
+    foreach (DB::table('users')->get() as $row) {
+        DB::connection('rec_old')->table('users')->insert(array_intersect_key((array) $row, $columns));
+    }
+    if ($before !== '2026_12_02_200000') {
+        DB::connection('rec_old')->statement('alter table users alter column sign_in_epoch type integer');
+    }
+    DB::purge('rec_old');
+    waitUntilUnused($this->snapshot);
+    $ahead = 3_000_000_000;
+    DB::table('users')->update(['sign_in_epoch' => $ahead]);
+
+    restoreOutput();
+
+    expect((int) DB::table('users')->value('sign_in_epoch'))->toBeGreaterThan($ahead)
+        ->and(epochType())->toBe('bigint')
+        ->and(Artisan::call('migrate', ['--database' => 'rec', '--force' => true]))->toBe(0)
+        ->and(epochType())->toBe('bigint');
+})->with([
+    'a backup without the column' => ['2026_12_02_200000'],
+    // As a test installation from before the column was widened has it.
+    'a backup with a 32 bit column' => ['2026_12_02_200001'],
+]);
+
+it('widens the sign-in epoch of an installation that has the narrow column', function () {
+    olderBackup($this->snapshot, '2026_12_30_300000');
+    DB::connection('rec_old')->statement('alter table users alter column sign_in_epoch type integer');
+
+    expect(Artisan::call('migrate', ['--database' => 'rec_old', '--force' => true]))->toBe(0)
+        ->and(DB::connection('rec_old')->table('information_schema.columns')->where('table_name', 'users')->where('column_name', 'sign_in_epoch')->value('data_type'))->toBe('bigint');
+    DB::purge('rec_old');
 });
 
 it('leaves open the operator who can sign in with the ways of today', function () {

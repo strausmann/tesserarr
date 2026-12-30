@@ -29,7 +29,7 @@ return new class extends Migration
         // A restore of an older backup adds this column itself (ADR-0034).
         if (! Schema::hasColumn('users', 'sign_in_epoch')) {
             Schema::table('users', function (Blueprint $table) {
-                $table->unsignedInteger('sign_in_epoch')->default(0);
+                $table->unsignedBigInteger('sign_in_epoch')->default(0);
             });
         }
     }

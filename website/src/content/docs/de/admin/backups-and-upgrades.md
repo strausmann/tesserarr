@@ -180,6 +180,12 @@ Läuft alles, entferne die aufgehobene Datenbank mit dem Namen aus der Ausgabe:
 docker compose exec postgres dropdb -U tesserarr tesserarr_before_20261230120000
 ```
 
+Benennst du die aufgehobene Datenbank von Hand zurück, statt mit dem Befehl eine Sicherung einzuspielen, kommen alte
+Anmeldungen, Links, Token und Sperren so zurück, wie sie damals waren, und nichts gleicht sie ab. Führ dann vor dem
+Start der Anwendung `docker compose run --rm --no-deps migrate artisan tesserarr:restore --after-manual-restore` aus, um
+Sitzungen und offene Links zu beenden, und widerrufe und sperre danach von Hand, was du seitdem widerrufen oder gesperrt
+hattest.
+
 ### Was eine Wiederherstellung beendet und übernimmt
 
 Eine Sicherung hält den Stand eines Zeitpunkts fest. Ohne Weiteres käme beim Einspielen jeder seitdem widerrufene Token

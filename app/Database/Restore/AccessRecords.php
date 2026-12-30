@@ -131,7 +131,7 @@ final readonly class AccessRecords
                     'share' => (string) $row->name,
                     'path' => (string) $row->relative_path,
                     // Its folder was gone: the rule does nothing (Grant::$orphaned_at).
-                    'orphaned' => ((array) $row)['orphaned_at'] ?? null,
+                    'orphaned' => (((array) $row)['orphaned_at'] ?? null) !== null,
                 ];
             }
         }
