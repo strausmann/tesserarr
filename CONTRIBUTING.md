@@ -583,7 +583,12 @@ and reach a milestone with its sync pull request. Dependabot opens no version up
   the release and registry secrets and build tools make the shipped bundle, so none of these merges by itself.
   `conventional-changelog-writer` is an override of the release toolchain, pinned to 9.2.0 on purpose (#123), and
   Renovate does not touch it. vite, vite-plus, vitest and `@vitest/coverage-v8` move as one group, because vite-plus
-  pins vitest and the vite core exactly.
+  pins vitest and the vite core exactly. A security update of one of them comes in that group too
+  (`vulnerabilityAlerts.groupName`); Renovate would otherwise open it alone, and it could not build. It takes the lowest
+  fixed version while the others take the newest, so a mismatch is possible and the checks refuse it.
+- **npm lockfiles.** Renovate deletes the entries of the updated packages from a lockfile before it runs `npm install`.
+  One run then drops packages whose peer dependency points at them (#227), so it runs twice
+  (`postUpdateOptions: npmInstallTwice`).
 - **Waiting time.** An update is offered once the release is three days old (npm, Composer, GitHub Actions) or two days
   (Docker images); a security fix comes at once. A release without a timestamp is never treated as old enough. Docker Hub
   dates every tag by its last push, so a re-pushed tag starts the wait again for its digest update. GHCR and MCR give no
