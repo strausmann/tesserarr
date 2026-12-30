@@ -22,7 +22,8 @@ die API und gibst den Link weiter, wie du willst, oder lässt Tesserarr ihn per 
   verloren, das der zweite Faktor war, nimm stattdessen
   [Faktor entfernen und Wiederherstellungs-Einladung ausstellen](/tesserarr/de/admin/mfa-and-recovery/#wenn-jemand-sein-gerät-verloren-hat).
   Hat das Konto noch einen Faktor, bietet die Einlöseseite zuerst einen neuen Passkey an, der selbst als Nachweis zählt.
-  Ein Passwort braucht einen zusätzlichen Haken, weil Tesserarr danach den vorhandenen Faktor oder einen
+  Ein Passwort und ein Anmeldeanbieter, dessen Anmeldung nicht als zweiter Faktor zählt, brauchen einen zusätzlichen
+  Haken, weil Tesserarr danach den vorhandenen Faktor oder einen
   Wiederherstellungscode verlangt; ohne Haken wird der Link nicht verbraucht. Nimm die einfache Einladung, wenn die
   Anmeldewege verloren sind und kein Faktor im Weg steht, oder wenn ein neuer Passkey genügt.
   Sie gilt einen Tag (höchstens drei), und beim Einlösen prüft Tesserarr noch einmal, ob wer sie erstellt hat das

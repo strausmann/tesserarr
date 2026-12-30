@@ -36,7 +36,9 @@ Ein Konto ohne Faktor, das keinen braucht, wird nie gefragt.
 Ein Konto, das einen zweiten Faktor hat oder braucht und in seiner Sitzung keinen nachgewiesen hat, erreicht keine Seite
 und keine Anfrage der Oberfläche. Das gilt auch für eine schon offene Sitzung: Nach dem Update von einem früheren Stand
 wird eine solche Sitzung bei der nächsten Anfrage einmal gefragt. API-Token sind nicht betroffen. Die Seiten hinter
-einem Bestätigungs- und einem Einladungslink bleiben offen, weil der Link ihr Nachweis ist.
+einem Bestätigungs- und einem Einladungslink bleiben offen, weil der Link ihr Nachweis ist. Eine schon offene Seite
+wird nicht von selbst verlassen: Sie zeigt einen Dialog („Zweiter Faktor nötig“), und „Weiter“ führt zum Faktor und
+zurück auf dieselbe Seite.
 
 - Ohne jeden Faktor landet es bei *Zweiten Faktor einrichten*: Passkey oder Authenticator-App, bestätigt mit dem Passwort
   (die einzige Änderung, die das Passwort allein bestätigen darf).

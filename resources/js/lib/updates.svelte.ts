@@ -30,7 +30,7 @@
  * its own; the tab asks the server again and that fresh answer decides.
  */
 
-import { followDoor } from './door';
+import { followDoor } from './door.svelte';
 import { isThrottled, notifyThrottled, retryAfter } from './throttled';
 
 declare const __TESSERARR_BUILD_VERSION__: string | undefined;

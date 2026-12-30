@@ -75,9 +75,10 @@ final class HeaderLoginController extends Controller
             return $this->link($request, $user, $intent, $claim);
         }
 
-        $invitation = $this->heldInvitation($request);
+        $held = $this->heldInvitation($request);
+        $invitation = $held['token'] ?? null;
         try {
-            $user = $this->signIn->complete($claim, $invitation, (string) $request->ip());
+            $user = $this->signIn->complete($claim, $invitation, (string) $request->ip(), $held['acknowledged'] ?? false);
         } catch (HeaderSignInFailed $failed) {
             return self::refused($request, $failed, $invitation !== null);
         }
@@ -121,7 +122,7 @@ final class HeaderLoginController extends Controller
         if (! InvitationService::looksLikeAToken($token)) {
             return redirect()->route('invite.show')->withErrors(['token' => __('invitations.redeem.not_redeemable')]);
         }
-        $request->session()->put(self::INVITATION_KEY, ['token' => $token, 'at' => CarbonImmutable::now()->getTimestamp()]);
+        $request->session()->put(self::INVITATION_KEY, ['token' => $token, 'acknowledged' => $request->boolean('second_factor_acknowledged'), 'at' => CarbonImmutable::now()->getTimestamp()]);
 
         // An Inertia visit cannot follow a redirect that leaves its page: it is told to load the entry.
         $entry = route('header.enter');
@@ -142,14 +143,20 @@ final class HeaderLoginController extends Controller
         return redirect()->route('login')->withErrors(['header' => $message]);
     }
 
-    /** The token the redeem page handed over, once; null when there is none or it waited too long. */
-    private function heldInvitation(Request $request): ?string
+    /**
+     * What the redeem page handed over, once; null when there is none or it waited too long.
+     *
+     * @return array{token: string, acknowledged: bool}|null
+     */
+    private function heldInvitation(Request $request): ?array
     {
         $held = $request->session()->pull(self::INVITATION_KEY);
         if (! is_array($held) || ! is_string($held['token'] ?? null) || ! is_int($held['at'] ?? null)) {
             return null;
         }
 
-        return CarbonImmutable::now()->getTimestamp() - $held['at'] <= self::INVITATION_SECONDS ? $held['token'] : null;
+        return CarbonImmutable::now()->getTimestamp() - $held['at'] <= self::INVITATION_SECONDS
+            ? ['token' => $held['token'], 'acknowledged' => ($held['acknowledged'] ?? false) === true]
+            : null;
     }
 }

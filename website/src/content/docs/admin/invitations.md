@@ -20,7 +20,8 @@ through the API, and hand the link on however you like, or let Tesserarr send it
   and the Syncthing link stay. It does **not** remove a second factor: when a device that was the second factor is lost,
   use [remove factor and issue recovery invitation](/tesserarr/admin/mfa-and-recovery/#when-someone-lost-their-device)
   instead. While the account still has a factor, the redemption page offers a new passkey first, which counts as proof
-  on its own. A password needs an extra tick, because Tesserarr then asks for the existing factor or a recovery code,
+  on its own. A password, and a sign-in provider whose sign-in does not count as a second factor, need an extra tick,
+  because Tesserarr then asks for the existing factor or a recovery code,
   and the link is not used up without the tick. Use the plain invitation when the ways to sign in are lost and no factor
   is in the way, or when a new passkey will do. It is valid for one day (three at
   most), and when it is redeemed Tesserarr checks again that whoever made it may still do so: that account must still

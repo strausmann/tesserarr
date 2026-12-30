@@ -29,4 +29,8 @@ Ask an operator. They remove the lost factor and give you a **recovery invitatio
 method to your account. Your shares, tokens and history stay. While the link is open, you are signed out everywhere.
 
 If your link does not remove a factor and your account still has one, choose **a new passkey** when you open it. After a
-password, Tesserarr asks for the existing factor or a recovery code.
+password, or a sign-in provider that does not count as a second factor, Tesserarr asks for the existing factor or a
+recovery code, and you tick that you know this before the link is used up.
+
+Are you signed in but stuck at the second factor? Open the link anyway: you can enter the factor, or sign out and
+redeem the invitation.

@@ -54,9 +54,10 @@ final class OidcLoginController extends Controller
         $valid = $request->validate([
             'intent' => ['sometimes', 'string', 'in:'.OidcFlow::SIGN_IN.','.OidcFlow::REDEEM],
             'token' => ['required_if:intent,'.OidcFlow::REDEEM, 'nullable', 'string', 'max:128'],
+            'second_factor_acknowledged' => ['sometimes', 'boolean'],
         ]);
         $intent = (string) ($valid['intent'] ?? OidcFlow::SIGN_IN);
-        $flow = OidcFlow::begin($request->session(), $model, $intent, $intent === OidcFlow::REDEEM ? (string) $valid['token'] : null);
+        $flow = OidcFlow::begin($request->session(), $model, $intent, $intent === OidcFlow::REDEEM ? (string) $valid['token'] : null, $request->boolean('second_factor_acknowledged'));
 
         try {
             $url = $this->client->authorizationUrl($model, $flow, self::redirectUri($model));

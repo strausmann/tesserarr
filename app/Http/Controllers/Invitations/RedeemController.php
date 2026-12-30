@@ -11,12 +11,15 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Invite\ReservationGate;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
+use App\Identity\Oidc\OidcProvider;
 use App\Identity\Oidc\OidcProviderRegistry;
 use App\Invitations\Invitation;
 use App\Invitations\InvitationKind;
 use App\Invitations\InvitationNotRedeemable;
 use App\Invitations\InvitationService;
+use App\Mfa\MfaEvidence;
 use App\Mfa\MfaPolicy;
+use App\Mfa\SessionAuthContext;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -49,7 +52,7 @@ final class RedeemController extends Controller
 
     public function show(): Response
     {
-        return Inertia::render('auth/Redeem', ['invitation' => null, 'methods' => $this->methods(), 'oidc' => $this->oidc->buttons(), 'plex' => $this->loginMethods->enabled(LoginMethod::Plex), 'header' => $this->loginMethods->enabled(LoginMethod::Header), 'reservation' => null]);
+        return Inertia::render('auth/Redeem', ['invitation' => null, 'methods' => $this->methods(), 'oidc' => $this->oidc->buttons(), 'plex' => $this->loginMethods->enabled(LoginMethod::Plex), 'header' => $this->loginMethods->enabled(LoginMethod::Header), 'reservation' => null, 'owes' => null]);
     }
 
     /**
@@ -94,6 +97,7 @@ final class RedeemController extends Controller
         return Inertia::render('auth/Redeem', [
             ...$this->describe($model),
             'reservation' => ['invitation' => $reservation->invitationId, 'until' => $reservation->until->toIso8601String()],
+            'owes' => null,
         ]);
     }
 
@@ -112,7 +116,7 @@ final class RedeemController extends Controller
             return back()->withErrors(['token' => __('invitations.redeem.not_redeemable')]);
         }
 
-        return Inertia::render('auth/Redeem', [...$this->describe($invitation), 'reservation' => null]);
+        return Inertia::render('auth/Redeem', [...$this->describe($invitation), 'reservation' => null, 'owes' => $this->owes($request)]);
     }
 
     /** @return array{invitation: array<string, mixed>, methods: list<string>, oidc: list<array{slug: string, name: string, logo: string|null}>, plex: bool, header: bool} */
@@ -123,6 +127,9 @@ final class RedeemController extends Controller
             ? User::query()->find($by['id'])?->shownName()
             : null;
 
+        $account = $invitation->kind === InvitationKind::Recovery ? $invitation->forUser : null;
+        $factor = $account !== null && $this->policy->hasSecondFactor($account);
+
         return [
             'invitation' => [
                 'kind' => $invitation->kind->value,
@@ -132,8 +139,9 @@ final class RedeemController extends Controller
                 'account' => $invitation->kind === InvitationKind::Recovery ? $invitation->forUser?->username : null,
                 // The account still has a factor of its own: a password alone will not get in (ADR-0029).
                 // Told to whoever holds the link of this recovery invitation, and to nobody else.
-                'second_factor' => $invitation->kind === InvitationKind::Recovery
-                    && $invitation->forUser !== null && $this->policy->hasSecondFactor($invitation->forUser),
+                'second_factor' => $factor,
+                // The providers whose sign-in does not prove that factor: they need the same acknowledgement.
+                'unproven' => $factor ? $this->unproven($account) : [],
             ],
             'methods' => $this->methods(),
             // Task 13: redeem with an OIDC provider (the button starts its sign-in with the token).
@@ -143,6 +151,46 @@ final class RedeemController extends Controller
             // Task 15: redeem behind a forward-auth proxy (the button hands the token over, then enters).
             'header' => $this->loginMethods->enabled(LoginMethod::Header),
         ];
+    }
+
+    /**
+     * What a signed-in session still owes before it can go on: 'challenge' or 'enroll', null for a guest and for
+     * a session that is through. The page then offers the choice instead of buttons that lead to the door.
+     */
+    private function owes(Request $request): ?string
+    {
+        $user = $request->user();
+        if (! $user instanceof User) {
+            return null;
+        }
+        $context = SessionAuthContext::of($request->session(), $user);
+        if (! $this->policy->requiredInSession($user, $context) || $this->policy->isSatisfied($user, $context)) {
+            return null;
+        }
+
+        return $this->policy->hasSecondFactor($user) ? 'challenge' : 'enroll';
+    }
+
+    /**
+     * The upstream ways (`oidc:<slug>`, `plex`, `header`) that do not prove the account's factor by themselves.
+     * An ID token that proves it ("trust if proven") is not known before the sign-in, so it is listed.
+     *
+     * @return list<string>
+     */
+    private function unproven(User $account): array
+    {
+        $proves = fn (LoginMethod $method, string $key): bool => $this->policy->redemptionProves($account, $method, $key, MfaEvidence::NotProven);
+        $ways = array_values($this->oidc->enabled()
+            ->reject(fn (OidcProvider $p): bool => $proves(LoginMethod::Oidc, $p->key()))
+            ->map(fn (OidcProvider $p): string => 'oidc:'.$p->slug)
+            ->all());
+        foreach ([LoginMethod::Plex, LoginMethod::Header] as $method) {
+            if ($this->loginMethods->enabled($method) && ! $proves($method, $method->value)) {
+                $ways[] = $method->value;
+            }
+        }
+
+        return $ways;
     }
 
     /**

@@ -44,16 +44,16 @@ final class PlexSignIn
     ) {}
 
     /** @throws PlexSignInFailed */
-    public function complete(IdentityClaim $claim, string $intent, #[SensitiveParameter] ?string $invitation, string $ip): User
+    public function complete(IdentityClaim $claim, string $intent, #[SensitiveParameter] ?string $invitation, string $ip, bool $factorAcknowledged = false): User
     {
         if ($intent === PlexPinFlow::REDEEM) {
             try {
-                return $this->db->transaction(function () use ($invitation, $claim, $ip): User {
+                return $this->db->transaction(function () use ($invitation, $claim, $ip, $factorAcknowledged): User {
                     // The shared lock of the guard, then the switch (LoginMethodGuard::enterMethod, #222).
                     if (! $this->guard->enterMethod(LoginMethod::Plex)) {
                         throw new PlexSignInFailed(PlexSignInFailed::UNAVAILABLE);
                     }
-                    $redeemed = $this->invitations->redeem((string) $invitation, $claim, $ip);
+                    $redeemed = $this->invitations->redeem((string) $invitation, $claim, $ip, $factorAcknowledged);
 
                     return $this->unlocked($redeemed->user);
                 });

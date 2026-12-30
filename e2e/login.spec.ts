@@ -6,6 +6,12 @@ import type { Server } from 'node:net';
 import { expect, test } from './support/test';
 import type { CDPSession, Page } from '@playwright/test';
 import { signInAs } from './support/gate';
+import {
+    newSubject,
+    personAtPortal,
+    pickPortal,
+    setHeaderSignIn,
+} from './support/header-portal';
 
 // Sign-in with a passkey end to end (task 11): an invitation is redeemed with
 // a new passkey of Chromium's virtual authenticator (user verification on),
@@ -178,10 +184,11 @@ test('redeems an invitation with a new passkey and signs in with it afterwards',
     await expect(page).not.toHaveURL(/\/login/);
 });
 
-test('asks an ordinary account for its own passkey, and recovers it by passkey or by password', async ({
+test('asks an ordinary account for its own passkey, and recovers it by passkey, password or portal', async ({
     page,
+    browser,
 }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(200_000);
     const link = await newInvitationLink(page);
     const { cdp, authenticatorId } = await virtualAuthenticator(page);
     const username = `e2e-own-${Date.now() % 100000}`;
@@ -198,6 +205,22 @@ test('asks an ordinary account for its own passkey, and recovers it by passkey o
     await page.getByRole('button', { name: 'Konto anlegen' }).click();
     await page.waitForURL((url) => !url.pathname.startsWith('/invite'));
 
+    // Another browser is signed in already and has something typed, before the account has a factor.
+    const elsewhere = await browser.newContext();
+    const other = await elsewhere.newPage();
+    await other.goto(`${local}/login`);
+    await other
+        .getByRole('textbox', { name: 'Benutzername oder E-Mail' })
+        .fill(username);
+    await other.getByLabel('Passwort', { exact: true }).fill(password);
+    await other.getByRole('button', { name: 'Anmelden', exact: true }).click();
+    await other.waitForURL((url) => url.pathname !== '/login');
+    await other.goto(`${local}/account`);
+    const key = other.getByLabel('Öffentlicher Schlüssel (optional)');
+    const typed =
+        '-----BEGIN PGP PUBLIC KEY BLOCK-----\nnot finished yet\n-----END PGP PUBLIC KEY BLOCK-----';
+    await key.fill(typed);
+
     // A factor set up by choice: nothing makes one mandatory for this account.
     await page.goto(`${local}/account`);
     await page.getByRole('button', { name: 'Passkey hinzufügen' }).click();
@@ -207,7 +230,29 @@ test('asks an ordinary account for its own passkey, and recovers it by passkey o
         .getByRole('button', { name: 'Mit Passwort bestätigen' })
         .click();
     await page.waitForURL('**/account/recovery-codes');
+    const recoveryCode = await page
+        .getByRole('list', { name: 'Deine neuen Wiederherstellungscodes' })
+        .locator('code')
+        .first()
+        .innerText();
     await page.context().clearCookies();
+
+    // The open page in the other browser is not left by itself: a dialog, the text stays, and "Weiter"
+    // leads to the factor and back to this page.
+    await other.getByRole('button', { name: 'Schlüssel speichern' }).click();
+    const door = other.getByRole('dialog', { name: 'Zweiter Faktor nötig' });
+    await expect(door).toBeVisible();
+    await expect(key).toHaveValue(typed);
+    expect(new URL(other.url()).pathname).toBe('/account');
+    await door.getByRole('button', { name: 'Weiter' }).click();
+    await other.waitForURL('**/mfa/challenge');
+    await other
+        .getByRole('button', { name: 'Wiederherstellungscode verwenden' })
+        .click();
+    await other.getByLabel('Wiederherstellungscode').fill(recoveryCode);
+    await other.getByRole('button', { name: 'Weiter', exact: true }).click();
+    await other.waitForURL('**/account');
+    await elsewhere.close();
 
     await page.goto(`${local}/login`);
     await page
@@ -272,4 +317,31 @@ test('asks an ordinary account for its own passkey, and recovers it by passkey o
     await expect(
         page.getByRole('heading', { name: 'Mein Konto' }),
     ).toBeVisible();
+
+    // Recovery through the portal, which does not prove the factor: the same tick, then the factor.
+    if (pickPortal === '') {
+        return;
+    }
+    await page.context().clearCookies();
+    const throughPortal = await newInvitationLink(page, id);
+    await setHeaderSignIn(browser, true);
+    const person = await personAtPortal(browser, newSubject());
+    try {
+        const portal = await person.newPage();
+        await portal.goto(`${pickPortal}${throughPortal}`);
+        const go = portal.getByRole('button', {
+            name: 'Mit deiner Portal-Anmeldung weiter',
+        });
+        await expect(go).toBeDisabled();
+        await portal
+            .getByRole('checkbox', {
+                name: 'Verstanden, ich werde danach gefragt.',
+            })
+            .check();
+        await go.click();
+        await portal.waitForURL('**/mfa/challenge');
+    } finally {
+        await person.close();
+        await setHeaderSignIn(browser, false);
+    }
 });

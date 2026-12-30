@@ -34,7 +34,8 @@ without a factor that needs none is never asked.
 An account that has or needs a second factor, and has proven none in its session, reaches no page and no request of the
 interface. That holds for a session which is already open, too: after an update from an earlier build, such a session
 is asked once at its next request. API tokens are not affected. The pages behind a confirmation link and an invitation
-link stay open, because the link is their proof.
+link stay open, because the link is their proof. A page that is already open is not left by itself: it shows a dialog
+("Second factor needed"), and "Continue" leads to the factor and back to the same page.
 
 - Without any factor yet it lands on *Set up a second factor*: a passkey or the authenticator app, confirmed with its
   password (the one change the password alone may confirm).

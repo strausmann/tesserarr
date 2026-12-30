@@ -19,7 +19,6 @@ use App\Invitations\InvitationService;
 use App\Invitations\RedeemedInvitation;
 use App\Invitations\Reservation;
 use App\Invitations\UsernameTaken;
-use App\Mfa\MfaPolicy;
 use App\Mfa\RecoveryCodes;
 use App\Mfa\RecoveryCodeView;
 use App\Mfa\SessionAuthContext;
@@ -60,7 +59,6 @@ final class FirstFactorController extends Controller
         private readonly ReservationGate $gate,
         private readonly LoginMethodSettings $methods,
         private readonly RecoveryCodes $codes,
-        private readonly MfaPolicy $policy,
     ) {}
 
     public function password(Request $request, int $invitation): RedirectResponse
@@ -70,15 +68,10 @@ final class FirstFactorController extends Controller
         $valid = $request->validate([
             ...$this->usernameRules($reservation),
             'password' => ['required', 'string', 'confirmed', Password::defaults()],
-            // A password does not stand in for a factor the account still has: say so before the link is used up
-            // (ADR-0029). Checked here, before complete(), so an unticked box leaves the invitation open.
-            ...($reservation->kind === InvitationKind::Recovery && $this->policy->hasSecondFactor($this->accountFor($reservation))
-                ? ['second_factor_acknowledged' => ['accepted']]
-                : []),
-        ], ['second_factor_acknowledged.accepted' => __('invitations.redeem.second_factor_required')]);
+        ]);
         $username = $reservation->kind === InvitationKind::Recovery ? null : (string) $valid['username'];
 
-        $redeemed = $this->complete($request, $reservation, LoginMethod::Password, $username, FirstFactor::password((string) $valid['password']));
+        $redeemed = $this->complete($request, $reservation, LoginMethod::Password, $username, FirstFactor::password((string) $valid['password']), $request->boolean('second_factor_acknowledged'));
 
         return redirect()->to($this->home($redeemed));
     }
@@ -133,18 +126,22 @@ final class FirstFactorController extends Controller
         return response()->json(['redirect' => $this->home($redeemed)]);
     }
 
-    private function complete(Request $request, Reservation $reservation, LoginMethod $method, ?string $username, FirstFactor $factor): RedeemedInvitation
+    private function complete(Request $request, Reservation $reservation, LoginMethod $method, ?string $username, FirstFactor $factor, bool $factorAcknowledged = false): RedeemedInvitation
     {
         // Password and passkey belong to the account: the identity names it by its key.
         $claim = new IdentityClaim($method, 'local', (string) $reservation->accountId, username: $username, displayName: $username, usernameChosen: $username !== null);
 
         try {
-            $redeemed = $this->invitations->complete($reservation, $claim, $factor, (string) $request->ip());
+            $redeemed = $this->invitations->complete($reservation, $claim, $factor, (string) $request->ip(), $factorAcknowledged);
         } catch (UsernameTaken) {
             // Taken between the check and the account (#208): the person's to fix. The reservation is kept (nothing
             // was used up), the passkey options are gone with this request, so the page asks for new ones.
             throw ValidationException::withMessages(['username' => __('invitations.redeem.username_taken')]);
-        } catch (InvitationNotRedeemable) {
+        } catch (InvitationNotRedeemable $refused) {
+            if ($refused->reason === InvitationNotRedeemable::FACTOR_UNACKNOWLEDGED) {
+                // Nothing was used up and the reservation stays: tick the box and send it again.
+                throw ValidationException::withMessages(['second_factor_acknowledged' => __('invitations.redeem.second_factor_required')]);
+            }
             Reservation::forget($request->session(), $reservation->invitationId);
             abort(403, __('invitations.redeem.reservation_gone'));
         }

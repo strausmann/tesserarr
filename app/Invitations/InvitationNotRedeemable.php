@@ -41,6 +41,12 @@ final class InvitationNotRedeemable extends RuntimeException
     /** A setup code while an operator exists (task 11): the first run is over. */
     public const SETUP_CLOSED = 'setup_closed';
 
+    /**
+     * A recovery of an account that has a second factor, through a way that does not prove it, without the
+     * acknowledgement that it will be asked for (ADR-0029).
+     */
+    public const FACTOR_UNACKNOWLEDGED = 'factor_unacknowledged';
+
     public function __construct(public readonly string $reason)
     {
         parent::__construct('invitation_not_redeemable');

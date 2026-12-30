@@ -32,4 +32,9 @@ der deinem Konto einen neuen Anmeldeweg hinzufügt. Freigaben, Token und Verlauf
 du überall abgemeldet.
 
 Entfernt dein Link keinen Faktor und hat dein Konto noch einen, wähle beim Öffnen **einen neuen Passkey**. Nach einem
-Passwort verlangt Tesserarr den vorhandenen Faktor oder einen Wiederherstellungscode.
+Passwort, oder nach einem Anmeldeanbieter, der nicht als zweiter Faktor zählt, verlangt Tesserarr den vorhandenen
+Faktor oder einen Wiederherstellungscode. Dass du das weißt, bestätigst du mit einem Haken, bevor der Link verbraucht
+wird.
+
+Bist du angemeldet, aber am zweiten Faktor hängengeblieben? Öffne den Link trotzdem: Du kannst den Faktor eingeben
+oder dich abmelden und die Einladung einlösen.

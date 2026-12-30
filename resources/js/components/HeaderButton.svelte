@@ -19,13 +19,26 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         token = null,
         error = '',
         divider = false,
-    }: { token?: string | null; error?: string; divider?: boolean } = $props();
+        locked = false,
+        acknowledged = false,
+    }: {
+        token?: string | null;
+        error?: string;
+        divider?: boolean;
+        locked?: boolean;
+        acknowledged?: boolean;
+    } = $props();
 
     let busy = $state(false);
 
     function handOver(): void {
         busy = true;
-        handOverInvitation(router, token ?? '', () => (busy = false));
+        handOverInvitation(
+            router,
+            token ?? '',
+            () => (busy = false),
+            acknowledged,
+        );
     }
 </script>
 
@@ -38,7 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <button
         type="button"
         class="tr-button tr-header"
-        disabled={busy}
+        disabled={busy || (locked && !acknowledged)}
         aria-busy={busy}
         onclick={handOver}
     >

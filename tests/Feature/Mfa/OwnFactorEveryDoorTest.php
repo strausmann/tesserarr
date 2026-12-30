@@ -11,6 +11,7 @@ use App\Identity\AttachReason;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
 use App\Identity\LoginMethod;
+use App\Identity\Oidc\OidcProvider;
 use App\Invitations\Invitation;
 use App\Invitations\InvitationKind;
 use App\Invitations\InvitationService;
@@ -27,6 +28,7 @@ use App\Settings\Settings;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
+use Inertia\Inertia;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\Passkeys\VirtualAuthenticator;
 
@@ -369,4 +371,114 @@ it('counts no second factor from a setup that was never confirmed', function () 
     $this->signedInWithPasswordOnly($user);
     expectDoor($user, 'in');
     expect(SessionAuthContext::of(session()->driver(), $user)?->secondFactorAt)->toBeNull();
+});
+
+/** Redeems the recovery invitation $token through an upstream way, as its buttons do. */
+function redeemUpstream(string $way, string $token, bool $acknowledged, UpstreamMfaTrust $trust, bool $proven = false): TestResponse
+{
+    $tick = $acknowledged ? ['second_factor_acknowledged' => '1'] : [];
+    config(['app.url' => 'https://tesserarr.example.org']);
+    if ($way === 'oidc') {
+        $provider = OidcProvider::query()->where('slug', 'home')->first() ?? oidcProvider(attributes: ['mfa_trust' => $trust]);
+
+        return oidcSignIn($provider, ['sub' => 'recovered', 'auth_time' => time(), ...($proven ? ['amr' => ['mfa']] : [])], ['intent' => 'redeem', 'token' => $token, ...$tick]);
+    }
+    if ($way === 'plex') {
+        fakePlex();
+        enablePlex();
+        app(Settings::class)->set('login.plex.mfa_trust', $trust->value, Actor::cli('test'));
+
+        return plexSignIn(['intent' => 'redeem', 'token' => $token, ...$tick]);
+    }
+    enableHeaderAuth();
+    app(Settings::class)->set('login.header.mfa_trust', $trust->value, Actor::cli('test'));
+    test()->post(route('header.invitation'), ['token' => $token, ...$tick]);
+
+    return headerEntry();
+}
+
+it('does not use a recovery link up through a way that leaves the factor unproven and unacknowledged', function (string $way, string $role, UpstreamMfaTrust $trust) {
+    [$user] = doorAccount($role, 'app');
+    $issued = app(InvitationService::class)->issue(Actor::console(), InvitationKind::Recovery, $user);
+    $trusted = $role === 'user' && $trust === UpstreamMfaTrust::TrustUpstream;
+
+    $response = redeemUpstream($way, $issued->plainToken, false, $trust);
+
+    $invitation = Invitation::query()->findOrFail($issued->invitation->id);
+    if ($trusted) {
+        $response->assertRedirect(route('home'));
+        expect($invitation->redeemed_at)->not->toBeNull();
+        expectDoor($user, 'in');
+
+        return;
+    }
+    $response->assertRedirect(route('invite.show'))->assertSessionHasErrors('token');
+    $this->assertGuest('web');
+    expect($invitation->redeemed_at)->toBeNull();
+
+    // The same link, ticked: used up, and the factor is asked for.
+    $this->flushSession();
+    redeemUpstream($way, $issued->plainToken, true, $trust)->assertRedirect(route('home'));
+    expect($invitation->refresh()->redeemed_at)->not->toBeNull();
+    expectDoor($user, 'challenge');
+})->with(['oidc', 'plex', 'header'])->with(['user', 'admin'])->with([UpstreamMfaTrust::RequireOwnFactor, UpstreamMfaTrust::TrustUpstream]);
+
+it('needs no tick when the ID token itself proves a factor and the provider is trusted for that', function () {
+    [$user] = doorAccount('user', 'passkey');
+    $issued = app(InvitationService::class)->issue(Actor::console(), InvitationKind::Recovery, $user);
+
+    redeemUpstream('oidc', $issued->plainToken, false, UpstreamMfaTrust::TrustIfProven, proven: true)->assertRedirect(route('home'));
+
+    expect(Invitation::query()->findOrFail($issued->invitation->id)->redeemed_at)->not->toBeNull();
+    expectDoor($user, 'in');
+});
+
+it('names the providers that need the tick', function (string $role, UpstreamMfaTrust $trust, bool $locked) {
+    $provider = oidcProvider(attributes: ['mfa_trust' => $trust]);
+    enablePlex();
+    app(Settings::class)->set('login.plex.mfa_trust', $trust->value, Actor::cli('test'));
+    [$user] = doorAccount($role, 'app');
+    $token = app(InvitationService::class)->issue(Actor::console(), InvitationKind::Recovery, $user)->plainToken;
+
+    $this->post(route('invite.check'), ['token' => $token])->assertInertia(fn (Assert $page) => $page
+        ->where('invitation.unproven', $locked ? ['oidc:'.$provider->slug, 'plex'] : [])
+        ->where('owes', null));
+})->with([
+    'user, asks for its factor' => ['user', UpstreamMfaTrust::RequireOwnFactor, true],
+    'user, trusted' => ['user', UpstreamMfaTrust::TrustUpstream, false],
+    'admin, trusted' => ['admin', UpstreamMfaTrust::TrustUpstream, true],
+    'user, trusted if proven' => ['user', UpstreamMfaTrust::TrustIfProven, true],
+]);
+
+it('offers a half signed-in person the factor or signing out, and the link works after signing out', function () {
+    [$user] = doorAccount('user', 'passkey');
+    $token = app(InvitationService::class)->issue(Actor::console(), InvitationKind::Recovery, $user)->plainToken;
+
+    $this->signedInWithPasswordOnly($user)->post(route('invite.check'), ['token' => $token])
+        ->assertInertia(fn (Assert $page) => $page->where('owes', 'challenge')->where('invitation.account', $user->username));
+    $this->postJson(route('logout'))->assertNoContent();
+    $this->assertGuest('web');
+    $this->post(route('invite.check'), ['token' => $token])->assertInertia(fn (Assert $page) => $page->where('owes', null));
+    $this->post(route('invite.reserve'), ['token' => $token])->assertRedirect(route('invite.reserved', Invitation::query()->sole()->id));
+});
+
+it('tells an account that still has to set a factor up to do that or to sign out', function () {
+    [$user] = doorAccount('admin', 'none');
+    $token = app(InvitationService::class)->issue(Actor::cli('test'))->plainToken;
+
+    $this->signedInWithPasswordOnly($user)->post(route('invite.check'), ['token' => $token])
+        ->assertInertia(fn (Assert $page) => $page->where('owes', 'enroll'));
+});
+
+it('answers a form and a background reload of an open page without sending it away', function () {
+    [$user] = doorAccount('user', 'app');
+    $inertia = ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) Inertia::getVersion()];
+    $required = ['error' => 'mfa_required', 'next' => 'challenge'];
+
+    $this->signedInWithPasswordOnly($user);
+    $this->put('/account/pgp-key', ['pgp_public_key' => 'x'], $inertia)->assertForbidden()->assertJson($required);
+    $this->get('/account', [...$inertia, 'X-Inertia-Partial-Component' => 'account/Security', 'X-Inertia-Partial-Data' => 'ways'])
+        ->assertForbidden()->assertJson($required);
+    // A visit is the person leaving the page anyway.
+    $this->get('/account', $inertia)->assertRedirect(route('mfa.challenge'));
 });

@@ -23,10 +23,11 @@ export function handOverInvitation(
     router: Poster,
     token: string,
     done: () => void,
+    acknowledged: boolean = false,
 ): void {
     router.post(
         HEADER_INVITATION_URL,
-        { token },
+        acknowledged ? { token, second_factor_acknowledged: '1' } : { token },
         { preserveScroll: true, onFinish: done },
     );
 }

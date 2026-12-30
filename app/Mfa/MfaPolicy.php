@@ -106,6 +106,20 @@ final class MfaPolicy
         };
     }
 
+    /**
+     * Whether redeeming a recovery invitation through this way proves the account's own factor by itself
+     * (ADR-0029): a new passkey does, a password does not, and an upstream sign-in does when the door would
+     * let it through (trust of the method, never for administrative permissions).
+     */
+    public function redemptionProves(User $user, LoginMethod $method, string $providerKey, MfaEvidence $evidence): bool
+    {
+        return match ($method) {
+            LoginMethod::Passkey => true,
+            LoginMethod::Password => false,
+            LoginMethod::Oidc, LoginMethod::Plex, LoginMethod::Header => $this->isSatisfied($user, SessionAuthContext::upstream($user, $method, $evidence, $providerKey)),
+        };
+    }
+
     /** Whether the account has a second factor of its own: a confirmed authenticator app or a passkey. */
     public function hasSecondFactor(User $user): bool
     {

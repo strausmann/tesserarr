@@ -20,10 +20,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         providers,
         token = null,
         error = '',
+        locked = [],
+        acknowledged = false,
     }: {
         providers: OidcButton[];
         token?: string | null;
         error?: string;
+        /** Slugs that wait for the acknowledgement of a recovery (ADR-0029). */
+        locked?: string[];
+        acknowledged?: boolean;
     } = $props();
 
     let busy = $state<string | null>(null);
@@ -32,7 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     function start(slug: string): void {
         busy = slug;
-        startOidc(router, slug, token, () => (busy = null));
+        startOidc(router, slug, token, () => (busy = null), acknowledged);
     }
 </script>
 
@@ -45,7 +50,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <button
                 type="button"
                 class="tr-button tr-oidc"
-                disabled={busy !== null}
+                disabled={
+                    busy !== null ||
+                    (!acknowledged && locked.includes(provider.slug))
+                }
                 aria-busy={busy === provider.slug}
                 onclick={() => start(provider.slug)}
             >
