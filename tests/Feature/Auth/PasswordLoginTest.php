@@ -335,7 +335,8 @@ it('labels the field "Username or email" / "Benutzername oder E-Mail"', function
     expect($label('en'))->toBe('Username or email')
         ->and($label('de'))->toBe('Benutzername oder E-Mail');
     // The page shows that key as the label of the field named "login".
-    expect(file_get_contents(resource_path('js/pages/auth/Login.svelte')))->toContain("name=\"login\" label={t('login.name')}");
+    // The formatter puts the attributes of a long tag on lines of their own.
+    expect(file_get_contents(resource_path('js/pages/auth/Login.svelte')))->toMatch("/name=\"login\"\s+label=\{t\('login\.name'\)\}/");
 });
 
 it('lets a guest choose the language of the sign-in page', function () {

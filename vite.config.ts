@@ -142,13 +142,12 @@ export default defineConfig({
             'playwright-report/**',
             'test-results/**',
             'composer.json',
-            'resources/js/components/ui/*',
+            // The shadcn-svelte components, one folder each, stay as taken over.
+            // The components written here lie directly in ui/ and are formatted.
+            'resources/js/components/ui/*/**',
             'resources/views/mail/*',
             // Generated: a Scramble export (scripts/test_openapi_quality.py).
             'scripts/fixtures/**',
-            // oxfmt 0.84 formats Svelte files by default. They were not formatted
-            // before; switching it on rewrites 78 files and is a change of its own.
-            '**/*.svelte',
             'website/**',
         ],
         sortTailwindcss: {
