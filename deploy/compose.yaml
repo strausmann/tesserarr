@@ -1,0 +1,137 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# The central instance for a real installation: PostgreSQL 18, the one-off
+# "migrate" step and web, worker, scheduler and reverb from the same image.
+# Settings and secrets come from .env next to this file (start from env.example).
+# Data lives in bind mounts below ./data: back up that folder.
+# Guide: https://strausmann.github.io/tesserarr/install/getting-started/
+name: tesserarr
+
+x-app: &app
+    image: docker.io/bstrausmann/tesserarr:${TESSERARR_IMAGE_TAG:?set TESSERARR_IMAGE_TAG in .env}
+    pull_policy: missing
+    restart: unless-stopped
+    env_file:
+        - path: .env
+          required: true
+    environment:
+        TESSERARR_ROLE: central
+        DB_CONNECTION: pgsql
+        DB_HOST: postgres
+        DB_PORT: '5432'
+        DB_DATABASE: tesserarr
+        DB_USERNAME: tesserarr
+        BROADCAST_CONNECTION: reverb
+        REVERB_HOST: reverb
+        REVERB_PORT: '8081'
+        REVERB_SCHEME: http
+    depends_on:
+        postgres:
+            condition: service_healthy
+        migrate:
+            condition: service_completed_successfully
+
+services:
+    postgres:
+        image: postgres:18.7-trixie@sha256:c699303802144847d238196173655dbbecf7a96aeca1565f2b02eb671a1f0b6b
+        pull_policy: missing
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: tesserarr
+            POSTGRES_USER: tesserarr
+            POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+        volumes:
+            # PostgreSQL 18 keeps its data below /var/lib/postgresql.
+            - ./data/postgresql:/var/lib/postgresql
+        # PostgreSQL keeps the password of its first start, so "prepare" checks it before.
+        depends_on:
+            prepare:
+                condition: service_completed_successfully
+        healthcheck:
+            test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'tesserarr', '-d', 'tesserarr']
+            interval: 5s
+            timeout: 3s
+            retries: 30
+
+    # Docker creates a missing bind folder for root; the application runs as user
+    # 10001 and writes its backups there. It also refuses a database password that
+    # is still CHANGE_ME. Runs once per "up", with no network.
+    prepare:
+        image: docker.io/bstrausmann/tesserarr:${TESSERARR_IMAGE_TAG:?set TESSERARR_IMAGE_TAG in .env}
+        pull_policy: missing
+        user: '0:0'
+        entrypoint: ['sh', '-c']
+        command:
+            - >-
+                case "$$DB_PASSWORD" in ''|CHANGE_ME) echo 'prepare: set DB_PASSWORD in .env (empty or still CHANGE_ME)' >&2; exit 1;; esac;
+                chown 10001:10001 /var/lib/tesserarr/backups
+        environment:
+            DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+        network_mode: none
+        restart: 'no'
+        healthcheck:
+            disable: true
+        volumes:
+            - ./data/backups:/var/lib/tesserarr/backups
+
+    # Backs up the database, then migrates. The other containers start only
+    # after it has finished successfully.
+    migrate:
+        <<: *app
+        command: ['artisan', 'tesserarr:migrate']
+        restart: 'no'
+        depends_on:
+            postgres:
+                condition: service_healthy
+            prepare:
+                condition: service_completed_successfully
+        healthcheck:
+            disable: true
+        volumes:
+            - ./data/backups:/var/lib/tesserarr/backups
+
+    web:
+        <<: *app
+        command: ['web']
+        ports:
+            - '${TESSERARR_HTTP_BIND:-127.0.0.1:8080}:8080'
+        volumes:
+            # The status page lists the backups and warns when the folder cannot be written.
+            - ./data/backups:/var/lib/tesserarr/backups
+            # Media on this host (media shares without a satellite), read-only.
+            # The folder is set with TESSERARR_MEDIA_DIR in .env; empty means none.
+            - ${TESSERARR_MEDIA_DIR:-./data/media}:/media:ro
+
+    worker:
+        <<: *app
+        command: ['worker']
+        healthcheck:
+            test: ['CMD', 'php', '/app/artisan', 'tesserarr:health', '--role=worker']
+            interval: 60s
+            timeout: 30s
+            start_period: 120s
+            retries: 3
+        volumes:
+            # The same media folder as on "web": the worker scans it.
+            - ${TESSERARR_MEDIA_DIR:-./data/media}:/media:ro
+
+    scheduler:
+        <<: *app
+        command: ['scheduler']
+        healthcheck:
+            test: ['CMD', 'php', '/app/artisan', 'tesserarr:health', '--role=scheduler']
+            interval: 60s
+            timeout: 30s
+            start_period: 120s
+            retries: 3
+
+    reverb:
+        <<: *app
+        command: ['reverb']
+        healthcheck:
+            test: ['CMD', 'php', '/app/artisan', 'tesserarr:health', '--role=reverb']
+            interval: 60s
+            timeout: 30s
+            start_period: 60s
+            retries: 3

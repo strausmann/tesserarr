@@ -13,3 +13,13 @@ and no quality profiles, so nothing else is read. The limits and failure classes
 **Status:** available since 0.1.0; see [Connections](/tesserarr/admin/connections/).
 
 **Addresses:** the address may be private on purpose (your services run in your own network). Whoever may manage connections can therefore have Tesserarr probe any host it can reach; see [Connections](/tesserarr/admin/connections/#who-can-scan-your-network).
+
+## Check it
+
+```bash
+docker compose exec web php artisan tesserarr:connection:test --kind prowlarr
+```
+
+```text
+Prowlarr [prowlarr] prowlarr: ok, version 2.0.5, 7 ms
+```

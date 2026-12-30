@@ -126,3 +126,18 @@ einer Stelle, durch die der Test nicht läuft. Ein neuer Ablauf, der eine Adress
 
 Die Verschlüsselung schützt vor einem gestohlenen Datenbankabzug, einer Sicherung und einem weitergegebenen Protokoll.
 Sie schützt nicht vor jemandem, der die laufende Anwendung übernommen hat: Sie hält die Schlüssel, solange sie läuft.
+
+## Prüfe es
+
+Zählt nur und ändert nichts. Passt `TESSERARR_PII_KEY` nicht zur Datenbank, scheitert der Befehl mit
+`Could not decrypt the data.`:
+
+```bash
+docker compose exec web php artisan tesserarr:pii:rotate --dry-run
+```
+
+```text
+users.email: 0 of 1 would be re-encrypted
+users.pending_email: 0 of 0 would be re-encrypted
+...
+```

@@ -13,7 +13,7 @@ setzt du dort, nicht hier. Jede Version ergänzt die Variablen ihrer Funktionen 
 | --- | --- |
 | `APP_KEY` | Schlüssel für Sitzungen und verschlüsselte Werte. Erzeuge ihn einmal mit `artisan key:generate --show` und bewahre ihn auf: ohne ihn lassen sich verschlüsselte Werte nicht mehr lesen. Auch die Wiederherstellungscodes des zweiten Faktors hängen an ihm: Für einen Wechsel trägst du den alten Schlüssel in `APP_PREVIOUS_KEYS` ein (kommagetrennt), sonst funktioniert kein Wiederherstellungscode mehr. Der alte Schlüssel darf erst aus `APP_PREVIOUS_KEYS`, wenn nichts mehr an ihm hängt: siehe [wann ein alter Schlüssel gehen darf](/tesserarr/de/admin/mfa-and-recovery/#wann-ein-alter-schlüssel-aus-app_previous_keys-darf). Geheim. |
 | `APP_URL` | Die Adresse, unter der die Weboberfläche geöffnet wird, zum Beispiel `https://media.example.org`. |
-| `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | Die PostgreSQL-18-Datenbank der Zentrale. `DB_PASSWORD` ist geheim. |
+| `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | Die PostgreSQL-18-Datenbank der Zentrale. `DB_PASSWORD` ist geheim. `migrate` und `restore` verbinden sich damit auch mit der Wartungsdatenbank `postgres`. |
 | `TESSERARR_PII_KEY` | Schlüssel für Personendaten (die E-Mail-Adressen und PGP-Schlüssel): 32 Bytes, roh oder als `base64:` gefolgt von 32 Bytes in Base64, zum Beispiel von `echo "base64:$(openssl rand -base64 32)"`. Muss sich von `APP_KEY` unterscheiden; ohne ihn startet die Zentrale nicht. Geheim. Siehe [Personendaten](/tesserarr/de/admin/privacy/). |
 | `TESSERARR_BLIND_INDEX_KEY` | Schlüssel des Blindindex, über den eine Adresse gefunden wird: mindestens 32 Bytes, erzeugt wie `TESSERARR_PII_KEY`, aber ein anderer Wert. Ein Wechsel braucht `tesserarr:pii:rotate`. Geheim. |
 
@@ -100,3 +100,88 @@ Normalbetrieb ungesetzt: Eine gesetzte Variable sperrt ihr Feld in der Oberfläc
 | `TESSERARR_RELEASE_CHECK` | `false` | Nur auf Wunsch. `true`: Die Zentrale fragt alle sechs Stunden bei den GitHub-Releases von Tesserarr nach, ob es eine neuere Version gibt, nur mit dem User-Agent `Tesserarr`; der Betreiber sieht es unter „Über“. `false` sendet nichts. Siehe [Version und Aktualisierungen](/tesserarr/de/using/updates/). |
 | `TESSERARR_RELEASE_CHECK_TIMEOUT` | `5` | Sekunden, die die Prüfung auf eine Antwort wartet. |
 | `TESSERARR_RELEASE_CHECK_URL` | das neueste Release von `strausmann/tesserarr` auf `api.github.com` | Wo die Prüfung fragt, für einen Spiegel, der wie die Releases-API von GitHub antwortet. |
+
+## Variablen der Compose-Datei
+
+`deploy/compose.yaml` liest drei weitere aus der `.env`: `TESSERARR_IMAGE_TAG` (der Image-Tag, Pflicht),
+`TESSERARR_HTTP_BIND` (wo der Webserver auf dem Host lauscht, Standard `127.0.0.1:8080`) und `TESSERARR_MEDIA_DIR` (ein
+Ordner mit Medien auf diesem Host, nur lesend als `/media` eingehängt; leer heißt keiner).
+
+## Die Adresse der Instanz ändern
+
+Trag den neuen Wert in `APP_URL` und im Proxy oder [Tunnel](/tesserarr/de/install/tunnels/) ein, dann
+`docker compose up -d --wait`. Live-Updates und Links in Mails folgen `APP_URL`, und der alte Hostname wird ab dann mit
+`400` beantwortet. Ändere außerdem:
+
+- **Passkeys** funktionieren nur unter dem alten Hostnamen, es sei denn, `TESSERARR_PASSKEY_RP_ID` ist eine Domain, die
+  beide abdeckt. Die Leute melden sich anders an und legen einen neuen Passkey an.
+- **OpenID-Connect-Anbieter**: Trag bei jedem Anbieter die neue Weiterleitungsadresse ein.
+- **Satelliten**: Setz die neue `TESSERARR_CENTRAL_URL` und führe auf jedem `docker compose up -d` aus. Ein `restart`
+  behält den alten Wert.
+- `TESSERARR_TRUSTED_HOSTS`, `REVERB_ALLOWED_ORIGINS` und `TESSERARR_PASSKEY_ORIGINS`, falls du sie gesetzt hast.
+
+`docker compose exec web php artisan tesserarr:selftest` nennt dann unter *Passkey-Host* den Host, an den die Passkeys gebunden sind.
+
+## Ein Passwort oder ein Reverb-Geheimnis ändern
+
+**Datenbank-Passwort.** PostgreSQL behält das Passwort seines ersten Starts, ändere es also auch in der Datenbank. Tipp
+das neue Passwort zweimal ein, wenn `psql` danach fragt, damit es nicht in der Shell-Historie landet:
+
+```bash
+docker compose exec postgres psql -U tesserarr -c '\password tesserarr'
+```
+
+Trag denselben Wert als `DB_PASSWORD` in die `.env` ein und führe `docker compose up -d --wait` aus.
+
+**Reverb.** Setz in der `.env` neue Werte für `REVERB_APP_KEY` und `REVERB_APP_SECRET` und führe
+`docker compose up -d --wait` aus. Offene Seiten verbinden sich nach dem Neuladen wieder.
+
+Nach jeder dieser Änderungen meldet der Selbsttest keinen Fehler:
+
+```bash
+docker compose exec web php artisan tesserarr:selftest
+```
+
+```text
+OK    database       The database answers.
+OK    reverb         The WebSocket server answers.
+...
+Result: ok
+```
+
+Die Schlüssel `APP_KEY`, `TESSERARR_PII_KEY` und `TESSERARR_BLIND_INDEX_KEY` werden anders gewechselt: siehe die Tabellen
+oben und [ohne die Schlüssel](/tesserarr/de/admin/backups-and-upgrades/#ohne-die-schlüssel).
+
+**Andere Geheimnisse** erneuerst du dort, wo sie benutzt werden:
+
+| Geheimnis | So erneuerst du es |
+| --- | --- |
+| API-Schlüssel von Sonarr, Radarr, Prowlarr oder Syncthing | Im Dienst einen neuen Schlüssel erzeugen, dann die [Verbindung](/tesserarr/de/admin/connections/) bearbeiten und ihn eintragen. |
+| Plex-Token | **Erneut anmelden** auf der Seite der Verbindung. |
+| Client-Secret eines OpenID-Connect-Anbieters | Beim Anbieter ein neues erzeugen und auf der Seite des Anbieters unter [Anmeldung](/tesserarr/de/admin/login-methods/#openid-connect) eintragen. |
+| Geheimnis der Header-Anmeldung | Den neuen Wert im Wächter und in `TESSERARR_HEADER_AUTH_SECRET` setzen, dann `docker compose up -d --wait`. Solange beide nicht übereinstimmen, melde dich anders an. |
+| Passwort oder Token des Mail-Kontos | Auf der [Seite der Mail-Einstellungen](/tesserarr/de/admin/mail/) neu eintragen. |
+| Satelliten-Token | Den Satelliten widerrufen und neu registrieren ([Satellit](/tesserarr/de/install/satellite/#widerrufen)). |
+| API-Token eines Kontos | Widerrufen und ein neues ausstellen ([Rollen und Token](/tesserarr/de/admin/roles-and-tokens/)). |
+| Token eines Tunnels | Den neuen in `tunnel.env` eintragen, dann `docker compose up -d tunnel` ([Tunnel](/tesserarr/de/install/tunnels/)). |
+
+## Prüfe es
+
+Im Produktivbetrieb startet die Instanz nicht, solange ein Geheimnis leer oder noch `CHANGE_ME` ist: `APP_KEY`, die
+beiden Schlüssel für personenbezogene Daten, `DB_PASSWORD` und, mit Reverb, dessen drei Werte. `docker compose up` bricht
+dann bei `prepare` oder `migrate` ab, und `docker compose logs` nennt die Variable. Compose selbst bricht nur bei
+fehlendem `TESSERARR_IMAGE_TAG` oder `DB_PASSWORD` ab. Mit vollständiger `.env` listet es die Dienste:
+
+```bash
+docker compose config --services
+```
+
+```text
+postgres
+prepare
+migrate
+reverb
+scheduler
+web
+worker
+```

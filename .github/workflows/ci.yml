@@ -636,6 +636,12 @@ jobs:
           PYTHONDONTWRITEBYTECODE: '1'
         run: python3 -m pytest scripts/ -q
 
+      # The rules the experiments draw their conclusions from, without the services.
+      - name: Experiment self-test
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: python3 -m unittest discover -s e2e/experiments/v2
+
       # The release runs only at night and only from main. Load its configuration here, with the locked
       # toolchain and without lifecycle scripts, so a plugin that cannot be loaded fails the pull request.
       - name: Set up Node

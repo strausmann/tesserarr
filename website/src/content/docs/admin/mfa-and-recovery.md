@@ -122,3 +122,18 @@ back in other than the ones listed above.
 `user.totp_setup`, `user.totp_enable`, `user.totp_remove`, `user.passkey_add`, `user.passkey_rename`,
 `user.passkey_remove`, `user.recovery_codes`, `user.recovery_code_use`, `user.factor_reset`. No entry holds a code, a
 secret or the name of a passkey.
+
+## Check it
+
+```bash
+docker compose exec web php artisan tesserarr:setup:status --user alice
+```
+
+```text
+second_factor  open            required
+mail           open            optional
+...
+3 of 7 steps handled. Next: second_factor.
+```
+
+`second_factor` says `done` once the account has its factor and unused recovery codes.

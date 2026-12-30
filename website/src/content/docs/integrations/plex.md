@@ -28,3 +28,15 @@ you can paste a token instead.
 ## Media shares from your libraries
 
 The libraries of a Plex connection that answers can be taken over as media shares, with the folders as Plex sees them translated to the folders Tesserarr sees ([Media shares](/tesserarr/admin/media-shares/#create-media-shares-from-plex)). Tesserarr only reads the libraries; it writes nothing to Plex. A share made this way remembers the connection and the library it came from.
+
+## Check it
+
+```bash
+docker compose exec web php artisan tesserarr:connection:test --kind plex
+```
+
+```text
+Plex [plex] plex: ok, version 1.42.2, 42 ms
+```
+
+`unauthorized` means that the token is not valid any more: sign in to Plex again.

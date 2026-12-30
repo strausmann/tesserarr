@@ -26,3 +26,18 @@ inside the app at `/docs/api` (Scalar, for signed-in users).
    missing or is new. Run the export and commit the file with the change of the route.
 2. **API quality gate.** `scripts/openapi_quality.py` reads the exported document and fails on any operation without
    the items in the table above. Run it locally with `python3 scripts/openapi_quality.py`.
+
+## Check it
+
+Issue a token for one permission and ask who it is:
+
+```bash
+docker compose exec web php artisan tesserarr:token:issue --name check --preset arr alice
+curl -s -H "Authorization: Bearer <token>" https://media.example.org/api/v1/me
+```
+
+```text
+{"id":1,"username":"alice","display_name":"Alice","permissions":["catalog.browse"]}
+```
+
+Revoke it afterwards with `tesserarr:token:revoke <id>`; the id is the number before the `|`.

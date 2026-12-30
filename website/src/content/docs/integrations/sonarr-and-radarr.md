@@ -27,3 +27,15 @@ an SABnzbd download client, and imports what arrives over Syncthing.
 **Status:** available since 0.1.0; see [Connections](/tesserarr/admin/connections/).
 
 **Addresses:** the address may be private on purpose (your services run in your own network). Whoever may manage connections can therefore have Tesserarr probe any host it can reach; see [Connections](/tesserarr/admin/connections/#who-can-scan-your-network).
+
+## Check it
+
+```bash
+docker compose exec web php artisan tesserarr:connection:test --kind sonarr
+docker compose exec web php artisan tesserarr:connection:test --kind radarr
+```
+
+```text
+Sonarr [sonarr] sonarr: ok, version 4.0.15, 6 ms
+Radarr [radarr] radarr: ok, version 6.0.4, 6 ms
+```

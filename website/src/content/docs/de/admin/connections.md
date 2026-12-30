@@ -118,3 +118,17 @@ bleibt bei seiner Adresse. Vergib `connections.manage` nur an Menschen, denen du
 ## Entfernen
 
 **Verbindung entfernen** vergisst Adresse und Schlüssel. Am Dienst ändert sich nichts.
+
+## Prüfe es
+
+```bash
+docker compose exec web php artisan tesserarr:connection:test --all
+```
+
+```text
+Plex [plex] plex: ok, version 1.42.2, 42 ms
+Sonarr [sonarr] sonarr: ok, version 4.0.15, 6 ms
+Syncthing [syncthing] syncthing: ok, version v2.2.0, 6 ms
+```
+
+Der Befehl endet nur dann mit Code 0, wenn jede Verbindung `ok` ist.

@@ -104,6 +104,7 @@ export default defineConfig({
           { slug: "developers/architecture" },
           { slug: "developers/api" },
           { slug: "developers/writing-docs" },
+          { slug: "developers/experiments" },
         ]),
       ],
       plugins: [

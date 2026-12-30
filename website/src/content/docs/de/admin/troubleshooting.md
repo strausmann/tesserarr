@@ -11,5 +11,29 @@ description: Erste Prüfungen, wenn etwas nicht funktioniert.
 | Jede Anfrage scheint vom Proxy zu kommen | `TESSERARR_TRUSTED_PROXIES` nennt den Proxy, und der Proxy setzt `X-Forwarded-For`. Die Prüfung *Reverse Proxy* des Selbsttests warnt davor ([Details](/tesserarr/de/install/reverse-proxy/#wenn-dem-proxy-nicht-vertraut-wird)). |
 | Eine Seite zeigt „Live getrennt“ | Die Live-Verbindung fehlt: [Prüfungen auf der Statusseite](/tesserarr/de/admin/status/#wenn-die-seite-live-getrennt-zeigt). |
 | `413` bei einer API-Anfrage | Der Körper ist größer als 64 KiB, die Grenze von `/api/`. |
+| `400` bei jeder Anfrage über einen Proxy oder eine Gesundheitsprüfung | Die Kopfzeile `Host` ist weder der Host aus `APP_URL` noch in `TESSERARR_TRUSTED_HOSTS` eingetragen ([Konfiguration](/tesserarr/de/install/configuration/)). |
+| `migrate` meldet „the backup directory is not writable“ | Der Sicherungsordner gehört einem anderen Benutzer als `10001`. Der Dienst `prepare` der [Compose-Vorlage](/tesserarr/de/install/getting-started/) stellt das ein. |
+| `migrate` meldet „There is no database called tesserarr“ | Eine Datenbank wurde von Hand umbenannt oder entfernt. Die Ausgabe nennt die von einer Wiederherstellung aufgehobenen Datenbanken und den Befehl, der eine zurückbenennt. |
+| Das Log meldet `database "tesserarr" is not currently accepting connections` | Eine Wiederherstellung läuft, oder eine wurde abgebrochen: [was zu tun ist](/tesserarr/de/admin/backups-and-upgrades/#wenn-eine-wiederherstellung-abgebrochen-wurde). |
+| `migrate` meldet „Migration failed“ | `up` nicht wiederholen: [wenn eine Migration scheitert](/tesserarr/de/admin/backups-and-upgrades/#wenn-eine-migration-scheitert). |
+| `prepare` oder `migrate` bricht mit „empty or still CHANGE_ME“ ab | Gib den genannten Variablen in der `.env` einen Wert ([Konfiguration](/tesserarr/de/install/configuration/)). Ist PostgreSQL schon mit `CHANGE_ME` gestartet, ändere auch dort das Passwort ([so](/tesserarr/de/install/configuration/#ein-passwort-oder-ein-reverb-geheimnis-ändern)). |
+| Der Selbsttest schlägt bei *Gespeicherte Geheimnisse* oder *Schlüssel für personenbezogene Daten* fehl | Ein Schlüssel in der `.env` gehört nicht zu den Daten: [die Schlüssel prüfen](/tesserarr/de/admin/backups-and-upgrades/#die-schlüssel-prüfen). |
+| Der WebSocket antwortet mit Fehler `4009` oder `4001` | `4009`: Die Seite wurde unter einer anderen Adresse als `APP_URL` geöffnet. `4001`: Der Schlüssel in der Anfrage ist nicht `REVERB_APP_KEY`. |
+| Ein Satellit ist `unhealthy` | Kein Lebenszeichen wurde beantwortet: `docker compose logs tesserarr-satellite` auf dem Host des Satelliten ([Satellit](/tesserarr/de/install/satellite/#gesundheitsprüfung)). |
+| Der Selbsttest schlägt bei *Queue-Worker*, *Scheduler* oder *Live-Updates* fehl | `docker compose ps`, dann `docker compose logs <dienst>` für `worker`, `scheduler` oder `reverb`; `docker compose restart <dienst>` startet ihn neu. |
+| Die Anmeldung über OpenID Connect oder den Header-Wächter scheitert, oder der Anbieter ist ausgefallen | Melde dich mit Passwort oder Passkey an. Ein Konto ohne beides bekommt mit `docker compose exec web php artisan tesserarr:invite:recovery <benutzername>` wieder einen Zugang ([Einladungen](/tesserarr/de/admin/invitations/)). Beim Header-Wächter nennt das Log ein Grundwort ([Header-Anmeldung](/tesserarr/de/admin/login-methods/)). |
 
 Diese Seite wächst mit jeder Version.
+
+## Prüfe es
+
+```bash
+docker compose exec web php artisan tesserarr:selftest
+```
+
+```text
+OK    database       The database answers.
+OK    migrations     Every migration of this release has run.
+...
+Result: ok
+```

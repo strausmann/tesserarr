@@ -28,7 +28,7 @@ final class PiiRotation
     public const BATCH = 200;
 
     /** Column => blind index column of the same address (or null). */
-    private const COLUMNS = [
+    public const COLUMNS = [
         'users' => ['email' => 'email_bidx', 'pending_email' => 'pending_email_bidx', 'pgp_public_key' => null],
         'identities' => ['email' => 'email_bidx'],
         'invitations' => ['note' => null],

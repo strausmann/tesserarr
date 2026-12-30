@@ -64,3 +64,15 @@ php artisan tesserarr:settings:set ui.page_size 100
 
 Die Konsole nutzt dieselben Regeln wie die Seite und wird mit der Konsole als Herkunft protokolliert. Eine Einstellung,
 die eine Umgebungsvariable überschreibt, wird auch hier abgelehnt: entferne zuerst die Variable.
+
+## Prüfe es
+
+Lies einen Wert und woher er kommt, nach dem Speichern oder ohne Oberfläche:
+
+```bash
+docker compose exec web php artisan tesserarr:settings:get ui.page_size
+```
+
+```text
+ui.page_size = 50 (default)
+```

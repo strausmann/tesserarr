@@ -28,7 +28,8 @@ invitation commands, `user:lock` and `user:unlock`, `role:assign`, `grant:set`, 
 `satellite:register` and `satellite:revoke`, `connection:test`, `settings:set`, `index:rebuild` for a named share,
 `setup-code`, `email:release-expired` (one entry per released reservation), `audit:prune` (without `--dry-run`, and only
 when it deleted something; see below), `pii:rotate` (without `--dry-run`; counts only) and `migrate` (`database.migrate`, written once the migrations ran, with the number and the name of the backup
-file). Commands that only read (`grant:list`, `settings:get`, `selftest`, `health`) write nothing. A test in the
+file) and `restore` (`database.restore`, written into the restored database, with the name of the backup). Commands that
+only read (`grant:list`, `settings:get`, `selftest`, `health`) write nothing. A test in the
 repository (`CliAuditTest`) fails when a new command is in none of these groups.
 
 ## Append-only
@@ -75,3 +76,15 @@ php artisan tesserarr:audit:prune
 *Older*. Filter by period (24 hours, 7 days, 30 days), by person or the console (removed accounts included), by action
 and by origin. *Filter in the log* on the page of an account shows everything that account did and everything done to
 it.
+
+## Check it
+
+See what the retention would delete, without deleting:
+
+```bash
+docker compose exec web php artisan tesserarr:audit:prune --dry-run
+```
+
+```text
+0 audit entries older than 365 days would be deleted
+```

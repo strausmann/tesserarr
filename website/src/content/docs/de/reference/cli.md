@@ -209,7 +209,7 @@ tesserarr:migrate [--lock-timeout [LOCK-TIMEOUT]]
 
 | Option | Beschreibung | Standard |
 | --- | --- | --- |
-| `--lock-timeout` | seconds to wait for another tesserarr:migrate | `300` |
+| `--lock-timeout` | seconds to wait for another tesserarr:migrate or tesserarr:restore | `300` |
 
 ## `tesserarr:pii:rotate`
 
@@ -236,6 +236,28 @@ Look up the newest release of Tesserarr on GitHub and remember it
 ```text
 tesserarr:release-check
 ```
+
+## `tesserarr:restore`
+
+Restore a backup into the database; the current database is kept under another name
+
+### Aufruf
+
+```text
+tesserarr:restore [--remove-leftovers] [--] [<file>]
+```
+
+### Argumente
+
+| Argument | Pflicht | Beschreibung |
+| --- | --- | --- |
+| `file` | nein | name of a backup in the backup folder; without it the backups are listed |
+
+### Optionen
+
+| Option | Beschreibung | Standard |
+| --- | --- | --- |
+| `--remove-leftovers` | drop the databases an interrupted restore left behind |  |
 
 ## `tesserarr:role:assign`
 
@@ -304,7 +326,7 @@ tesserarr:satellite:run [--once]
 
 ## `tesserarr:selftest`
 
-Check the instance (database, migrations, worker, scheduler, Reverb, storage, app key, passkey host, sign-in timebox); exit 0 unless one failed
+Check the instance (database, migrations, worker, scheduler, Reverb, storage, app key, stored secrets, personal data keys, passkey host, sign-in timebox); exit 0 unless one failed
 
 ### Aufruf
 

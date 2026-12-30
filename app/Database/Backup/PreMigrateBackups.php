@@ -21,6 +21,10 @@ use Throwable;
  * moment still get two names. Every file is created with the mode 0600; only
  * files matching that pattern (or its `.partial`) are ever deleted, and only
  * through deleteOwnFile().
+ *
+ * A backup taken while an upgrade is half finished ends in `-mid-upgrade.dump`
+ * (CompleteState says when). It does not count against the kept backups and never
+ * displaces one from before an upgrade; only the newest of its kind stays.
  */
 final class PreMigrateBackups
 {
@@ -29,6 +33,8 @@ final class PreMigrateBackups
     public const KEEP_MIN = 1;
 
     public const KEEP_MAX = 50;
+
+    public const MID_UPGRADE = '-mid-upgrade';
 
     private const PATTERN = '/^pre-migrate-\d{8}T\d{6}\.\d{6}Z-[0-9a-f]{8}-[A-Za-z0-9._-]+\.dump$/';
 
@@ -64,7 +70,7 @@ final class PreMigrateBackups
      *
      * @throws BackupFailed when the dump fails, is aborted or leaves an empty file
      */
-    public function write(DatabaseDumper $dumper, string $version): BackupFile
+    public function write(DatabaseDumper $dumper, string $version, bool $midUpgrade = false): BackupFile
     {
         if (! is_dir($this->directory) && ! @mkdir($this->directory, 0700, true) && ! is_dir($this->directory)) {
             throw new BackupFailed('the backup directory cannot be created');
@@ -72,7 +78,7 @@ final class PreMigrateBackups
 
         $this->removeStalePartials();
 
-        $path = $this->directory.'/'.$this->name($version);
+        $path = $this->directory.'/'.$this->name($version, $midUpgrade);
         $partial = $path.'.partial';
         // @phpstan-ignore disallowed.function (only tesserarr:migrate writes backups, a one-off command and never a request; the old mask is restored below)
         $previous = umask(0077);
@@ -182,26 +188,100 @@ final class PreMigrateBackups
     }
 
     /**
-     * Removes all but the newest $keep backups.
+     * Removes all but the newest $keep backups from before an upgrade, and all
+     * but the newest one taken during a half-finished upgrade.
      *
      * @return list<string> the names of the removed files
      */
     public function prune(int $keep = self::KEEP): array
     {
+        $complete = array_values(array_filter($this->names(), static fn (string $name): bool => ! self::isMidUpgrade($name)));
+
+        return [
+            ...$this->delete(array_slice($complete, 0, max(0, count($complete) - $keep))),
+            ...$this->pruneMidUpgrade(),
+        ];
+    }
+
+    /**
+     * Removes all but the newest backup taken during a half-finished upgrade, so
+     * repeated attempts do not fill the disk.
+     *
+     * @return list<string> the names of the removed files
+     */
+    public function pruneMidUpgrade(): array
+    {
+        return $this->delete(array_slice(array_values(array_filter($this->names(), self::isMidUpgrade(...))), 0, -1));
+    }
+
+    /**
+     * @param  list<string>  $names
+     * @return list<string> the names of the removed files
+     */
+    private function delete(array $names): array
+    {
+        return array_values(array_filter($names, $this->deleteOwnFile(...)));
+    }
+
+    /**
+     * The finished backups in the directory, oldest first.
+     *
+     * @return list<string>
+     */
+    public function names(): array
+    {
         $names = array_values(array_filter(
-            scandir($this->directory) ?: [],
+            is_dir($this->directory) ? (scandir($this->directory) ?: []) : [],
             fn (string $name): bool => preg_match(self::PATTERN, $name) === 1,
         ));
         sort($names);
 
-        $removed = [];
-        foreach (array_slice($names, 0, max(0, count($names) - $keep)) as $name) {
-            if ($this->deleteOwnFile($name)) {
-                $removed[] = $name;
-            }
+        return $names;
+    }
+
+    /**
+     * The backups in the order to offer them: the complete ones, newest first,
+     * then those of a half finished upgrade, newest first.
+     *
+     * @return list<array{name: string, taken: string, state: string}>
+     */
+    public function offered(): array
+    {
+        $newestFirst = array_reverse($this->names());
+        $ordered = [
+            ...array_filter($newestFirst, static fn (string $name): bool => ! self::isMidUpgrade($name)),
+            ...array_filter($newestFirst, self::isMidUpgrade(...)),
+        ];
+
+        return array_map(static function (string $name): array {
+            $described = self::describe($name);
+
+            return [
+                'name' => $name,
+                'taken' => $described === null ? 'unknown' : $described['created_at']->format('Y-m-d H:i:s \\U\\T\\C'),
+                'state' => self::isMidUpgrade($name) ? 'half-finished upgrade' : 'complete',
+            ];
+        }, $ordered);
+    }
+
+    public static function isMidUpgrade(string $name): bool
+    {
+        return str_ends_with($name, self::MID_UPGRADE.'.dump');
+    }
+
+    /**
+     * The full path of a finished, non-empty backup in the directory, or null.
+     * $given is its file name or its path; anything else is refused.
+     */
+    public function find(string $given): ?string
+    {
+        $name = basename($given);
+        $path = $this->directory.'/'.$name;
+        if (($given !== $name && $given !== $path) || preg_match(self::PATTERN, $name) !== 1) {
+            return null;
         }
 
-        return $removed;
+        return ! is_link($path) && is_file($path) && filesize($path) > 0 ? $path : null;
     }
 
     /**
@@ -227,15 +307,16 @@ final class PreMigrateBackups
         return @unlink($path); // nosemgrep: php.lang.security.unlink-use.unlink-use
     }
 
-    private function name(string $version): string
+    private function name(string $version, bool $midUpgrade): string
     {
         $safe = (string) preg_replace('/[^A-Za-z0-9._-]/', '_', $version);
 
         return sprintf(
-            'pre-migrate-%s-%s-%s.dump',
+            'pre-migrate-%s-%s-%s%s.dump',
             Carbon::now('UTC')->format('Ymd\THis.u\Z'),
             bin2hex(random_bytes(4)),
             $safe === '' ? 'unknown' : $safe,
+            $midUpgrade ? self::MID_UPGRADE : '',
         );
     }
 }

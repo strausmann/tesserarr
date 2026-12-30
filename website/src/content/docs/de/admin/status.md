@@ -110,6 +110,8 @@ Die Seite **Selbsttest** (von der Statusseite verlinkt, dasselbe Recht `status.v
 | Live-Updates (Reverb) | der WebSocket-Server unter `REVERB_HOST` und `REVERB_PORT` antwortet | er nicht antwortet (schlägt fehl); kein `REVERB_APP_KEY` oder `REVERB_HOST` gesetzt, die Seiten fragen nach (warnt) |
 | Speicherverzeichnisse | `storage/app`, `storage/framework`, `storage/logs` und `bootstrap/cache` beschreibbar sind | eines nicht ist (schlägt fehl) |
 | App-Schlüssel | `APP_KEY` gesetzt ist und zur Verschlüsselung passt | er fehlt oder die falsche Länge hat (schlägt fehl) |
+| Gespeicherte Geheimnisse | `APP_KEY` (oder einer aus `APP_PREVIOUS_KEYS`) jedes damit gespeicherte Geheimnis öffnet: Schlüssel der Verbindungen, Client-Secrets der Anmeldeanbieter, zweite Faktoren; ist nichts gespeichert, sagt die Prüfung, dass es nichts zu prüfen gibt | eines sich nicht entschlüsseln lässt (schlägt fehl und nennt die Spalte), siehe [Ohne die Schlüssel](/tesserarr/de/admin/backups-and-upgrades/#ohne-die-schlüssel) |
+| Schlüssel für personenbezogene Daten | `TESSERARR_PII_KEY` jede gespeicherte Adresse, jeden PGP-Schlüssel, jede Notiz und jeden Wert des Mail-Kontos öffnet und der Blind-Index-Schlüssel die gespeicherten Adressen findet; ist nichts gespeichert, sagt die Prüfung das | ein Wert sich nicht entschlüsseln lässt oder eine Adresse nicht gefunden wird (schlägt fehl und nennt die Spalte) oder die Schlüssel abgelehnt werden |
 | Passkey-Host | die Relying-Party-ID der Host von `APP_URL` oder eine übergeordnete Domain ist, ebenso der Host jedes erlaubten Ursprungs | nicht: Passkeys funktionieren dann nicht (schlägt fehl); `APP_URL` ist nicht https (warnt) |
 | Reverse Proxy | kein Hinweis auf einen Proxy, dem nicht vertraut wird | Anfragen mit `X-Forwarded-For` kommen weiter von einer privaten Adresse, die `TESSERARR_TRUSTED_PROXIES` nicht nennt (warnt): siehe [Reverse Proxy](/tesserarr/de/install/reverse-proxy/#wenn-dem-proxy-nicht-vertraut-wird) |
 | HSTS | `TESSERARR_HSTS_MAX_AGE` nicht gesetzt, leer oder eine ganze Zahl in Sekunden ist | es etwas anderes ist (`300s`, `-5`, ein Wort): dann wird kein `Strict-Transport-Security` gesendet, obwohl ein Wert gesetzt ist (warnt), siehe [Sicherheits-Header](/tesserarr/de/install/security-headers/) |
@@ -139,3 +141,53 @@ healthcheck:
 
 Das Protokoll der Konsole steht auf der [Protokollseite](/tesserarr/de/admin/audit-log/): Jeder Befehl, der etwas
 ändert, schreibt einen Eintrag mit der Herkunft *CLI*.
+
+## Die Instanz überwachen
+
+Tesserarr schlägt von sich aus keinen Alarm. Diese Prüfungen von außen decken das ab:
+
+| Was | Wie | Alarm, wenn |
+| --- | --- | --- |
+| Die Weboberfläche | dein Monitoring (zum Beispiel Uptime Kuma) ruft jede Minute `https://media.example.org/up` auf | die Antwort nicht `200` mit `ok` ist |
+| Datenbank, Worker, Scheduler, Reverb, Schlüssel | `docker compose exec -T web php artisan tesserarr:selftest --json` per cron | der Rückgabewert nicht 0 ist |
+| Verbindungen (Sonarr, Radarr, Prowlarr, Plex, Syncthing) | `docker compose exec -T web php artisan tesserarr:connection:test --all` per cron | der Rückgabewert nicht 0 ist |
+| Satelliten | dein Monitoring beobachtet die Gesundheit des Satelliten-Containers ([Satellit](/tesserarr/de/install/satellite/#gesundheitsprüfung)) | er `unhealthy` ist |
+| Mailversand | `docker compose exec -T web php artisan tesserarr:selftest --json`, Prüfung `worker` | ihr Zustand `warn` ist: Eine Mail wurde endgültig angehalten. Eine Warnung lässt den Rückgabewert bei 0 |
+| Anmeldeanbieter (OpenID Connect, Header-Wächter) | dein Monitoring fragt den Anbieter selbst ab; Tesserarr prüft ihn nicht | der Anbieter nicht antwortet |
+| Deine eigenen [Sicherungen](/tesserarr/de/admin/backups-and-upgrades/#sicherung-erstellen) | `find /srv/backups -name '*.dump' -mtime -1 -size +0` | nichts ausgegeben wird |
+
+Zum Beispiel eine Crontab-Zeile, die ins Systemprotokoll schreibt, wenn etwas scheitert:
+
+```text
+*/10 * * * * cd /opt/tesserarr && docker compose exec -T web php artisan tesserarr:selftest --json > /dev/null || logger -p user.err "tesserarr selftest failed"
+```
+
+Die Container des Stacks haben außerdem Gesundheitsprüfungen: `docker compose ps` zeigt jeden Dienst als `healthy`.
+
+```bash
+docker compose ps --format "table {{.Service}}\t{{.Status}}"
+```
+
+```text
+SERVICE     STATUS
+postgres    Up 2 days (healthy)
+reverb      Up 2 days (healthy)
+scheduler   Up 2 days (healthy)
+web         Up 2 days (healthy)
+worker      Up 2 days (healthy)
+```
+
+Ein Container, der `unhealthy` ist, wird nicht von selbst neu gestartet; lies `docker compose logs <dienst>`.
+
+## Prüfe es
+
+```bash
+docker compose exec web php artisan tesserarr:selftest
+```
+
+```text
+OK    database       The database answers.
+OK    migrations     Every migration of this release has run.
+...
+Result: ok
+```

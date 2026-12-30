@@ -11,5 +11,29 @@ description: First checks when something does not work.
 | Every request appears to come from the proxy | `TESSERARR_TRUSTED_PROXIES` lists the proxy and the proxy sets `X-Forwarded-For`. The self-test check *Reverse proxy* warns about it ([details](/tesserarr/install/reverse-proxy/#when-the-proxy-is-not-trusted)). |
 | A page says "Live disconnected" | The live connection is not there: [checks on the status page](/tesserarr/admin/status/#when-the-page-says-live-disconnected). |
 | `413` on an API request | The body is above 64 KiB, the limit of `/api/`. |
+| `400` on every request through a proxy or a health check | The `Host` header is neither the host of `APP_URL` nor listed in `TESSERARR_TRUSTED_HOSTS` ([configuration](/tesserarr/install/configuration/)). |
+| `migrate` says "the backup directory is not writable" | The backup folder belongs to another user than `10001`. The `prepare` service of [the compose template](/tesserarr/install/getting-started/) sets this. |
+| `migrate` says "There is no database called tesserarr" | A database was renamed or removed by hand. The output names the databases a restore kept and the command that renames one back. |
+| The log says `database "tesserarr" is not currently accepting connections` | A restore is running, or one was interrupted: [what to do](/tesserarr/admin/backups-and-upgrades/#when-a-restore-was-interrupted). |
+| `migrate` says "Migration failed" | Do not repeat `up`: [when a migration fails](/tesserarr/admin/backups-and-upgrades/#when-a-migration-fails). |
+| `prepare` or `migrate` stops with "empty or still CHANGE_ME" | Give the named variables a value in `.env` ([configuration](/tesserarr/install/configuration/)). If PostgreSQL already started with `CHANGE_ME`, change its password too ([how](/tesserarr/install/configuration/#change-a-password-or-a-reverb-secret)). |
+| The self-test fails for *Stored secrets* or *Personal data keys* | A key in `.env` does not belong to the data: [check the keys](/tesserarr/admin/backups-and-upgrades/#check-the-keys). |
+| The WebSocket answers with error `4009` or `4001` | `4009`: the page was opened under another address than `APP_URL`. `4001`: the key in the request is not `REVERB_APP_KEY`. |
+| A satellite is `unhealthy` | No heartbeat was answered: `docker compose logs tesserarr-satellite` on the satellite's host ([satellite](/tesserarr/install/satellite/#health-check)). |
+| The self-test fails for *Queue worker*, *Scheduler* or *Live updates* | `docker compose ps`, then `docker compose logs <service>` for `worker`, `scheduler` or `reverb`; `docker compose restart <service>` starts it again. |
+| Sign-in through OpenID Connect or the header guard fails, or the provider is down | Sign in with a password or passkey. An account that has neither gets a way back with `docker compose exec web php artisan tesserarr:invite:recovery <username>` ([invitations](/tesserarr/admin/invitations/)). For the header guard the log names a reason word ([header sign-in](/tesserarr/admin/login-methods/#header-sign-in-behind-a-forward-auth-proxy)). |
 
 This page grows with every release.
+
+## Check it
+
+```bash
+docker compose exec web php artisan tesserarr:selftest
+```
+
+```text
+OK    database       The database answers.
+OK    migrations     Every migration of this release has run.
+...
+Result: ok
+```

@@ -124,3 +124,24 @@ Container-Gesundheit, keine Adresse.
 *Satellit widerrufen* auf seiner Seite (oder `tesserarr:satellite:revoke`) sperrt das Token sofort und gibt seine
 offenen Aufträge auf. Der Container läuft weiter, wird aber abgewiesen und pausiert 15 Minuten zwischen den Versuchen.
 Seine Medienfreigaben bleiben eingetragen.
+
+## Prüfe es
+
+Etwa eine Minute nach dem Start, auf der Maschine des Satelliten:
+
+```bash
+docker compose ps --format "{{.Service}} {{.Health}}"
+```
+
+```text
+tesserarr-satellite healthy
+```
+
+`unhealthy` heißt, dass kein Heartbeat beantwortet wurde: Lies `docker compose logs tesserarr-satellite`.
+
+## Aktualisieren, zurückrollen, entfernen
+
+Ein Satellit behält keine Daten. Zum Aktualisieren oder Zurückrollen setzt du den Image-Tag und führst
+`docker compose up -d` aus; nutz dieselbe Version wie die Zentrale. Sichere nur deine Compose-Datei: Ein verlorenes Token
+ersetzt du, indem du den Satelliten widerrufst und neu registrierst. Zum Entfernen führst du `docker compose down` aus,
+löschst die Token-Datei und widerrufst den Satelliten.

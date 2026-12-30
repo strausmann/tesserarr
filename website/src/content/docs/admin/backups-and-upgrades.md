@@ -1,26 +1,295 @@
 ---
 title: Backups and upgrades
-description: The backup before every migration, and how an upgrade runs.
+description: Back up, upgrade, roll back and restore an installation, and what is lost without the keys.
 ---
 
-An upgrade is a new image tag. On start, the one-off `migrate` container runs `artisan tesserarr:migrate`:
+The commands run in the folder with `compose.yaml` and `.env`, see [Getting started](/tesserarr/install/getting-started/).
 
-1. When migrations are pending, it writes a `pg_dump` backup to `TESSERARR_BACKUP_DIR` first and keeps the newest
-   the number set under [general settings](/tesserarr/admin/settings/) (five by default; `TESSERARR_BACKUP_KEEP` overrides it).
-2. When the backup fails or is empty, it stops without migrating.
-3. Only then it migrates. With nothing pending there is no backup.
+## What to back up
 
-`web`, `worker` and `scheduler` start after `migrate` has finished successfully. Migrations only go forward; to go back,
-restore the backup with the image of the version that wrote it. See [configuration](/tesserarr/install/configuration/) for
-the variables.
+| What | Holds |
+| --- | --- |
+| A database dump | accounts, shares, rules, connections, settings, the audit log |
+| `.env` (and `tunnel.env` if you have one) | the keys that make parts of the dump readable |
+| `compose.yaml` and `compose.override.yaml` | your changes to the stack |
+| `./data/backups` | the dumps Tesserarr takes before migrations |
 
-Keep the backup directory on a volume that your own backup covers: the dumps contain the whole database.
+A file copy of `./data/postgresql` taken while PostgreSQL runs is not a backup. Tesserarr keeps no copy of your media.
+
+## Make a backup
+
+```bash
+docker compose exec -T postgres pg_dump --format=custom -U tesserarr tesserarr > tesserarr.dump
+docker compose exec -T postgres pg_restore --list < tesserarr.dump
+```
+
+The second command reads the file back. Its output starts like this:
+
+```text
+;
+; Archive created at 2026-12-29 22:16:10 UTC
+;     dbname: tesserarr
+```
+
+A dump holds the whole database. Keep it as safe as the server and away from the server.
+
+Tesserarr takes a dump only before a migration, so schedule your own. This line for `crontab -e` writes one every night
+(replace both folders; `%` has to be written `\%` in a crontab):
+
+```text
+30 3 * * * cd /opt/tesserarr && docker compose exec -T postgres pg_dump --format=custom -U tesserarr tesserarr > /srv/backups/tesserarr-$(date +\%F).dump
+```
+
+The next morning `ls -l /srv/backups` shows the file of that day with a size above zero.
+
+## Upgrade
+
+An upgrade is a new image tag. PostgreSQL is pinned in `compose.yaml`: when a release moves it, take the new file too. Set `TESSERARR_IMAGE_TAG` in `.env`, then:
+
+```bash
+docker compose up -d --wait
+docker compose logs migrate
+```
+
+With pending migrations the log says:
+
+```text
+Backup written: pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.82.dump (102786 bytes)
+...
+  2026_12_23_100000_allow_audit_retention_prune .................. 8.60ms DONE
+```
+
+With nothing pending it says `Nothing to migrate; no backup written.`
+
+The one-off `migrate` container runs `artisan tesserarr:migrate` before the others start:
+
+1. When migrations are pending, it writes a `pg_dump` backup to `./data/backups` first and keeps the newest number set
+   under [general settings](/tesserarr/admin/settings/) (five by default; `TESSERARR_BACKUP_KEEP` overrides it).
+2. When the backup fails or is empty, it stops without migrating. An empty database, on the first start, needs none.
+3. Only then it migrates.
+
+The version in the file name is the version that was about to migrate, so the dump holds the state **before** it.
+
+## When a migration fails
+
+`docker compose up` stops with an error for `migrate`, and the other containers are not started on the new version.
+`docker compose logs migrate` ends like this:
+
+```text
+Migration failed (Illuminate\Database\QueryException); the backup pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.83.dump is kept.
+Backups, complete ones first:
+  pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.83.dump  taken 2026-12-29 22:15:07 UTC  complete
+To go back: tesserarr:restore <name>. Everything entered after the time that backup was taken is missing then.
+```
+
+Do not try `up` again and again: the database may be half migrated. You can
+
+- [roll back](#roll-back) to a complete backup and the previous version, or
+- wait for a fixed release and upgrade to it.
+
+When the list holds no complete backup, the last line says `There is no complete backup` instead: restoring one of those
+brings the half finished upgrade back. Upgrade to a fixed release, or go back with a [dump of your own](#make-a-backup)
+from before the upgrade.
+
+**Complete or half finished.** At the end of every run with nothing left to migrate, `migrate` records in the database
+which migrations have run. A backup is *complete* when the database matches that record. After an upgrade that stopped
+half-way it does not: later backups end in `-mid-upgrade.dump`, and only the newest of these is kept. It never replaces
+a complete one. A run that leaves nothing to migrate records the state anew, also a run of the previous version on a
+half migrated database: from then on that state is complete again.
+
+A database without such a record, one from an earlier preview, is taken as complete, and the log says so.
+
+## Roll back
+
+Migrations only go forward. To go back after an upgrade that migrated, restore a backup from before the migration and
+start the **previous** image. Everything entered after the backup was taken is lost.
+
+Stop the application and list the backups while `TESSERARR_IMAGE_TAG` still names the new version:
+
+```bash
+docker compose stop web worker scheduler reverb
+docker compose run --rm --no-deps migrate artisan tesserarr:restore
+```
+
+```text
++---------------------------------------------------------------+-------------------------+----------+
+| Backup                                                        | Taken                   | State    |
++---------------------------------------------------------------+-------------------------+----------+
+| pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.82.dump | 2026-12-29 22:15:07 UTC | complete |
++---------------------------------------------------------------+-------------------------+----------+
+```
+
+The complete ones are listed first, newest first. Take the newest one from before the upgrade you want to undo:
+
+```bash
+docker compose run --rm --no-deps migrate artisan tesserarr:restore pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.82.dump
+```
+
+```text
+Restoring pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.82.dump into a new database …
+Restored pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.82.dump. The database as it was is kept as tesserarr_before_20261230120000.
+```
+
+The command reads the file first and writes into a new database. Only when that worked it renames the database in use
+and puts the new one in its place, both in one step. From the start to the end the database accepts no connection, and
+neither `migrate` nor a second restore can run. A wrong name, a damaged file or a failed restore leaves the database in
+use unchanged. When `pg_restore` fails, the command shows its last error lines, with the values they quote left out, and
+says what to do next.
+
+Then set `TESSERARR_IMAGE_TAG` back to the previous tag and:
+
+```bash
+docker compose up -d --wait
+docker compose logs migrate
+```
+
+The log says `Nothing to migrate; no backup written.` When the upgrade ran no migration, setting the previous tag and
+`docker compose up -d --wait` is all.
+
+Once everything is fine, remove the kept database with the name from the output:
+
+```bash
+docker compose exec postgres dropdb -U tesserarr tesserarr_before_20261230120000
+```
+
+### When the connection to the database server is lost
+
+When the server restarts or ends the session during a restore, the command connects again (for up to half a minute),
+opens the database and says where things stand:
+
+```text
+Restore failed: pg_restore exited with code 1.
+The database in use is unchanged and open.
+```
+
+It says `The databases were swapped all the same` when the connection broke after the swap. When another restore or
+`migrate` has started in the meantime, it says so and leaves the database to that run. When the server does not
+come back, it names the closed database and the command that opens it:
+
+```text
+The database server does not answer. The database tesserarr may be closed for new connections, and the half loaded copy tesserarr_restore_20261230120000 may be left.
+```
+
+```bash
+docker compose exec postgres psql -U tesserarr -d postgres -c 'alter database "tesserarr" allow_connections true'
+```
+
+### When a restore was interrupted
+
+A restore that was stopped in the middle (Ctrl+C, a restart of the host) has swapped both databases or none. It can
+leave the database closed for connections and a half loaded copy `tesserarr_restore_<time>` behind. The next
+`docker compose up -d --wait`, restore or list of backups opens the database again and names the copy:
+
+```text
+An interrupted restore left the database closed for connections; it is open again, with the data from before that restore.
+Left over from an interrupted restore: tesserarr_restore_20261230120000. Remove with: artisan tesserarr:restore --remove-leftovers
+```
+
+The copy takes as much disk space as it had loaded. Remove it with:
+
+```bash
+docker compose run --rm --no-deps migrate artisan tesserarr:restore --remove-leftovers
+```
+
+```text
+Removed tesserarr_restore_20261230120000.
+```
+
+The command removes only such copies of this database, never a `_before_` database.
+
+## Restore on an empty system
+
+You need `compose.yaml`, your saved `.env` and a dump. Put them into a new folder, set `TESSERARR_IMAGE_TAG` to the
+version that last ran (or a newer one), then:
+
+```bash
+docker compose up -d --wait postgres
+docker compose exec -T postgres pg_restore --exit-on-error --no-owner -U tesserarr -d tesserarr < tesserarr.dump
+docker compose up -d --wait
+```
+
+Then [check that the keys fit the data](#check-the-keys).
+
+Satellites and API tokens keep working: the database holds their hashes. Passkeys work as long as `APP_URL` has the same
+host name.
+
+## Check the keys
+
+The self-test decrypts stored values, so a key that does not belong to the data shows up:
+
+```bash
+docker compose exec web php artisan tesserarr:selftest
+```
+
+```text
+OK    stored_secrets APP_KEY opens every stored secret (2).
+OK    personal_data  The keys for personal data open every stored value (1).
+```
+
+A line with `FAIL` names the variable to put back. On an instance that holds nothing encrypted yet the two lines say that
+there is nothing to check. Then try the connections:
+
+```bash
+docker compose exec web php artisan tesserarr:connection:test --all
+```
+
+```text
+Sonarr [sonarr] sonarr: ok, version 4.0.15, 6 ms
+```
+
+## Upgrade PostgreSQL to a new major version
+
+A new major version of PostgreSQL cannot read the data folder of the old one. Move the data with a dump, and keep the
+old folder until the new one works. Do this only when the `compose.yaml` of a release names the new PostgreSQL image:
+the backups before a migration are made with the `pg_dump` in the Tesserarr image, which cannot read a server newer
+than itself.
+
+1. Stop the application, so that nothing is written after the dump: `docker compose stop web worker scheduler reverb`.
+   Then make a [backup](#make-a-backup) and keep `compose.yaml` as `compose.yaml.old`.
+2. Stop everything: `docker compose down`.
+3. Take the new `compose.yaml`. In the `postgres` service, point the volume at a new folder, for example
+   `./data/postgresql-new:/var/lib/postgresql`.
+4. Start only the database and restore into it, then start the rest:
+
+```bash
+docker compose up -d --wait postgres
+docker compose exec -T postgres pg_restore --exit-on-error --no-owner -U tesserarr -d tesserarr < tesserarr.dump
+docker compose up -d --wait
+docker compose exec postgres psql -U tesserarr -tAc "show server_version"
+docker compose exec web php artisan tesserarr:selftest
+```
+
+The `psql` line prints the new version, and the self-test reports no failure.
+
+**Way back:** `docker compose down`, put `compose.yaml.old` back and `docker compose up -d --wait`. The old folder was not
+touched; what was written after the switch is lost. Once you are sure, remove the old folder.
+
+## Without the keys
+
+| Lost | Gone | Kept, or how to get it back |
+| --- | --- | --- |
+| `APP_KEY` | API keys of the connections, client secrets of OIDC providers, authenticator app secrets, recovery codes, sessions, mails still queued | Accounts, passwords, passkeys, shares, rules, the log. Enter the keys and secrets again; [reset the factor](/tesserarr/admin/mfa-and-recovery/#when-someone-lost-their-device) of those who used an authenticator app. |
+| `TESSERARR_PII_KEY` | E-mail addresses, PGP keys, invitation notes, the mail account | Accounts and everything else. |
+| `TESSERARR_BLIND_INDEX_KEY` | nothing for good: addresses are not found until the index is computed again | See below. |
+
+To replace a lost `TESSERARR_BLIND_INDEX_KEY`, make two new random values (`echo "base64:$(openssl rand -base64 32)"`),
+put one into `TESSERARR_BLIND_INDEX_KEY` and the other into a new line `TESSERARR_BLIND_INDEX_PREVIOUS_KEY` of `.env`,
+then:
+
+```bash
+docker compose up -d --wait
+docker compose exec web php artisan tesserarr:pii:rotate
+```
+
+Remove the `TESSERARR_BLIND_INDEX_PREVIOUS_KEY` line and run `docker compose up -d --wait` again. A change to `.env` only
+reaches the containers through `up -d`. The self-test now reports no failure for `personal_data`.
 
 ## Backups on the status page
 
 The **Status** page lists the backups taken before migrations: date, app version and size, the total, how many are kept and
-how much room is left in the folder. It warns when the folder cannot be written (the next migration would not run) or when
-less than twice the size of the newest backup is free. The files are listed, never offered for download: a dump holds every table.
+how much room is left in the folder. A version that ends in `-mid-upgrade` marks a backup of a half migrated state. The
+page warns when the folder cannot be written (the next migration would not run) or when less than twice the size of the
+newest backup is free. The files are listed, never offered for download: a dump holds every table.
 
 ## Open tabs
 

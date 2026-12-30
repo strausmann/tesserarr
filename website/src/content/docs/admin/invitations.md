@@ -57,3 +57,17 @@ same answer for every reason; the reason is in the log only.
 
 **Status:** invitations arrive with 0.1.0. The sign-in methods that redeem them (password and passkey, OIDC, Plex, the
 header of a forward-auth proxy) are switched on one by one in the same release.
+
+## Check it
+
+```bash
+docker compose exec web php artisan tesserarr:invite --note Alex --days 3
+```
+
+```text
+Invitation 2, valid until 2027-01-01T22:32:27+00:00. It can be redeemed once:
+https://media.example.org/invite#<token>
+The link is shown only now. Pass it on in a way you trust.
+```
+
+`tesserarr:invite:revoke 2` takes it back: `Invitation 2 revoked: its link no longer works.`

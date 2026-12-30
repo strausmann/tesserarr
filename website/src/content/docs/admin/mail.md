@@ -177,3 +177,18 @@ printed.
 Laravel's `MAIL_*` variables or `jmap` with `TESSERARR_JMAP_SESSION_URL` and a token or an app password. While it is
 set, the mail settings page says so: mail then goes out over that mailer, and the test mail on the page checks the
 account set up there, not the mailer that sends.
+
+## Check it
+
+```bash
+docker compose exec web php artisan tesserarr:setup:status
+```
+
+```text
+...
+mail           done            optional
+...
+```
+
+`open` means that the mail account is not set up and ready yet. To see a delivery that failed, read
+`docker compose logs worker`.

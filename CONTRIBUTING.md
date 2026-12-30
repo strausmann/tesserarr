@@ -127,6 +127,11 @@ The `<env>` values of `phpunit.xml` do not override variables that are already s
 `base64:…` (the form `compose.dev.yaml` documents for `TESSERARR_PII_KEY` and `TESSERARR_BLIND_INDEX_KEY`) therefore reaches the
 tests as it is; tests that need the key bytes decode it with `PiiKeys::decode()` instead of reading the raw config string.
 
+**Database migrations: expand first, remove later.** Migrations only go forward; going back means restoring the backup
+`tesserarr:migrate` wrote and starting the previous image. A release first adds what the new code needs (a table, a
+column that is nullable or has a default, an index) and leaves what the previous release still uses. Dropping or
+renaming a column or table, or tightening a constraint, comes in the next minor release at the earliest.
+
 ### 5. Commit messages: Conventional Commits
 
 This is **mandatory**. [semantic-release](https://github.com/semantic-release/semantic-release) derives version numbers
@@ -234,6 +239,7 @@ npm run test:coverage                          # Vitest; resources/js/lib 80 %, 
 npm run build
 scripts/e2e/run.sh                             # Playwright against the built image (see "Browser tests")
 python -m pytest scripts/                      # release guard and registry rules (standard library only)
+python3 -m unittest discover -s e2e/experiments/v2   # the rules of experiment V2
 python3 scripts/base_images.py check           # base image pins on the allowlist, matching docker/Dockerfile
 python3 scripts/lockfile_sources.py            # locked downloads only from the expected hosts
 php artisan scramble:export                    # then `git status website/openapi`: nothing may change
@@ -652,6 +658,9 @@ still available as the artifact `website-dist`.
   the English and the German page change in the same pull request. The `locale parity` job fails when a page exists in one
   language only.
 - Every feature comes with its page, in the pull request that builds it.
+- A page shows a command and its expected answer: a `bash` block followed by a `text` block. A page with nothing to run is
+  listed with its reason in `website/scripts/page-commands.test.mjs`, which fails otherwise.
+- The compose template for installations is `deploy/compose.yaml` with `deploy/env.example`; the guide downloads both.
 - Internal links start with the base path, `/tesserarr/…/` with the trailing slash, as long as the site sits under the
   repository name on GitHub Pages. `starlight-links-validator` fails the build on a broken internal link and on a relative
   one.

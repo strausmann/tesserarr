@@ -64,3 +64,15 @@ php artisan tesserarr:settings:set ui.page_size 100
 
 The console uses the same rules as the page and is logged with the console as origin. A setting that an environment
 variable overrides is refused here too: remove the variable first.
+
+## Check it
+
+Read a value and where it comes from, after saving it or without the interface:
+
+```bash
+docker compose exec web php artisan tesserarr:settings:get ui.page_size
+```
+
+```text
+ui.page_size = 50 (default)
+```

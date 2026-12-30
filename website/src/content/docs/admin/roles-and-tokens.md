@@ -87,3 +87,13 @@ php artisan tesserarr:token:revoke 42
 `tesserarr:token:issue` issues a token for the named account, capped at what that account holds, and prints it once on
 a line of its own. `tesserarr:token:revoke` takes the token's id, the number before the bar. Both are logged with the
 console as origin.
+
+## Check it
+
+```bash
+docker compose exec web php artisan tesserarr:role:assign alice operator
+```
+
+```text
+Role operator given to Alice, alice (id 1).
+```

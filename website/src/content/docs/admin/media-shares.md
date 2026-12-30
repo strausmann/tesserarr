@@ -157,3 +157,18 @@ index on the command line writes an entry too.
 
 Path mappings (how Plex and the Arr services see a folder) are part of the data model, but nothing in this version
 shows or sets them. They arrive with 0.2.0.
+
+## Check it
+
+Read one share again and see that the folders were found:
+
+```bash
+docker compose exec web php artisan tesserarr:index:rebuild Movies
+```
+
+```text
+"Movies": incremental scan done, 2 folders written, 0 removed.
+```
+
+For a share on this host, `web` and `worker` need the folder mounted, see
+[Getting started](/tesserarr/install/getting-started/#media-on-this-host).

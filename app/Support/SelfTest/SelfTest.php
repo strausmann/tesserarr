@@ -11,11 +11,13 @@ use App\Support\SelfTest\Checks\AppKeyCheck;
 use App\Support\SelfTest\Checks\DatabaseCheck;
 use App\Support\SelfTest\Checks\HstsCheck;
 use App\Support\SelfTest\Checks\MigrationsCheck;
+use App\Support\SelfTest\Checks\PersonalDataCheck;
 use App\Support\SelfTest\Checks\ProxyCheck;
 use App\Support\SelfTest\Checks\RelyingPartyCheck;
 use App\Support\SelfTest\Checks\ReverbCheck;
 use App\Support\SelfTest\Checks\SchedulerCheck;
 use App\Support\SelfTest\Checks\StorageCheck;
+use App\Support\SelfTest\Checks\StoredSecretsCheck;
 use App\Support\SelfTest\Checks\TimeboxCheck;
 use App\Support\SelfTest\Checks\WorkerCheck;
 use Illuminate\Contracts\Container\Container;
@@ -38,6 +40,8 @@ final class SelfTest
         ReverbCheck::class,
         StorageCheck::class,
         AppKeyCheck::class,
+        StoredSecretsCheck::class,
+        PersonalDataCheck::class,
         RelyingPartyCheck::class,
         ProxyCheck::class,
         HstsCheck::class,

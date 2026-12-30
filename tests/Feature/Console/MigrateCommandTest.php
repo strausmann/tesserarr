@@ -6,9 +6,12 @@
 declare(strict_types=1);
 
 use App\Audit\Actor;
+use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Database\Backup\BackupFailed;
+use App\Database\Backup\CompleteState;
 use App\Database\Backup\DatabaseDumper;
+use App\Database\Backup\DatabaseSwap;
 use App\Database\Backup\PreMigrateBackups;
 use App\Database\MigrationLock;
 use App\Database\PostgresMigrationLock;
@@ -42,6 +45,14 @@ final class FakeDumper implements DatabaseDumper
         $this->calls++;
         ($this->write)($path);
     }
+}
+
+/** A connection to the server's maintenance database. */
+function maintenancePdo(): PDO
+{
+    $config = config('database.connections.pgsql');
+
+    return new PDO(sprintf('pgsql:host=%s;port=%s;dbname=postgres', $config['host'], $config['port']), (string) $config['username'], (string) $config['password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 }
 
 beforeEach(function () {
@@ -112,6 +123,237 @@ it('skips the backup when nothing is pending', function () {
 
     expect($dumper->calls)->toBe(0)
         ->and(is_dir($this->backupDir) ? dumpNames($this->backupDir) : [])->toBe([]);
+});
+
+/**
+ * Registers two migrations: the first creates t4_probe, the second fails.
+ */
+function halfFinishedUpgrade(string $dir): void
+{
+    pendingProbeMigration($dir);
+    file_put_contents($dir.'/2099_01_02_000000_broken.php', <<<'PHP'
+        <?php
+
+        use Illuminate\Database\Migrations\Migration;
+        use Illuminate\Support\Facades\DB;
+
+        return new class extends Migration
+        {
+            public function up(): void
+            {
+                DB::statement("select * from t4_missing_table");
+            }
+        };
+        PHP);
+}
+
+/**
+ * Runs tesserarr:migrate with a dumper that writes $content, and returns the
+ * name of the backup it added, or null.
+ */
+function migrateOnce(object $test, int $exit, string $content = 'dump'): ?string
+{
+    $before = is_dir($test->backupDir) ? dumpNames($test->backupDir) : [];
+    $test->travel(1)->seconds();
+    useDumper(fn (string $path) => file_put_contents($path, $content));
+    $test->artisan('tesserarr:migrate')->assertExitCode($exit);
+
+    return array_values(array_diff(dumpNames($test->backupDir), $before))[0] ?? null;
+}
+
+/** A migration of the given name that fails before it changes anything. */
+function brokenMigration(string $dir, string $name = '2099_02_01_000000_broken_again'): void
+{
+    file_put_contents("{$dir}/{$name}.php", "<?php\nreturn new class extends Illuminate\\Database\\Migrations\\Migration { public function up(): void { throw new RuntimeException('no'); } };\n");
+    app('migrator')->path($dir);
+}
+
+function noopMigration(string $dir, string $name): void
+{
+    file_put_contents("{$dir}/{$name}.php", "<?php\nreturn new class extends Illuminate\\Database\\Migrations\\Migration { public function up(): void {} };\n");
+    app('migrator')->path($dir);
+}
+
+it('marks every backup of a half finished upgrade and keeps the complete one', function () {
+    config(['tesserarr.setting_env.TESSERARR_BACKUP_KEEP' => '1']);
+    halfFinishedUpgrade($this->migrationDir);
+    $complete = migrateOnce($this, 1, 'before the upgrade');
+
+    foreach (range(1, 3) as $again) {
+        expect(migrateOnce($this, 1, 'half migrated'))->toEndWith('-mid-upgrade.dump');
+    }
+    expect(dumpNames($this->backupDir))->toHaveCount(2)
+        ->and(file_get_contents($this->backupDir.'/'.$complete))->toBe('before the upgrade');
+
+    // The fixed release finishes the upgrade: the complete backup still stands.
+    unlink($this->migrationDir.'/2099_01_02_000000_broken.php');
+    noopMigration($this->migrationDir, '2099_01_03_000000_noop');
+    expect(migrateOnce($this, 0))->toEndWith('-mid-upgrade.dump');
+    expect(dumpNames($this->backupDir))->toHaveCount(2)->toContain($complete);
+
+    // And the next upgrade starts clean again.
+    noopMigration($this->migrationDir, '2099_01_04_000000_noop');
+    expect(migrateOnce($this, 0))->not->toContain('mid-upgrade');
+});
+
+it('takes a complete backup again when the failed run applied nothing', function () {
+    brokenMigration($this->migrationDir);
+
+    expect(migrateOnce($this, 1))->not->toContain('mid-upgrade')
+        ->and(migrateOnce($this, 1))->not->toContain('mid-upgrade')
+        ->and(migrateOnce($this, 1))->not->toContain('mid-upgrade');
+});
+
+it('takes the state of the previous version as complete once it found nothing to migrate', function () {
+    halfFinishedUpgrade($this->migrationDir);
+    migrateOnce($this, 1);
+    // The previous image: it does not know the migrations of the new one.
+    File::cleanDirectory($this->migrationDir);
+    expect(migrateOnce($this, 0))->toBeNull();
+
+    // Weeks of operation later, the next upgrade fails twice.
+    $this->travel(30)->days();
+    brokenMigration($this->migrationDir);
+
+    expect(migrateOnce($this, 1, 'weeks of work'))->not->toContain('mid-upgrade')
+        ->and(migrateOnce($this, 1, 'weeks of work'))->not->toContain('mid-upgrade');
+});
+
+it('stays half finished when the backup from before the upgrade is deleted', function () {
+    halfFinishedUpgrade($this->migrationDir);
+    $complete = migrateOnce($this, 1);
+    unlink($this->backupDir.'/'.$complete);
+
+    expect(migrateOnce($this, 1))->toEndWith('-mid-upgrade.dump')
+        ->and(migrateOnce($this, 1))->toEndWith('-mid-upgrade.dump');
+
+    // Nothing complete is left: no way back is suggested.
+    useDumper(fn (string $path) => file_put_contents($path, 'half'));
+    $this->artisan('tesserarr:migrate')
+        ->expectsOutputToContain('There is no complete backup')
+        ->doesntExpectOutputToContain('To go back:')
+        ->assertExitCode(1);
+});
+
+it('lists what there is to go back to, complete ones first, with their times', function () {
+    $this->travelTo(Carbon::parse('2026-11-24 12:00:00', 'UTC'));
+    halfFinishedUpgrade($this->migrationDir);
+    $complete = migrateOnce($this, 1);
+    $this->travel(1)->hours();
+    useDumper(fn (string $path) => file_put_contents($path, 'half'));
+
+    $this->artisan('tesserarr:migrate')
+        ->expectsOutputToContain('this backup is not a complete state')
+        ->expectsOutputToContain('Backups, complete ones first:')
+        ->expectsOutputToContain($complete.'  taken 2026-11-24 12:00:01 UTC  complete')
+        ->expectsOutputToContain('13:00:01 UTC  half-finished upgrade')
+        ->expectsOutputToContain('Everything entered after the time that backup was taken is missing then.')
+        ->assertExitCode(1);
+});
+
+it('records the state in the database, before the first migration runs', function () {
+    halfFinishedUpgrade($this->migrationDir);
+    $ran = app('migrator')->getRepository()->getRan();
+    $atDumpTime = null;
+    useDumper(function (string $path) use (&$atDumpTime) {
+        $atDumpTime = (new CompleteState)->recorded();
+        file_put_contents($path, 'dump');
+    });
+
+    $this->artisan('tesserarr:migrate')->assertExitCode(1);
+
+    expect($atDumpTime)->toEqualCanonicalizing($ran)
+        ->and((new CompleteState)->recorded())->toEqualCanonicalizing($ran);
+});
+
+it('records what has run after a successful upgrade and when nothing was pending', function () {
+    expect((new CompleteState)->recorded())->toBeNull();
+    migrateOnce($this, 0);
+    expect((new CompleteState)->recorded())->toEqualCanonicalizing(app('migrator')->getRepository()->getRan());
+
+    pendingProbeMigration($this->migrationDir);
+    migrateOnce($this, 0);
+    expect((new CompleteState)->recorded())->toContain('2099_01_01_000000_create_t4_probe_table');
+});
+
+it('writes the audit entry once when only recording the state failed', function () {
+    migrateOnce($this, 0);
+    $entries = fn (): int => AuditEntry::query()->where('action', AuditAction::DatabaseMigrated->value)->count();
+    $before = $entries();
+    file_put_contents($this->migrationDir.'/2099_01_01_000000_refuse_the_state.php', "<?php\nreturn new class extends Illuminate\\Database\\Migrations\\Migration { public function up(): void { Illuminate\\Support\\Facades\\DB::statement('alter table tesserarr_schema_state add constraint refuse_record check (id <> 1) not valid'); } };\n");
+    app('migrator')->path($this->migrationDir);
+
+    migrateOnce($this, 1);
+    expect($entries())->toBe($before + 1);
+
+    DB::statement('alter table tesserarr_schema_state drop constraint refuse_record');
+    migrateOnce($this, 0);
+    expect($entries())->toBe($before + 1)
+        ->and((new CompleteState)->recorded())->toContain('2099_01_01_000000_refuse_the_state');
+});
+
+it('migrates an empty database without a backup', function () {
+    $live = 'migrate_test_'.bin2hex(random_bytes(4));
+    maintenancePdo()->exec("create database {$live} template template0");
+
+    try {
+        // A process of its own: the test database is not empty, and there is no pg_dump here to call.
+        $process = proc_open(
+            [PHP_BINARY, base_path('artisan'), 'tesserarr:migrate'],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+            null,
+            ['DB_DATABASE' => $live, 'TESSERARR_BACKUP_DIR' => $this->backupDir] + getenv(),
+        );
+        $output = stream_get_contents($pipes[1]).stream_get_contents($pipes[2]);
+
+        expect(proc_close($process))->toBe(0, $output)
+            ->and($output)->toContain('The database is empty; no backup needed.')
+            ->and(is_dir($this->backupDir) ? dumpNames($this->backupDir) : [])->toBe([]);
+    } finally {
+        maintenancePdo()->exec("drop database {$live} with (force)");
+    }
+});
+
+it('opens a database that an interrupted restore left closed, and names its leftovers', function () {
+    $live = 'migrate_test_'.bin2hex(random_bytes(4));
+    $server = maintenancePdo();
+    $server->exec("create database {$live} template template0");
+    $server->exec("create database {$live}_restore_20261201101500 template template0");
+    $server->exec("alter database {$live} allow_connections false");
+    app()->bind(DatabaseSwap::class, fn () => new DatabaseSwap(['database' => $live] + config('database.connections.pgsql')));
+
+    try {
+        $this->artisan('tesserarr:migrate')
+            ->expectsOutputToContain('left the database closed')
+            ->expectsOutputToContain($live.'_restore_20261201101500')
+            ->assertExitCode(0);
+
+        expect($server->query("select datallowconn from pg_database where datname = '{$live}'")->fetchColumn())->toBeTrue();
+    } finally {
+        $server->exec("drop database {$live} with (force)");
+        $server->exec("drop database {$live}_restore_20261201101500");
+    }
+});
+
+it('says what to do when the database is missing, and migrates nothing', function () {
+    $live = 'migrate_test_'.bin2hex(random_bytes(4));
+    $server = maintenancePdo();
+    $server->exec("create database {$live}_before_20261201101500 template template0");
+    app()->bind(DatabaseSwap::class, fn () => new DatabaseSwap(['database' => $live] + config('database.connections.pgsql')));
+    pendingProbeMigration($this->migrationDir);
+    $dumper = useDumper(fn (string $path) => file_put_contents($path, 'dump'));
+
+    try {
+        $this->artisan('tesserarr:migrate')
+            ->expectsOutputToContain('There is no database called '.$live)
+            ->expectsOutputToContain("alter database \"{$live}_before_20261201101500\" rename to \"{$live}\"")
+            ->assertExitCode(1);
+    } finally {
+        $server->exec("drop database {$live}_before_20261201101500");
+    }
+
+    expect($dumper->calls)->toBe(0)->and(Schema::hasTable('t4_probe'))->toBeFalse();
 });
 
 it('writes a non-empty 0600 dump before migrating', function () {
@@ -203,16 +445,16 @@ it('does not dump or migrate while another run holds the lock', function () {
     $dumper = useDumper(fn (string $path) => file_put_contents($path, 'dump'));
     $other = DB::connection('pgsql')->getPdo();
     $holder = new PDO($other->getAttribute(PDO::ATTR_DRIVER_NAME).':host='.config('database.connections.pgsql.host')
-        .';port='.config('database.connections.pgsql.port').';dbname='.config('database.connections.pgsql.database'),
+        .';port='.config('database.connections.pgsql.port').';dbname=postgres',
         (string) config('database.connections.pgsql.username'), (string) config('database.connections.pgsql.password'));
-    $holder->query('select pg_advisory_lock('.PostgresMigrationLock::KEY.')');
+    $holder->query('select pg_advisory_lock('.PostgresMigrationLock::KEY.", hashtext('".config('database.connections.pgsql.database')."'))");
 
     try {
         $this->artisan('tesserarr:migrate', ['--lock-timeout' => 1])
-            ->expectsOutputToContain('Another tesserarr:migrate holds the migration lock')
+            ->expectsOutputToContain('Another tesserarr:migrate or tesserarr:restore is running')
             ->assertExitCode(1);
     } finally {
-        $holder->query('select pg_advisory_unlock('.PostgresMigrationLock::KEY.')');
+        $holder->query('select pg_advisory_unlock('.PostgresMigrationLock::KEY.", hashtext('".config('database.connections.pgsql.database')."'))");
     }
 
     expect($dumper->calls)->toBe(0)

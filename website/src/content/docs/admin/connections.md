@@ -64,7 +64,7 @@ like saving. Without a typed key it uses the stored key, but only for the addres
 | Unexpected answer | `404` (is this really the service of this kind?), `502`/`503`/`504` (the server in front of the service answers, the service does not), another status, a redirect or an answer that is not what this kind sends. |
 
 Only a fixed class of error is shown, never what the service said. The same states are on the
-[status page](/tesserarr/admin/backups-and-upgrades/#backups-on-the-status-page) and from the command line:
+[status page](/tesserarr/admin/status/) and from the command line:
 `tesserarr:connection:test <slug>`, `--kind=<kind>` or `--all` (exit code 0 only when every connection tested is OK).
 
 ## Plex
@@ -116,3 +116,17 @@ whether it answered. Nothing the service says is shown, redirects are not follow
 ## Remove
 
 **Remove connection** forgets address and key. Nothing changes at the service.
+
+## Check it
+
+```bash
+docker compose exec web php artisan tesserarr:connection:test --all
+```
+
+```text
+Plex [plex] plex: ok, version 1.42.2, 42 ms
+Sonarr [sonarr] sonarr: ok, version 4.0.15, 6 ms
+Syncthing [syncthing] syncthing: ok, version v2.2.0, 6 ms
+```
+
+The command ends with exit code 0 only when every connection is `ok`.

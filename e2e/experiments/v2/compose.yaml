@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Experiment V2: two Syncthing instances that only see each other, and a runner
+# that drives them through their REST API. The network is internal (no way out),
+# the data lives in tmpfs. Run from the repository root:
+#
+#   docker compose -f e2e/experiments/v2/compose.yaml up --abort-on-container-exit --exit-code-from runner
+#   docker compose -f e2e/experiments/v2/compose.yaml down -v
+name: tesserarr-v2
+
+x-syncthing: &syncthing
+    image: syncthing/syncthing:${SYNCTHING_VERSION:-2.2.0}
+    networks: [internal]
+    environment:
+        PUID: '1000'
+        PGID: '1000'
+        STGUIADDRESS: 0.0.0.0:8384
+        # A throwaway key for an instance nobody else can reach.
+        STGUIAPIKEY: v2-experiment-key
+        STNOUPGRADE: '1'
+
+services:
+    sender:
+        <<: *syncthing
+        hostname: sender
+        volumes:
+            - sender-data:/data
+
+    receiver:
+        <<: *syncthing
+        hostname: receiver
+        volumes:
+            - receiver-data:/data
+
+    runner:
+        image: python:3.14-alpine
+        user: '1000:1000'
+        networks: [internal]
+        depends_on: [sender, receiver]
+        command: ['python', '-u', '/experiment/experiment.py']
+        volumes:
+            - ./experiment.py:/experiment/experiment.py:ro
+            - sender-data:/sender
+            - receiver-data:/receiver
+
+networks:
+    internal:
+        internal: true
+
+volumes:
+    sender-data:
+        driver_opts: { type: tmpfs, device: tmpfs, o: 'uid=1000,gid=1000,size=200m' }
+    receiver-data:
+        driver_opts: { type: tmpfs, device: tmpfs, o: 'uid=1000,gid=1000,size=200m' }

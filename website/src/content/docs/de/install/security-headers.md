@@ -74,3 +74,17 @@ Zeile `Refused to ...`, wenn eine Richtlinie verletzt wird, und die Entwicklerwe
 Eine neue Quelle für ein Skript, ein Bild oder eine Verbindung wird nicht am Proxy ergänzt, sondern im Code an einer
 benannten Stelle: der Tabelle in `app/Http/Security/SecurityHeaders.php`, zusammen mit dem festgehaltenen Text in
 `tests/Feature/Security/SecurityHeadersTest.php`. Der Test schlägt fehl, bis beides übereinstimmt.
+
+## Prüfe es
+
+```bash
+curl -sI https://media.example.org/login
+```
+
+```text
+HTTP/2 200
+content-security-policy: default-src 'none'; script-src 'self'; ...
+x-content-type-options: nosniff
+x-frame-options: DENY
+referrer-policy: same-origin
+```

@@ -72,3 +72,17 @@ proxy that adds its own. For the policy of a page, look for `script-src 'self'` 
 A new source for a script, an image or a connection is not added at the proxy but in the code, at one named place: the
 table in `app/Http/Security/SecurityHeaders.php`, together with the pinned text in
 `tests/Feature/Security/SecurityHeadersTest.php`. The test fails until both agree.
+
+## Check it
+
+```bash
+curl -sI https://media.example.org/login
+```
+
+```text
+HTTP/2 200
+content-security-policy: default-src 'none'; script-src 'self'; ...
+x-content-type-options: nosniff
+x-frame-options: DENY
+referrer-policy: same-origin
+```

@@ -123,3 +123,18 @@ the test does not run through. A new flow that handles an address belongs in thi
 
 Encryption protects against a stolen database dump, a backup and a shared log. It does not protect against somebody
 who has taken over the running application: it holds the keys while it runs.
+
+## Check it
+
+Counts only, changes nothing. It fails with `Could not decrypt the data.` when `TESSERARR_PII_KEY` does not fit the
+database:
+
+```bash
+docker compose exec web php artisan tesserarr:pii:rotate --dry-run
+```
+
+```text
+users.email: 0 of 1 would be re-encrypted
+users.pending_email: 0 of 0 would be re-encrypted
+...
+```
