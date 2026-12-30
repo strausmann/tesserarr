@@ -7,6 +7,7 @@
         "license-checker-rseidelsohn": "5.0.1"
     },
     "overrides": {
+        "glob": "^15.0.20",
         "tar": "^8.2.3"
     }
 }
