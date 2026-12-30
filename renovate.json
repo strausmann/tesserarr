@@ -58,12 +58,12 @@
         },
         {
             "customType": "regex",
-            "description": "Tools pinned inside workflow files: gitleaks and the Renovate image (by digest), commitlint and the npm licence checker, pytest.",
+            "description": "Tools pinned inside workflow files: gitleaks and the Renovate image (by digest), commitlint, pytest.",
             "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.yml$/"],
             "matchStrings": [
                 "(?<depName>zricethezav/gitleaks):(?<currentValue>v[0-9][A-Za-z0-9._-]*)@(?<currentDigest>sha256:[a-f0-9]{64})",
                 "(?<depName>ghcr\\.io/renovatebot/renovate):(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
-                "(?<depName>@commitlint/(?:cli|config-conventional)|license-checker-rseidelsohn)@(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)",
+                "(?<depName>@commitlint/(?:cli|config-conventional))@(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)",
                 "'(?<depName>pytest)==(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)'"
             ],
             "datasourceTemplate": "{{#if (equals depName 'pytest')}}pypi{{else if (equals depName 'zricethezav/gitleaks')}}docker{{else if (equals depName 'ghcr.io/renovatebot/renovate')}}docker{{else}}npm{{/if}}"
@@ -139,6 +139,12 @@
             "matchFileNames": [".github/release-tools/package.json"],
             "semanticCommitType": "ci",
             "groupName": "release tools"
+        },
+        {
+            "description": "The licence checker of the licence gate is CI tooling, not part of the image.",
+            "matchFileNames": [".github/licence-tools/package.json"],
+            "semanticCommitType": "ci",
+            "groupName": "licence tools"
         },
         {
             "description": "The documentation website (website/) is published to GitHub Pages, not part of the image: one group, chore(deps).",
@@ -232,6 +238,11 @@
         {
             "description": "Majors are merged by hand.",
             "matchUpdateTypes": ["major"],
+            "automerge": false
+        },
+        {
+            "description": "The release toolchain runs with the release key (release.yml): nothing in it merges by itself, not even a lockfile update.",
+            "matchFileNames": [".github/release-tools/**"],
             "automerge": false
         },
         {
