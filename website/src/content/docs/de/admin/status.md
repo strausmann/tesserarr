@@ -76,7 +76,7 @@ die API, und die Zentrale kündigt das Ergebnis an.
 | Der Container `web` erreicht `reverb:8081`, oder `REVERB_UPSTREAM` nennt die Adresse | Der Webserver leitet `/app` dorthin weiter. |
 | `REVERB_HOST`, `REVERB_PORT` und `REVERB_SCHEME` in `web` und `worker` nennen den Container `reverb` | Die Anwendung kündigt Reverb im Netz des Stacks an. |
 | Ein Container `worker` läuft | Die Ankündigungen liegen in der Warteschlange; der Worker schickt sie weiter. |
-| `APP_URL` (oder `REVERB_ALLOWED_ORIGINS`) nennt die Adresse, unter der die Seite geöffnet ist | Reverb nimmt einen Socket nur von diesen Hosts an. |
+| `APP_URL` (oder `REVERB_ALLOWED_ORIGINS`) nennt die Adresse, unter der die Seite geöffnet ist | Reverb nimmt einen Socket nur von diesem Ursprung an: Schema, Host und Port. |
 
 Die Seite arbeitet auch ohne Socket weiter; nur die Verzögerung wächst.
 
@@ -114,6 +114,7 @@ Die Seite **Selbsttest** (von der Statusseite verlinkt, dasselbe Recht `status.v
 | Schlüssel für personenbezogene Daten | `TESSERARR_PII_KEY` jede gespeicherte Adresse, jeden PGP-Schlüssel, jede Notiz und jeden Wert des Mail-Kontos öffnet und der Blind-Index-Schlüssel die gespeicherten Adressen findet; ist nichts gespeichert, sagt die Prüfung das | ein Wert sich nicht entschlüsseln lässt oder eine Adresse nicht gefunden wird (schlägt fehl und nennt die Spalte) oder die Schlüssel abgelehnt werden |
 | Passkey-Host | die Relying-Party-ID der Host von `APP_URL` oder eine übergeordnete Domain ist, ebenso der Host jedes erlaubten Ursprungs | nicht: Passkeys funktionieren dann nicht (schlägt fehl); `APP_URL` ist nicht https (warnt) |
 | Reverse Proxy | kein Hinweis auf einen Proxy, dem nicht vertraut wird | Anfragen mit `X-Forwarded-For` kommen weiter von einer privaten Adresse, die `TESSERARR_TRUSTED_PROXIES` nicht nennt (warnt): siehe [Reverse Proxy](/tesserarr/de/install/reverse-proxy/#wenn-dem-proxy-nicht-vertraut-wird) |
+| HTTPS | in den letzten 15 Minuten keine Anfrage für den Host einer https-`APP_URL` als http ankam | eine kam an (warnt): Der Proxy sagt nicht, dass der Besucher https nutzt, oder ihm wird darin nicht vertraut, oder jemand öffnet die Seite über http, siehe [das Sitzungs-Cookie](/tesserarr/de/install/configuration/#das-sitzungs-cookie) |
 | HSTS | `TESSERARR_HSTS_MAX_AGE` nicht gesetzt, leer oder eine ganze Zahl in Sekunden ist | es etwas anderes ist (`300s`, `-5`, ein Wort): dann wird kein `Strict-Transport-Security` gesendet, obwohl ein Wert gesetzt ist (warnt), siehe [Sicherheits-Header](/tesserarr/de/install/security-headers/) |
 | Zeitfenster der Anmeldung | `TESSERARR_SIGN_IN_TIMEBOX_MS` länger ist als ein Passwort-Hash auf dieser Maschine plus 50 ms | nicht: eine fehlgeschlagene Anmeldung lässt sich dann an der Zeit von einem falschen Passwort unterscheiden (warnt) |
 

@@ -17,7 +17,20 @@ Every answer of the instance carries security headers. The decision and its reas
 | `Permissions-Policy` | sensors, camera, microphone, location and the like off; passkeys and the clipboard on for this origin | the interface asks for nothing else |
 | `Strict-Transport-Security` | only if you ask for it, see below | off as shipped |
 
-Pages are also sent with `Cache-Control: private, no-cache`, because the nonce in them belongs to one answer.
+Pages are also sent with `Cache-Control: private, no-cache`, because the nonce in them belongs to one answer. Pages of
+a signed-in account add `no-store`: no copy of them is kept.
+
+## Back after signing out
+
+The interface keeps the pages a person has seen in the browser history, so that Back is instant.
+
+- Over https (and on `localhost`) these entries are encrypted, and the key is dropped on the first page without an
+  account and when another account signs in. Back then asks the server again.
+- Over plain http a browser cannot encrypt. The interface then shows no kept page at all: Back loads the page from the
+  server.
+
+The key belongs to one tab. A second tab that was signed in keeps its own history until it loads a page again; close
+the other tabs on a shared computer.
 
 ### HSTS: off until you switch it on
 

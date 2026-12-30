@@ -19,6 +19,19 @@ Jede Antwort der Instanz trägt Sicherheits-Header. Die Entscheidung und ihre Gr
 | `Strict-Transport-Security` | nur auf Wunsch, siehe unten | ab Werk aus |
 
 Seiten gehen außerdem mit `Cache-Control: private, no-cache` hinaus, weil die Nonce darin zu genau einer Antwort gehört.
+Seiten eines angemeldeten Kontos tragen zusätzlich `no-store`: Es wird keine Kopie aufbewahrt.
+
+## Zurück nach dem Abmelden
+
+Die Oberfläche behält die gesehenen Seiten im Verlauf des Browsers, damit „Zurück“ sofort da ist.
+
+- Über https (und auf `localhost`) sind diese Einträge verschlüsselt, und der Schlüssel wird auf der ersten Seite ohne
+  Konto und beim Anmelden eines anderen Kontos verworfen. „Zurück“ fragt dann wieder den Server.
+- Über reines http kann ein Browser nicht verschlüsseln. Die Oberfläche zeigt dann keine aufbewahrte Seite: „Zurück“
+  lädt die Seite vom Server.
+
+Der Schlüssel gehört zu einem Tab. Ein zweiter Tab, der angemeldet war, behält seinen Verlauf, bis er wieder eine Seite
+lädt; schließ auf einem gemeinsam genutzten Rechner die anderen Tabs.
 
 ### HSTS: aus, bis du es einschaltest
 

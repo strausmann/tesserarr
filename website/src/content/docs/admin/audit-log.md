@@ -6,7 +6,9 @@ description: Every administrative action, from the web interface, the API and th
 Tesserarr records every administrative action: invitations, sign-in methods, roles, tokens, grants and recoveries,
 whoever triggered them and however (web interface, API or `artisan`). The log is append-only (apart from the retention prune below) and names people by their
 user ID, not by their e-mail address. One exception: the entry for removing an account keeps its username, so that the
-log can still name it. Satellites write no log of their own: they report results, and the central
+log can still name it. An entry for a rule on a share keeps the account's ID and shows its current name; an entry for a
+rename says that the username changed, not from what. Entries that a preview version wrote for these two still hold
+usernames, because the log is never rewritten. Satellites write no log of their own: they report results, and the central
 instance records them (decision record 0009).
 
 ## What an entry holds

@@ -33,7 +33,7 @@ setzt du dort, nicht hier. Jede Version ergänzt die Variablen ihrer Funktionen 
 | `REVERB_HOST`, `REVERB_PORT`, `REVERB_SCHEME` | `localhost`, `8081`, `http` in `.env.example` | Wo die Anwendung und der Worker Reverb erreichen, normalerweise der Container `reverb`: `reverb`, `8081`, `http`. |
 | `REVERB_SERVER_PORT` | `8081` | Der Port, auf dem der Container `reverb` lauscht. |
 | `REVERB_UPSTREAM` | `reverb:8081` | Am Container `web` gesetzt: wohin der Webserver `/app` weiterleitet. |
-| `REVERB_ALLOWED_ORIGINS` | der Host von `APP_URL` | Hostnamen, durch Kommas getrennt, deren Seiten einen Socket öffnen dürfen. |
+| `REVERB_ALLOWED_ORIGINS` | der Ursprung von `APP_URL` | Wessen Seiten einen Socket öffnen dürfen, durch Kommas getrennt. Ein Eintrag mit `://` ist ein Ursprung und muss in Schema, Host und Port passen (`https://media.example.org`); ein bloßer Hostname oder ein Muster (`*.example.org`) lässt jedes Schema und jeden Port zu; `*` lässt jede Seite zu. Ein Socket ohne `Origin` wird abgewiesen. |
 
 Der Container `reverb` liest die Datenbank: Bevor er ein Abonnement annimmt, prüft er, ob das Konto den Kanal noch
 haben darf. Gib ihm dieselben Datenbank-Einstellungen wie dem Container `web`.
@@ -56,6 +56,7 @@ haben darf. Gib ihm dieselben Datenbank-Einstellungen wie dem Container `web`.
 | `TESSERARR_TRUSTED_PROXIES` | leer | Reverse Proxies, deren Kopfzeile `X-Forwarded-For` vertraut wird, kommagetrennte Adressen oder Bereiche, zum Beispiel `192.0.2.10`. Leer vertraut keinem. |
 | `TESSERARR_HSTS_MAX_AGE` | leer (aus) | Sekunden, die ein Browser sich merkt, diesen Hostnamen nur über https anzusprechen, auf jedem Port und bei jedem Dienst darunter (`Strict-Transport-Security`). Leer sendet nichts; nur eine ganze Zahl in Sekunden gilt (`300`, nicht `300s` oder `-5`): alles andere sendet auch nichts, und der Selbsttest und das Protokoll sagen es. Eine Zahl wird nur gesendet, wenn die Anfrage als https erkannt ist; `0` sendet `max-age=0` und widerruft damit, was ein Browser sich gemerkt hat. Fang kurz an, siehe [Sicherheits-Header](/tesserarr/de/install/security-headers/#hsts-aus-bis-du-es-einschaltest). |
 | `SESSION_ENCRYPT` | `true` | Sitzungen werden mit `APP_KEY` verschlüsselt gespeichert. Wer es bei einer bestehenden Installation einschaltet, meldet einmal alle ab (die alten Sitzungen lassen sich nicht lesen). |
+| `SESSION_SECURE_COOKIE` | aus `APP_URL` | Ob Cookies nur über https gesendet werden. Nicht gesetzt oder leer: ja, wenn `APP_URL` https ist, auch hinter einem Proxy, dem nicht vertraut wird. Nur setzen, um das zu übersteuern. Siehe [das Sitzungs-Cookie](#das-sitzungs-cookie). |
 | `TESSERARR_PASSKEY_RP_ID` | der Host von `APP_URL` | Der Host, an den Passkeys gebunden sind (die WebAuthn-Relying-Party). Passkeys funktionieren nur auf diesem Host und seinen Subdomains; unter einer anderen Adresse (einer IP, einer zweiten Domain) sagt die Seite, wo sie funktionieren. Ein späterer Wechsel macht die bisherigen Passkeys unbrauchbar. |
 | `TESSERARR_PASSKEY_ORIGINS` | leer | Weitere Ursprünge, von denen eine Passkey-Zeremonie kommen darf, neben `APP_URL`, durch Kommas getrennt, zum Beispiel `https://tesserarr.example.org:8443`. Jeder muss zu `TESSERARR_PASSKEY_RP_ID` gehören. |
 | `PASSKEYS_USER_HANDLE_SECRET` | `APP_KEY` | Schlüssel des User-Handles, das ein Passkey speichert (ein HMAC über die Kennung des Kontos). Bestehende Passkeys funktionieren nach einem Wechsel weiter: Sie werden gegen das mitgespeicherte Handle geprüft, nur danach angelegte Passkeys nutzen den neuen Schlüssel. Geheim. |
@@ -68,6 +69,21 @@ haben darf. Gib ihm dieselben Datenbank-Einstellungen wie dem Container `web`.
 | `TESSERARR_HEADER_AUTH_HEADER_SUBJECT`, `_NAME`, `_EMAIL` | die des Presets | Überschreibt einen Kopfzeilen-Namen des Presets. |
 | `TESSERARR_SHARE_ROOTS` | leer | Ordner, in denen eine Medienfreigabe liegen darf, vollständige Pfade durch Komma getrennt. Leer erlaubt jeden Ordner, der nicht ohnehin für Freigaben gesperrt ist (Systemordner und die Ordner von Tesserarr selbst). Mit einer Liste wird eine Freigabe außerhalb abgelehnt, im Formular von Hand und im Import aus Plex. Eine Liste ohne einen gültigen Pfad erlaubt nichts. |
 | `TESSERARR_TRUSTED_HOSTS` | leer | Hostnamen, auf die die Instanz neben dem Host von `APP_URL` antwortet, durch Komma getrennt. Anfragen mit einem anderen `Host`-Kopf werden abgelehnt; `localhost` und `127.0.0.1` bleiben für den Gesundheitscheck im Container erlaubt. Ein Gesundheitscheck, der den Container über seinen Namen aufruft, etwa der Ziel-Check von Pangolin (`healthcheck.hostname`), schickt diesen Namen als `Host`: Er gehört hierher (für einen Container `tesserarr`: `TESSERARR_TRUSTED_HOSTS=tesserarr`), sonst bekommt der Check 400. Links in Mails entstehen immer aus `APP_URL`. |
+
+### Das Sitzungs-Cookie
+
+Beginnt `APP_URL` mit `https://`, ist das Sitzungs-Cookie `Secure` und sein Name beginnt mit `__Host-` (nur genau dieser
+Host kann es setzen, und nur über https). Ist `SESSION_DOMAIN` gesetzt oder `SESSION_PATH` ein anderer, entfällt das
+Präfix. Mit einer `APP_URL` mit `http://` ändert sich nichts, die Installation läuft wie bisher.
+
+- **Nach der Aktualisierung, die das eingeführt hat, melden sich auf einer https-Installation alle einmal neu an**: Das
+  Cookie hat einen neuen Namen, die alten Sitzungen werden nicht mehr gefunden.
+- Eine solche Installation muss über https geöffnet werden. Über http sendet ein Browser ein `Secure`-Cookie nicht, das
+  Anmelden scheitert dort. Kommt eine Anfrage für den Host von `APP_URL` als http an, warnt der
+  [Selbsttest](/tesserarr/de/admin/status/#selbsttest): meist ein Proxy, der nicht in `TESSERARR_TRUSTED_PROXIES` steht,
+  siehe [Reverse Proxy](/tesserarr/de/install/reverse-proxy/).
+
+Die API erlaubt keine Aufrufe aus Seiten eines anderen Ursprungs (keine CORS-Header).
 
 ## Sicherungen und Protokolle
 

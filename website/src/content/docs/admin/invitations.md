@@ -20,7 +20,8 @@ through the API, and hand the link on however you like, or let Tesserarr send it
   and the Syncthing link stay. Use it when someone lost every passkey and factor. It is valid for one day (three at
   most), and when it is redeemed Tesserarr checks again that whoever made it may still do so: that account must still
   exist, be unlocked, hold the permissions to make it and every permission the target account holds by then, and the
-  target account itself must not be locked.
+  target account itself must not be locked. The permission to make one is therefore a matter of trust: whoever holds
+  the link gets the whole account, including every folder shared with it.
 
 ## In the web interface
 

@@ -33,7 +33,7 @@ there, not here. Each release adds the variables of its features to this page.
 | `REVERB_HOST`, `REVERB_PORT`, `REVERB_SCHEME` | `localhost`, `8081`, `http` in `.env.example` | Where the application and the worker reach Reverb, normally the `reverb` container: `reverb`, `8081`, `http`. |
 | `REVERB_SERVER_PORT` | `8081` | The port the `reverb` container listens on. |
 | `REVERB_UPSTREAM` | `reverb:8081` | Set on the `web` container: where the web server forwards `/app`. |
-| `REVERB_ALLOWED_ORIGINS` | the host of `APP_URL` | Host names, comma-separated, whose pages may open a socket. |
+| `REVERB_ALLOWED_ORIGINS` | the origin of `APP_URL` | Whose pages may open a socket, comma-separated. An entry with `://` is an origin and has to match scheme, host and port (`https://media.example.org`); a bare host name or pattern (`*.example.org`) allows every scheme and port; `*` allows every page. A socket without an `Origin` is refused. |
 
 The `reverb` container reads the database: before it accepts a subscription it checks that the account may still have the
 channel. Give it the same database settings as the `web` container.
@@ -56,6 +56,7 @@ channel. Give it the same database settings as the `web` container.
 | `TESSERARR_TRUSTED_PROXIES` | empty | Reverse proxies whose `X-Forwarded-For` header is trusted, comma-separated addresses or ranges, for example `192.0.2.10`. Empty trusts none. |
 | `TESSERARR_HSTS_MAX_AGE` | empty (off) | Seconds a browser remembers to use only https for this host name, on every port and service under it (`Strict-Transport-Security`). Empty sends nothing; only a whole number of seconds counts (`300`, not `300s` or `-5`): anything else sends nothing too, and the self-test and the log say so. A number is sent only when the request is recognised as https; `0` sends `max-age=0` and so withdraws what a browser remembers. Start short, see [Security headers](/tesserarr/install/security-headers/#hsts-off-until-you-switch-it-on). |
 | `SESSION_ENCRYPT` | `true` | Sessions are stored encrypted with `APP_KEY`. Switching it on for an existing installation signs everybody out once (the old sessions cannot be read). |
+| `SESSION_SECURE_COOKIE` | from `APP_URL` | Whether cookies are sent over https only. Unset or empty: yes when `APP_URL` is https, also behind a proxy that is not trusted. Set it only to override that. See [the session cookie](#the-session-cookie). |
 | `TESSERARR_PASSKEY_RP_ID` | the host of `APP_URL` | The host passkeys are bound to (the WebAuthn relying party). Passkeys work only on this host and its subdomains; opened under another address (an IP, a second domain), the page says where they work. Changing it later makes the passkeys made so far unusable. |
 | `TESSERARR_PASSKEY_ORIGINS` | empty | More origins a passkey ceremony may come from besides `APP_URL`, comma-separated, for example `https://tesserarr.example.org:8443`. Each must belong to `TESSERARR_PASSKEY_RP_ID`. |
 | `PASSKEYS_USER_HANDLE_SECRET` | `APP_KEY` | Key of the user handle a passkey stores (an HMAC of the account's key). Existing passkeys keep working after a change: they are checked against the handle stored with them, and only passkeys made afterwards use the new key. Secret. |
@@ -68,6 +69,20 @@ channel. Give it the same database settings as the `web` container.
 | `TESSERARR_HEADER_AUTH_HEADER_SUBJECT`, `_NAME`, `_EMAIL` | the preset's | Override one header name of the preset. |
 | `TESSERARR_SHARE_ROOTS` | empty | Folders a media share may lie in, comma-separated full paths. Empty allows every folder that is not closed for shares anyway (system folders and the folders of Tesserarr itself). With a list, a share outside it is refused, in the form by hand and in the import from Plex. A list without one valid path allows nothing. |
 | `TESSERARR_TRUSTED_HOSTS` | empty | Host names the instance answers to besides the host of `APP_URL`, comma-separated. Requests with any other `Host` header are refused; `localhost` and `127.0.0.1` stay allowed for the health check inside the container. A health check that calls the container by its name, for example the target health check of Pangolin (`healthcheck.hostname`), sends that name as `Host`: put it here (for a container `tesserarr`: `TESSERARR_TRUSTED_HOSTS=tesserarr`), or the check gets 400. Links in mails are always built from `APP_URL`. |
+
+### The session cookie
+
+With an `APP_URL` that starts with `https://`, the session cookie is `Secure` and its name starts with `__Host-`
+(only that exact host, over https, can set it). With `SESSION_DOMAIN` set or another `SESSION_PATH` the prefix is left
+out. With an `http://` `APP_URL` nothing changes and the installation works as before.
+
+- **After the update that brought this, everybody on an https installation signs in once more**: the cookie has a new
+  name, so the old sessions are not found.
+- Such an installation has to be opened over https. A browser does not send a `Secure` cookie over http, so signing in
+  there fails. When a request for the host of `APP_URL` arrives as http, the [self-test](/tesserarr/admin/status/#self-test)
+  warns: usually a proxy that is not in `TESSERARR_TRUSTED_PROXIES`, see [reverse proxy](/tesserarr/install/reverse-proxy/).
+
+The API allows no calls from pages of another origin (no CORS headers).
 
 ## Backups and logs
 

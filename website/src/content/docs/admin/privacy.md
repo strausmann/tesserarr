@@ -41,7 +41,7 @@ and refuses a `TESSERARR_PII_KEY` that equals `APP_KEY`.
 - The address a provider reports stays with that sign-in method. It is not unique, and no sign-in ever changes the
   account address. When an account has no address, *My account* offers the provider's address to take over.
 - Changing your own confirmed address needs a confirmation with your second factor, on every path (also an operator
-  on their own user page); it arrives with a later version.
+  on their own user page).
 - An operator enters an address for somebody on the user's page; it counts once its owner confirms it. A reservation
   can be released there at once.
 
@@ -50,7 +50,9 @@ and refuses a `TESSERARR_PII_KEY` that equals `APP_KEY`.
 - Everyone sees their own addresses and their own activity under *My account*.
 - The account addresses of others are shown only to holders of `users.view`.
 - The audit log stores ids, never addresses; names are looked up when the log is shown. One exception: the entry for
-  removing an account keeps its username, so that the log can still name it.
+  removing an account keeps its username, so that the log can still name it. Entries that a preview version wrote for
+  rules on shares and for renames hold usernames too: the log is never rewritten, they leave with the
+  [retention](/tesserarr/admin/audit-log/#retention).
 - Every log channel replaces addresses with `[email]`, also in the messages and traces of errors. The access log
   writes the token of a confirmation link as `[redacted]`.
 
