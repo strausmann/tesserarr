@@ -18,6 +18,8 @@ description: First checks when something does not work.
 | The self-test fails for *Stored secrets* or *Personal data keys* | A key in `.env` does not belong to the data: [check the keys](/tesserarr/admin/backups-and-upgrades/#check-the-keys). |
 | The WebSocket answers with error `4009` or `4001` | `4009`: the page was opened under another address than `APP_URL`. `4001`: the key in the request is not `REVERB_APP_KEY`. |
 | A satellite is `unhealthy` | No heartbeat was answered: `docker compose logs tesserarr-satellite` on the satellite's host ([satellite](/tesserarr/install/satellite/#health-check)). |
+| The self-test fails for *Queue worker*, *Scheduler* or *Live updates* | `docker compose ps`, then `docker compose logs <service>` for `worker`, `scheduler` or `reverb`; `docker compose restart <service>` starts it again. |
+| Sign-in through OpenID Connect or the header guard fails, or the provider is down | Sign in with a password or passkey. An account that has neither gets a way back with `docker compose exec web php artisan tesserarr:invite:recovery <username>` ([invitations](/tesserarr/admin/invitations/)). For the header guard the log names a reason word ([header sign-in](/tesserarr/admin/login-methods/#header-sign-in-behind-a-forward-auth-proxy)). |
 
 This page grows with every release.
 

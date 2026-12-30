@@ -18,6 +18,8 @@ description: Erste Prüfungen, wenn etwas nicht funktioniert.
 | Der Selbsttest schlägt bei *Gespeicherte Geheimnisse* oder *Schlüssel für personenbezogene Daten* fehl | Ein Schlüssel in der `.env` gehört nicht zu den Daten: [die Schlüssel prüfen](/tesserarr/de/admin/backups-and-upgrades/#die-schlüssel-prüfen). |
 | Der WebSocket antwortet mit Fehler `4009` oder `4001` | `4009`: Die Seite wurde unter einer anderen Adresse als `APP_URL` geöffnet. `4001`: Der Schlüssel in der Anfrage ist nicht `REVERB_APP_KEY`. |
 | Ein Satellit ist `unhealthy` | Kein Lebenszeichen wurde beantwortet: `docker compose logs tesserarr-satellite` auf dem Host des Satelliten ([Satellit](/tesserarr/de/install/satellite/#gesundheitsprüfung)). |
+| Der Selbsttest schlägt bei *Queue-Worker*, *Scheduler* oder *Live-Updates* fehl | `docker compose ps`, dann `docker compose logs <dienst>` für `worker`, `scheduler` oder `reverb`; `docker compose restart <dienst>` startet ihn neu. |
+| Die Anmeldung über OpenID Connect oder den Header-Wächter scheitert, oder der Anbieter ist ausgefallen | Melde dich mit Passwort oder Passkey an. Ein Konto ohne beides bekommt mit `docker compose exec web php artisan tesserarr:invite:recovery <benutzername>` wieder einen Zugang ([Einladungen](/tesserarr/de/admin/invitations/)). Beim Header-Wächter nennt das Log ein Grundwort ([Header-Anmeldung](/tesserarr/de/admin/login-methods/)). |
 
 Diese Seite wächst mit jeder Version.
 

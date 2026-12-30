@@ -152,6 +152,8 @@ Tesserarr schlägt von sich aus keinen Alarm. Diese Prüfungen von außen decken
 | Datenbank, Worker, Scheduler, Reverb, Schlüssel | `docker compose exec -T web php artisan tesserarr:selftest --json` per cron | der Rückgabewert nicht 0 ist |
 | Verbindungen (Sonarr, Radarr, Prowlarr, Plex, Syncthing) | `docker compose exec -T web php artisan tesserarr:connection:test --all` per cron | der Rückgabewert nicht 0 ist |
 | Satelliten | dein Monitoring beobachtet die Gesundheit des Satelliten-Containers ([Satellit](/tesserarr/de/install/satellite/#gesundheitsprüfung)) | er `unhealthy` ist |
+| Mailversand | `docker compose exec -T web php artisan tesserarr:selftest --json`, Prüfung `worker` | ihr Zustand `warn` ist: Eine Mail wurde endgültig angehalten. Eine Warnung lässt den Rückgabewert bei 0 |
+| Anmeldeanbieter (OpenID Connect, Header-Wächter) | dein Monitoring fragt den Anbieter selbst ab; Tesserarr prüft ihn nicht | der Anbieter nicht antwortet |
 | Deine eigenen [Sicherungen](/tesserarr/de/admin/backups-and-upgrades/#sicherung-erstellen) | `find /srv/backups -name '*.dump' -mtime -1 -size +0` | nichts ausgegeben wird |
 
 Zum Beispiel eine Crontab-Zeile, die ins Systemprotokoll schreibt, wenn etwas scheitert:

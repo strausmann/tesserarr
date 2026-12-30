@@ -147,6 +147,8 @@ Tesserarr sends no alarm about itself. Two checks from outside cover it:
 | Database, worker, scheduler, Reverb, keys | `docker compose exec -T web php artisan tesserarr:selftest --json` from cron | the exit code is not 0 |
 | Connections (Sonarr, Radarr, Prowlarr, Plex, Syncthing) | `docker compose exec -T web php artisan tesserarr:connection:test --all` from cron | the exit code is not 0 |
 | Satellites | your monitoring watches the health of the satellite's container ([satellite](/tesserarr/install/satellite/#health-check)) | it is `unhealthy` |
+| Mail delivery | `docker compose exec -T web php artisan tesserarr:selftest --json`, check `worker` | its state is `warn`: a mail was stopped for good. A warning leaves the exit code at 0 |
+| Sign-in provider (OpenID Connect, header guard) | your monitoring requests the provider itself; Tesserarr does not check it | the provider does not answer |
 | Your own [backups](/tesserarr/admin/backups-and-upgrades/#make-a-backup) | `find /srv/backups -name '*.dump' -mtime -1 -size +0` | it prints nothing |
 
 For example, a crontab line that writes a line to the system log when something fails:

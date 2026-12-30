@@ -45,7 +45,7 @@ Am nächsten Morgen zeigt `ls -l /srv/backups` die Datei des Tages mit einer Gr�
 
 ## Aktualisieren
 
-Eine Aktualisierung ist ein neuer Image-Tag. Setz `TESSERARR_IMAGE_TAG` in der `.env`, dann:
+Eine Aktualisierung ist ein neuer Image-Tag. PostgreSQL ist in der `compose.yaml` festgelegt: Hebt ein Release die Version an, übernimm auch die neue Datei. Setz `TESSERARR_IMAGE_TAG` in der `.env`, dann:
 
 ```bash
 docker compose up -d --wait
