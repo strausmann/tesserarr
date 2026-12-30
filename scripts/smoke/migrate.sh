@@ -16,6 +16,8 @@
 #   5. the server ends the maintenance session, or restarts, while the real
 #      pg_restore loads: the database in use is unchanged and open again
 #   6. an unwritable backup directory: exit code not 0 and nothing migrated
+#   7. the database starts late, or restarts while the backup is written: the
+#      run waits or starts over; a wrong password fails at once
 set -euo pipefail
 
 image="${1:-tesserarr:dev}"
@@ -38,6 +40,7 @@ cleanup() {
     set +e
     docker rm -f -v "$run_id-restore" "$run_id-db" >/dev/null 2>&1
     docker network rm "$network" >/dev/null 2>&1
+    rm -f "${log:-/nonexistent}"
     rm -f "${probes:-/nonexistent}"/*.php
     rmdir "${probes:-/nonexistent}" 2>/dev/null
     for dir in "$backups" "${blocked:-}"; do
@@ -214,3 +217,53 @@ if app "$blocked" "$all 2099_01_05_000000_probe_five" tesserarr:migrate >/dev/nu
 fi
 [ -z "$(sql tesserarr "select to_regclass('public.smoke_five')")" ] || fail "a migration ran although the backup failed"
 echo "ok: no backup, no migration"
+
+# All containers of a stack restarted at once, which does not keep the order of
+# depends_on: the migrate step runs before the database answers.
+five='2099_01_05_000000_probe_five'
+six='2099_01_06_000000_probe_six'
+seven='2099_01_07_000000_probe_seven'
+probe "$six" 'Illuminate\Support\Facades\DB::statement("create table smoke_six (id int)");'
+probe "$seven" 'Illuminate\Support\Facades\DB::statement("create table smoke_seven (id int)");'
+log="$(mktemp)"
+docker stop "$run_id-db" >/dev/null
+app "$backups" "$all $five $six" tesserarr:migrate >"$log" 2>&1 &
+migrate_pid=$!
+sleep 8
+docker start "$run_id-db" >/dev/null
+wait "$migrate_pid" || { cat "$log"; fail "tesserarr:migrate did not wait for the database"; }
+grep -q 'Waiting for the database' "$log" || { cat "$log"; fail "the waiting was not reported"; }
+[ "$(sql tesserarr "select to_regclass('public.smoke_six')")" = smoke_six ] || fail "no migration after the wait"
+echo "ok: waited for a database that starts late"
+
+# The server restarts while the backup waits for a table: the dump and the
+# migration lock are gone, nothing was migrated, the run starts over.
+docker exec -d "$run_id-db" psql -U tesserarr -d tesserarr -c 'begin; lock table smoke_six in access exclusive mode; select pg_sleep(300)'
+for _ in $(seq 1 60); do
+    if [ "$(sql tesserarr "select count(*) from pg_locks where relation = 'public.smoke_six'::regclass and mode = 'AccessExclusiveLock' and granted")" != 0 ]; then break; fi
+    sleep 1
+done
+app "$backups" "$all $five $six $seven" tesserarr:migrate >"$log" 2>&1 &
+migrate_pid=$!
+for _ in $(seq 1 60); do
+    if [ "$(sql postgres "select count(*) from pg_stat_activity where application_name = 'pg_dump' and wait_event_type = 'Lock'")" != 0 ]; then break; fi
+    sleep 1
+done
+docker restart "$run_id-db" >/dev/null
+wait "$migrate_pid" || { cat "$log"; fail "tesserarr:migrate did not recover from a restart during the backup"; }
+grep -q 'starting over' "$log" || { cat "$log"; fail "the restart during the backup was not noticed"; }
+[ "$(sql tesserarr "select to_regclass('public.smoke_seven')")" = smoke_seven ] || fail "no migration after the restart"
+echo "ok: started over after a restart during the backup"
+
+# What will not fix itself ends the run at once, without connection data.
+started=$SECONDS
+if docker run --rm --network "$network" \
+    -e APP_KEY="$app_key" -e TESSERARR_PII_KEY="$pii_key" -e TESSERARR_BLIND_INDEX_KEY="$blind_index_key" -e TESSERARR_ROLE=central \
+    -e DB_CONNECTION=pgsql -e DB_HOST="$run_id-db" -e DB_DATABASE=tesserarr -e DB_USERNAME=tesserarr -e DB_PASSWORD=wrong \
+    -e CACHE_STORE=array -e LOG_CHANNEL=null "$image" artisan tesserarr:migrate >"$log" 2>&1; then
+    fail "tesserarr:migrate succeeded with a wrong password"
+fi
+[ $((SECONDS - started)) -lt 30 ] || fail "a wrong password was waited for"
+grep -q 'the password was not accepted' "$log" || { cat "$log"; fail "the wrong password was not named"; }
+if grep -q "$run_id-db" "$log"; then fail "the host name reached the output"; fi
+echo "ok: a wrong password fails at once"

@@ -6,6 +6,7 @@ description: First checks when something does not work.
 | Symptom | Check |
 | --- | --- |
 | The stack does not start | Logs of the `migrate` container: a failed backup stops it before any migration. |
+| `migrate` says "Waiting for the database" or "The database did not become available" | It waits up to 60 seconds per attempt for PostgreSQL, for example after a restart of the whole stack. When that is not enough, check `docker compose ps postgres` and its logs, then `docker compose up -d`. A wrong password or a missing database stops it at once with "The database cannot be used". A cause it does not know is shown with its SQLSTATE only; the reason is in `docker compose logs postgres`. |
 | `/up` answers `500` | The database: host, port, user and password in [configuration](/tesserarr/install/configuration/). |
 | A container stops at once with "needs TESSERARR_ROLE" | A process that belongs to the other role, for example `worker` on a satellite. |
 | Every request appears to come from the proxy | `TESSERARR_TRUSTED_PROXIES` lists the proxy and the proxy sets `X-Forwarded-For`. The self-test check *Reverse proxy* warns about it ([details](/tesserarr/install/reverse-proxy/#when-the-proxy-is-not-trusted)). |

@@ -7,7 +7,9 @@ declare(strict_types=1);
 
 namespace App\Database\Backup;
 
+use App\Database\MigrationLockLost;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
@@ -68,14 +70,29 @@ final class PreMigrateBackups
      * wrong, the partial file is removed, so an aborted run never counts as a
      * backup.
      *
+     * $locked says whether the session that took the migration lock still holds
+     * it. It is asked before the stale partial files are removed, as without the
+     * lock one of them may be another run's dump in progress, and again once the
+     * dump has ended. Its connection does not reconnect, so a yes then means the
+     * lock was held for the whole dump and no other run changed the database
+     * under it. A lock lost between that answer
+     * and the rename does no harm: the dump is taken by then. Without the lock
+     * the dump is discarded.
+     *
+     * @param  (Closure(): bool)|null  $locked
+     *
      * @throws BackupFailed when the dump fails, is aborted or leaves an empty file
+     * @throws MigrationLockLost when the lock is gone, before the dump or after a successful one
      */
-    public function write(DatabaseDumper $dumper, string $version, bool $midUpgrade = false): BackupFile
+    public function write(DatabaseDumper $dumper, string $version, bool $midUpgrade = false, ?Closure $locked = null): BackupFile
     {
         if (! is_dir($this->directory) && ! @mkdir($this->directory, 0700, true) && ! is_dir($this->directory)) {
             throw new BackupFailed('the backup directory cannot be created');
         }
 
+        if ($locked !== null && ! $locked()) {
+            throw new MigrationLockLost;
+        }
         $this->removeStalePartials();
 
         $path = $this->directory.'/'.$this->name($version, $midUpgrade);
@@ -95,6 +112,9 @@ final class PreMigrateBackups
                 throw new BackupFailed('the backup is empty');
             }
             @chmod($partial, 0600);
+            if ($locked !== null && ! $locked()) {
+                throw new MigrationLockLost;
+            }
             if (file_exists($path) || is_link($path)) {
                 throw new BackupFailed('a backup with this name exists already');
             }
@@ -107,7 +127,7 @@ final class PreMigrateBackups
             }
         } catch (Throwable $failure) {
             $this->deleteOwnFile(basename($partial));
-            throw $failure instanceof BackupFailed
+            throw $failure instanceof BackupFailed || $failure instanceof MigrationLockLost
                 ? $failure
                 : new BackupFailed('the dump was aborted ('.$failure::class.')', previous: $failure);
         } finally {

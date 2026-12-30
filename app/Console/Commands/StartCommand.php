@@ -8,6 +8,8 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Audit\Actor;
+use App\Database\DatabaseUnavailable;
+use App\Database\DatabaseWait;
 use App\Identity\PlaceholderHash;
 use App\Invitations\SetupCode;
 use Illuminate\Console\Command;
@@ -30,8 +32,18 @@ final class StartCommand extends Command
 
     protected $description = 'Start of the web process: warm the sign-in, write the setup code of the first run to the log';
 
-    public function handle(PlaceholderHash $placeholder, SetupCode $setup): int
+    public function handle(PlaceholderHash $placeholder, SetupCode $setup, DatabaseWait $wait): int
     {
+        // After a restart of the whole stack the database may still be starting.
+        try {
+            $wait->until(DatabaseWait::SECONDS, function (string $state): void {
+                $this->line(sprintf('Waiting for the database: %s.', $state));
+            });
+        } catch (DatabaseUnavailable $unavailable) {
+            $this->error($unavailable->getMessage().'.');
+
+            return self::FAILURE;
+        }
         $placeholder->value();
 
         $code = $setup->issueUnlessOneIsValid(Actor::cli('start'));

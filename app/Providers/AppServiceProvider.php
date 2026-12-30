@@ -19,6 +19,7 @@ use App\Database\Backup\DatabaseSwap;
 use App\Database\Backup\PgDump;
 use App\Database\Backup\PgRestore;
 use App\Database\MigrationLock;
+use App\Database\MigrationLockGuard;
 use App\Database\PostgresMigrationLock;
 use App\Http\Security\HstsMaxAge;
 use App\Http\Throttle\AddressKey;
@@ -45,6 +46,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\ScheduledTaskStarting;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\Events\MigrationStarted;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Mail\MailManager;
@@ -97,6 +99,9 @@ class AppServiceProvider extends ServiceProvider
 
             return new PostgresMigrationLock($swap->maintenance(), $swap->database());
         });
+
+        // tesserarr:migrate hands its lock in; no further migration starts without it.
+        $this->app->scoped(MigrationLockGuard::class);
 
         // Stateless: it reads request and guard on every call. A binding, not
         // a class name in the gates, so a test can decorate it.
@@ -172,6 +177,8 @@ class AppServiceProvider extends ServiceProvider
 
         // Every announcement to the open pages moves the stamp the pages compare when they subscribe (LiveStamp).
         Event::listen(LiveStamp::EVENTS, static fn () => LiveStamp::bump());
+
+        Event::listen(MigrationStarted::class, static fn () => app(MigrationLockGuard::class)->beforeMigration());
 
         // The queue worker and the scheduler run for the whole process with one
         // "request" object; the settings read for one job or task are dropped

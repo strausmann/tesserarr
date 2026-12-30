@@ -7,8 +7,10 @@ declare(strict_types=1);
 
 namespace App\Database\Backup;
 
+use App\Database\BoundedProbe;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Connectors\ConnectionFactory;
+use PDO;
 
 /**
  * The server-side steps of a restore: count who uses the database, close it,
@@ -22,12 +24,33 @@ use Illuminate\Database\Connectors\ConnectionFactory;
  */
 class DatabaseSwap
 {
+    /** How long one try to connect may take, so that the waiting keeps its limit. */
+    private const CONNECT_SECONDS = 5;
+
+    /** How long one try may take in all, connecting and asking. */
+    private const PROBE_SECONDS = 8;
+
     private ?Connection $maintenance = null;
 
     /**
      * @param  array<string, mixed>  $connection  the configuration of the database to restore
      */
     public function __construct(private readonly array $connection) {}
+
+    /**
+     * One statement over a connection of its own, with an end also for a server
+     * that connects and then stays silent (BoundedProbe). A failure is the
+     * driver's PDOException: the lazy connections of Laravel would replace its
+     * reason with "no reconnector available".
+     */
+    public function ping(): void
+    {
+        BoundedProbe::run(function (): void {
+            $options = [PDO::ATTR_TIMEOUT => self::CONNECT_SECONDS] + (array) ($this->connection['options'] ?? []);
+            app(ConnectionFactory::class)->make(['database' => 'postgres', 'options' => $options] + $this->connection, 'maintenance')
+                ->getPdo()->query('select 1');
+        }, self::PROBE_SECONDS);
+    }
 
     public function database(): string
     {

@@ -68,6 +68,17 @@ The one-off `migrate` container runs `artisan tesserarr:migrate` before the othe
 2. When the backup fails or is empty, it stops without migrating. An empty database, on the first start, needs none.
 3. Only then it migrates.
 
+Before all of this it waits for the database server, up to 60 seconds each time, because a restart of all containers at
+once (a stack manager, a reboot of the host) does not keep their order. When the connection is lost before the first
+migration has begun, it starts over, three attempts in all. A backup counts only when the lock was held until the dump
+had ended; else it is discarded. An attempt that starts over dumps again and replaces the backup this run wrote before,
+so older backups stay; it keeps that one too when other migrations have run in between. Once a migration has begun, it
+tries nothing again.
+
+The states a starting server is in are recognised by the SQLSTATE or by the English messages of PostgreSQL, libpq and
+PgBouncer. With translated server messages, or behind a pooler that answers in its own words, the run may stop at once
+instead of waiting; `migrate` expects a direct connection to PostgreSQL.
+
 The version in the file name is the version that was about to migrate, so the dump holds the state **before** it.
 
 ## When a migration fails

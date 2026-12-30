@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace App\Database;
 
 use Illuminate\Database\ConnectionInterface;
+use Throwable;
 
 /**
  * A PostgreSQL session advisory lock. `migrate --isolated` cannot take this
@@ -43,6 +44,21 @@ final class PostgresMigrationLock implements MigrationLock
         } while (microtime(true) < $deadline);
 
         return false;
+    }
+
+    /**
+     * The connection has no reconnector, so a statement that succeeds ran in
+     * the session that took the lock.
+     */
+    public function held(): bool
+    {
+        try {
+            $this->connection->select('select 1');
+
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     public function release(): void
