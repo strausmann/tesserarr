@@ -27,6 +27,11 @@ it('waits for what a starting or restarting server answers', function (string $m
     ['SQLSTATE[57P01]: Admin shutdown: 7 FATAL:  terminating connection due to administrator command', 'the connection was lost'],
     ['SQLSTATE[HY000]: General error: 7 server closed the connection unexpectedly', 'the connection was lost'],
     ['SQLSTATE[HY000]: General error: 7 no connection to the server', 'the connection was lost'],
+    ['SQLSTATE[HY000]: General error: 7 SSL error: unexpected eof while reading', 'the connection was lost'],
+    ['SQLSTATE[08006] [7] connection to server failed: FATAL:  the database system is not accepting connections', 'it is starting up or shutting down'],
+    ['SQLSTATE[08006] [7] connection to server failed: FATAL:  server login has been failing, cached error: connect failed (server_login_retry)', 'it refuses connections'],
+    ['SQLSTATE[08006] [7] connection to server failed: ERROR:  pgbouncer cannot connect to server', 'it refuses connections'],
+    ['SQLSTATE[08P01]: <<Unknown error>>: 7 ERROR:  query_wait_timeout', 'it has no free connection'],
 ]);
 
 it('takes a lost connection and a lost lock as transient', function () {
@@ -48,7 +53,22 @@ it('does not wait for what will not fix itself, and names it without the details
     ['SQLSTATE[08006] [7] connection to server failed: FATAL:  permission denied for database "secret_db"', 'the database role lacks a permission'],
     ['SQLSTATE[42501]: Insufficient privilege: 7 ERROR:  permission denied for table users', 'the database role lacks a permission'],
     ['SQLSTATE[08006] [7] connection to server failed: FATAL:  no pg_hba.conf entry for host "192.0.2.10"', 'the server does not admit this connection'],
-    ['SQLSTATE[08006] [7] something nobody listed', 'PDOException'],
+    ['SQLSTATE[08006] [7] something nobody listed', 'PDOException, SQLSTATE 08006'],
+    ['SQLSTATE[HY000]: General error: 7 something nobody listed', 'PDOException, SQLSTATE HY000'],
+    ['nothing with a code, host secret_host', 'PDOException'],
+    // A pooler repeats the refusal of the server inside its own message.
+    ['SQLSTATE[08006] [7] FATAL:  server login has been failing, cached error: password authentication failed (server_login_retry)', 'the password was not accepted'],
+]);
+
+it('goes by the SQLSTATE where the driver has one, whatever the language of the message', function (string $code, string $state) {
+    expect(DatabaseFailure::transient(new PDOException("SQLSTATE[{$code}]: <<Unknown error>>: 7 FEHLER:  etwas")))->toBe($state);
+})->with([
+    ['57P01', 'the connection was lost'],
+    ['57P02', 'the connection was lost'],
+    ['57P03', 'it is starting up or shutting down'],
+    ['53300', 'it has no free connection'],
+    ['08000', 'the connection was lost'],
+    ['08003', 'the connection was lost'],
 ]);
 
 it('does not read the statement or its values of a query failure', function () {

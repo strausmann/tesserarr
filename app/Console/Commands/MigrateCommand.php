@@ -23,6 +23,7 @@ use App\Database\MigrationLock;
 use App\Database\MigrationLockGuard;
 use App\Database\MigrationLockLost;
 use App\Settings\SettingsRegistry;
+use Closure;
 use Illuminate\Console\Command;
 use Illuminate\Database\Migrations\Migrator;
 use Illuminate\Support\Facades\Log;
@@ -48,9 +49,9 @@ use Throwable;
  * complete, and the row is written before anything changes.
  *
  * Before anything it waits for the database server (DatabaseWait). When the
- * connection is lost before the first migration, it starts over, three times at
- * most; from the first migration on nothing is tried again, and no further
- * migration starts without the lock.
+ * connection or the lock is lost before the first migration has begun, it starts
+ * over, three attempts in all; once one has begun nothing is tried again, and no
+ * further migration starts without the lock.
  *
  * The whole sequence holds the MigrationLock (a PostgreSQL advisory lock), so
  * two migrate containers never dump and migrate at the same time, and no
@@ -73,12 +74,20 @@ final class MigrateCommand extends Command
 
     protected $description = 'Back up the database, then run the pending migrations';
 
-    /** True from the first migration on: nothing is tried a second time then. */
+    /** True once a migration has begun: nothing is tried a second time then. */
     private bool $migrating = false;
+
+    /**
+     * The newest backup this run wrote, with what the database looked like then.
+     *
+     * @var array{file: BackupFile, ran: list<string>, half: bool}|null
+     */
+    private ?array $written = null;
 
     public function handle(Migrator $migrator, DatabaseDumper $dumper, DatabaseSwap $swap, DatabaseWait $wait, MigrationLockGuard $guard): int
     {
         $this->log('migrate.start');
+        $this->written = null;
 
         for ($attempt = 1; ; $attempt++) {
             $this->migrating = false;
@@ -197,7 +206,7 @@ final class MigrateCommand extends Command
         if ($pending === 0) {
             // All migrations of this version have run, also of the previous
             // version after a failed upgrade: this is a state to go back to.
-            if (! $this->record($state, $ran)) {
+            if (! $this->record($state, fn () => $ran)) {
                 return SymfonyCommand::FAILURE;
             }
             $this->info('Nothing to migrate; no backup written.');
@@ -211,7 +220,7 @@ final class MigrateCommand extends Command
         if ($recorded === null) {
             // Written before the dump and the first migration, so that a run
             // that fails from here on is seen as half finished.
-            if (! $this->record($state, $ran)) {
+            if (! $this->record($state, fn () => $ran)) {
                 return SymfonyCommand::FAILURE;
             }
             if ($ran !== []) {
@@ -238,6 +247,7 @@ final class MigrateCommand extends Command
             }
             $this->info(sprintf('Backup written: %s (%d bytes)', $backup->name(), $backup->bytes));
             $this->log('migrate.backup_written', ['file' => $backup->name(), 'bytes' => $backup->bytes]);
+            $this->replaceEarlierBackup($backups, $backup, $ran, $half);
             if ($half) {
                 $backups->pruneMidUpgrade();
                 $this->warn('An earlier upgrade stopped half-way, so this backup is not a complete state.');
@@ -251,19 +261,30 @@ final class MigrateCommand extends Command
         if (! $lock->held()) {
             throw new MigrationLockLost;
         }
-        $this->migrating = true;
         $guard->watch($lock);
+        $thrown = null;
+        $code = null;
         try {
             $code = $this->call('migrate', ['--force' => true]);
         } catch (Throwable $failure) {
-            $code = null;
-            $error = $failure::class;
-            if ($failure instanceof MigrationLockLost) {
-                $this->error($failure->getMessage().' So no further migration was run.');
+            $thrown = $failure;
+        }
+        $this->migrating = $guard->started() || $code === SymfonyCommand::SUCCESS;
+        // No migration has begun: a lost lock or connection means starting over,
+        // not a failed migration.
+        if (! $this->migrating) {
+            if ($thrown instanceof MigrationLockLost || ($code !== SymfonyCommand::SUCCESS && ! $lock->held())) {
+                throw new MigrationLockLost;
+            }
+            if ($thrown !== null && DatabaseFailure::transient($thrown) !== null) {
+                throw $thrown;
             }
         }
         if ($code !== SymfonyCommand::SUCCESS) {
-            $error ??= 'exit code '.var_export($code, true);
+            if ($thrown instanceof MigrationLockLost) {
+                $this->error($thrown->getMessage().' So no further migration was run.');
+            }
+            $error = $thrown === null ? 'exit code '.var_export($code, true) : $thrown::class;
             $this->reportFailedMigration($error, $backups, $backup);
             $this->log('migrate.failed', ['pending' => $pending, 'error' => $error, 'backup' => $backup?->name()], 'error');
 
@@ -276,11 +297,30 @@ final class MigrateCommand extends Command
 
         // Recorded last: when only this fails, the next run finds nothing pending
         // and records the state, and the audit entry has been written once already.
-        if (! $this->record($state, $this->ran($migrator))) {
+        if (! $this->record($state, fn () => $this->ran($migrator))) {
             return SymfonyCommand::FAILURE;
         }
 
         return SymfonyCommand::SUCCESS;
+    }
+
+    /**
+     * An attempt that started over dumps again: the lock was gone in between, so
+     * the earlier dump may be stale. Only after the new one is complete, the
+     * earlier one of this run goes, so repeated attempts do not push older
+     * backups out of the kept set. It stays when the database has moved on
+     * since (other migrations have run): it is then another state to go back to.
+     *
+     * @param  list<string>  $ran
+     */
+    private function replaceEarlierBackup(PreMigrateBackups $backups, BackupFile $new, array $ran, bool $half): void
+    {
+        $earlier = $this->written;
+        if ($earlier !== null && $earlier['half'] === $half && CompleteState::matches($earlier['ran'], $ran)
+            && $backups->deleteOwnFile($earlier['file']->name())) {
+            $this->log('migrate.backup_replaced', ['file' => $earlier['file']->name(), 'by' => $new->name()]);
+        }
+        $this->written = ['file' => $new, 'ran' => $ran, 'half' => $half];
     }
 
     /**
@@ -311,11 +351,11 @@ final class MigrateCommand extends Command
         $this->line('To go back: tesserarr:restore <name>. Everything entered after the time that backup was taken is missing then.');
     }
 
-    /** @param  list<string>  $ran */
-    private function record(CompleteState $state, array $ran): bool
+    /** @param  Closure(): list<string>  $ran  asked inside, so that its failure is handled too */
+    private function record(CompleteState $state, Closure $ran): bool
     {
         try {
-            $state->record($ran);
+            $state->record($ran());
         } catch (Throwable $failure) {
             // Before the first migration the run starts over instead.
             if (! $this->migrating && DatabaseFailure::transient($failure) !== null) {

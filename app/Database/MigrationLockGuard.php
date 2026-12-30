@@ -17,17 +17,33 @@ final class MigrationLockGuard
 {
     private ?MigrationLock $lock = null;
 
+    private bool $started = false;
+
     /** @param  MigrationLock|null  $lock  the lock to watch, or null to stop watching */
     public function watch(?MigrationLock $lock): void
     {
         $this->lock = $lock;
+        if ($lock !== null) {
+            $this->started = false;
+        }
     }
 
-    /** @throws MigrationLockLost */
-    public function assertHeld(): void
+    /**
+     * Called before each migration runs.
+     *
+     * @throws MigrationLockLost
+     */
+    public function beforeMigration(): void
     {
         if ($this->lock !== null && ! $this->lock->held()) {
             throw new MigrationLockLost;
         }
+        $this->started = true;
+    }
+
+    /** Whether a migration has begun since the watching started. */
+    public function started(): bool
+    {
+        return $this->started;
     }
 }

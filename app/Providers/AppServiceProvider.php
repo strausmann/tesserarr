@@ -178,7 +178,7 @@ class AppServiceProvider extends ServiceProvider
         // Every announcement to the open pages moves the stamp the pages compare when they subscribe (LiveStamp).
         Event::listen(LiveStamp::EVENTS, static fn () => LiveStamp::bump());
 
-        Event::listen(MigrationStarted::class, static fn () => app(MigrationLockGuard::class)->assertHeld());
+        Event::listen(MigrationStarted::class, static fn () => app(MigrationLockGuard::class)->beforeMigration());
 
         // The queue worker and the scheduler run for the whole process with one
         // "request" object; the settings read for one job or task are dropped

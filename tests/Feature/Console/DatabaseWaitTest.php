@@ -10,8 +10,14 @@ use App\Database\Backup\DatabaseDumper;
 use App\Database\Backup\DatabaseSwap;
 use App\Database\MigrationLock;
 use App\Database\PostgresMigrationLock;
+use Illuminate\Database\Events\MigrationsStarted;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\LostConnectionException;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 // tesserarr:migrate, tesserarr:restore and tesserarr:start when the database is
@@ -235,6 +241,209 @@ it('runs no further migration and does not retry once the lock is lost during a 
     expect($dumper->calls)->toBe(1)
         ->and(Schema::hasTable('wait_one'))->toBeTrue()
         ->and(Schema::hasTable('wait_two'))->toBeFalse();
+});
+
+/**
+ * A lock that is there except when $gone says so for the n-th question.
+ *
+ * @param  Closure(int): bool  $gone
+ */
+function flickeringLock(Closure $gone): object
+{
+    $lock = new class($gone) implements MigrationLock
+    {
+        public int $asked = 0;
+
+        public function __construct(private Closure $gone) {}
+
+        public function acquire(int $timeoutSeconds): bool
+        {
+            return true;
+        }
+
+        public function held(): bool
+        {
+            return ! ($this->gone)(++$this->asked);
+        }
+
+        public function release(): void {}
+    };
+    app()->instance(MigrationLock::class, $lock);
+
+    return $lock;
+}
+
+it('starts over when the lock goes between the last check and the first migration', function () {
+    waitMigration($this->migrationDir, '2099_01_01_000000_wait_one', 'wait_one');
+    countingDumper(fn (int $call, string $path) => file_put_contents($path, 'dump'));
+    // The second question is the one of the first migration about to start.
+    flickeringLock(fn (int $asked) => $asked === 2);
+
+    $this->artisan('tesserarr:migrate')
+        ->expectsOutputToContain('lost before anything was migrated; starting over')
+        ->doesntExpectOutputToContain('Migration failed')
+        ->doesntExpectOutputToContain('To go back')
+        ->assertExitCode(0);
+
+    expect(Schema::hasTable('wait_one'))->toBeTrue();
+});
+
+it('says nothing was migrated when the lock is gone at every first migration', function () {
+    waitMigration($this->migrationDir, '2099_01_01_000000_wait_one', 'wait_one');
+    countingDumper(fn (int $call, string $path) => file_put_contents($path, 'dump'));
+    flickeringLock(fn (int $asked) => $asked % 2 === 0);
+
+    $this->artisan('tesserarr:migrate')
+        ->expectsOutputToContain('lost 3 times; nothing was migrated')
+        ->doesntExpectOutputToContain('Migration failed')
+        ->doesntExpectOutputToContain('To go back')
+        ->assertExitCode(1);
+
+    expect(Schema::hasTable('wait_one'))->toBeFalse();
+});
+
+it('starts over when the migrator loses its connection before the first migration', function () {
+    waitMigration($this->migrationDir, '2099_01_01_000000_wait_one', 'wait_one');
+    countingDumper(fn (int $call, string $path) => file_put_contents($path, 'dump'));
+    $calls = 0;
+    Event::listen(MigrationsStarted::class, function () use (&$calls) {
+        if (++$calls === 1) {
+            throw new LostConnectionException('Lost connection and no reconnector available.');
+        }
+    });
+
+    $this->artisan('tesserarr:migrate')
+        ->expectsOutputToContain('starting over')
+        ->doesntExpectOutputToContain('Migration failed')
+        ->assertExitCode(0);
+
+    expect(Schema::hasTable('wait_one'))->toBeTrue();
+});
+
+it('starts over when the connection is lost while it looks for what a restore left', function () {
+    $swap = new class(config('database.connections.pgsql')) extends DatabaseSwap
+    {
+        public int $asked = 0;
+
+        public function leftovers(): array
+        {
+            if (++$this->asked === 1) {
+                throw new LostConnectionException('Lost connection and no reconnector available.');
+            }
+
+            return parent::leftovers();
+        }
+    };
+    app()->instance(DatabaseSwap::class, $swap);
+
+    $this->artisan('tesserarr:migrate')
+        ->expectsOutputToContain('starting over')
+        ->expectsOutputToContain('Nothing to migrate')
+        ->assertExitCode(0);
+
+    expect($swap->asked)->toBe(2);
+});
+
+/** Loses the connection at a statement that records the state, when $when says so. */
+function loseRecording(Closure $when): void
+{
+    DB::listen(function (QueryExecuted $query) use ($when) {
+        if (str_starts_with($query->sql, 'insert into tesserarr_schema_state') && $when()) {
+            throw new LostConnectionException('Lost connection and no reconnector available.');
+        }
+    });
+}
+
+it('starts over when the connection is lost while the state is recorded before a migration', function () {
+    $times = 0;
+    loseRecording(function () use (&$times) {
+        return ++$times === 1;
+    });
+
+    $this->artisan('tesserarr:migrate')
+        ->expectsOutputToContain('starting over')
+        ->expectsOutputToContain('Nothing to migrate')
+        ->assertExitCode(0);
+});
+
+it('does not start over when the state cannot be recorded after the migrations', function () {
+    waitMigration($this->migrationDir, '2099_01_01_000000_wait_one', 'wait_one');
+    $dumper = countingDumper(fn (int $call, string $path) => file_put_contents($path, 'dump'));
+    loseRecording(fn () => Schema::hasTable('wait_one'));
+
+    $this->artisan('tesserarr:migrate')
+        ->expectsOutputToContain('The state of the database could not be recorded')
+        ->doesntExpectOutputToContain('starting over')
+        ->assertExitCode(1);
+
+    expect($dumper->calls)->toBe(1);
+});
+
+it('does not try again when anything loses the connection after the migrations', function () {
+    waitMigration($this->migrationDir, '2099_01_01_000000_wait_one', 'wait_one');
+    $dumper = countingDumper(fn (int $call, string $path) => file_put_contents($path, 'dump'));
+    Log::listen(function (MessageLogged $logged) {
+        if ($logged->message === 'migrate.done') {
+            throw new LostConnectionException('Lost connection and no reconnector available.');
+        }
+    });
+
+    expect(fn () => $this->artisan('tesserarr:migrate')->run())->toThrow(LostConnectionException::class)
+        ->and($dumper->calls)->toBe(1);
+});
+
+/** @return list<string> the names of the finished backups, oldest first */
+function backupsIn(string $dir): array
+{
+    return array_map(basename(...), glob("{$dir}/pre-migrate-*.dump") ?: []);
+}
+
+/** @return list<string> */
+function olderBackups(string $dir): array
+{
+    File::ensureDirectoryExists($dir);
+    foreach (range(1, 4) as $n) {
+        file_put_contents("{$dir}/pre-migrate-20260101T00000{$n}.000000Z-0000000{$n}-1.0.0.dump", 'old');
+    }
+
+    return backupsIn($dir);
+}
+
+it('keeps every older backup over three attempts and leaves one of this run', function (bool $thirdSucceeds) {
+    $older = olderBackups($this->backupDir);
+    waitMigration($this->migrationDir, '2099_01_01_000000_wait_one', 'wait_one');
+    $dumper = countingDumper(function (int $call, string $path) use ($thirdSucceeds) {
+        file_put_contents($path, 'dump');
+        if ($call < 3 || ! $thirdSucceeds) {
+            endLockSession();
+        }
+    });
+
+    $this->artisan('tesserarr:migrate')->assertExitCode($thirdSucceeds ? 0 : 1);
+
+    $names = backupsIn($this->backupDir);
+    expect($dumper->calls)->toBe(3)
+        ->and($names)->toHaveCount(5)
+        ->and(array_slice($names, 0, 4))->toBe($older);
+})->with(['the third attempt migrates' => true, 'all three lose the lock' => false]);
+
+it('keeps the backup of an earlier attempt when the database has moved on since', function () {
+    waitMigration($this->migrationDir, '2099_01_01_000000_wait_one', 'wait_one');
+    countingDumper(function (int $call, string $path) {
+        file_put_contents($path, 'dump');
+        if ($call === 1) {
+            // Another release migrated part of the way while the lock was gone.
+            DB::table('migrations')->insert(['migration' => '2099_01_00_000000_elsewhere', 'batch' => 99]);
+            endLockSession();
+        }
+    });
+
+    $this->artisan('tesserarr:migrate')->assertExitCode(0);
+
+    $names = backupsIn($this->backupDir);
+    expect($names)->toHaveCount(2)
+        ->and($names[0])->not->toContain('-mid-upgrade')
+        ->and($names[1])->toContain('-mid-upgrade');
 });
 
 it('waits before a restore command touches the server', function () {
