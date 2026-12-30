@@ -23,20 +23,31 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         hiding = true;
-        router.put('/first-run/card', {}, { preserveScroll: true, onFinish: () => (hiding = false) });
+        router.put(
+            '/first-run/card',
+            {},
+            { preserveScroll: true, onFinish: () => (hiding = false) },
+        );
     }
 </script>
 
 <section class="tr-panel tr-panel--accent" aria-labelledby="h-setup">
     <div class="tr-panel-head">
         <h2 id="h-setup" class="tr-panel-title">{t('setup.card.title')}</h2>
-        <button type="button" class="tr-link-button" onclick={hide} disabled={hiding}>
+        <button
+            type="button"
+            class="tr-link-button"
+            onclick={hide}
+            disabled={hiding}
+        >
             {t('setup.card.dismiss')}
         </button>
     </div>
 
     <div class="flex flex-col gap-2">
-        <p class="tr-setup-count">{t('setup.card.progress', { done: card.done, total: card.total })}</p>
+        <p class="tr-setup-count">
+            {t('setup.card.progress', { done: card.done, total: card.total })}
+        </p>
         <div
             class="tr-progress"
             role="progressbar"
@@ -44,16 +55,25 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             aria-valuemin={0}
             aria-valuemax={card.total}
             aria-valuenow={card.done}
-            aria-valuetext={t('setup.card.progress', { done: card.done, total: card.total })}
+            aria-valuetext={t('setup.card.progress', {
+                done: card.done,
+                total: card.total,
+            })}
         >
             <span class="tr-progress-bar" style:width="{percent(card)}%"></span>
         </div>
         {#if card.next}
-            <p class="tr-sub">{t('setup.card.next', { step: t(`setup.step.${card.next}.title`) })}</p>
+            <p class="tr-sub">
+                {t('setup.card.next', {
+                    step: t(`setup.step.${card.next}.title`),
+                })}
+            </p>
         {/if}
     </div>
 
     <div class="tr-actions">
-        <Link href={card.href} class="tr-button tr-button--primary">{t('setup.card.continue')}</Link>
+        <Link href={card.href} class="tr-button tr-button--primary">
+            {t('setup.card.continue')}
+        </Link>
     </div>
 </section>

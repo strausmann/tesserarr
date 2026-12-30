@@ -18,7 +18,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import RowActions from '@/components/ui/RowActions.svelte';
     import type { DataColumn } from '@/lib/data-list';
     import { isThrottledError } from '@/lib/throttled';
-    import { LevelError, LevelLoader, formatBytes, type LevelEntry, type LevelPage } from '@/lib/catalog';
+    import {
+        LevelError,
+        LevelLoader,
+        formatBytes,
+        type LevelEntry,
+        type LevelPage,
+    } from '@/lib/catalog';
     import {
         GrantError,
         Selection,
@@ -48,15 +54,22 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         share,
         users,
         users_truncated = false,
-    }: { share: { id: number; name: string }; users: User[]; users_truncated?: boolean } = $props();
+    }: {
+        share: { id: number; name: string };
+        users: User[];
+        users_truncated?: boolean;
+    } = $props();
 
     // Removing the share (issue #282: never an action of a row). The server refuses a share that still has rules and
     // answers with the reason; the page stays and shows it.
     const canRemoveShare = $derived(
-        ((page.props as { permissions?: string[] }).permissions ?? []).includes('shares.manage'),
+        ((page.props as { permissions?: string[] }).permissions ?? []).includes(
+            'shares.manage',
+        ),
     );
     const shareError = $derived(
-        ((page.props as { errors?: Record<string, string> }).errors ?? {}).share ?? null,
+        ((page.props as { errors?: Record<string, string> }).errors ?? {})
+            .share ?? null,
     );
     let removingShare = $state(false);
 
@@ -66,7 +79,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     ]);
 
     function removeShare(): void {
-        router.delete(`/media-shares/${share.id}`, { onFinish: () => (removingShare = false) });
+        router.delete(`/media-shares/${share.id}`, {
+            onFinish: () => (removingShare = false),
+        });
     }
 
     const loader = new LevelLoader();
@@ -99,7 +114,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let searchFailure = $state<string | null>(null);
 
     const locale = $derived(document.documentElement.lang || 'en');
-    const audience = $derived<Audience>(picked === 0 ? { kind: 'all' } : { kind: 'user', id: picked });
+    const audience = $derived<Audience>(
+        picked === 0 ? { kind: 'all' } : { kind: 'user', id: picked },
+    );
     const crumbs = $derived(path === '' ? [] : path.split('/'));
     const visiblePaths = $derived(entries.map((e) => e.path));
     // The selection is a plain object; `ticks` tells the page that it changed.
@@ -126,7 +143,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     // The rate limit has its toast (lib/throttled.ts): no fault of its own, so no text here.
     function sayOf(error: unknown): string {
-        return isThrottledError(error) ? '' : say(error instanceof GrantError ? error.code : 'failed');
+        return isThrottledError(error)
+            ? ''
+            : say(error instanceof GrantError ? error.code : 'failed');
     }
 
     let rulesLoading = $state(false);
@@ -147,21 +166,36 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
     }
 
-    async function show(cursor: string | null = null, append = false): Promise<void> {
+    async function show(
+        cursor: string | null = null,
+        append = false,
+    ): Promise<void> {
         controller?.abort();
         controller = new AbortController();
         const mine = ++sequence;
         loading = true;
         failure = null;
         try {
-            const page: LevelPage = await loader.load(share.id, { path, sort, filter: filter.trim(), cursor }, controller.signal);
+            const page: LevelPage = await loader.load(
+                share.id,
+                { path, sort, filter: filter.trim(), cursor },
+                controller.signal,
+            );
             if (mine !== sequence) return;
             entries = append ? [...entries, ...page.entries] : page.entries;
             next = page.next_cursor;
             total = page.total;
         } catch (error) {
-            if (mine !== sequence || (error instanceof DOMException && error.name === 'AbortError')) return;
-            failure = isThrottledError(error) ? null : error instanceof LevelError && error.status === 403 ? t('catalog.error.forbidden') : t('catalog.error.failed');
+            if (
+                mine !== sequence ||
+                (error instanceof DOMException && error.name === 'AbortError')
+            )
+                return;
+            failure = isThrottledError(error)
+                ? null
+                : error instanceof LevelError && error.status === 403
+                  ? t('catalog.error.forbidden')
+                  : t('catalog.error.failed');
         } finally {
             if (mine === sequence) loading = false;
         }
@@ -195,14 +229,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 hits = await searchFolders(share.id, text, searching.signal);
                 searchFailure = null;
             } catch (error) {
-                if (error instanceof DOMException && error.name === 'AbortError') return;
+                if (
+                    error instanceof DOMException &&
+                    error.name === 'AbortError'
+                )
+                    return;
                 searchFailure = sayOf(error);
             }
         }, 250);
     }
 
     function tick(entry: LevelEntry): void {
-        if (!selection.toggle(entry.path)) notice = t('grants.error.too_many_paths');
+        if (!selection.toggle(entry.path))
+            notice = t('grants.error.too_many_paths');
         ticks++;
     }
 
@@ -214,19 +253,35 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     /** What an operator must not miss after a revoke: paths without a rule, and folders that stay visible. */
     function leftOver(noRule: string[], stillVisible: StillVisible[]): string {
         const parts: string[] = [];
-        if (noRule.length > 0) parts.push(t('grants.no_rule', { n: noRule.length, paths: noRule.slice(0, 3).join(', ') }));
+        if (noRule.length > 0)
+            parts.push(
+                t('grants.no_rule', {
+                    n: noRule.length,
+                    paths: noRule.slice(0, 3).join(', '),
+                }),
+            );
         for (const left of stillVisible.slice(0, 3)) {
             parts.push(
                 t('grants.still_visible', {
-                    path: left.path === '' ? t('grants.whole_share') : left.path,
-                    via: left.via_path === '' ? t('grants.whole_share') : left.via_path,
-                    who: left.via_audience === 'all' ? t('grants.everybody') : t('grants.this_account'),
+                    path:
+                        left.path === '' ? t('grants.whole_share') : left.path,
+                    via:
+                        left.via_path === ''
+                            ? t('grants.whole_share')
+                            : left.via_path,
+                    who:
+                        left.via_audience === 'all'
+                            ? t('grants.everybody')
+                            : t('grants.this_account'),
                 }),
             );
         }
-        if (stillVisible.length > 3) parts.push(t('grants.still_visible_more', { n: stillVisible.length - 3 }));
+        if (stillVisible.length > 3)
+            parts.push(
+                t('grants.still_visible_more', { n: stillVisible.length - 3 }),
+            );
 
-        return parts.length === 0 ? '' : ' '+parts.join(' ');
+        return parts.length === 0 ? '' : ' ' + parts.join(' ');
     }
 
     async function apply(action: 'grant' | 'revoke'): Promise<void> {
@@ -234,8 +289,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         busy = true;
         notice = null;
         try {
-            const result = await bulkGrant(share.id, selection.paths, action, audience);
-            notice = t('grants.done', { changed: result.changed, unchanged: result.unchanged }) + leftOver(result.no_rule, result.still_visible);
+            const result = await bulkGrant(
+                share.id,
+                selection.paths,
+                action,
+                audience,
+            );
+            notice =
+                t('grants.done', {
+                    changed: result.changed,
+                    unchanged: result.unchanged,
+                }) + leftOver(result.no_rule, result.still_visible);
             selection.clear();
             ticks++;
             loader.cache.clear();
@@ -282,7 +346,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     async function reread(): Promise<void> {
         try {
-            notice = (await rescan(share.id, path)) === 'running' ? t('grants.rescan.running') : t('grants.rescan.queued');
+            notice =
+                (await rescan(share.id, path)) === 'running'
+                    ? t('grants.rescan.running')
+                    : t('grants.rescan.queued');
         } catch (error) {
             notice = sayOf(error);
         }
@@ -314,13 +381,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <div>
             <!-- Under 1024 px the top bar says "Grant rules": the heading then names only the share. -->
             <h1 class="tr-page-title tr-page-title--own">
-                <span class="max-lg:sr-only">{t('grants.title_in')}{' '}</span>{share.name}
+                <span class="max-lg:sr-only">{t('grants.title_in')}{' '}</span>{
+                    share.name
+                }
             </h1>
             <p class="tr-lead">{t('grants.lead')}</p>
         </div>
         <!-- The list of shares needs shares.manage: a role that only keeps the rules has nowhere to go back to. -->
         {#if canRemoveShare}
-            <Link class="tr-button" href="/media-shares">{t('grants.back')}</Link>
+            <Link class="tr-button" href="/media-shares">
+                {t('grants.back')}
+            </Link>
         {/if}
     </header>
 
@@ -332,13 +403,32 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <p class="tr-sub">{t('grants.rules.empty')}</p>
         {:else}
             {#if removing}
-                <div role="alert" class="tr-danger-zone flex flex-col flex-nowrap items-stretch gap-3">
-                    <p>{t('grants.remove_ask', { path: removing.path === '' ? t('grants.whole_share') : removing.path })}</p>
+                <div
+                    role="alert"
+                    class="tr-danger-zone flex flex-col flex-nowrap items-stretch gap-3"
+                >
+                    <p>
+                        {t('grants.remove_ask', {
+                            path:
+                                removing.path === ''
+                                    ? t('grants.whole_share')
+                                    : removing.path,
+                        })}
+                    </p>
                     <div class="flex flex-wrap gap-2">
-                        <button type="button" class="tr-button" bind:this={cancelAsk} onclick={() => (removing = null)}>
+                        <button
+                            type="button"
+                            class="tr-button"
+                            bind:this={cancelAsk}
+                            onclick={() => (removing = null)}
+                        >
                             {t('common.cancel')}
                         </button>
-                        <button type="button" class="tr-button tr-button--danger" onclick={() => removing && remove(removing)}>
+                        <button
+                            type="button"
+                            class="tr-button tr-button--danger"
+                            onclick={() => removing && remove(removing)}
+                        >
                             {t('grants.remove')}
                         </button>
                     </div>
@@ -356,7 +446,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     <span class="tr-catalog-name">
                         {rule.path === '' ? t('grants.whole_share') : rule.path}
                         {#if rule.orphaned}
-                            <span class="tr-tag tr-tag--bad" title={t('grants.orphaned_hint')}>{t('grants.orphaned')}</span>
+                            <span
+                                class="tr-tag tr-tag--bad"
+                                title={t('grants.orphaned_hint')}
+                            >
+                                {t('grants.orphaned')}
+                            </span>
                         {/if}
                     </span>
                 {/snippet}
@@ -364,14 +459,23 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {#snippet summary(rule)}
                     {@render title(rule)}
                     <span class="tr-sub tr-card-meta">
-                        {@render cell(rule, { key: 'for', header: '' })}{' · '}{rule.created_by ?? '–'}
+                        {@render cell(rule, { key: 'for', header: '' })}{
+                            ' · '
+                        }{rule.created_by ?? '–'}
                     </span>
                 {/snippet}
                 {#snippet cell(rule, column)}
                     {#if column.key === 'for'}
-                        {rule.audience === 'all' ? t('grants.everybody') : rule.username}
+                        {rule.audience === 'all'
+                            ? t('grants.everybody')
+                            : rule.username}
                         {#if rule.user_locked}
-                            <span class="tr-tag tr-tag--bad" title={t('grants.locked_hint')}>{t('grants.locked')}</span>
+                            <span
+                                class="tr-tag tr-tag--bad"
+                                title={t('grants.locked_hint')}
+                            >
+                                {t('grants.locked')}
+                            </span>
                         {/if}
                     {:else}
                         {rule.created_by ?? '–'}
@@ -379,19 +483,43 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {/snippet}
                 {#snippet actions(rule)}
                     <RowActions
-                        name={rule.path === '' ? t('grants.whole_share') : rule.path}
+                        name={
+                            rule.path === ''
+                                ? t('grants.whole_share')
+                                : rule.path
+                        }
                         actions={[
                             ...(rule.orphaned
-                                ? [{ key: 'reactivate', label: t('grants.reactivate'), icon: RotateCcw, onclick: () => reactivate(rule) }]
+                                ? [
+                                      {
+                                          key: 'reactivate',
+                                          label: t('grants.reactivate'),
+                                          icon: RotateCcw,
+                                          onclick: () => reactivate(rule),
+                                      },
+                                  ]
                                 : []),
                             // A rule has no page of its own: taking it away stays with the rule, in the menu on a phone.
-                            { key: 'remove', label: t('grants.remove'), icon: Trash2, danger: true, onclick: () => (removing = rule) },
+                            {
+                                key: 'remove',
+                                label: t('grants.remove'),
+                                icon: Trash2,
+                                danger: true,
+                                onclick: () => (removing = rule),
+                            },
                         ]}
                     />
                 {/snippet}
             </DataList>
             {#if rulesNext}
-                <button type="button" class="tr-button" disabled={rulesLoading} onclick={() => loadRules(true)}>{t('catalog.more')}</button>
+                <button
+                    type="button"
+                    class="tr-button"
+                    disabled={rulesLoading}
+                    onclick={() => loadRules(true)}
+                >
+                    {t('catalog.more')}
+                </button>
             {/if}
             <p class="tr-sub">{t('grants.rules.total', { n: rulesTotal })}</p>
         {/if}
@@ -403,7 +531,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <div class="tr-catalog-bar">
             <label class="tr-catalog-share">
                 <span class="tr-field-label">{t('grants.for_user')}</span>
-                <select class="tr-field-input" aria-label={t('grants.for_user')} bind:value={picked}>
+                <select
+                    class="tr-field-input"
+                    aria-label={t('grants.for_user')}
+                    bind:value={picked}
+                >
                     <option value={0}>{t('grants.everybody')}</option>
                     {#each users as user (user.id)}
                         <option value={user.id}>{user.username}</option>
@@ -437,9 +569,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <ul class="tr-catalog-list" aria-label={t('grants.hits')}>
                     {#each hits as hit (hit.path)}
                         <li>
-                            <button type="button" class="tr-catalog-entry" onclick={() => go(hit.path)}>
+                            <button
+                                type="button"
+                                class="tr-catalog-entry"
+                                onclick={() => go(hit.path)}
+                            >
                                 <span class="tr-catalog-name">{hit.path}</span>
-                                <span class="tr-sub">{formatBytes(hit.size_bytes, locale)}</span>
+                                <span class="tr-sub">
+                                    {formatBytes(hit.size_bytes, locale)}
+                                </span>
                             </button>
                         </li>
                     {/each}
@@ -448,10 +586,24 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {/if}
 
         <nav class="tr-catalog-crumbs" aria-label={t('catalog.path')}>
-            <button type="button" class="tr-link-button" onclick={() => go('')} aria-current={path === '' ? 'location' : undefined}>{share.name}</button>
+            <button
+                type="button"
+                class="tr-link-button"
+                onclick={() => go('')}
+                aria-current={path === '' ? 'location' : undefined}
+            >
+                {share.name}
+            </button>
             {#each crumbs as crumb, index (index)}
                 <span aria-hidden="true">/</span>
-                <button type="button" class="tr-link-button" onclick={() => go(crumbs.slice(0, index + 1).join('/'))} aria-current={index === crumbs.length - 1 ? 'location' : undefined}>
+                <button
+                    type="button"
+                    class="tr-link-button"
+                    onclick={() => go(crumbs.slice(0, index + 1).join('/'))}
+                    aria-current={
+                        index === crumbs.length - 1 ? 'location' : undefined
+                    }
+                >
                     {crumb}
                 </button>
             {/each}
@@ -473,55 +625,120 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </div>
             <label class="tr-catalog-share">
                 <span class="tr-field-label">{t('grants.sort')}</span>
-                <select class="tr-field-input" aria-label={t('grants.sort')} bind:value={sort} onchange={() => show()}>
+                <select
+                    class="tr-field-input"
+                    aria-label={t('grants.sort')}
+                    bind:value={sort}
+                    onchange={() => show()}
+                >
                     <option value="name">{t('grants.sort.name')}</option>
                     <option value="size">{t('grants.sort.size')}</option>
                     <option value="mtime">{t('grants.sort.mtime')}</option>
                 </select>
             </label>
-            <button type="button" class="tr-button" onclick={reread}>{t('grants.rescan')}</button>
+            <button type="button" class="tr-button" onclick={reread}>
+                {t('grants.rescan')}
+            </button>
         </div>
 
         <!-- The bar sticks to the foot of the list, never over the search and the sorting above it. -->
         <div class="tr-grant-list">
-        {#if failure}
-            <p class="tr-sub" role="alert">{failure}</p>
-        {:else if !loading && entries.length === 0}
-            <EmptyState title={t('grants.level.empty')} body={filter ? t('catalog.empty.nothing_found') : t('grants.level.empty_body')} />
-        {:else}
-            <label class="tr-check">
-                <input type="checkbox" checked={allTicked} onchange={tickAll} aria-label={t('grants.select_all')} />
-                <span>{t('grants.select_all')}</span>
-            </label>
-            <ul class="tr-catalog-list" aria-label={t('catalog.titles')} aria-busy={loading}>
-                {#each entries as entry (entry.path)}
-                    <li class="tr-catalog-item tr-grant-row">
-                        <label class="tr-check">
-                            <input
-                                type="checkbox"
-                                aria-label={t('grants.select', { name: entry.name })}
-                                checked={isTicked(entry.path)}
-                                onchange={() => tick(entry)}
-                            />
-                        </label>
-                        <button type="button" class="tr-catalog-entry" onclick={() => go(entry.path)}>
-                            <span class="tr-catalog-name">{entry.name}</span>
-                            <span class="tr-sub">{stateText(entry)}{#if entry.visibility === 'full'} · {formatBytes(entry.size_bytes, locale)}{/if}</span>
-                        </button>
-                    </li>
-                {/each}
-            </ul>
-            {#if next}
-                <button type="button" class="tr-button" disabled={loading} onclick={() => show(next, true)}>{t('catalog.more')}</button>
+            {#if failure}
+                <p class="tr-sub" role="alert">{failure}</p>
+            {:else if !loading && entries.length === 0}
+                <EmptyState
+                    title={t('grants.level.empty')}
+                    body={
+                        filter
+                            ? t('catalog.empty.nothing_found')
+                            : t('grants.level.empty_body')
+                    }
+                />
+            {:else}
+                <label class="tr-check">
+                    <input
+                        type="checkbox"
+                        checked={allTicked}
+                        onchange={tickAll}
+                        aria-label={t('grants.select_all')}
+                    />
+                    <span>{t('grants.select_all')}</span>
+                </label>
+                <ul
+                    class="tr-catalog-list"
+                    aria-label={t('catalog.titles')}
+                    aria-busy={loading}
+                >
+                    {#each entries as entry (entry.path)}
+                        <li class="tr-catalog-item tr-grant-row">
+                            <label class="tr-check">
+                                <input
+                                    type="checkbox"
+                                    aria-label={t('grants.select', {
+                                        name: entry.name,
+                                    })}
+                                    checked={isTicked(entry.path)}
+                                    onchange={() => tick(entry)}
+                                />
+                            </label>
+                            <button
+                                type="button"
+                                class="tr-catalog-entry"
+                                onclick={() => go(entry.path)}
+                            >
+                                <span class="tr-catalog-name">
+                                    {entry.name}
+                                </span>
+                                <span class="tr-sub">
+                                    {stateText(entry)}{#if
+                                        entry.visibility === 'full'
+                                    }
+                                        ·
+                                        {formatBytes(entry.size_bytes, locale)}
+                                    {/if}
+                                </span>
+                            </button>
+                        </li>
+                    {/each}
+                </ul>
+                {#if next}
+                    <button
+                        type="button"
+                        class="tr-button"
+                        disabled={loading}
+                        onclick={() => show(next, true)}
+                    >
+                        {t('catalog.more')}
+                    </button>
+                {/if}
+                <p class="tr-sub">{t('catalog.total', { n: total })}</p>
             {/if}
-            <p class="tr-sub">{t('catalog.total', { n: total })}</p>
-        {/if}
 
-        <div class="tr-grant-bar" role="group" aria-label={t('grants.bulk')}>
-            <span class="tr-sub" aria-live="polite">{t('grants.selected', { n: ticked })}</span>
-            <button type="button" class="tr-button tr-button--primary" disabled={ticked === 0 || busy} onclick={() => apply('grant')}>{t('grants.give')}</button>
-            <button type="button" class="tr-button" disabled={ticked === 0 || busy} onclick={() => apply('revoke')}>{t('grants.take')}</button>
-        </div>
+            <div
+                class="tr-grant-bar"
+                role="group"
+                aria-label={t('grants.bulk')}
+            >
+                <span class="tr-sub" aria-live="polite">
+                    {t('grants.selected', { n: ticked })}
+                </span>
+                <button
+                    type="button"
+                    class="tr-button tr-button--primary"
+                    disabled={ticked === 0 || busy}
+                    onclick={() => apply('grant')}
+                >
+                    {t('grants.give')}
+                </button>
+                <button
+                    type="button"
+                    class="tr-button"
+                    disabled={ticked === 0 || busy}
+                    onclick={() => apply('revoke')}
+                >
+                    {t('grants.take')}
+                </button>
+            </div>
         </div>
     </section>
 
@@ -534,7 +751,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {/if}
         </div>
         {#if canRemoveShare}
-            <button type="button" class="tr-button tr-button--danger" onclick={() => (removingShare = true)}>
+            <button
+                type="button"
+                class="tr-button tr-button--danger"
+                onclick={() => (removingShare = true)}
+            >
                 {t('media_shares.remove', { name: share.name })}
             </button>
         {/if}
@@ -548,8 +769,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 >
     <p>{t('media_shares.remove_confirm.body')}</p>
     {#snippet footer()}
-        <button type="button" class="tr-button" onclick={() => (removingShare = false)}>{t('common.cancel')}</button>
-        <button type="button" class="tr-button tr-button--danger" onclick={removeShare}>
+        <button
+            type="button"
+            class="tr-button"
+            onclick={() => (removingShare = false)}
+        >
+            {t('common.cancel')}
+        </button>
+        <button
+            type="button"
+            class="tr-button tr-button--danger"
+            onclick={removeShare}
+        >
             {t('media_shares.remove', { name: share.name })}
         </button>
     {/snippet}

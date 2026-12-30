@@ -129,20 +129,31 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     function changed(row: ShareRow): string {
         const when = formatChanged(row.last_changed_at, now, lang);
 
-        return when === null ? t('shares.changed.never') : t('shares.changed', { when });
+        return when === null
+            ? t('shares.changed.never')
+            : t('shares.changed', { when });
     }
 </script>
 
 {#if shares.length === 0}
-    <EmptyState title={t('friend.shares.empty.title')} body={t('friend.shares.empty.body')} />
+    <EmptyState
+        title={t('friend.shares.empty.title')}
+        body={t('friend.shares.empty.body')}
+    />
 {:else}
     <div class="tr-shares">
         {#if allNew > 0}
-            <p class="tr-shares-news">{allNew === 1 ? t('shares.news.one') : t('shares.news', { n: formatCount(allNew, lang) })}</p>
+            <p class="tr-shares-news">
+                {allNew === 1
+                    ? t('shares.news.one')
+                    : t('shares.news', { n: formatCount(allNew, lang) })}
+            </p>
         {/if}
 
         <div role="search" class="tr-shares-search">
-            <label for="shares-q" class="tr-field-label">{t('shares.search')}</label>
+            <label for="shares-q" class="tr-field-label">
+                {t('shares.search')}
+            </label>
             <div class="tr-shares-input">
                 <input
                     id="shares-q"
@@ -158,31 +169,78 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     oninput={typed}
                 />
                 {#if text !== ''}
-                    <button type="button" class="tr-shares-clear" aria-label={t('shares.clear')} onmousedown={(event) => event.preventDefault()} onclick={clear}>
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                    <button
+                        type="button"
+                        class="tr-shares-clear"
+                        aria-label={t('shares.clear')}
+                        onmousedown={(event) => event.preventDefault()}
+                        onclick={clear}
+                    >
+                        <svg
+                            width="18"
+                            height="18"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            aria-hidden="true"
+                        >
+                            <path d="M6 6l12 12M18 6L6 18" />
+                        </svg>
                     </button>
                 {/if}
             </div>
             {#if failed}
-                <p class="tr-field-hint" role="status">{t('shares.search.failed')}</p>
+                <p class="tr-field-hint" role="status">
+                    {t('shares.search.failed')}
+                </p>
             {/if}
         </div>
 
         <div class="tr-shares-bar">
-            <p class="tr-shares-sum" role="status" aria-live="polite" aria-busy={searching}>
-                <span>{formatCount(totals.folder_count, lang)} {t('shares.folders')}</span>
+            <p
+                class="tr-shares-sum"
+                role="status"
+                aria-live="polite"
+                aria-busy={searching}
+            >
+                <span>
+                    {formatCount(totals.folder_count, lang)}
+                    {t('shares.folders')}
+                </span>
                 <span aria-hidden="true">·</span>
                 <span>{formatBytes(totals.total_size_bytes, lang)}</span>
                 {#if totals.new_since_last_visit > 0}
                     <span aria-hidden="true">·</span>
-                    <span>{t('shares.new.some', { n: formatCount(totals.new_since_last_visit, lang) })}</span>
+                    <span>
+                        {t('shares.new.some', {
+                            n: formatCount(totals.new_since_last_visit, lang),
+                        })}
+                    </span>
                 {/if}
             </p>
             <div class="tr-shares-controls">
-                <div class="tr-shares-sort" role="group" aria-label={t('shares.sort')}>
+                <div
+                    class="tr-shares-sort"
+                    role="group"
+                    aria-label={t('shares.sort')}
+                >
                     {#each SORT_KEYS as key (key)}
-                        <button type="button" class="tr-shares-sortbutton" aria-pressed={sort.key === key} onclick={() => press(key)}>
-                            {t(`shares.sort.${key}`)}{#if sort.key === key}<span aria-hidden="true" class="tr-shares-arrow">{sort.direction === 'asc' ? '↑' : '↓'}</span>{/if}
+                        <button
+                            type="button"
+                            class="tr-shares-sortbutton"
+                            aria-pressed={sort.key === key}
+                            onclick={() => press(key)}
+                        >
+                            {t(`shares.sort.${key}`)}{#if sort.key === key}
+                                <span
+                                    aria-hidden="true"
+                                    class="tr-shares-arrow"
+                                >
+                                    {sort.direction === 'asc' ? '↑' : '↓'}
+                                </span>
+                            {/if}
                         </button>
                     {/each}
                 </div>
@@ -201,17 +259,44 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {#if shown.length === 0}
             <EmptyState title={t('shares.search.none', { q: asked ?? '' })} />
         {:else}
-            <ul class="tr-shares-list" data-view={view} aria-label={t('shares.list')}>
+            <ul
+                class="tr-shares-list"
+                data-view={view}
+                aria-label={t('shares.list')}
+            >
                 {#each shown as row (row.id)}
                     <li class="tr-share">
                         <div class="tr-share-head">
-                            <Link href={`/catalog?share=${row.id}`} class="tr-share-name" aria-label={t('shares.open', { name: row.name })}>{row.name}</Link>
-                            <span class="tr-sub">{t(`shares.kind.${row.content_kind}`)} · {changed(row)}</span>
+                            <Link
+                                href={`/catalog?share=${row.id}`}
+                                class="tr-share-name"
+                                aria-label={t('shares.open', {
+                                    name: row.name,
+                                })}
+                            >
+                                {row.name}
+                            </Link>
+                            <span class="tr-sub">
+                                {t(`shares.kind.${row.content_kind}`)} ·
+                                {changed(row)}
+                            </span>
                             {#if row.plex_url}
                                 <OpenLink
                                     href={row.plex_url}
-                                    label={isPlexHome(row.plex_url) ? t('shares.plex.home.named', { name: row.name }) : t('shares.plex.open.named', { name: row.name })}
-                                    text={isPlexHome(row.plex_url) ? t('shares.plex.home') : t('shares.plex.open')}
+                                    label={
+                                        isPlexHome(row.plex_url)
+                                            ? t('shares.plex.home.named', {
+                                                  name: row.name,
+                                              })
+                                            : t('shares.plex.open.named', {
+                                                  name: row.name,
+                                              })
+                                    }
+                                    text={
+                                        isPlexHome(row.plex_url)
+                                            ? t('shares.plex.home')
+                                            : t('shares.plex.open')
+                                    }
                                 />
                             {/if}
                         </div>
@@ -222,11 +307,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             </div>
                             <div>
                                 <dt>{t('shares.size')}</dt>
-                                <dd>{formatBytes(row.total_size_bytes, lang)}</dd>
+                                <dd>
+                                    {formatBytes(row.total_size_bytes, lang)}
+                                </dd>
                             </div>
                             <div>
                                 <dt>{t('shares.quality')}</dt>
-                                <dd class="tr-share-later">{row.quality ?? t('shares.quality.later')}</dd>
+                                <dd class="tr-share-later">
+                                    {row.quality ?? t('shares.quality.later')}
+                                </dd>
                             </div>
                             <div>
                                 <dt>{t('shares.scope')}</dt>
@@ -235,8 +324,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             <div>
                                 <dt>{t('shares.new')}</dt>
                                 <dd>
-                                    {#if row.new_since_last_visit > 0}<span class="tr-share-dot" aria-hidden="true"></span>{/if}
-                                    {row.new_since_last_visit > 0 ? t('shares.new.some', { n: formatCount(row.new_since_last_visit, lang) }) : t('shares.new.none')}
+                                    {#if row.new_since_last_visit > 0}
+                                        <span
+                                            class="tr-share-dot"
+                                            aria-hidden="true"
+                                        ></span>
+                                    {/if}
+                                    {row.new_since_last_visit > 0
+                                        ? t('shares.new.some', {
+                                              n: formatCount(
+                                                  row.new_since_last_visit,
+                                                  lang,
+                                              ),
+                                          })
+                                        : t('shares.new.none')}
                                 </dd>
                             </div>
                         </dl>

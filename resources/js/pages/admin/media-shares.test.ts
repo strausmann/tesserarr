@@ -187,6 +187,27 @@ describe('MediaShares', () => {
         );
     });
 
+    it('says why the server refused: on the page and at the name field', async () => {
+        await render(
+            { shares },
+            {
+                errors: {
+                    share: 'The share is in use.',
+                    name: 'The name is taken.',
+                },
+            },
+        );
+
+        expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+            'The share is in use.',
+        );
+        button('media_shares.rename').click();
+        flushSync();
+        expect(
+            document.querySelector('[role="dialog"]')?.textContent,
+        ).toContain('The name is taken.');
+    });
+
     it('offers no removal in a row: it is in the danger zone of the page a row opens', async () => {
         await render(
             { shares },

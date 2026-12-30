@@ -52,6 +52,11 @@ async function render(shares: ShareRow[]) {
     await tick();
 }
 
+// The text of the sum line as a browser shows it: the markup may wrap between
+// two expressions, which is one space on screen.
+const sumLine = () =>
+    document.querySelector('.tr-shares-sum')?.textContent?.replace(/\s+/g, ' ');
+
 const settle = async () => {
     for (let i = 0; i < 6; i++) {
         await tick();
@@ -206,9 +211,7 @@ describe('the sum line', () => {
         await vi.advanceTimersByTimeAsync(300);
         await settle();
 
-        expect(document.querySelector('.tr-shares-sum')?.textContent).toContain(
-            '3 Folders',
-        );
+        expect(sumLine()).toContain('3 Folders');
         expect(names()).toEqual(['B']);
     });
 
@@ -224,12 +227,8 @@ describe('the sum line', () => {
             }),
         ]);
 
-        expect(document.querySelector('.tr-shares-sum')?.textContent).toContain(
-            '10,000 Folders',
-        );
-        expect(document.querySelector('.tr-shares-sum')?.textContent).toContain(
-            '8 PB',
-        );
+        expect(sumLine()).toContain('10,000 Folders');
+        expect(sumLine()).toContain('8 PB');
     });
 });
 

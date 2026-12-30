@@ -21,18 +21,37 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     });
     $effect(() => () => clearLive(owner));
 
-    const mode = $derived(status === 'connected' ? 'live' : needsPolling(status) ? 'polling' : 'connecting');
-    const shape = $derived(mode === 'live' ? 'ok' : mode === 'polling' ? 'warn' : 'none');
+    const mode = $derived(
+        status === 'connected'
+            ? 'live'
+            : needsPolling(status)
+              ? 'polling'
+              : 'connecting',
+    );
+    const shape = $derived(
+        mode === 'live' ? 'ok' : mode === 'polling' ? 'warn' : 'none',
+    );
 </script>
 
-<span class="tr-state tr-state--{shape} tr-only-wide" aria-live="polite" data-live={mode}>
+<span
+    class="tr-state tr-state--{shape} tr-only-wide"
+    aria-live="polite"
+    data-live={mode}
+>
     <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
         {#if shape === 'ok'}
             <circle cx="6" cy="6" r="5" fill="currentColor" />
         {:else if shape === 'warn'}
             <path d="M6 1 L11 11 L1 11 Z" fill="currentColor" />
         {:else}
-            <circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+            <circle
+                cx="6"
+                cy="6"
+                r="4.5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+            />
         {/if}
     </svg>
     <span>{t(`live.${mode}`)}</span>

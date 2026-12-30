@@ -14,7 +14,10 @@ vi.mock('@inertiajs/svelte', () => ({
 let app: ReturnType<typeof mount> | undefined;
 const $ = (sel: string) => document.querySelector<HTMLElement>(sel);
 const field = () => $('#first') as HTMLInputElement;
-const clearButton = () => document.querySelector<HTMLButtonElement>('button[aria-label="Clear input"]');
+const clearButton = () =>
+    document.querySelector<HTMLButtonElement>(
+        'button[aria-label="Clear input"]',
+    );
 
 function render(props: Record<string, unknown> = {}) {
     document.body.innerHTML = '';
@@ -35,10 +38,16 @@ describe('Field', () => {
             const want = fieldPurposes[purpose];
             expect(field().getAttribute('type')).toBe(want.type);
             expect(field().getAttribute('inputmode')).toBe(want.inputmode);
-            expect(field().getAttribute('autocomplete')).toBe(want.autocomplete);
-            expect(field().getAttribute('autocapitalize')).toBe(want.autocapitalize);
+            expect(field().getAttribute('autocomplete')).toBe(
+                want.autocomplete,
+            );
+            expect(field().getAttribute('autocapitalize')).toBe(
+                want.autocapitalize,
+            );
             expect(field().getAttribute('autocorrect')).toBe(want.autocorrect);
-            expect(field().getAttribute('spellcheck')).toBe(String(want.spellcheck));
+            expect(field().getAttribute('spellcheck')).toBe(
+                String(want.spellcheck),
+            );
         },
     );
 
@@ -59,7 +68,10 @@ describe('Field', () => {
     it('keeps the focus in the field after the clear button and sends input', () => {
         render({ purpose: 'search', value: 'mat' });
         field().focus();
-        const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
+        const down = new PointerEvent('pointerdown', {
+            bubbles: true,
+            cancelable: true,
+        });
         clearButton()!.dispatchEvent(down);
         expect(down.defaultPrevented).toBe(true);
         clearButton()!.click();
@@ -76,19 +88,29 @@ describe('Field', () => {
         field().focus();
         flushSync();
         expect(field().getAttribute('enterkeyhint')).toBe('next');
-        const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+        const enter = new KeyboardEvent('keydown', {
+            key: 'Enter',
+            bubbles: true,
+            cancelable: true,
+        });
         field().dispatchEvent(enter);
         expect(enter.defaultPrevented).toBe(true);
         expect(document.activeElement?.id).toBe('second');
         flushSync();
-        expect(($('#second') as HTMLInputElement).getAttribute('enterkeyhint')).toBe('go');
+        expect(
+            ($('#second') as HTMLInputElement).getAttribute('enterkeyhint'),
+        ).toBe('go');
     });
 
     it('leaves Enter on the last field to the form', () => {
         render({ purpose: 'name' });
         const second = $('#second')!;
         second.focus();
-        const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+        const enter = new KeyboardEvent('keydown', {
+            key: 'Enter',
+            bubbles: true,
+            cancelable: true,
+        });
         second.dispatchEvent(enter);
         expect(enter.defaultPrevented).toBe(false);
     });
@@ -98,19 +120,26 @@ describe('Field', () => {
         field().focus();
         flushSync();
         expect(field().getAttribute('enterkeyhint')).toBe('search');
-        const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+        const enter = new KeyboardEvent('keydown', {
+            key: 'Enter',
+            bubbles: true,
+            cancelable: true,
+        });
         field().dispatchEvent(enter);
         expect(enter.defaultPrevented).toBe(false);
     });
 
     it('ties the error and the hint to the field', () => {
-        render({ purpose: 'email', error: 'Not an address', hint: 'We never share it' });
+        render({
+            purpose: 'email',
+            error: 'Not an address',
+            hint: 'We never share it',
+        });
         expect(field().getAttribute('aria-invalid')).toBe('true');
         const ids = field().getAttribute('aria-describedby')!.split(' ');
-        expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual([
-            'We never share it',
-            'Not an address',
-        ]);
+        expect(
+            ids.map((id) => document.getElementById(id)?.textContent),
+        ).toEqual(['We never share it', 'Not an address']);
     });
 
     it('marks nothing while there is no error', () => {

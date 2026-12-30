@@ -34,8 +34,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <button
             type="button"
             class="tr-update-reload tr-update-reload--box"
-            onclick={() => notice.reload()}>{t('update.reload')}</button
+            onclick={() => notice.reload()}
         >
+            {t('update.reload')}
+        </button>
     </div>
 {:else if variant === 'toast' && state.toastOpen}
     <section class="tr-update-toast" aria-label={t('update.region')}>
@@ -46,26 +48,31 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 viewBox="0 0 12 12"
                 aria-hidden="true"
                 class="tr-update-mark"
-                ><path d="M6 1 L11 11 L1 11 Z" fill="currentColor"></path></svg
             >
+                <path d="M6 1 L11 11 L1 11 Z" fill="currentColor"></path>
+            </svg>
             <span class="flex min-w-0 flex-col">
                 <span class="font-bold">{t('update.available')}</span>
-                <span class="tr-update-version"
-                    >{t('update.version', { version })}</span
-                >
+                <span class="tr-update-version">
+                    {t('update.version', { version })}
+                </span>
             </span>
         </div>
         <div class="tr-update-actions">
             <button
                 type="button"
                 class="tr-update-reload"
-                onclick={() => notice.reload()}>{t('update.reload')}</button
+                onclick={() => notice.reload()}
             >
+                {t('update.reload')}
+            </button>
             <button
                 type="button"
                 class="tr-update-later"
-                onclick={() => notice.dismiss()}>{t('update.later')}</button
+                onclick={() => notice.dismiss()}
             >
+                {t('update.later')}
+            </button>
         </div>
     </section>
 {/if}

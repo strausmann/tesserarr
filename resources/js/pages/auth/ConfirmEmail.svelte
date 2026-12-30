@@ -20,7 +20,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // browser never sends: it is read here and posted in the body when the
     // button is pressed, so a mail scanner that fetches every link leaves it
     // alone.
-    const errors = $derived(((page.props as { errors?: Record<string, string> }).errors ?? {}) as Record<string, string>);
+    const errors = $derived(
+        ((page.props as { errors?: Record<string, string> }).errors ??
+            {}) as Record<string, string>,
+    );
     let token = $state('');
     let sending = $state(false);
 
@@ -44,7 +47,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     function confirm(): void {
         sending = true;
-        router.post('/email/confirm', { token }, { onFinish: () => (sending = false) });
+        router.post(
+            '/email/confirm',
+            { token },
+            { onFinish: () => (sending = false) },
+        );
     }
 </script>
 
@@ -56,7 +63,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {:else if token === ''}
         <p class="tr-error" role="alert">{t('account.email.link_invalid')}</p>
     {/if}
-    <button type="button" class="tr-button tr-button--primary" disabled={sending || token === ''} onclick={confirm}>
+    <button
+        type="button"
+        class="tr-button tr-button--primary"
+        disabled={sending || token === ''}
+        onclick={confirm}
+    >
         {t('account.confirm.button')}
     </button>
 </div>

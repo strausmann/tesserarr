@@ -7,7 +7,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Dialog from '@/components/ui/Dialog.svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { locale, t } from '@/lib/i18n';
-    import { disconnectBlocked, identityLabel, linkBody, targetLabel, unlinkUrl } from '@/lib/ways';
+    import {
+        disconnectBlocked,
+        identityLabel,
+        linkBody,
+        targetLabel,
+        unlinkUrl,
+    } from '@/lib/ways';
     import type { WayIdentity, WayTarget, Ways } from '@/lib/ways';
 
     // Connected sign-in methods (task 16): the ways in the account has, the
@@ -21,8 +27,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let open = $state(false);
     let editing = $state<WayIdentity | null>(null);
 
-    const errors = $derived((page.props.errors ?? {}) as Record<string, string>);
-    const shownProblem = $derived(problem ?? errors.link ?? errors.login_method ?? errors.confirmation ?? null);
+    const errors = $derived(
+        (page.props.errors ?? {}) as Record<string, string>,
+    );
+    const shownProblem = $derived(
+        problem ??
+            errors.link ??
+            errors.login_method ??
+            errors.confirmation ??
+            null,
+    );
 
     function when(iso: string | null): string {
         return iso === null ? '' : new Date(iso).toLocaleDateString(locale());
@@ -30,7 +44,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     async function connect(target: WayTarget): Promise<void> {
         const name = target.name ?? t(`identities.method.${target.method}`);
-        if (busy || !(await ensureConfirmed('link_identity', t('confirmation.action.link_identity', { name })))) {
+        if (
+            busy ||
+            !(await ensureConfirmed(
+                'link_identity',
+                t('confirmation.action.link_identity', { name }),
+            ))
+        ) {
             return;
         }
         busy = true;
@@ -54,7 +74,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         const name = identityLabel(target, t);
-        if (!(await ensureConfirmed('link_identity', t('confirmation.action.unlink_identity', { name })))) {
+        if (
+            !(await ensureConfirmed(
+                'link_identity',
+                t('confirmation.action.unlink_identity', { name }),
+            ))
+        ) {
             return;
         }
         busy = true;
@@ -80,7 +105,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {#if ways.passkeys > 0}
             <li class="tr-card-choice">
                 <span class="font-bold">{t('account.ways.passkeys')}</span>
-                <span class="tr-sub">{t('account.ways.passkeys_meta', { count: ways.passkeys })}</span>
+                <span class="tr-sub">
+                    {t('account.ways.passkeys_meta', { count: ways.passkeys })}
+                </span>
             </li>
         {/if}
         {#each ways.identities as identity (identity.id)}
@@ -89,11 +116,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     type="button"
                     class="tr-card-choice w-full"
                     aria-haspopup="dialog"
-                    aria-label={t('account.ways.edit', { name: identityLabel(identity, t) })}
+                    aria-label={t('account.ways.edit', {
+                        name: identityLabel(identity, t),
+                    })}
                     onclick={() => edit(identity)}
                 >
                     <span class="font-bold">{identityLabel(identity, t)}</span>
-                    <span class="tr-sub">{t('account.ways.connected', { date: when(identity.linked_at) })}</span>
+                    <span class="tr-sub">
+                        {t('account.ways.connected', {
+                            date: when(identity.linked_at),
+                        })}
+                    </span>
                 </button>
             </li>
         {/each}
@@ -103,10 +136,23 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {#if ways.targets.length === 0}
         <p class="tr-sub">{t('account.ways.none_left')}</p>
     {:else}
-        <p class="tr-sub">{t(hasFactor ? 'account.ways.connect_hint' : 'account.ways.need_factor')}</p>
+        <p class="tr-sub">
+            {t(
+                hasFactor
+                    ? 'account.ways.connect_hint'
+                    : 'account.ways.need_factor',
+            )}
+        </p>
         <div class="flex flex-wrap gap-2">
-            {#each ways.targets as target (`${target.method}:${target.provider ?? ''}`)}
-                <button type="button" class="tr-button" disabled={busy || !hasFactor} onclick={() => connect(target)}>
+            {#each
+                ways.targets as target (`${target.method}:${target.provider ?? ''}`)
+            }
+                <button
+                    type="button"
+                    class="tr-button"
+                    disabled={busy || !hasFactor}
+                    onclick={() => connect(target)}
+                >
                     {targetLabel(target, t)}
                 </button>
             {/each}
@@ -125,7 +171,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {#if editing !== null && disconnectBlocked(ways, editing)}
             <p class="tr-sub" role="note">{t('account.ways.only')}</p>
         {/if}
-        <button type="button" class="tr-button tr-button--danger self-start" disabled={busy || (editing !== null && disconnectBlocked(ways, editing))} onclick={disconnect}>
+        <button
+            type="button"
+            class="tr-button tr-button--danger self-start"
+            disabled={
+                busy || (editing !== null && disconnectBlocked(ways, editing))
+            }
+            onclick={disconnect}
+        >
             {t('account.ways.disconnect')}
         </button>
         {#if shownProblem}

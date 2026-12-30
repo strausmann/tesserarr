@@ -38,45 +38,97 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
     }
 
-    const header = $derived(authorizationHeader(issued ? issued.plainText : '<token>'));
+    const header = $derived(
+        authorizationHeader(issued ? issued.plainText : '<token>'),
+    );
     // Shown with a placeholder, copied with the token: the page never prints
     // the token a second time, and the copied call works as it is.
-    const exampleFor = (token: string) => `curl -H "Authorization: Bearer ${token}" ${baseUrl}me`;
+    const exampleFor = (token: string) =>
+        `curl -H "Authorization: Bearer ${token}" ${baseUrl}me`;
     const example = $derived(exampleFor(issued ? issued.plainText : '…'));
 </script>
 
-<section class="tr-panel tr-token-usage" aria-labelledby={issued ? 'h-issued' : 'h-usage'}>
+<section
+    class="tr-panel tr-token-usage"
+    aria-labelledby={issued ? 'h-issued' : 'h-usage'}
+>
     {#if issued}
         <div>
-            <h2 id="h-issued" class="tr-panel-title">{t('tokens.issued', { name: issued.token.name })}</h2>
+            <h2 id="h-issued" class="tr-panel-title">
+                {t('tokens.issued', { name: issued.token.name })}
+            </h2>
             <p class="text-ink-2">{t('tokens.issued_lead')}</p>
         </div>
         <div class="tr-token-secret">
-            <code class="tr-code" aria-label={t('tokens.secret')}>{issued.plainText}</code>
-            <button type="button" class="tr-button" onclick={() => copyIt('token', issued.plainText)}>
+            <code class="tr-code" aria-label={t('tokens.secret')}>
+                {issued.plainText}
+            </code>
+            <button
+                type="button"
+                class="tr-button"
+                onclick={() => copyIt('token', issued.plainText)}
+            >
                 {copied === 'token' ? t('tokens.copied') : t('tokens.copy')}
             </button>
         </div>
         <dl class="tr-token-facts">
             <dt>{t('tokens.permissions')}</dt>
-            <dd>{issued.token.permissions.map((p) => t(`perm.${p}`)).join(', ')}</dd>
+            <dd>
+                {issued.token.permissions.map((p) => t(`perm.${p}`)).join(', ')}
+            </dd>
             <dt>{t('tokens.valid_until')}</dt>
-            <dd>{issued.token.expires_at ? format(issued.token.expires_at) : t('tokens.never')}</dd>
+            <dd>
+                {issued.token.expires_at
+                    ? format(issued.token.expires_at)
+                    : t('tokens.never')}
+            </dd>
         </dl>
     {/if}
 
     <div>
-        <svelte:element this={issued ? 'h3' : 'h2'} id="h-usage" class="tr-panel-title">{t('tokens.how_to')}</svelte:element>
+        <svelte:element
+            this={issued ? 'h3' : 'h2'}
+            id="h-usage"
+            class="tr-panel-title"
+        >
+            {t('tokens.how_to')}
+        </svelte:element>
         <ol class="tr-token-steps">
-            {#each [
-                { key: 'base', label: t('tokens.step.base'), text: baseUrl, copyLabel: t('tokens.copy_base') },
-                { key: 'header', label: t('tokens.step.header'), text: header, copyLabel: t('tokens.copy_header') },
-                { key: 'try', label: t('tokens.step.try'), text: example, copyLabel: t('tokens.copy_example') },
-            ] as step (step.key)}
+            {#each
+                [
+                    {
+                        key: 'base',
+                        label: t('tokens.step.base'),
+                        text: baseUrl,
+                        copyLabel: t('tokens.copy_base'),
+                    },
+                    {
+                        key: 'header',
+                        label: t('tokens.step.header'),
+                        text: header,
+                        copyLabel: t('tokens.copy_header'),
+                    },
+                    {
+                        key: 'try',
+                        label: t('tokens.step.try'),
+                        text: example,
+                        copyLabel: t('tokens.copy_example'),
+                    },
+                ] as step (step.key)
+            }
                 <li>
                     <span id="tk-step-{step.key}">{step.label}</span>
                     <div class="tr-token-secret">
-                        <code class="tr-code" aria-labelledby="tk-step-{step.key}">{step.key === 'header' && issued ? authorizationHeader('<token>') : step.key === 'try' ? exampleFor('…') : step.text}</code>
+                        <code
+                            class="tr-code"
+                            aria-labelledby="tk-step-{step.key}"
+                        >
+                            {step.key === 'header' && issued
+                                ? authorizationHeader('<token>')
+                                : step.key === 'try'
+                                  ? exampleFor('…')
+                                  : step.text}
+                        </code>
                         <!-- Copy buttons once there is a token to use: before, the
                              steps are a reference, and the page stays short to tab
                              through. -->

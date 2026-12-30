@@ -34,7 +34,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let menu = $state<HTMLElement>();
 
     const entries = (): HTMLElement[] =>
-        menu ? [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')] : [];
+        menu
+            ? [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+            : [];
 
     async function show(): Promise<void> {
         open = true;
@@ -105,10 +107,23 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         </button>
         {#if open}
             <!-- svelte-ignore a11y_interactive_supports_focus -->
-            <div bind:this={menu} {id} class="tr-menu" role="menu" aria-label={t('row.more', { name })} onkeydown={keydown}>
+            <div
+                bind:this={menu}
+                {id}
+                class="tr-menu"
+                role="menu"
+                aria-label={t('row.more', { name })}
+                onkeydown={keydown}
+            >
                 {#each actions as action (action.key)}
                     {#if action.href}
-                        <Link href={action.href} class="tr-menu-item" role="menuitem" tabindex={-1} onclick={() => hide(false)}>
+                        <Link
+                            href={action.href}
+                            class="tr-menu-item"
+                            role="menuitem"
+                            tabindex={-1}
+                            onclick={() => hide(false)}
+                        >
                             <action.icon size={18} aria-hidden="true" />
                             <span>{action.label}</span>
                         </Link>
@@ -132,7 +147,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 {:else}
     {#each actions as action (action.key)}
         {#if action.href}
-            <Link href={action.href} class="tr-icon-button" aria-label={action.label} title={action.label}>
+            <Link
+                href={action.href}
+                class="tr-icon-button"
+                aria-label={action.label}
+                title={action.label}
+            >
                 <action.icon size={18} aria-hidden="true" />
             </Link>
         {:else}

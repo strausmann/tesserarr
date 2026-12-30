@@ -89,7 +89,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
              magnifier and the live sign on the right, each side as wide as the wider of the two. -->
         <div class="tr-topbar-centre">
             <AppLogoIcon class="size-7 shrink-0" />
-            <span class="tr-topbar-title">{title ? t(title) : 'Tesserarr'}</span>
+            <span class="tr-topbar-title">
+                {title ? t(title) : 'Tesserarr'}
+            </span>
         </div>
         <div class="tr-topbar-end">
             <!-- The search of the open page, if it has one (lib/search-bar.svelte.ts): a new page gets a new dialog. -->
@@ -109,7 +111,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {/key}
             {/if}
             <!-- The live connection of the open page, if it has one; a page without one leaves the bar as it was. -->
-            {#if liveBar.status !== null}<LiveBarMark status={liveBar.status} />{/if}
+            {#if liveBar.status !== null}
+                <LiveBarMark status={liveBar.status} />
+            {/if}
         </div>
     </header>
 

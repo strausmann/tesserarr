@@ -56,7 +56,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         reservation?: Reservation | null;
     } = $props();
 
-    const shared = $derived(page.props as { name?: string; errors?: Record<string, string> });
+    const shared = $derived(
+        page.props as { name?: string; errors?: Record<string, string> },
+    );
     const errors = $derived(shared.errors ?? {});
 
     let token = $state('');
@@ -72,7 +74,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         const raw = window.location.hash;
         // Out of the address bar, the history and a bookmark.
         if (raw !== '') {
-            window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+            window.history.replaceState(
+                window.history.state,
+                '',
+                window.location.pathname + window.location.search,
+            );
         }
         token = tokenFromHash(raw);
         if (token !== '' && invitation === null) {
@@ -87,12 +93,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         reserving = true;
-        router.post('/invite/reserve', { token }, { preserveScroll: true, onFinish: () => (reserving = false) });
+        router.post(
+            '/invite/reserve',
+            { token },
+            { preserveScroll: true, onFinish: () => (reserving = false) },
+        );
     }
 
     function look(value: string): void {
         looking = true;
-        router.post('/invite', { token: value }, { preserveScroll: true, onFinish: () => (looking = false) });
+        router.post(
+            '/invite',
+            { token: value },
+            { preserveScroll: true, onFinish: () => (looking = false) },
+        );
     }
 
     function lookPasted(event: SubmitEvent): void {
@@ -104,7 +118,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     const until = $derived(
         invitation
-            ? new Date(invitation.expires_at).toLocaleString(locale(), { dateStyle: 'long', timeStyle: 'short' })
+            ? new Date(invitation.expires_at).toLocaleString(locale(), {
+                  dateStyle: 'long',
+                  timeStyle: 'short',
+              })
             : '',
     );
 </script>
@@ -120,7 +137,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             aria-valuemin="1"
             aria-valuemax={steps}
             aria-valuenow={shownStep + 1}
-            aria-valuetext={t('invitations.redeem.step', { step: String(shownStep + 1), total: String(steps) })}
+            aria-valuetext={t('invitations.redeem.step', {
+                step: String(shownStep + 1),
+                total: String(steps),
+            })}
         >
             {#each Array.from({ length: steps }) as _, index (index)}
                 <span class:tr-steps-done={index <= shownStep}></span>
@@ -132,13 +152,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <h2 id="h-welcome" class="tr-redeem-title">
                     {invitation.kind === 'recovery'
                         ? t('invitations.redeem.recovery_title')
-                        : t('invitations.redeem.welcome', { name: shared.name ?? 'Tesserarr' })}
+                        : t('invitations.redeem.welcome', {
+                              name: shared.name ?? 'Tesserarr',
+                          })}
                 </h2>
                 <p class="tr-sub">
                     {#if invitation.kind === 'recovery'}
-                        {t('invitations.redeem.recovery_lead', { account: invitation.account ?? '' })}
+                        {t('invitations.redeem.recovery_lead', {
+                            account: invitation.account ?? '',
+                        })}
                     {:else if invitation.inviter}
-                        {t('invitations.redeem.lead_by', { name: invitation.inviter })}
+                        {t('invitations.redeem.lead_by', {
+                            name: invitation.inviter,
+                        })}
                     {:else}
                         {t('invitations.redeem.lead')}
                     {/if}
@@ -159,8 +185,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {#if errors.token}
                     <p class="tr-error" role="alert">{errors.token}</p>
                 {/if}
-                {#if methods.length > 0 || (oidc.length === 0 && !plex && !header)}
-                    <button type="button" class="tr-button tr-button--primary tr-redeem-next" disabled={reserving} onclick={reserve}>
+                {#if
+                    methods.length > 0 ||
+                    (oidc.length === 0 && !plex && !header)
+                }
+                    <button
+                        type="button"
+                        class="tr-button tr-button--primary tr-redeem-next"
+                        disabled={reserving}
+                        onclick={reserve}
+                    >
                         {t('invitations.redeem.start')}
                     </button>
                 {/if}
@@ -170,21 +204,36 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         <PlexButton {token} divider={oidc.length === 0} />
                     {/if}
                     {#if header}
-                        <HeaderButton {token} divider={oidc.length === 0 && !plex} />
+                        <HeaderButton
+                            {token}
+                            divider={oidc.length === 0 && !plex}
+                        />
                     {/if}
                 {/if}
             </section>
         {:else if reservation}
-            <FirstFactorStep invitation={reservation.invitation} {methods} needsUsername={invitation.kind !== 'recovery'} />
+            <FirstFactorStep
+                invitation={reservation.invitation}
+                {methods}
+                needsUsername={invitation.kind !== 'recovery'}
+            />
         {:else}
             <section aria-labelledby="h-method" class="flex flex-col gap-4">
-                <h2 id="h-method" class="tr-redeem-title">{t('invitations.redeem.method_title')}</h2>
+                <h2 id="h-method" class="tr-redeem-title">
+                    {t('invitations.redeem.method_title')}
+                </h2>
                 <p role="status">
                     {invitation.inviter
-                        ? t('invitations.redeem.no_method_by', { name: invitation.inviter })
+                        ? t('invitations.redeem.no_method_by', {
+                              name: invitation.inviter,
+                          })
                         : t('invitations.redeem.no_method')}
                 </p>
-                <button type="button" class="tr-button self-start" onclick={() => (step = 0)}>
+                <button
+                    type="button"
+                    class="tr-button self-start"
+                    onclick={() => (step = 0)}
+                >
                     {t('invitations.redeem.back')}
                 </button>
             </section>
@@ -200,8 +249,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {:else}
             <!-- novalidate: a bare token is no URL, and tokenFromInput takes both. -->
             <form class="flex flex-col gap-4" novalidate onsubmit={lookPasted}>
-                <Field purpose="url" label={t('invitations.redeem.paste')} bind:value={pasted} required />
-                <button type="submit" class="tr-button tr-button--primary tr-redeem-next" disabled={pasted.trim() === ''}>
+                <Field
+                    purpose="url"
+                    label={t('invitations.redeem.paste')}
+                    bind:value={pasted}
+                    required
+                />
+                <button
+                    type="submit"
+                    class="tr-button tr-button--primary tr-redeem-next"
+                    disabled={pasted.trim() === ''}
+                >
                     {t('invitations.redeem.open')}
                 </button>
             </form>

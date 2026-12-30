@@ -55,7 +55,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     } = $props();
 
     const errors = $derived(
-        ((page.props as { errors?: Record<string, string> }).errors ?? {}) as Record<string, string>,
+        ((page.props as { errors?: Record<string, string> }).errors ??
+            {}) as Record<string, string>,
     );
 
     const fields = [
@@ -71,7 +72,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     type FieldName = (typeof fields)[number];
 
     const fromServer = (): Record<FieldName, string> =>
-        Object.fromEntries(fields.map((f) => [f, String(settings[f].value)])) as Record<FieldName, string>;
+        Object.fromEntries(
+            fields.map((f) => [f, String(settings[f].value)]),
+        ) as Record<FieldName, string>;
 
     // What is typed, until it is saved or discarded.
     let draft = $state<Record<FieldName, string>>(fromServer());
@@ -88,8 +91,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
     });
 
-    const locked = (f: FieldName): boolean => settings[f].source === 'environment';
-    const dirty = $derived(fields.some((f) => !locked(f) && draft[f] !== String(settings[f].value)));
+    const locked = (f: FieldName): boolean =>
+        settings[f].source === 'environment';
+    const dirty = $derived(
+        fields.some(
+            (f) => !locked(f) && draft[f] !== String(settings[f].value),
+        ),
+    );
 
     function digits(f: FieldName): (event: Event) => void {
         return (event) => {
@@ -101,7 +109,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 
     function save(): void {
-        const body = Object.fromEntries(fields.filter((f) => !locked(f)).map((f) => [f, draft[f]]));
+        const body = Object.fromEntries(
+            fields.filter((f) => !locked(f)).map((f) => [f, draft[f]]),
+        );
         router.put('/settings/general', body, {
             preserveScroll: true,
             onSuccess: () => (saved = true),
@@ -126,10 +136,23 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 
     const label = (key: string): string => t(`general.label.${key}`);
-    const locales = $derived(options.locales.map((l) => ({ value: l, label: t(`general.locale.${l}`) })));
-    const themes = $derived(options.themes.map((v) => ({ value: v, label: t(`general.theme.${v}`) })));
-    const sizes = $derived(options.page_sizes.map((n) => ({ value: String(n), label: String(n) })));
-    const docs = 'https://strausmann.github.io/tesserarr/install/configuration/';
+    const locales = $derived(
+        options.locales.map((l) => ({
+            value: l,
+            label: t(`general.locale.${l}`),
+        })),
+    );
+    const themes = $derived(
+        options.themes.map((v) => ({
+            value: v,
+            label: t(`general.theme.${v}`),
+        })),
+    );
+    const sizes = $derived(
+        options.page_sizes.map((n) => ({ value: String(n), label: String(n) })),
+    );
+    const docs =
+        'https://strausmann.github.io/tesserarr/install/configuration/';
 </script>
 
 <AppHead title={t('general.title')} />
@@ -144,7 +167,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <p class="tr-settings-locked" id="lock-{f}">
             <span>
                 {t(
-                    settings[f].env_refuses_migrate ? 'general.env_invalid_backups' : 'general.env_invalid',
+                    settings[f].env_refuses_migrate
+                        ? 'general.env_invalid_backups'
+                        : 'general.env_invalid',
                     { env: settings[f].env },
                 )}
             </span>
@@ -164,14 +189,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <h1 class="tr-page-title">{t('general.title')}</h1>
             <p class="tr-lead">{t('general.lead')}</p>
             {#if setup_link}
-                <p><Link href="/first-run" class="tr-row-link font-bold">{t('setup.settings_link')}</Link></p>
+                <p>
+                    <Link href="/first-run" class="tr-row-link font-bold">
+                        {t('setup.settings_link')}
+                    </Link>
+                </p>
             {/if}
         </div>
     </header>
 
     <div class="tr-settings-grid tr-settings-grid--two">
         <section aria-labelledby="h-instance" class="tr-panel">
-            <h2 id="h-instance" class="tr-panel-title">{t('general.instance')}</h2>
+            <h2 id="h-instance" class="tr-panel-title">
+                {t('general.instance')}
+            </h2>
             <Field
                 purpose="name"
                 label={label('display_name')}
@@ -195,10 +226,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 hint={t('general.hint.locale')}
             />
             {@render lock('locale_default')}
-            {#if errors.locale_default}<p class="tr-field-error">{errors.locale_default}</p>{/if}
+            {#if errors.locale_default}
+                <p class="tr-field-error">{errors.locale_default}</p>
+            {/if}
 
             <div class="tr-field">
-                <label for="time-zone" class="tr-field-label">{label('time_zone')}</label>
+                <label for="time-zone" class="tr-field-label">
+                    {label('time_zone')}
+                </label>
                 <div class="tr-field-box">
                     <input
                         id="time-zone"
@@ -223,8 +258,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         {/each}
                     </datalist>
                 </div>
-                <p id="time-zone-hint" class="tr-field-hint">{t('general.hint.time_zone')}</p>
-                {#if errors.time_zone}<p class="tr-field-error">{errors.time_zone}</p>{/if}
+                <p id="time-zone-hint" class="tr-field-hint">
+                    {t('general.hint.time_zone')}
+                </p>
+                {#if errors.time_zone}
+                    <p class="tr-field-error">{errors.time_zone}</p>
+                {/if}
             </div>
             {@render lock('time_zone')}
         </section>
@@ -243,7 +282,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     hint={t('general.hint.page_size')}
                 />
                 {@render lock('ui_page_size')}
-                {#if errors.ui_page_size}<p class="tr-field-error">{errors.ui_page_size}</p>{/if}
+                {#if errors.ui_page_size}
+                    <p class="tr-field-error">{errors.ui_page_size}</p>
+                {/if}
             </div>
             <div class="flex flex-col gap-2">
                 <Segmented
@@ -255,7 +296,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     hint={t('general.hint.theme')}
                 />
                 {@render lock('ui_theme_default')}
-                {#if errors.ui_theme_default}<p class="tr-field-error">{errors.ui_theme_default}</p>{/if}
+                {#if errors.ui_theme_default}
+                    <p class="tr-field-error">{errors.ui_theme_default}</p>
+                {/if}
             </div>
             <div class="flex flex-col gap-2">
                 <Field
@@ -299,33 +342,60 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <section aria-labelledby="h-env" class="tr-panel">
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-                <h2 id="h-env" class="tr-panel-title">{t('general.env.title')}</h2>
+                <h2 id="h-env" class="tr-panel-title">
+                    {t('general.env.title')}
+                </h2>
                 <p class="tr-field-hint">{t('general.env.lead')}</p>
             </div>
-            <a class="tr-about-link tr-block-link" href={docs} rel="noopener noreferrer" target="_blank">install/configuration.md</a>
+            <a
+                class="tr-about-link tr-block-link"
+                href={docs}
+                rel="noopener noreferrer"
+                target="_blank"
+            >
+                install/configuration.md
+            </a>
         </div>
 
         <div>
             {#each environment as row (row.env)}
                 <div class="tr-env-row">
-                    <span class="font-bold">{t(`general.env.row.${row.env}`)} <code class="tr-code">{row.env}</code></span>
+                    <span class="font-bold">
+                        {t(`general.env.row.${row.env}`)}
+                        <code class="tr-code">{row.env}</code>
+                    </span>
                     {#if row.env !== 'TESSERARR_ROLE'}
                         <button
                             type="button"
                             class="tr-icon-button"
-                            aria-label={t('general.copy', { name: t(`general.env.row.${row.env}`) })}
+                            aria-label={t('general.copy', {
+                                name: t(`general.env.row.${row.env}`),
+                            })}
                             onclick={() => copy(row.env, row.value)}
                         >
-                            {#if copied === row.env}<Check class="size-[18px]" aria-hidden="true" />{:else}<Copy class="size-[18px]" aria-hidden="true" />{/if}
+                            {#if copied === row.env}
+                                <Check class="size-[18px]" aria-hidden="true" />
+                            {:else}
+                                <Copy class="size-[18px]" aria-hidden="true" />
+                            {/if}
                         </button>
                     {/if}
-                    <code class="tr-code">{row.value === '' ? t('general.env.none') : row.value}</code>
+                    <code class="tr-code">
+                        {row.value === '' ? t('general.env.none') : row.value}
+                    </code>
                 </div>
             {/each}
             {#each secrets as row (row.env)}
                 <div class="tr-env-row">
-                    <span class="font-bold">{t(`general.env.row.${row.env}`)} <code class="tr-code">{row.env}</code></span>
-                    <span class="tr-tag" class:tr-tag--bad={!row.set}>{row.set ? t('general.env.set') : t('general.env.not_set')}</span>
+                    <span class="font-bold">
+                        {t(`general.env.row.${row.env}`)}
+                        <code class="tr-code">{row.env}</code>
+                    </span>
+                    <span class="tr-tag" class:tr-tag--bad={!row.set}>
+                        {row.set
+                            ? t('general.env.set')
+                            : t('general.env.not_set')}
+                    </span>
                 </div>
             {/each}
         </div>
@@ -337,10 +407,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <button
                     type="button"
                     class="tr-icon-button"
-                    aria-label={t('general.copy', { name: t('general.request.client') })}
+                    aria-label={t('general.copy', {
+                        name: t('general.request.client'),
+                    })}
                     onclick={() => copy('client', request.client)}
                 >
-                    {#if copied === 'client'}<Check class="size-[18px]" aria-hidden="true" />{:else}<Copy class="size-[18px]" aria-hidden="true" />{/if}
+                    {#if copied === 'client'}
+                        <Check class="size-[18px]" aria-hidden="true" />
+                    {:else}
+                        <Copy class="size-[18px]" aria-hidden="true" />
+                    {/if}
                 </button>
                 <code class="tr-code">{request.client}</code>
             </div>
@@ -355,8 +431,21 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     <div class="tr-savebar">
         <div class="tr-actions">
-            <button type="submit" class="tr-button tr-button--primary" disabled={!dirty}>{t('general.save')}</button>
-            <button type="button" class="tr-button" disabled={!dirty} onclick={discard}>{t('general.discard')}</button>
+            <button
+                type="submit"
+                class="tr-button tr-button--primary"
+                disabled={!dirty}
+            >
+                {t('general.save')}
+            </button>
+            <button
+                type="button"
+                class="tr-button"
+                disabled={!dirty}
+                onclick={discard}
+            >
+                {t('general.discard')}
+            </button>
         </div>
         <p class="tr-savebar-note" role="status" aria-live="polite">
             {saved && !dirty ? t('general.saved') : t('general.logged')}

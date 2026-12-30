@@ -12,7 +12,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Segmented from '@/components/ui/Segmented.svelte';
     import { locale, t } from '@/lib/i18n';
     import type { InvitationRow } from '@/lib/invitations';
-    import { daysLeft, issueInvitation, issueRequest, mailNotice, revokeInvitation, validityChoices } from '@/lib/invitations';
+    import {
+        daysLeft,
+        issueInvitation,
+        issueRequest,
+        mailNotice,
+        revokeInvitation,
+        validityChoices,
+    } from '@/lib/invitations';
     import type { MailDelivery } from '@/lib/invitations';
 
     /**
@@ -43,7 +50,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let creating = $state(false);
     // The mail settings are reached from here (task 10a): the sidebar of the
     // settings page has no room left for another stop (UI gate, 30 tab stops).
-    const canManageMail = $derived(((page.props as { permissions?: string[] }).permissions ?? []).includes('settings.manage'));
+    const canManageMail = $derived(
+        ((page.props as { permissions?: string[] }).permissions ?? []).includes(
+            'settings.manage',
+        ),
+    );
     let note = $state('');
     let email = $state('');
     let key = $state('');
@@ -52,14 +63,23 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let sending = $state(false);
     let createErrors = $state<Record<string, string>>({});
 
-    let issued = $state<{ invitation: InvitationRow; url: string; mail: MailDelivery } | null>(null);
+    let issued = $state<{
+        invitation: InvitationRow;
+        url: string;
+        mail: MailDelivery;
+    } | null>(null);
     let copied = $state(false);
 
     let selected = $state<InvitationRow | null>(null);
     let asking = $state(false);
     let revokeError = $state('');
 
-    const dateFormat = $derived(new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }));
+    const dateFormat = $derived(
+        new Intl.DateTimeFormat(locale(), {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+        }),
+    );
 
     function when(iso: string | null): string {
         return iso ? dateFormat.format(new Date(iso)) : '';
@@ -68,7 +88,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     function left(row: InvitationRow): string {
         const days = daysLeft(row.expires_at, now());
 
-        return days === 0 ? t('invitations.expired') : t(days === 1 ? 'invitations.left_one' : 'invitations.left', { days: String(days) });
+        return days === 0
+            ? t('invitations.expired')
+            : t(days === 1 ? 'invitations.left_one' : 'invitations.left', {
+                  days: String(days),
+              });
     }
 
     function label(row: InvitationRow): string {
@@ -89,19 +113,27 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         note = '';
         email = '';
         key = '';
-        validity = String(defaultDays >= 1 && defaultDays <= 90 ? defaultDays : 7);
+        validity = String(
+            defaultDays >= 1 && defaultDays <= 90 ? defaultDays : 7,
+        );
         createErrors = {};
         creating = true;
     }
 
     async function create(): Promise<void> {
         sending = true;
-        const result = await issueInvitation(issueRequest(validity, note, undefined, { email, key }));
+        const result = await issueInvitation(
+            issueRequest(validity, note, undefined, { email, key }),
+        );
         sending = false;
 
         if (result.ok) {
             creating = false;
-            issued = { invitation: result.invitation, url: result.url, mail: result.mail };
+            issued = {
+                invitation: result.invitation,
+                url: result.url,
+                mail: result.mail,
+            };
             key = '';
             copied = false;
             invitations = [result.invitation, ...invitations];
@@ -111,7 +143,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         if (result.reason === 'throttled') {
             return;
         }
-        createErrors = result.reason === 'validation' ? result.errors : { form: t(`invitations.error.${result.reason}`) };
+        createErrors =
+            result.reason === 'validation'
+                ? result.errors
+                : { form: t(`invitations.error.${result.reason}`) };
     }
 
     async function copyLink(): Promise<void> {
@@ -160,24 +195,43 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 </script>
 
-<section id="invitations" aria-labelledby="h-invitations" class="flex flex-col gap-3">
+<section
+    id="invitations"
+    aria-labelledby="h-invitations"
+    class="flex flex-col gap-3"
+>
     <div class="tr-section-head">
         <div>
-            <h2 id="h-invitations" class="tr-panel-title">{t('invitations.open', { count: String(invitations.length) })}</h2>
+            <h2 id="h-invitations" class="tr-panel-title">
+                {t('invitations.open', { count: String(invitations.length) })}
+            </h2>
             <p class="tr-sub">{t('invitations.lead')}</p>
         </div>
         {#if canCreate && invitations.length > 0}
-            <button type="button" class="tr-button tr-button--primary" aria-haspopup="dialog" onclick={openCreate}>
+            <button
+                type="button"
+                class="tr-button tr-button--primary"
+                aria-haspopup="dialog"
+                onclick={openCreate}
+            >
                 {t('invitations.invite')}
             </button>
         {/if}
     </div>
 
     {#if invitations.length === 0}
-        <EmptyState title={t('invitations.empty.title')} body={t('invitations.empty.body')}>
+        <EmptyState
+            title={t('invitations.empty.title')}
+            body={t('invitations.empty.body')}
+        >
             {#snippet action()}
                 {#if canCreate}
-                    <button type="button" class="tr-button" aria-haspopup="dialog" onclick={openCreate}>
+                    <button
+                        type="button"
+                        class="tr-button"
+                        aria-haspopup="dialog"
+                        onclick={openCreate}
+                    >
                         {t('invitations.invite')}
                     </button>
                 {/if}
@@ -191,7 +245,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             columns={listColumns}
             titleHeader={t('invitations.col.note')}
             actionsHeader={t('invitations.col.open')}
-            open={{ label: (row) => t('invitations.open_one', { name: label(row) }), onclick: openDetail }}
+            open={{
+                label: (row) => t('invitations.open_one', { name: label(row) }),
+                onclick: openDetail,
+            }}
         >
             {#snippet title(row)}
                 <span class="font-bold">{label(row)}</span>
@@ -208,7 +265,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {/if}
 </section>
 
-<Dialog bind:open={creating} title={t('invitations.create.title')} variant="drawer">
+<Dialog
+    bind:open={creating}
+    title={t('invitations.create.title')}
+    variant="drawer"
+>
     <form
         id="invitation-form"
         class="flex flex-col gap-4"
@@ -228,7 +289,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <Segmented
             id="invitation-validity"
             label={t('invitations.create.validity')}
-            options={choices.map((days) => ({ value: days, label: t(days === '1' ? 'invitations.days_one' : 'invitations.days', { days }) }))}
+            options={choices.map((days) => ({
+                value: days,
+                label: t(
+                    days === '1' ? 'invitations.days_one' : 'invitations.days',
+                    { days },
+                ),
+            }))}
             bind:value={validity}
             hint={t('invitations.create.validity_hint')}
         />
@@ -240,13 +307,23 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             error={createErrors.email ?? null}
         />
         {#if canManageMail}
-            <a class="tr-about-link tr-block-link self-start" href="/settings/mail">{t('invitations.create.mail_settings')}</a>
+            <a
+                class="tr-about-link tr-block-link self-start"
+                href="/settings/mail"
+            >
+                {t('invitations.create.mail_settings')}
+            </a>
         {/if}
         {#if email.trim() !== ''}
-            <details class="tr-details" open={createErrors.pgp_public_key !== undefined}>
+            <details
+                class="tr-details"
+                open={createErrors.pgp_public_key !== undefined}
+            >
                 <summary>{t('invitations.create.key')}</summary>
                 <div class="tr-field">
-                    <label for="invitation-key" class="tr-field-label">{t('invitations.create.key_field')}</label>
+                    <label for="invitation-key" class="tr-field-label">
+                        {t('invitations.create.key_field')}
+                    </label>
                     <textarea
                         id="invitation-key"
                         class="tr-field-input tr-pgp-input"
@@ -257,21 +334,42 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         spellcheck="false"
                         placeholder="-----BEGIN PGP PUBLIC KEY BLOCK-----"
                         aria-describedby="invitation-key-hint"
-                        aria-invalid={createErrors.pgp_public_key ? 'true' : undefined}
+                        aria-invalid={
+                            createErrors.pgp_public_key ? 'true' : undefined
+                        }
                         bind:value={key}
                     ></textarea>
-                    <p id="invitation-key-hint" class="tr-field-hint">{t('invitations.create.key_hint')}</p>
-                    {#if createErrors.pgp_public_key}<p class="tr-field-error">{createErrors.pgp_public_key}</p>{/if}
+                    <p id="invitation-key-hint" class="tr-field-hint">
+                        {t('invitations.create.key_hint')}
+                    </p>
+                    {#if createErrors.pgp_public_key}
+                        <p class="tr-field-error">
+                            {createErrors.pgp_public_key}
+                        </p>
+                    {/if}
                 </div>
             </details>
         {/if}
         {#if createErrors.days || createErrors.form}
-            <p class="tr-error" role="alert">{createErrors.days ?? createErrors.form}</p>
+            <p class="tr-error" role="alert">
+                {createErrors.days ?? createErrors.form}
+            </p>
         {/if}
     </form>
     {#snippet footer()}
-        <button type="button" class="tr-button" onclick={() => (creating = false)}>{t('invitations.cancel')}</button>
-        <button type="submit" form="invitation-form" class="tr-button tr-button--primary" disabled={sending}>
+        <button
+            type="button"
+            class="tr-button"
+            onclick={() => (creating = false)}
+        >
+            {t('invitations.cancel')}
+        </button>
+        <button
+            type="submit"
+            form="invitation-form"
+            class="tr-button tr-button--primary"
+            disabled={sending}
+        >
             {t('invitations.create.submit')}
         </button>
     {/snippet}
@@ -279,31 +377,58 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <Dialog
     open={issued !== null}
-    title={issued ? t('invitations.done.title', { name: label(issued.invitation) }) : ''}
+    title={
+        issued
+            ? t('invitations.done.title', { name: label(issued.invitation) })
+            : ''
+    }
     variant="drawer"
     onclose={closeIssued}
 >
     {#if issued}
-        <p class="tr-sub">{t('invitations.done.meta', { date: when(issued.invitation.expires_at) })}</p>
+        <p class="tr-sub">
+            {t('invitations.done.meta', {
+                date: when(issued.invitation.expires_at),
+            })}
+        </p>
         <div class="tr-invite-link">
-            <code class="tr-code" aria-label={t('invitations.link')}>{issued.url}</code>
+            <code class="tr-code" aria-label={t('invitations.link')}>
+                {issued.url}
+            </code>
             <button type="button" class="tr-button" onclick={copyLink}>
                 {copied ? t('invitations.copied') : t('invitations.copy')}
             </button>
         </div>
         <p role="status">{t('invitations.done.once')}</p>
         {#if mailNotice(issued.mail)}
-            <p class={issued.mail === 'encrypted' || issued.mail === 'plain' ? 'tr-sub' : 'tr-field-error'} role="status">{t(mailNotice(issued.mail) ?? '')}</p>
+            <p
+                class={
+                    issued.mail === 'encrypted' || issued.mail === 'plain'
+                        ? 'tr-sub'
+                        : 'tr-field-error'
+                }
+                role="status"
+            >
+                {t(mailNotice(issued.mail) ?? '')}
+            </p>
         {/if}
     {/if}
     {#snippet footer()}
-        <button type="button" class="tr-button tr-button--primary" onclick={closeIssued}>{t('invitations.done.close')}</button>
+        <button
+            type="button"
+            class="tr-button tr-button--primary"
+            onclick={closeIssued}
+        >
+            {t('invitations.done.close')}
+        </button>
     {/snippet}
 </Dialog>
 
 <Dialog
     open={selected !== null}
-    title={selected ? t('invitations.detail.title', { name: label(selected) }) : ''}
+    title={
+        selected ? t('invitations.detail.title', { name: label(selected) }) : ''
+    }
     variant="drawer"
     onclose={() => (selected = null)}
 >
@@ -312,27 +437,60 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <dt>{t('invitations.detail.kind')}</dt>
             <dd>{t(`invitations.kind.${selected.kind}`)}</dd>
             <dt>{t('invitations.detail.created')}</dt>
-            <dd>{when(selected.created_at)}<br /><span class="tr-sub">{creator(selected)}</span></dd>
+            <dd>
+                {when(selected.created_at)}<br /><span class="tr-sub">
+                    {creator(selected)}
+                </span>
+            </dd>
             <dt>{t('invitations.col.until')}</dt>
-            <dd>{when(selected.expires_at)}<br /><span class="tr-sub">{left(selected)}</span></dd>
+            <dd>
+                {when(selected.expires_at)}<br /><span class="tr-sub">
+                    {left(selected)}
+                </span>
+            </dd>
         </dl>
         {#if canRevoke}
-            <section aria-labelledby="h-danger" class="tr-danger-zone flex flex-col flex-nowrap items-stretch gap-3">
-                <h3 id="h-danger" class="font-bold">{t('invitations.detail.danger')}</h3>
+            <section
+                aria-labelledby="h-danger"
+                class="tr-danger-zone flex flex-col flex-nowrap items-stretch gap-3"
+            >
+                <h3 id="h-danger" class="font-bold">
+                    {t('invitations.detail.danger')}
+                </h3>
                 <p>{t('invitations.detail.danger_body')}</p>
                 {#if asking}
                     <div role="alert" class="flex flex-col gap-3">
-                        <p>{t('invitations.detail.ask', { name: label(selected) })}</p>
+                        <p>
+                            {t('invitations.detail.ask', {
+                                name: label(selected),
+                            })}
+                        </p>
                         {#if revokeError}
                             <p class="tr-error">{revokeError}</p>
                         {/if}
                         <div class="flex flex-wrap gap-2">
-                            <button type="button" class="tr-button" onclick={() => (asking = false)}>{t('invitations.cancel')}</button>
-                            <button type="button" class="tr-button tr-button--danger" onclick={revoke}>{t('invitations.detail.revoke_now')}</button>
+                            <button
+                                type="button"
+                                class="tr-button"
+                                onclick={() => (asking = false)}
+                            >
+                                {t('invitations.cancel')}
+                            </button>
+                            <button
+                                type="button"
+                                class="tr-button tr-button--danger"
+                                onclick={revoke}
+                            >
+                                {t('invitations.detail.revoke_now')}
+                            </button>
                         </div>
                     </div>
                 {:else}
-                    <button type="button" class="tr-button tr-button--danger self-start" onclick={() => (asking = true)}>
+                    <button
+                        type="button"
+                        class="tr-button tr-button--danger self-start"
+                        onclick={() => (asking = true)}
+                    >
                         {t('invitations.detail.revoke')}
                     </button>
                 {/if}

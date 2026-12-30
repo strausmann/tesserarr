@@ -20,7 +20,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         providers,
         token = null,
         error = '',
-    }: { providers: OidcButton[]; token?: string | null; error?: string } = $props();
+    }: {
+        providers: OidcButton[];
+        token?: string | null;
+        error?: string;
+    } = $props();
 
     let busy = $state<string | null>(null);
     // A logo that does not load falls back to the shield.
@@ -33,14 +37,43 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 {#if providers.length > 0}
-    <p class="tr-divider" aria-hidden="true"><span>{t('login.or_external')}</span></p>
+    <p class="tr-divider" aria-hidden="true">
+        <span>{t('login.or_external')}</span>
+    </p>
     <div class="flex flex-col gap-2">
         {#each providers as provider (provider.slug)}
-            <button type="button" class="tr-button tr-oidc" disabled={busy !== null} aria-busy={busy === provider.slug} onclick={() => start(provider.slug)}>
+            <button
+                type="button"
+                class="tr-button tr-oidc"
+                disabled={busy !== null}
+                aria-busy={busy === provider.slug}
+                onclick={() => start(provider.slug)}
+            >
                 {#if provider.logo && !broken[provider.slug]}
-                    <img src={provider.logo} alt="" width="18" height="18" referrerpolicy="no-referrer" onerror={() => (broken = { ...broken, [provider.slug]: true })} />
+                    <img
+                        src={provider.logo}
+                        alt=""
+                        width="18"
+                        height="18"
+                        referrerpolicy="no-referrer"
+                        onerror={() =>
+                            (broken = { ...broken, [provider.slug]: true })
+                        }
+                    />
                 {:else}
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z" /></svg>
+                    <svg
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                    >
+                        <path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z" />
+                    </svg>
                 {/if}
                 <span>{t('login.with_provider', { name: provider.name })}</span>
             </button>

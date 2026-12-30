@@ -234,7 +234,7 @@ composer audit --locked --abandoned=fail
 ./vendor/bin/pest --coverage --min=80 --coverage-clover=clover.xml
 php scripts/coverage_gate.php clover.xml       # per-directory minimums, as listed in .github/workflows/ci.yml
 npm run types                                  # svelte-check
-npm run lint                                   # Oxlint (type-aware, warnings fail) and the formatter
+npm run lint                                   # Oxlint (type-aware, warnings fail) and the formatter (Svelte included; `npm run check:fix` rewrites)
 npm run test:coverage                          # Vitest; resources/js/lib 80 %, every Svelte component 70 %
 npm run build
 scripts/e2e/run.sh                             # Playwright against the built image (see "Browser tests")

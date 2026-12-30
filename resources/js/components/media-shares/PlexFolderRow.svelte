@@ -47,16 +47,25 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const hint = $derived(
         row.state === 'readable' || row.checking
             ? ''
-            : t(`media_shares.plex.hint.${row.state}`, { name: row.existing ?? '' }),
+            : t(`media_shares.plex.hint.${row.state}`, {
+                  name: row.existing ?? '',
+              }),
     );
     const nameError = $derived(
-        row.nameState === 'ok' ? null : t(`media_shares.plex.name.${row.nameState}`),
+        row.nameState === 'ok'
+            ? null
+            : t(`media_shares.plex.name.${row.nameState}`),
     );
     const id = $derived(`tr-plex-${row.id.replace(/[^a-z0-9]+/gi, '-')}`);
     const off = $derived(locked(row.state));
 </script>
 
-<div class="tr-plexrow" class:tr-plexrow--on={row.selected} class:tr-plexrow--off={off} data-state={row.state}>
+<div
+    class="tr-plexrow"
+    class:tr-plexrow--on={row.selected}
+    class:tr-plexrow--off={off}
+    data-state={row.state}
+>
     <label class="tr-check tr-plexrow-box">
         <input
             type="checkbox"
@@ -82,21 +91,52 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 error={wrong && !row.checking ? hint : null}
                 oninput={() => onedit(row)}
             />
-            <span class="tr-state tr-state--{tone}" data-tag={row.state} aria-live="polite">
-                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+            <span
+                class="tr-state tr-state--{tone}"
+                data-tag={row.state}
+                aria-live="polite"
+            >
+                <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 12 12"
+                    aria-hidden="true"
+                >
                     {#if row.checking}
-                        <circle cx="6" cy="6" r="4" fill="none" stroke="currentColor" stroke-width="2" />
+                        <circle
+                            cx="6"
+                            cy="6"
+                            r="4"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                        />
                     {:else if tone === 'ok'}
                         <circle cx="6" cy="6" r="5" fill="currentColor" />
                     {:else if tone === 'warn'}
                         <path d="M6 1 L11 11 L1 11 Z" fill="currentColor" />
                     {:else if tone === 'bad'}
-                        <rect x="1" y="1" width="10" height="10" rx="1" fill="currentColor" />
+                        <rect
+                            x="1"
+                            y="1"
+                            width="10"
+                            height="10"
+                            rx="1"
+                            fill="currentColor"
+                        />
                     {:else}
-                        <path d="M2 6 H10" stroke="currentColor" stroke-width="2" />
+                        <path
+                            d="M2 6 H10"
+                            stroke="currentColor"
+                            stroke-width="2"
+                        />
                     {/if}
                 </svg>
-                <span>{row.checking ? t('media_shares.plex.checking') : t(`media_shares.plex.state.${row.state}`)}</span>
+                <span>
+                    {row.checking
+                        ? t('media_shares.plex.checking')
+                        : t(`media_shares.plex.state.${row.state}`)}
+                </span>
             </span>
         </div>
         {#if hint && !wrong}
@@ -104,10 +144,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {/if}
         {#if row.pair && !off}
             <label class="tr-check tr-plexrow-derive">
-                <input type="checkbox" bind:checked={row.pairAccepted} onchange={() => onaccept(row)} />
+                <input
+                    type="checkbox"
+                    bind:checked={row.pairAccepted}
+                    onchange={() => onaccept(row)}
+                />
                 <span>
                     {t('media_shares.plex.derive')}
-                    <span class="tr-code">{row.pair.from}</span> → <span class="tr-code">{row.pair.to}</span>
+                    <span class="tr-code">{row.pair.from}</span> →
+                    <span class="tr-code">{row.pair.to}</span>
                 </span>
             </label>
         {/if}
@@ -120,7 +165,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     error={nameError}
                     oninput={() => onedit(row)}
                 />
-                <Segmented id="{id}-kind" label={t('media_shares.content_kind')} options={kinds} bind:value={() => row.kind, (value) => (row.kind = value as Kind)} />
+                <Segmented
+                    id="{id}-kind"
+                    label={t('media_shares.content_kind')}
+                    options={kinds}
+                    bind:value={
+                        () => row.kind, (value) => (row.kind = value as Kind)
+                    }
+                />
             </div>
         {/if}
     </div>

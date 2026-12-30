@@ -55,13 +55,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     ]);
 
     const errors = $derived(
-        ((page.props as { errors?: Record<string, string> }).errors ?? {}) as Record<string, string>,
+        ((page.props as { errors?: Record<string, string> }).errors ??
+            {}) as Record<string, string>,
     );
 
     // The rules page needs `grants.manage`. A role that manages shares alone has no page a row could open, so its
     // removal is in the danger zone of the edit dialog instead (issue #282: a removal is never an action of a row).
     const canOpenRules = $derived(
-        ((page.props as { permissions?: string[] }).permissions ?? []).includes('grants.manage'),
+        ((page.props as { permissions?: string[] }).permissions ?? []).includes(
+            'grants.manage',
+        ),
     );
     let asking = $state(false);
 
@@ -106,7 +109,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <h1 class="tr-page-title">{t('media_shares.title')}</h1>
             <p class="tr-lead">{t('media_shares.lead')}</p>
         </div>
-        <Link class="tr-button tr-button--primary" href="/media-shares/new">{t('media_shares.create')}</Link>
+        <Link class="tr-button tr-button--primary" href="/media-shares/new">
+            {t('media_shares.create')}
+        </Link>
     </header>
 
     {#if errors.share}
@@ -114,7 +119,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {/if}
 
     {#if shares.length === 0}
-        <EmptyState title={t('media_shares.empty.title')} body={t('media_shares.empty.body')} />
+        <EmptyState
+            title={t('media_shares.empty.title')}
+            body={t('media_shares.empty.body')}
+        />
     {:else}
         <DataList
             label={t('media_shares.list')}
@@ -123,16 +131,24 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {columns}
             titleHeader={t('media_shares.col.name')}
             actionsHeader={t('media_shares.col.actions')}
-            open={canOpenRules
-                ? { href: (share) => `/media-shares/${share.id}/grants`, label: (share) => t('media_shares.rules', { name: share.name }) }
-                : undefined}
+            open={
+                canOpenRules
+                    ? {
+                          href: (share) => `/media-shares/${share.id}/grants`,
+                          label: (share) =>
+                              t('media_shares.rules', { name: share.name }),
+                      }
+                    : undefined
+            }
         >
             {#snippet title(share)}
                 {#if canOpenRules}
                     <Link
                         class="tr-row-link font-bold"
                         href={`/media-shares/${share.id}/grants`}
-                        aria-label={t('media_shares.rules', { name: share.name })}
+                        aria-label={t('media_shares.rules', {
+                            name: share.name,
+                        })}
                     >
                         {share.name}
                     </Link>
@@ -144,18 +160,33 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {#snippet summary(share)}
                 {@render title(share)}
                 <span class="tr-sub tr-card-meta">
-                    <span class="sr-only">{t('media_shares.col.site')}: </span>{t(`media_shares.site.${share.site_type}`)}{' · '}<span
-                        class="sr-only">{t('media_shares.col.kind')}: </span
-                    >{t(`shares.kind.${share.content_kind}`)}
+                    <span class="sr-only">
+                        {t('media_shares.col.site')}:
+                    </span>{t(`media_shares.site.${share.site_type}`)}{
+                        ' · '
+                    }<span class="sr-only">
+                        {t('media_shares.col.kind')}:
+                    </span>{t(`shares.kind.${share.content_kind}`)}
                 </span>
-                <span class="tr-sub tr-card-meta"><code class="tr-code">{share.root_path ?? share.root_name}</code></span>
-                {#if (!share.readable && share.site_type === 'central') || share.forbidden}
+                <span class="tr-sub tr-card-meta">
+                    <code class="tr-code">
+                        {share.root_path ?? share.root_name}
+                    </code>
+                </span>
+                {#if
+                    (!share.readable && share.site_type === 'central') ||
+                    share.forbidden
+                }
                     <span class="tr-tags">
                         {#if !share.readable && share.site_type === 'central'}
-                            <span class="tr-tag tr-tag--bad">{t('media_shares.unreadable')}</span>
+                            <span class="tr-tag tr-tag--bad">
+                                {t('media_shares.unreadable')}
+                            </span>
                         {/if}
                         {#if share.forbidden}
-                            <span class="tr-tag tr-tag--bad">{t('media_shares.forbidden')}</span>
+                            <span class="tr-tag tr-tag--bad">
+                                {t('media_shares.forbidden')}
+                            </span>
                         {/if}
                     </span>
                 {/if}
@@ -166,12 +197,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {:else if column.key === 'kind'}
                     {t(`shares.kind.${share.content_kind}`)}
                 {:else}
-                    <code class="tr-code">{share.root_path ?? share.root_name}</code>
+                    <code class="tr-code">
+                        {share.root_path ?? share.root_name}
+                    </code>
                     {#if !share.readable && share.site_type === 'central'}
-                        <span class="tr-tag tr-tag--bad">{t('media_shares.unreadable')}</span>
+                        <span class="tr-tag tr-tag--bad">
+                            {t('media_shares.unreadable')}
+                        </span>
                     {/if}
                     {#if share.forbidden}
-                        <span class="tr-tag tr-tag--bad">{t('media_shares.forbidden')}</span>
+                        <span class="tr-tag tr-tag--bad">
+                            {t('media_shares.forbidden')}
+                        </span>
                     {/if}
                 {/if}
             {/snippet}
@@ -181,7 +218,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     actions={[
                         {
                             key: 'rename',
-                            label: t('media_shares.rename', { name: share.name }),
+                            label: t('media_shares.rename', {
+                                name: share.name,
+                            }),
                             icon: Pencil,
                             onclick: () => openRename(share),
                         },
@@ -205,33 +244,71 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             rename();
         }}
     >
-        <Field purpose="name" label={t('media_shares.name_label')} bind:value={renamed} error={errors.name ?? null} required />
-        <Segmented id="tr-media-share-kind-edit" label={t('media_shares.content_kind')} options={kinds} bind:value={renamedKind} />
+        <Field
+            purpose="name"
+            label={t('media_shares.name_label')}
+            bind:value={renamed}
+            error={errors.name ?? null}
+            required
+        />
+        <Segmented
+            id="tr-media-share-kind-edit"
+            label={t('media_shares.content_kind')}
+            options={kinds}
+            bind:value={renamedKind}
+        />
         <p class="tr-sub">{t('media_shares.root_fixed')}</p>
     </form>
     {#if !canOpenRules && renaming}
-        <section class="tr-danger-zone flex flex-col flex-nowrap items-stretch gap-3" aria-labelledby="h-share-danger">
+        <section
+            class="tr-danger-zone flex flex-col flex-nowrap items-stretch gap-3"
+            aria-labelledby="h-share-danger"
+        >
             <h3 id="h-share-danger" class="font-bold">{t('grants.danger')}</h3>
             {#if asking}
                 <div role="alert" class="flex flex-col gap-3">
                     <p>{t('media_shares.remove_confirm.body')}</p>
                     <div class="flex flex-wrap gap-2">
-                        <button type="button" class="tr-button" onclick={() => (asking = false)}>{t('common.cancel')}</button>
-                        <button type="button" class="tr-button tr-button--danger" onclick={removeShare}>
+                        <button
+                            type="button"
+                            class="tr-button"
+                            onclick={() => (asking = false)}
+                        >
+                            {t('common.cancel')}
+                        </button>
+                        <button
+                            type="button"
+                            class="tr-button tr-button--danger"
+                            onclick={removeShare}
+                        >
                             {t('media_shares.remove', { name: renaming.name })}
                         </button>
                     </div>
                 </div>
             {:else}
-                <button type="button" class="tr-button tr-button--danger self-start" onclick={() => (asking = true)}>
+                <button
+                    type="button"
+                    class="tr-button tr-button--danger self-start"
+                    onclick={() => (asking = true)}
+                >
                     {t('media_shares.remove', { name: renaming.name })}
                 </button>
             {/if}
         </section>
     {/if}
     {#snippet footer()}
-        <button type="button" class="tr-button" onclick={() => (renaming = null)}>{t('common.cancel')}</button>
-        <button type="submit" form="tr-media-share-rename" class="tr-button tr-button--primary">
+        <button
+            type="button"
+            class="tr-button"
+            onclick={() => (renaming = null)}
+        >
+            {t('common.cancel')}
+        </button>
+        <button
+            type="submit"
+            form="tr-media-share-rename"
+            class="tr-button tr-button--primary"
+        >
             {t('media_shares.save')}
         </button>
     {/snippet}

@@ -14,7 +14,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Field from '@/components/ui/Field.svelte';
     import Segmented from '@/components/ui/Segmented.svelte';
     import { t } from '@/lib/i18n';
-    import { readViewport, scrollToReveal, subscribeViewport } from '@/lib/viewport';
+    import {
+        readViewport,
+        scrollToReveal,
+        subscribeViewport,
+    } from '@/lib/viewport';
 
     /**
      * A new media share (MediaShare-FromPlex.dc.html, task 22b): take over the folders Plex already knows, or make one
@@ -33,11 +37,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     } = $props();
 
     const errors = $derived(
-        ((page.props as { errors?: Record<string, string> }).errors ?? {}) as Record<string, string>,
+        ((page.props as { errors?: Record<string, string> }).errors ??
+            {}) as Record<string, string>,
     );
 
     // The first choice is made once, when the page opens: "From Plex" when a Plex connection exists.
-    let tab = $state<'plex' | 'hand'>(untrack(() => (connections.length > 0 ? 'plex' : 'hand')));
+    let tab = $state<'plex' | 'hand'>(
+        untrack(() => (connections.length > 0 ? 'plex' : 'hand')),
+    );
     let name = $state('');
     let root = $state('');
     let kind = $state<string>('other');
@@ -60,11 +67,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let formEl = $state<HTMLFormElement | null>(null);
     function revealFocused(): void {
         const field = document.activeElement;
-        if (formEl === null || !(field instanceof HTMLElement) || !formEl.contains(field)) {
+        if (
+            formEl === null ||
+            !(field instanceof HTMLElement) ||
+            !formEl.contains(field)
+        ) {
             return;
         }
         const bar = formEl.querySelector<HTMLElement>('.tr-actions');
-        const by = scrollToReveal(field.getBoundingClientRect(), readViewport(), bar?.offsetHeight ?? 0);
+        const by = scrollToReveal(
+            field.getBoundingClientRect(),
+            readViewport(),
+            bar?.offsetHeight ?? 0,
+        );
         if (by !== 0) {
             window.scrollBy({ top: by });
         }
@@ -86,7 +101,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         busy = true;
         router.post(
             '/media-shares',
-            { name, site_type: 'central', root_path: root, content_kind: kind, ...(returnTo ? { return: returnTo } : {}) },
+            {
+                name,
+                site_type: 'central',
+                root_path: root,
+                content_kind: kind,
+                ...(returnTo ? { return: returnTo } : {}),
+            },
             { preserveScroll: true, onFinish: () => (busy = false) },
         );
     }
@@ -97,26 +118,47 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <div class="tr-page">
     <header class="tr-page-header">
         <div>
-            <Link class="tr-back" href={returnTo ?? '/media-shares'}>{returnTo ? t('media_shares.new.back_setup') : t('media_shares.new.back')}</Link>
+            <Link class="tr-back" href={returnTo ?? '/media-shares'}>
+                {returnTo
+                    ? t('media_shares.new.back_setup')
+                    : t('media_shares.new.back')}
+            </Link>
             <h1 class="tr-page-title">{t('media_shares.new.title')}</h1>
             <p class="tr-lead">{t('media_shares.new.lead')}</p>
         </div>
     </header>
 
-    <Segmented id="tr-media-share-source" label={t('media_shares.new.source')} options={tabs} bind:value={tab as string} />
+    <Segmented
+        id="tr-media-share-source"
+        label={t('media_shares.new.source')}
+        options={tabs}
+        bind:value={tab as string}
+    />
 
     {#if tab === 'plex'}
         {#if connections.length === 0}
             <div class="tr-empty">
-                <p class="tr-empty-title">{t('media_shares.new.no_plex.title')}</p>
-                <p class="tr-empty-body">{t('media_shares.new.no_plex.body')}</p>
-                <div class="tr-empty-action"><Link class="tr-button" href="/connections">{t('media_shares.new.no_plex.action')}</Link></div>
+                <p class="tr-empty-title">
+                    {t('media_shares.new.no_plex.title')}
+                </p>
+                <p class="tr-empty-body">
+                    {t('media_shares.new.no_plex.body')}
+                </p>
+                <div class="tr-empty-action">
+                    <Link class="tr-button" href="/connections">
+                        {t('media_shares.new.no_plex.action')}
+                    </Link>
+                </div>
             </div>
         {:else}
             {#if rootsLimited}
                 <p class="tr-sub">{t('media_shares.new.roots_limited')}</p>
             {/if}
-            <PlexProposals {connections} {returnTo} onmanual={() => (tab = 'hand')} />
+            <PlexProposals
+                {connections}
+                {returnTo}
+                onmanual={() => (tab = 'hand')}
+            />
         {/if}
     {:else}
         <form
@@ -128,8 +170,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 create();
             }}
         >
-            <h2 class="tr-panel-title">{t('media_shares.new.by_hand_title')}</h2>
-            <Field purpose="name" label={t('media_shares.name_label')} bind:value={name} error={errors.name ?? null} required />
+            <h2 class="tr-panel-title">
+                {t('media_shares.new.by_hand_title')}
+            </h2>
+            <Field
+                purpose="name"
+                label={t('media_shares.name_label')}
+                bind:value={name}
+                error={errors.name ?? null}
+                required
+            />
             <Field
                 purpose="identifier"
                 label={t('media_shares.root_label')}
@@ -139,9 +189,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 error={errors.root_path ?? errors.site_type ?? null}
                 required
             />
-            <Segmented id="tr-media-share-kind" label={t('media_shares.content_kind')} options={kinds} bind:value={kind} />
+            <Segmented
+                id="tr-media-share-kind"
+                label={t('media_shares.content_kind')}
+                options={kinds}
+                bind:value={kind}
+            />
             <div class="tr-actions">
-                <button type="submit" class="tr-button tr-button--primary" disabled={busy}>{t('media_shares.create')}</button>
+                <button
+                    type="submit"
+                    class="tr-button tr-button--primary"
+                    disabled={busy}
+                >
+                    {t('media_shares.create')}
+                </button>
             </div>
         </form>
     {/if}

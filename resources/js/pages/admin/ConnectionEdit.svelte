@@ -19,7 +19,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Segmented from '@/components/ui/Segmented.svelte';
     import type { ConnectionDetail, Kind, TestAnswer } from '@/lib/connections';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
-    import { errorKey, pollPlexLink, slugFrom, startPlexLink, testConnection, testDraft } from '@/lib/connections';
+    import {
+        errorKey,
+        pollPlexLink,
+        slugFrom,
+        startPlexLink,
+        testConnection,
+        testDraft,
+    } from '@/lib/connections';
     import { locale, t } from '@/lib/i18n';
 
     // The detail page of one connection (Connection-Edit.dc.html), also the
@@ -49,7 +56,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         prowlarr: 'http://prowlarr.example.invalid:9696',
         syncthing: 'http://syncthing.example.invalid:8384',
     };
-    const errors = $derived(((page.props as { errors?: Record<string, string> }).errors ?? {}) as Record<string, string>);
+    const errors = $derived(
+        ((page.props as { errors?: Record<string, string> }).errors ??
+            {}) as Record<string, string>,
+    );
     const isNew = $derived(connection === null);
     const kindName = $derived(t(`connections.kind.${kind}`));
 
@@ -67,7 +77,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // svelte-ignore state_referenced_locally
     let replacing = $state(connection === null || !connection.has_key);
     // svelte-ignore state_referenced_locally
-    let where = $state(connection?.via_satellite_id ? String(connection.via_satellite_id) : '');
+    let where = $state(
+        connection?.via_satellite_id ? String(connection.via_satellite_id) : '',
+    );
     let busy = $state(false);
     // Plex: the field of the token is closed while a token from the sign-in is stored; "replace by hand" opens it.
     let pasting = $state(false);
@@ -79,7 +91,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let followed: string | null = null;
     $effect(() => {
         const c = connection;
-        const signature = c ? JSON.stringify([c.slug, c.name, c.base_url, c.external_url ?? null, c.via_satellite_id, c.has_key, c.key_set_at]) : 'new';
+        const signature = c
+            ? JSON.stringify([
+                  c.slug,
+                  c.name,
+                  c.base_url,
+                  c.external_url ?? null,
+                  c.via_satellite_id,
+                  c.has_key,
+                  c.key_set_at,
+              ])
+            : 'new';
         if (signature === followed) {
             return;
         }
@@ -104,7 +126,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     });
 
     const viaSatellite = $derived(where !== '');
-    const originChanged = $derived(connection !== null && originOf(address) !== originOf(connection.base_url));
+    const originChanged = $derived(
+        connection !== null &&
+            originOf(address) !== originOf(connection.base_url),
+    );
     const dirty = $derived(
         connection !== null &&
             (name !== connection.name ||
@@ -112,14 +137,29 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 address !== connection.base_url ||
                 external !== (connection.external_url ?? '') ||
                 key !== '' ||
-                where !== (connection.via_satellite_id ? String(connection.via_satellite_id) : '')),
+                where !==
+                    (connection.via_satellite_id
+                        ? String(connection.via_satellite_id)
+                        : '')),
     );
     const keyField = $derived(!viaSatellite);
     // Plex has no key to type: another address drops the stored token, and the person signs in again or pastes one.
-    const needsKeyAgain = $derived(keyField && kind !== 'plex' && !isNew && originChanged && key === '');
-    const dropsPlexToken = $derived(kind === 'plex' && !isNew && originChanged && key === '' && (connection?.has_key ?? false));
+    const needsKeyAgain = $derived(
+        keyField && kind !== 'plex' && !isNew && originChanged && key === '',
+    );
+    const dropsPlexToken = $derived(
+        kind === 'plex' &&
+            !isNew &&
+            originChanged &&
+            key === '' &&
+            (connection?.has_key ?? false),
+    );
     // The PIN of plex.tv is only run against an address that is protected in transit; pasting stays possible.
-    const plexNeedsHttps = $derived(kind === 'plex' && connection !== null && !connection.base_url.toLowerCase().startsWith('https://'));
+    const plexNeedsHttps = $derived(
+        kind === 'plex' &&
+            connection !== null &&
+            !connection.base_url.toLowerCase().startsWith('https://'),
+    );
 
     function originOf(value: string): string {
         try {
@@ -129,7 +169,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
     }
 
-    function payload(saveAnyway = false): Record<string, string | number | boolean | null> {
+    function payload(
+        saveAnyway = false,
+    ): Record<string, string | number | boolean | null> {
         return {
             ...(saveAnyway ? { save_anyway: true } : {}),
             ...(isNew ? { kind } : {}),
@@ -148,13 +190,30 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
         // A satellite sends its own key to the address: where it goes needs a fresh second factor.
         const satelliteChanged =
-            viaSatellite && (connection === null || originChanged || where !== String(connection.via_satellite_id ?? ''));
-        if (satelliteChanged && !(await ensureConfirmed('satellite_connection', t('confirmation.action.satellite_connection')))) {
+            viaSatellite &&
+            (connection === null ||
+                originChanged ||
+                where !== String(connection.via_satellite_id ?? ''));
+        if (
+            satelliteChanged &&
+            !(await ensureConfirmed(
+                'satellite_connection',
+                t('confirmation.action.satellite_connection'),
+            ))
+        ) {
             return;
         }
         // A stored key or token is sent to the address: pointing it elsewhere needs a fresh second factor.
-        if (!viaSatellite && !isNew && originChanged && (connection?.has_key ?? false)
-            && !(await ensureConfirmed('connection_address', t('confirmation.action.connection_address')))) {
+        if (
+            !viaSatellite &&
+            !isNew &&
+            originChanged &&
+            (connection?.has_key ?? false) &&
+            !(await ensureConfirmed(
+                'connection_address',
+                t('confirmation.action.connection_address'),
+            ))
+        ) {
             return;
         }
         busy = true;
@@ -171,7 +230,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         if (connection === null) {
             router.post('/admin/connections', payload(saveAnyway), options);
         } else {
-            router.put(`/admin/connections/${connection.slug}`, payload(saveAnyway), options);
+            router.put(
+                `/admin/connections/${connection.slug}`,
+                payload(saveAnyway),
+                options,
+            );
         }
     }
 
@@ -179,7 +242,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     let testing = $state(false);
     // svelte-ignore state_referenced_locally
-    let answer = $state<TestAnswer | null>(connection && connection.state !== 'unchecked' ? connection : null);
+    let answer = $state<TestAnswer | null>(
+        connection && connection.state !== 'unchecked' ? connection : null,
+    );
     let testFailed = $state(false);
 
     // What the form holds is what is tested: an untouched form of a stored connection asks the stored test (which is
@@ -191,8 +256,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         // A satellite that is sent somewhere new needs the same fresh confirmation as saving it.
         const satelliteMoved =
             viaSatellite &&
-            (connection === null || originChanged || where !== String(connection.via_satellite_id ?? ''));
-        if (satelliteMoved && !(await ensureConfirmed('satellite_connection', t('confirmation.action.satellite_connection')))) {
+            (connection === null ||
+                originChanged ||
+                where !== String(connection.via_satellite_id ?? ''));
+        if (
+            satelliteMoved &&
+            !(await ensureConfirmed(
+                'satellite_connection',
+                t('confirmation.action.satellite_connection'),
+            ))
+        ) {
             return;
         }
         testing = true;
@@ -222,7 +295,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     // --- plex ----------------------------------------------------------------
 
-    let plexNote = $state<'waiting' | 'linked' | 'failed' | 'expired' | 'wrong_server' | 'not_owned' | null>(null);
+    let plexNote = $state<
+        | 'waiting'
+        | 'linked'
+        | 'failed'
+        | 'expired'
+        | 'wrong_server'
+        | 'not_owned'
+        | null
+    >(null);
     let plexUrl = $state<string | null>(null);
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -269,7 +350,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
                 return;
             }
-            if (poll === 'refused' || poll === 'failed' || poll === 'wrong_server' || poll === 'not_owned') {
+            if (
+                poll === 'refused' ||
+                poll === 'failed' ||
+                poll === 'wrong_server' ||
+                poll === 'not_owned'
+            ) {
                 plexNote = poll === 'refused' ? 'expired' : poll;
 
                 return;
@@ -292,20 +378,35 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     function remove(): void {
         if (connection) {
-            router.delete(`/admin/connections/${connection.slug}`, { onFinish: () => (removing = false) });
+            router.delete(`/admin/connections/${connection.slug}`, {
+                onFinish: () => (removing = false),
+            });
         }
     }
 
-    const dateFormat = $derived(new Intl.DateTimeFormat(locale(), { dateStyle: 'medium' }));
+    const dateFormat = $derived(
+        new Intl.DateTimeFormat(locale(), { dateStyle: 'medium' }),
+    );
     const runOptions = $derived([
         { value: '', label: t('connections.run_central') },
-        ...satellites.map((s) => ({ value: String(s.id), label: t('connections.run_satellite', { name: s.name }) })),
+        ...satellites.map((s) => ({
+            value: String(s.id),
+            label: t('connections.run_satellite', { name: s.name }),
+        })),
         // A satellite that is revoked is no longer offered, but the connection may still point at it: it can be moved off.
-        ...(where !== '' && !satellites.some((s) => String(s.id) === where) ? [{ value: where, label: t('connections.run_revoked') }] : []),
+        ...(where !== '' && !satellites.some((s) => String(s.id) === where)
+            ? [{ value: where, label: t('connections.run_revoked') }]
+            : []),
     ]);
 </script>
 
-<AppHead title={isNew ? t('connections.new_title', { kind: kindName }) : (connection?.name ?? '')} />
+<AppHead
+    title={
+        isNew
+            ? t('connections.new_title', { kind: kindName })
+            : (connection?.name ?? '')
+    }
+/>
 
 <div class="tr-page">
     <Link href="/connections" class="tr-back">
@@ -315,9 +416,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     <header class="tr-page-header">
         <div>
-            <h1 class="tr-page-title tr-page-title--own">{isNew ? t('connections.new_title', { kind: kindName }) : connection?.name}</h1>
+            <h1 class="tr-page-title tr-page-title--own">
+                {isNew
+                    ? t('connections.new_title', { kind: kindName })
+                    : connection?.name}
+            </h1>
             {#if !isNew && connection}
-                <p class="tr-lead">{kindName} · <code>{connection.slug}</code></p>
+                <p class="tr-lead">
+                    {kindName} · <code>{connection.slug}</code>
+                </p>
             {/if}
         </div>
     </header>
@@ -334,7 +441,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             save();
         }}
     >
-        <Field purpose="name" label={t('connections.name')} bind:value={name} error={errors.name ?? null} disabled={!can_manage} required />
+        <Field
+            purpose="name"
+            label={t('connections.name')}
+            bind:value={name}
+            error={errors.name ?? null}
+            disabled={!can_manage}
+            required
+        />
         <Field
             purpose="identifier"
             label={t('connections.slug')}
@@ -360,19 +474,45 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 purpose="url"
                 label={t('connections.external')}
                 bind:value={external}
-                hint={kind === 'plex' ? t('connections.external_hint.plex') : t('connections.external_hint')}
-                placeholder={placeholders[kind].replace('.example.invalid', '.example.org')}
+                hint={
+                    kind === 'plex'
+                        ? t('connections.external_hint.plex')
+                        : t('connections.external_hint')
+                }
+                placeholder={placeholders[kind].replace(
+                    '.example.invalid',
+                    '.example.org',
+                )}
                 error={errors.external_url ?? null}
                 disabled={!can_manage}
             />
             {#if !isNew && connection}
-                <OpenLink href={external === (connection.external_url ?? '') ? (connection.open_url ?? null) : null} label={t('connections.open.named', { name: connection.name })} text={t('connections.open')} hint={t('connections.open.none')} />
+                <OpenLink
+                    href={
+                        external === (connection.external_url ?? '')
+                            ? (connection.open_url ?? null)
+                            : null
+                    }
+                    label={t('connections.open.named', {
+                        name: connection.name,
+                    })}
+                    text={t('connections.open')}
+                    hint={t('connections.open.none')}
+                />
             {/if}
         </div>
 
         {#if kind === 'syncthing' && (satellites.length > 0 || where !== '')}
-            <Segmented id="tr-run-at" label={t('connections.run_at')} options={runOptions} bind:value={where} disabled={!can_manage} />
-            {#if errors.via_satellite_id}<p class="tr-error" role="alert">{errors.via_satellite_id}</p>{/if}
+            <Segmented
+                id="tr-run-at"
+                label={t('connections.run_at')}
+                options={runOptions}
+                bind:value={where}
+                disabled={!can_manage}
+            />
+            {#if errors.via_satellite_id}
+                <p class="tr-error" role="alert">{errors.via_satellite_id}</p>
+            {/if}
         {/if}
 
         {#if viaSatellite}
@@ -382,33 +522,82 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <span class="tr-field-label">{t('connections.key_plex')}</span>
                 {#if connection?.has_key}
                     <span class="tr-sub">
-                        {t('connections.plex.signed_in', { date: connection.key_set_at ? dateFormat.format(new Date(connection.key_set_at)) : '–' })}
+                        {t('connections.plex.signed_in', {
+                            date: connection.key_set_at
+                                ? dateFormat.format(
+                                      new Date(connection.key_set_at),
+                                  )
+                                : '–',
+                        })}
                     </span>
-                    {#if dropsPlexToken}<p class="tr-sub" role="status">{t('connections.plex.address_drops_token')}</p>{/if}
+                    {#if dropsPlexToken}
+                        <p class="tr-sub" role="status">
+                            {t('connections.plex.address_drops_token')}
+                        </p>
+                    {/if}
                 {:else if connection}
-                    <span class="tr-sub">{t('connections.plex.not_signed_in')}</span>
+                    <span class="tr-sub">
+                        {t('connections.plex.not_signed_in')}
+                    </span>
                 {:else}
-                    <span class="tr-sub">{t('connections.plex.sign_in_after_save')}</span>
+                    <span class="tr-sub">
+                        {t('connections.plex.sign_in_after_save')}
+                    </span>
                 {/if}
                 {#if connection && can_manage}
                     <div class="tr-actions">
-                        <button type="button" class="tr-button" onclick={plexSignIn} disabled={plexNote === 'waiting' || plexNeedsHttps} aria-describedby={plexNeedsHttps ? 'plex-https-note' : undefined}>
-                            {connection.has_key ? t('connections.plex.sign_in_again') : t('connections.plex.sign_in')}
+                        <button
+                            type="button"
+                            class="tr-button"
+                            onclick={plexSignIn}
+                            disabled={plexNote === 'waiting' || plexNeedsHttps}
+                            aria-describedby={
+                                plexNeedsHttps ? 'plex-https-note' : undefined
+                            }
+                        >
+                            {connection.has_key
+                                ? t('connections.plex.sign_in_again')
+                                : t('connections.plex.sign_in')}
                         </button>
                         {#if connection.has_key && !pasting}
-                            <button type="button" class="tr-button" onclick={() => (pasting = true)}>{t('connections.plex.manual')}</button>
+                            <button
+                                type="button"
+                                class="tr-button"
+                                onclick={() => (pasting = true)}
+                            >
+                                {t('connections.plex.manual')}
+                            </button>
                         {/if}
                     </div>
                     {#if plexNeedsHttps}
-                        <p id="plex-https-note" class="tr-sub">{t('connections.plex.https_required')}</p>
+                        <p id="plex-https-note" class="tr-sub">
+                            {t('connections.plex.https_required')}
+                        </p>
                     {/if}
                 {/if}
                 <div role="status" class="flex flex-col gap-1.5">
                     {#if plexNote === 'waiting'}
-                        <span class="tr-sub">{t('connections.plex.waiting')}</span>
-                        {#if plexUrl}<a class="tr-row-link" href={plexUrl} target="_blank" rel="noopener noreferrer">{t('connections.plex.open')}</a>{/if}
+                        <span class="tr-sub">
+                            {t('connections.plex.waiting')}
+                        </span>
+                        {#if plexUrl}
+                            <a
+                                class="tr-row-link"
+                                href={plexUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                {t('connections.plex.open')}
+                            </a>
+                        {/if}
                     {:else if plexNote}
-                        <span class={plexNote === 'linked' ? 'tr-sub' : 'tr-error'}>{t(`connections.plex.${plexNote}`)}</span>
+                        <span
+                            class={
+                                plexNote === 'linked' ? 'tr-sub' : 'tr-error'
+                            }
+                        >
+                            {t(`connections.plex.${plexNote}`)}
+                        </span>
                     {/if}
                 </div>
                 {#if !connection?.has_key || pasting}
@@ -427,20 +616,40 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <span class="tr-field-label">{t('connections.key')}</span>
                 <div class="flex items-center justify-between gap-3">
                     <span class="tr-sub">
-                        {t('connections.key_set', { date: connection.key_set_at ? dateFormat.format(new Date(connection.key_set_at)) : '–' })}
+                        {t('connections.key_set', {
+                            date: connection.key_set_at
+                                ? dateFormat.format(
+                                      new Date(connection.key_set_at),
+                                  )
+                                : '–',
+                        })}
                     </span>
                     {#if can_manage}
-                        <button type="button" class="tr-button shrink-0" onclick={() => (replacing = true)}>{t('connections.key_replace')}</button>
+                        <button
+                            type="button"
+                            class="tr-button shrink-0"
+                            onclick={() => (replacing = true)}
+                        >
+                            {t('connections.key_replace')}
+                        </button>
                     {/if}
                 </div>
-                {#if originChanged}<p class="tr-error" role="alert">{t('connections.key_new_address')}</p>{/if}
+                {#if originChanged}
+                    <p class="tr-error" role="alert">
+                        {t('connections.key_new_address')}
+                    </p>
+                {/if}
             </div>
         {:else}
             <Field
                 purpose="api-key"
                 label={t('connections.key')}
                 bind:value={key}
-                hint={needsKeyAgain ? t('connections.key_new_address') : t(`connections.key_hint.${kind}`)}
+                hint={
+                    needsKeyAgain
+                        ? t('connections.key_new_address')
+                        : t(`connections.key_hint.${kind}`)
+                }
                 error={errors.api_key ?? null}
                 disabled={!can_manage}
                 required={isNew || needsKeyAgain}
@@ -449,83 +658,141 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
         {#if errors.connection_test}
             <div class="tr-panel-note" role="alert">
-                <p class="tr-error">{t('connections.save_blocked')} {t(`connections.error.${errors.connection_test}`)}</p>
+                <p class="tr-error">
+                    {t('connections.save_blocked')}
+                    {t(`connections.error.${errors.connection_test}`)}
+                </p>
                 <p class="tr-sub">{t('connections.save_blocked_hint')}</p>
                 {#if can_manage}
-                    <button type="button" class="tr-button" disabled={busy} onclick={() => save(true)}>{t('connections.save_anyway')}</button>
+                    <button
+                        type="button"
+                        class="tr-button"
+                        disabled={busy}
+                        onclick={() => save(true)}
+                    >
+                        {t('connections.save_anyway')}
+                    </button>
                 {/if}
             </div>
         {/if}
 
         {#if can_manage}
             <div class="tr-actions">
-                <button type="submit" class="tr-button tr-button--primary" disabled={busy}>
+                <button
+                    type="submit"
+                    class="tr-button tr-button--primary"
+                    disabled={busy}
+                >
                     {isNew ? t('connections.create') : t('connections.save')}
                 </button>
-                <Link href="/connections" class="tr-button">{t('connections.cancel')}</Link>
+                <Link href="/connections" class="tr-button">
+                    {t('connections.cancel')}
+                </Link>
             </div>
         {/if}
     </form>
 
     <section class="tr-panel" aria-labelledby="h-conn-link">
-        <h2 id="h-conn-link" class="tr-panel-title">{t('connections.link_audience.title')}</h2>
+        <h2 id="h-conn-link" class="tr-panel-title">
+            {t('connections.link_audience.title')}
+        </h2>
         <p class="tr-sub">{t('connections.link_audience.text')}</p>
     </section>
 
     <section class="tr-panel" aria-labelledby="h-conn-test">
-            <div class="tr-panel-head">
-                <h2 id="h-conn-test" class="tr-panel-title">{t('connections.test_title')}</h2>
-                <span class="tr-sub">{t('connections.test_note')}</span>
-            </div>
-            <div class="tr-actions">
-                {#if can_manage}
-                    <button type="button" class="tr-button" onclick={test} disabled={testing}>
-                        {testing ? t('connections.testing') : t('connections.test')}
-                    </button>
-                {/if}
-            </div>
-            <div role="status" class="flex flex-col gap-1.5">
-                {#if testing}
-                    <span class="tr-sub">{t('connections.testing')}</span>
-                {:else if testFailed}
-                    <span class="tr-error">{t('connections.error.unreachable')}</span>
-                {:else if answer}
-                    <ConnectionState state={answer.state} />
-                    {#if answer.state === 'ok'}
-                        <span class="tr-sub">
-                            {t('connections.version', { version: answer.version ?? '–' })}{answer.latency_ms !== null ? ` · ${answer.latency_ms} ms` : ''}
-                        </span>
-                    {:else}
-                        <span class="tr-error">{t(errorKey(answer))}</span>
-                    {/if}
-                {:else}
-                    <ConnectionState state="unchecked" />
-                {/if}
-                {#if dirty || isNew}<span class="tr-sub">{t('connections.unsaved')}</span>{/if}
-            </div>
-        </section>
-
-        {#if kind === 'syncthing' && connection}
-            <SyncthingFolders slug={connection.slug} source={`${connection.base_url}|${connection.via_satellite_id ?? ''}`} />
-        {/if}
-
-        {#if connection && can_manage}
-            <section class="tr-danger-zone" aria-labelledby="h-conn-danger">
-                <div>
-                    <h2 id="h-conn-danger" class="tr-panel-title">{t('connections.danger')}</h2>
-                    <p class="text-ink-2">{t('connections.danger_text')}</p>
-                </div>
-                <button type="button" class="tr-button tr-button--danger" onclick={() => (removing = true)}>
-                    {t('connections.remove')}
+        <div class="tr-panel-head">
+            <h2 id="h-conn-test" class="tr-panel-title">
+                {t('connections.test_title')}
+            </h2>
+            <span class="tr-sub">{t('connections.test_note')}</span>
+        </div>
+        <div class="tr-actions">
+            {#if can_manage}
+                <button
+                    type="button"
+                    class="tr-button"
+                    onclick={test}
+                    disabled={testing}
+                >
+                    {testing ? t('connections.testing') : t('connections.test')}
                 </button>
-            </section>
-        {/if}
+            {/if}
+        </div>
+        <div role="status" class="flex flex-col gap-1.5">
+            {#if testing}
+                <span class="tr-sub">{t('connections.testing')}</span>
+            {:else if testFailed}
+                <span class="tr-error">
+                    {t('connections.error.unreachable')}
+                </span>
+            {:else if answer}
+                <ConnectionState state={answer.state} />
+                {#if answer.state === 'ok'}
+                    <span class="tr-sub">
+                        {t('connections.version', {
+                            version: answer.version ?? '–',
+                        })}{answer.latency_ms !== null
+                            ? ` · ${answer.latency_ms} ms`
+                            : ''}
+                    </span>
+                {:else}
+                    <span class="tr-error">{t(errorKey(answer))}</span>
+                {/if}
+            {:else}
+                <ConnectionState state="unchecked" />
+            {/if}
+            {#if dirty || isNew}
+                <span class="tr-sub">{t('connections.unsaved')}</span>
+            {/if}
+        </div>
+    </section>
+
+    {#if kind === 'syncthing' && connection}
+        <SyncthingFolders
+            slug={connection.slug}
+            source={`${connection.base_url}|${connection.via_satellite_id ?? ''}`}
+        />
+    {/if}
+
+    {#if connection && can_manage}
+        <section class="tr-danger-zone" aria-labelledby="h-conn-danger">
+            <div>
+                <h2 id="h-conn-danger" class="tr-panel-title">
+                    {t('connections.danger')}
+                </h2>
+                <p class="text-ink-2">{t('connections.danger_text')}</p>
+            </div>
+            <button
+                type="button"
+                class="tr-button tr-button--danger"
+                onclick={() => (removing = true)}
+            >
+                {t('connections.remove')}
+            </button>
+        </section>
+    {/if}
 </div>
 
-<Dialog open={removing && connection !== null} title={t('connections.remove_title', { name: connection?.name ?? '' })} onclose={() => (removing = false)}>
+<Dialog
+    open={removing && connection !== null}
+    title={t('connections.remove_title', { name: connection?.name ?? '' })}
+    onclose={() => (removing = false)}
+>
     <p>{t('connections.remove_confirm')}</p>
     {#snippet footer()}
-        <button type="button" class="tr-button" onclick={() => (removing = false)}>{t('connections.keep')}</button>
-        <button type="button" class="tr-button tr-button--danger" onclick={remove}>{t('connections.remove_now')}</button>
+        <button
+            type="button"
+            class="tr-button"
+            onclick={() => (removing = false)}
+        >
+            {t('connections.keep')}
+        </button>
+        <button
+            type="button"
+            class="tr-button tr-button--danger"
+            onclick={remove}
+        >
+            {t('connections.remove_now')}
+        </button>
     {/snippet}
 </Dialog>

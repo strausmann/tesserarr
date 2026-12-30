@@ -42,10 +42,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <span class="tr-actions">
         {#each steps as step (step.text)}
             {#if step.url}
-                <Link href={step.url} class="tr-button" preserveScroll>{step.text}</Link>
+                <Link href={step.url} class="tr-button" preserveScroll>
+                    {step.text}
+                </Link>
             {:else}
                 <!-- Shown, but not followed: the first or the last page. -->
-                <a href={home} class="tr-button" aria-disabled="true" onclick={(e) => e.preventDefault()}>{step.text}</a>
+                <a
+                    href={home}
+                    class="tr-button"
+                    aria-disabled="true"
+                    onclick={(e) => e.preventDefault()}
+                >
+                    {step.text}
+                </a>
             {/if}
         {/each}
     </span>

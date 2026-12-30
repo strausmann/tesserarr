@@ -20,10 +20,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         outcome: 'done' | 'denied';
     };
 
-    let { entries, label }: { entries: ActivityEntry[]; label: string } = $props();
+    let { entries, label }: { entries: ActivityEntry[]; label: string } =
+        $props();
 
     const when = (iso: string): string =>
-        new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
+        new Date(iso).toLocaleString(locale(), {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+        });
 </script>
 
 <ul class="tr-activity" aria-label={label}>
@@ -32,11 +36,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <span class="tr-activity-what">
                 {t(`audit.action.${entry.action}`)}
                 {#if entry.outcome === 'denied'}
-                    <span class="tr-tag tr-tag--bad">{t('audit.outcome.denied')}</span>
+                    <span class="tr-tag tr-tag--bad">
+                        {t('audit.outcome.denied')}
+                    </span>
                 {/if}
             </span>
             <span class="tr-sub">
-                {entry.who} · {t(`audit.source.${entry.source}`)}{#if entry.subject}{' · '}{entry.subject}{/if}
+                {entry.who} · {t(`audit.source.${entry.source}`)}{#if
+                    entry.subject
+                }
+                    {' · '}{entry.subject}
+                {/if}
             </span>
             <time class="tr-sub" datetime={entry.at}>{when(entry.at)}</time>
         </li>

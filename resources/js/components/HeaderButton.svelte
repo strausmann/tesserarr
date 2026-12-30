@@ -30,10 +30,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 {#if divider}
-    <p class="tr-divider" aria-hidden="true"><span>{t('login.or_external')}</span></p>
+    <p class="tr-divider" aria-hidden="true">
+        <span>{t('login.or_external')}</span>
+    </p>
 {/if}
 {#if token}
-    <button type="button" class="tr-button tr-header" disabled={busy} aria-busy={busy} onclick={handOver}>
+    <button
+        type="button"
+        class="tr-button tr-header"
+        disabled={busy}
+        aria-busy={busy}
+        onclick={handOver}
+    >
         <span>{t('login.with_header')}</span>
     </button>
 {:else}

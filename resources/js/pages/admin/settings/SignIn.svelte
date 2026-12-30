@@ -21,7 +21,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     type Accounts = {
         email_allowed: boolean;
         /** Why an address cannot be entered although the switch is on (or off): see AccountEmailPolicy::refusal(). */
-        email_refusal: 'switched_off' | 'reauth_required' | 'no_transport' | null;
+        email_refusal:
+            | 'switched_off'
+            | 'reauth_required'
+            | 'no_transport'
+            | null;
         invitation_days: number;
     };
 
@@ -44,7 +48,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let {
         mfa,
         oidc = [],
-        plex = { enabled: false, mfa_trust: 'require_own', options: ['require_own', 'trust'] },
+        plex = {
+            enabled: false,
+            mfa_trust: 'require_own',
+            options: ['require_own', 'trust'],
+        },
         header = {
             enabled: false,
             mfa_trust: 'require_own',
@@ -58,7 +66,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             proxies: [],
             stable: true,
         },
-        accounts = { email_allowed: false, email_refusal: 'switched_off', invitation_days: 7 },
+        accounts = {
+            email_allowed: false,
+            email_refusal: 'switched_off',
+            invitation_days: 7,
+        },
     }: {
         mfa: { everybody: boolean };
         oidc?: OidcProviderRow[];
@@ -68,7 +80,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     } = $props();
 
     // Changing the address switch needs what the mail settings need: `settings.manage` and a fresh second factor.
-    const maySetEmail = $derived(((page.props.permissions as string[] | undefined) ?? []).includes('settings.manage'));
+    const maySetEmail = $derived(
+        ((page.props.permissions as string[] | undefined) ?? []).includes(
+            'settings.manage',
+        ),
+    );
 
     let everybody = $state(false);
     let emailAllowed = $state(false);
@@ -78,9 +94,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         emailAllowed = accounts.email_allowed;
     });
 
-    const unchanged = $derived(everybody === mfa.everybody && emailAllowed === accounts.email_allowed);
+    const unchanged = $derived(
+        everybody === mfa.everybody && emailAllowed === accounts.email_allowed,
+    );
     // The switch is on but something else keeps addresses out: say it, so "on" is not read as "works".
-    const blocker = $derived(emailAllowed && accounts.email_allowed ? accounts.email_refusal : null);
+    const blocker = $derived(
+        emailAllowed && accounts.email_allowed ? accounts.email_refusal : null,
+    );
 
     async function save(event: SubmitEvent): Promise<void> {
         event.preventDefault();
@@ -92,15 +112,27 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         if (emailAllowed !== accounts.email_allowed) {
             changed.email_allowed = emailAllowed;
         }
-        if (changed.email_allowed !== undefined && !(await ensureConfirmed('mail_settings', t('confirmation.action.email_allowed')))) {
+        if (
+            changed.email_allowed !== undefined &&
+            !(await ensureConfirmed(
+                'mail_settings',
+                t('confirmation.action.email_allowed'),
+            ))
+        ) {
             return;
         }
         busy = true;
-        router.put('/settings/sign-in', changed, { preserveScroll: true, onFinish: () => (busy = false) });
+        router.put('/settings/sign-in', changed, {
+            preserveScroll: true,
+            onFinish: () => (busy = false),
+        });
     }
 
     // The server refuses the address switch when the proof is gone meanwhile: say it, nothing else would.
-    const refused = $derived((page.props.errors as Record<string, string> | undefined)?.confirmation ?? null);
+    const refused = $derived(
+        (page.props.errors as Record<string, string> | undefined)
+            ?.confirmation ?? null,
+    );
 </script>
 
 <AppHead title={t('signin_settings.title')} />
@@ -118,36 +150,65 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <section aria-labelledby="h-mfa" class="tr-panel">
         <h2 id="h-mfa" class="tr-panel-title">{t('signin_settings.mfa')}</h2>
         <label class="tr-check">
-            <input type="checkbox" bind:checked={everybody} aria-describedby="mfa-everybody-desc" />
+            <input
+                type="checkbox"
+                bind:checked={everybody}
+                aria-describedby="mfa-everybody-desc"
+            />
             <span class="flex flex-col">
                 <span class="font-bold">{t('signin_settings.everybody')}</span>
-                <span class="tr-sub" id="mfa-everybody-desc">{t('signin_settings.everybody_desc')}</span>
+                <span class="tr-sub" id="mfa-everybody-desc">
+                    {t('signin_settings.everybody_desc')}
+                </span>
             </span>
         </label>
         <label class="tr-check">
-            <input type="checkbox" checked disabled aria-describedby="mfa-operators-desc" />
+            <input
+                type="checkbox"
+                checked
+                disabled
+                aria-describedby="mfa-operators-desc"
+            />
             <span class="flex flex-col">
                 <span class="font-bold">{t('signin_settings.operators')}</span>
-                <span class="tr-sub" id="mfa-operators-desc">{t('signin_settings.operators_desc')}</span>
+                <span class="tr-sub" id="mfa-operators-desc">
+                    {t('signin_settings.operators_desc')}
+                </span>
             </span>
         </label>
     </section>
 
     <section aria-labelledby="h-methods" class="tr-panel">
-        <h2 id="h-methods" class="tr-panel-title">{t('signin_settings.methods')}</h2>
+        <h2 id="h-methods" class="tr-panel-title">
+            {t('signin_settings.methods')}
+        </h2>
         <p class="tr-sub">{t('signin_settings.methods_lead')}</p>
         <label class="tr-check">
-            <input type="checkbox" checked disabled aria-describedby="method-passkey-desc" />
+            <input
+                type="checkbox"
+                checked
+                disabled
+                aria-describedby="method-passkey-desc"
+            />
             <span class="flex flex-col">
                 <span class="font-bold">{t('signin_settings.passkey')}</span>
-                <span class="tr-sub" id="method-passkey-desc">{t('signin_settings.always_on')}</span>
+                <span class="tr-sub" id="method-passkey-desc">
+                    {t('signin_settings.always_on')}
+                </span>
             </span>
         </label>
         <label class="tr-check">
-            <input type="checkbox" checked disabled aria-describedby="method-password-desc" />
+            <input
+                type="checkbox"
+                checked
+                disabled
+                aria-describedby="method-password-desc"
+            />
             <span class="flex flex-col">
                 <span class="font-bold">{t('signin_settings.password')}</span>
-                <span class="tr-sub" id="method-password-desc">{t('signin_settings.always_on')}</span>
+                <span class="tr-sub" id="method-password-desc">
+                    {t('signin_settings.always_on')}
+                </span>
             </span>
         </label>
     </section>
@@ -157,7 +218,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <OidcProviders providers={oidc} />
 
     <section aria-labelledby="h-accounts" class="tr-panel">
-        <h2 id="h-accounts" class="tr-panel-title">{t('signin_settings.accounts')}</h2>
+        <h2 id="h-accounts" class="tr-panel-title">
+            {t('signin_settings.accounts')}
+        </h2>
         <label class="tr-check">
             <input
                 type="checkbox"
@@ -166,20 +229,34 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 form="signin-general"
                 bind:checked={emailAllowed}
                 disabled={!maySetEmail}
-                aria-describedby="email-allowed-desc{maySetEmail ? '' : ' email-allowed-right'}"
+                aria-describedby="email-allowed-desc{maySetEmail
+                    ? ''
+                    : ' email-allowed-right'}"
             />
             <span class="flex flex-col">
-                <span class="font-bold">{t('signin_settings.email_allowed')}</span>
-                <span class="tr-sub" id="email-allowed-desc">{t('signin_settings.email_allowed_desc')}</span>
+                <span class="font-bold">
+                    {t('signin_settings.email_allowed')}
+                </span>
+                <span class="tr-sub" id="email-allowed-desc">
+                    {t('signin_settings.email_allowed_desc')}
+                </span>
             </span>
         </label>
         {#if !maySetEmail}
-            <p class="tr-sub" id="email-allowed-right">{t('signin_settings.email_needs_right')}</p>
+            <p class="tr-sub" id="email-allowed-right">
+                {t('signin_settings.email_needs_right')}
+            </p>
         {/if}
         {#if blocker}
-            <p class="tr-sub" role="status">{t(`signin_settings.email_blocker.${blocker}`)}</p>
+            <p class="tr-sub" role="status">
+                {t(`signin_settings.email_blocker.${blocker}`)}
+            </p>
         {/if}
-        <p class="tr-sub">{t('signin_settings.invitation_days', { count: accounts.invitation_days })}</p>
+        <p class="tr-sub">
+            {t('signin_settings.invitation_days', {
+                count: accounts.invitation_days,
+            })}
+        </p>
     </section>
 
     {#if refused}
@@ -187,8 +264,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {/if}
 
     <div class="flex flex-wrap items-center gap-3">
-        <button type="submit" form="signin-general" class="tr-button tr-button--primary" disabled={busy || unchanged}>{t('signin_settings.save')}</button>
+        <button
+            type="submit"
+            form="signin-general"
+            class="tr-button tr-button--primary"
+            disabled={busy || unchanged}
+        >
+            {t('signin_settings.save')}
+        </button>
         <span class="tr-sub">{t('signin_settings.logged')}</span>
     </div>
-
 </div>

@@ -25,11 +25,15 @@
 
     // Changing the password needs a fresh second factor (task 11): the first
     // click asks for it, then the form is sent.
-    const confirmPassword = confirmBeforeSubmit('change_password', () => t('confirmation.action.change_password'));
-
+    const confirmPassword = confirmBeforeSubmit('change_password', () =>
+        t('confirmation.action.change_password'),
+    );
 
     // Without a password yet (an account made with a passkey) the form sets the first one (task review M4).
-    let { passwordRules, hasPassword = true }: { passwordRules: string; hasPassword?: boolean } = $props();
+    let {
+        passwordRules,
+        hasPassword = true,
+    }: { passwordRules: string; hasPassword?: boolean } = $props();
 </script>
 
 <AppHead title="Security settings" />
