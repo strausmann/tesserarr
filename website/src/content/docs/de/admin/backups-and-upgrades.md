@@ -201,8 +201,18 @@ Im Zweifel entscheidet der Vergleich für weniger Zugriff: Ein Token, Satellit o
 in der aktuellen Datenbank fehlt, gilt als widerrufen oder entfernt, auch wenn das daher kommt, dass du zuvor eine ältere
 Sicherung eingespielt hast. Er lässt die Instanz nie ohne Betreiber. Würden alle aktiven Betreiber gesperrt, bleibt genau
 einer offen (einer, den es noch gibt, der zuletzt gesehene), und der Befehl nennt ihn: Prüf sofort sein Passwort, seine
-zweiten Faktoren und Identitäten. Eine Methode oder ein Anbieter, ohne den sich kein Betreiber anmelden könnte, bleibt
-an, mit Warnung.
+zweiten Faktoren und Identitäten.
+
+Eine Methode oder ein Anbieter bleibt nur dann an, mit Warnung, wenn es der letzte Weg ist, auf dem sich ein Betreiber
+anmelden kann. Kann sich ohnehin kein Betreiber anmelden, wird alles wie in der aktuellen Datenbank abgeschaltet, und der
+Befehl nennt den Weg zurück:
+
+```bash
+docker compose run --rm --no-deps migrate artisan tesserarr:invite:recovery --id=3
+```
+
+Häng `--enable-password` an, wenn der Befehl es vorschlägt: Ein Wiederherstellungslink setzt ein Passwort oder einen
+Passkey, eines von beiden muss also eingeschaltet sein.
 
 Manches kommt zurück und wird **nicht** geändert, denn vielleicht stellst du wieder her, um genau das rückgängig zu
 machen. Der Befehl listet es je Konto auf, mit dem Befehl oder der Seite zum Entfernen:

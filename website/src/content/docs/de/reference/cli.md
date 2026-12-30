@@ -164,19 +164,21 @@ Issue a recovery invitation: a link that adds a sign-in method to an existing ac
 ### Aufruf
 
 ```text
-tesserarr:invite:recovery [--days [DAYS]] [--mail] [--] <username>
+tesserarr:invite:recovery [--id [ID]] [--enable-password] [--days [DAYS]] [--mail] [--] [<username>]
 ```
 
 ### Argumente
 
 | Argument | Pflicht | Beschreibung |
 | --- | --- | --- |
-| `username` | ja | the account that gets a new way in |
+| `username` | nein | the account that gets a new way in |
 
 ### Optionen
 
 | Option | Beschreibung | Standard |
 | --- | --- | --- |
+| `--id` | the account by its number, instead of the username |  |
+| `--enable-password` | switch the sign-in with a password on first, when a link could not be used without it |  |
 | `--days` | how many days the link stays valid, 1 to 3 (default: one day) |  |
 | `--mail` | also send the link to the confirmed address of the account, encrypted to its PGP key when it has one |  |
 
@@ -486,11 +488,17 @@ Unlock a locked account
 ### Aufruf
 
 ```text
-tesserarr:user:unlock <username>
+tesserarr:user:unlock [--id [ID]] [--] [<username>]
 ```
 
 ### Argumente
 
 | Argument | Pflicht | Beschreibung |
 | --- | --- | --- |
-| `username` | ja | the account, by username (never an e-mail address) |
+| `username` | nein | the account, by username (never an e-mail address) |
+
+### Optionen
+
+| Option | Beschreibung | Standard |
+| --- | --- | --- |
+| `--id` | the account by its number, instead of the username |  |

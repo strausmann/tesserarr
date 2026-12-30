@@ -26,7 +26,7 @@ final class UserUnlock extends Command
 
     public function handle(AuditLogger $audit): int
     {
-        $user = $this->findNamedAccount();
+        $user = $this->findNamedAccount($this->argument('username'), $this->option('id'));
         if ($user === null) {
             return self::FAILURE;
         }

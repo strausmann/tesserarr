@@ -30,7 +30,7 @@ final class UserLock extends Command
 
     public function handle(RoleGuard $guard, AuditLogger $audit, LiveConnections $live): int
     {
-        $user = $this->findNamedAccount();
+        $user = $this->findNamedAccount($this->argument('username'), $this->option('id'));
         if ($user === null) {
             return self::FAILURE;
         }

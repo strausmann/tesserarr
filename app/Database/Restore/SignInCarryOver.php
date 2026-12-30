@@ -40,8 +40,8 @@ final class SignInCarryOver
      * last way an operator had: then it is put back. Where no operator got in
      * before, keeping it open would help nobody.
      *
-     * @param  callable(): void  $switchOff
-     * @param  callable(): void  $putBack
+     * @param  callable(): mixed  $switchOff
+     * @param  callable(): mixed  $putBack
      * @return bool whether it is off now
      */
     private function switchOff(Connection $new, AccessRecords $backup, callable $switchOff, callable $putBack): bool

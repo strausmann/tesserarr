@@ -27,8 +27,9 @@ would return in the state of the backup, undoing every revocation made since.
 4. What the backup holds and the database in use does not is treated as revoked or removed: API tokens and satellites
    are revoked again (tokens compared by id and hash), accounts removed or locked since are locked. Sign-in methods and
    providers switched off or removed since are switched off again.
-5. An operator always gets in. When every active operator would be locked, exactly one stays open (one that still
-   exists, seen last) and is named. A method or provider no operator could sign in without stays on, with a warning.
+5. When every active operator would be locked, exactly one stays open (one that still exists, seen last) and is named.
+   A method or provider stays on, with a warning, only when switching off exactly that one would leave no operator who
+   can sign in. Where none could before, it is switched off and the command that lets one in is named.
 6. A database that cannot be compared (no accounts, unreadable, another installation) is refused unless
    `--without-comparison` is given. Installations are told apart by a number in `instance_identity`, never by entries
    that retention deletes. A database without a number is compared.

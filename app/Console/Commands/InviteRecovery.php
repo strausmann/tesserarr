@@ -41,7 +41,7 @@ final class InviteRecovery extends Command
 
     public function handle(InvitationService $invitations, InvitationMailer $mailer, Settings $settings): int
     {
-        $user = $this->findNamedAccount();
+        $user = $this->findNamedAccount($this->argument('username'), $this->option('id'));
         [$valid, $ttl] = $this->invitationDays();
         if ($user === null || ! $valid) {
             return self::FAILURE;

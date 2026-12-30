@@ -193,7 +193,17 @@ The comparison errs on the side of less access: a token, satellite or account th
 database does not is treated as revoked or removed, even when that is because you restored an older backup before.
 It never leaves the instance without an operator. When every active operator would be locked, exactly one stays open
 (one that still exists, the one seen last) and the command names it: check its password, second factors and identities
-at once. A method or provider without which no operator could sign in stays on, with a warning.
+at once.
+
+A method or provider stays on, with a warning, only when it is the last way an operator has to sign in. When no operator
+could sign in anyway, everything is switched off as in the current database, and the command names the way back:
+
+```bash
+docker compose run --rm --no-deps migrate artisan tesserarr:invite:recovery --id=3
+```
+
+Add `--enable-password` when the command suggests it: a recovery link sets a password or a passkey, so one of the two
+has to be switched on.
 
 Some things come back and are **not** changed, because you may be restoring to undo exactly that. The command lists
 them per account, with the command or page to take them away:

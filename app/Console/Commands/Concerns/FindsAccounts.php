@@ -39,17 +39,15 @@ trait FindsAccounts
     }
 
     /** The account of a command that takes `username` or `--id`, one of the two. */
-    private function findNamedAccount(): ?User
+    private function findNamedAccount(mixed $username, mixed $id): ?User
     {
-        $username = $this->argument('username');
-        $id = $this->option('id');
         if (is_string($username) === ($id !== null)) {
             $this->error('Name the account by its username or with --id, not both.');
 
             return null;
         }
 
-        return is_string($username) ? $this->findAccount($username) : $this->findAccountById((string) $id);
+        return is_string($username) ? $this->findAccount($username) : $this->findAccountById(is_string($id) ? $id : '');
     }
 
     private function findAccountById(string $id): ?User
