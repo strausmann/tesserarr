@@ -45,7 +45,7 @@ final class GrantController extends Controller
     public function index(Request $request, int $share): JsonResponse
     {
         // "" is a path (the whole share), so the cursor is there when its id is.
-        $valid = $request->validate(['after_path' => ['nullable', 'string', 'max:2048'], 'after_id' => ['nullable', 'integer', 'min:0']]);
+        $valid = $request->validate(['after_path' => ['nullable', 'string', 'max:2048', 'not_regex:/\x00/'], 'after_id' => ['nullable', 'integer', 'min:0']]);
         $model = MediaShare::query()->findOrFail($share);
         $after = isset($valid['after_id']) ? [(string) ($valid['after_path'] ?? ''), (int) $valid['after_id']] : null;
 
