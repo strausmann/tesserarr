@@ -112,6 +112,12 @@ final class OidcClient
         } catch (Throwable $e) {
             throw new OidcSignInFailed(OidcSignInFailed::TOKEN, $e);
         }
+        // Every flow sends a nonce, so the token has to carry it (Core 1.0, 3.1.3.7 item 11). The library
+        // compares a nonce that is there and accepts a token that has none.
+        $nonce = $claims['nonce'] ?? null;
+        if (! is_string($nonce) || ! hash_equals($flow->nonce, $nonce)) {
+            throw new OidcSignInFailed(OidcSignInFailed::TOKEN);
+        }
         if (! self::forThisParty($claims, $provider->client_id)) {
             throw new OidcSignInFailed(OidcSignInFailed::TOKEN);
         }

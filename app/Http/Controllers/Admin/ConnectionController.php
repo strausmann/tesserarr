@@ -106,7 +106,9 @@ final class ConnectionController extends Controller
 
     public function store(Request $request, #[CurrentUser] User $actor): RedirectResponse
     {
-        $kind = ConnectionKind::tryFrom((string) $request->input('kind'));
+        // Read before the validation, to pick the rules: a list is no kind (the rule below refuses it).
+        $requested = $request->input('kind');
+        $kind = is_string($requested) ? ConnectionKind::tryFrom($requested) : null;
         $valid = $request->validate([
             'kind' => ['required', 'string', 'in:'.implode(',', ConnectionKind::values())],
             ...$this->rules(null, $kind),

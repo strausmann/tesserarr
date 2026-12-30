@@ -24,6 +24,10 @@ chmod 600 .env
 `compose.yaml` runs PostgreSQL 18, the one-off `migrate` step and `web`, `worker`, `scheduler` and `reverb` from one
 image. All data is below `./data`.
 
+The containers run without Linux capabilities (the database and the one-off `prepare` step get back the few they need
+to take over their data folders), cannot gain privileges and have a read-only file system: what they write while they
+run goes to a tmpfs or below `./data`. A service you change in `compose.override.yaml` keeps these limits.
+
 ## Fill in .env
 
 Set `TESSERARR_IMAGE_TAG` and `APP_URL`, then give every `CHANGE_ME` its own value:

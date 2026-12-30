@@ -36,7 +36,16 @@ there, not here. Each release adds the variables of its features to this page.
 | `REVERB_ALLOWED_ORIGINS` | the host of `APP_URL` | Host names, comma-separated, whose pages may open a socket. |
 
 The `reverb` container reads the database: before it accepts a subscription it checks that the account may still have the
-channel. Give it the same database settings as the `web` container.
+channel. Give it the same database settings as the `web` container. It needs nothing else of the secrets: `deploy/compose.yaml`
+gives it `DB_PASSWORD`, `APP_URL` and the `REVERB_*` values only, not `APP_KEY` and not the keys of the personal data.
+If you added a variable for Reverb to `.env` that the compose file does not list, add it under `reverb` in a
+`compose.override.yaml`.
+
+## Passwords
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `TESSERARR_PASSWORD_BREACH_CHECK` | `true` | A new password is checked against known data breaches. The instance sends the first five characters of the SHA-1 hash of the password to `api.pwnedpasswords.com` and compares the answer itself; the password and the whole hash never leave it. When the service does not answer within five seconds, the password is accepted. `false` sends nothing; the other password rules stay. |
 
 ## Mail
 

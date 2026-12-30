@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Runtime\E2eImage;
+use App\Runtime\InstanceRole;
+use App\Runtime\RoleBoot;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -73,6 +75,16 @@ it('signs in the fixture account of the role with that role and redirects to its
     'colleague' => ['colleague', 'user', 'friend.home'],
     'leaver' => ['leaver', 'user', 'friend.home'],
 ]);
+
+// The whole route set as the image boots it: the bound on numeric ids (RoleBoot) must leave the name in
+// /_testing/login/{role} alone, although `role` is an id everywhere else.
+it('still reaches the sign-in by role name after the routes of an instance are set up', function () {
+    touch($this->root.'/'.E2eImage::MARKER);
+    RoleBoot::routes(InstanceRole::Central);
+    Route::getRoutes()->refreshNameLookups();
+
+    $this->get('/_testing/login/operator')->assertRedirect(route('dashboard'));
+});
 
 // The colleague is the account the keyboard cases open dialogs of that need something to show: the second factors
 // an operator may reset, the passkey that is renamed, the way in that is let go.

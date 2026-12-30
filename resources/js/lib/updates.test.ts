@@ -436,6 +436,44 @@ describe('the update notice', () => {
         expect(displayVersion(null)).toBe('');
     });
 
+    it('takes an answer without a commit as silent about the build', async () => {
+        // The version check sends no cookie, and a guest is told no commit.
+        const probe = vi.fn(async () => 'dev');
+        const notice = new UpdateNotice({
+            buildVersion: 'dev+4f2a9c1',
+            reload,
+            storage: () => window.localStorage,
+            probe,
+        });
+
+        notice.note('dev');
+        expect(notice.state.waiting).toBe(false);
+
+        // A notice about a newer commit stays: the bare name cannot take it down.
+        notice.note('dev+77be0d2');
+        notice.note('dev');
+        notice.note('dev+4f2a9c1');
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(probe).toHaveBeenCalledOnce();
+        expect(notice.state.version).toBe('dev+77be0d2');
+    });
+
+    it('takes the notice down after a roll back that the server names without a commit', async () => {
+        const notice = new UpdateNotice({
+            buildVersion: '0.1.0+4f2a9c1',
+            reload,
+            storage: () => window.localStorage,
+            probe: async () => '0.1.0',
+        });
+
+        notice.note('0.1.1');
+        expect(notice.state.version).toBe('0.1.1');
+        notice.note('0.1.0');
+
+        await vi.waitFor(() => expect(notice.state.waiting).toBe(false));
+    });
+
     it('shows a version from outside as text, never as markup', () => {
         const notice = fresh();
         show(notice);

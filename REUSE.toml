@@ -30,6 +30,13 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Björn Strausmann and Tesserarr contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
+# The locked licence checker of the licence gate (JSON, no comment syntax).
+[[annotations]]
+path = [".github/licence-tools/package.json", ".github/licence-tools/package-lock.json"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Björn Strausmann and Tesserarr contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
 # The ASCII-armoured public key of the security contact (SECURITY.md).
 [[annotations]]
 path = ".well-known/security.asc"

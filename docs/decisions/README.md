@@ -59,6 +59,7 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0024](0024-every-limited-route-names-its-counter.md) | Every limited route names its counter; shared counters are named on purpose | accepted | 2026-12-23 |
 | [0025](0025-removing-an-account-and-operator-changes.md) | Removing an account, and operator changes never lock an account out | accepted | 2026-12-25 |
 | [0026](0026-restore-into-a-new-database.md) | A restore swaps in a new database; the database records its complete state | proposed | 2026-12-30 |
-| [0027](0027-no-start-with-placeholder-secrets.md) | Production does not start with an empty or placeholder secret | proposed | 2026-12-30 |
+| [0027](0027-no-start-with-placeholder-secrets.md) | Production does not start with an empty or placeholder secret | superseded | 2026-12-30 |
 | [0028](0028-migrate-waits-and-starts-over-before-the-first-migration.md) | `migrate` waits for the database and starts over only before the first migration | proposed | 2026-12-30 |
 | [0030](0030-containing-an-account.md) | What ends when an account is contained, and what needs a fresh confirmation | proposed | 2026-12-30 |
+| [0033](0033-each-process-gets-only-the-secrets-it-needs.md) | Each process gets only the secrets it needs, and production does not start without them | proposed | 2026-12-30 |
