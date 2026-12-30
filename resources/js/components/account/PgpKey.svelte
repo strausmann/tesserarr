@@ -150,9 +150,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     >
         <div class="tr-field">
             <label for="pgp-key" class="tr-field-label">
-                {stored
-                    ? t('account.pgp.replace')
-                    : t('account.pgp.field')}
+                {stored ? t('account.pgp.replace') : t('account.pgp.field')}
             </label>
             <textarea
                 id="pgp-key"
