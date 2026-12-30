@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Privacy;
 
+use Illuminate\Database\QueryException;
 use Monolog\LogRecord;
 use Monolog\Processor\ProcessorInterface;
 use Stringable;
@@ -69,7 +70,29 @@ final class RedactEmailsProcessor implements ProcessorInterface
 
     private static function text(string $text): string
     {
-        return EmailNormalizer::redact($text, self::REPLACEMENT);
+        return EmailNormalizer::redact(self::withoutStatementValues($text), self::REPLACEMENT);
+    }
+
+    /**
+     * The message of a database error carries the statement with its values (" (Connection: …, SQL: …)"), and
+     * PostgreSQL repeats values in the lines after the first one (DETAIL). Both go. A data error (class 22) quotes
+     * the value in its first line, so only its code is kept.
+     */
+    private static function withoutStatementValues(string $text): string
+    {
+        if (preg_match('/SQLSTATE\[\w+\]/', $text, $found, PREG_OFFSET_CAPTURE) !== 1) {
+            return $text;
+        }
+        [$state, $at] = $found[0];
+        if (str_starts_with($state, 'SQLSTATE[22')) {
+            return substr($text, 0, $at).$state;
+        }
+        $rest = substr($text, $at);
+
+        $first = substr($rest, 0, strcspn($rest, "\n"));
+        $connection = strpos($first, ' (Connection: ');
+
+        return substr($text, 0, $at).($connection === false ? $first : substr($first, 0, $connection));
     }
 
     /** @return array<string, mixed> */
@@ -81,6 +104,8 @@ final class RedactEmailsProcessor implements ProcessorInterface
             'class' => $e::class,
             'code' => $e->getCode(),
             'message' => self::text($e->getMessage()),
+            // The statement with its placeholders, never its values.
+            ...($e instanceof QueryException ? ['sql' => self::text($e->getSql())] : []),
             'file' => $e->getFile(),
             'line' => $e->getLine(),
             'previous' => $previous === null || $depth >= self::MAX_PREVIOUS ? null : self::exception($previous, $depth + 1),
