@@ -13,11 +13,10 @@ use Throwable;
 
 /**
  * Everything the OpenPGP library does with a key that was handed in: it judges
- * the key and, when the key may be used, encrypts $message to it. The library
- * can run without end or out of memory on any of these steps (judging passes a
- * key that the encryption then hangs on), so this runs only in the process of
- * KeyCheck. When a key is stored, the message is a probe: the same code as for
- * sending. Needs no framework.
+ * the key and, when the key may be used, encrypts $message to it. The key is
+ * input from outside and none of these steps has a bound of its own, so this
+ * runs only in the process of KeyCheck. When a key is stored, the message is a
+ * probe: the same code as for sending. Needs no framework.
  */
 final class KeyWork
 {

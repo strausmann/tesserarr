@@ -31,6 +31,7 @@ use App\Identity\Oidc\OidcHttpClient;
 use App\Mail\MailSendLedger;
 use App\Mail\MailSetup;
 use App\Mail\Transport\AccountTransport;
+use App\Privacy\CleanedFailedJobs;
 use App\Privacy\PiiEncrypter;
 use App\Privacy\PiiKeys;
 use App\Privacy\RedactingLogManager;
@@ -52,6 +53,7 @@ use Illuminate\Http\Request;
 use Illuminate\Mail\MailManager;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\Looping;
+use Illuminate\Queue\Failed\FailedJobProviderInterface;
 use Illuminate\Support\Env;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -102,6 +104,9 @@ class AppServiceProvider extends ServiceProvider
 
         // tesserarr:migrate hands its lock in; no further migration starts without it.
         $this->app->scoped(MigrationLockGuard::class);
+
+        // A failed job is stored with its exception cleaned as in the log.
+        $this->app->extend('queue.failer', fn (FailedJobProviderInterface $store) => new CleanedFailedJobs($store));
 
         // Stateless: it reads request and guard on every call. A binding, not
         // a class name in the gates, so a test can decorate it.

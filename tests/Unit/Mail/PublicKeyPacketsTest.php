@@ -131,8 +131,8 @@ it('answers in time for keys built to be expensive', function (int $algorithm, s
     'dsa with a group order of 3000 bits' => [CraftedKeys::DSA, CraftedKeys::dsa(3072, 3000), 199],
 ]);
 
-it('refuses a key the library cannot read without running out of memory', function () {
-    // Signing and encryption subkey both revoked: the library calls itself until the memory is gone.
+it('refuses a key with revoked subkeys within the limits of the check', function () {
+    // Signing and encryption subkey both revoked.
     $key = OpenPGP::generateKey(['Two <two@example.invalid>'], TestKeys::PASSPHRASE, KeyType::Ecc, curve: Ecc::Ed25519);
     $key = $key->addSubkey(TestKeys::PASSPHRASE, KeyAlgorithm::EdDsaLegacy, curve: Ecc::Ed25519, forSigning: true)->decrypt(TestKeys::PASSPHRASE);
     foreach ($key->getSubkeys() as $subkey) {
@@ -142,9 +142,8 @@ it('refuses a key the library cannot read without running out of memory', functi
     expect(answeredInTime($key->toPublic()->armor()))->not->toBe('accepted');
 });
 
-it('refuses a key the library judges as usable but cannot encrypt to', function () {
-    // A valid encryption subkey beside a revoked signing subkey and a revoked user id: judging passes, the
-    // encryption asks for the preferences of the user id and the library calls itself without end.
+it('refuses a key that passes the judging but not the probe encryption', function () {
+    // A valid encryption subkey beside a revoked signing subkey and a revoked user id.
     $key = OpenPGP::generateKey(['Loop <loop@example.invalid>'], TestKeys::PASSPHRASE, KeyType::Ecc, curve: Ecc::Ed25519);
     $key = $key->addSubkey(TestKeys::PASSPHRASE, KeyAlgorithm::EdDsaLegacy, curve: Ecc::Ed25519, forSigning: true)->decrypt(TestKeys::PASSPHRASE);
     foreach ($key->getSubkeys() as $subkey) {

@@ -7,7 +7,9 @@ declare(strict_types=1);
 
 namespace App\Privacy;
 
+use DateTimeImmutable;
 use Illuminate\Database\QueryException;
+use Monolog\Level;
 use Monolog\LogRecord;
 use Monolog\Processor\ProcessorInterface;
 use PDOException;
@@ -56,6 +58,24 @@ final class RedactEmailsProcessor implements ProcessorInterface
             context: $context,
             extra: $extra,
         );
+    }
+
+    /**
+     * An exception as text for a store of its own (failed jobs), cleaned as in the log: "class: message in
+     * file:line" first, as a thrown one prints itself, then the trace without arguments and the previous ones.
+     */
+    public static function describe(Throwable $e): string
+    {
+        $record = (new self)(new LogRecord(new DateTimeImmutable, 'failed_jobs', Level::Error, '', ['exception' => $e]));
+
+        $parts = [];
+        for ($entry = $record->context['exception'] ?? null; is_array($entry); $entry = $entry['previous']) {
+            $parts[] = sprintf('%s: %s (code %s) in %s:%d', $entry['class'], $entry['message'], $entry['code'], $entry['file'], $entry['line'])
+                .(isset($entry['sql']) ? "\nStatement: ".$entry['sql'] : '')
+                ."\nStack trace:\n".implode("\n", $entry['trace']);
+        }
+
+        return implode("\n\nPrevious: ", $parts);
     }
 
     /**
