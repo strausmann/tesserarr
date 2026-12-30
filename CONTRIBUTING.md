@@ -604,7 +604,8 @@ and reach a milestone with its sync pull request. Dependabot opens no version up
   have no code owner (`.github/CODEOWNERS`), and `renovate.json` stays owned, because it decides what merges without
   review. The exception is the tooling under `.github/`: the release tools run with the release key, so nothing in
   `.github/release-tools/` merges by itself and its lockfile has a code owner; the licence checker in
-  `.github/licence-tools/` is not in the automerge rules either. The ruleset of `main` asks for a code owner's approval, the one of `milestone/**` for no review at all, so on a
+  `.github/licence-tools/` is not in the automerge rules either. The ruleset of `main` asks for a code owner's
+  approval, the one of `milestone/**` for no review at all, so on a
   milestone only these `automerge` rules and the required checks stand between an update and the merge; anything else
   waits for the maintainer. Lockfile maintenance
   (Mondays) refreshes the transitive versions and is merged by the maintainer: it has no release timestamps, so the
