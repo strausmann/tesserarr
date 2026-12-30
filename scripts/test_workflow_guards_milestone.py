@@ -134,6 +134,7 @@ class RenovateNoticesWorkflowTest(unittest.TestCase):
         generate, _ = self.jobs()
         lines = code_lines(generate)
         self.assertIn("run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund", lines)
+        self.assertIn("run: npm --prefix .github/licence-tools ci --ignore-scripts --no-audit --no-fund", lines)
         self.assertIn("run: composer install --no-dev --no-scripts --no-plugins --no-autoloader --no-interaction --ignore-platform-reqs", lines)
         self.assertNotIn("npm install", generate.replace("npm ci", ""))
 
@@ -145,7 +146,7 @@ class RenovateNoticesWorkflowTest(unittest.TestCase):
         )
         self.assertIn('cmp -s "$RUNNER_TEMP/THIRD_PARTY_NOTICES" THIRD_PARTY_NOTICES', generate)
         gate = (WORKFLOWS / "licence-gate.yml").read_text()
-        for command in ("composer licenses --no-plugins --format=json --no-dev --locked", "npx --yes license-checker-rseidelsohn@5.0.1 --production --excludePrivatePackages --json"):
+        for command in ("composer licenses --no-plugins --format=json --no-dev --locked", ".github/licence-tools/node_modules/.bin/license-checker-rseidelsohn --production --excludePrivatePackages --json"):
             self.assertIn(command, generate)
             self.assertIn(command, gate, "the lists must be made like the licence gate makes them")
 

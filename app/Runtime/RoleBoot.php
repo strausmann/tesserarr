@@ -27,6 +27,11 @@ use Laravel\Fortify\Fortify;
  */
 final class RoleBoot
 {
+    /** Route parameters that hold the id of a row. */
+    private const NUMERIC_PARAMETERS = ['grant', 'identity', 'invitation', 'job', 'passkey', 'pin', 'prefix', 'provider', 'role', 'satellite', 'share', 'token', 'user'];
+
+    private const NUMERIC_ID = '[0-9]{1,18}';
+
     public static function apply(Application $app, InstanceRole $role): void
     {
         $app->instance(InstanceRole::class, $role);
@@ -80,6 +85,27 @@ final class RoleBoot
 
         Broadcast::routes(['middleware' => ['web', AddLiveStamp::class, NameLiveConnection::class]]);
         require $routes.'/channels.php';
+
+        self::boundNumericIds();
+    }
+
+    /**
+     * Every id of a row is a 64 bit number. A parameter that takes one is
+     * bounded to 18 digits for every route here, so a longer number or a word
+     * is a route that does not exist (404) instead of an error of PHP or of
+     * the database. A parameter with a constraint of its own keeps it (the
+     * slug of `auth/oidc/{provider}`). A new id parameter goes into this list;
+     * tests/Feature/Security/RouteInputTest.php fails until it does.
+     */
+    private static function boundNumericIds(): void
+    {
+        foreach (Route::getRoutes()->getRoutes() as $route) {
+            foreach (array_intersect($route->parameterNames(), self::NUMERIC_PARAMETERS) as $name) {
+                if (in_array($route->wheres[$name] ?? null, [null, '[0-9]+'], true)) {
+                    $route->where($name, self::NUMERIC_ID);
+                }
+            }
+        }
     }
 
     private static function satellite(Application $app): void

@@ -746,14 +746,15 @@ changes:
 
 ```bash
 composer licenses --no-plugins --format=json --no-dev --locked > composer-licences.json
-npx --yes license-checker-rseidelsohn@5.0.1 --production --excludePrivatePackages --json > npm-licences.json
+npm --prefix .github/licence-tools ci --ignore-scripts
+.github/licence-tools/node_modules/.bin/license-checker-rseidelsohn --production --excludePrivatePackages --json > npm-licences.json
 php scripts/licence_gate.php composer-licences.json npm-licences.json licence-policy.yml
 ```
 
 It prints every refused package with its licence and exits 1. A Composer licence list is a choice (one allowed entry is
 enough); an npm expression follows SPDX (`OR` needs one allowed side, `AND` needs all). The same job runs `composer audit`
-and `npm audit --omit=dev --audit-level=high`. It runs the same `npm audit` threshold, on the lockfile alone, for the two
-other npm projects: `.github/release-tools/` and `website/`.
+and `npm audit --omit=dev --audit-level=high`. It runs the same `npm audit` threshold, on the lockfile alone, for the
+other npm projects: `.github/licence-tools/`, `.github/release-tools/` and `website/`.
 
 **A new dependency whose licence is on the list needs nothing.** If the gate refuses a package whose real licence is
 acceptable (metadata that is wrong, ambiguous or missing), add an exception in the same pull request:
@@ -781,7 +782,8 @@ makes the `Licence gate (composer, npm)` check fail with a diff until you regene
 composer install --no-dev --no-scripts --no-plugins --no-autoloader --ignore-platform-reqs
 npm ci --omit=dev --ignore-scripts
 composer licenses --no-plugins --format=json --no-dev --locked > composer-licences.json
-npx --yes license-checker-rseidelsohn@5.0.1 --production --excludePrivatePackages --json > npm-licences.json
+npm --prefix .github/licence-tools ci --ignore-scripts
+.github/licence-tools/node_modules/.bin/license-checker-rseidelsohn --production --excludePrivatePackages --json > npm-licences.json
 php scripts/third_party_notices.php generate composer-licences.json npm-licences.json licence-policy.yml > THIRD_PARTY_NOTICES
 ```
 
@@ -1071,16 +1073,19 @@ workflow's OIDC token), from `main` and `milestone/*` only:
 
 ```bash
 cosign verify docker.io/bstrausmann/tesserarr:0.1.0-rc.1 \
-  --certificate-identity-regexp 'https://github.com/strausmann/tesserarr/.*' \
+  --certificate-identity-regexp '^https://github\.com/strausmann/tesserarr/\.github/workflows/docker-publish\.yml@refs/heads/(main|milestone/[0-9]+\.[0-9]+\.(0|x))$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
+
+The identity expression accepts one workflow file on the branches that are signed. An expression that only names the
+repository would also accept a signature made by any workflow of any branch.
 
 This needs **cosign v3 or newer**. cosign v3 stores the signature as a Sigstore bundle in the OCI referrers of the image;
 cosign v2 does not look there and reports `no signatures found`. Without a local installation, run cosign in a container:
 
 ```bash
 docker run --rm ghcr.io/sigstore/cosign/cosign:v3.0.2 verify docker.io/bstrausmann/tesserarr:0.1.0-rc.1 \
-  --certificate-identity-regexp 'https://github.com/strausmann/tesserarr/.*' \
+  --certificate-identity-regexp '^https://github\.com/strausmann/tesserarr/\.github/workflows/docker-publish\.yml@refs/heads/(main|milestone/[0-9]+\.[0-9]+\.(0|x))$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 

@@ -23,6 +23,10 @@ use Laravel\Fortify\Fortify;
  */
 final class ConfirmTwoFactorWithPendingSecret extends ConfirmTwoFactorAuthentication
 {
+    /**
+     * @param  mixed  $user
+     * @param  mixed  $code  the request field as it came: Fortify's controller does not validate it
+     */
     public function __invoke($user, $code)
     {
         DB::transaction(function () use ($user, $code): void {
@@ -31,7 +35,8 @@ final class ConfirmTwoFactorWithPendingSecret extends ConfirmTwoFactorAuthentica
             $user->refresh();
             $secret = EnableTwoFactorWithoutFortifyCodes::setupSecret($user);
             $plain = $secret === null ? null : Fortify::currentEncrypter()->decrypt($secret);
-            if ($plain === null || empty($code) || ! $this->provider->verify($plain, (string) $code)) {
+            // Fortify's controller hands the field over unvalidated: a list is a wrong code.
+            if ($plain === null || empty($code) || ! is_scalar($code) || ! $this->provider->verify($plain, (string) $code)) {
                 throw ValidationException::withMessages([
                     'code' => [__('The provided two factor authentication code was invalid.')],
                 ])->errorBag('confirmTwoFactorAuthentication');

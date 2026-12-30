@@ -181,18 +181,23 @@ RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 COPY docker/php.ini "$PHP_INI_DIR/conf.d/zz-tesserarr.ini"
 
 # Non-root: UID 10001. FrankenPHP needs no capability to bind :8080, so the
-# image's cap_net_bind_service is removed.
-RUN groupadd --system --gid 10001 tesserarr \
+# image's cap_net_bind_service is removed. No program of the image runs with
+# another user's rights either: the setuid and setgid bits of the base system
+# (su, mount, passwd and the like) are removed.
+RUN find / -xdev -type f -perm /6000 -exec chmod a-s {} + \
+    && groupadd --system --gid 10001 tesserarr \
     && useradd --system --uid 10001 --gid tesserarr --home-dir /app --no-create-home tesserarr \
     && setcap -r /usr/local/bin/frankenphp \
     && chown -R tesserarr:tesserarr /data/caddy /config/caddy \
     && install -d -o tesserarr -g tesserarr -m 0700 /var/lib/tesserarr/backups
 
-# Code belongs to root and is read-only for the runtime user; only storage/
-# and bootstrap/cache/ are writable.
+# Code belongs to root and is read-only for the runtime user; only storage/ is
+# writable. bootstrap/cache/ holds the package and provider lists, which the
+# build wrote (package:discover above): it is PHP that every start includes, so
+# the runtime user may not change it.
 COPY --from=vendor /app /app
 COPY --from=assets /app/public/build /app/public/build
-RUN chown -R tesserarr:tesserarr /app/storage /app/bootstrap/cache
+RUN chown -R tesserarr:tesserarr /app/storage
 COPY docker/Caddyfile /etc/frankenphp/Caddyfile
 COPY docker/entrypoint.sh /usr/local/bin/docker-entrypoint
 

@@ -5,10 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # ADR-0027: Production does not start with an empty or placeholder secret
 
-- **Status:** proposed
+- **Status:** superseded
 - **Date:** 2026-12-30
 - **Supersedes:** none
-- **Superseded by:** none
+- **Superseded by:** [ADR-0033](0033-each-process-gets-only-the-secrets-it-needs.md)
 - **Revises:** none
 - **Revised by:** none
 - **Related:** [ADR-0010](0010-forward-auth-as-a-second-entry-path.md)
