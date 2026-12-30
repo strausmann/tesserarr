@@ -10,6 +10,7 @@ use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Audit\AuditOutcome;
 use App\Authorization\Roles;
+use App\Mail\RecipientKey;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Privacy\EmailClaimThrottled;
@@ -43,7 +44,7 @@ beforeEach(function () {
 function accountWithKey(string $public, ?User $user = null): User
 {
     $user ??= User::factory()->create();
-    $user->forceFill(['pgp_public_key' => trim($public), 'pgp_fingerprint' => 'EXAMPLE'])->save();
+    $user->forceFill(['pgp_public_key' => trim($public)])->save();
 
     return $user;
 }
@@ -109,7 +110,7 @@ it('shows on the account page whether the stored key still encrypts', function (
     $user = accountWithKey($public);
 
     $this->actingAs($user)->get('/account')->assertInertia(fn (Assert $page) => $page
-        ->where('pgp.fingerprint', 'EXAMPLE')
+        ->where('pgp.fingerprint', RecipientKey::fingerprintOf($public))
         ->where('pgp.state', $state));
 })->with([
     'usable' => ['normal', 'usable'],

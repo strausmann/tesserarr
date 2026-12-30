@@ -116,7 +116,7 @@ final class AccountController extends Controller
             'ways' => $this->ways($user, $identities),
             // The key holds the address and stays on the server; the page shows
             // its fingerprint and whether it still encrypts (expired, revoked …).
-            'pgp' => ['fingerprint' => $user->pgp_fingerprint, 'state' => self::keyState($user->pgp_public_key)],
+            'pgp' => ['fingerprint' => $user->pgp_public_key === null ? null : RecipientKey::fingerprintOf($user->pgp_public_key), 'state' => self::keyState($user->pgp_public_key)],
             'activity' => $this->presenter->present(
                 AuditPresenter::involving($user)->orderByDesc('id')->limit(self::RECENT_ACTIVITY)->get(),
             ),

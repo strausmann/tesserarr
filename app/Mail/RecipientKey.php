@@ -18,8 +18,8 @@ use Throwable;
  * accepted only when it can encrypt now: exactly one key in one armored block,
  * no private key, a valid encryption (sub)key, not expired, not revoked. The
  * armored text holds the recipient's address and is personal data: it is
- * stored encrypted (users.pgp_public_key) and never logged; the fingerprint is
- * stored beside it to show which key is in use.
+ * stored encrypted (users.pgp_public_key) and never logged. The fingerprint leads
+ * to the same person, so it is not stored: it is read from the key where shown.
  */
 final class RecipientKey
 {
@@ -46,8 +46,10 @@ final class RecipientKey
             throw new InvalidRecipientKey(str_contains($armored, '-----BEGIN PGP PUBLIC KEY BLOCK-----') ? 'multiple_keys' : 'unreadable');
         }
 
+        // Headers first: what the library would unpack or could not check in time never reaches it.
+        $packets = PublicKeyPackets::of($armored);
         try {
-            $keys = OpenPGP::readPublicKeys($armored);
+            $keys = OpenPGP::readPublicKeys($packets, false);
         } catch (Throwable) {
             throw new InvalidRecipientKey('unreadable');
         }
@@ -79,6 +81,19 @@ final class RecipientKey
         }
 
         return new self($key, $armored, strtoupper($key->getFingerprint(true)));
+    }
+
+    /** The fingerprint of a stored key, whether or not it still encrypts; null when it cannot be read. */
+    public static function fingerprintOf(#[SensitiveParameter] string $armored): ?string
+    {
+        try {
+            $keys = OpenPGP::readPublicKeys(PublicKeyPackets::of($armored), false);
+            $key = $keys[0] ?? null;
+
+            return $key instanceof KeyInterface ? strtoupper($key->getFingerprint(true)) : null;
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /** @return array<string, string> */

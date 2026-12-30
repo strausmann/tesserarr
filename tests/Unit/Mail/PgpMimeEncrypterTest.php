@@ -6,6 +6,7 @@
 declare(strict_types=1);
 
 use App\Mail\InvalidRecipientKey;
+use App\Mail\MailDeliveryFailed;
 use App\Mail\InvitationMail;
 use App\Mail\PgpMimeEncrypter;
 use App\Mail\RecipientKey;
@@ -135,7 +136,7 @@ it('fails the mail instead of sending plain text when the key no longer encrypts
     [$expired] = TestKeys::pair('expired');
     Event::fake([MessageSent::class]);
 
-    expect(fn () => sendInvitationTo($expired))->toThrow(InvalidRecipientKey::class);
+    expect(fn () => sendInvitationTo($expired))->toThrow(fn (MailDeliveryFailed $failed) => expect($failed->reason)->toBe('key_expired')->and($failed->retry)->toBeFalse());
     Event::assertNotDispatched(MessageSent::class);
 });
 

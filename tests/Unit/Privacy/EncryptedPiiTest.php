@@ -139,6 +139,7 @@ it('refuses keys that are missing, malformed or equal to APP_KEY', function (arr
     'pii key equals APP_KEY' => [['key' => piiKey('k')], 'pii_key_is_app_key'],
     'pii key equals APP_KEY written raw' => [['key' => str_repeat('k', 32)], 'pii_key_is_app_key'],
     'previous key malformed' => [['previous_keys' => 'base64:AAAA'], 'pii_previous_key_invalid'],
+    'previous key equals APP_KEY' => [['previous_keys' => piiKey('q').','.piiKey('k')], 'pii_previous_key_is_app_key'],
     'blind index key missing' => [['blind_index_key' => null], 'blind_index_key_missing'],
     'blind index key too short' => [['blind_index_key' => 'short'], 'blind_index_key_invalid'],
     'blind index key equals the pii key' => [['blind_index_key' => piiKey('p')], 'blind_index_key_reused'],
