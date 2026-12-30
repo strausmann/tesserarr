@@ -141,6 +141,36 @@ class CosignVerifyDocsTest(unittest.TestCase):
                 self.assertNotRegex(text, r"cosign/cosign:v[0-2]\.")
         self.assertGreaterEqual(checked, 2, "no document with a cosign verify command found")
 
+    # What a signature of a published image names: the publishing workflow on main or on a
+    # milestone branch. A looser expression accepts a signature from any workflow of any
+    # branch of the repository.
+    IDENTITY = (
+        r"^https://github\.com/strausmann/tesserarr/\.github/workflows/docker-publish\.yml"
+        r"@refs/heads/(main|milestone/[0-9]+\.[0-9]+\.(0|x))$"
+    )
+
+    def test_every_documented_verify_accepts_the_publishing_workflow_only(self) -> None:
+        found = []
+        documents = [ROOT / name for name in self.DOCS] + sorted((ROOT / "website" / "src" / "content").rglob("*.md*"))
+        for path in documents:
+            if path.exists():
+                found += [(path, value) for value in re.findall(r"--certificate-identity(?:-regexp)?[ =]+(\S+)", path.read_text())]
+        self.assertGreaterEqual(len(found), 5, "documented verify commands are missing")
+        for path, value in found:
+            with self.subTest(file=str(path.relative_to(ROOT))):
+                self.assertEqual(value, f"'{self.IDENTITY}'")
+
+    def test_the_identity_expression_names_the_signing_refs(self) -> None:
+        base = "https://github.com/strausmann/tesserarr/.github/workflows/"
+        accepted = ["main", "milestone/0.1.0", "milestone/1.5.x", "milestone/10.12.0"]
+        refused = ["dev", "feat/x", "main-2", "milestone/0.1.1", "milestone/0.1.0-x"]
+        for ref in accepted:
+            self.assertRegex(f"{base}docker-publish.yml@refs/heads/{ref}", self.IDENTITY)
+        for ref in refused:
+            self.assertNotRegex(f"{base}docker-publish.yml@refs/heads/{ref}", self.IDENTITY)
+        self.assertNotRegex(f"{base}preview-image.yml@refs/heads/main", self.IDENTITY)
+        self.assertNotRegex(f"{base}docker-publish.yml@refs/tags/v0.1.0", self.IDENTITY)
+
 
 class ScriptTestLayoutTest(unittest.TestCase):
     """`python scripts/test_x.py` and pytest must run the same tests."""
@@ -375,10 +405,26 @@ class RenovateAppCredentialsTest(unittest.TestCase):
         self.assertNotIn("RENOVATE_CUSTOM_ENV_VARIABLES", "\n".join(code_lines(text)))
 
 
-class ToolingAdvisoriesTest(unittest.TestCase):
-    """The release tools and the website have their own lockfiles; the gate audits them like the application."""
+class NoUnlockedToolTest(unittest.TestCase):
+    """A tool a workflow runs comes from a lockfile, never from a download at run time."""
 
-    PROJECTS = (".github/release-tools", "website")
+    def test_no_workflow_fetches_a_package_with_npx(self) -> None:
+        fetch = re.compile(r"\b(npx\b.*\s(--yes|-y|--package|-p)\b|npm (exec|x)\b.*\s(--yes|-y|--package)\b)")
+        for path in sorted(WORKFLOWS.glob("*.yml")):
+            with self.subTest(workflow=path.name):
+                lines = [line for line in code_lines(path.read_text()) if fetch.search(line)]
+                self.assertEqual(lines, [])
+
+    def test_the_licence_checker_is_installed_from_its_lockfile(self) -> None:
+        commands = code_lines((WORKFLOWS / "licence-gate.yml").read_text())
+        self.assertIn("run: npm --prefix .github/licence-tools ci --ignore-scripts --no-audit --no-fund", commands)
+        self.assertTrue(any(c.startswith(".github/licence-tools/node_modules/.bin/license-checker-rseidelsohn ") for c in commands))
+
+
+class ToolingAdvisoriesTest(unittest.TestCase):
+    """The licence checker, the release tools and the website have their own lockfiles; the gate audits them like the application."""
+
+    PROJECTS = (".github/licence-tools", ".github/release-tools", "website")
 
     def commands(self) -> list[str]:
         return code_lines((WORKFLOWS / "licence-gate.yml").read_text())

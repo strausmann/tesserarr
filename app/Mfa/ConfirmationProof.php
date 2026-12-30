@@ -38,7 +38,9 @@ final readonly class ConfirmationProof
 
     public function isValidFor(int $userId, SecurityAction $action, CarbonImmutable $now): bool
     {
-        return $this->userId === $userId && $this->action === $action && $now->lessThan($this->expiresAt());
+        // Not before it was issued either: a proof dated ahead of the clock would last longer than TTL_SECONDS.
+        return $this->userId === $userId && $this->action === $action
+            && $now->greaterThanOrEqualTo($this->issuedAt) && $now->lessThan($this->expiresAt());
     }
 
     /** What the session stores beside the fields: an HMAC over them, checked on every use. */

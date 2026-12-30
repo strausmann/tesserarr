@@ -26,7 +26,8 @@ use Inertia\Testing\AssertableInertia as Assert;
 beforeEach(function () {
     config(['tesserarr.header_auth' => [
         'secret' => HEADER_TEST_SECRET, 'secret_header' => null, 'proxies' => ['192.0.2.0/24'], 'preset' => 'authelia',
-        'headers' => ['subject' => null, 'name' => null, 'email' => null],
+        // Authelia has no stable key: its header is named on purpose (ADR-0010, point 4).
+        'headers' => ['subject' => 'Remote-User', 'name' => null, 'email' => null],
     ]]);
     $this->operator = User::factory()->operator()->create();
     $this->actingAs($this->operator);

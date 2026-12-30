@@ -23,10 +23,16 @@ notice again.
 An open tab asks the server for its version every five minutes, when you come back to the tab and when the network is
 back. The next page you open after an update loads the new version anyway.
 
+The build commit (`0.1.0+4f2a9c1`) is named to signed-in users only, in the `X-Tesserarr-Version` header. The check of
+an idle tab sends no cookie, so it sees a new version but not a new build of the same one, as under the rolling tag
+`dev`; the next request of the signed-in page does.
+
 ## Newer releases (operator, opt-in)
 
 Tesserarr can tell the operator under **About Tesserarr** whether a newer release has been published. The check is
-**off by default**: as long as it is off, nothing leaves your instance, and the dialog says that the check is off.
+**off by default**: as long as it is off, no version check is sent, and the dialog says that the check is off.
+(The check of new passwords against data breaches is a separate setting, on by default, see
+[passwords](/tesserarr/install/configuration/#passwords).)
 
 To switch it on, set `TESSERARR_RELEASE_CHECK=true` (see [configuration](/tesserarr/install/configuration/)). The
 scheduler of the central instance then asks the GitHub releases of Tesserarr every six hours for the newest release

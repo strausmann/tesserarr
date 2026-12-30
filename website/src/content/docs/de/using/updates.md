@@ -25,11 +25,16 @@ Neuladen, und eine noch neuere Version öffnet den Hinweis wieder.
 Ein offener Tab fragt den Server alle fünf Minuten nach seiner Version, außerdem wenn du zum Tab zurückkehrst und wenn
 das Netz wieder da ist. Die nächste Seite, die du nach einer Aktualisierung öffnest, lädt die neue Version ohnehin.
 
+Den Commit des Builds (`0.1.0+4f2a9c1`) nennt die Kopfzeile `X-Tesserarr-Version` nur Angemeldeten. Die Nachfrage eines
+ruhenden Tabs schickt kein Cookie: Sie sieht eine neue Version, aber keinen neuen Build derselben Version, wie beim
+mitlaufenden Tag `dev`; die nächste Anfrage der angemeldeten Seite sieht ihn.
+
 ## Neuere Versionen (Betreiber, nur auf Wunsch)
 
 Tesserarr kann dem Betreiber unter **Über Tesserarr** anzeigen, ob eine neuere Version erschienen ist. Die Prüfung ist
-**standardmäßig ausgeschaltet**: Solange sie aus ist, verlässt nichts deine Instanz, und der Dialog sagt, dass die
-Prüfung ausgeschaltet ist.
+**standardmäßig ausgeschaltet**: Solange sie aus ist, wird keine Versionsprüfung gesendet, und der Dialog sagt, dass
+die Prüfung ausgeschaltet ist. (Die Prüfung neuer Passwörter gegen Datenlecks ist eine eigene Einstellung, standardmäßig
+an, siehe [Passwörter](/tesserarr/de/install/configuration/#passwörter).)
 
 Einschalten lässt sie sich mit `TESSERARR_RELEASE_CHECK=true` (siehe
 [Konfiguration](/tesserarr/de/install/configuration/)). Dann fragt der Scheduler der Zentrale alle sechs Stunden die

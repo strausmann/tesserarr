@@ -11,7 +11,7 @@ declare(strict_types=1);
  * main before the application exists.
  *
  *   composer licenses --format=json --no-dev --locked > composer-licences.json
- *   npx --yes license-checker-rseidelsohn@5.0.1 --production --excludePrivatePackages --json > npm-licences.json
+ *   .github/licence-tools/node_modules/.bin/license-checker-rseidelsohn --production --excludePrivatePackages --json > npm-licences.json
  *   php scripts/licence_gate.php composer-licences.json npm-licences.json licence-policy.yml
  *   php scripts/licence_gate.php --self-test
  *
