@@ -4,8 +4,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { guardHistory, noteAccount } from './history-guard';
 
-function fakeWindow(state: unknown, type = 'navigate') {
-    const listeners: ((event: PopStateEvent) => void)[] = [];
+function fakeWindow(
+    state: unknown,
+    type = 'navigate',
+    documentAccount?: number | null,
+) {
+    const listeners: [string, (event: never) => void][] = [];
     const history = {
         state,
         replaceState: vi.fn((next: unknown) => {
@@ -23,30 +27,37 @@ function fakeWindow(state: unknown, type = 'navigate') {
         ['historyIv', 'iv'],
     ]);
     const shared = new Map<string, string>();
+    const script =
+        documentAccount === undefined
+            ? null
+            : {
+                  textContent: JSON.stringify({
+                      props: { accountId: documentAccount },
+                  }),
+              };
     const win = {
+        document: { querySelector: () => script },
         sessionStorage: storage(tab),
         localStorage: storage(shared),
         history,
         location: { reload },
         performance: { getEntriesByType: () => [{ type }] },
-        addEventListener: (
-            _type: string,
-            listener: (event: PopStateEvent) => void,
-        ) => listeners.push(listener),
+        addEventListener: (name: string, listener: (event: never) => void) =>
+            listeners.push([name, listener]),
     } as unknown as Window;
+    const emit = (name: string, event: object) =>
+        listeners
+            .filter(([type]) => type === name)
+            .forEach(([, listener]) => listener(event as never));
     const pop = (next: unknown) => {
         const stopImmediatePropagation = vi.fn();
-        listeners.forEach((listener) =>
-            listener({
-                state: next,
-                stopImmediatePropagation,
-            } as unknown as PopStateEvent),
-        );
+        emit('popstate', { state: next, stopImmediatePropagation });
 
         return stopImmediatePropagation;
     };
+    const show = (persisted: boolean) => emit('pageshow', { persisted });
 
-    return { win, history, reload, pop, tab, shared };
+    return { win, history, reload, pop, show, tab, shared };
 }
 
 const clear = { page: { component: 'admin/Users', props: { users: [] } } };
@@ -134,16 +145,6 @@ describe('the account of a tab', () => {
         expect(stop).not.toHaveBeenCalled();
     });
 
-    it('drops the key when the tab is loaded again behind another one', () => {
-        const { win, tab, shared } = fakeWindow(sealed, 'back_forward');
-        noteAccount(7, win);
-        shared.set('tesserarr.last-account', '');
-
-        guardHistory(win);
-
-        expect(tab.has('historyKey')).toBe(false);
-    });
-
     it('keeps the key when going back in step with the other tabs', () => {
         const { win, tab, pop } = fakeWindow(null);
         noteAccount(7, win);
@@ -152,5 +153,46 @@ describe('the account of a tab', () => {
         pop(sealed);
 
         expect(tab.has('historyKey')).toBe(true);
+    });
+
+    it('takes the account of the document first: a sign-in that ended drops the key before the page is shown', () => {
+        const { win, tab } = fakeWindow(sealed, 'back_forward', null);
+        noteAccount(7, win);
+
+        guardHistory(win);
+
+        expect(tab.has('historyKey')).toBe(false);
+    });
+
+    it('keeps the key of a document of the same account', () => {
+        const { win, tab } = fakeWindow(sealed, 'back_forward', 7);
+        noteAccount(7, win);
+
+        guardHistory(win);
+
+        expect(tab.has('historyKey')).toBe(true);
+    });
+});
+
+describe('a document the browser kept', () => {
+    it('is loaded again, and loses the key when the tab is behind', () => {
+        const { win, tab, shared, reload, show } = fakeWindow(null);
+        noteAccount(7, win);
+        guardHistory(win);
+        shared.set('tesserarr.last-account', '');
+
+        show(true);
+
+        expect(tab.has('historyKey')).toBe(false);
+        expect(reload).toHaveBeenCalled();
+    });
+
+    it('is left alone when it was loaded from the server', () => {
+        const { win, reload, show } = fakeWindow(null);
+        guardHistory(win);
+
+        show(false);
+
+        expect(reload).not.toHaveBeenCalled();
     });
 });

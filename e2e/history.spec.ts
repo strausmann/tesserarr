@@ -142,6 +142,64 @@ for (const [context, origin, form] of [
             await expect(accounts(page)).toHaveCount(0);
         });
 
+        test('Back into a page left before the sign-out in another tab shows nothing of the account', async ({
+            context,
+            page,
+        }) => {
+            await readAccounts(page, origin);
+            await page.goto('about:blank');
+            const other = await context.newPage();
+            await other.goto(`${origin}/account`);
+            await other.getByRole('button', { name: 'Abmelden' }).click();
+            await expect(other).toHaveURL(`${origin}/login`);
+
+            for (const path of ['/account', '/users']) {
+                const asked = page.waitForResponse(`${origin}${path}`);
+                await page.goBack();
+                await asked;
+                await page.waitForLoadState('networkidle');
+                await expect(accounts(page)).toHaveCount(0);
+            }
+        });
+
+        test('Back into a page left before another account signed in shows nothing of the one before', async ({
+            page,
+        }) => {
+            await readAccounts(page, origin);
+            await expect(page.getByText('E2E Operator').first()).toBeVisible();
+            await page.goto('about:blank');
+            // The friend may open the same address: the server answers it, for the friend.
+            await signInAt(page, origin, 'friend');
+            await page.goto('about:blank');
+
+            // Back over the friend's page to the operator's entry of /account.
+            await page.goBack();
+            await page.goBack();
+            await page.goBack();
+            await page.waitForURL(`${origin}/account`);
+            await page.waitForLoadState('networkidle');
+
+            await expect(page.getByText('E2E Friend').first()).toBeAttached();
+            await expect(page.getByText('E2E Operator')).toHaveCount(0);
+        });
+
+        test('Back into a page left before the server ended the sign-in shows nothing of the account', async ({
+            context,
+            page,
+        }) => {
+            await readAccounts(page, origin);
+            await page.goto('about:blank');
+            await context.clearCookies();
+
+            for (const path of ['/account', '/users']) {
+                const asked = page.waitForResponse(`${origin}${path}`);
+                await page.goBack();
+                await asked;
+                await page.waitForLoadState('networkidle');
+                await expect(accounts(page)).toHaveCount(0);
+            }
+        });
+
         test('Back shows nothing of the account before once another one signed in', async ({
             page,
         }) => {

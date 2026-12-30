@@ -54,15 +54,10 @@ initializeFlashToast();
 // screen (lib/viewport.ts), on every page, including the sign-in.
 trackVisibleViewport();
 
-// The account the pages of this tab belong to (lib/history-guard.ts): of the page the tab starts with, then of every
-// page the server sends.
-const noteOwner = (props: { auth?: { user?: { id?: number } | null } }) =>
-    noteAccount(props.auth?.user?.id ?? null);
-const stopFirst = router.on('navigate', (event) => {
-    stopFirst();
-    noteOwner(event.detail.page.props);
-});
-router.on('beforeUpdate', (event) => noteOwner(event.detail.page.props));
+// The account the server answered for, on every page it sends (lib/history-guard.ts).
+router.on('beforeUpdate', (event) =>
+    noteAccount(event.detail.page.props.accountId),
+);
 
 // <html lang> follows the language after Inertia visits too (lib/i18n.ts):
 // `navigate` for visits that change the page, `success` for a form that

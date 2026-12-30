@@ -23,10 +23,10 @@ application does not trust, a request over https arrives as http.
 1. Cookies are `Secure` when `APP_URL` is https, whatever the request looks like; the session cookie then has the
    `__Host-` prefix where its attributes allow it. `SESSION_SECURE_COOKIE` overrides. The self-test reports a request
    for that host that arrived as http.
-2. A page of a signed-in account is `no-store` and, where the browser can encrypt (https or localhost), its history
-   entry is encrypted; the key is dropped on every page without an account and on the first page of an account, in
-   every tab of the browser. Over
-   plain http the client shows no kept page. Encryption is never asked of a page over plain http.
+2. No page is stored (`no-store`). Where the browser can encrypt (https or localhost), the history entry of a page of
+   an account is encrypted. Every answer names its account; a tab drops its key when the server answered for another one
+   or another tab heard of one. A document restored by the browser is loaded again. Over plain http the client shows no
+   kept page, and encryption is never asked there.
 3. A route asks its permission before it looks up the record it names, so a missing and a forbidden record answer alike.
 4. The audit log keeps an account as its ID; names are looked up when it is shown.
 5. The API allows no cross-origin calls; a socket is accepted from an origin that matches scheme, host and port.

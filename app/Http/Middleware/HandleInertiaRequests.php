@@ -44,9 +44,6 @@ class HandleInertiaRequests extends Middleware
         return AddVersionHeader::build();
     }
 
-    /** Whose pages the browser history of this session holds. */
-    private const HISTORY_OWNER = 'inertia.history_owner';
-
     /**
      * No copy of a page of an account is kept, by a cache or by the browser for Back (`no-store`).
      */
@@ -64,11 +61,12 @@ class HandleInertiaRequests extends Middleware
     /**
      * Inertia keeps every page in the browser history and shows it again on Back, without asking the server. So a
      * page of an account is encrypted there, and the key is dropped on every page without an account (after any
-     * sign-out, also a forced one) and on the first page of an account (another one may have signed in).
+     * sign-out, also a forced one). Another account or another tab: the client compares the shared prop `accountId`
+     * (resources/js/lib/history-guard.ts).
      *
      * Encrypting needs a secure context in the browser; asked for over plain http, Inertia stops at the first visit.
-     * There the client shows no kept page at all (resources/js/lib/history-guard.ts). An installation whose APP_URL
-     * is https counts as secure also behind a proxy that hides it: its session cookie travels over https only.
+     * There the client shows no kept page at all. An installation whose APP_URL is https counts as secure also behind
+     * a proxy that hides it: its session cookie travels over https only.
      */
     private function protectHistory(Request $request, ?User $user): void
     {
@@ -76,12 +74,8 @@ class HandleInertiaRequests extends Middleware
             || config('session.secure') === true
             || in_array($request->getHost(), ['localhost', '127.0.0.1', '[::1]'], true)));
 
-        if (! $request->hasSession()) {
-            return;
-        }
-        if ($user === null || $request->session()->get(self::HISTORY_OWNER) !== $user->getKey()) {
+        if ($user === null && $request->hasSession()) {
             Inertia::clearHistory();
-            $request->session()->put(self::HISTORY_OWNER, $user?->getKey());
         }
     }
 
@@ -118,6 +112,8 @@ class HandleInertiaRequests extends Middleware
             'locale' => $locale,
             'translations' => $this->translations($locale),
             'audience' => $audience->value,
+            // In every answer, also a partial one: the client drops the history of another account.
+            'accountId' => Inertia::always($user?->getKey()),
             // The name of the account's role, as the navigation shows it under the name.
             'role' => $user?->roles()->value('name'),
             'permissions' => Permission::values($granted),

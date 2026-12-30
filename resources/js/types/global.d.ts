@@ -24,6 +24,8 @@ declare module '@inertiajs/core' {
             locale: 'en' | 'de';
             translations: Record<string, string>;
             audience: 'guest' | 'friend' | 'operator';
+            /** The id of the signed-in account, sent with every answer. */
+            accountId: number | null;
             version: string;
             ui: { collapsed: Record<string, boolean>; themeDefault?: string };
             [key: string]: unknown;

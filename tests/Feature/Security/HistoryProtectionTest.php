@@ -10,8 +10,9 @@ use Illuminate\Testing\TestResponse;
 
 /*
 | Back after signing out must not show what was on the screen before: pages of a signed-in account are encrypted in
-| the browser history and no copy of them is stored, and every page without an account, and the first one of an
-| account, tells the browser to drop the key. Over plain http the browser cannot encrypt (the client does the rest,
+| the browser history and no copy of them is stored, and every page without an account tells the browser to drop
+| the key; every answer names its account, so another one is noticed. Over plain http the browser cannot encrypt (the
+| client does the rest,
 | resources/js/lib/history-guard.ts).
 */
 
@@ -50,24 +51,25 @@ it('drops the key on every page without an account', function () {
         ->and(pageOf($this->get('/login'))['clearHistory'] ?? false)->toBeTrue();
 });
 
-it('drops the key on the first page of an account and keeps it on the next', function () {
-    $this->actingAs(User::factory()->operator()->create());
+it('names the account in every answer, a partial one too', function () {
+    $user = User::factory()->operator()->create();
+    $page = pageOf($this->actingAs($user)->get('/account'));
 
-    expect(pageOf($this->get('/account'))['clearHistory'] ?? false)->toBeTrue()
-        ->and(pageOf($this->get('/account')))->not->toHaveKey('clearHistory');
-});
+    $partial = $this->get('/account', [
+        'X-Inertia' => 'true',
+        'X-Inertia-Version' => (string) $page['version'],
+        'X-Inertia-Partial-Component' => $page['component'],
+        'X-Inertia-Partial-Data' => 'name',
+    ])->assertOk();
 
-it('drops the key when another account takes over the session', function () {
-    [$first, $second] = User::factory()->operator()->count(2)->create()->all();
-    $this->actingAs($first)->get('/account');
-
-    expect(pageOf($this->actingAs($second)->get('/account'))['clearHistory'] ?? false)->toBeTrue();
+    expect($page['props']['accountId'])->toBe($user->id)
+        ->and($partial->json('props.accountId'))->toBe($user->id)
+        ->and($partial->json('props'))->not->toHaveKey('audience');
 });
 
 it('drops the key after a sign-out, asked by the account or forced on it', function (Closure $end) {
     $user = User::factory()->operator()->create();
     $this->actingAs($user)->get('/account');
-    $this->get('/account');
 
     $end($this, $user);
 

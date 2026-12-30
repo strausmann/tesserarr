@@ -18,8 +18,8 @@ Jede Antwort der Instanz trägt Sicherheits-Header. Die Entscheidung und ihre Gr
 | `Permissions-Policy` | Sensoren, Kamera, Mikrofon, Standort und Ähnliches aus; Passkeys und Zwischenablage an für diese Herkunft | die Oberfläche fragt nach nichts anderem |
 | `Strict-Transport-Security` | nur auf Wunsch, siehe unten | ab Werk aus |
 
-Seiten gehen außerdem mit `Cache-Control: private, no-cache` hinaus, weil die Nonce darin zu genau einer Antwort gehört.
-Seiten eines angemeldeten Kontos tragen zusätzlich `no-store`: Es wird keine Kopie aufbewahrt.
+Seiten gehen außerdem mit `Cache-Control: private, no-store` hinaus: Die Nonce darin gehört zu genau einer Antwort, und
+eine Seite kann ohne erneutes Laden die Seiten eines Kontos zeigen, deshalb wird keine Kopie aufbewahrt.
 
 ## Zurück nach dem Abmelden
 

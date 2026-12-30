@@ -17,8 +17,8 @@ Every answer of the instance carries security headers. The decision and its reas
 | `Permissions-Policy` | sensors, camera, microphone, location and the like off; passkeys and the clipboard on for this origin | the interface asks for nothing else |
 | `Strict-Transport-Security` | only if you ask for it, see below | off as shipped |
 
-Pages are also sent with `Cache-Control: private, no-cache`, because the nonce in them belongs to one answer. Pages of
-a signed-in account add `no-store`: no copy of them is kept.
+Pages are also sent with `Cache-Control: private, no-store`: the nonce in them belongs to one answer, and a page may
+go on to show the pages of an account without another load, so no copy of it is kept.
 
 ## Back after signing out
 

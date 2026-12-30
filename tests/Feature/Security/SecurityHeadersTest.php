@@ -153,12 +153,12 @@ it('sends the same set on every kind of answer: page, redirect, 404, error and 3
         ->and($notModified->headers->get('Content-Security-Policy'))->not->toBeNull();
 });
 
-it('lets no shared cache keep a page that names a nonce', function () {
+it('keeps no copy of a page, also one without an account, that may go on to show those of one', function () {
     $response = $this->get('/login')->assertOk();
 
     expect($response->headers->getCacheControlDirective('private'))->toBeTrue()
         ->and($response->headers->getCacheControlDirective('public'))->toBeNull()
-        ->and($response->headers->getCacheControlDirective('no-cache'))->toBeTrue();
+        ->and($response->headers->getCacheControlDirective('no-store'))->toBeTrue();
 
     // Even a route that asks for a public copy gets a private one: its page names a nonce.
     Route::get('/_probe/cached', fn () => response('<p>hi</p>')->header('Cache-Control', 'public, max-age=600'));

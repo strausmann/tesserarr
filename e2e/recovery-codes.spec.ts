@@ -63,6 +63,8 @@ test('shows new recovery codes once, not again on Back, not after signing out', 
     });
     await page.goto('/login');
     await page.goBack();
+    // The page Back lands on settles first: a second Back during its load would abort it.
+    await page.waitForLoadState('networkidle');
     await page.goBack();
     await expect(page.getByText(first, { exact: true })).toHaveCount(0);
     expect(await page.content()).not.toContain(first);
