@@ -27,7 +27,7 @@ repeated upgrade attempts wrote backups of a half migrated database that pushed 
 2. `migrate` and `restore` exclude each other with an advisory lock in the `postgres` maintenance database. A restore
    closes the database for new connections before it loads and refuses while a session is open.
 3. After a failure the server is asked over a new connection, then the database is opened, only with the lock taken
-   again; the swap took place when this run's copy no longer exists. A killed restore leaves a
+   again; the swap took place when this run's copy no longer exists and the kept database does. A killed restore leaves a
    `<name>_restore_<time>` copy and possibly a closed database: `migrate`, `restore` and the list of backups open it;
    the copy is removed only with `--remove-leftovers`. A long database name is cut and carries a hash of the whole
    name, so copies are matched to one database only.

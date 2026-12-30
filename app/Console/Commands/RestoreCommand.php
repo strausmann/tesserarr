@@ -267,9 +267,11 @@ final class RestoreCommand extends Command
      * next step. The lines go to the console only, never into the log. The
      * connection to the server may be what failed, so the server is asked over
      * a new one, for a while, before anything is said about the databases.
-     * The swap took place when this run's copy is gone after it was tried:
-     * only the rename takes that name away. The lock may have gone with the
-     * server's session, so the database is opened under a new one.
+     * The swap took place when, after it was tried, this run's copy is gone and
+     * the kept database is there: the copy alone may also have been removed as
+     * a leftover once the lock was gone, and the kept name was free before the
+     * run. The lock may have gone with the server's session, so the database is
+     * opened under a new one.
      *
      * @return bool false only when the server says that nothing was swapped
      */
@@ -287,7 +289,7 @@ final class RestoreCommand extends Command
         for ($attempt = 1; $swapped === null && $attempt <= self::SERVER_ATTEMPTS; $attempt++) {
             try {
                 $swap->reconnect();
-                if ($swapping && ! $swap->exists($new)) {
+                if ($swapping && ! $swap->exists($new) && $swap->exists($kept)) {
                     $swapped = true;
                 } else {
                     $taken = ! $this->openUnderNewLock($swap);

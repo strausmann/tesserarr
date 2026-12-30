@@ -57,6 +57,11 @@ final class CutOffSwap extends DatabaseSwap
 
     public function swap(string $replacement, string $kept): void
     {
+        if ($this->at === 'copy removed') {
+            // The lock is gone with the session, and another run tidies up.
+            $this->cut();
+            serverSession()->exec("drop database {$replacement}");
+        }
         parent::swap($replacement, $kept);
         if ($this->at === 'committed') {
             throw new RuntimeException('the connection broke after the commit');
@@ -189,6 +194,17 @@ it('does not take the copy of an earlier run of the same second for its own swap
         ->assertExitCode(1);
 
     expect(serverDatabases($this->live))->toBe([$this->live => true, $this->live.'_before_20261201101500' => true]);
+});
+
+it('does not report a swap when only its copy is gone', function () {
+    cutOff($this, 'copy removed');
+
+    $this->artisan('tesserarr:restore', ['file' => $this->dump])
+        ->expectsOutputToContain('The database in use is unchanged and open.')
+        ->doesntExpectOutputToContain('swapped all the same')
+        ->assertExitCode(1);
+
+    expect(serverDatabases($this->live))->toBe([$this->live => true]);
 });
 
 it('refuses before it loads anything when the name to keep the database under is taken', function () {
