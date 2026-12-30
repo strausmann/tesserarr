@@ -13,6 +13,7 @@ use App\Identity\LinkIntentService;
 use App\Identity\LinkRefused;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
+use App\Invitations\InvitationNotRedeemable;
 use App\Mfa\MfaEvidence;
 use App\Mfa\SessionAuthContext;
 use App\Mfa\UpstreamBootstrap;
@@ -175,7 +176,7 @@ final class PlexLoginController extends Controller
         $message = $failed->reason === PlexSignInFailed::NO_ACCOUNT ? __('plex.no_account') : __('plex.failed');
 
         if ($intent === PlexPinFlow::REDEEM) {
-            return redirect()->route('invite.show')->withErrors(['token' => $failed->reason === PlexSignInFailed::INVITATION ? __('invitations.redeem.not_redeemable') : $message]);
+            return redirect()->route('invite.show')->withErrors(['token' => $failed->reason === PlexSignInFailed::INVITATION ? InvitationNotRedeemable::pageMessage($failed->getPrevious()) : $message]);
         }
 
         return redirect()->route('login')->withErrors(['plex' => $message]);

@@ -4,6 +4,7 @@
 import { flushSync, mount, tick, unmount } from 'svelte';
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { followDoor, resetDoor } from '@/lib/door.svelte';
 import * as page from '@/lib/reload';
 
 const inertia = vi.hoisted(() => ({
@@ -62,6 +63,7 @@ const box = (): HTMLInputElement | null =>
     document.querySelector('input[type="checkbox"]');
 
 beforeEach(() => {
+    resetDoor();
     document.body.innerHTML = '';
     inertia.router.post.mockReset();
 });
@@ -186,5 +188,38 @@ describe('a session that still owes its factor', () => {
         expect(reload).not.toHaveBeenCalled();
         expect(button('invitations.redeem.sign_out')!.disabled).toBe(false);
         expect(window.location.hash).toBe('');
+    });
+});
+
+describe('a sign-in elsewhere after the page was opened', () => {
+    const refusal = (): Response =>
+        new Response(
+            JSON.stringify({
+                error: 'mfa_required',
+                next: 'challenge',
+                background: false,
+            }),
+            { status: 403 },
+        );
+
+    it.each([
+        ['on the first step', {}],
+        [
+            'on the step of the first factor',
+            { reservation: { invitation: 1, until: '2027-01-01' } },
+        ],
+    ])('answers a refused press with the choice, %s', async (_name, props) => {
+        await render(props);
+        expect(text()).not.toContain('invitations.redeem.signed_in');
+
+        await followDoor(refusal());
+        flushSync();
+
+        expect(text()).toContain('invitations.redeem.signed_in');
+        expect(
+            document.querySelector('a[href="/mfa/challenge"]'),
+        ).not.toBeNull();
+        expect(button('invitations.redeem.sign_out')).toBeDefined();
+        expect(button('login.with_plex')).toBeUndefined();
     });
 });

@@ -1065,6 +1065,7 @@
     "invitations.redeem.second_factor_passkey": "Dieses Konto hat schon einen zweiten Faktor. Ein neuer Passkey zählt selbst als Nachweis.",
     "invitations.redeem.second_factor_password": "Danach wirst du nach deinem vorhandenen zweiten Faktor oder einem Wiederherstellungscode gefragt. Hast du beides nicht mehr, wähle den Passkey oder bitte um ein Zurücksetzen.",
     "invitations.redeem.second_factor_password_only": "Danach wirst du nach deinem vorhandenen zweiten Faktor oder einem Wiederherstellungscode gefragt. Hast du beides nicht mehr, bitte um ein Zurücksetzen.",
+    "invitations.redeem.second_factor_reopen": "Dieses Konto hat einen zweiten Faktor, und der Haken, dass du danach gefragt wirst, war nicht gesetzt. Der Link ist nicht verbraucht: Öffne ihn noch einmal und setze den Haken.",
     "invitations.redeem.second_factor_required": "Setze zuerst den Haken. Der Link ist noch nicht verbraucht.",
     "invitations.redeem.reservation_gone": "Diese Einlösung ist nicht mehr offen. Öffne den Einladungslink noch einmal.",
     "invitations.redeem.start": "Los geht’s",

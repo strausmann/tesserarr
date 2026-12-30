@@ -11,6 +11,7 @@ use App\Http\Controllers\Controller;
 use App\Identity\LinkIntentService;
 use App\Identity\LinkRefused;
 use App\Identity\LoginMethod;
+use App\Invitations\InvitationNotRedeemable;
 use App\Mfa\SessionAuthContext;
 use App\Mfa\UpstreamBootstrap;
 use App\Models\User;
@@ -164,7 +165,7 @@ final class OidcLoginController extends Controller
         $message = $failed->reason === OidcSignInFailed::NO_ACCOUNT ? __('oidc.no_account') : __('oidc.failed');
 
         if ($flow?->intent === OidcFlow::REDEEM) {
-            return redirect()->route('invite.show')->withErrors(['token' => $failed->reason === OidcSignInFailed::INVITATION ? __('invitations.redeem.not_redeemable') : $message]);
+            return redirect()->route('invite.show')->withErrors(['token' => $failed->reason === OidcSignInFailed::INVITATION ? InvitationNotRedeemable::pageMessage($failed->getPrevious()) : $message]);
         }
 
         return redirect()->route('login')->withErrors(['oidc' => $message]);

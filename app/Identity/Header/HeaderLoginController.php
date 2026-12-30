@@ -15,6 +15,7 @@ use App\Identity\LinkIntentService;
 use App\Identity\LinkRefused;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
+use App\Invitations\InvitationNotRedeemable;
 use App\Invitations\InvitationService;
 use App\Mfa\MfaEvidence;
 use App\Mfa\SessionAuthContext;
@@ -137,7 +138,7 @@ final class HeaderLoginController extends Controller
         $message = $failed->reason === HeaderSignInFailed::NO_ACCOUNT ? __('header.no_account') : __('header.failed');
 
         if ($redeeming) {
-            return redirect()->route('invite.show')->withErrors(['token' => $failed->reason === HeaderSignInFailed::INVITATION ? __('invitations.redeem.not_redeemable') : $message]);
+            return redirect()->route('invite.show')->withErrors(['token' => $failed->reason === HeaderSignInFailed::INVITATION ? InvitationNotRedeemable::pageMessage($failed->getPrevious()) : $message]);
         }
 
         return redirect()->route('login')->withErrors(['header' => $message]);

@@ -412,7 +412,7 @@ it('does not use a recovery link up through a way that leaves the factor unprove
 
         return;
     }
-    $response->assertRedirect(route('invite.show'))->assertSessionHasErrors('token');
+    $response->assertRedirect(route('invite.show'))->assertSessionHasErrors(['token' => __('invitations.redeem.second_factor_reopen')]);
     $this->assertGuest('web');
     expect($invitation->redeemed_at)->toBeNull();
 
@@ -473,12 +473,13 @@ it('tells an account that still has to set a factor up to do that or to sign out
 it('answers a form and a background reload of an open page without sending it away', function () {
     [$user] = doorAccount('user', 'app');
     $inertia = ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) Inertia::getVersion()];
-    $required = ['error' => 'mfa_required', 'next' => 'challenge'];
+    $required = ['error' => 'mfa_required', 'next' => 'challenge', 'background' => false];
 
     $this->signedInWithPasswordOnly($user);
     $this->put('/account/pgp-key', ['pgp_public_key' => 'x'], $inertia)->assertForbidden()->assertJson($required);
     $this->get('/account', [...$inertia, 'X-Inertia-Partial-Component' => 'account/Security', 'X-Inertia-Partial-Data' => 'ways'])
-        ->assertForbidden()->assertJson($required);
+        ->assertForbidden()->assertJson([...$required, 'background' => true]);
+    $this->postJson('/broadcasting/auth')->assertForbidden()->assertJsonPath('background', true);
     // A visit is the person leaving the page anyway.
     $this->get('/account', $inertia)->assertRedirect(route('mfa.challenge'));
 });

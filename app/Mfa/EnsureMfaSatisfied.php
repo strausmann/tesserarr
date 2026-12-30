@@ -28,8 +28,9 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * A request that wants JSON (the session API) gets 403 `mfa_required` with
  * the next step instead, and so does an Inertia form or partial reload: the
- * open page keeps what was typed and says what is missing. Signing out
- * always works.
+ * open page keeps what was typed and says what is missing, and `background`
+ * tells it whether nobody pressed anything (a reload or the channel
+ * authorisation), which it announces only once. Signing out always works.
  *
  * A session of an auto-linked identity whose account has no second factor
  * (any more) is signed out instead of sent to set one up (task review I1).
@@ -125,7 +126,12 @@ final class EnsureMfaSatisfied
         $inertia = $request->header('X-Inertia') !== null;
         $onOpenPage = $inertia && (! $request->isMethod('GET') || $request->header('X-Inertia-Partial-Component') !== null);
         if ($onOpenPage || ($request->expectsJson() && ! $inertia)) {
-            return response()->json(['error' => 'mfa_required', 'next' => $enrol ? 'enroll' : 'challenge', 'message' => __('mfa.required')], 403);
+            return response()->json([
+                'error' => 'mfa_required',
+                'next' => $enrol ? 'enroll' : 'challenge',
+                'background' => $request->isMethod('GET') || $request->is('broadcasting/auth'),
+                'message' => __('mfa.required'),
+            ], 403);
         }
 
         // A page asked for comes back after the factor (url.intended); a form post does not.

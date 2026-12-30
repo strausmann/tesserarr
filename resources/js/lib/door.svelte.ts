@@ -20,8 +20,17 @@ export const doorPage = { path: (): string => window.location.pathname };
 /** Pages that are the way to the factor, or hold the proof of a link in memory: no dialog there. */
 const STAY = /^\/(mfa\/|invite|email\/confirm)/;
 
-/** The page the dialog was opened on: once per page, so requests in the background do not open it again. */
+/** The page the dialog was opened on: a request in the background opens it once per page, not again. */
 let openedOn: string | null = null;
+
+/** What a page without the dialog does instead (the redeem page shows the choice itself). */
+const elsewhere = new Set<(next: Step) => void>();
+
+export function onStay(listener: (next: Step) => void): () => void {
+    elsewhere.add(listener);
+
+    return () => void elsewhere.delete(listener);
+}
 
 export function closeDoor(): void {
     door.next = null;
@@ -33,7 +42,9 @@ export function resetDoor(): void {
     openedOn = null;
 }
 
-function stepOf(body: unknown): Step | null {
+type Refusal = { next: Step; background: boolean };
+
+function refusalOf(body: unknown): Refusal | null {
     let data = body;
     if (typeof data === 'string') {
         try {
@@ -42,20 +53,27 @@ function stepOf(body: unknown): Step | null {
             return null;
         }
     }
-    const { error, next } = (data ?? {}) as {
+    const { error, next, background } = (data ?? {}) as {
         error?: unknown;
         next?: unknown;
+        background?: unknown;
     };
 
     return error === 'mfa_required' &&
         (next === 'challenge' || next === 'enroll')
-        ? next
+        ? { next, background: background === true }
         : null;
 }
 
-function ask(next: Step): void {
+/** What somebody pressed asks every time; a request in the background only once per page. */
+function ask({ next, background }: Refusal): void {
     const path = doorPage.path();
-    if (STAY.test(path) || openedOn === path) {
+    if (STAY.test(path)) {
+        elsewhere.forEach((listener) => listener(next));
+
+        return;
+    }
+    if (background && openedOn === path) {
         return;
     }
     openedOn = path;
@@ -73,9 +91,9 @@ export async function followDoor(response: Response): Promise<void> {
     } catch {
         return;
     }
-    const next = stepOf(body);
-    if (next !== null) {
-        ask(next);
+    const refusal = refusalOf(body);
+    if (refusal !== null) {
+        ask(refusal);
     }
 }
 
@@ -95,10 +113,11 @@ export interface DoorSource {
 export function watchDoor(router: DoorSource): () => void {
     return router.on('httpException', (event) => {
         const response = event.detail?.response;
-        const next = response?.status === 403 ? stepOf(response.data) : null;
-        if (next !== null) {
+        const refusal =
+            response?.status === 403 ? refusalOf(response.data) : null;
+        if (refusal !== null) {
             event.preventDefault();
-            ask(next);
+            ask(refusal);
         }
     });
 }

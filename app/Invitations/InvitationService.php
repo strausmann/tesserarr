@@ -446,6 +446,8 @@ final class InvitationService
         $issuer = $this->issuerOf($invitation);
 
         $this->guard->lockAccounts([], [$issuer, $target]);
+        // Read again under the lock: a factor confirmed while this waited for it counts.
+        $target->refresh();
         if ($target->isBlocked()) {
             throw new RedemptionRefused(InvitationNotRedeemable::TARGET_LOCKED);
         }

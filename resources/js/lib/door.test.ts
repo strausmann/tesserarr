@@ -5,7 +5,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import DoorDialog from '@/components/DoorDialog.svelte';
 import { inlineFetch } from './app-api';
-import { door, doorPage, resetDoor, watchDoor } from './door.svelte';
+import { door, doorPage, onStay, resetDoor, watchDoor } from './door.svelte';
 import type { DoorSource } from './door.svelte';
 import * as page from './reload';
 import { appFetch } from './updates.svelte';
@@ -17,8 +17,8 @@ const answer = (status: number, body: string): void => {
     );
 };
 
-const required = (next: string): string =>
-    JSON.stringify({ error: 'mfa_required', next });
+const required = (next: string, background = true): string =>
+    JSON.stringify({ error: 'mfa_required', next, background });
 
 beforeEach(() => resetDoor());
 
@@ -37,7 +37,7 @@ describe('a 403 mfa_required on an open page', () => {
             const first = await appFetch('/api/v1/app/anything');
 
             expect(door.next).toBe(next);
-            expect(await first.json()).toEqual({ error: 'mfa_required', next });
+            expect(await first.json()).toEqual(JSON.parse(required(next)));
         },
     );
 
@@ -52,6 +52,30 @@ describe('a 403 mfa_required on an open page', () => {
         vi.spyOn(doorPage, 'path').mockReturnValue('/another');
         await appFetch('/api/v1/app/anything');
         expect(door.next).toBe('challenge');
+    });
+
+    it('asks again every time for what somebody pressed', async () => {
+        answer(403, required('challenge', false));
+
+        for (let press = 0; press < 3; press++) {
+            await appFetch('/api/v1/app/anything', { method: 'POST' });
+            expect(door.next).toBe('challenge');
+            door.next = null;
+        }
+    });
+
+    it('hands the refusal to a page without the dialog, as long as it listens', async () => {
+        vi.spyOn(doorPage, 'path').mockReturnValue('/invite');
+        answer(403, required('enroll', false));
+        const listener = vi.fn();
+        const stop = onStay(listener);
+
+        await appFetch('/invite/reserve', { method: 'POST' });
+        stop();
+        await appFetch('/invite/reserve', { method: 'POST' });
+
+        expect(listener.mock.calls).toEqual([['enroll']]);
+        expect(door.next).toBeNull();
     });
 
     it.each([

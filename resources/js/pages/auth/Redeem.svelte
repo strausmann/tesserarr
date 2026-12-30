@@ -18,6 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import PlexButton from '@/components/PlexButton.svelte';
     import Field from '@/components/ui/Field.svelte';
     import { appRequest } from '@/lib/app-api';
+    import { onStay, type Step } from '@/lib/door.svelte';
     import { locale, t } from '@/lib/i18n';
     import { reload } from '@/lib/reload';
     import { tokenFromHash, tokenFromInput } from '@/lib/invitations';
@@ -76,8 +77,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let acknowledged = $state(false);
     let leaving = $state(false);
     let leaveFailed = $state(false);
+    // Signed in elsewhere since the page was opened: the door refused what was pressed here.
+    let refused = $state<Step | null>(null);
+    const owed = $derived(owes ?? refused);
     const unproven = $derived(invitation?.unproven ?? []);
-    const shownStep = $derived(reservation ? 1 : step);
+    const shownStep = $derived(owed ? 0 : reservation ? 1 : step);
 
     const steps = 2;
 
@@ -95,6 +99,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         if (token !== '' && invitation === null) {
             look(token);
         }
+
+        return onStay((next) => (refused = next));
     });
 
     function reserve(): void {
@@ -220,7 +226,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {#if errors.token}
                     <p class="tr-error" role="alert">{errors.token}</p>
                 {/if}
-                {#if owes}
+                {#if owed}
                     <p role="status">{t('invitations.redeem.signed_in')}</p>
                     {#if leaveFailed}
                         <p class="tr-error" role="alert">
@@ -237,8 +243,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             {t('invitations.redeem.sign_out')}
                         </button>
                     {/if}
-                    <a class="tr-button self-start" href="/mfa/{owes}">
-                        {t(`invitations.redeem.to_${owes}`)}
+                    <a class="tr-button self-start" href="/mfa/{owed}">
+                        {t(`invitations.redeem.to_${owed}`)}
                     </a>
                 {:else}
                     {#if

@@ -1065,6 +1065,7 @@
     "invitations.redeem.second_factor_passkey": "This account already has a second factor. A new passkey counts as proof of its own.",
     "invitations.redeem.second_factor_password": "Afterwards you will be asked for your existing second factor or a recovery code. If you have neither any more, choose the passkey or ask for a reset.",
     "invitations.redeem.second_factor_password_only": "Afterwards you will be asked for your existing second factor or a recovery code. If you have neither any more, ask for a reset.",
+    "invitations.redeem.second_factor_reopen": "This account has a second factor, and the box saying you will be asked for it was not ticked. The link is not used up: open it again and tick the box.",
     "invitations.redeem.second_factor_required": "Tick the box first. The link is not used up yet.",
     "invitations.redeem.reservation_gone": "This redemption is no longer open. Open the invitation link again.",
     "invitations.redeem.start": "Let’s go",

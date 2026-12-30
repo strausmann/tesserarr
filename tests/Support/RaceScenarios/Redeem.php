@@ -29,8 +29,8 @@ final class Redeem implements RaceScenario
 
         try {
             $redeemed = $this->invitations->redeem($arguments[0], $claim, '192.0.2.1');
-        } catch (InvitationNotRedeemable) {
-            return ['outcome' => InvitationNotRedeemable::class];
+        } catch (InvitationNotRedeemable $e) {
+            return ['outcome' => InvitationNotRedeemable::class, 'reason' => $e->reason];
         }
 
         return ['outcome' => 'ok', 'user' => $redeemed->user->id, 'consumed' => $redeemed->consumed];
