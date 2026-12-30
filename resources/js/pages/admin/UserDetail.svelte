@@ -29,10 +29,25 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // (lock, recovery invitation, removal). What a section needs the server decides: `shares` and `entries` are
     // null for who may not see them, `removal` where removing is refused, `actions` for who may not manage users. The role and the lock are here, not on the
     // list (issue #282: a list row is a link, rare and destructive actions have a place of their own).
-    type Identity = { id: number; method: string; provider_key: string; name: string | null; provider_email: string | null; usable: boolean };
+    type Identity = {
+        id: number;
+        method: string;
+        provider_key: string;
+        name: string | null;
+        provider_email: string | null;
+        usable: boolean;
+    };
     // What the server refuses this person on this account, each action null or why not (App\Accounts\AccountActions).
-    type Refusal = 'self' | 'permissions' | 'last_operator' | 'invitations' | null;
-    type Actions = Record<'role' | 'email' | 'lock' | 'remove' | 'recover' | 'reset', Refusal>;
+    type Refusal =
+        | 'self'
+        | 'permissions'
+        | 'last_operator'
+        | 'invitations'
+        | null;
+    type Actions = Record<
+        'role' | 'email' | 'lock' | 'remove' | 'recover' | 'reset',
+        Refusal
+    >;
 
     let {
         account,
@@ -67,8 +82,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         mfa: Mfa;
     } = $props();
 
-    const shown = $derived(account.display_name.trim() !== '' ? account.display_name : account.username);
-    const shared = $derived(page.props as { permissions?: string[]; errors?: Record<string, string> });
+    const shown = $derived(
+        account.display_name.trim() !== ''
+            ? account.display_name
+            : account.username,
+    );
+    const shared = $derived(
+        page.props as {
+            permissions?: string[];
+            errors?: Record<string, string>;
+        },
+    );
     const granted = $derived(shared.permissions ?? []);
     const errors = $derived(shared.errors ?? {});
     const canManage = $derived(granted.includes('users.manage'));
@@ -76,24 +100,38 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const canRecover = $derived(actions?.recover === null);
 
     function why(refusal: Refusal | undefined): string | null {
-        return refusal ? t(`users.detail.blocked.${refusal}`, { name: shown }) : null;
+        return refusal
+            ? t(`users.detail.blocked.${refusal}`, { name: shown })
+            : null;
     }
 
     function roleLabel(name: string | null): string {
-        return name === 'operator' || name === 'user' ? t(`roles.name.${name}`) : (name ?? t('users.no_role'));
+        return name === 'operator' || name === 'user'
+            ? t(`roles.name.${name}`)
+            : (name ?? t('users.no_role'));
     }
 
     const role = $derived(roleLabel(account.role));
-    const date = (iso: string): string => new Date(iso).toLocaleDateString(locale(), { dateStyle: 'medium' });
+    const date = (iso: string): string =>
+        new Date(iso).toLocaleDateString(locale(), { dateStyle: 'medium' });
 
     // The ways to sign in, each with its state. A password or a passkey is the account's own; the others are identities.
     const ways = $derived.by(() => {
-        const of = (method: string) => identities.filter((identity) => identity.method === method);
+        const of = (method: string) =>
+            identities.filter((identity) => identity.method === method);
         const linked = (method: string, label: string) => {
             const found = of(method);
 
             return found.length === 0
-                ? [{ key: method, name: label, meta: t('users.ways.not_connected'), on: false, off: false }]
+                ? [
+                      {
+                          key: method,
+                          name: label,
+                          meta: t('users.ways.not_connected'),
+                          on: false,
+                          off: false,
+                      },
+                  ]
                 : found.map((identity) => ({
                       key: `${method}-${identity.id}`,
                       name: identityLabel(identity, t),
@@ -110,14 +148,35 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 meta:
                     mfa.passkeys.length === 0
                         ? t('users.ways.not_set_up')
-                        : mfa.passkeys.map((key) => (key.created_at ? t('users.ways.passkey_added', { name: key.name, date: date(key.created_at) }) : key.name)).join(', '),
+                        : mfa.passkeys
+                              .map((key) =>
+                                  key.created_at
+                                      ? t('users.ways.passkey_added', {
+                                            name: key.name,
+                                            date: date(key.created_at),
+                                        })
+                                      : key.name,
+                              )
+                              .join(', '),
                 on: mfa.passkeys.length > 0 && usable.passkey,
                 off: mfa.passkeys.length > 0 && !usable.passkey,
             },
-            { key: 'password', name: t('users.ways.password'), meta: t(account.password ? 'users.ways.set_up' : 'users.ways.not_set_up'), on: account.password && usable.password, off: account.password && !usable.password },
+            {
+                key: 'password',
+                name: t('users.ways.password'),
+                meta: t(
+                    account.password
+                        ? 'users.ways.set_up'
+                        : 'users.ways.not_set_up',
+                ),
+                on: account.password && usable.password,
+                off: account.password && !usable.password,
+            },
             ...linked('oidc', t('users.ways.oidc')),
             ...linked('plex', t('users.ways.plex')),
-            ...(of('header').length > 0 ? linked('header', t('users.ways.header')) : []),
+            ...(of('header').length > 0
+                ? linked('header', t('users.ways.header'))
+                : []),
         ];
     });
 
@@ -133,7 +192,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     function saveRole(): void {
         if (chosen) {
             roleMessageSeen = false;
-            router.put(`/users/${account.id}/role`, { role: chosen }, { preserveScroll: true, onSuccess: () => (chosenRole = null) });
+            router.put(
+                `/users/${account.id}/role`,
+                { role: chosen },
+                { preserveScroll: true, onSuccess: () => (chosenRole = null) },
+            );
         }
     }
 
@@ -161,11 +224,23 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <div class="tr-title-row">
                 <h1 class="tr-page-title tr-page-title--own">{shown}</h1>
                 <span class="tr-tag">{role}</span>
-                <span class="tr-tag" class:tr-tag--bad={account.locked_at}>{t(account.locked_at ? 'users.detail.locked' : 'users.detail.active')}</span>
+                <span class="tr-tag" class:tr-tag--bad={account.locked_at}>
+                    {t(
+                        account.locked_at
+                            ? 'users.detail.locked'
+                            : 'users.detail.active',
+                    )}
+                </span>
             </div>
             <p class="tr-lead wrap-anywhere">
-                {t('users.detail.username', { name: account.username })}{#if account.invited_at}
-                    · {t('users.detail.invited', { date: date(account.invited_at) })}{/if}
+                {t('users.detail.username', { name: account.username })}{#if
+                    account.invited_at
+                }
+                    ·
+                    {t('users.detail.invited', {
+                        date: date(account.invited_at),
+                    })}
+                {/if}
             </p>
         </div>
         <Link href="/users" class="tr-button">{t('users.back')}</Link>
@@ -177,7 +252,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <p class="tr-sub">
                 {t('users.detail.role_lead')}
                 {#if granted.includes('roles.manage')}
-                    {t('users.detail.role_lead_see')} <Link href="/roles">{t('roles.title')}</Link>.
+                    {t('users.detail.role_lead_see')}
+                    <Link href="/roles">{t('roles.title')}</Link>.
                 {/if}
                 {t('users.detail.role_lead_operator')}
             </p>
@@ -187,22 +263,38 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {#if actions.role}
                 <p class="tr-note" role="note">{why(actions.role)}</p>
             {:else}
-            <div class="tr-role-cell">
-                <select id="role-select" class="tr-select" aria-label={t('users.role_of', { name: shown })} value={chosen} onchange={(e) => { chosenRole = e.currentTarget.value; roleMessageSeen = true; }}>
-                    {#each roles as option (option)}
-                        <option value={option}>{roleLabel(option)}</option>
-                    {/each}
-                </select>
-                <button type="button" class="tr-button" disabled={chosen === (account.role ?? '')} onclick={saveRole}>
-                    {t('users.save_role')}
-                </button>
-            </div>
+                <div class="tr-role-cell">
+                    <select
+                        id="role-select"
+                        class="tr-select"
+                        aria-label={t('users.role_of', { name: shown })}
+                        value={chosen}
+                        onchange={(e) => {
+                            chosenRole = e.currentTarget.value;
+                            roleMessageSeen = true;
+                        }}
+                    >
+                        {#each roles as option (option)}
+                            <option value={option}>{roleLabel(option)}</option>
+                        {/each}
+                    </select>
+                    <button
+                        type="button"
+                        class="tr-button"
+                        disabled={chosen === (account.role ?? '')}
+                        onclick={saveRole}
+                    >
+                        {t('users.save_role')}
+                    </button>
+                </div>
             {/if}
         </section>
     {/if}
 
     <section aria-labelledby="h-methods" class="tr-panel">
-        <h2 id="h-methods" class="tr-panel-title">{t('users.detail.methods')}</h2>
+        <h2 id="h-methods" class="tr-panel-title">
+            {t('users.detail.methods')}
+        </h2>
         <ul class="tr-activity" aria-labelledby="h-methods">
             {#each ways as way (way.key)}
                 <li class="tr-activity-row tr-way">
@@ -210,7 +302,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         <span class="tr-activity-what">{way.name}</span>
                         <span class="tr-sub">{way.meta}</span>
                     </span>
-                    <span class="tr-tag" class:tr-tag--ok={way.on}>{t(way.on ? 'users.ways.active' : way.off ? 'users.ways.disabled' : 'users.ways.off')}</span>
+                    <span class="tr-tag" class:tr-tag--ok={way.on}>
+                        {t(
+                            way.on
+                                ? 'users.ways.active'
+                                : way.off
+                                  ? 'users.ways.disabled'
+                                  : 'users.ways.off',
+                        )}
+                    </span>
                 </li>
             {/each}
         </ul>
@@ -219,15 +319,28 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {/if}
     </section>
 
-    <SecondFactors userId={account.id} name={shown} {mfa} canReset={actions?.reset === null} blocked={why(actions?.reset)} onreset={() => router.reload({ only: ['mfa', 'entries'] })} />
+    <SecondFactors
+        userId={account.id}
+        name={shown}
+        {mfa}
+        canReset={actions?.reset === null}
+        blocked={why(actions?.reset)}
+        onreset={() => router.reload({ only: ['mfa', 'entries'] })}
+    />
 
     <section aria-labelledby="h-contact" class="tr-panel">
-        <h2 id="h-contact" class="tr-panel-title">{t('users.detail.contact')}</h2>
+        <h2 id="h-contact" class="tr-panel-title">
+            {t('users.detail.contact')}
+        </h2>
         <p class="tr-sub">{t('users.detail.contact_lead')}</p>
         <AccountEmailForm
             {email}
             action="/users/{account.id}/email"
-            release={actions && !actions.email ? `/users/${account.id}/email/pending` : null}
+            release={
+                actions && !actions.email
+                    ? `/users/${account.id}/email/pending`
+                    : null
+            }
             label={t('users.detail.email_of', { name: shown })}
             submit={t('users.detail.email_save')}
             locked={actions ? why(actions.email) : t('users.detail.read_only')}
@@ -236,17 +349,31 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     </section>
 
     {#if shares}
-        <SharesSeen name={shown} {shares} canManageShares={granted.includes('shares.manage')} />
+        <SharesSeen
+            name={shown}
+            {shares}
+            canManageShares={granted.includes('shares.manage')}
+        />
     {/if}
 
     {#if entries}
         <section aria-labelledby="h-entries" class="tr-panel">
             <div class="tr-panel-head">
-                <h2 id="h-entries" class="tr-panel-title">{t('users.detail.entries')}</h2>
-                <Link href="/audit?who=account:{account.id}&period=30d" class="tr-button">{t('users.detail.entries_filter')}</Link>
+                <h2 id="h-entries" class="tr-panel-title">
+                    {t('users.detail.entries')}
+                </h2>
+                <Link
+                    href="/audit?who=account:{account.id}&period=30d"
+                    class="tr-button"
+                >
+                    {t('users.detail.entries_filter')}
+                </Link>
             </div>
             {#if entries.length === 0}
-                <EmptyState title={t('users.detail.entries_empty')} body={t('users.detail.entries_empty_body')} />
+                <EmptyState
+                    title={t('users.detail.entries_empty')}
+                    body={t('users.detail.entries_empty_body')}
+                />
             {:else}
                 <ActivityList {entries} label={t('users.detail.entries')} />
             {/if}
@@ -254,8 +381,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {/if}
 
     {#if canManage && !account.self}
-        <section aria-labelledby="h-danger" class="tr-danger-zone flex flex-col flex-nowrap items-stretch gap-3 wrap-anywhere">
-            <h2 id="h-danger" class="tr-panel-title">{t('users.detail.danger')}</h2>
+        <section
+            aria-labelledby="h-danger"
+            class="tr-danger-zone flex flex-col flex-nowrap items-stretch gap-3 wrap-anywhere"
+        >
+            <h2 id="h-danger" class="tr-panel-title">
+                {t('users.detail.danger')}
+            </h2>
             <p>{t('users.detail.danger_lead', { name: shown })}</p>
             {#if errors.lock && !lockMessageSeen}
                 <p class="tr-error" role="alert">{errors.lock}</p>
@@ -271,26 +403,65 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {#if actions?.lock === null}
                 <div class="tr-danger-row">
                     <div>
-                        <h3 class="tr-danger-title">{t(account.locked_at ? 'users.unlock' : 'users.lock', { name: shown })}</h3>
-                        <p class="tr-sub">{t(account.locked_at ? 'users.detail.unlock_body' : 'users.detail.lock_body')}</p>
+                        <h3 class="tr-danger-title">
+                            {t(
+                                account.locked_at
+                                    ? 'users.unlock'
+                                    : 'users.lock',
+                                { name: shown },
+                            )}
+                        </h3>
+                        <p class="tr-sub">
+                            {t(
+                                account.locked_at
+                                    ? 'users.detail.unlock_body'
+                                    : 'users.detail.lock_body',
+                            )}
+                        </p>
                     </div>
                     {#if account.locked_at}
                         <!-- The text is short, the name is in the accessible name: a long name must not make the button wide. -->
-                        <button type="button" class="tr-button self-start" aria-label={t('users.unlock', { name: shown })} onclick={() => setLock(false)}>
+                        <button
+                            type="button"
+                            class="tr-button self-start"
+                            aria-label={t('users.unlock', { name: shown })}
+                            onclick={() => setLock(false)}
+                        >
                             {t('users.unlock_short')}
                         </button>
                     {:else if asking}
                         <div role="alert" class="flex flex-col gap-3">
                             <p>{t('users.detail.lock_ask', { name: shown })}</p>
                             <div class="flex flex-wrap gap-2">
-                                <button type="button" class="tr-button" onclick={() => (asking = false)}>{t('common.cancel')}</button>
-                                <button type="button" class="tr-button tr-button--danger" aria-label={t('users.lock', { name: shown })} onclick={() => setLock(true)}>
+                                <button
+                                    type="button"
+                                    class="tr-button"
+                                    onclick={() => (asking = false)}
+                                >
+                                    {t('common.cancel')}
+                                </button>
+                                <button
+                                    type="button"
+                                    class="tr-button tr-button--danger"
+                                    aria-label={t('users.lock', {
+                                        name: shown,
+                                    })}
+                                    onclick={() => setLock(true)}
+                                >
                                     {t('users.lock_short')}
                                 </button>
                             </div>
                         </div>
                     {:else}
-                        <button type="button" class="tr-button tr-button--danger self-start" aria-label={t('users.lock', { name: shown })} onclick={() => { asking = true; lockMessageSeen = true; }}>
+                        <button
+                            type="button"
+                            class="tr-button tr-button--danger self-start"
+                            aria-label={t('users.lock', { name: shown })}
+                            onclick={() => {
+                                asking = true;
+                                lockMessageSeen = true;
+                            }}
+                        >
                             {t('users.lock_short')}
                         </button>
                     {/if}
@@ -300,12 +471,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {#if canRecover}
                 <!-- Its own explanation, checkbox and link come with it: heading above, not beside. -->
                 <div class="tr-danger-row tr-danger-row--stacked">
-                    <h3 class="tr-danger-title">{t('users.detail.recovery_title')}</h3>
-                    <RecoveryInvitation userId={account.id} name={shown} hasAddress={email.confirmed !== null} />
+                    <h3 class="tr-danger-title">
+                        {t('users.detail.recovery_title')}
+                    </h3>
+                    <RecoveryInvitation
+                        userId={account.id}
+                        name={shown}
+                        hasAddress={email.confirmed !== null}
+                    />
                 </div>
             {:else if actions?.recover === 'invitations'}
                 <div class="tr-danger-row tr-danger-row--stacked">
-                    <h3 class="tr-danger-title">{t('users.detail.recovery_title')}</h3>
+                    <h3 class="tr-danger-title">
+                        {t('users.detail.recovery_title')}
+                    </h3>
                     <p class="tr-sub">{why(actions.recover)}</p>
                 </div>
             {/if}
@@ -313,15 +492,26 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {#if removal}
                 <div class="tr-danger-row">
                     <div>
-                        <h3 class="tr-danger-title">{t('users.remove.button')}</h3>
-                        <p class="tr-sub">{t('users.remove.lead', { name: shown })}</p>
+                        <h3 class="tr-danger-title">
+                            {t('users.remove.button')}
+                        </h3>
+                        <p class="tr-sub">
+                            {t('users.remove.lead', { name: shown })}
+                        </p>
                     </div>
-                    <RemoveAccount userId={account.id} name={shown} username={account.username} preview={removal} />
+                    <RemoveAccount
+                        userId={account.id}
+                        name={shown}
+                        username={account.username}
+                        preview={removal}
+                    />
                 </div>
             {/if}
 
             {#if actions?.remove === 'last_operator'}
-                <p class="tr-note" role="note">{t('users.detail.last_operator', { name: shown })}</p>
+                <p class="tr-note" role="note">
+                    {t('users.detail.last_operator', { name: shown })}
+                </p>
             {/if}
         </section>
     {/if}

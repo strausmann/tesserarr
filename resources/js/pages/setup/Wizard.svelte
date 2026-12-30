@@ -67,7 +67,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         leaving = true;
-        router.get('/first-run', { step }, { preserveScroll: false, onFinish: () => (leaving = false) });
+        router.get(
+            '/first-run',
+            { step },
+            { preserveScroll: false, onFinish: () => (leaving = false) },
+        );
     }
 
     function skip(): void {
@@ -75,7 +79,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         leaving = true;
-        router.post(`/first-run/steps/${row.step}/skip`, {}, { onFinish: () => (leaving = false) });
+        router.post(
+            `/first-run/steps/${row.step}/skip`,
+            {},
+            { onFinish: () => (leaving = false) },
+        );
     }
 
     // A connection was tested: the checklist is read again, the page stays on this step.
@@ -96,7 +104,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {:else if state === 'skipped'}
                 <path d="M6 1 L11 11 L1 11 Z" fill="currentColor" />
             {:else}
-                <circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+                <circle
+                    cx="6"
+                    cy="6"
+                    r="4.5"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                />
             {/if}
         </svg>
         <span>{label(state)}</span>
@@ -109,7 +124,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <header class="tr-wizard-bar">
         <div class="min-w-0">
             <h1 class="tr-wizard-title">{t('setup.wizard_title')}</h1>
-            <p class="tr-sub">{t('setup.card.progress', { done: progress.done, total: progress.total })}</p>
+            <p class="tr-sub">
+                {t('setup.card.progress', {
+                    done: progress.done,
+                    total: progress.total,
+                })}
+            </p>
         </div>
         <Link href="/dashboard" class="tr-button">{t('setup.close')}</Link>
     </header>
@@ -122,9 +142,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         <Link
                             href={stepHref(s.step)}
                             class="tr-wizard-step"
-                            aria-current={s.step === current ? 'step' : undefined}
+                            aria-current={
+                                s.step === current ? 'step' : undefined
+                            }
                         >
-                            <span class="tr-wizard-step-title">{t(`setup.step.${s.step}.title`)}</span>
+                            <span class="tr-wizard-step-title">
+                                {t(`setup.step.${s.step}.title`)}
+                            </span>
                             {@render mark(s.state)}
                         </Link>
                     </li>
@@ -136,54 +160,105 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <div class="tr-wizard-phone">
                 {#if position}
                     <p class="tr-wizard-phone-count" aria-live="polite">
-                        {t('setup.step_of', { n: position.index, total: position.total })}
+                        {t('setup.step_of', {
+                            n: position.index,
+                            total: position.total,
+                        })}
                     </p>
                 {/if}
                 <div class="tr-progress" aria-hidden="true">
-                    <span class="tr-progress-bar" style:width="{percent(progress)}%"></span>
+                    <span
+                        class="tr-progress-bar"
+                        style:width="{percent(progress)}%"
+                    ></span>
                 </div>
             </div>
 
             {#key current}
                 {#if row}
-                    <section class="tr-panel tr-wizard-panel" aria-labelledby="h-setup-step">
+                    <section
+                        class="tr-panel tr-wizard-panel"
+                        aria-labelledby="h-setup-step"
+                    >
                         <div class="tr-panel-head">
-                            <h2 id="h-setup-step" class="tr-panel-title">{t(`setup.step.${row.step}.title`)}</h2>
-                            <span class="tr-tag">{row.required ? t('setup.required') : t('setup.optional')}</span>
+                            <h2 id="h-setup-step" class="tr-panel-title">
+                                {t(`setup.step.${row.step}.title`)}
+                            </h2>
+                            <span class="tr-tag">
+                                {row.required
+                                    ? t('setup.required')
+                                    : t('setup.optional')}
+                            </span>
                         </div>
-                        <p class="tr-lead">{t(`setup.step.${row.step}.lead`)}</p>
+                        <p class="tr-lead">
+                            {t(`setup.step.${row.step}.lead`)}
+                        </p>
                         {@render mark(row.state)}
 
                         {#if !row.allowed}
-                            <p class="tr-note" role="note">{t('setup.needs')}</p>
+                            <p class="tr-note" role="note">
+                                {t('setup.needs')}
+                            </p>
                         {:else}
                             {#if row.connection}
                                 <!-- Keyed by the connection: a result shown for one is never shown beside another. -->
                                 {#key row.connection.slug}
-                                    <StepConnection connection={row.connection} primary={stepIsNext} onTested={tested} />
+                                    <StepConnection
+                                        connection={row.connection}
+                                        primary={stepIsNext}
+                                        onTested={tested}
+                                    />
                                 {/key}
                             {/if}
-                            {#if row.step === 'media_share' && plexConnections.length > 0}
+                            {#if
+                                row.step === 'media_share' &&
+                                plexConnections.length > 0
+                            }
                                 <!-- The proposals of the Plex servers that answer, here in the step; the page is evaluated again after the import. -->
                                 <PlexProposals
                                     connections={plexConnections}
                                     embedded
-                                    oncreated={() => router.reload({ only: ['steps', 'progress', 'complete'] })}
+                                    oncreated={() =>
+                                        router.reload({
+                                            only: [
+                                                'steps',
+                                                'progress',
+                                                'complete',
+                                            ],
+                                        })
+                                    }
                                 />
                             {/if}
                             <div class="tr-actions">
-                                <Link href={withReturn(row.href)} class="tr-button {stepIsNext && !hasConnection ? 'tr-button--primary' : ''}">
-                                    {row.connection ? t('setup.connection.edit') : t(`setup.step.${row.step}.action`)}
+                                <Link
+                                    href={withReturn(row.href)}
+                                    class="tr-button {stepIsNext &&
+                                    !hasConnection
+                                        ? 'tr-button--primary'
+                                        : ''}"
+                                >
+                                    {row.connection
+                                        ? t('setup.connection.edit')
+                                        : t(`setup.step.${row.step}.action`)}
                                 </Link>
                             </div>
                         {/if}
                     </section>
                 {:else}
-                    <section class="tr-panel tr-wizard-panel" aria-labelledby="h-setup-done">
+                    <section
+                        class="tr-panel tr-wizard-panel"
+                        aria-labelledby="h-setup-done"
+                    >
                         <h2 id="h-setup-done" class="tr-panel-title">
-                            {complete ? t('setup.complete.title') : t('setup.nothing.title')}
+                            {complete
+                                ? t('setup.complete.title')
+                                : t('setup.nothing.title')}
                         </h2>
-                        <p class="tr-lead">{complete ? t('setup.complete.body') : t('setup.nothing.body')}</p>
+                        <p class="tr-lead">
+                            {complete
+                                ? t('setup.complete.body')
+                                : t('setup.nothing.body')}
+                        </p>
                     </section>
                 {/if}
             {/key}
@@ -191,19 +266,39 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {#if dismissed}
                 <p class="tr-sub">
                     {t('setup.dismissed_note')}
-                    <button type="button" class="tr-link-button" onclick={showCard}>{t('setup.show_card')}</button>
+                    <button
+                        type="button"
+                        class="tr-link-button"
+                        onclick={showCard}
+                    >
+                        {t('setup.show_card')}
+                    </button>
                 </p>
             {/if}
         </div>
     </div>
 
     <footer class="tr-savebar tr-wizard-foot">
-        <button type="button" class="tr-button" onclick={() => go(around.previous)} disabled={around.previous === null || leaving}>
+        <button
+            type="button"
+            class="tr-button"
+            onclick={() => go(around.previous)}
+            disabled={around.previous === null || leaving}
+        >
             {t('setup.back')}
         </button>
-        <Link href="/dashboard" class="tr-button tr-wizard-later">{t('setup.later')}</Link>
+        <Link href="/dashboard" class="tr-button tr-wizard-later">
+            {t('setup.later')}
+        </Link>
         {#if row && canSkip(row)}
-            <button type="button" class="tr-button" onclick={skip} disabled={leaving}>{t('setup.skip')}</button>
+            <button
+                type="button"
+                class="tr-button"
+                onclick={skip}
+                disabled={leaving}
+            >
+                {t('setup.skip')}
+            </button>
         {/if}
         {#if around.next !== null}
             <button
@@ -215,7 +310,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {t('setup.next')}
             </button>
         {:else}
-            <Link href="/dashboard" class="tr-button {stepIsNext ? '' : 'tr-button--primary'}">{t('setup.finish')}</Link>
+            <Link
+                href="/dashboard"
+                class="tr-button {stepIsNext ? '' : 'tr-button--primary'}"
+            >
+                {t('setup.finish')}
+            </Link>
         {/if}
     </footer>
 </div>

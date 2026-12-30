@@ -21,13 +21,21 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         invitation,
         methods,
         needsUsername,
-    }: { invitation: number; methods: string[]; needsUsername: boolean } = $props();
+    }: { invitation: number; methods: string[]; needsUsername: boolean } =
+        $props();
 
-    const errors = $derived(((page.props as { errors?: Record<string, string> }).errors ?? {}) as Record<string, string>);
-    const rpId = $derived((page.props as { passkeys?: { rp_id?: string } }).passkeys?.rp_id ?? '');
+    const errors = $derived(
+        ((page.props as { errors?: Record<string, string> }).errors ??
+            {}) as Record<string, string>,
+    );
+    const rpId = $derived(
+        (page.props as { passkeys?: { rp_id?: string } }).passkeys?.rp_id ?? '',
+    );
 
     // svelte-ignore state_referenced_locally
-    let method = $state(methods.includes('passkey') ? 'passkey' : (methods[0] ?? ''));
+    let method = $state(
+        methods.includes('passkey') ? 'passkey' : (methods[0] ?? ''),
+    );
     let username = $state('');
     let password = $state('');
     let confirmation = $state('');
@@ -38,7 +46,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     const ready = $derived(
         (!needsUsername || username.trim().length >= 3) &&
-            (method === 'passkey' || (password !== '' && password === confirmation)),
+            (method === 'passkey' ||
+                (password !== '' && password === confirmation)),
     );
 
     async function submit(event: SubmitEvent): Promise<void> {
@@ -49,7 +58,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             busy = true;
             router.post(
                 `/invite/${invitation}/password`,
-                { ...(needsUsername ? { username: username.trim() } : {}), password, password_confirmation: confirmation },
+                {
+                    ...(needsUsername ? { username: username.trim() } : {}),
+                    password,
+                    password_confirmation: confirmation,
+                },
                 { onFinish: () => (busy = false) },
             );
 
@@ -58,14 +71,24 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
         busy = true;
         try {
-            const query = needsUsername ? `?username=${encodeURIComponent(username.trim())}` : '';
+            const query = needsUsername
+                ? `?username=${encodeURIComponent(username.trim())}`
+                : '';
             const response = (await Passkeys.register({
                 name: t('redeem.passkey_name'),
-                routes: { options: `/invite/${invitation}/passkey/options${query}`, submit: `/invite/${invitation}/passkey` },
+                routes: {
+                    options: `/invite/${invitation}/passkey/options${query}`,
+                    submit: `/invite/${invitation}/passkey`,
+                },
             })) as unknown as { redirect?: string };
             router.visit(response.redirect ?? '/');
         } catch (error) {
-            if (needsUsername && error instanceof ServerError && error.status === 422 && error.message === t('invitations.redeem.username_taken')) {
+            if (
+                needsUsername &&
+                error instanceof ServerError &&
+                error.status === 422 &&
+                error.message === t('invitations.redeem.username_taken')
+            ) {
                 usernameProblem = error.message;
             } else {
                 problem = explainPasskeyError(error, rpId).message;
@@ -76,11 +99,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 <form class="flex flex-col gap-4" onsubmit={submit} novalidate>
-    <h2 id="h-way" class="tr-redeem-title">{t('invitations.redeem.method_title')}</h2>
+    <h2 id="h-way" class="tr-redeem-title">
+        {t('invitations.redeem.method_title')}
+    </h2>
     <p class="tr-sub">{t('invitations.redeem.method_lead')}</p>
     <div role="radiogroup" aria-labelledby="h-way" class="flex flex-col gap-2">
         {#each methods as option (option)}
-            <button type="button" role="radio" aria-checked={method === option} class="tr-card-choice" onclick={() => (method = option)}>
+            <button
+                type="button"
+                role="radio"
+                aria-checked={method === option}
+                class="tr-card-choice"
+                onclick={() => (method = option)}
+            >
                 <span class="font-bold">{t(`redeem.method.${option}`)}</span>
                 <span class="tr-sub">{t(`redeem.method.${option}_hint`)}</span>
             </button>
@@ -98,15 +129,32 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         />
     {/if}
     {#if method === 'password'}
-        <Field purpose="new-password" label={t('redeem.password')} bind:value={password} required error={errors.password ?? null} />
-        <Field purpose="new-password" label={t('redeem.password_again')} bind:value={confirmation} required />
+        <Field
+            purpose="new-password"
+            label={t('redeem.password')}
+            bind:value={password}
+            required
+            error={errors.password ?? null}
+        />
+        <Field
+            purpose="new-password"
+            label={t('redeem.password_again')}
+            bind:value={confirmation}
+            required
+        />
     {/if}
 
     {#if problem || errors.credential}
         <p class="tr-error" role="alert">{problem || errors.credential}</p>
     {/if}
 
-    <button type="submit" class="tr-button tr-button--primary tr-redeem-next" disabled={busy || !ready}>
-        {method === 'passkey' ? t('redeem.create_passkey') : t('redeem.create_account')}
+    <button
+        type="submit"
+        class="tr-button tr-button--primary tr-redeem-next"
+        disabled={busy || !ready}
+    >
+        {method === 'passkey'
+            ? t('redeem.create_passkey')
+            : t('redeem.create_account')}
     </button>
 </form>

@@ -5,7 +5,9 @@ import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Collapsible from './Collapsible.svelte';
 
-const props = vi.hoisted(() => ({ value: { ui: { collapsed: {} as Record<string, boolean> } } }));
+const props = vi.hoisted(() => ({
+    value: { ui: { collapsed: {} as Record<string, boolean> } },
+}));
 vi.mock('@inertiajs/svelte', () => ({
     page: {
         get props() {
@@ -15,15 +17,25 @@ vi.mock('@inertiajs/svelte', () => ({
 }));
 
 let app: ReturnType<typeof mount> | undefined;
-const body = createRawSnippet(() => ({ render: () => '<p id="content">Three services are out of date</p>' }));
-const button = () => document.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+const body = createRawSnippet(() => ({
+    render: () => '<p id="content">Three services are out of date</p>',
+}));
+const button = () =>
+    document.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
 
 function render(extra: Record<string, unknown> = {}) {
     document.body.innerHTML = '';
     const save = vi.fn(async () => true);
     app = mount(Collapsible, {
         target: document.body,
-        props: { section: 'dashboard.attention', title: 'Needs attention', summary: '3 items', save, children: body, ...extra },
+        props: {
+            section: 'dashboard.attention',
+            title: 'Needs attention',
+            summary: '3 items',
+            save,
+            children: body,
+            ...extra,
+        },
     });
     flushSync();
 
@@ -40,7 +52,10 @@ describe('Collapsible', () => {
         render();
         expect(document.querySelector('h2 button')).toBe(button());
         expect(button().getAttribute('aria-expanded')).toBe('true');
-        expect(document.getElementById(button().getAttribute('aria-controls')!)?.hidden).toBe(false);
+        expect(
+            document.getElementById(button().getAttribute('aria-controls')!)
+                ?.hidden,
+        ).toBe(false);
     });
 
     it('shows the new state at once, stores the last one shortly after and shows the summary', async () => {
@@ -49,7 +64,10 @@ describe('Collapsible', () => {
         button().click();
         flushSync();
         expect(button().getAttribute('aria-expanded')).toBe('false');
-        expect(document.getElementById(button().getAttribute('aria-controls')!)?.hidden).toBe(true);
+        expect(
+            document.getElementById(button().getAttribute('aria-controls')!)
+                ?.hidden,
+        ).toBe(true);
         expect(document.body.textContent).toContain('3 items');
         button().click();
         button().click();
@@ -72,7 +90,9 @@ describe('Collapsible', () => {
         const save = render();
         button().click();
         flushSync();
-        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+        window.dispatchEvent(
+            new PageTransitionEvent('pagehide', { persisted: true }),
+        );
         expect(save).toHaveBeenCalledOnce();
         expect(save).toHaveBeenCalledWith('dashboard.attention', true);
     });
@@ -83,12 +103,19 @@ describe('Collapsible', () => {
         render({ save: undefined });
         button().click();
         // No pagehide: the request of the usual delay carries keepalive as well.
-        await vi.waitFor(() => expect(fetched).toHaveBeenCalledOnce(), { timeout: 2000 });
+        await vi.waitFor(() => expect(fetched).toHaveBeenCalledOnce(), {
+            timeout: 2000,
+        });
         await vi.waitFor(() => expect(fetched).toHaveBeenCalledOnce());
-        const [url, init] = fetched.mock.calls[0] as unknown as [string, RequestInit];
+        const [url, init] = fetched.mock.calls[0] as unknown as [
+            string,
+            RequestInit,
+        ];
         expect(url).toBe('/api/v1/app/me/ui/collapsed');
         expect(init.keepalive).toBe(true);
-        expect(init.body).toBe(JSON.stringify({ section: 'dashboard.attention', collapsed: true }));
+        expect(init.body).toBe(
+            JSON.stringify({ section: 'dashboard.attention', collapsed: true }),
+        );
         vi.unstubAllGlobals();
     });
 
@@ -106,7 +133,9 @@ describe('Collapsible', () => {
         const added = vi.spyOn(window, 'addEventListener');
         const removed = vi.spyOn(window, 'removeEventListener');
         render();
-        const listener = added.mock.calls.find(([type]) => type === 'pagehide')?.[1];
+        const listener = added.mock.calls.find(
+            ([type]) => type === 'pagehide',
+        )?.[1];
         expect(listener).toBeTypeOf('function');
         void unmount(app!);
         app = undefined;

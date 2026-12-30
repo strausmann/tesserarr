@@ -34,8 +34,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         ways = ['totp', 'recovery'],
     }: { mode?: 'sign_in' | 'session'; ways?: MfaWay[] } = $props();
 
-    const errors = $derived(((page.props as { errors?: Record<string, string> }).errors ?? {}) as Record<string, string>);
-    const rpId = $derived((page.props as { passkeys?: { rp_id?: string } }).passkeys?.rp_id ?? '');
+    const errors = $derived(
+        ((page.props as { errors?: Record<string, string> }).errors ??
+            {}) as Record<string, string>,
+    );
+    const rpId = $derived(
+        (page.props as { passkeys?: { rp_id?: string } }).passkeys?.rp_id ?? '',
+    );
     const target = (way: 'totp' | 'recovery') =>
         mode === 'sign_in' ? '/two-factor-challenge' : `/mfa/challenge/${way}`;
 
@@ -47,7 +52,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     $effect.pre(() => {
         // The passkey first when the account has one, else the app, else a code.
-        way = ways.includes('passkey') ? 'passkey' : ways.includes('totp') ? 'totp' : 'recovery';
+        way = ways.includes('passkey')
+            ? 'passkey'
+            : ways.includes('totp')
+              ? 'totp'
+              : 'recovery';
     });
 
     async function withPasskey(): Promise<void> {
@@ -66,7 +75,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         event.preventDefault();
         problem = '';
         busy = true;
-        const data = kind === 'totp' ? { code: code.replace(/\s+/g, '') } : { recovery_code: recovery.trim() };
+        const data =
+            kind === 'totp'
+                ? { code: code.replace(/\s+/g, '') }
+                : { recovery_code: recovery.trim() };
         router.post(target(kind), data, {
             onFinish: () => {
                 busy = false;
@@ -80,16 +92,56 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <div class="flex flex-col gap-5" aria-busy={busy}>
     {#if way === 'passkey'}
-        <button type="button" class="tr-button tr-button--primary" disabled={busy} onclick={withPasskey}>{t('mfa.challenge.with_passkey')}</button>
+        <button
+            type="button"
+            class="tr-button tr-button--primary"
+            disabled={busy}
+            onclick={withPasskey}
+        >
+            {t('mfa.challenge.with_passkey')}
+        </button>
     {:else if way === 'totp'}
-        <form class="flex flex-col gap-4" onsubmit={(event) => submit(event, 'totp')}>
-            <Field purpose="one-time-code" label={t('confirmation.code')} bind:value={code} required placeholder={t('confirmation.code_placeholder')} error={errors.code} />
-            <button type="submit" class="tr-button tr-button--primary" disabled={busy || !isCode(code)}>{t('mfa.challenge.continue')}</button>
+        <form
+            class="flex flex-col gap-4"
+            onsubmit={(event) => submit(event, 'totp')}
+        >
+            <Field
+                purpose="one-time-code"
+                label={t('confirmation.code')}
+                bind:value={code}
+                required
+                placeholder={t('confirmation.code_placeholder')}
+                error={errors.code}
+            />
+            <button
+                type="submit"
+                class="tr-button tr-button--primary"
+                disabled={busy || !isCode(code)}
+            >
+                {t('mfa.challenge.continue')}
+            </button>
         </form>
     {:else}
-        <form class="flex flex-col gap-4" onsubmit={(event) => submit(event, 'recovery')}>
-            <Field purpose="identifier" label={t('mfa.challenge.recovery_code')} bind:value={recovery} required placeholder="abcde-fghjk" hint={t('mfa.challenge.recovery_hint')} error={errors.recovery_code} />
-            <button type="submit" class="tr-button tr-button--primary" disabled={busy || !isRecoveryCode(recovery)}>{t('mfa.challenge.continue')}</button>
+        <form
+            class="flex flex-col gap-4"
+            onsubmit={(event) => submit(event, 'recovery')}
+        >
+            <Field
+                purpose="identifier"
+                label={t('mfa.challenge.recovery_code')}
+                bind:value={recovery}
+                required
+                placeholder="abcde-fghjk"
+                hint={t('mfa.challenge.recovery_hint')}
+                error={errors.recovery_code}
+            />
+            <button
+                type="submit"
+                class="tr-button tr-button--primary"
+                disabled={busy || !isRecoveryCode(recovery)}
+            >
+                {t('mfa.challenge.continue')}
+            </button>
         </form>
     {/if}
 
@@ -99,16 +151,40 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     <div class="flex flex-col gap-2">
         {#if way !== 'passkey' && ways.includes('passkey')}
-            <button type="button" class="tr-button" onclick={() => ((way = 'passkey'), (problem = ''))}>{t('mfa.challenge.use_passkey')}</button>
+            <button
+                type="button"
+                class="tr-button"
+                onclick={() => ((way = 'passkey'), (problem = ''))}
+            >
+                {t('mfa.challenge.use_passkey')}
+            </button>
         {/if}
         {#if way !== 'totp' && ways.includes('totp')}
-            <button type="button" class="tr-button" onclick={() => ((way = 'totp'), (problem = ''))}>{t('mfa.challenge.use_code')}</button>
+            <button
+                type="button"
+                class="tr-button"
+                onclick={() => ((way = 'totp'), (problem = ''))}
+            >
+                {t('mfa.challenge.use_code')}
+            </button>
         {/if}
         {#if way !== 'recovery' && ways.includes('recovery')}
-            <button type="button" class="tr-button" onclick={() => ((way = 'recovery'), (problem = ''))}>{t('mfa.challenge.use_recovery')}</button>
+            <button
+                type="button"
+                class="tr-button"
+                onclick={() => ((way = 'recovery'), (problem = ''))}
+            >
+                {t('mfa.challenge.use_recovery')}
+            </button>
         {/if}
         {#if mode === 'session'}
-            <button type="button" class="tr-button" onclick={() => router.post('/logout')}>{t('mfa.sign_out')}</button>
+            <button
+                type="button"
+                class="tr-button"
+                onclick={() => router.post('/logout')}
+            >
+                {t('mfa.sign_out')}
+            </button>
         {/if}
     </div>
 </div>

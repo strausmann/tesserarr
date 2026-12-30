@@ -65,8 +65,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     });
 
     let copied = $state(false);
-    const text = $derived(codesAsText(codes ?? [], t('account.codes.file_heading')));
-    const download = $derived(`data:text/plain;charset=utf-8,${encodeURIComponent(text)}`);
+    const text = $derived(
+        codesAsText(codes ?? [], t('account.codes.file_heading')),
+    );
+    const download = $derived(
+        `data:text/plain;charset=utf-8,${encodeURIComponent(text)}`,
+    );
 
     async function copyAll(): Promise<void> {
         try {
@@ -87,10 +91,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     <section aria-labelledby="h-codes-list" class="tr-panel">
         {#if loading}
-            <h2 id="h-codes-list" class="tr-panel-title">{t('account.codes.new_title')}</h2>
+            <h2 id="h-codes-list" class="tr-panel-title">
+                {t('account.codes.new_title')}
+            </h2>
             <p role="status">{t('account.codes.loading')}</p>
         {:else if codes && codes.length > 0}
-            <h2 id="h-codes-list" class="tr-panel-title">{t('account.codes.new_title')}</h2>
+            <h2 id="h-codes-list" class="tr-panel-title">
+                {t('account.codes.new_title')}
+            </h2>
             <p role="status">{t('account.codes.once')}</p>
             <ul class="tr-codes" aria-labelledby="h-codes-list">
                 {#each codes as code (code)}
@@ -98,16 +106,34 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {/each}
             </ul>
             <div class="flex flex-wrap gap-2">
-                <button type="button" class="tr-button" onclick={copyAll}>{copied ? t('account.codes.copied') : t('account.codes.copy')}</button>
-                <a class="tr-button" href={download} download="tesserarr-recovery-codes.txt">{t('account.codes.download')}</a>
+                <button type="button" class="tr-button" onclick={copyAll}>
+                    {copied
+                        ? t('account.codes.copied')
+                        : t('account.codes.copy')}
+                </button>
+                <a
+                    class="tr-button"
+                    href={download}
+                    download="tesserarr-recovery-codes.txt"
+                >
+                    {t('account.codes.download')}
+                </a>
             </div>
             <p class="tr-sub">{t('account.codes.keep')}</p>
         {:else if failed}
-            <h2 id="h-codes-list" class="tr-panel-title">{t('account.codes.new_title')}</h2>
-            <p class="tr-error" role="alert">{t('account.codes.load_failed')}</p>
-            <button type="button" class="tr-button self-start" onclick={load}>{t('account.codes.retry')}</button>
+            <h2 id="h-codes-list" class="tr-panel-title">
+                {t('account.codes.new_title')}
+            </h2>
+            <p class="tr-error" role="alert">
+                {t('account.codes.load_failed')}
+            </p>
+            <button type="button" class="tr-button self-start" onclick={load}>
+                {t('account.codes.retry')}
+            </button>
         {:else}
-            <h2 id="h-codes-list" class="tr-panel-title">{t('account.codes.state_title')}</h2>
+            <h2 id="h-codes-list" class="tr-panel-title">
+                {t('account.codes.state_title')}
+            </h2>
             <p>{t('account.codes.left', { left: remaining, total })}</p>
             {#if lost}
                 <p class="tr-error" role="alert">{t('account.codes.lost')}</p>
@@ -115,6 +141,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <p class="tr-sub">{t('account.codes.shown_once')}</p>
             {/if}
         {/if}
-        <Link href="/account" class="tr-button tr-button--primary self-start">{t('account.codes.done')}</Link>
+        <Link href="/account" class="tr-button tr-button--primary self-start">
+            {t('account.codes.done')}
+        </Link>
     </section>
 </div>

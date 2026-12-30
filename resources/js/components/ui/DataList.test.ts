@@ -5,14 +5,17 @@ import { flushSync, mount, tick, unmount } from 'svelte';
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const inertia = vi.hoisted(() => ({ page: { props: {} as Record<string, unknown>, url: '/' } }));
+const inertia = vi.hoisted(() => ({
+    page: { props: {} as Record<string, unknown>, url: '/' },
+}));
 
 vi.mock('@inertiajs/svelte', async (original) => ({
     ...(await original<Record<string, unknown>>()),
     page: inertia.page,
 }));
 
-const { default: Harness } = await import('@/test-support/DataListHarness.svelte');
+const { default: Harness } =
+    await import('@/test-support/DataListHarness.svelte');
 const { COMPACT_QUERY } = await import('@/lib/media.svelte');
 
 const rows = [
@@ -47,7 +50,10 @@ function stubMedia(isNarrow: boolean) {
 
 async function render(props: Record<string, unknown> = {}) {
     inertia.page.props = { translations: {}, errors: {} };
-    app = mount(Harness as Component<Record<string, unknown>>, { target: document.body, props: { rows, ...props } });
+    app = mount(Harness as Component<Record<string, unknown>>, {
+        target: document.body,
+        props: { rows, ...props },
+    });
     flushSync();
     await tick();
 }
@@ -61,7 +67,9 @@ async function settle() {
 }
 
 const q = (selector: string) => document.querySelector<HTMLElement>(selector);
-const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
+const all = (selector: string) => [
+    ...document.querySelectorAll<HTMLElement>(selector),
+];
 
 beforeEach(() => {
     document.body.innerHTML = '';
@@ -82,17 +90,32 @@ describe('DataList on a wide screen', () => {
 
         expect(q('table')?.getAttribute('aria-label')).toBe('Things');
         expect(q('ul.tr-cards')).toBeNull();
-        expect(all('thead th').map((th) => th.textContent?.trim())).toEqual(['Name', 'Role', 'When', 'row.actions']);
-        expect(all('tbody th[scope="colgroup"]').map((th) => th.textContent)).toEqual(['First', 'Second']);
+        expect(all('thead th').map((th) => th.textContent?.trim())).toEqual([
+            'Name',
+            'Role',
+            'When',
+            'row.actions',
+        ]);
+        expect(
+            all('tbody th[scope="colgroup"]').map((th) => th.textContent),
+        ).toEqual(['First', 'Second']);
         const dataRows = all('tbody tr[data-thing]');
         expect(dataRows).toHaveLength(3);
-        expect(dataRows[0].querySelector('th[scope="row"]')?.textContent).toContain('Alpha');
+        expect(
+            dataRows[0].querySelector('th[scope="row"]')?.textContent,
+        ).toContain('Alpha');
         expect(dataRows[0].getAttribute('aria-current')).toBe('true');
         expect(dataRows[1].getAttribute('aria-current')).toBeNull();
         // The group heading spans every column: title, two columns, the end.
-        expect(q('tbody th[scope="colgroup"]')?.getAttribute('colspan')).toBe('4');
+        expect(q('tbody th[scope="colgroup"]')?.getAttribute('colspan')).toBe(
+            '4',
+        );
         // A column marked nowrap keeps one line.
-        expect(dataRows[0].querySelectorAll('td')[1].classList.contains('tr-nowrap')).toBe(true);
+        expect(
+            dataRows[0]
+                .querySelectorAll('td')[1]
+                .classList.contains('tr-nowrap'),
+        ).toBe(true);
     });
 
     it('draws every action as an icon button with the full sentence as its name', async () => {
@@ -101,7 +124,11 @@ describe('DataList on a wide screen', () => {
         const edit = q('button[aria-label="Edit Alpha"]')!;
         expect(edit.getAttribute('title')).toBe('Edit Alpha');
         expect(edit.textContent?.trim()).toBe('');
-        expect(q('button[aria-label="Remove Alpha"]')?.classList.contains('tr-icon-button--danger')).toBe(true);
+        expect(
+            q('button[aria-label="Remove Alpha"]')?.classList.contains(
+                'tr-icon-button--danger',
+            ),
+        ).toBe(true);
         expect(q('[aria-haspopup="menu"]')).toBeNull();
     });
 
@@ -121,7 +148,9 @@ describe('DataList on a wide screen', () => {
         await render();
 
         const chevron = q('a.tr-row-open')!;
-        expect(new URL((chevron as HTMLAnchorElement).href).pathname).toBe('/things/1');
+        expect(new URL((chevron as HTMLAnchorElement).href).pathname).toBe(
+            '/things/1',
+        );
         expect(chevron.getAttribute('tabindex')).toBe('-1');
         // The link in the title is the one the keyboard and a screen reader meet; the chevron is a target for a thumb.
         expect(chevron.getAttribute('aria-label')).toBeNull();
@@ -161,7 +190,9 @@ describe('DataList on a wide screen', () => {
         await render({ withDetail: true });
 
         const detail = q('tr.tr-detail-row')!;
-        expect(detail.previousElementSibling?.getAttribute('data-thing')).toBe('2');
+        expect(detail.previousElementSibling?.getAttribute('data-thing')).toBe(
+            '2',
+        );
         expect(detail.querySelector('td')?.getAttribute('colspan')).toBe('4');
         expect(detail.textContent).toContain('More about Beta');
     });
@@ -174,26 +205,43 @@ describe('DataList on a phone', () => {
         await render();
 
         expect(q('table')).toBeNull();
-        expect(all('h3.tr-cards-group').map((h) => h.textContent)).toEqual(['First', 'Second']);
-        expect(all('ul.tr-cards').map((ul) => ul.getAttribute('aria-label'))).toEqual(['First', 'Second']);
+        expect(all('h3.tr-cards-group').map((h) => h.textContent)).toEqual([
+            'First',
+            'Second',
+        ]);
+        expect(
+            all('ul.tr-cards').map((ul) => ul.getAttribute('aria-label')),
+        ).toEqual(['First', 'Second']);
         const first = q('li[data-thing="1"]')!;
         expect(first.getAttribute('aria-current')).toBe('true');
-        expect(first.querySelector('.tr-card-title')?.textContent).toContain('Alpha');
+        expect(first.querySelector('.tr-card-title')?.textContent).toContain(
+            'Alpha',
+        );
         const role = first.querySelector('[data-column="role"]')!;
-        expect(role.querySelector('.tr-card-label')?.textContent?.trim()).toBe('Role');
-        expect(role.querySelector('.tr-card-value')?.textContent?.trim()).toBe('operator');
+        expect(role.querySelector('.tr-card-label')?.textContent?.trim()).toBe(
+            'Role',
+        );
+        expect(role.querySelector('.tr-card-value')?.textContent?.trim()).toBe(
+            'operator',
+        );
         // A column marked bare shows its value without a label.
         const when = first.querySelector('[data-column="when"]')!;
         expect(when.querySelector('.tr-card-label')).toBeNull();
-        expect(when.querySelector('.tr-card-value')?.textContent?.trim()).toBe('now');
+        expect(when.querySelector('.tr-card-value')?.textContent?.trim()).toBe(
+            'now',
+        );
     });
 
     it('folds several actions into one named menu button and keeps the chevron beside it', async () => {
         await render();
 
         const card = q('li[data-thing="1"]')!;
-        expect(card.querySelector('button[aria-label="Edit Alpha"]')).toBeNull();
-        const more = card.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+        expect(
+            card.querySelector('button[aria-label="Edit Alpha"]'),
+        ).toBeNull();
+        const more = card.querySelector<HTMLButtonElement>(
+            'button[aria-haspopup="menu"]',
+        )!;
         expect(more.getAttribute('aria-label')).toBe('row.more');
         expect(more.getAttribute('aria-expanded')).toBe('false');
         expect(card.querySelector('a.tr-row-open')).not.toBeNull();
@@ -203,7 +251,9 @@ describe('DataList on a phone', () => {
         await render({ actionCount: 1 });
 
         expect(q('[aria-haspopup="menu"]')).toBeNull();
-        expect(q('li[data-thing="1"] button[aria-label="Edit Alpha"]')).not.toBeNull();
+        expect(
+            q('li[data-thing="1"] button[aria-label="Edit Alpha"]'),
+        ).not.toBeNull();
     });
 
     it('opens the menu on the first entry, runs an entry, and closes', async () => {
@@ -216,7 +266,10 @@ describe('DataList on a phone', () => {
         await settle();
         expect(more.getAttribute('aria-expanded')).toBe('true');
         const items = all('[role="menuitem"]');
-        expect(items.map((i) => i.textContent?.trim())).toEqual(['Edit Beta', 'Remove Beta']);
+        expect(items.map((i) => i.textContent?.trim())).toEqual([
+            'Edit Beta',
+            'Remove Beta',
+        ]);
         expect(document.activeElement).toBe(items[0]);
         expect(items[1].classList.contains('tr-menu-item--danger')).toBe(true);
 
@@ -237,7 +290,13 @@ describe('DataList on a phone', () => {
         const menu = q('[role="menu"]')!;
         const items = all('[role="menuitem"]');
         const press = (key: string) => {
-            document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+            document.activeElement?.dispatchEvent(
+                new KeyboardEvent('keydown', {
+                    key,
+                    bubbles: true,
+                    cancelable: true,
+                }),
+            );
             flushSync();
         };
 
@@ -265,7 +324,13 @@ describe('DataList on a phone', () => {
         more.click();
         flushSync();
         await settle();
-        document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+        document.activeElement?.dispatchEvent(
+            new KeyboardEvent('keydown', {
+                key: 'Tab',
+                bubbles: true,
+                cancelable: true,
+            }),
+        );
         flushSync();
         expect(q('[role="menu"]')).toBeNull();
 
@@ -273,7 +338,9 @@ describe('DataList on a phone', () => {
         flushSync();
         await settle();
         expect(q('[role="menu"]')).not.toBeNull();
-        document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        document.body.dispatchEvent(
+            new Event('pointerdown', { bubbles: true }),
+        );
         flushSync();
         expect(q('[role="menu"]')).toBeNull();
 
@@ -290,7 +357,9 @@ describe('DataList on a phone', () => {
         await render({ withSummary: true });
 
         const card = q('li[data-thing="1"]')!;
-        expect(card.querySelector('.tr-card-title .what')?.textContent).toBe('Alpha did something');
+        expect(card.querySelector('.tr-card-title .what')?.textContent).toBe(
+            'Alpha did something',
+        );
         expect(card.querySelector('.title')).toBeNull();
         expect(card.querySelector('.tr-card-facts')).toBeNull();
 
@@ -299,14 +368,18 @@ describe('DataList on a phone', () => {
         stubMedia(false);
         await render({ withSummary: true });
         expect(q('table th .title')?.textContent).toBe('Alpha');
-        expect(all('thead th').map((th) => th.textContent?.trim())).toContain('Role');
+        expect(all('thead th').map((th) => th.textContent?.trim())).toContain(
+            'Role',
+        );
     });
 
     it('opens the detail inside the card of its row', async () => {
         await render({ withDetail: true });
 
         expect(all('.more')).toHaveLength(1);
-        expect(q('li[data-thing="2"] .tr-card-detail .more')?.textContent).toBe('More about Beta');
+        expect(q('li[data-thing="2"] .tr-card-detail .more')?.textContent).toBe(
+            'More about Beta',
+        );
         expect(q('li[data-thing="1"] .tr-card-detail')).toBeNull();
     });
 

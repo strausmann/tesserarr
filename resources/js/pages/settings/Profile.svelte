@@ -54,7 +54,7 @@
                     autocapitalize="none"
                     spellcheck={false}
                 />
-                <p class="text-ink-2 text-sm">{t('profile.username.hint')}</p>
+                <p class="text-sm text-ink-2">{t('profile.username.hint')}</p>
                 <InputError class="mt-2" message={errors.username} />
             </div>
 
@@ -74,10 +74,11 @@
                 <Button
                     type="submit"
                     disabled={processing}
-                    data-test="update-profile-button">Save</Button
+                    data-test="update-profile-button"
                 >
+                    Save
+                </Button>
             </div>
         {/snippet}
     </Form>
 </div>
-

@@ -28,11 +28,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         hint?: string | null;
     } = $props();
 
-    const safe = $derived(typeof href === 'string' && /^https?:\/\//i.test(href));
+    const safe = $derived(
+        typeof href === 'string' && /^https?:\/\//i.test(href),
+    );
 </script>
 
 {#if safe}
-    <a {href} target="_blank" rel="noopener noreferrer" class={text ? 'tr-open-text' : 'tr-open'} aria-label={label} title={label}>
+    <a
+        {href}
+        target="_blank"
+        rel="noopener noreferrer"
+        class={text ? 'tr-open-text' : 'tr-open'}
+        aria-label={label}
+        title={label}
+    >
         {#if text}<span>{text}</span>{/if}
         <ExternalLink size={text ? 16 : 18} aria-hidden="true" />
     </a>

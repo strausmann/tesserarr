@@ -61,8 +61,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 </script>
 
-<section class="tr-wizard-test" aria-labelledby="h-setup-test-{connection.slug}">
-    <h3 id="h-setup-test-{connection.slug}" class="tr-wizard-subtitle">{t('connections.test_title')}</h3>
+<section
+    class="tr-wizard-test"
+    aria-labelledby="h-setup-test-{connection.slug}"
+>
+    <h3 id="h-setup-test-{connection.slug}" class="tr-wizard-subtitle">
+        {t('connections.test_title')}
+    </h3>
     <p class="tr-break"><strong>{connection.name}</strong></p>
 
     <div role="status" class="flex flex-col gap-1.5">
@@ -74,7 +79,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <ConnectionState state={shown.state} />
             {#if shown.state === 'ok'}
                 <span class="tr-sub">
-                    {t('connections.version', { version: shown.version ?? '–' })}{shown.latency_ms !== null ? ` · ${shown.latency_ms} ms` : ''}
+                    {t('connections.version', {
+                        version: shown.version ?? '–',
+                    })}{shown.latency_ms !== null
+                        ? ` · ${shown.latency_ms} ms`
+                        : ''}
                 </span>
             {:else if shown.state !== 'unchecked'}
                 <span class="tr-error">{t(errorKey(shown))}</span>
@@ -83,9 +92,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     </div>
 
     <div class="tr-actions">
-        <button type="button" class="tr-button {primary ? 'tr-button--primary' : ''}" onclick={test} disabled={testing}>
+        <button
+            type="button"
+            class="tr-button {primary ? 'tr-button--primary' : ''}"
+            onclick={test}
+            disabled={testing}
+        >
             {testing ? t('connections.testing') : t('connections.test')}
         </button>
-        <Link href={withReturn(`/admin/connections/${connection.slug}`)} class="tr-button">{t('setup.connection.open')}</Link>
+        <Link
+            href={withReturn(`/admin/connections/${connection.slug}`)}
+            class="tr-button"
+        >
+            {t('setup.connection.open')}
+        </Link>
     </div>
 </section>

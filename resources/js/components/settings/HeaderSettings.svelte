@@ -25,7 +25,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let enabled = $state(false);
     let trust = $state('require_own');
     let busy = $state(false);
-    const errors = $derived((page.props as { errors?: Record<string, string> }).errors ?? {});
+    const errors = $derived(
+        (page.props as { errors?: Record<string, string> }).errors ?? {},
+    );
     $effect.pre(() => {
         enabled = header.enabled;
         trust = header.mfa_trust;
@@ -34,7 +36,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     async function save(event: SubmitEvent): Promise<void> {
         event.preventDefault();
         const next = { enabled, mfa_trust: trust };
-        if (headerNeedsProof(header, next) && !(await ensureConfirmed('header_sign_in', t('confirmation.action.header_sign_in')))) {
+        if (
+            headerNeedsProof(header, next) &&
+            !(await ensureConfirmed(
+                'header_sign_in',
+                t('confirmation.action.header_sign_in'),
+            ))
+        ) {
             return;
         }
         busy = true;
@@ -47,7 +55,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 </script>
 
-<form class="tr-panel flex flex-col gap-4" aria-labelledby="h-header" onsubmit={save}>
+<form
+    class="tr-panel flex flex-col gap-4"
+    aria-labelledby="h-header"
+    onsubmit={save}
+>
     <div>
         <h2 id="h-header" class="tr-panel-title">{t('header.title')}</h2>
         <p class="tr-sub">{t('header.lead')}</p>
@@ -58,43 +70,98 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <dt>{t('header.config.subject')}</dt>
         <dd><code>{header.subject_header}</code></dd>
         <dt>{t('header.config.name')}</dt>
-        <dd>{#if header.name_header}<code>{header.name_header}</code>{:else}{t('header.config.none')}{/if}</dd>
+        <dd>
+            {#if header.name_header}
+                <code>{header.name_header}</code>
+            {:else}
+                {t('header.config.none')}
+            {/if}
+        </dd>
         <dt>{t('header.config.email')}</dt>
-        <dd>{#if header.email_header}<code>{header.email_header}</code>{:else}{t('header.config.none')}{/if}</dd>
+        <dd>
+            {#if header.email_header}
+                <code>{header.email_header}</code>
+            {:else}
+                {t('header.config.none')}
+            {/if}
+        </dd>
         <dt>{t('header.config.secret_header')}</dt>
         <dd><code>{header.secret_header}</code></dd>
         <dt>{t('header.config.proxies')}</dt>
-        <dd>{#if header.proxies.length > 0}<code>{header.proxies.join(', ')}</code>{:else}{t('header.config.none')}{/if}</dd>
+        <dd>
+            {#if header.proxies.length > 0}
+                <code>{header.proxies.join(', ')}</code>
+            {:else}
+                {t('header.config.none')}
+            {/if}
+        </dd>
         <dt>{t('header.config.secret')}</dt>
-        <dd data-test="header-secret">{t(header.configured ? 'header.config.secret_set' : 'header.config.secret_missing')}</dd>
+        <dd data-test="header-secret">
+            {t(
+                header.configured
+                    ? 'header.config.secret_set'
+                    : 'header.config.secret_missing',
+            )}
+        </dd>
     </dl>
     <p class="tr-sub">{t('header.config.environment')}</p>
     {#if !header.stable}
-        <p class="tr-note" role="note" data-test="header-unstable">{t('header.unstable')}</p>
+        <p class="tr-note" role="note" data-test="header-unstable">
+            {t('header.unstable')}
+        </p>
     {/if}
     <label class="tr-check">
-        <input type="checkbox" role="switch" class="tr-switch" bind:checked={enabled} disabled={!header.configured && !header.enabled} aria-describedby="header-enabled-desc{errors.enabled ? ' header-enabled-error' : ''}" />
+        <input
+            type="checkbox"
+            role="switch"
+            class="tr-switch"
+            bind:checked={enabled}
+            disabled={!header.configured && !header.enabled}
+            aria-describedby="header-enabled-desc{errors.enabled
+                ? ' header-enabled-error'
+                : ''}"
+        />
         <span class="flex flex-col">
             <span class="font-bold">{t('header.enabled')}</span>
-            <span class="tr-sub" id="header-enabled-desc">{t('header.enabled_desc')}</span>
+            <span class="tr-sub" id="header-enabled-desc">
+                {t('header.enabled_desc')}
+            </span>
         </span>
     </label>
     {#if errors.enabled}
-        <p id="header-enabled-error" class="tr-field-error" role="alert">{errors.enabled}</p>
+        <p id="header-enabled-error" class="tr-field-error" role="alert">
+            {errors.enabled}
+        </p>
     {/if}
     <fieldset class="flex flex-col gap-2">
         <legend class="font-bold">{t('header.trust')}</legend>
         {#each header.options as option (option)}
             <label class="tr-choice-option">
-                <input type="radio" name="header-trust" value={option} bind:group={trust} />
+                <input
+                    type="radio"
+                    name="header-trust"
+                    value={option}
+                    bind:group={trust}
+                />
                 <span class="flex flex-col">
                     <span>{t('header.trust.' + option)}</span>
-                    <span class="tr-sub">{t('header.trust.' + option + '_desc')}</span>
+                    <span class="tr-sub">
+                        {t('header.trust.' + option + '_desc')}
+                    </span>
                 </span>
             </label>
         {/each}
     </fieldset>
     <div>
-        <button type="submit" class="tr-button tr-button--primary" disabled={busy || (enabled === header.enabled && trust === header.mfa_trust)}>{t('header.save')}</button>
+        <button
+            type="submit"
+            class="tr-button tr-button--primary"
+            disabled={
+                busy ||
+                (enabled === header.enabled && trust === header.mfa_trust)
+            }
+        >
+            {t('header.save')}
+        </button>
     </div>
 </form>

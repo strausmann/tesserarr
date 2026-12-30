@@ -27,13 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <button type="button" id="outside">Outside</button>
 <p id="closed">{closed}</p>
 
-<Dialog
-    bind:open
-    {title}
-    label="Add share"
-    {variant}
-    onclose={() => closed++}
->
+<Dialog bind:open {title} label="Add share" {variant} onclose={() => closed++}>
     <input
         id="field"
         aria-label="Folder"

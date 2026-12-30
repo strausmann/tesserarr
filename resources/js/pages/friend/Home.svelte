@@ -23,7 +23,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         tokens = [],
         tokens_total = 0,
         shares = [],
-    }: { tokens?: Token[]; tokens_total?: number; shares?: ShareRow[] } = $props();
+    }: {
+        tokens?: Token[];
+        tokens_total?: number;
+        shares?: ShareRow[];
+    } = $props();
 </script>
 
 <AppHead title={t('nav.catalog')} />
@@ -46,22 +50,33 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 body={t('friend.tokens.empty.body')}
             />
         {:else}
-            <ul class="flex flex-col gap-1" aria-label={t('friend.tokens.title')}>
+            <ul
+                class="flex flex-col gap-1"
+                aria-label={t('friend.tokens.title')}
+            >
                 {#each tokens as token (token.id)}
                     <li>{token.name}</li>
                 {/each}
             </ul>
             {#if tokens_total > tokens.length}
-                <p class="tr-sub">{t('friend.tokens.more', { count: tokens_total - tokens.length })}</p>
+                <p class="tr-sub">
+                    {t('friend.tokens.more', {
+                        count: tokens_total - tokens.length,
+                    })}
+                </p>
             {/if}
         {/if}
         <div>
-            <Link href="/tokens" class="tr-button">{t('friend.tokens.manage')}</Link>
+            <Link href="/tokens" class="tr-button">
+                {t('friend.tokens.manage')}
+            </Link>
         </div>
     </section>
 
     <section class="tr-panel" aria-labelledby="h-account">
-        <h2 id="h-account" class="tr-panel-title">{t('friend.account.title')}</h2>
+        <h2 id="h-account" class="tr-panel-title">
+            {t('friend.account.title')}
+        </h2>
         <p class="text-ink-2">{t('friend.account.text')}</p>
         <div>
             <Link href="/account" class="tr-button">

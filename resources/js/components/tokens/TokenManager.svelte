@@ -53,10 +53,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let revokeError = $state<string | null>(null);
 
     // The token shown in detail: the chosen one, else the newest.
-    const selected = $derived(tokens.find((tk) => tk.id === selectedId) ?? tokens[0] ?? null);
+    const selected = $derived(
+        tokens.find((tk) => tk.id === selectedId) ?? tokens[0] ?? null,
+    );
 
     const dateFormat = $derived(
-        new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }),
+        new Intl.DateTimeFormat(locale(), {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+        }),
     );
 
     function format(iso: string | null): string {
@@ -68,7 +73,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return '';
         }
 
-        return token.owner.display_name.trim() !== '' ? token.owner.display_name : token.owner.username;
+        return token.owner.display_name.trim() !== ''
+            ? token.owner.display_name
+            : token.owner.username;
     }
 
     function permissionsOf(token: TokenRow): string {
@@ -105,7 +112,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <div class="tr-page">
     <header class="tr-page-header">
         <div>
-            <h1 class="tr-page-title">{t(scope === 'all' ? 'tokens.title' : 'tokens.title_own')}</h1>
+            <h1 class="tr-page-title">
+                {t(scope === 'all' ? 'tokens.title' : 'tokens.title_own')}
+            </h1>
             <p class="tr-lead">{t('tokens.lead')}</p>
         </div>
     </header>
@@ -128,23 +137,40 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <h2 id="h-token-list" class="tr-panel-title">{t('tokens.existing')}</h2>
 
         {#if tokens.length === 0}
-            <EmptyState title={t('tokens.empty.title')} body={t('tokens.empty.body')} />
+            <EmptyState
+                title={t('tokens.empty.title')}
+                body={t('tokens.empty.body')}
+            />
         {:else}
             <DataList
                 label={t('tokens.existing')}
                 rows={tokens}
                 rowKey={(token) => token.id}
                 {columns}
-                titleHeader={t(scope === 'all' ? 'tokens.col.name_owner' : 'tokens.col.name')}
-                open={{ href: () => '#token-detail', label: (token) => t('row.open', { name: token.name }), onclick: (token) => (selectedId = token.id) }}
+                titleHeader={t(
+                    scope === 'all'
+                        ? 'tokens.col.name_owner'
+                        : 'tokens.col.name',
+                )}
+                open={{
+                    href: () => '#token-detail',
+                    label: (token) => t('row.open', { name: token.name }),
+                    onclick: (token) => (selectedId = token.id),
+                }}
                 current={(token) => selected?.id === token.id}
                 detailOf={(token) => selected?.id === token.id}
             >
                 <!-- The detail opens right under its token, so a long list does not hide it behind the last row. -->
                 {#snippet detail(token)}
-                    <section id="token-detail" class="tr-panel" aria-labelledby="h-token-detail">
+                    <section
+                        id="token-detail"
+                        class="tr-panel"
+                        aria-labelledby="h-token-detail"
+                    >
                         <div>
-                            <h2 id="h-token-detail" class="tr-panel-title">{t('tokens.detail', { name: token.name })}</h2>
+                            <h2 id="h-token-detail" class="tr-panel-title">
+                                {t('tokens.detail', { name: token.name })}
+                            </h2>
                             <p class="tr-sub">{t('tokens.detail_note')}</p>
                         </div>
                         <dl class="tr-token-facts">
@@ -155,18 +181,40 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             <dt>{t('tokens.permissions')}</dt>
                             <dd>{permissionsOf(token)}</dd>
                             <dt>{t('tokens.col.last_used')}</dt>
-                            <dd>{token.last_used_at ? format(token.last_used_at) : t('tokens.never_used')}</dd>
+                            <dd>
+                                {token.last_used_at
+                                    ? format(token.last_used_at)
+                                    : t('tokens.never_used')}
+                            </dd>
                             <dt>{t('tokens.col.expires')}</dt>
-                            <dd>{token.expires_at ? format(token.expires_at) : t('tokens.never')}</dd>
+                            <dd>
+                                {token.expires_at
+                                    ? format(token.expires_at)
+                                    : t('tokens.never')}
+                            </dd>
                         </dl>
 
                         {#if token.mine || can.revoke_any}
-                            <section class="tr-danger-zone" aria-labelledby="h-token-danger">
+                            <section
+                                class="tr-danger-zone"
+                                aria-labelledby="h-token-danger"
+                            >
                                 <div>
-                                    <h3 id="h-token-danger" class="tr-panel-title">{t('tokens.danger')}</h3>
-                                    <p class="text-ink-2">{t('tokens.danger_text')}</p>
+                                    <h3
+                                        id="h-token-danger"
+                                        class="tr-panel-title"
+                                    >
+                                        {t('tokens.danger')}
+                                    </h3>
+                                    <p class="text-ink-2">
+                                        {t('tokens.danger_text')}
+                                    </p>
                                 </div>
-                                <button type="button" class="tr-button tr-button--danger" onclick={() => (confirming = true)}>
+                                <button
+                                    type="button"
+                                    class="tr-button tr-button--danger"
+                                    onclick={() => (confirming = true)}
+                                >
                                     {t('tokens.revoke')}
                                 </button>
                             </section>
@@ -174,12 +222,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     </section>
                 {/snippet}
                 {#snippet title(token)}
-                    <a href="#token-detail" class="tr-row-link font-bold" onclick={() => (selectedId = token.id)}>
+                    <a
+                        href="#token-detail"
+                        class="tr-row-link font-bold"
+                        onclick={() => (selectedId = token.id)}
+                    >
                         {token.name}
                     </a>
                     {#if scope === 'all'}
                         <span class="tr-sub">
-                            {ownerName(token)}{#if token.mine}{' · '}{t('users.you')}{/if}
+                            {ownerName(token)}{#if token.mine}
+                                {' · '}{t('users.you')}
+                            {/if}
                         </span>
                     {/if}
                 {/snippet}
@@ -187,18 +241,28 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {#snippet summary(token)}
                     {@render title(token)}
                     <span class="tr-sub tr-card-meta">
-                        {t('tokens.col.last_used')}: {token.last_used_at ? format(token.last_used_at) : t('tokens.never_used')}{' · '}{t(
+                        {t('tokens.col.last_used')}:
+                        {token.last_used_at
+                            ? format(token.last_used_at)
+                            : t('tokens.never_used')}{' · '}{t(
                             'tokens.col.expires',
-                        )}: {token.expires_at ? format(token.expires_at) : t('tokens.never')}
+                        )}:
+                        {token.expires_at
+                            ? format(token.expires_at)
+                            : t('tokens.never')}
                     </span>
                 {/snippet}
                 {#snippet cell(token, column)}
                     {#if column.key === 'permissions'}
                         {permissionsOf(token)}
                     {:else if column.key === 'last_used'}
-                        {token.last_used_at ? format(token.last_used_at) : t('tokens.never_used')}
+                        {token.last_used_at
+                            ? format(token.last_used_at)
+                            : t('tokens.never_used')}
                     {:else}
-                        {token.expires_at ? format(token.expires_at) : t('tokens.never')}
+                        {token.expires_at
+                            ? format(token.expires_at)
+                            : t('tokens.never')}
                     {/if}
                 {/snippet}
             </DataList>
@@ -206,16 +270,27 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     </section>
 
     {#if selected}
-        <Dialog bind:open={confirming} title={t('tokens.revoke_title', { name: selected.name })}>
+        <Dialog
+            bind:open={confirming}
+            title={t('tokens.revoke_title', { name: selected.name })}
+        >
             <p>{t('tokens.revoke_confirm')}</p>
             {#if revokeError}
                 <p class="tr-error" role="alert">{revokeError}</p>
             {/if}
             {#snippet footer()}
-                <button type="button" class="tr-button" onclick={() => (confirming = false)}>
+                <button
+                    type="button"
+                    class="tr-button"
+                    onclick={() => (confirming = false)}
+                >
                     {t('tokens.keep')}
                 </button>
-                <button type="button" class="tr-button tr-button--danger" onclick={revoke}>
+                <button
+                    type="button"
+                    class="tr-button tr-button--danger"
+                    onclick={revoke}
+                >
                     {t('tokens.revoke_now')}
                 </button>
             {/snippet}

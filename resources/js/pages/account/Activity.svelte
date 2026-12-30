@@ -31,9 +31,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     </header>
 
     <section aria-labelledby="h-entries" class="tr-panel">
-        <h2 id="h-entries" class="tr-panel-title">{t('account.activity.entries')}</h2>
+        <h2 id="h-entries" class="tr-panel-title">
+            {t('account.activity.entries')}
+        </h2>
         {#if entries.length === 0}
-            <EmptyState title={t('account.activity.empty.title')} body={t('account.activity.empty.body')} />
+            <EmptyState
+                title={t('account.activity.empty.title')}
+                body={t('account.activity.empty.body')}
+            />
         {:else}
             <ActivityList {entries} label={t('account.activity.entries')} />
         {/if}

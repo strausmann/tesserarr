@@ -39,9 +39,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     ];
     const open = $derived(
         withOpen === 'link'
-            ? { href: (row: Item) => `/things/${row.id}`, label: (row: Item) => `Open ${row.name}` }
+            ? {
+                  href: (row: Item) => `/things/${row.id}`,
+                  label: (row: Item) => `Open ${row.name}`,
+              }
             : withOpen === 'hash'
-              ? { href: () => '#detail', label: (row: Item) => `Open ${row.name}`, onclick: onopen }
+              ? {
+                    href: () => '#detail',
+                    label: (row: Item) => `Open ${row.name}`,
+                    onclick: onopen,
+                }
               : withOpen === 'dialog'
                 ? { label: (row: Item) => `Open ${row.name}`, onclick: onopen }
                 : undefined,
@@ -81,9 +88,22 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <RowActions
                 name={row.name}
                 actions={[
-                    { key: 'edit', label: `Edit ${row.name}`, icon: Pencil, onclick: () => onedit(row) },
+                    {
+                        key: 'edit',
+                        label: `Edit ${row.name}`,
+                        icon: Pencil,
+                        onclick: () => onedit(row),
+                    },
                     ...(actionCount === 2
-                        ? [{ key: 'remove', label: `Remove ${row.name}`, icon: Trash2, danger: true, onclick: () => onremove(row) }]
+                        ? [
+                              {
+                                  key: 'remove',
+                                  label: `Remove ${row.name}`,
+                                  icon: Trash2,
+                                  danger: true,
+                                  onclick: () => onremove(row),
+                              },
+                          ]
                         : []),
                 ]}
             />

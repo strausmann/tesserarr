@@ -27,7 +27,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // the addresses the sign-in providers reported, the language and the own
     // activity; tokens, the PGP key, passkeys, TOTP and the sign-in methods
     // join with their tasks.
-    type Identity = { id: number; method: string; provider_key: string; name: string | null; email: string | null };
+    type Identity = {
+        id: number;
+        method: string;
+        provider_key: string;
+        name: string | null;
+        email: string | null;
+    };
 
     let {
         account,
@@ -49,7 +55,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         activity: ActivityEntry[];
     } = $props();
 
-    const shown = $derived(account.display_name.trim() !== '' ? account.display_name : account.username);
+    const shown = $derived(
+        account.display_name.trim() !== ''
+            ? account.display_name
+            : account.username,
+    );
 </script>
 
 <AppHead title={t('account.title')} />
@@ -58,14 +68,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <header class="tr-page-header">
         <div>
             <h1 class="tr-page-title">{t('account.title')}</h1>
-            <p class="tr-lead">{t('account.lead', { name: shown, username: account.username })}</p>
+            <p class="tr-lead">
+                {t('account.lead', { name: shown, username: account.username })}
+            </p>
         </div>
-        <Link href="/settings/profile" class="tr-button">{t('account.edit_profile')}</Link>
+        <Link href="/settings/profile" class="tr-button">
+            {t('account.edit_profile')}
+        </Link>
     </header>
 
     <div class="tr-settings-grid tr-settings-grid--two">
         <section aria-labelledby="h-email" class="tr-panel">
-            <h2 id="h-email" class="tr-panel-title">{t('account.email.title')}</h2>
+            <h2 id="h-email" class="tr-panel-title">
+                {t('account.email.title')}
+            </h2>
             <p class="tr-sub">{t('account.email.lead')}</p>
             <AccountEmailForm
                 {email}
@@ -74,7 +90,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 label={t('account.email.field')}
                 submit={t('account.email.save')}
                 {suggestion}
-                locked={email.confirmed !== null ? t('account.email.disabled.confirmed_exists') : null}
+                locked={
+                    email.confirmed !== null
+                        ? t('account.email.disabled.confirmed_exists')
+                        : null
+                }
             />
         </section>
 
@@ -83,10 +103,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     <PgpKey fingerprint={pgp.fingerprint} status={pgp.state ?? null} />
 
-    <ConnectedWays {ways} hasFactor={security.passkeys > 0 || security.two_factor} />
+    <ConnectedWays
+        {ways}
+        hasFactor={security.passkeys > 0 || security.two_factor}
+    />
 
     <section aria-labelledby="h-identities" class="tr-panel">
-        <h2 id="h-identities" class="tr-panel-title">{t('account.identities.title')}</h2>
+        <h2 id="h-identities" class="tr-panel-title">
+            {t('account.identities.title')}
+        </h2>
         {#if identities.length === 0}
             <p class="tr-sub">{t('account.identities.none')}</p>
         {:else}
@@ -95,7 +120,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     <li class="tr-activity-row">
                         <span class="tr-tag">{identityLabel(identity, t)}</span>
                         <span class="tr-sub">
-                            {t('users.provider_email')}: <span class="tr-email-address">{identity.email ?? t('users.none')}</span>
+                            {t('users.provider_email')}:
+                            <span class="tr-email-address">
+                                {identity.email ?? t('users.none')}
+                            </span>
                         </span>
                     </li>
                 {/each}
@@ -104,17 +132,29 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     </section>
 
     <section aria-labelledby="h-display" class="tr-panel">
-        <h2 id="h-display" class="tr-panel-title">{t('account.display.title')}</h2>
+        <h2 id="h-display" class="tr-panel-title">
+            {t('account.display.title')}
+        </h2>
         <LanguageChoice />
     </section>
 
     <section aria-labelledby="h-activity" class="tr-panel">
-        <h2 id="h-activity" class="tr-panel-title">{t('account.activity.title')}</h2>
+        <h2 id="h-activity" class="tr-panel-title">
+            {t('account.activity.title')}
+        </h2>
         {#if activity.length === 0}
-            <EmptyState title={t('account.activity.empty.title')} body={t('account.activity.empty.body')} />
+            <EmptyState
+                title={t('account.activity.empty.title')}
+                body={t('account.activity.empty.body')}
+            />
         {:else}
-            <ActivityList entries={activity} label={t('account.activity.title')} />
-            <Link href="/account/activity" class="tr-button self-start">{t('account.activity.all')}</Link>
+            <ActivityList
+                entries={activity}
+                label={t('account.activity.title')}
+            />
+            <Link href="/account/activity" class="tr-button self-start">
+                {t('account.activity.all')}
+            </Link>
         {/if}
     </section>
 </div>

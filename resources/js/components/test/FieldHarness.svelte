@@ -12,7 +12,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         value = '',
         error = null,
         hint = '',
-    }: { purpose?: FieldPurpose; value?: string; error?: string | null; hint?: string } = $props();
+    }: {
+        purpose?: FieldPurpose;
+        value?: string;
+        error?: string | null;
+        hint?: string;
+    } = $props();
 
     // svelte-ignore state_referenced_locally
     let current = $state(value);

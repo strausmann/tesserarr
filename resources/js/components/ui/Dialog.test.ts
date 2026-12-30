@@ -6,14 +6,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Harness from '../test/DialogHarness.svelte';
 
 vi.mock('@inertiajs/svelte', () => ({
-    page: { props: { translations: { 'dialog.close': 'Close', 'nav.close': 'Close menu' } } },
+    page: {
+        props: {
+            translations: {
+                'dialog.close': 'Close',
+                'nav.close': 'Close menu',
+            },
+        },
+    },
 }));
 
 let app: ReturnType<typeof mount>;
 const $ = (sel: string) => document.querySelector<HTMLElement>(sel);
 const press = (key: string, shiftKey = false) =>
     document.activeElement!.dispatchEvent(
-        new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }),
+        new KeyboardEvent('keydown', {
+            key,
+            shiftKey,
+            bubbles: true,
+            cancelable: true,
+        }),
     );
 
 async function openDialog(props: Record<string, unknown> = {}) {
@@ -35,7 +47,10 @@ describe('Dialog', () => {
         await openDialog();
         const dialog = $('[role=dialog]')!;
         expect(dialog.getAttribute('aria-modal')).toBe('true');
-        expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent).toBe('Add share');
+        expect(
+            document.getElementById(dialog.getAttribute('aria-labelledby')!)
+                ?.textContent,
+        ).toBe('Add share');
         expect(document.activeElement?.id).toBe('field');
     });
 
@@ -43,7 +58,9 @@ describe('Dialog', () => {
         await openDialog();
         $('#save')!.focus();
         press('Tab');
-        expect(document.activeElement?.getAttribute('aria-label')).toBe('Close');
+        expect(document.activeElement?.getAttribute('aria-label')).toBe(
+            'Close',
+        );
         press('Tab', true);
         expect(document.activeElement?.id).toBe('save');
     });
@@ -71,7 +88,12 @@ describe('Dialog', () => {
     it('closes on a tap on the dimmed area without moving the focus first', async () => {
         await openDialog();
         const layer = $('.tr-dialog-layer')!;
-        const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, isPrimary: true, button: 0 });
+        const down = new PointerEvent('pointerdown', {
+            bubbles: true,
+            cancelable: true,
+            isPrimary: true,
+            button: 0,
+        });
         layer.dispatchEvent(down);
         expect(down.defaultPrevented).toBe(true);
         expect(document.activeElement?.id).toBe('field');
@@ -83,10 +105,24 @@ describe('Dialog', () => {
     it('stays open for a press that starts inside or turns into a scroll', async () => {
         await openDialog();
         const layer = $('.tr-dialog-layer')!;
-        $('#field')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true, button: 0 }));
+        $('#field')!.dispatchEvent(
+            new PointerEvent('pointerdown', {
+                bubbles: true,
+                isPrimary: true,
+                button: 0,
+            }),
+        );
         layer.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
-        layer.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true, button: 0 }));
-        layer.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }));
+        layer.dispatchEvent(
+            new PointerEvent('pointerdown', {
+                bubbles: true,
+                isPrimary: true,
+                button: 0,
+            }),
+        );
+        layer.dispatchEvent(
+            new PointerEvent('pointercancel', { bubbles: true }),
+        );
         layer.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
         flushSync();
         expect($('[role=dialog]')).not.toBeNull();
@@ -111,7 +147,9 @@ describe('Dialog', () => {
 
     it('names the close button of the drawer for the menu', async () => {
         await openDialog({ variant: 'drawer' });
-        expect($('[data-dialog-close]')!.getAttribute('aria-label')).toBe('Close menu');
+        expect($('[data-dialog-close]')!.getAttribute('aria-label')).toBe(
+            'Close menu',
+        );
         expect($('.tr-dialog-layer')!.dataset.variant).toBe('drawer');
     });
 });

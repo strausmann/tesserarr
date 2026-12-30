@@ -9,7 +9,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     // The sentence of the artboards for a lost live connection: that it is lost, that the page asks for itself, and how
     // old the data is. Only while the page polls; "connecting" is the first try and says nothing.
-    let { status, since, now }: { status: LiveStatus; since: Date; now: Date } = $props();
+    let { status, since, now }: { status: LiveStatus; since: Date; now: Date } =
+        $props();
 </script>
 
 {#if needsPolling(status)}

@@ -21,7 +21,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let enabled = $state(false);
     let trust = $state('require_own');
     let busy = $state(false);
-    const errors = $derived((page.props as { errors?: Record<string, string> }).errors ?? {});
+    const errors = $derived(
+        (page.props as { errors?: Record<string, string> }).errors ?? {},
+    );
     $effect.pre(() => {
         enabled = plex.enabled;
         trust = plex.mfa_trust;
@@ -30,7 +32,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     async function save(event: SubmitEvent): Promise<void> {
         event.preventDefault();
         const next = { enabled, mfa_trust: trust };
-        if (plexNeedsProof(plex, next) && !(await ensureConfirmed('plex_sign_in', t('confirmation.action.plex_sign_in')))) {
+        if (
+            plexNeedsProof(plex, next) &&
+            !(await ensureConfirmed(
+                'plex_sign_in',
+                t('confirmation.action.plex_sign_in'),
+            ))
+        ) {
             return;
         }
         busy = true;
@@ -43,34 +51,65 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 </script>
 
-<form class="tr-panel flex flex-col gap-4" aria-labelledby="h-plex" onsubmit={save}>
+<form
+    class="tr-panel flex flex-col gap-4"
+    aria-labelledby="h-plex"
+    onsubmit={save}
+>
     <div>
         <h2 id="h-plex" class="tr-panel-title">{t('plex.title')}</h2>
         <p class="tr-sub">{t('plex.lead')}</p>
     </div>
     <label class="tr-check">
-        <input type="checkbox" role="switch" class="tr-switch" bind:checked={enabled} aria-describedby="plex-enabled-desc{errors.enabled ? ' plex-enabled-error' : ''}" />
+        <input
+            type="checkbox"
+            role="switch"
+            class="tr-switch"
+            bind:checked={enabled}
+            aria-describedby="plex-enabled-desc{errors.enabled
+                ? ' plex-enabled-error'
+                : ''}"
+        />
         <span class="flex flex-col">
             <span class="font-bold">{t('plex.enabled')}</span>
-            <span class="tr-sub" id="plex-enabled-desc">{t('plex.enabled_desc')}</span>
+            <span class="tr-sub" id="plex-enabled-desc">
+                {t('plex.enabled_desc')}
+            </span>
         </span>
     </label>
     {#if errors.enabled}
-        <p id="plex-enabled-error" class="tr-field-error" role="alert">{errors.enabled}</p>
+        <p id="plex-enabled-error" class="tr-field-error" role="alert">
+            {errors.enabled}
+        </p>
     {/if}
     <fieldset class="flex flex-col gap-2">
         <legend class="font-bold">{t('plex.trust')}</legend>
         {#each plex.options as option (option)}
             <label class="tr-choice-option">
-                <input type="radio" name="plex-trust" value={option} bind:group={trust} />
+                <input
+                    type="radio"
+                    name="plex-trust"
+                    value={option}
+                    bind:group={trust}
+                />
                 <span class="flex flex-col">
                     <span>{t('plex.trust.' + option)}</span>
-                    <span class="tr-sub">{t('plex.trust.' + option + '_desc')}</span>
+                    <span class="tr-sub">
+                        {t('plex.trust.' + option + '_desc')}
+                    </span>
                 </span>
             </label>
         {/each}
     </fieldset>
     <div>
-        <button type="submit" class="tr-button tr-button--primary" disabled={busy || (enabled === plex.enabled && trust === plex.mfa_trust)}>{t('plex.save')}</button>
+        <button
+            type="submit"
+            class="tr-button tr-button--primary"
+            disabled={
+                busy || (enabled === plex.enabled && trust === plex.mfa_trust)
+            }
+        >
+            {t('plex.save')}
+        </button>
     </div>
 </form>

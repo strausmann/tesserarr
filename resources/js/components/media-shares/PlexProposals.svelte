@@ -48,7 +48,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         oncreated?: () => void;
     } = $props();
 
-    type Library = { key: string; title: string; type: string; rows: RowModel[] };
+    type Library = {
+        key: string;
+        title: string;
+        type: string;
+        rows: RowModel[];
+    };
     type Server = {
         slug: string;
         name: string;
@@ -83,16 +88,31 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
     const generation = new Map<string, number>();
 
-    const allRows = $derived(servers.flatMap((server) => server.libraries.flatMap((library) => library.rows)));
+    const allRows = $derived(
+        servers.flatMap((server) =>
+            server.libraries.flatMap((library) => library.rows),
+        ),
+    );
     const selected = $derived(allRows.filter((row) => row.selected));
     const fixes = $derived(selected.filter(needsFix).length);
     const tooMany = $derived(
         servers.some(
             (server) =>
-                server.libraries.flatMap((library) => library.rows).filter((row) => row.selected).length > MAX_IMPORT_ROWS,
+                server.libraries
+                    .flatMap((library) => library.rows)
+                    .filter((row) => row.selected).length > MAX_IMPORT_ROWS,
         ),
     );
-    const waiting = $derived(selected.some((row) => row.checking) || servers.some((server) => server.pending && server.libraries.some((library) => library.rows.some((row) => row.selected))));
+    const waiting = $derived(
+        selected.some((row) => row.checking) ||
+            servers.some(
+                (server) =>
+                    server.pending &&
+                    server.libraries.some((library) =>
+                        library.rows.some((row) => row.selected),
+                    ),
+            ),
+    );
 
     async function load(server: Server): Promise<void> {
         server.status = 'loading';
@@ -121,7 +141,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
     });
 
-    const rowsOfServer = (server: Server): RowModel[] => server.libraries.flatMap((library) => library.rows);
+    const rowsOfServer = (server: Server): RowModel[] =>
+        server.libraries.flatMap((library) => library.rows);
 
     function schedule(server: Server, row: RowModel | null): void {
         server.pending = true;
@@ -150,7 +171,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     async function check(server: Server): Promise<void> {
         const rows = rowsOfServer(server);
-        const sent = rows.length <= MAX_CHECK_ROWS ? rows : rows.filter((row) => row.selected || row.checking);
+        const sent =
+            rows.length <= MAX_CHECK_ROWS
+                ? rows
+                : rows.filter((row) => row.selected || row.checking);
         const mine = generation.get(server.slug) ?? 0;
         const draft = draftOf(server);
         try {
@@ -244,7 +268,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         // The servers whose shares exist already: one transaction each, so a later failure leaves them standing.
         const made: string[] = [];
         const report = (reason: string): string =>
-            made.length > 0 ? t('media_shares.plex.partial', { names: made.join(', ') }) : reason;
+            made.length > 0
+                ? t('media_shares.plex.partial', { names: made.join(', ') })
+                : reason;
         try {
             for (const server of servers) {
                 const rows = rowsOfServer(server).filter((row) => row.selected);
@@ -271,7 +297,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             row.nameState = wrong.name_state;
                         }
                     });
-                    failed = report(t(`media_shares.plex.refused.${result.reason}`));
+                    failed = report(
+                        t(`media_shares.plex.refused.${result.reason}`),
+                    );
                     return;
                 }
                 redirect = result.redirect ?? redirect;
@@ -297,45 +325,112 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <div class="tr-plexprop" aria-live="polite">
     {#each servers as server (server.slug)}
-        <section class="tr-panel tr-plexsrv" aria-labelledby="tr-plexsrv-{server.slug}">
+        <section
+            class="tr-panel tr-plexsrv"
+            aria-labelledby="tr-plexsrv-{server.slug}"
+        >
             <header class="tr-plexsrv-head">
-                <h2 id="tr-plexsrv-{server.slug}" class="tr-panel-title tr-plexsrv-name">{server.name}</h2>
+                <h2
+                    id="tr-plexsrv-{server.slug}"
+                    class="tr-panel-title tr-plexsrv-name"
+                >
+                    {server.name}
+                </h2>
                 {#if server.status === 'ready'}
-                    <span class="tr-sub">{t('media_shares.plex.libraries', { count: server.libraries.length })}</span>
-                    <button type="button" class="tr-button" onclick={() => load(server)}>{t('media_shares.plex.reload')}</button>
+                    <span class="tr-sub">
+                        {t('media_shares.plex.libraries', {
+                            count: server.libraries.length,
+                        })}
+                    </span>
+                    <button
+                        type="button"
+                        class="tr-button"
+                        onclick={() => load(server)}
+                    >
+                        {t('media_shares.plex.reload')}
+                    </button>
                 {/if}
             </header>
 
             {#if server.status === 'loading'}
-                <p class="tr-sub" role="status">{t('media_shares.plex.loading')}</p>
+                <p class="tr-sub" role="status">
+                    {t('media_shares.plex.loading')}
+                </p>
             {:else if server.status === 'error'}
                 <div role="alert" class="tr-plexsrv-error">
                     <span class="tr-state tr-state--bad">
-                        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="1" fill="currentColor" /></svg>
-                        <span>{t(`media_shares.plex.error.${errorKind(server.error ?? '')}.title`)}</span>
+                        <svg
+                            width="12"
+                            height="12"
+                            viewBox="0 0 12 12"
+                            aria-hidden="true"
+                        >
+                            <rect
+                                x="1"
+                                y="1"
+                                width="10"
+                                height="10"
+                                rx="1"
+                                fill="currentColor"
+                            />
+                        </svg>
+                        <span>
+                            {t(
+                                `media_shares.plex.error.${errorKind(server.error ?? '')}.title`,
+                            )}
+                        </span>
                     </span>
-                    <p>{t(`media_shares.plex.error.${errorKind(server.error ?? '')}.body`)}</p>
+                    <p>
+                        {t(
+                            `media_shares.plex.error.${errorKind(server.error ?? '')}.body`,
+                        )}
+                    </p>
                     <div class="tr-actions">
                         {#if errorKind(server.error ?? '') === 'reauth'}
-                            <Link class="tr-button tr-button--primary" href={`/admin/connections/${server.slug}`}>{t('media_shares.plex.open_connection')}</Link>
+                            <Link
+                                class="tr-button tr-button--primary"
+                                href={`/admin/connections/${server.slug}`}
+                            >
+                                {t('media_shares.plex.open_connection')}
+                            </Link>
                         {:else}
-                            <button type="button" class="tr-button tr-button--primary" onclick={() => load(server)}>{t('media_shares.plex.retry')}</button>
+                            <button
+                                type="button"
+                                class="tr-button tr-button--primary"
+                                onclick={() => load(server)}
+                            >
+                                {t('media_shares.plex.retry')}
+                            </button>
                         {/if}
-                        <button type="button" class="tr-button" onclick={() => onmanual?.()}>{t('media_shares.plex.by_hand')}</button>
+                        <button
+                            type="button"
+                            class="tr-button"
+                            onclick={() => onmanual?.()}
+                        >
+                            {t('media_shares.plex.by_hand')}
+                        </button>
                     </div>
                 </div>
             {:else}
                 {#if server.prefixes.length > 0}
                     <details class="tr-plexsrv-mem">
-                        <summary>{t('media_shares.plex.remembered', { count: server.prefixes.length })}</summary>
+                        <summary>
+                            {t('media_shares.plex.remembered', {
+                                count: server.prefixes.length,
+                            })}
+                        </summary>
                         <ul>
                             {#each server.prefixes as pair (pair.id)}
                                 <li>
-                                    <span class="tr-code">{pair.from}</span> → <span class="tr-code">{pair.to}</span>
+                                    <span class="tr-code">{pair.from}</span> →
+                                    <span class="tr-code">{pair.to}</span>
                                     <button
                                         type="button"
                                         class="tr-button tr-button--danger"
-                                        aria-label={t('media_shares.plex.forget', { path: pair.from })}
+                                        aria-label={t(
+                                            'media_shares.plex.forget',
+                                            { path: pair.from },
+                                        )}
                                         onclick={() => drop(server, pair.id)}
                                     >
                                         {t('media_shares.remove_short')}
@@ -347,24 +442,45 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {/if}
                 {#if server.libraries.length === 0}
                     <div class="tr-empty">
-                        <p class="tr-empty-title">{t('media_shares.plex.none.title')}</p>
-                        <p class="tr-empty-body">{t('media_shares.plex.none.body')}</p>
+                        <p class="tr-empty-title">
+                            {t('media_shares.plex.none.title')}
+                        </p>
+                        <p class="tr-empty-body">
+                            {t('media_shares.plex.none.body')}
+                        </p>
                     </div>
                 {:else}
                     {#each server.libraries as library (library.key)}
                         <div class="tr-plexlib">
                             <div class="tr-plexlib-head">
-                                <h3 class="tr-plexlib-title">{library.title}</h3>
-                                <span class="tr-tag">{t(`media_shares.plex.type.${['movie', 'show', 'artist'].includes(library.type) ? library.type : 'other'}`)}</span>
+                                <h3 class="tr-plexlib-title">
+                                    {library.title}
+                                </h3>
+                                <span class="tr-tag">
+                                    {t(
+                                        `media_shares.plex.type.${['movie', 'show', 'artist'].includes(library.type) ? library.type : 'other'}`,
+                                    )}
+                                </span>
                                 {#if library.rows.length > 1}
-                                    <span class="tr-sub">{t('media_shares.plex.folders', { count: library.rows.length })}</span>
+                                    <span class="tr-sub">
+                                        {t('media_shares.plex.folders', {
+                                            count: library.rows.length,
+                                        })}
+                                    </span>
                                 {/if}
                             </div>
                             {#if library.rows.length === 0}
-                                <p class="tr-sub">{t('media_shares.plex.no_folder')}</p>
+                                <p class="tr-sub">
+                                    {t('media_shares.plex.no_folder')}
+                                </p>
                             {/if}
                             {#each library.rows as row, index (row.id)}
-                                <PlexFolderRow bind:row={library.rows[index]} onedit={edited} ontoggle={toggled} onaccept={accepted} />
+                                <PlexFolderRow
+                                    bind:row={library.rows[index]}
+                                    onedit={edited}
+                                    ontoggle={toggled}
+                                    onaccept={accepted}
+                                />
                             {/each}
                         </div>
                     {/each}
@@ -383,7 +499,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {#if selected.length === 0}
                 {t('media_shares.plex.nothing')}
             {:else if fixes > 0}
-                {t('media_shares.plex.selected_fix', { count: selected.length, fixes })}
+                {t('media_shares.plex.selected_fix', {
+                    count: selected.length,
+                    fixes,
+                })}
             {:else if tooMany}
                 {t('media_shares.plex.too_many', { max: MAX_IMPORT_ROWS })}
             {:else}
@@ -393,7 +512,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <button
             type="button"
             class="tr-button tr-button--primary"
-            disabled={selected.length === 0 || fixes > 0 || tooMany || waiting || creating}
+            disabled={
+                selected.length === 0 ||
+                fixes > 0 ||
+                tooMany ||
+                waiting ||
+                creating
+            }
             onclick={create}
         >
             {t('media_shares.plex.create', { count: selected.length })}

@@ -18,7 +18,8 @@ vi.mock('@inertiajs/svelte', () => ({
                 'search.count.other': ':count results',
                 'search.empty': 'Nothing matches “:query”.',
                 'search.short': 'Type at least :n characters.',
-                'search.more': 'More than :count results. Type more to narrow the list.',
+                'search.more':
+                    'More than :count results. Type more to narrow the list.',
                 'common.cancel': 'Cancel',
             },
         },
@@ -27,7 +28,9 @@ vi.mock('@inertiajs/svelte', () => ({
 
 let app: ReturnType<typeof mount> | undefined;
 const $ = (sel: string) => document.querySelector<HTMLElement>(sel);
-const item = createRawSnippet((title: () => unknown) => ({ render: () => `<span>${String(title())}</span>` }));
+const item = createRawSnippet((title: () => unknown) => ({
+    render: () => `<span>${String(title())}</span>`,
+}));
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -61,7 +64,13 @@ async function openWith(found: string[] | Error, wait = 250) {
 }
 
 const escape = () =>
-    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', {
+            key: 'Escape',
+            bubbles: true,
+            cancelable: true,
+        }),
+    );
 
 describe('SearchDialog', () => {
     it('opens with the focus in the search and announces the number of results', async () => {
@@ -80,13 +89,18 @@ describe('SearchDialog', () => {
         escape();
         flushSync();
         expect($('[role=dialog]')).toBeNull();
-        expect(document.activeElement?.getAttribute('aria-label')).toBe('Open search');
+        expect(document.activeElement?.getAttribute('aria-label')).toBe(
+            'Open search',
+        );
     });
 
     it('keeps the focus in the field on a tap on a result and picks it', async () => {
         const { input, onpick } = await openWith(['Matrix']);
         const hit = $('.tr-search-hit')!;
-        const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
+        const down = new PointerEvent('pointerdown', {
+            bubbles: true,
+            cancelable: true,
+        });
         hit.dispatchEvent(down);
         expect(down.defaultPrevented).toBe(true);
         expect(document.activeElement).toBe(input);
@@ -98,7 +112,9 @@ describe('SearchDialog', () => {
 
     it('says it is searching and claims nothing within the 250 ms', async () => {
         await openWith([], 249);
-        expect($('.tr-search-waiting')!.textContent?.trim()).toBe('Searching …');
+        expect($('.tr-search-waiting')!.textContent?.trim()).toBe(
+            'Searching …',
+        );
         expect($('.tr-search-empty')).toBeNull();
         expect($('[aria-live]')!.textContent?.trim()).toBe('');
         await vi.advanceTimersByTimeAsync(1);
@@ -108,9 +124,13 @@ describe('SearchDialog', () => {
 
     it('shows an error, not "no results", when the lookup fails', async () => {
         await openWith(new TypeError('Failed to fetch'));
-        expect($('.tr-search-error')!.textContent?.trim()).toBe('The search failed. Try again.');
+        expect($('.tr-search-error')!.textContent?.trim()).toBe(
+            'The search failed. Try again.',
+        );
         expect($('.tr-search-empty')).toBeNull();
-        expect($('[aria-live]')!.textContent?.trim()).toBe('The search failed. Try again.');
+        expect($('[aria-live]')!.textContent?.trim()).toBe(
+            'The search failed. Try again.',
+        );
     });
 
     it('closes the list first also when the focus is on a result', async () => {
@@ -127,8 +147,12 @@ describe('SearchDialog', () => {
 
     it('says when nothing matches', async () => {
         await openWith([]);
-        expect($('.tr-search-empty')!.textContent?.trim()).toBe('Nothing matches “mat”.');
-        expect($('[aria-live]')!.textContent?.trim()).toBe('Nothing matches “mat”.');
+        expect($('.tr-search-empty')!.textContent?.trim()).toBe(
+            'Nothing matches “mat”.',
+        );
+        expect($('[aria-live]')!.textContent?.trim()).toBe(
+            'Nothing matches “mat”.',
+        );
     });
 
     it('announces a single result in the singular', async () => {
@@ -146,16 +170,30 @@ describe('SearchDialog', () => {
         input.dispatchEvent(new Event('input', { bubbles: true }));
         flushSync();
     };
-    const start = (props: { lookup: () => Promise<string[] | { results: string[]; truncated: boolean }> } & Record<string, unknown>) => {
+    const start = (
+        props: {
+            lookup: () => Promise<
+                string[] | { results: string[]; truncated: boolean }
+            >;
+        } & Record<string, unknown>,
+    ) => {
         document.body.innerHTML = '';
         app = mount(SearchDialog, {
             target: document.body,
-            props: { label: 'Search the shares', item, onpick: vi.fn(), ...props },
+            props: {
+                label: 'Search the shares',
+                item,
+                onpick: vi.fn(),
+                ...props,
+            },
         });
     };
 
     it('comes back empty after it was closed before the answer', async () => {
-        start({ lookup: () => new Promise<string[]>(() => {}), hint: 'Type a name' });
+        start({
+            lookup: () => new Promise<string[]>(() => {}),
+            hint: 'Type a name',
+        });
         open();
         type('mat');
         await vi.advanceTimersByTimeAsync(100);
@@ -174,19 +212,30 @@ describe('SearchDialog', () => {
         open();
         type('ma');
 
-        expect($('[aria-live]')!.textContent?.trim()).toBe('Type at least 3 characters.');
+        expect($('[aria-live]')!.textContent?.trim()).toBe(
+            'Type at least 3 characters.',
+        );
     });
 
     it('says that there are more hits than it shows, on screen and to a screen reader', async () => {
-        start({ lookup: async () => ({ results: ['Matrix', 'Mad Max'], truncated: true }) });
+        start({
+            lookup: async () => ({
+                results: ['Matrix', 'Mad Max'],
+                truncated: true,
+            }),
+        });
         open();
         type('mat');
         await vi.advanceTimersByTimeAsync(250);
         flushSync();
 
         expect(document.querySelectorAll('.tr-search-hit')).toHaveLength(2);
-        expect($('.tr-search-more')!.textContent?.trim()).toBe('More than 2 results. Type more to narrow the list.');
-        expect($('[aria-live]')!.textContent?.trim()).toBe('More than 2 results. Type more to narrow the list.');
+        expect($('.tr-search-more')!.textContent?.trim()).toBe(
+            'More than 2 results. Type more to narrow the list.',
+        );
+        expect($('[aria-live]')!.textContent?.trim()).toBe(
+            'More than 2 results. Type more to narrow the list.',
+        );
 
         type('matr');
         expect($('.tr-search-more')).toBeNull();
@@ -216,7 +265,9 @@ describe('SearchDialog', () => {
         start({ lookup: async () => [], placeholder: 'Title or year' });
         open();
 
-        expect($('input[type=search]')!.getAttribute('placeholder')).toBe('Title or year');
+        expect($('input[type=search]')!.getAttribute('placeholder')).toBe(
+            'Title or year',
+        );
         const cancel = $('[data-dialog-close]')!;
         expect(cancel.textContent?.trim()).toBe('Cancel');
         cancel.click();
@@ -234,7 +285,12 @@ describe('SearchDialog', () => {
         };
         app = mount(SearchDialog, {
             target: document.body,
-            props: { label: 'Search the shares', lookup, item, onpick: vi.fn() },
+            props: {
+                label: 'Search the shares',
+                lookup,
+                item,
+                onpick: vi.fn(),
+            },
         });
         $('button[aria-label="Open search"]')!.click();
         flushSync();

@@ -57,7 +57,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         return () => view.removeEventListener('resize', keep);
     });
 
-    const qr = $derived(setup === null ? '' : `data:image/svg+xml;utf8,${encodeURIComponent(setup.qr)}`);
+    const qr = $derived(
+        setup === null
+            ? ''
+            : `data:image/svg+xml;utf8,${encodeURIComponent(setup.qr)}`,
+    );
 
     $effect(() => {
         if (open && !started) {
@@ -88,7 +92,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         setup = made;
         if (setup === null) {
             // A refusal of the first step (the rate limit included) says why; only a missing answer is a fault.
-            error = !result.ok && result.message !== '' ? result.message : t('account.totp.setup_failed');
+            error =
+                !result.ok && result.message !== ''
+                    ? result.message
+                    : t('account.totp.setup_failed');
         }
     }
 
@@ -119,7 +126,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 </script>
 
-<Dialog bind:open title={t(replace ? 'account.totp.replace_title' : 'account.totp.setup_title')}>
+<Dialog
+    bind:open
+    title={t(
+        replace ? 'account.totp.replace_title' : 'account.totp.setup_title',
+    )}
+>
     <div class="flex flex-col gap-4" aria-busy={loading || busy}>
         {#if loading}
             <p role="status">{t('account.totp.loading')}</p>
@@ -128,16 +140,41 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <li>{t('account.totp.step_scan')}</li>
                 <li>{t('account.totp.step_code')}</li>
             </ol>
-            <img class="tr-totp-qr" src={qr} alt={t('account.totp.qr_alt')} width="192" height="192" />
+            <img
+                class="tr-totp-qr"
+                src={qr}
+                alt={t('account.totp.qr_alt')}
+                width="192"
+                height="192"
+            />
             <div class="flex flex-col gap-1">
-                <span class="tr-sub" id="totp-key-label">{t('account.totp.key')}</span>
+                <span class="tr-sub" id="totp-key-label">
+                    {t('account.totp.key')}
+                </span>
                 <div class="tr-invite-link">
-                    <code class="tr-code" aria-labelledby="totp-key-label">{setup.key}</code>
-                    <button type="button" class="tr-button" onclick={copyKey}>{copied ? t('account.totp.copied') : t('account.totp.copy')}</button>
+                    <code class="tr-code" aria-labelledby="totp-key-label">
+                        {setup.key}
+                    </code>
+                    <button type="button" class="tr-button" onclick={copyKey}>
+                        {copied
+                            ? t('account.totp.copied')
+                            : t('account.totp.copy')}
+                    </button>
                 </div>
             </div>
-            <form id="totp-setup-form" class="flex flex-col gap-4" onsubmit={submit}>
-                <Field purpose="one-time-code" label={t('confirmation.code')} bind:value={code} bind:input={codeInput} required placeholder={t('confirmation.code_placeholder')} />
+            <form
+                id="totp-setup-form"
+                class="flex flex-col gap-4"
+                onsubmit={submit}
+            >
+                <Field
+                    purpose="one-time-code"
+                    label={t('confirmation.code')}
+                    bind:value={code}
+                    bind:input={codeInput}
+                    required
+                    placeholder={t('confirmation.code_placeholder')}
+                />
             </form>
             {#if replace}
                 <p class="tr-sub">{t('account.totp.replace_note')}</p>
@@ -150,7 +187,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {#snippet footer()}
         <!-- In the footer, so it stays in sight above the on-screen keyboard (keyboard.spec.ts). -->
         {#if setup}
-            <button type="submit" form="totp-setup-form" class="tr-button tr-button--primary" disabled={busy || !isCode(code)}>{t('account.totp.confirm')}</button>
+            <button
+                type="submit"
+                form="totp-setup-form"
+                class="tr-button tr-button--primary"
+                disabled={busy || !isCode(code)}
+            >
+                {t('account.totp.confirm')}
+            </button>
         {/if}
     {/snippet}
 </Dialog>

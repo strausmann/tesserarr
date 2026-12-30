@@ -31,7 +31,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         subject: string | null;
         outcome: 'done' | 'denied';
     };
-    type Filters = { period: string; source: string; who: string | null; q: string | null };
+    type Filters = {
+        period: string;
+        source: string;
+        who: string | null;
+        q: string | null;
+    };
 
     let {
         entries,
@@ -59,14 +64,21 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     function apply(change: Partial<Filters>): void {
         const next = { ...filters, ...change };
-        const query: Record<string, string> = { period: next.period, source: next.source };
+        const query: Record<string, string> = {
+            period: next.period,
+            source: next.source,
+        };
         if (next.who) {
             query.who = next.who;
         }
         if (next.q) {
             query.q = next.q;
         }
-        router.get('/audit', query, { preserveState: true, preserveScroll: true, replace: true });
+        router.get('/audit', query, {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
     }
 
     // Times are shown in the time zone of the instance (general setting
@@ -74,15 +86,24 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const time = $derived.by(() => {
         const timeZone = (page.props as { timeZone?: string }).timeZone;
         try {
-            return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone });
+            return new Intl.DateTimeFormat(undefined, {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+                timeZone,
+            });
         } catch {
-            return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+            return new Intl.DateTimeFormat(undefined, {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+            });
         }
     });
     const sources = ['all', 'ui', 'cli', 'api'] as const;
 
     function what(entry: Entry): string {
-        return entry.subject ? `${t(`audit.action.${entry.action}`)}: ${entry.subject}` : t(`audit.action.${entry.action}`);
+        return entry.subject
+            ? `${t(`audit.action.${entry.action}`)}: ${entry.subject}`
+            : t(`audit.action.${entry.action}`);
     }
     const columns = $derived<DataColumn[]>([
         { key: 'who', header: t('audit.col.who') },
@@ -118,7 +139,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 onchange={(e) => apply({ period: e.currentTarget.value })}
             >
                 {#each ['24h', '7d', '30d'] as period (period)}
-                    <option value={period}>{t(`audit.period.${period}`)}</option>
+                    <option value={period}>
+                        {t(`audit.period.${period}`)}
+                    </option>
                 {/each}
             </select>
         </div>
@@ -167,7 +190,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     </form>
 
     {#if entries.length === 0}
-        <EmptyState title={t('dashboard.audit.empty.title')} body={t('audit.empty.body')} />
+        <EmptyState
+            title={t('dashboard.audit.empty.title')}
+            body={t('audit.empty.body')}
+        />
     {:else}
         <DataList
             label={t('audit.entries')}
@@ -188,10 +214,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     <span class="tr-line-toggle-text">
                         <span class="tr-card-what">{what(entry)}</span>
                         <span class="tr-sub tr-card-meta">
-                            {entry.who}{' · '}{t(`audit.source.${entry.source}`)}{' · '}<time datetime={entry.at}>{time.format(new Date(entry.at))}</time>
+                            {entry.who}{' · '}{t(
+                                `audit.source.${entry.source}`,
+                            )}{' · '}<time datetime={entry.at}>
+                                {time.format(new Date(entry.at))}
+                            </time>
                         </span>
                         {#if entry.outcome !== 'done'}
-                            <span class="tr-tags"><span class="tr-tag tr-tag--bad">{t(`audit.outcome.${entry.outcome}`)}</span></span>
+                            <span class="tr-tags">
+                                <span class="tr-tag tr-tag--bad">
+                                    {t(`audit.outcome.${entry.outcome}`)}
+                                </span>
+                            </span>
                         {/if}
                     </span>
                     {#if expanded[entry.id]}
@@ -201,7 +235,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     {/if}
                 </button>
                 {#if expanded[entry.id]}
-                    <dl id="audit-details-{entry.id}" class="tr-facts tr-line-details">
+                    <dl
+                        id="audit-details-{entry.id}"
+                        class="tr-facts tr-line-details"
+                    >
                         <dt>{t('audit.col.action')}</dt>
                         <dd><code class="tr-code">{entry.action}</code></dd>
                         <dt>{t('audit.col.outcome')}</dt>
@@ -210,17 +247,27 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {/if}
             {/snippet}
             {#snippet title(entry)}
-                <time datetime={entry.at} class="font-bold whitespace-nowrap">{time.format(new Date(entry.at))}</time>
+                <time datetime={entry.at} class="font-bold whitespace-nowrap">
+                    {time.format(new Date(entry.at))}
+                </time>
             {/snippet}
             {#snippet cell(entry, column)}
                 {#if column.key === 'who'}
                     <span>{entry.who}</span>
-                    <span class="tr-sub">{t(`audit.source.${entry.source}`)}</span>
+                    <span class="tr-sub">
+                        {t(`audit.source.${entry.source}`)}
+                    </span>
                 {:else if column.key === 'action'}
                     <span>{what(entry)}</span>
                     <code class="tr-code tr-sub">{entry.action}</code>
                 {:else}
-                    <span class={entry.outcome === 'denied' ? 'tr-tag tr-tag--bad' : 'tr-tag'}>
+                    <span
+                        class={
+                            entry.outcome === 'denied'
+                                ? 'tr-tag tr-tag--bad'
+                                : 'tr-tag'
+                        }
+                    >
                         {t(`audit.outcome.${entry.outcome}`)}
                     </span>
                 {/if}

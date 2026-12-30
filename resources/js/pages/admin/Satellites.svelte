@@ -61,7 +61,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     ]);
 
     let selectedId = $state<number | null>(null);
-    const selected = $derived(satellites.find((s) => s.id === selectedId) ?? satellites[0] ?? null);
+    const selected = $derived(
+        satellites.find((s) => s.id === selectedId) ?? satellites[0] ?? null,
+    );
 
     const live = useLive(
         'satellites',
@@ -79,13 +81,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         return () => clearInterval(timer);
     });
 
-    const dateFormat = $derived(new Intl.DateTimeFormat(locale(), { dateStyle: 'medium' }));
-    const when = (iso: string | null) => (iso ? ago(iso, now, locale()) : t('satellites.never'));
+    const dateFormat = $derived(
+        new Intl.DateTimeFormat(locale(), { dateStyle: 'medium' }),
+    );
+    const when = (iso: string | null) =>
+        iso ? ago(iso, now, locale()) : t('satellites.never');
 
     function stateText(s: SatelliteRow): string {
         const label = t(`satellites.state.${s.state}`);
 
-        return s.state === 'online' || s.state === 'stale' || s.state === 'offline'
+        return s.state === 'online' ||
+            s.state === 'stale' ||
+            s.state === 'offline'
             ? `${label} · ${ago(s.last_seen_at, now, locale())}`
             : label;
     }
@@ -104,10 +111,21 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     function metaText(s: SatelliteRow): string {
         if (s.state === 'waiting') {
-            return t('satellites.registered_at', { date: s.registered_at ? dateFormat.format(new Date(s.registered_at)) : '–' });
+            return t('satellites.registered_at', {
+                date: s.registered_at
+                    ? dateFormat.format(new Date(s.registered_at))
+                    : '–',
+            });
         }
 
-        return [s.version, t('satellites.registered_at', { date: s.registered_at ? dateFormat.format(new Date(s.registered_at)) : '–' })]
+        return [
+            s.version,
+            t('satellites.registered_at', {
+                date: s.registered_at
+                    ? dateFormat.format(new Date(s.registered_at))
+                    : '–',
+            }),
+        ]
             .filter(Boolean)
             .join(' · ');
     }
@@ -119,7 +137,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let registerError = $state<string | null>(null);
     let fieldError = $state<string | null>(null);
     let busy = $state(false);
-    let issued = $state<{ satellite: SatelliteRow; plainText: string } | null>(null);
+    let issued = $state<{ satellite: SatelliteRow; plainText: string } | null>(
+        null,
+    );
     let copied = $state<string | null>(null);
 
     async function register(): Promise<void> {
@@ -127,7 +147,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         // A token is a credential: it needs a fresh second factor, like any API token.
-        if (!(await ensureConfirmed('issue_token', t('confirmation.action.issue_token')))) {
+        if (
+            !(await ensureConfirmed(
+                'issue_token',
+                t('confirmation.action.issue_token'),
+            ))
+        ) {
             return;
         }
         busy = true;
@@ -137,7 +162,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         busy = false;
 
         if (result.ok) {
-            issued = { satellite: result.satellite, plainText: result.plainText };
+            issued = {
+                satellite: result.satellite,
+                plainText: result.plainText,
+            };
             selectedId = result.satellite.id;
             registering = false;
             newName = '';
@@ -149,13 +177,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             fieldError = result.errors.name ?? t('satellites.register_failed');
         } else if (result.reason !== 'throttled') {
             // The rate limit has its toast (lib/throttled.ts): no fault of its own to report.
-            registerError = t(result.reason === 'signed_out' ? 'tokens.signed_out' : 'satellites.register_failed');
+            registerError = t(
+                result.reason === 'signed_out'
+                    ? 'tokens.signed_out'
+                    : 'satellites.register_failed',
+            );
         }
     }
 
     async function copyIt(key: string, text: string): Promise<void> {
         try {
-            await (copy ?? ((v: string) => navigator.clipboard.writeText(v)))(text);
+            await (copy ?? ((v: string) => navigator.clipboard.writeText(v)))(
+                text,
+            );
             copied = key;
         } catch {
             copied = null;
@@ -166,13 +200,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         composeFor({
             centralUrl: central_url,
             version,
-            roots: `${(issued?.satellite.name ?? 'media').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'media'}=/media`,
+            roots: `${
+                (issued?.satellite.name ?? 'media')
+                    .toLowerCase()
+                    .replace(/[^a-z0-9]+/g, '-')
+                    .replace(/^-|-$/g, '') || 'media'
+            }=/media`,
         }),
     );
 
     // --- probe ---------------------------------------------------------------
 
-    let probeNote = $state<{ id: number; text: string; bad: boolean } | null>(null);
+    let probeNote = $state<{ id: number; text: string; bad: boolean } | null>(
+        null,
+    );
 
     async function probe(s: SatelliteRow): Promise<void> {
         const result = await probeSatellite(s.id, send);
@@ -224,7 +265,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         </div>
         <div class="flex flex-wrap items-center gap-3">
             <LiveIndicator status={live.status()} />
-            <button type="button" class="tr-button tr-button--primary" onclick={() => (registering = true)}>
+            <button
+                type="button"
+                class="tr-button tr-button--primary"
+                onclick={() => (registering = true)}
+            >
                 {t('satellites.register')}
             </button>
         </div>
@@ -233,22 +278,36 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {#if issued}
         <section class="tr-panel tr-panel--accent" aria-labelledby="h-sat-new">
             <div class="tr-panel-head">
-                <h2 id="h-sat-new" class="tr-panel-title">{t('satellites.issued', { name: issued.satellite.name })}</h2>
+                <h2 id="h-sat-new" class="tr-panel-title">
+                    {t('satellites.issued', { name: issued.satellite.name })}
+                </h2>
                 <span class="tr-sub">{t('satellites.token_once')}</span>
             </div>
             <div class="flex flex-col gap-1.5">
-                <span id="sat-tok-l" class="tr-field-label">{t('satellites.token')}</span>
+                <span id="sat-tok-l" class="tr-field-label">
+                    {t('satellites.token')}
+                </span>
                 <div class="tr-token-secret">
-                    <code class="tr-code" aria-labelledby="sat-tok-l">{issued.plainText}</code>
-                    <button type="button" class="tr-button" onclick={() => copyIt('token', issued!.plainText)}>
-                        {copied === 'token' ? t('tokens.copied') : t('tokens.copy')}
+                    <code class="tr-code" aria-labelledby="sat-tok-l">
+                        {issued.plainText}
+                    </code>
+                    <button
+                        type="button"
+                        class="tr-button"
+                        onclick={() => copyIt('token', issued!.plainText)}
+                    >
+                        {copied === 'token'
+                            ? t('tokens.copied')
+                            : t('tokens.copy')}
                     </button>
                 </div>
                 <p class="tr-sub">{t('satellites.token_file_hint')}</p>
             </div>
             <div class="flex flex-col gap-1.5">
                 <div class="flex items-center justify-between gap-3">
-                    <span id="sat-cmp-l" class="tr-field-label">{t('satellites.compose')}</span>
+                    <span id="sat-cmp-l" class="tr-field-label">
+                        {t('satellites.compose')}
+                    </span>
                     <button
                         type="button"
                         class="tr-icon-button"
@@ -265,7 +324,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 </div>
                 <pre class="tr-pre" aria-labelledby="sat-cmp-l">{compose}</pre>
             </div>
-            <p class="tr-sub">{t('satellites.after_run', { name: issued.satellite.name })}</p>
+            <p class="tr-sub">
+                {t('satellites.after_run', { name: issued.satellite.name })}
+            </p>
         </section>
     {/if}
 
@@ -273,7 +334,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <h2 id="h-sat-list" class="tr-panel-title">{t('satellites.list')}</h2>
 
         {#if satellites.length === 0}
-            <EmptyState title={t('satellites.empty.title')} body={t('satellites.empty.body')} />
+            <EmptyState
+                title={t('satellites.empty.title')}
+                body={t('satellites.empty.body')}
+            />
         {:else}
             <DataList
                 label={t('satellites.list')}
@@ -282,31 +346,70 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 columns={listColumns}
                 titleHeader={t('satellites.col.satellite')}
                 actionsHeader={t('satellites.col.actions')}
-                open={{ href: () => '#satellite-detail', label: (s) => t('row.open', { name: s.name }), onclick: (s) => (selectedId = s.id) }}
+                open={{
+                    href: () => '#satellite-detail',
+                    label: (s) => t('row.open', { name: s.name }),
+                    onclick: (s) => (selectedId = s.id),
+                }}
                 current={(s) => selected?.id === s.id}
             >
                 {#snippet title(s)}
-                    <a href="#satellite-detail" class="tr-row-link font-bold" onclick={() => (selectedId = s.id)}>{s.name}</a>
+                    <a
+                        href="#satellite-detail"
+                        class="tr-row-link font-bold"
+                        onclick={() => (selectedId = s.id)}
+                    >
+                        {s.name}
+                    </a>
                     <span class="tr-sub">{metaText(s)}</span>
                 {/snippet}
                 <!-- A phone: the name and its version, the state, the last job, one line each. -->
                 {#snippet summary(s)}
                     {@render title(s)}
-                    <span class="tr-card-meta">{@render cell(s, { key: 'state', header: '' })}</span>
+                    <span class="tr-card-meta">
+                        {@render cell(s, { key: 'state', header: '' })}
+                    </span>
                     <span class="tr-sub tr-card-meta">{jobText(s)}</span>
                 {/snippet}
                 {#snippet cell(s, column)}
                     {#if column.key === 'state'}
                         <span class="tr-state tr-state--{kindOf(s.state)}">
-                            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                            <svg
+                                width="12"
+                                height="12"
+                                viewBox="0 0 12 12"
+                                aria-hidden="true"
+                            >
                                 {#if kindOf(s.state) === 'ok'}
-                                    <circle cx="6" cy="6" r="5" fill="currentColor" />
+                                    <circle
+                                        cx="6"
+                                        cy="6"
+                                        r="5"
+                                        fill="currentColor"
+                                    />
                                 {:else if kindOf(s.state) === 'warn'}
-                                    <path d="M6 1 L11 11 L1 11 Z" fill="currentColor" />
+                                    <path
+                                        d="M6 1 L11 11 L1 11 Z"
+                                        fill="currentColor"
+                                    />
                                 {:else if kindOf(s.state) === 'bad'}
-                                    <rect x="1" y="1" width="10" height="10" rx="1" fill="currentColor" />
+                                    <rect
+                                        x="1"
+                                        y="1"
+                                        width="10"
+                                        height="10"
+                                        rx="1"
+                                        fill="currentColor"
+                                    />
                                 {:else}
-                                    <circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+                                    <circle
+                                        cx="6"
+                                        cy="6"
+                                        r="4.5"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="1.5"
+                                    />
                                 {/if}
                             </svg>
                             <span>{stateText(s)}</span>
@@ -314,7 +417,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     {:else}
                         <span class="tr-sub-block">
                             <span>{jobText(s)}</span>
-                            <span class="tr-sub">{t('satellites.used', { when: when(s.token_last_used_at) })}</span>
+                            <span class="tr-sub">
+                                {t('satellites.used', {
+                                    when: when(s.token_last_used_at),
+                                })}
+                            </span>
                         </span>
                     {/if}
                 {/snippet}
@@ -323,7 +430,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         <RowActions
                             name={s.name}
                             actions={[
-                                { key: 'probe', label: t('satellites.probe_label', { name: s.name }), icon: RefreshCw, onclick: () => probe(s) },
+                                {
+                                    key: 'probe',
+                                    label: t('satellites.probe_label', {
+                                        name: s.name,
+                                    }),
+                                    icon: RefreshCw,
+                                    onclick: () => probe(s),
+                                },
                             ]}
                         />
                     {/if}
@@ -331,42 +445,74 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </DataList>
             <p class="tr-sub">{t('satellites.row_hint')}</p>
             {#if probeNote}
-                <p class={probeNote.bad ? 'tr-error' : 'tr-sub'} role="status">{probeNote.text}</p>
+                <p class={probeNote.bad ? 'tr-error' : 'tr-sub'} role="status">
+                    {probeNote.text}
+                </p>
             {/if}
         {/if}
     </section>
 
     {#if selected}
-        <section id="satellite-detail" class="tr-panel" aria-labelledby="h-sat-detail">
+        <section
+            id="satellite-detail"
+            class="tr-panel"
+            aria-labelledby="h-sat-detail"
+        >
             <div class="tr-panel-head">
-                <h2 id="h-sat-detail" class="tr-panel-title">{t('satellites.detail', { name: selected.name })}</h2>
+                <h2 id="h-sat-detail" class="tr-panel-title">
+                    {t('satellites.detail', { name: selected.name })}
+                </h2>
                 <span class="tr-sub">{metaText(selected)}</span>
             </div>
             <dl class="tr-facts">
-                <dt>{t('satellites.col.state')}</dt><dd>{stateText(selected)}</dd>
-                <dt>{t('satellites.col.last_job')}</dt><dd>{jobText(selected)}</dd>
-                <dt>{t('satellites.token_used')}</dt><dd>{when(selected.token_last_used_at)}</dd>
+                <dt>{t('satellites.col.state')}</dt>
+                <dd>{stateText(selected)}</dd>
+                <dt>{t('satellites.col.last_job')}</dt>
+                <dd>{jobText(selected)}</dd>
+                <dt>{t('satellites.token_used')}</dt>
+                <dd>{when(selected.token_last_used_at)}</dd>
                 <dt>{t('satellites.shares')}</dt>
-                <dd>{selected.shares.length > 0 ? selected.shares.join(', ') : t('satellites.no_shares')}</dd>
+                <dd>
+                    {selected.shares.length > 0
+                        ? selected.shares.join(', ')
+                        : t('satellites.no_shares')}
+                </dd>
                 {#if selected.roots.length > 0}
-                    <dt>{t('satellites.roots')}</dt><dd>{selected.roots.join(', ')}</dd>
+                    <dt>{t('satellites.roots')}</dt>
+                    <dd>{selected.roots.join(', ')}</dd>
                 {/if}
                 {#if selected.capabilities.length > 0}
                     <dt>{t('satellites.capabilities')}</dt>
-                    <dd>{selected.capabilities.map((c) => t(`satellites.job_type.${c}`)).join(', ')}</dd>
+                    <dd>
+                        {selected.capabilities
+                            .map((c) => t(`satellites.job_type.${c}`))
+                            .join(', ')}
+                    </dd>
                 {/if}
             </dl>
             {#if selected.state !== 'revoked'}
                 <div>
-                    <button type="button" class="tr-button" onclick={() => probe(selected)}>{t('satellites.probe')}</button>
+                    <button
+                        type="button"
+                        class="tr-button"
+                        onclick={() => probe(selected)}
+                    >
+                        {t('satellites.probe')}
+                    </button>
                 </div>
 
                 <section class="tr-danger-zone" aria-labelledby="h-sat-danger">
                     <div>
-                        <h3 id="h-sat-danger" class="tr-panel-title">{t('satellites.danger')}</h3>
+                        <h3 id="h-sat-danger" class="tr-panel-title">
+                            {t('satellites.danger')}
+                        </h3>
                         <p class="text-ink-2">{t('satellites.danger_text')}</p>
                     </div>
-                    <button type="button" class="tr-button tr-button--danger" onclick={() => (confirming = true)}>
+                    <button
+                        type="button"
+                        class="tr-button tr-button--danger"
+                        onclick={() => (confirming = true)}
+                    >
                         {t('satellites.revoke', { name: selected.name })}
                     </button>
                 </section>
@@ -397,8 +543,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {/if}
     </form>
     {#snippet footer()}
-        <button type="button" class="tr-button" onclick={() => (registering = false)}>{t('common.cancel')}</button>
-        <button type="submit" form="tr-satellite-register" class="tr-button tr-button--primary" disabled={busy}>
+        <button
+            type="button"
+            class="tr-button"
+            onclick={() => (registering = false)}
+        >
+            {t('common.cancel')}
+        </button>
+        <button
+            type="submit"
+            form="tr-satellite-register"
+            class="tr-button tr-button--primary"
+            disabled={busy}
+        >
             {t('satellites.register')}
         </button>
     {/snippet}
@@ -414,7 +571,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <p class="tr-error" role="alert">{revokeError}</p>
     {/if}
     {#snippet footer()}
-        <button type="button" class="tr-button" onclick={() => (confirming = false)}>{t('tokens.keep')}</button>
-        <button type="button" class="tr-button tr-button--danger" onclick={revoke}>{t('satellites.revoke_now')}</button>
+        <button
+            type="button"
+            class="tr-button"
+            onclick={() => (confirming = false)}
+        >
+            {t('tokens.keep')}
+        </button>
+        <button
+            type="button"
+            class="tr-button tr-button--danger"
+            onclick={revoke}
+        >
+            {t('satellites.revoke_now')}
+        </button>
     {/snippet}
 </Dialog>

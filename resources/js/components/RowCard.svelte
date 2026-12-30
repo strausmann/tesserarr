@@ -43,8 +43,21 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </span>
             <span class="tr-cardrow-end">
                 {#if end}{@render end()}{/if}
-                <svg class="tr-cardrow-chevron" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-                    <path d="M6 3 L11 8 L6 13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+                <svg
+                    class="tr-cardrow-chevron"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 16 16"
+                    aria-hidden="true"
+                >
+                    <path
+                        d="M6 3 L11 8 L6 13"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.75"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    />
                 </svg>
             </span>
         </Link>
@@ -58,5 +71,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {#if end}<span class="tr-cardrow-end">{@render end()}</span>{/if}
         </div>
     {/if}
-    {#if aside}<span class="tr-cardrow-aside tr-only-wide">{@render aside()}</span>{/if}
+    {#if aside}
+        <span class="tr-cardrow-aside tr-only-wide">{@render aside()}</span>
+    {/if}
 </li>

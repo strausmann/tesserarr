@@ -47,11 +47,22 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         header?: boolean;
     } = $props();
 
-    const oidcError = $derived(((page.props as { errors?: Record<string, string> }).errors ?? {}).oidc ?? '');
-    const plexError = $derived(((page.props as { errors?: Record<string, string> }).errors ?? {}).plex ?? '');
-    const headerError = $derived(((page.props as { errors?: Record<string, string> }).errors ?? {}).header ?? '');
+    const oidcError = $derived(
+        ((page.props as { errors?: Record<string, string> }).errors ?? {})
+            .oidc ?? '',
+    );
+    const plexError = $derived(
+        ((page.props as { errors?: Record<string, string> }).errors ?? {})
+            .plex ?? '',
+    );
+    const headerError = $derived(
+        ((page.props as { errors?: Record<string, string> }).errors ?? {})
+            .header ?? '',
+    );
 
-    const rpId = $derived((page.props as { passkeys?: { rp_id?: string } }).passkeys?.rp_id ?? '');
+    const rpId = $derived(
+        (page.props as { passkeys?: { rp_id?: string } }).passkeys?.rp_id ?? '',
+    );
 
     let login = $state('');
     let password = $state('');
@@ -65,7 +76,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         passkeyBusy = true;
         passkeyProblem = '';
         try {
-            const answer = (await Passkeys.verify({ remember: () => remember })) as unknown as { redirect?: string };
+            const answer = (await Passkeys.verify({
+                remember: () => remember,
+            })) as unknown as { redirect?: string };
             router.visit(answer.redirect ?? '/');
         } catch (error) {
             passkeyProblem = explainPasskeyError(error, rpId).message;
@@ -78,8 +91,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <AppHead title={t('login.title')} />
 
 <nav aria-label={t('login.language')} class="tr-lang">
-    <a href="?lang=de" aria-current={locale() === 'de' ? 'true' : undefined}>DE</a>
-    <a href="?lang=en" aria-current={locale() === 'en' ? 'true' : undefined}>EN</a>
+    <a href="?lang=de" aria-current={locale() === 'de' ? 'true' : undefined}>
+        DE
+    </a>
+    <a href="?lang=en" aria-current={locale() === 'en' ? 'true' : undefined}>
+        EN
+    </a>
 </nav>
 
 {#if status}
@@ -88,7 +105,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <div class="tr-login flex flex-col gap-4">
     {#if methods.passkey}
-        <button type="button" class="tr-button tr-button--primary tr-login-main" disabled={passkeyBusy} onclick={withPasskey}>
+        <button
+            type="button"
+            class="tr-button tr-button--primary tr-login-main"
+            disabled={passkeyBusy}
+            onclick={withPasskey}
+        >
             {t('login.passkey')}
         </button>
         {#if passkeyProblem}
@@ -98,20 +120,58 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     {#if methods.password}
         {#if methods.passkey}
-            <p class="tr-divider" aria-hidden="true"><span>{t('login.or_password')}</span></p>
-            <button type="button" class="tr-button tr-login-reveal" aria-expanded={showForm} onclick={() => (showForm = !showForm)}>
+            <p class="tr-divider" aria-hidden="true">
+                <span>{t('login.or_password')}</span>
+            </p>
+            <button
+                type="button"
+                class="tr-button tr-login-reveal"
+                aria-expanded={showForm}
+                onclick={() => (showForm = !showForm)}
+            >
                 {t('login.with_username')}
             </button>
         {/if}
-        <Form {...store.form()} resetOnSuccess={['password']} class="tr-login-form flex flex-col gap-3" data-open={showForm || !methods.passkey}>
+        <Form
+            {...store.form()}
+            resetOnSuccess={['password']}
+            class="tr-login-form flex flex-col gap-3"
+            data-open={showForm || !methods.passkey}
+        >
             {#snippet children({ errors, processing })}
-                <Field purpose="username" name="login" label={t('login.name')} bind:value={login} required error={errors.login ?? null} />
-                <Field purpose="password" name="password" label={t('login.password')} bind:value={password} required error={errors.password ?? null} />
+                <Field
+                    purpose="username"
+                    name="login"
+                    label={t('login.name')}
+                    bind:value={login}
+                    required
+                    error={errors.login ?? null}
+                />
+                <Field
+                    purpose="password"
+                    name="password"
+                    label={t('login.password')}
+                    bind:value={password}
+                    required
+                    error={errors.password ?? null}
+                />
                 <label class="tr-check">
-                    <input type="checkbox" name="remember" value="1" bind:checked={remember} />
+                    <input
+                        type="checkbox"
+                        name="remember"
+                        value="1"
+                        bind:checked={remember}
+                    />
                     <span>{t('login.remember')}</span>
                 </label>
-                <button type="submit" class="tr-button" disabled={processing} data-test="login-button">{t('login.submit')}</button>
+                <button
+                    type="submit"
+                    class="tr-button"
+                    disabled={processing}
+                    data-test="login-button"
+                >
+                    {t('login.submit')}
+                </button>
             {/snippet}
         </Form>
     {/if}
@@ -126,13 +186,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <p class="tr-error" role="alert">{plexError}</p>
     {/if}
     {#if header}
-        <HeaderButton divider={oidc.length === 0 && !plex} error={headerError} />
+        <HeaderButton
+            divider={oidc.length === 0 && !plex}
+            error={headerError}
+        />
     {:else if headerError}
         <p class="tr-error" role="alert">{headerError}</p>
     {/if}
 
     <p class="tr-sub">{t('login.no_account')}</p>
-    <a class="tr-invite-link self-start" href="/invite">{t('login.have_invitation')}</a>
+    <a class="tr-invite-link self-start" href="/invite">
+        {t('login.have_invitation')}
+    </a>
 </div>
 
 <style>

@@ -104,9 +104,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 <div class="tr-field">
-    <label for={id} class={hideLabel ? 'sr-only' : 'tr-field-label'}
-        >{label}</label
-    >
+    <label for={id} class={hideLabel ? 'sr-only' : 'tr-field-label'}>
+        {label}
+    </label>
     <div class="tr-field-box">
         <input
             bind:this={input}
@@ -118,7 +118,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {placeholder}
             type={attrs.type}
             inputmode={attrs.inputmode}
-            autocomplete={attrs.autocomplete as HTMLInputAttributes['autocomplete']}
+            autocomplete={
+                attrs.autocomplete as HTMLInputAttributes['autocomplete']
+            }
             autocapitalize={attrs.autocapitalize}
             autocorrect={attrs.autocorrect}
             spellcheck={attrs.spellcheck}
@@ -126,7 +128,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             aria-invalid={error ? 'true' : undefined}
             aria-describedby={describedBy}
             class="tr-field-input"
-            data-clearable={attrs.clearable && value !== '' ? 'true' : undefined}
+            data-clearable={
+                attrs.clearable && value !== '' ? 'true' : undefined
+            }
             onfocus={place}
             onkeydown={keydown}
             {oninput}

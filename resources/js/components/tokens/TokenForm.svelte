@@ -6,7 +6,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Field from '@/components/ui/Field.svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
-    import type { Expiry, IssueResult, Preset, TokenRow } from '@/lib/api-tokens';
+    import type {
+        Expiry,
+        IssueResult,
+        Preset,
+        TokenRow,
+    } from '@/lib/api-tokens';
     import {
         COMMON_PERMISSIONS,
         CUSTOM,
@@ -55,7 +60,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const shown = $derived(
         showAll
             ? grantable
-            : grantable.filter((p) => COMMON_PERMISSIONS.includes(p) || selected.includes(p)),
+            : grantable.filter(
+                  (p) => COMMON_PERMISSIONS.includes(p) || selected.includes(p),
+              ),
     );
     const hidden = $derived(grantable.length - shown.length);
 
@@ -101,7 +108,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         // Issuing a token needs a fresh second factor (task 11).
-        if (!(await ensureConfirmed('issue_token', t('confirmation.action.issue_token')))) {
+        if (
+            !(await ensureConfirmed(
+                'issue_token',
+                t('confirmation.action.issue_token'),
+            ))
+        ) {
             return;
         }
         busy = true;
@@ -109,7 +121,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         needsConfirm = false;
         errors = {};
 
-        const result = await issueToken({ name, permissions: selected, expires }, send);
+        const result = await issueToken(
+            { name, permissions: selected, expires },
+            send,
+        );
         busy = false;
 
         if (result.ok) {
@@ -123,7 +138,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 </script>
 
-<form class="tr-panel tr-token-form" aria-labelledby="h-new-token" onsubmit={submit} novalidate>
+<form
+    class="tr-panel tr-token-form"
+    aria-labelledby="h-new-token"
+    onsubmit={submit}
+    novalidate
+>
     <h2 id="h-new-token" class="tr-panel-title">{t('tokens.new')}</h2>
 
     <Field
@@ -177,13 +197,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     type="checkbox"
                     value={permission}
                     checked={selected.includes(permission)}
-                    onchange={(e) => toggle(permission, e.currentTarget.checked)}
+                    onchange={(e) =>
+                        toggle(permission, e.currentTarget.checked)
+                    }
                 />
                 <span>
                     <span>
                         {t(`perm.${permission}`)}
                         {#if administrative.includes(permission)}
-                            <span class="tr-sub">· {t('tokens.administrative')}</span>
+                            <span class="tr-sub">
+                                · {t('tokens.administrative')}
+                            </span>
                         {/if}
                     </span>
                     <code class="tr-code">{permission}</code>
@@ -191,7 +215,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </label>
         {/each}
         {#if errors.permissions}
-            <p id="tk-perm-error" class="tr-field-error">{errors.permissions}</p>
+            <p id="tk-perm-error" class="tr-field-error">
+                {errors.permissions}
+            </p>
         {/if}
         {#if hidden > 0}
             <a
@@ -204,12 +230,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {t('tokens.all_permissions')}
             </a>
         {:else if canViewRoles}
-            <a href="/roles" class="tr-row-link tr-block-link">{t('tokens.what_permissions_mean')}</a>
+            <a href="/roles" class="tr-row-link tr-block-link">
+                {t('tokens.what_permissions_mean')}
+            </a>
         {/if}
     </fieldset>
 
     <div class="tr-field">
-        <label class="tr-field-label" for="tk-expires">{t('tokens.expires')}</label>
+        <label class="tr-field-label" for="tk-expires">
+            {t('tokens.expires')}
+        </label>
         <select id="tk-expires" class="tr-select" bind:value={expires}>
             {#each EXPIRY_CHOICES as choice (choice)}
                 <option value={choice}>{t(`tokens.expires.${choice}`)}</option>
@@ -226,13 +256,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <p class="tr-error" role="alert">
             {problem}
             {#if needsConfirm}
-                <a href="/tokens" class="tr-row-link">{t('tokens.confirm_again')}</a>
+                <a href="/tokens" class="tr-row-link">
+                    {t('tokens.confirm_again')}
+                </a>
             {/if}
         </p>
     {/if}
 
     <div>
-        <button type="submit" class="tr-button tr-button--primary" disabled={busy} aria-busy={busy}>
+        <button
+            type="submit"
+            class="tr-button tr-button--primary"
+            disabled={busy}
+            aria-busy={busy}
+        >
             {t('tokens.create')}
         </button>
     </div>

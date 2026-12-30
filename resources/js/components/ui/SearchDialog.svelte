@@ -154,8 +154,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 type="button"
                 class="tr-button"
                 data-dialog-close
-                onclick={() => (open = false)}>{t('common.cancel')}</button
+                onclick={() => (open = false)}
             >
+                {t('common.cancel')}
+            </button>
         </div>
         <p class="sr-only" aria-live="polite">{announcement}</p>
         {#if !search.open && hint && search.query.trim() === ''}
@@ -163,7 +165,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {/if}
         {#if search.open}
             {#if search.status === 'short'}
-                <p class="tr-search-hint">{t('search.short', { n: minLength })}</p>
+                <p class="tr-search-hint">
+                    {t('search.short', { n: minLength })}
+                </p>
             {:else if search.status === 'waiting'}
                 <p class="tr-search-waiting">{t('search.waiting')}</p>
             {:else if search.status === 'error'}
@@ -181,7 +185,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                     type="button"
                                     class="tr-search-hit"
                                     onpointerdown={(event) =>
-                                        event.preventDefault()}
+                                        event.preventDefault()
+                                    }
                                     onclick={() => pick(result)}
                                 >
                                     {@render item(result)}

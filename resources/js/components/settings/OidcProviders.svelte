@@ -9,8 +9,21 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Field from '@/components/ui/Field.svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
-    import { emptyForm, formOf, LOGO_TYPES, MFA_TRUSTS, needsProof, payload, shortIssuer, slugFrom } from '@/lib/oidc-providers';
-    import type { MfaTrust, OidcProviderForm, OidcProviderRow } from '@/lib/oidc-providers';
+    import {
+        emptyForm,
+        formOf,
+        LOGO_TYPES,
+        MFA_TRUSTS,
+        needsProof,
+        payload,
+        shortIssuer,
+        slugFrom,
+    } from '@/lib/oidc-providers';
+    import type {
+        MfaTrust,
+        OidcProviderForm,
+        OidcProviderRow,
+    } from '@/lib/oidc-providers';
 
     /**
      * The part "OIDC-Anbieter" of the sign-in settings (Settings-Auth.dc.html,
@@ -27,7 +40,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     // The provider whose switch was used last: its switch is described by the refusal under the list.
     let switched = $state<number | null>(null);
-    const errors = $derived((page.props as { errors?: Record<string, string> }).errors ?? {});
+    const errors = $derived(
+        (page.props as { errors?: Record<string, string> }).errors ?? {},
+    );
 
     let picked = $state<number | null>(null);
     let form = $state<OidcProviderForm>(emptyForm());
@@ -54,7 +69,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     async function focusForm(): Promise<void> {
         await tick();
-        document.getElementById('oidc-edit')?.scrollIntoView({ block: 'start' });
+        document
+            .getElementById('oidc-edit')
+            ?.scrollIntoView({ block: 'start' });
         nameInput?.focus();
     }
 
@@ -65,8 +82,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 
     /** A security setting (issuer, client, trust, max_age, auto-link) or a new provider needs a fresh second factor. */
-    async function confirmed(form: OidcProviderForm, row: OidcProviderRow | null): Promise<boolean> {
-        return !needsProof(form, row) || ensureConfirmed('oidc_provider', t('confirmation.action.oidc_provider'));
+    async function confirmed(
+        form: OidcProviderForm,
+        row: OidcProviderRow | null,
+    ): Promise<boolean> {
+        return (
+            !needsProof(form, row) ||
+            ensureConfirmed(
+                'oidc_provider',
+                t('confirmation.action.oidc_provider'),
+            )
+        );
     }
 
     async function save(event: SubmitEvent): Promise<void> {
@@ -75,23 +101,35 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         busy = true;
-        const options = { preserveScroll: true, onFinish: () => (busy = false) };
+        const options = {
+            preserveScroll: true,
+            onFinish: () => (busy = false),
+        };
         if (current) {
-            router.put(`/settings/sign-in/oidc/${current.id}`, payload(form), options);
+            router.put(
+                `/settings/sign-in/oidc/${current.id}`,
+                payload(form),
+                options,
+            );
         } else {
             router.post('/settings/sign-in/oidc', payload(form), options);
         }
     }
 
     /** The switch and the trust of one provider: saved at once, the secret kept. */
-    async function change(row: OidcProviderRow, patch: { enabled?: boolean; mfa_trust?: MfaTrust }): Promise<void> {
+    async function change(
+        row: OidcProviderRow,
+        patch: { enabled?: boolean; mfa_trust?: MfaTrust },
+    ): Promise<void> {
         if (patch.enabled !== undefined) {
             switched = row.id;
         }
         const next = { ...formOf(row), ...patch };
         if (!(await confirmed(next, row))) {
             // Cancelled: the radio group shows the stored trust again.
-            const stored = document.querySelector<HTMLInputElement>(`input[name="trust-${row.id}"][value="${row.mfa_trust}"]`);
+            const stored = document.querySelector<HTMLInputElement>(
+                `input[name="trust-${row.id}"][value="${row.mfa_trust}"]`,
+            );
             if (stored) {
                 stored.checked = true;
             }
@@ -102,7 +140,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             preserveScroll: true,
             // Refused (ADR-0025: accounts would be left without a way in): the switch shows the stored state again.
             onError: () => {
-                const stored = document.querySelector<HTMLInputElement>(`input[data-switch="${row.id}"]`);
+                const stored = document.querySelector<HTMLInputElement>(
+                    `input[data-switch="${row.id}"]`,
+                );
                 if (stored) {
                     stored.checked = row.enabled;
                 }
@@ -117,12 +157,22 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         if (!current || !file) {
             return;
         }
-        router.post(`/settings/sign-in/oidc/${current.id}/logo`, { logo: file }, { preserveScroll: true, forceFormData: true, onFinish: () => (field.value = '') });
+        router.post(
+            `/settings/sign-in/oidc/${current.id}/logo`,
+            { logo: file },
+            {
+                preserveScroll: true,
+                forceFormData: true,
+                onFinish: () => (field.value = ''),
+            },
+        );
     }
 
     function removeLogo(): void {
         if (current) {
-            router.delete(`/settings/sign-in/oidc/${current.id}/logo`, { preserveScroll: true });
+            router.delete(`/settings/sign-in/oidc/${current.id}/logo`, {
+                preserveScroll: true,
+            });
         }
     }
 
@@ -132,7 +182,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         const id = current.id;
-        if (!(await ensureConfirmed('oidc_provider', t('confirmation.action.oidc_provider')))) {
+        if (
+            !(await ensureConfirmed(
+                'oidc_provider',
+                t('confirmation.action.oidc_provider'),
+            ))
+        ) {
             return;
         }
         router.delete(`/settings/sign-in/oidc/${id}`, {
@@ -163,7 +218,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <h2 id="h-oidc" class="tr-panel-title">{t('oidc.title')}</h2>
             <p class="tr-sub">{t('oidc.lead')}</p>
         </div>
-        <button type="button" class="tr-button" onclick={addNew}>{t('oidc.add')}</button>
+        <button type="button" class="tr-button" onclick={addNew}>
+            {t('oidc.add')}
+        </button>
     </div>
 
     {#if providers.length === 0}
@@ -172,10 +229,21 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <ul class="tr-oidc-list">
             {#each providers as row (row.id)}
                 <li class="tr-oidc-row">
-                    <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div
+                        class="flex flex-wrap items-start justify-between gap-3"
+                    >
                         <span class="flex min-w-0 flex-col gap-1">
-                            <a id="oidc-{row.id}" href="#oidc-edit" class="tr-oidc-name" onclick={(e) => (e.preventDefault(), pick(row))}>{row.display_name}</a>
-                            <code class="tr-oidc-issuer" title={row.issuer}>{shortIssuer(row.issuer)}</code>
+                            <a
+                                id="oidc-{row.id}"
+                                href="#oidc-edit"
+                                class="tr-oidc-name"
+                                onclick={(e) => (e.preventDefault(), pick(row))}
+                            >
+                                {row.display_name}
+                            </a>
+                            <code class="tr-oidc-issuer" title={row.issuer}>
+                                {shortIssuer(row.issuer)}
+                            </code>
                             <span class="tr-sub tr-oidc-meta">{meta(row)}</span>
                         </span>
                         <label class="tr-check">
@@ -186,14 +254,30 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                 checked={row.enabled}
                                 data-switch={row.id}
                                 aria-labelledby="oidc-{row.id}"
-                                aria-describedby={errors.enabled && switched === row.id ? 'oidc-enabled-error' : undefined}
-                                onchange={(e) => change(row, { enabled: (e.currentTarget as HTMLInputElement).checked })}
+                                aria-describedby={
+                                    errors.enabled && switched === row.id
+                                        ? 'oidc-enabled-error'
+                                        : undefined
+                                }
+                                onchange={(e) =>
+                                    change(row, {
+                                        enabled: (
+                                            e.currentTarget as HTMLInputElement
+                                        ).checked,
+                                    })
+                                }
                             />
-                            <span class="tr-sub">{row.enabled ? t('oidc.list.shown') : t('oidc.list.hidden')}</span>
+                            <span class="tr-sub">
+                                {row.enabled
+                                    ? t('oidc.list.shown')
+                                    : t('oidc.list.hidden')}
+                            </span>
                         </label>
                     </div>
                     <fieldset class="tr-oidc-trust">
-                        <legend class="font-bold">{t('oidc.trust.legend')}</legend>
+                        <legend class="font-bold">
+                            {t('oidc.trust.legend')}
+                        </legend>
                         {#each MFA_TRUSTS as trust (trust)}
                             <label class="tr-choice-option">
                                 <input
@@ -201,11 +285,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                     name="trust-{row.id}"
                                     value={trust}
                                     checked={row.mfa_trust === trust}
-                                    onchange={() => change(row, { mfa_trust: trust })}
+                                    onchange={() =>
+                                        change(row, { mfa_trust: trust })
+                                    }
                                 />
                                 <span class="flex flex-col">
                                     <span>{t('oidc.trust.' + trust)}</span>
-                                    <span class="tr-sub">{t('oidc.trust.' + trust + '_hint')}</span>
+                                    <span class="tr-sub">
+                                        {t('oidc.trust.' + trust + '_hint')}
+                                    </span>
                                 </span>
                             </label>
                         {/each}
@@ -214,7 +302,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {/each}
         </ul>
         {#if errors.enabled}
-            <p id="oidc-enabled-error" class="tr-field-error" role="alert">{errors.enabled}</p>
+            <p id="oidc-enabled-error" class="tr-field-error" role="alert">
+                {errors.enabled}
+            </p>
         {/if}
         <p class="tr-sub">{t('oidc.trust.note')}</p>
     {/if}
@@ -222,22 +312,84 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <section id="oidc-edit" aria-labelledby="h-oedit" class="tr-oidc-edit">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
             <h3 id="h-oedit" class="font-bold">
-                {current ? t('oidc.edit.title', { name: current.display_name }) : t('oidc.edit.new')}
+                {current
+                    ? t('oidc.edit.title', { name: current.display_name })
+                    : t('oidc.edit.new')}
             </h3>
             {#if current}
-                <span class="tr-sub">{t('oidc.list.users', { count: String(current.users) })}</span>
+                <span class="tr-sub">
+                    {t('oidc.list.users', { count: String(current.users) })}
+                </span>
             {/if}
         </div>
         <form class="flex flex-col gap-3" onsubmit={save} novalidate>
             <div class="tr-oidc-grid">
-                <Field purpose="name" label={t('oidc.field.display_name')} bind:value={form.display_name} bind:input={nameInput} oninput={nameChanged} required error={errors.display_name ?? null} />
-                <Field purpose="url" label={t('oidc.field.issuer')} bind:value={form.issuer} required error={errors.issuer ?? null} hint={t('oidc.field.issuer_hint')} />
-                <Field purpose="identifier" label={t('oidc.field.slug')} bind:value={form.slug} oninput={() => (slugTouched = true)} required error={errors.slug ?? null} hint={t('oidc.field.slug_hint')} />
-                <Field purpose="identifier" label={t('oidc.field.client_id')} bind:value={form.client_id} required error={errors.client_id ?? null} />
-                <Field purpose="api-key" label={t('oidc.field.client_secret')} bind:value={form.client_secret} required={!current} error={errors.client_secret ?? null} hint={current?.has_secret ? t('oidc.field.client_secret_kept') : ''} />
-                <Field purpose="identifier" label={t('oidc.field.scopes')} bind:value={form.scopes} error={errors.scopes ?? null} />
-                <Field purpose="number" label={t('oidc.field.max_age')} bind:value={form.max_age} required error={errors.max_age ?? null} hint={t('oidc.field.max_age_hint')} />
-                <Field purpose="number" label={t('oidc.field.sort_order')} bind:value={form.sort_order} required error={errors.sort_order ?? null} />
+                <Field
+                    purpose="name"
+                    label={t('oidc.field.display_name')}
+                    bind:value={form.display_name}
+                    bind:input={nameInput}
+                    oninput={nameChanged}
+                    required
+                    error={errors.display_name ?? null}
+                />
+                <Field
+                    purpose="url"
+                    label={t('oidc.field.issuer')}
+                    bind:value={form.issuer}
+                    required
+                    error={errors.issuer ?? null}
+                    hint={t('oidc.field.issuer_hint')}
+                />
+                <Field
+                    purpose="identifier"
+                    label={t('oidc.field.slug')}
+                    bind:value={form.slug}
+                    oninput={() => (slugTouched = true)}
+                    required
+                    error={errors.slug ?? null}
+                    hint={t('oidc.field.slug_hint')}
+                />
+                <Field
+                    purpose="identifier"
+                    label={t('oidc.field.client_id')}
+                    bind:value={form.client_id}
+                    required
+                    error={errors.client_id ?? null}
+                />
+                <Field
+                    purpose="api-key"
+                    label={t('oidc.field.client_secret')}
+                    bind:value={form.client_secret}
+                    required={!current}
+                    error={errors.client_secret ?? null}
+                    hint={
+                        current?.has_secret
+                            ? t('oidc.field.client_secret_kept')
+                            : ''
+                    }
+                />
+                <Field
+                    purpose="identifier"
+                    label={t('oidc.field.scopes')}
+                    bind:value={form.scopes}
+                    error={errors.scopes ?? null}
+                />
+                <Field
+                    purpose="number"
+                    label={t('oidc.field.max_age')}
+                    bind:value={form.max_age}
+                    required
+                    error={errors.max_age ?? null}
+                    hint={t('oidc.field.max_age_hint')}
+                />
+                <Field
+                    purpose="number"
+                    label={t('oidc.field.sort_order')}
+                    bind:value={form.sort_order}
+                    required
+                    error={errors.sort_order ?? null}
+                />
             </div>
             {#if current}
                 <p class="flex flex-col gap-1">
@@ -250,15 +402,31 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <span>{t('oidc.field.enabled')}</span>
             </label>
             <label class="tr-check">
-                <input type="checkbox" bind:checked={form.auto_link_by_verified_email} aria-describedby="oidc-autolink-warning" />
+                <input
+                    type="checkbox"
+                    bind:checked={form.auto_link_by_verified_email}
+                    aria-describedby="oidc-autolink-warning"
+                />
                 <span class="flex flex-col">
                     <span class="font-bold">{t('oidc.field.auto_link')}</span>
                     <span class="tr-sub">{t('oidc.field.auto_link_desc')}</span>
                 </span>
             </label>
-            <p id="oidc-autolink-warning" class="tr-oidc-warning" role={form.auto_link_by_verified_email ? 'alert' : undefined}>{t('oidc.field.auto_link_warning')}</p>
+            <p
+                id="oidc-autolink-warning"
+                class="tr-oidc-warning"
+                role={form.auto_link_by_verified_email ? 'alert' : undefined}
+            >
+                {t('oidc.field.auto_link_warning')}
+            </p>
             <div class="flex flex-wrap items-center gap-3">
-                <button type="submit" class="tr-button tr-button--primary" disabled={busy}>{t('oidc.save')}</button>
+                <button
+                    type="submit"
+                    class="tr-button tr-button--primary"
+                    disabled={busy}
+                >
+                    {t('oidc.save')}
+                </button>
             </div>
         </form>
 
@@ -267,21 +435,47 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {#if current}
                 <div class="flex flex-wrap items-center gap-3">
                     {#if current.logo}
-                        <img class="tr-oidc-logo" src={current.logo} alt={t('oidc.logo.current', { name: current.display_name })} width="32" height="32" />
+                        <img
+                            class="tr-oidc-logo"
+                            src={current.logo}
+                            alt={t('oidc.logo.current', {
+                                name: current.display_name,
+                            })}
+                            width="32"
+                            height="32"
+                        />
                     {:else}
                         <span class="tr-sub">{t('oidc.logo.none')}</span>
                     {/if}
                     <label class="tr-button">
-                        {current.logo ? t('oidc.logo.replace') : t('oidc.logo.choose')}
-                        <input class="sr-only" type="file" accept={LOGO_TYPES} aria-describedby="oidc-logo-hint{errors.logo ? ' oidc-logo-error' : ''}" onchange={uploadLogo} />
+                        {current.logo
+                            ? t('oidc.logo.replace')
+                            : t('oidc.logo.choose')}
+                        <input
+                            class="sr-only"
+                            type="file"
+                            accept={LOGO_TYPES}
+                            aria-describedby="oidc-logo-hint{errors.logo
+                                ? ' oidc-logo-error'
+                                : ''}"
+                            onchange={uploadLogo}
+                        />
                     </label>
                     {#if current.logo}
-                        <button type="button" class="tr-button" onclick={removeLogo}>{t('oidc.logo.remove')}</button>
+                        <button
+                            type="button"
+                            class="tr-button"
+                            onclick={removeLogo}
+                        >
+                            {t('oidc.logo.remove')}
+                        </button>
                     {/if}
                 </div>
                 <p id="oidc-logo-hint" class="tr-sub">{t('oidc.logo.hint')}</p>
                 {#if errors.logo}
-                    <p id="oidc-logo-error" class="tr-field-error" role="alert">{errors.logo}</p>
+                    <p id="oidc-logo-error" class="tr-field-error" role="alert">
+                        {errors.logo}
+                    </p>
                 {/if}
             {:else}
                 <p class="tr-sub">{t('oidc.logo.after_save')}</p>
@@ -291,10 +485,22 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {#if current}
             <section aria-labelledby="h-gefahr" class="tr-danger-zone">
                 <div class="flex flex-1 flex-col gap-1">
-                    <h4 id="h-gefahr" class="font-bold">{t('oidc.danger.title')}</h4>
-                    <p class="tr-sub">{current.users > 0 ? t('oidc.danger.body_users', { count: String(current.users) }) : t('oidc.danger.body_none')}</p>
+                    <h4 id="h-gefahr" class="font-bold">
+                        {t('oidc.danger.title')}
+                    </h4>
+                    <p class="tr-sub">
+                        {current.users > 0
+                            ? t('oidc.danger.body_users', {
+                                  count: String(current.users),
+                              })
+                            : t('oidc.danger.body_none')}
+                    </p>
                 </div>
-                <button type="button" class="tr-button tr-button--danger" onclick={() => (removing = true)}>
+                <button
+                    type="button"
+                    class="tr-button tr-button--danger"
+                    onclick={() => (removing = true)}
+                >
                     {t('oidc.remove', { name: current.display_name })}
                 </button>
             </section>
@@ -302,14 +508,38 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     </section>
 </section>
 
-<Dialog open={removing} title={t('oidc.remove_confirm.title', { name: current?.display_name ?? '' })} onclose={() => (removing = false)}>
-    <p>{current && current.users > 0 ? t('oidc.danger.body_users', { count: String(current.users) }) : t('oidc.danger.body_none')}</p>
+<Dialog
+    open={removing}
+    title={t('oidc.remove_confirm.title', {
+        name: current?.display_name ?? '',
+    })}
+    onclose={() => (removing = false)}
+>
+    <p>
+        {current && current.users > 0
+            ? t('oidc.danger.body_users', { count: String(current.users) })
+            : t('oidc.danger.body_none')}
+    </p>
     {#if errors.provider}
-        <p id="oidc-provider-error" class="tr-field-error" role="alert">{errors.provider}</p>
+        <p id="oidc-provider-error" class="tr-field-error" role="alert">
+            {errors.provider}
+        </p>
     {/if}
     {#snippet footer()}
-        <button type="button" class="tr-button" onclick={() => (removing = false)}>{t('common.cancel')}</button>
-        <button type="button" class="tr-button tr-button--danger" onclick={remove}>{t('oidc.remove', { name: current?.display_name ?? '' })}</button>
+        <button
+            type="button"
+            class="tr-button"
+            onclick={() => (removing = false)}
+        >
+            {t('common.cancel')}
+        </button>
+        <button
+            type="button"
+            class="tr-button tr-button--danger"
+            onclick={remove}
+        >
+            {t('oidc.remove', { name: current?.display_name ?? '' })}
+        </button>
     {/snippet}
 </Dialog>
 

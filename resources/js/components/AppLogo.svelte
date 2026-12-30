@@ -7,7 +7,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import AppLogoIcon from '@/components/AppLogoIcon.svelte';
 
     // The display name the operator set (general settings), "Tesserarr" until then.
-    const name = $derived((page.props as { name?: string }).name ?? 'Tesserarr');
+    const name = $derived(
+        (page.props as { name?: string }).name ?? 'Tesserarr',
+    );
 </script>
 
 <AppLogoIcon class="size-8 shrink-0" />

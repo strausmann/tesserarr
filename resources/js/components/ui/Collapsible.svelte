@@ -7,7 +7,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import ChevronDown from '@lucide/svelte/icons/chevron-down';
     import type { Snippet } from 'svelte';
     import { onDestroy, onMount } from 'svelte';
-    import { COLLAPSED_SAVE_DELAY_MS, isCollapsed, latestWins, saveCollapsed } from '@/lib/collapsed';
+    import {
+        COLLAPSED_SAVE_DELAY_MS,
+        isCollapsed,
+        latestWins,
+        saveCollapsed,
+    } from '@/lib/collapsed';
 
     /**
      * A section the user can fold away. The heading is the switch
@@ -51,7 +56,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const bodyId = $derived(`tr-collapsible-${section.replaceAll('.', '-')}`);
 
     // svelte-ignore state_referenced_locally
-    const store = latestWins((value: boolean) => save(section, value), COLLAPSED_SAVE_DELAY_MS);
+    const store = latestWins(
+        (value: boolean) => save(section, value),
+        COLLAPSED_SAVE_DELAY_MS,
+    );
     onDestroy(() => store.flush());
     // Reload, closed tab, an external link, the back/forward cache: no component is destroyed then, but `pagehide`
     // fires (also with `persisted` set, where `unload` would not). Every request carries `keepalive`, so the
@@ -70,7 +78,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 <section class="tr-collapsible" aria-labelledby="{bodyId}-heading">
-    <svelte:element this={`h${level}`} id="{bodyId}-heading" class="tr-collapsible-heading">
+    <svelte:element
+        this={`h${level}`}
+        id="{bodyId}-heading"
+        class="tr-collapsible-heading"
+    >
         <button
             type="button"
             class="tr-collapsible-switch"

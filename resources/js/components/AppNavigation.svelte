@@ -27,15 +27,23 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     } = $props();
 
     const audience = $derived(
-        ((page.props as { audience?: Audience }).audience ?? 'guest') as Audience,
+        ((page.props as { audience?: Audience }).audience ??
+            'guest') as Audience,
     );
     // The account's role by its name: an account of an own role is no "operator".
-    const role = $derived((page.props as { role?: string | null }).role ?? null);
+    const role = $derived(
+        (page.props as { role?: string | null }).role ?? null,
+    );
     const roleLabel = $derived(
-        role === 'operator' || role === 'user' ? t(`roles.name.${role}`) : (role ?? t('users.no_role')),
+        role === 'operator' || role === 'user'
+            ? t(`roles.name.${role}`)
+            : (role ?? t('users.no_role')),
     );
     const groups = $derived(
-        navigationFor(audience, (page.props as { permissions?: string[] }).permissions),
+        navigationFor(
+            audience,
+            (page.props as { permissions?: string[] }).permissions,
+        ),
     );
     const user = $derived(page.props.auth?.user ?? null);
     const version = $derived(
@@ -56,7 +64,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <Link
                 href={item.href}
                 class="tr-nav-item"
-                aria-current={isCurrent(item.href, page.url) ? 'page' : undefined}
+                aria-current={
+                    isCurrent(item.href, page.url) ? 'page' : undefined
+                }
             >
                 {t(item.label)}
             </Link>
@@ -72,9 +82,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <div class="tr-nav-foot">
         <Link href="/account" class="tr-nav-account">
             <span class="font-bold">{user.display_name || user.username}</span>
-            <span class="text-ink-2 wrap-anywhere"
-                >{audience === 'friend' ? t('nav.role.friend') : roleLabel} · {t('nav.account')}</span
-            >
+            <span class="wrap-anywhere text-ink-2">
+                {audience === 'friend' ? t('nav.role.friend') : roleLabel} ·
+                {t('nav.account')}
+            </span>
         </Link>
         <Link
             href={logout()}
@@ -89,7 +100,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             class="tr-nav-version"
             aria-haspopup="dialog"
             onclick={(event) => onabout?.(event.currentTarget)}
-            >{t('app.about', { version })}</button
         >
+            {t('app.about', { version })}
+        </button>
     </div>
 {/if}

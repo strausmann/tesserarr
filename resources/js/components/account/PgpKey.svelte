@@ -16,7 +16,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      * program, and a warning when the stored key stopped encrypting
      * (expired, revoked): mail to the account is then not sent at all.
      */
-    let { fingerprint, status = null }: { fingerprint: string | null; status?: string | null } = $props();
+    let {
+        fingerprint,
+        status = null,
+    }: { fingerprint: string | null; status?: string | null } = $props();
 
     /** The warning for a key that no longer encrypts, or null while it does. */
     const stateNotice = $derived(
@@ -27,7 +30,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
               : 'account.pgp.state.unusable',
     );
 
-    const errors = $derived(((page.props as { errors?: Record<string, string> }).errors ?? {}) as Record<string, string>);
+    const errors = $derived(
+        ((page.props as { errors?: Record<string, string> }).errors ??
+            {}) as Record<string, string>,
+    );
     let armored = $state('');
     let busy = $state(false);
     let confirmRemove = $state(false);
@@ -36,19 +42,33 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // The key decides whether mail to the account is encrypted: a fresh
     // second factor for each change (task 11).
     async function save(): Promise<void> {
-        if (!(await ensureConfirmed('pgp_key', t('confirmation.action.pgp_key')))) {
+        if (
+            !(await ensureConfirmed(
+                'pgp_key',
+                t('confirmation.action.pgp_key'),
+            ))
+        ) {
             return;
         }
         busy = true;
-        router.put('/account/pgp-key', { pgp_public_key: armored }, {
-            preserveScroll: true,
-            onSuccess: () => (armored = ''),
-            onFinish: () => (busy = false),
-        });
+        router.put(
+            '/account/pgp-key',
+            { pgp_public_key: armored },
+            {
+                preserveScroll: true,
+                onSuccess: () => (armored = ''),
+                onFinish: () => (busy = false),
+            },
+        );
     }
 
     async function remove(): Promise<void> {
-        if (!(await ensureConfirmed('pgp_key', t('confirmation.action.pgp_key_remove')))) {
+        if (
+            !(await ensureConfirmed(
+                'pgp_key',
+                t('confirmation.action.pgp_key_remove'),
+            ))
+        ) {
             return;
         }
         busy = true;
@@ -70,16 +90,43 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <dl class="tr-email-state">
             <div>
                 <dt class="tr-sub">{t('account.pgp.fingerprint')}</dt>
-                <dd><code class="tr-code tr-fingerprint">{fingerprintGroups(fingerprint)}</code></dd>
+                <dd>
+                    <code class="tr-code tr-fingerprint">
+                        {fingerprintGroups(fingerprint)}
+                    </code>
+                </dd>
             </div>
         </dl>
-        {#if stateNotice}<p id="pgp-state" class="tr-field-error" role="alert">{t(stateNotice)}</p>{/if}
+        {#if stateNotice}
+            <p id="pgp-state" class="tr-field-error" role="alert">
+                {t(stateNotice)}
+            </p>
+        {/if}
         <div class="tr-actions">
             {#if confirmRemove}
-                <button type="button" class="tr-button tr-button--danger" disabled={busy} onclick={remove}>{t('account.pgp.remove_confirm')}</button>
-                <button type="button" class="tr-button" onclick={() => (confirmRemove = false)}>{t('account.pgp.cancel')}</button>
+                <button
+                    type="button"
+                    class="tr-button tr-button--danger"
+                    disabled={busy}
+                    onclick={remove}
+                >
+                    {t('account.pgp.remove_confirm')}
+                </button>
+                <button
+                    type="button"
+                    class="tr-button"
+                    onclick={() => (confirmRemove = false)}
+                >
+                    {t('account.pgp.cancel')}
+                </button>
             {:else}
-                <button type="button" class="tr-button" onclick={() => (confirmRemove = true)}>{t('account.pgp.remove')}</button>
+                <button
+                    type="button"
+                    class="tr-button"
+                    onclick={() => (confirmRemove = true)}
+                >
+                    {t('account.pgp.remove')}
+                </button>
             {/if}
         </div>
     {/if}
@@ -92,7 +139,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }}
     >
         <div class="tr-field">
-            <label for="pgp-key" class="tr-field-label">{fingerprint ? t('account.pgp.replace') : t('account.pgp.field')}</label>
+            <label for="pgp-key" class="tr-field-label">
+                {fingerprint
+                    ? t('account.pgp.replace')
+                    : t('account.pgp.field')}
+            </label>
             <textarea
                 id="pgp-key"
                 class="tr-field-input tr-pgp-input"
@@ -102,13 +153,25 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 autocorrect="off"
                 spellcheck="false"
                 placeholder="-----BEGIN PGP PUBLIC KEY BLOCK-----"
-                aria-describedby="pgp-hint{errors.pgp_public_key ? ' pgp-error' : ''}"
+                aria-describedby="pgp-hint{errors.pgp_public_key
+                    ? ' pgp-error'
+                    : ''}"
                 aria-invalid={errors.pgp_public_key ? 'true' : undefined}
                 bind:value={armored}
             ></textarea>
             <p id="pgp-hint" class="tr-field-hint">{t('account.pgp.hint')}</p>
-            {#if errors.pgp_public_key}<p id="pgp-error" class="tr-field-error">{errors.pgp_public_key}</p>{/if}
+            {#if errors.pgp_public_key}
+                <p id="pgp-error" class="tr-field-error">
+                    {errors.pgp_public_key}
+                </p>
+            {/if}
         </div>
-        <button type="submit" class="tr-button tr-button--primary self-start" disabled={busy || !plausible}>{t('account.pgp.save')}</button>
+        <button
+            type="submit"
+            class="tr-button tr-button--primary self-start"
+            disabled={busy || !plausible}
+        >
+            {t('account.pgp.save')}
+        </button>
     </form>
 </section>

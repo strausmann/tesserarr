@@ -188,9 +188,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     type="button"
                     class="tr-icon-button tr-dialog-close"
                     data-dialog-close
-                    aria-label={variant === 'drawer'
-                        ? t('nav.close')
-                        : t('dialog.close')}
+                    aria-label={
+                        variant === 'drawer'
+                            ? t('nav.close')
+                            : t('dialog.close')
+                    }
                     onclick={close}
                 >
                     <X class="size-5" aria-hidden="true" />
@@ -204,9 +206,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <div
                 class="tr-dialog-body"
                 data-bare={bare ? 'true' : undefined}
-                data-below-close={showClose && !title && variant === 'center'
-                    ? 'true'
-                    : undefined}
+                data-below-close={
+                    showClose && !title && variant === 'center'
+                        ? 'true'
+                        : undefined
+                }
             >
                 {@render children?.()}
             </div>

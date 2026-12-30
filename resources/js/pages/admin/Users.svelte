@@ -36,22 +36,37 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         identities: Identity[];
         self: boolean;
     };
-    type PagerState = { page: number; newer: string | null; older: string | null; shown: number; total: number };
+    type PagerState = {
+        page: number;
+        newer: string | null;
+        older: string | null;
+        shown: number;
+        total: number;
+    };
 
     let {
         users,
         pager,
         invitations = [],
         invitation_days = 7,
-    }: { users: Account[]; pager: PagerState; invitations?: InvitationRow[]; invitation_days?: number } = $props();
+    }: {
+        users: Account[];
+        pager: PagerState;
+        invitations?: InvitationRow[];
+        invitation_days?: number;
+    } = $props();
     let openInvitations = $state<InvitationRow[]>([]);
     $effect.pre(() => {
         openInvitations = invitations;
     });
 
     const shared = $derived(page.props as { permissions?: string[] });
-    const canInvite = $derived((shared.permissions ?? []).includes('invitations.create'));
-    const canRevokeInvitations = $derived((shared.permissions ?? []).includes('invitations.revoke'));
+    const canInvite = $derived(
+        (shared.permissions ?? []).includes('invitations.create'),
+    );
+    const canRevokeInvitations = $derived(
+        (shared.permissions ?? []).includes('invitations.revoke'),
+    );
 
     const columns = $derived<DataColumn[]>([
         { key: 'role', header: t('users.col.role') },
@@ -59,14 +74,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     ]);
 
     function shownName(account: Account): string {
-        return account.display_name.trim() !== '' ? account.display_name : account.username;
+        return account.display_name.trim() !== ''
+            ? account.display_name
+            : account.username;
     }
 
     // The name of each way an account signs in; "local only" for one without any entry.
     function signIn(account: Account): string {
         return account.identities.length === 0
             ? t('users.local_only')
-            : account.identities.map((identity) => identityLabel(identity, t)).join(', ');
+            : account.identities
+                  .map((identity) => identityLabel(identity, t))
+                  .join(', ');
     }
 
     function roleLabel(role: string | null): string {
@@ -92,7 +111,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <h2 id="h-users" class="tr-panel-title">{t('users.all')}</h2>
 
         {#if users.length === 0}
-            <EmptyState title={t('users.empty.title')} body={t('users.empty.body')} />
+            <EmptyState
+                title={t('users.empty.title')}
+                body={t('users.empty.body')}
+            />
         {:else}
             <DataList
                 label={t('users.all')}
@@ -100,29 +122,55 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 rowKey={(account) => account.id}
                 {columns}
                 titleHeader={t('users.col.user')}
-                open={{ href: (account) => `/users/${account.id}`, label: (account) => t('row.open', { name: shownName(account) }) }}
+                open={{
+                    href: (account) => `/users/${account.id}`,
+                    label: (account) =>
+                        t('row.open', { name: shownName(account) }),
+                }}
             >
                 {#snippet title(account)}
-                    <Link href="/users/{account.id}" class="tr-row-link font-bold">{shownName(account)}</Link>
+                    <Link
+                        href="/users/{account.id}"
+                        class="tr-row-link font-bold"
+                    >
+                        {shownName(account)}
+                    </Link>
                     <span class="tr-sub">
-                        {account.username}{#if account.self}{' · '}{t('users.you')}{/if}
+                        {account.username}{#if account.self}
+                            {' · '}{t('users.you')}
+                        {/if}
                     </span>
                     {#if account.locked_at}
-                        <span class="tr-tag tr-tag--bad">{t('users.locked')}</span>
+                        <span class="tr-tag tr-tag--bad">
+                            {t('users.locked')}
+                        </span>
                     {/if}
                 {/snippet}
                 <!-- A phone: the name, "username · sign-in" under it, the role and the lock as tags; no labels to read. -->
                 {#snippet summary(account)}
-                    <Link href="/users/{account.id}" class="tr-row-link font-bold">{shownName(account)}</Link>
+                    <Link
+                        href="/users/{account.id}"
+                        class="tr-row-link font-bold"
+                    >
+                        {shownName(account)}
+                    </Link>
                     <span class="tr-sub tr-card-meta">
-                        {account.username}{#if account.self}{' · '}{t('users.you')}{/if}{' · '}<span class="sr-only"
-                            >{t('users.col.sign_in')}: </span
-                        >{signIn(account)}
+                        {account.username}{#if account.self}
+                            {' · '}{t('users.you')}
+                        {/if}{' · '}<span class="sr-only">
+                            {t('users.col.sign_in')}:
+                        </span>{signIn(account)}
                     </span>
                     <span class="tr-tags">
-                        <span class="tr-tag"><span class="sr-only">{t('users.col.role')}: </span>{roleLabel(account.role)}</span>
+                        <span class="tr-tag">
+                            <span class="sr-only">
+                                {t('users.col.role')}:
+                            </span>{roleLabel(account.role)}
+                        </span>
                         {#if account.locked_at}
-                            <span class="tr-tag tr-tag--bad">{t('users.locked')}</span>
+                            <span class="tr-tag tr-tag--bad">
+                                {t('users.locked')}
+                            </span>
                         {/if}
                     </span>
                 {/snippet}
@@ -133,8 +181,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         <span class="tr-sub">{t('users.local_only')}</span>
                     {:else}
                         <ul class="flex flex-wrap gap-1">
-                            {#each account.identities as identity (identity.method + identity.provider_key)}
-                                <li><span class="tr-tag">{identityLabel(identity, t)}</span></li>
+                            {#each
+                                account.identities as identity (identity.method +
+                                identity.provider_key)
+                            }
+                                <li>
+                                    <span class="tr-tag">
+                                        {identityLabel(identity, t)}
+                                    </span>
+                                </li>
                             {/each}
                         </ul>
                     {/if}
@@ -142,7 +197,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </DataList>
             <Pager
                 label={t('users.pages')}
-                count={t('users.count', { shown: pager.shown, total: pager.total })}
+                count={t('users.count', {
+                    shown: pager.shown,
+                    total: pager.total,
+                })}
                 newer={pager.newer}
                 older={pager.older}
                 newerLabel={t('pager.previous')}

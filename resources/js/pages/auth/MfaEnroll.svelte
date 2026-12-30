@@ -34,9 +34,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         has_password: hasPassword = true,
         can_confirm: canConfirm = true,
         signed_in_via: signedInVia = null,
-    }: { reason?: 'administrative' | 'everybody'; has_password?: boolean; can_confirm?: boolean; signed_in_via?: string | null } = $props();
+    }: {
+        reason?: 'administrative' | 'everybody';
+        has_password?: boolean;
+        can_confirm?: boolean;
+        signed_in_via?: string | null;
+    } = $props();
 
-    const rpId = $derived((page.props as { passkeys?: { rp_id?: string } }).passkeys?.rp_id ?? '');
+    const rpId = $derived(
+        (page.props as { passkeys?: { rp_id?: string } }).passkeys?.rp_id ?? '',
+    );
 
     let busy = $state(false);
     let problem = $state('');
@@ -46,7 +53,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     async function passkey(): Promise<void> {
         problem = '';
-        if (!(await ensureConfirmed('add_passkey', t('confirmation.action.add_passkey')))) {
+        if (
+            !(await ensureConfirmed(
+                'add_passkey',
+                t('confirmation.action.add_passkey'),
+            ))
+        ) {
             return;
         }
         busy = true;
@@ -62,7 +74,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     async function app(): Promise<void> {
         problem = '';
-        if (await ensureConfirmed('setup_totp', t('confirmation.action.setup_totp'))) {
+        if (
+            await ensureConfirmed(
+                'setup_totp',
+                t('confirmation.action.setup_totp'),
+            )
+        ) {
             totpOpen = true;
         }
     }
@@ -71,26 +88,63 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <AppHead title={t('mfa.enroll.title')} />
 
 <div class="flex flex-col gap-5" aria-busy={busy}>
-    <p>{t(reason === 'everybody' ? 'mfa.enroll.everybody' : 'mfa.enroll.administrative')}</p>
+    <p>
+        {t(
+            reason === 'everybody'
+                ? 'mfa.enroll.everybody'
+                : 'mfa.enroll.administrative',
+        )}
+    </p>
     {#if !canConfirm}
-        <p class="tr-error" role="alert">{t(hasPassword ? 'confirmation.none' : signedInVia === 'header' ? 'mfa.enroll.no_bootstrap_header' : 'mfa.enroll.no_password')}</p>
+        <p class="tr-error" role="alert">
+            {t(
+                hasPassword
+                    ? 'confirmation.none'
+                    : signedInVia === 'header'
+                      ? 'mfa.enroll.no_bootstrap_header'
+                      : 'mfa.enroll.no_password',
+            )}
+        </p>
     {:else if !hasPassword}
         <p class="tr-sub">{t('mfa.enroll.upstream')}</p>
     {/if}
     <section aria-labelledby="h-enroll-passkey" class="flex flex-col gap-2">
-        <h2 id="h-enroll-passkey" class="font-bold">{t('account.passkeys.title')}</h2>
+        <h2 id="h-enroll-passkey" class="font-bold">
+            {t('account.passkeys.title')}
+        </h2>
         <p class="tr-sub">{t('mfa.enroll.passkey_text')}</p>
-        <button type="button" class="tr-button tr-button--primary" disabled={busy || !canConfirm} onclick={passkey}>{t('account.passkeys.add')}</button>
+        <button
+            type="button"
+            class="tr-button tr-button--primary"
+            disabled={busy || !canConfirm}
+            onclick={passkey}
+        >
+            {t('account.passkeys.add')}
+        </button>
     </section>
     <section aria-labelledby="h-enroll-totp" class="flex flex-col gap-2">
         <h2 id="h-enroll-totp" class="font-bold">{t('account.totp.title')}</h2>
         <p class="tr-sub">{t('mfa.enroll.totp_text')}</p>
-        <button type="button" class="tr-button" aria-haspopup="dialog" disabled={busy || !canConfirm} onclick={app}>{t('account.totp.setup')}</button>
+        <button
+            type="button"
+            class="tr-button"
+            aria-haspopup="dialog"
+            disabled={busy || !canConfirm}
+            onclick={app}
+        >
+            {t('account.totp.setup')}
+        </button>
     </section>
     {#if problem}
         <p class="tr-error" role="alert">{problem}</p>
     {/if}
-    <button type="button" class="tr-button" onclick={() => router.post('/logout')}>{t('mfa.sign_out')}</button>
+    <button
+        type="button"
+        class="tr-button"
+        onclick={() => router.post('/logout')}
+    >
+        {t('mfa.sign_out')}
+    </button>
 </div>
 
 <TotpSetup bind:open={totpOpen} ondone={done} />

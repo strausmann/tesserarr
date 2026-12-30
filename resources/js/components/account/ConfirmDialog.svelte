@@ -6,9 +6,22 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { page } from '@inertiajs/svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
     import Field from '@/components/ui/Field.svelte';
-    import { confirmWithCode, confirmWithPasskey, confirmWithPassword, confirmWithUpstream, isCode } from '@/lib/confirmation';
-    import type { ConfirmResult, ProofKind, SecurityAction } from '@/lib/confirmation';
-    import { currentConfirmation, settleConfirmation } from '@/lib/confirmation.svelte';
+    import {
+        confirmWithCode,
+        confirmWithPasskey,
+        confirmWithPassword,
+        confirmWithUpstream,
+        isCode,
+    } from '@/lib/confirmation';
+    import type {
+        ConfirmResult,
+        ProofKind,
+        SecurityAction,
+    } from '@/lib/confirmation';
+    import {
+        currentConfirmation,
+        settleConfirmation,
+    } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
     import { explainPasskeyError } from '@/lib/passkeys';
 
@@ -22,7 +35,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      * lib/confirmation.svelte.ts opens it.
      */
     const pending = $derived(currentConfirmation());
-    const rpId = $derived((page.props as { passkeys?: { rp_id?: string } }).passkeys?.rp_id ?? '');
+    const rpId = $derived(
+        (page.props as { passkeys?: { rp_id?: string } }).passkeys?.rp_id ?? '',
+    );
 
     let kinds = $state<ProofKind[]>([]);
     let way = $state<ProofKind | null>(null);
@@ -59,7 +74,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             try {
                 await confirmWithPasskey(action);
             } catch (problem) {
-                return { ok: false, field: '', message: explainPasskeyError(problem, rpId).message };
+                return {
+                    ok: false,
+                    field: '',
+                    message: explainPasskeyError(problem, rpId).message,
+                };
             }
 
             return { ok: true };
@@ -72,7 +91,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     async function withSecret(event: SubmitEvent): Promise<void> {
         event.preventDefault();
-        await send((action) => (way === 'totp' ? confirmWithCode(action, code) : confirmWithPassword(action, password)));
+        await send((action) =>
+            way === 'totp'
+                ? confirmWithCode(action, code)
+                : confirmWithPassword(action, password),
+        );
     }
 
     /**
@@ -80,7 +103,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      * "Cancel" does not stop a request on its way: its answer counts only for the confirmation it was sent for, never
      * for one opened after it.
      */
-    async function send(request: (action: SecurityAction) => Promise<ConfirmResult>): Promise<void> {
+    async function send(
+        request: (action: SecurityAction) => Promise<ConfirmResult>,
+    ): Promise<void> {
         const asked = pending;
         if (asked === null) {
             return;
@@ -116,38 +141,75 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {:else if kinds.length === 0}
             <p role="alert">{t('confirmation.none')}</p>
         {:else if way === 'passkey'}
-            <button type="button" class="tr-button tr-button--primary tr-confirm-main" disabled={busy} onclick={withPasskey}>
+            <button
+                type="button"
+                class="tr-button tr-button--primary tr-confirm-main"
+                disabled={busy}
+                onclick={withPasskey}
+            >
                 {t('confirmation.with_passkey')}
             </button>
             {#if kinds.includes('totp')}
-                <button type="button" class="tr-button" onclick={() => ((way = 'totp'), (error = ''))}>
+                <button
+                    type="button"
+                    class="tr-button"
+                    onclick={() => ((way = 'totp'), (error = ''))}
+                >
                     {t('confirmation.use_code')}
                 </button>
             {/if}
             <p class="tr-sub">{t('confirmation.once')}</p>
         {:else if way === 'totp'}
             <form class="flex flex-col gap-4" onsubmit={withSecret}>
-                <Field purpose="one-time-code" label={t('confirmation.code')} bind:value={code} required placeholder={t('confirmation.code_placeholder')} />
-                <button type="submit" class="tr-button tr-button--primary tr-confirm-main" disabled={busy || !isCode(code)}>
+                <Field
+                    purpose="one-time-code"
+                    label={t('confirmation.code')}
+                    bind:value={code}
+                    required
+                    placeholder={t('confirmation.code_placeholder')}
+                />
+                <button
+                    type="submit"
+                    class="tr-button tr-button--primary tr-confirm-main"
+                    disabled={busy || !isCode(code)}
+                >
                     {t('confirmation.confirm')}
                 </button>
             </form>
             {#if kinds.includes('passkey')}
-                <button type="button" class="tr-button" onclick={() => ((way = 'passkey'), (error = ''))}>
+                <button
+                    type="button"
+                    class="tr-button"
+                    onclick={() => ((way = 'passkey'), (error = ''))}
+                >
                     {t('confirmation.use_passkey')}
                 </button>
             {/if}
             <p class="tr-sub">{t('confirmation.once')}</p>
         {:else if way === 'upstream_bootstrap'}
             <p class="tr-sub">{t('confirmation.upstream_only_first')}</p>
-            <button type="button" class="tr-button tr-button--primary tr-confirm-main" disabled={busy} onclick={withUpstream}>
+            <button
+                type="button"
+                class="tr-button tr-button--primary tr-confirm-main"
+                disabled={busy}
+                onclick={withUpstream}
+            >
                 {t('confirmation.with_upstream')}
             </button>
         {:else}
             <form class="flex flex-col gap-4" onsubmit={withSecret}>
-                <Field purpose="password" label={t('confirmation.password')} bind:value={password} required />
+                <Field
+                    purpose="password"
+                    label={t('confirmation.password')}
+                    bind:value={password}
+                    required
+                />
                 <p class="tr-sub">{t('confirmation.password_only_first')}</p>
-                <button type="submit" class="tr-button tr-button--primary tr-confirm-main" disabled={busy || password === ''}>
+                <button
+                    type="submit"
+                    class="tr-button tr-button--primary tr-confirm-main"
+                    disabled={busy || password === ''}
+                >
                     {t('confirmation.with_password')}
                 </button>
             </form>
@@ -157,6 +219,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <p class="tr-error" role="alert">{error}</p>
         {/if}
 
-        <button type="button" class="tr-button" onclick={cancel}>{t('confirmation.cancel')}</button>
+        <button type="button" class="tr-button" onclick={cancel}>
+            {t('confirmation.cancel')}
+        </button>
     </div>
 </Dialog>

@@ -32,7 +32,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const SOURCE = 'https://github.com/strausmann/tesserarr';
 
     const shared = $derived(
-        page.props as { version?: string; audience?: string; release?: Release },
+        page.props as {
+            version?: string;
+            audience?: string;
+            release?: Release;
+        },
     );
     const version = $derived(String(shared.version ?? ''));
     const operator = $derived(shared.audience === 'operator');
@@ -71,8 +75,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         href={release.url}
                         class="tr-about-link"
                         target="_blank"
-                        rel="noopener noreferrer">{t('about.release.notes')}</a
+                        rel="noopener noreferrer"
                     >
+                        {t('about.release.notes')}
+                    </a>
                 {:else if release?.status === 'known'}
                     {t('about.release.current')}
                 {:else}
@@ -87,15 +93,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 href={SOURCE}
                 class="tr-about-link"
                 target="_blank"
-                rel="noopener noreferrer">{t('about.source')}</a
+                rel="noopener noreferrer"
             >
+                {t('about.source')}
+            </a>
         </dd>
         <dt>{t('about.fonts')}</dt>
         <dd>
             {t('about.fonts.name')}
-            <a href="/licenses/atkinson-hyperlegible-OFL.txt" class="tr-about-link"
-                >{t('about.fonts.licence')}</a
+            <a
+                href="/licenses/atkinson-hyperlegible-OFL.txt"
+                class="tr-about-link"
             >
+                {t('about.fonts.licence')}
+            </a>
         </dd>
     </dl>
 </Dialog>

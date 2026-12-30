@@ -17,7 +17,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      * as such, in the words of the fixed list of failures, never in its own. Nothing here changes anything, and the
      * key of the connection is nowhere in the answer.
      */
-    let { slug, source = '', load = loadFolders }: { slug: string; source?: string; load?: typeof loadFolders } = $props();
+    let {
+        slug,
+        source = '',
+        load = loadFolders,
+    }: { slug: string; source?: string; load?: typeof loadFolders } = $props();
 
     let loading = $state(true);
     let answer = $state<FoldersAnswer | null>(null);
@@ -78,21 +82,41 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         };
     });
 
-    const all = $derived(answer && 'ok' in answer && answer.ok ? answer.folders : []);
+    const all = $derived(
+        answer && 'ok' in answer && answer.ok ? answer.folders : [],
+    );
     // A folder whose state could not be read is not "without a problem": the filter says so.
-    const unknownCount = $derived(all.filter((folder) => folder.state === 'unknown').length);
-    const shown = $derived(problemsOnly ? all.filter((folder) => folder.problem) : all);
+    const unknownCount = $derived(
+        all.filter((folder) => folder.state === 'unknown').length,
+    );
+    const shown = $derived(
+        problemsOnly ? all.filter((folder) => folder.problem) : all,
+    );
 </script>
 
 <section class="tr-panel" aria-labelledby="h-conn-folders" aria-busy={loading}>
     <div class="tr-panel-head">
-        <h2 id="h-conn-folders" class="tr-panel-title">{t('connections.folders.title')}</h2>
-        <button type="button" class="tr-button" onclick={() => void ask()} disabled={loading}>{t('connections.folders.again')}</button>
+        <h2 id="h-conn-folders" class="tr-panel-title">
+            {t('connections.folders.title')}
+        </h2>
+        <button
+            type="button"
+            class="tr-button"
+            onclick={() => void ask()}
+            disabled={loading}
+        >
+            {t('connections.folders.again')}
+        </button>
     </div>
     <p class="tr-sub">{t('connections.folders.lead')}</p>
 
     <label class="tr-check">
-        <input type="checkbox" role="switch" class="tr-switch" bind:checked={problemsOnly} />
+        <input
+            type="checkbox"
+            role="switch"
+            class="tr-switch"
+            bind:checked={problemsOnly}
+        />
         <span class="font-bold">{t('connections.folders.problems_only')}</span>
     </label>
 
@@ -101,49 +125,121 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <span class="tr-sub">{t('connections.folders.loading')}</span>
         {:else if noAnswer}
             <span class="tr-error">{t('connections.folders.network')}</span>
-        {:else if answer && "ok" in answer && !answer.ok}
-            <span class="tr-error">{t('connections.folders.failed')} {t(`connections.error.${answer.error_class}`)}</span>
-        {:else if answer && "ok" in answer && answer.ok}
-            {#if answer.partial}<span class="tr-sub">{t('connections.folders.partial')}</span>{/if}
-            {#if answer.truncated}<span class="tr-sub">{t('connections.folders.truncated')}</span>{/if}
+        {:else if answer && 'ok' in answer && !answer.ok}
+            <span class="tr-error">
+                {t('connections.folders.failed')}
+                {t(`connections.error.${answer.error_class}`)}
+            </span>
+        {:else if answer && 'ok' in answer && answer.ok}
+            {#if answer.partial}
+                <span class="tr-sub">{t('connections.folders.partial')}</span>
+            {/if}
+            {#if answer.truncated}
+                <span class="tr-sub">{t('connections.folders.truncated')}</span>
+            {/if}
             {#if all.length === 0}
                 <span class="tr-sub">{t('connections.folders.empty')}</span>
             {:else}
-                <span class="tr-sub">{t('connections.folders.count', { shown: shown.length, total: all.length })}</span>
+                <span class="tr-sub">
+                    {t('connections.folders.count', {
+                        shown: shown.length,
+                        total: all.length,
+                    })}
+                </span>
             {/if}
         {/if}
     </div>
 
-    {#if answer && "ok" in answer && answer.ok && !loading && all.length > 0}
+    {#if answer && 'ok' in answer && answer.ok && !loading && all.length > 0}
         {#if shown.length === 0}
-            <p class="tr-sub">{unknownCount > 0 ? t("connections.folders.no_problems_unknown", { count: unknownCount }) : t("connections.folders.no_problems")}</p>
+            <p class="tr-sub">
+                {unknownCount > 0
+                    ? t('connections.folders.no_problems_unknown', {
+                          count: unknownCount,
+                      })
+                    : t('connections.folders.no_problems')}
+            </p>
         {:else}
             <ul class="tr-cardlist" aria-label={t('connections.folders.title')}>
                 {#each shown as folder (folder.id)}
                     <RowCard
                         title={folder.label}
-                        sub={folder.label === folder.id ? t(`connections.folders.type.${folder.type}`) : `${folder.id} · ${t(`connections.folders.type.${folder.type}`)}`}
+                        sub={
+                            folder.label === folder.id
+                                ? t(`connections.folders.type.${folder.type}`)
+                                : `${folder.id} · ${t(`connections.folders.type.${folder.type}`)}`
+                        }
                         detail={[
-                            folder.pull_errors ? t('connections.folders.pull_errors', { count: folder.pull_errors }) : '',
-                            folder.need_bytes ? t('connections.folders.unsynced', { size: formatBytes(folder.need_bytes, locale()) }) : '',
+                            folder.pull_errors
+                                ? t('connections.folders.pull_errors', {
+                                      count: folder.pull_errors,
+                                  })
+                                : '',
+                            folder.need_bytes
+                                ? t('connections.folders.unsynced', {
+                                      size: formatBytes(
+                                          folder.need_bytes,
+                                          locale(),
+                                      ),
+                                  })
+                                : '',
                         ]
                             .filter(Boolean)
                             .join(' · ')}
                     >
                         {#snippet end()}
-                            <span class="tr-state tr-state--{folderShape(folder.state)}">
-                                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                            <span
+                                class="tr-state tr-state--{folderShape(
+                                    folder.state,
+                                )}"
+                            >
+                                <svg
+                                    width="12"
+                                    height="12"
+                                    viewBox="0 0 12 12"
+                                    aria-hidden="true"
+                                >
                                     {#if folderShape(folder.state) === 'ok'}
-                                        <circle cx="6" cy="6" r="5" fill="currentColor" />
-                                    {:else if folderShape(folder.state) === 'warn'}
-                                        <path d="M6 1 L11 11 L1 11 Z" fill="currentColor" />
-                                    {:else if folderShape(folder.state) === 'bad'}
-                                        <rect x="1" y="1" width="10" height="10" rx="1" fill="currentColor" />
+                                        <circle
+                                            cx="6"
+                                            cy="6"
+                                            r="5"
+                                            fill="currentColor"
+                                        />
+                                    {:else if
+                                        folderShape(folder.state) === 'warn'
+                                    }
+                                        <path
+                                            d="M6 1 L11 11 L1 11 Z"
+                                            fill="currentColor"
+                                        />
+                                    {:else if
+                                        folderShape(folder.state) === 'bad'
+                                    }
+                                        <rect
+                                            x="1"
+                                            y="1"
+                                            width="10"
+                                            height="10"
+                                            rx="1"
+                                            fill="currentColor"
+                                        />
                                     {:else}
-                                        <circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+                                        <circle
+                                            cx="6"
+                                            cy="6"
+                                            r="4.5"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="1.5"
+                                        />
                                     {/if}
                                 </svg>
-                                <span>{t(`connections.folders.state.${folder.state}`)}</span>
+                                <span>
+                                    {t(
+                                        `connections.folders.state.${folder.state}`,
+                                    )}
+                                </span>
                             </span>
                         {/snippet}
                     </RowCard>

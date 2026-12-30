@@ -29,10 +29,26 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 {#if divider}
-    <p class="tr-divider" aria-hidden="true"><span>{t('login.or_external')}</span></p>
+    <p class="tr-divider" aria-hidden="true">
+        <span>{t('login.or_external')}</span>
+    </p>
 {/if}
-<button type="button" class="tr-button tr-plex" disabled={busy} aria-busy={busy} onclick={start}>
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 3h5l5 9-5 9H8l5-9z" /></svg>
+<button
+    type="button"
+    class="tr-button tr-plex"
+    disabled={busy}
+    aria-busy={busy}
+    onclick={start}
+>
+    <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        aria-hidden="true"
+    >
+        <path d="M8 3h5l5 9-5 9H8l5-9z" />
+    </svg>
     <span>{t('login.with_plex')}</span>
 </button>
 {#if error}
