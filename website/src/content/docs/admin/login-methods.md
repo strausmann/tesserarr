@@ -98,7 +98,8 @@ provider and switch the old one off.
 
 Tesserarr uses the code flow with PKCE (S256), a nonce and a state per provider in the session, sends `max_age`, accepts
 only ID tokens signed with an asymmetric algorithm the provider announces (never `none`, never the client secret) and
-checks issuer, audience, expiry and nonce with 60 seconds of clock leeway. A token for several audiences must name
+checks issuer, audience, expiry and nonce with 60 seconds of clock leeway. The provider has to return the `nonce` of
+the request in the ID token, as OpenID Connect requires: a token without it is refused. A token for several audiences must name
 Tesserarr's client ID as its authorised party (`azp`), and an `azp` that is present must be that client ID. It reads everything from the ID token of the
 token endpoint, nothing from the callback address and nothing from the userinfo endpoint. 20 sign-in starts a minute per
 address are allowed.
@@ -225,6 +226,19 @@ its own. Otherwise anybody who reaches the guard's address could claim to be som
 | `authelia` | `Remote-User` | **no** | the reverse proxy's `headers` on the forwarded request |
 | `oauth2-proxy` | `X-Auth-Request-Preferred-Username` | **no** | the reverse proxy's `headers` on the forwarded request |
 | `traefik-forward-auth` | `X-Forwarded-User` | **no** | the reverse proxy's `headers` on the forwarded request |
+
+**A guard without an immutable identifier has to be named on purpose.** With `authelia`, `oauth2-proxy` or
+`traefik-forward-auth` and a shared secret set, Tesserarr does not start until `TESSERARR_HEADER_AUTH_HEADER_SUBJECT`
+is set. `docker compose logs` names the variable and the header of the preset. Name a header that never changes if your
+guard can send one; naming the preset's header (for Authelia `TESSERARR_HEADER_AUTH_HEADER_SUBJECT=Remote-User`)
+accepts what the warning below describes. An installation that used such a preset has to add this line at the upgrade.
+The header is the same, so accounts stay connected.
+
+:::danger[A name that is used again]
+Where the person is known by a user name, whoever is given that name later in the guard is signed in to the old account,
+with its shares. Before you give a name to somebody else in the guard, lock the old account or remove it under
+[Users](/tesserarr/admin/users/).
+:::
 
 :::caution[A header that can change]
 Pangolin, authentik and tinyauth send an identifier that survives a rename at the guard. Authelia, oauth2-proxy and

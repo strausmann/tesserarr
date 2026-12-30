@@ -44,7 +44,7 @@ The next morning `ls -l /srv/backups` shows the file of that day with a size abo
 
 ## Upgrade
 
-An upgrade is a new image tag. PostgreSQL is pinned in `compose.yaml`: when a release moves it, take the new file too. Set `TESSERARR_IMAGE_TAG` in `.env`, then:
+An upgrade is a new image tag. PostgreSQL is pinned in `compose.yaml`: when a release changes the file, take the new one too. Set `TESSERARR_IMAGE_TAG` in `.env`, then:
 
 ```bash
 docker compose up -d --wait

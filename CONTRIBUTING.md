@@ -1071,16 +1071,19 @@ workflow's OIDC token), from `main` and `milestone/*` only:
 
 ```bash
 cosign verify docker.io/bstrausmann/tesserarr:0.1.0-rc.1 \
-  --certificate-identity-regexp 'https://github.com/strausmann/tesserarr/.*' \
+  --certificate-identity-regexp '^https://github\.com/strausmann/tesserarr/\.github/workflows/docker-publish\.yml@refs/heads/(main|milestone/[0-9]+\.[0-9]+\.(0|x))$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
+
+The identity expression accepts one workflow file on the branches that are signed. An expression that only names the
+repository would also accept a signature made by any workflow of any branch.
 
 This needs **cosign v3 or newer**. cosign v3 stores the signature as a Sigstore bundle in the OCI referrers of the image;
 cosign v2 does not look there and reports `no signatures found`. Without a local installation, run cosign in a container:
 
 ```bash
 docker run --rm ghcr.io/sigstore/cosign/cosign:v3.0.2 verify docker.io/bstrausmann/tesserarr:0.1.0-rc.1 \
-  --certificate-identity-regexp 'https://github.com/strausmann/tesserarr/.*' \
+  --certificate-identity-regexp '^https://github\.com/strausmann/tesserarr/\.github/workflows/docker-publish\.yml@refs/heads/(main|milestone/[0-9]+\.[0-9]+\.(0|x))$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 

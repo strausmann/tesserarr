@@ -83,12 +83,24 @@ final readonly class HeaderAuthConfig
 
         $headers = (array) ($config['headers'] ?? []);
 
+        $subject = self::headerName($headers['subject'] ?? null, 'TESSERARR_HEADER_AUTH_HEADER_SUBJECT', self::SUBJECT_HEADER_MAX);
+        // ADR-0010 point 4: a portal that sends a user name as the key is set up only on purpose.
+        if ($secret !== '' && $subject === null && ! $preset->stable) {
+            throw new HeaderAuthMisconfigured('subject_header_required', sprintf(
+                'TESSERARR_HEADER_AUTH_HEADER_SUBJECT must be set for this portal (%1$s): it sends no key that stays with a person. '
+                .'A name that is given to somebody else in the portal signs them in to the old account. '
+                .'Set %2$s to accept that, or name a header that never changes; see "Sign-in methods" in the documentation.',
+                $presetKey,
+                $preset->subject,
+            ));
+        }
+
         return new self(
             $secret,
             $secretHeader,
             $proxies,
             $preset,
-            self::headerName($headers['subject'] ?? null, 'TESSERARR_HEADER_AUTH_HEADER_SUBJECT', self::SUBJECT_HEADER_MAX) ?? $preset->subject,
+            $subject ?? $preset->subject,
             self::headerName($headers['name'] ?? null, 'TESSERARR_HEADER_AUTH_HEADER_NAME') ?? $preset->name,
             self::headerName($headers['email'] ?? null, 'TESSERARR_HEADER_AUTH_HEADER_EMAIL') ?? $preset->email,
         );

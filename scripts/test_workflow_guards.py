@@ -141,6 +141,36 @@ class CosignVerifyDocsTest(unittest.TestCase):
                 self.assertNotRegex(text, r"cosign/cosign:v[0-2]\.")
         self.assertGreaterEqual(checked, 2, "no document with a cosign verify command found")
 
+    # What a signature of a published image names: the publishing workflow on main or on a
+    # milestone branch. A looser expression accepts a signature from any workflow of any
+    # branch of the repository.
+    IDENTITY = (
+        r"^https://github\.com/strausmann/tesserarr/\.github/workflows/docker-publish\.yml"
+        r"@refs/heads/(main|milestone/[0-9]+\.[0-9]+\.(0|x))$"
+    )
+
+    def test_every_documented_verify_accepts_the_publishing_workflow_only(self) -> None:
+        found = []
+        documents = [ROOT / name for name in self.DOCS] + sorted((ROOT / "website" / "src" / "content").rglob("*.md*"))
+        for path in documents:
+            if path.exists():
+                found += [(path, value) for value in re.findall(r"--certificate-identity(?:-regexp)?[ =]+(\S+)", path.read_text())]
+        self.assertGreaterEqual(len(found), 5, "documented verify commands are missing")
+        for path, value in found:
+            with self.subTest(file=str(path.relative_to(ROOT))):
+                self.assertEqual(value, f"'{self.IDENTITY}'")
+
+    def test_the_identity_expression_names_the_signing_refs(self) -> None:
+        base = "https://github.com/strausmann/tesserarr/.github/workflows/"
+        accepted = ["main", "milestone/0.1.0", "milestone/1.5.x", "milestone/10.12.0"]
+        refused = ["dev", "feat/x", "main-2", "milestone/0.1.1", "milestone/0.1.0-x"]
+        for ref in accepted:
+            self.assertRegex(f"{base}docker-publish.yml@refs/heads/{ref}", self.IDENTITY)
+        for ref in refused:
+            self.assertNotRegex(f"{base}docker-publish.yml@refs/heads/{ref}", self.IDENTITY)
+        self.assertNotRegex(f"{base}preview-image.yml@refs/heads/main", self.IDENTITY)
+        self.assertNotRegex(f"{base}docker-publish.yml@refs/tags/v0.1.0", self.IDENTITY)
+
 
 class ScriptTestLayoutTest(unittest.TestCase):
     """`python scripts/test_x.py` and pytest must run the same tests."""
