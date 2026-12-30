@@ -1845,6 +1845,7 @@
     "users.unlock_short": "Unlock",
     "users.you": "you",
     "validation.display_name.format": "A display name has at most :max characters and no control characters.",
+    "validation.role.confusable": "This name looks like the name of the role \":name\".",
     "validation.role.taken": "A role with this name exists already.",
     "validation.username.at_sign": "A username never contains \"@\", so it cannot be mistaken for an e-mail address.",
     "validation.username.format": "A username uses lower-case letters, digits, dot, underscore and dash only.",

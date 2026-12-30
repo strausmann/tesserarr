@@ -33,6 +33,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\Permission\Models\Role;
+use Spoofchecker;
 
 /**
  * Roles and permissions (Roles.dc.html): the catalogue per role, own roles
@@ -204,15 +205,41 @@ final class RoleController extends Controller
         ];
     }
 
-    /** A name no role has yet (compared without case) and no built-in name. */
+    /** A name no role has yet (compared without case), no built-in name, and none that looks like one of those. */
     private function newRoleName(): Closure
     {
         return function (string $attribute, mixed $value, Closure $fail): void {
             $name = trim((string) $value);
             if (Roles::isBuiltIn($name) || Role::query()->whereRaw('lower(name) = ?', [mb_strtolower($name)])->exists()) {
                 $fail('validation.role.taken')->translate();
+
+                return;
+            }
+            $taken = [...Roles::builtIn(), ...Role::query()->orderBy('id')->pluck('name')->all()];
+            $like = self::lookAlikeOf($name, $taken);
+            if ($like !== null) {
+                $fail('validation.role.confusable')->translate(['name' => $like]);
             }
         };
+    }
+
+    /**
+     * The first of $taken that a person can take for $name (ICU's confusables, such as a Cyrillic letter for a
+     * Latin one), with and without case; null for none.
+     *
+     * @param  array<array-key, mixed>  $taken
+     */
+    private static function lookAlikeOf(string $name, array $taken): ?string
+    {
+        $checker = new Spoofchecker;
+        foreach ($taken as $other) {
+            $other = (string) $other;
+            if ($checker->areConfusable($name, $other) || $checker->areConfusable(mb_strtolower($name), mb_strtolower($other))) {
+                return $other;
+            }
+        }
+
+        return null;
     }
 
     /**

@@ -1845,6 +1845,7 @@
     "users.unlock_short": "Entsperren",
     "users.you": "du",
     "validation.display_name.format": "Ein Anzeigename hat höchstens :max Zeichen und keine Steuerzeichen.",
+    "validation.role.confusable": "Dieser Name sieht aus wie der der Rolle „:name“.",
     "validation.role.taken": "Eine Rolle mit diesem Namen gibt es schon.",
     "validation.username.at_sign": "Ein Benutzername enthält nie „@“, damit er nicht mit einer E-Mail-Adresse verwechselt wird.",
     "validation.username.format": "Ein Benutzername besteht nur aus Kleinbuchstaben, Ziffern, Punkt, Unterstrich und Bindestrich.",

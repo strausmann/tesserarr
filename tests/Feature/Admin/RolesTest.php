@@ -85,6 +85,28 @@ it('refuses a role name of a built-in role', function () {
         ->assertJsonValidationErrors('name');
 });
 
+it('refuses a role name that looks like the name of an existing role', function (string $name) {
+    $operator = User::factory()->operator()->create();
+    customRole('family', [Permission::CatalogBrowse]);
+
+    $this->actingAs($operator)
+        ->postJson('/roles', ['name' => $name, 'permissions' => []])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('name');
+})->with([
+    'a Cyrillic e in the built-in name' => "op\u{0435}rator",
+    'a Cyrillic e in the other built-in name' => "us\u{0435}r",
+    'rn for m in an own name' => 'farnily',
+    'the same with a capital' => 'Farnily',
+]);
+
+it('takes a role name that only resembles one', function (string $name) {
+    $operator = User::factory()->operator()->create();
+    customRole('family', [Permission::CatalogBrowse]);
+
+    $this->actingAs($operator)->postJson('/roles', ['name' => $name, 'permissions' => []])->assertRedirect();
+})->with(['families', 'Family friends', 'users of the house', "G\u{00E4}ste"]);
+
 it('refuses to grant a permission the actor lacks through a custom role', function () {
     $actor = coMaintainer();
     $role = customRole('helper', [Permission::CatalogBrowse]);
