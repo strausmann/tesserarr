@@ -25,5 +25,13 @@ export default defineConfig({
         baseURL: process.env.E2E_BASE_URL ?? 'http://127.0.0.1:8080',
         trace: 'retain-on-failure',
     },
-    projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+    projects: [
+        { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+        // What a browser keeps in its history differs between engines: that spec runs in Firefox too.
+        {
+            name: 'firefox',
+            testMatch: '**/history.spec.ts',
+            use: { ...devices['Desktop Firefox'] },
+        },
+    ],
 });
