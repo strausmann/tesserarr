@@ -57,3 +57,31 @@ it('cleans an exception that wraps a database error and repeats its message', fu
 it('leaves other messages as they are', function () {
     expect(loggedAs(new RuntimeException("first line\nsecond line")))->toContain('second line');
 });
+
+it('takes nothing from the message of a query error, also when its cause names no SQLSTATE', function () {
+    $pdo = new PDOException("server closed the connection unexpectedly\nDETAIL: fixture-marker-detail");
+    $failure = new QueryException('pgsql', 'insert into "things" ("secret") values (?)', ['fixture-marker-binding'], $pdo);
+    $outer = new RuntimeException('Saving failed: '.$failure->getMessage(), 0, $failure);
+
+    foreach ([loggedAs($failure), loggedAs($outer)] as $logged) {
+        expect($logged)->not->toContain('fixture-marker')
+            ->toContain('server closed the connection unexpectedly')
+            ->toContain('values (?)');
+    }
+});
+
+it('cuts a repeated statement that is no longer the whole message', function () {
+    $failure = queryFailure('Unique violation: 7 ERROR:  duplicate key', '23505');
+    $shortened = 'failed (Connection: pgsql, SQL: insert into "things" values (fixture-marker-part';
+
+    expect(loggedAs($failure, $shortened))->not->toContain('fixture-marker')->toContain('failed');
+});
+
+it('leaves a line that only talks about a statement as written', function (string $line) {
+    $record = new LogRecord(new DateTimeImmutable, 'access', Level::Info, $line);
+
+    expect((new RedactEmailsProcessor)($record)->message)->toBe($line);
+})->with([
+    'a data error code in a user agent' => ['192.0.2.1 - - "GET / HTTP/1.1" 200 5 "-" "SQLSTATE[22P02] agent" tail'],
+    'a statement in a path' => ['192.0.2.1 - - "GET /x (Connection: a, SQL: b) HTTP/1.1" 404 5 "-" "-"'],
+]);
