@@ -58,3 +58,5 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0023](0023-security-headers-and-an-enforced-content-security-policy.md) | Security headers and an enforced Content Security Policy | accepted | 2026-12-23 |
 | [0024](0024-every-limited-route-names-its-counter.md) | Every limited route names its counter; shared counters are named on purpose | accepted | 2026-12-23 |
 | [0025](0025-removing-an-account-and-operator-changes.md) | Removing an account, and operator changes never lock an account out | accepted | 2026-12-25 |
+| [0026](0026-restore-into-a-new-database.md) | A restore swaps in a new database; backups of a half upgrade are marked | proposed | 2026-12-30 |
+| [0027](0027-no-start-with-placeholder-secrets.md) | Production does not start with an empty or placeholder secret | proposed | 2026-12-30 |

@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 - **Superseded by:** none
 - **Revises:** none
 - **Revised by:** none
-- **Related:** [ADR-0004](0004-invitation-required-sign-in-delivers-identity.md), [ADR-0015](0015-login-methods-and-upstream-mfa-trust.md)
+- **Related:** [ADR-0004](0004-invitation-required-sign-in-delivers-identity.md), [ADR-0015](0015-login-methods-and-upstream-mfa-trust.md), [ADR-0027](0027-no-start-with-placeholder-secrets.md)
 
 ## Context
 

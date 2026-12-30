@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 - **Superseded by:** none
 - **Revises:** none
 - **Revised by:** none
-- **Related:** [ADR-0009](0009-two-separate-log-streams.md)
+- **Related:** [ADR-0009](0009-two-separate-log-streams.md), [ADR-0026](0026-restore-into-a-new-database.md)
 
 ## Context
 
