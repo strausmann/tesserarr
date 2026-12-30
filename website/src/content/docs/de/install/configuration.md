@@ -110,12 +110,15 @@ Ordner mit Medien auf diesem Host, nur lesend als `/media` eingehängt; leer hei
 ## Die Adresse der Instanz ändern
 
 Trag den neuen Wert in `APP_URL` und im Proxy oder [Tunnel](/tesserarr/de/install/tunnels/) ein, dann
-`docker compose up -d --wait`. Live-Updates und Links in Mails folgen `APP_URL`. Ändere außerdem:
+`docker compose up -d --wait`. Live-Updates und Links in Mails folgen `APP_URL`, und der alte Hostname wird ab dann mit
+`400` beantwortet. Ändere außerdem:
 
 - **Passkeys** funktionieren nur unter dem alten Hostnamen, es sei denn, `TESSERARR_PASSKEY_RP_ID` ist eine Domain, die
   beide abdeckt. Die Leute melden sich anders an und legen einen neuen Passkey an.
 - **OpenID-Connect-Anbieter**: Trag bei jedem Anbieter die neue Weiterleitungsadresse ein.
-- **Satelliten**: Setz die neue `TESSERARR_CENTRAL_URL` und starte sie neu.
+- **Satelliten**: Setz die neue `TESSERARR_CENTRAL_URL` und führe auf jedem `docker compose up -d` aus. Ein `restart`
+  behält den alten Wert.
+- `TESSERARR_TRUSTED_HOSTS`, `REVERB_ALLOWED_ORIGINS` und `TESSERARR_PASSKEY_ORIGINS`, falls du sie gesetzt hast.
 
 `docker compose exec web php artisan tesserarr:selftest` nennt dann unter *Passkey-Host* den Host, an den die Passkeys gebunden sind.
 

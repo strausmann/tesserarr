@@ -110,12 +110,15 @@ operation: a variable that is set locks its field in the interface.
 ## Change the address of the instance
 
 Set the new value in `APP_URL` and in the proxy or [tunnel](/tesserarr/install/tunnels/), then run
-`docker compose up -d --wait`. Live updates and links in mails follow `APP_URL`. Also change:
+`docker compose up -d --wait`. Live updates and links in mails follow `APP_URL`, and the old host name is answered with
+`400` from then on. Also change:
 
 - **Passkeys** work only on the old host name, unless `TESSERARR_PASSKEY_RP_ID` is a domain that covers both. People
   sign in another way and add a new passkey.
 - **OpenID Connect providers**: enter the new redirect address at each provider.
-- **Satellites**: set the new `TESSERARR_CENTRAL_URL` and restart them.
+- **Satellites**: set the new `TESSERARR_CENTRAL_URL` and run `docker compose up -d` on each. A `restart` keeps the old
+  value.
+- `TESSERARR_TRUSTED_HOSTS`, `REVERB_ALLOWED_ORIGINS` and `TESSERARR_PASSKEY_ORIGINS`, if you set them.
 
 `docker compose exec web php artisan tesserarr:selftest` then names, under *Passkey host*, the host passkeys are bound to.
 
