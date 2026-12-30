@@ -520,7 +520,7 @@
         "/satellite/jobs/{job}/index-batch": {
             "post": {
                 "operationId": "satellite.jobs.index_batch",
-                "description": "Only for an `index_scan` job the calling satellite claimed. A batch holds at\nmost 500 folders (`path`, `entry_count`, `child_folder_count`, `size_bytes`,\n`mtime`); the body may weigh up to 1 MiB. The pair of job and `batch_no`\nmakes a batch idempotent: the same number again answers 204 and changes\nnothing. The scanned folder is the last entry of the last batch, which says\n`final`: the folders of the scan that were not reported are then removed,\nand the batches 1 to `batch_no` must all have arrived (409 otherwise). Each\nbatch counts as a sign of life of the job, which expires after 5 minutes\nwithout one.",
+                "description": "Only for an `index_scan` job the calling satellite claimed. A batch holds at\nmost 500 folders (`path`, `entry_count`, `child_folder_count`, `size_bytes`,\n`mtime`); the body may weigh up to 1 MiB. The pair of job and `batch_no`\nmakes a batch idempotent: the same number again answers 204 and changes\nnothing. The scanned folder is the last entry of the last batch, which says\n`final`: the folders of the scan that were not reported are then removed,\nand the batches 1 to `batch_no` must all have arrived (409 otherwise). Each\nbatch counts as a sign of life of the job, which expires after 5 minutes\nwithout one. A batch that would take the index of the share past its ceiling\nanswers 422 `too_many_entries`.",
                 "summary": "Send a batch of folders of a scan",
                 "tags": [
                     "IndexBatch"
