@@ -51,7 +51,8 @@ class ProfileController extends Controller
                 ])->save();
 
                 if ($before !== $user->username) {
-                    app(AuditLogger::class)->record(AuditAction::UserRenamed, Actor::user($user), $user, ['from' => $before, 'to' => $user->username]);
+                    // No name in the log: the account is named by its id when the entry is shown (AuditPresenter).
+                    app(AuditLogger::class)->record(AuditAction::UserRenamed, Actor::user($user), $user, ['fields' => ['username']]);
                 }
                 // The display name is free text (it may hold an address): the
                 // entry names the field, not the value.

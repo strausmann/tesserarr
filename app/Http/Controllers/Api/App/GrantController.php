@@ -103,7 +103,7 @@ final class GrantController extends Controller
             $rule->forceFill(['orphaned_at' => null])->save();
             $this->audit->record(AuditAction::GrantReactivated, Actor::user($user), $rule->share, [
                 'share' => $rule->share?->name, 'count' => 1, 'changed' => 1, 'audience' => $rule->user_id === null ? 'all' : 'user',
-                'user' => $rule->user?->username, 'path' => $rule->relative_path,
+                'user' => $rule->user_id, 'path' => $rule->relative_path,
             ]);
         }, 3);
 
@@ -125,7 +125,7 @@ final class GrantController extends Controller
             $stillVisible = $rule->share === null ? [] : $this->rules->coveredAfterRevoke($rule->share, [$rule->relative_path], $rule->user_id);
             $this->audit->record(AuditAction::GrantDeleted, Actor::user($user), $rule->share, [
                 'share' => $rule->share?->name, 'count' => 1, 'changed' => 1, 'audience' => $rule->user_id === null ? 'all' : 'user',
-                'user' => $rule->user?->username, 'path' => $rule->relative_path,
+                'user' => $rule->user_id, 'path' => $rule->relative_path,
             ]);
         }, 3);
 

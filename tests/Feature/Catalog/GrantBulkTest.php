@@ -5,7 +5,12 @@
 
 declare(strict_types=1);
 
+use App\Accounts\AccountRemoval;
+use App\Audit\Actor;
+use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
+use App\Audit\AuditLogger;
+use App\Audit\AuditPresenter;
 use App\Catalog\BulkGrantAction;
 use App\Catalog\Grant;
 use App\Models\User;
@@ -84,7 +89,28 @@ it('writes one audit entry per folder that was changed, with its path', function
     expect($entries)->toHaveCount(3)
         ->and($entries->map(fn ($e) => $e->context['path'])->all())->toBe(['Serien/Alpha', 'Serien/Beta', 'Filme'])
         ->and($entries[0]->context['audience'])->toBe('all')
-        ->and($entries[2]->context['user'])->toBe($this->friend->username);
+        ->and($entries[2]->context['user'])->toBe($this->friend->id);
+});
+
+it('names the friend of a rule by the name the account has now, and marks a removed one', function () {
+    bulk($this->operator, $this->share, ['paths' => ['Filme'], 'action' => 'grant', 'audience' => 'user', 'user_id' => $this->friend->id])->assertOk();
+    bulk($this->operator, $this->share, ['paths' => ['Filme'], 'action' => 'revoke', 'audience' => 'user', 'user_id' => $this->friend->id])->assertOk();
+    $this->friend->forceFill(['display_name' => 'Renamed Friend'])->save();
+    $shown = fn () => array_map(fn (array $entry) => $entry['context']['user'], app(AuditPresenter::class)->present(
+        AuditEntry::query()->whereIn('action', ['grant.create', 'grant.delete'])->orderBy('id')->get(),
+    ));
+
+    expect($shown())->toBe(['Renamed Friend', 'Renamed Friend']);
+
+    // Nothing of the account is left but the entry of its removal, which keeps the username.
+    app(AccountRemoval::class)->remove($this->friend->refresh(), $this->operator);
+    expect($shown())->toBe(array_fill(0, 2, __('users.removed_name', ['name' => $this->friend->username])));
+});
+
+it('shows an entry of before, which holds a username, as it is', function () {
+    app(AuditLogger::class)->record(AuditAction::GrantCreated, Actor::user($this->operator), $this->share, ['share' => $this->share->name, 'user' => 'alice']);
+
+    expect(app(AuditPresenter::class)->present(AuditEntry::query()->where('action', 'grant.create')->get())[0]['context']['user'])->toBe('alice');
 });
 
 it('writes an audit entry for every one of 120 folders granted and revoked, and only for the ones that really changed', function () {
