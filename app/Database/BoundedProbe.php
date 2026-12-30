@@ -9,7 +9,6 @@ namespace App\Database;
 
 use Closure;
 use PDOException;
-use RuntimeException;
 use Throwable;
 
 /**
@@ -28,18 +27,18 @@ final class BoundedProbe
      * @param  Closure(): void  $probe  has to use a connection of its own
      *
      * @throws PDOException the driver's failure, or SILENT when the time is up
-     * @throws RuntimeException for every other failure, naming its class only
+     * @throws ProbeFailed when the server could not be asked, in fixed words
      */
     public static function run(Closure $probe, float $seconds): void
     {
         $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         if ($pair === false) {
-            throw new RuntimeException('No pipe to a process for the database probe.');
+            throw ProbeFailed::noPipe();
         }
         [$ours, $theirs] = $pair;
         $child = pcntl_fork();
         if ($child === -1) {
-            throw new RuntimeException('No process for the database probe.');
+            throw ProbeFailed::noProcess();
         }
         if ($child === 0) {
             // Ends by SIGKILL in every case: no destructor may run here, it
@@ -61,13 +60,13 @@ final class BoundedProbe
             pcntl_waitpid($child, $status);
         }
         if (! is_array($answer)) {
-            throw new RuntimeException('The database probe ended without an answer.');
+            throw ProbeFailed::noAnswer();
         }
         if (isset($answer['driver'])) {
             throw new PDOException((string) $answer['driver']);
         }
         if (isset($answer['failed'])) {
-            throw new RuntimeException('The database probe failed: '.$answer['failed']);
+            throw ProbeFailed::with((string) $answer['failed']);
         }
     }
 

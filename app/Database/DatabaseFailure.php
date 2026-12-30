@@ -32,6 +32,8 @@ final class DatabaseFailure
 
     private const FULL = 'it has no free connection';
 
+    private const SILENT = 'it does not answer';
+
     /**
      * SQLSTATE => state. PDO reports it for a statement only: every failure to
      * connect carries 08006, a wrong password like a starting server, so the
@@ -49,7 +51,7 @@ final class DatabaseFailure
     /** state => what the English message of libpq, PostgreSQL or PgBouncer contains, in lower case */
     private const TRANSIENT = [
         'its name does not resolve yet' => ['could not translate host name'],
-        'it does not answer' => [BoundedProbe::SILENT],
+        self::SILENT => [BoundedProbe::SILENT],
         self::STARTING => ['the database system is starting up', 'the database system is shutting down', 'the database system is in recovery mode', 'the database system is not yet accepting connections', 'the database system is not accepting connections'],
         self::REFUSING => ['connection refused', 'no route to host', 'network is unreachable', 'timeout expired', 'connection timed out', 'server login has been failing', 'pgbouncer cannot connect to server'],
         self::FULL => ['too many clients', 'remaining connection slots', 'query_wait_timeout'],
@@ -59,6 +61,9 @@ final class DatabaseFailure
     /** The state worth waiting for, or null when waiting does not help. */
     public static function transient(Throwable $failure): ?string
     {
+        if ($failure instanceof ProbeFailed) {
+            return $failure->transient ? self::SILENT : null;
+        }
         if ($failure instanceof LostConnectionException || $failure instanceof MigrationLockLost) {
             return self::LOST;
         }
@@ -86,12 +91,16 @@ final class DatabaseFailure
     {
         return $failure instanceof LostConnectionException
             || $failure instanceof MigrationLockLost
+            || $failure instanceof ProbeFailed
             || self::message($failure) !== null;
     }
 
     /** Why the database cannot be used; of the message and its parts only the SQLSTATE is passed on. */
     public static function reason(Throwable $failure): string
     {
+        if ($failure instanceof ProbeFailed) {
+            return $failure->getMessage();
+        }
         $known = self::permanent(self::message($failure) ?? '') ?? self::transient($failure);
         if ($known !== null) {
             return $known;

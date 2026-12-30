@@ -10,6 +10,7 @@ use App\Database\Backup\DatabaseDumper;
 use App\Database\Backup\DatabaseSwap;
 use App\Database\MigrationLock;
 use App\Database\PostgresMigrationLock;
+use App\Database\ProbeFailed;
 use Illuminate\Database\Events\MigrationsStarted;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\LostConnectionException;
@@ -172,6 +173,21 @@ it('keeps its limit when the server connects and then stops answering', function
         ->assertExitCode(1);
 
     expect(microtime(true) - $started)->toBeLessThan(25.0);
+});
+
+it('says why when it cannot ask the server at all', function () {
+    $swap = new class(config('database.connections.pgsql')) extends DatabaseSwap
+    {
+        public function ping(): void
+        {
+            throw ProbeFailed::noProcess();
+        }
+    };
+    app()->instance(DatabaseSwap::class, $swap);
+
+    $this->artisan('tesserarr:migrate')
+        ->expectsOutputToContain('The database cannot be used: no process for the database probe; nothing was migrated.')
+        ->assertExitCode(1);
 });
 
 it('takes the lock again when it is lost while the backup is written', function (bool $dumpFails) {
