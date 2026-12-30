@@ -73,9 +73,10 @@ Der einmalige Container `migrate` führt `artisan tesserarr:migrate` aus, bevor 
 
 Vor all dem wartet er auf den Datenbankserver, jeweils bis zu 60 Sekunden, denn ein Neustart aller Container auf einmal (eine
 Stack-Verwaltung, ein Neustart des Hosts) hält ihre Reihenfolge nicht ein. Geht die Verbindung vor der ersten Migration
-verloren, fängt er von vorn an, insgesamt drei Anläufe. Ein neuer Anlauf sichert erneut und ersetzt die Sicherung, die
-dieser Lauf vorher geschrieben hat, damit ältere Sicherungen bleiben; sind dazwischen andere Migrationen gelaufen, bleibt
-auch diese erhalten. Sobald eine Migration begonnen hat, versucht er nichts ein zweites Mal.
+verloren, fängt er von vorn an, insgesamt drei Anläufe. Eine Sicherung zählt nur, wenn die Sperre bis zum Ende des Dumps
+gehalten wurde; sonst wird sie verworfen. Ein neuer Anlauf sichert erneut und ersetzt die Sicherung, die dieser Lauf vorher
+geschrieben hat, damit ältere Sicherungen bleiben; sind dazwischen andere Migrationen gelaufen, bleibt auch diese erhalten.
+Sobald eine Migration begonnen hat, versucht er nichts ein zweites Mal.
 
 Was ein startender Server antwortet, wird am SQLSTATE oder an den englischen Meldungen von PostgreSQL, libpq und
 PgBouncer erkannt. Bei übersetzten Servermeldungen oder hinter einem Pooler mit eigenen Meldungen kann der Lauf sofort

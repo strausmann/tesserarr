@@ -234,7 +234,8 @@ final class MigrateCommand extends Command
             $this->info('The database is empty; no backup needed.');
         } else {
             try {
-                $backup = $backups->write($dumper, (string) config('app.version'), $half);
+                // Only a dump taken wholly under the lock counts.
+                $backup = $backups->write($dumper, (string) config('app.version'), $half, $lock->held(...));
             } catch (BackupFailed $failed) {
                 // A server that restarts takes the dump and the lock with it.
                 if (! $lock->held()) {
@@ -306,8 +307,8 @@ final class MigrateCommand extends Command
 
     /**
      * An attempt that started over dumps again: the lock was gone in between, so
-     * the earlier dump may be stale. Only after the new one is complete, the
-     * earlier one of this run goes, so repeated attempts do not push older
+     * the earlier dump may be stale. Only after the new one is complete (taken
+     * under the lock and renamed), the earlier one of this run goes, so repeated attempts do not push older
      * backups out of the kept set. It stays when the database has moved on
      * since (other migrations have run): it is then another state to go back to.
      *

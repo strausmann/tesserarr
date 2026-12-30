@@ -29,7 +29,9 @@ answered and failed with a lost connection (#33).
 3. `migrate` starts over when the connection or the lock is lost before a migration has begun, three attempts in all.
    Once one has begun, nothing is tried again.
 4. No migration starts without the lock.
-5. An attempt that starts over dumps again. After the new dump is complete it replaces the one this run wrote before,
+5. A backup counts only when the session that took the lock still holds it after the dump. Until then the file is
+   `.partial`, which neither `restore` nor the rotation sees; without the lock it is discarded.
+6. An attempt that starts over dumps again. Once the new backup counts, it replaces the one this run wrote before,
    unless the applied migrations differ; backups of other runs are pruned only after a successful migration, as before.
 
 ## Rejected alternatives

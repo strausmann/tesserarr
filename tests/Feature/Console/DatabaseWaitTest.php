@@ -179,7 +179,10 @@ it('takes the lock again when it is lost while the backup is written', function 
         ->expectsOutputToContain('lost before anything was migrated; starting over')
         ->assertExitCode(0);
 
-    expect($dumper->calls)->toBe(2)->and(Schema::hasTable('wait_one'))->toBeTrue();
+    expect($dumper->calls)->toBe(2)
+        ->and(Schema::hasTable('wait_one'))->toBeTrue()
+        ->and(backupsIn($this->backupDir))->toHaveCount(1)
+        ->and(glob($this->backupDir.'/*.partial') ?: [])->toBe([]);
 })->with(['the dump succeeds' => false, 'the dump fails with it' => true]);
 
 it('starts over when the connection is lost while it takes the lock', function () {
@@ -224,7 +227,9 @@ it('gives up when the connection is lost again and again, with nothing migrated'
         ->expectsOutputToContain('lost 3 times; nothing was migrated')
         ->assertExitCode(1);
 
-    expect($dumper->calls)->toBe(3)->and(Schema::hasTable('wait_one'))->toBeFalse();
+    expect($dumper->calls)->toBe(3)
+        ->and(Schema::hasTable('wait_one'))->toBeFalse()
+        ->and(glob($this->backupDir.'/*') ?: [])->toBe([]);
 });
 
 it('runs no further migration and does not retry once the lock is lost during a migration', function () {
@@ -276,8 +281,8 @@ function flickeringLock(Closure $gone): object
 it('starts over when the lock goes between the last check and the first migration', function () {
     waitMigration($this->migrationDir, '2099_01_01_000000_wait_one', 'wait_one');
     countingDumper(fn (int $call, string $path) => file_put_contents($path, 'dump'));
-    // The second question is the one of the first migration about to start.
-    flickeringLock(fn (int $asked) => $asked === 2);
+    // Questions: after the dump, before the call of migrate, before the first migration.
+    flickeringLock(fn (int $asked) => $asked === 3);
 
     $this->artisan('tesserarr:migrate')
         ->expectsOutputToContain('lost before anything was migrated; starting over')
@@ -291,7 +296,7 @@ it('starts over when the lock goes between the last check and the first migratio
 it('says nothing was migrated when the lock is gone at every first migration', function () {
     waitMigration($this->migrationDir, '2099_01_01_000000_wait_one', 'wait_one');
     countingDumper(fn (int $call, string $path) => file_put_contents($path, 'dump'));
-    flickeringLock(fn (int $asked) => $asked % 2 === 0);
+    flickeringLock(fn (int $asked) => $asked % 3 === 0);
 
     $this->artisan('tesserarr:migrate')
         ->expectsOutputToContain('lost 3 times; nothing was migrated')
@@ -409,33 +414,80 @@ function olderBackups(string $dir): array
     return backupsIn($dir);
 }
 
+/** A dumper that writes "dump <n>" and counts its calls. */
+function numberedDumper(): object
+{
+    return countingDumper(fn (int $call, string $path) => file_put_contents($path, "dump {$call}"));
+}
+
 it('keeps every older backup over three attempts and leaves one of this run', function (bool $thirdSucceeds) {
     $older = olderBackups($this->backupDir);
     waitMigration($this->migrationDir, '2099_01_01_000000_wait_one', 'wait_one');
-    $dumper = countingDumper(function (int $call, string $path) use ($thirdSucceeds) {
-        file_put_contents($path, 'dump');
-        if ($call < 3 || ! $thirdSucceeds) {
-            endLockSession();
-        }
-    });
+    $dumper = numberedDumper();
+    // The lock goes after each finished backup, before the migration starts.
+    flickeringLock($thirdSucceeds ? fn (int $asked) => $asked === 2 || $asked === 4 : fn (int $asked) => $asked % 2 === 0);
 
     $this->artisan('tesserarr:migrate')->assertExitCode($thirdSucceeds ? 0 : 1);
 
     $names = backupsIn($this->backupDir);
     expect($dumper->calls)->toBe(3)
         ->and($names)->toHaveCount(5)
-        ->and(array_slice($names, 0, 4))->toBe($older);
+        ->and(array_slice($names, 0, 4))->toBe($older)
+        ->and(file_get_contents($this->backupDir.'/'.$names[4]))->toBe('dump 3');
 })->with(['the third attempt migrates' => true, 'all three lose the lock' => false]);
+
+it('keeps the older backups and writes none when the lock goes during every dump', function () {
+    $older = olderBackups($this->backupDir);
+    waitMigration($this->migrationDir, '2099_01_01_000000_wait_one', 'wait_one');
+    $dumper = countingDumper(function (int $call, string $path) {
+        file_put_contents($path, 'dump');
+        endLockSession();
+    });
+
+    $this->artisan('tesserarr:migrate')
+        ->expectsOutputToContain('lost 3 times; nothing was migrated')
+        ->doesntExpectOutputToContain('Backup written')
+        ->assertExitCode(1);
+
+    expect($dumper->calls)->toBe(3)
+        ->and(backupsIn($this->backupDir))->toBe($older)
+        ->and(glob($this->backupDir.'/*.partial') ?: [])->toBe([]);
+});
+
+it('keeps the clean backup when the lock goes during a later dump and another run migrates', function () {
+    waitMigration($this->migrationDir, '2099_01_01_000000_wait_one', 'wait_one');
+    $dumper = numberedDumper();
+    flickeringLock(function (int $asked) {
+        // Attempt 1 loses the lock after its backup, attempt 2 during its
+        // dump, while another run migrates part of the way.
+        if ($asked === 3) {
+            DB::table('migrations')->insert(['migration' => '2099_01_00_000000_elsewhere', 'batch' => 99]);
+        }
+
+        return $asked === 2 || $asked === 3;
+    });
+
+    $this->artisan('tesserarr:migrate')->assertExitCode(0);
+
+    $contents = array_map(
+        fn (string $name) => (str_contains($name, '-mid-upgrade') ? 'half: ' : 'complete: ').file_get_contents($this->backupDir.'/'.$name),
+        backupsIn($this->backupDir),
+    );
+    expect($dumper->calls)->toBe(3)
+        ->and($contents)->toBe(['complete: dump 1', 'half: dump 3']);
+});
 
 it('keeps the backup of an earlier attempt when the database has moved on since', function () {
     waitMigration($this->migrationDir, '2099_01_01_000000_wait_one', 'wait_one');
-    countingDumper(function (int $call, string $path) {
-        file_put_contents($path, 'dump');
-        if ($call === 1) {
-            // Another release migrated part of the way while the lock was gone.
-            DB::table('migrations')->insert(['migration' => '2099_01_00_000000_elsewhere', 'batch' => 99]);
-            endLockSession();
+    numberedDumper();
+    flickeringLock(function (int $asked) {
+        if ($asked !== 2) {
+            return false;
         }
+        // Another release migrated part of the way while the lock was gone.
+        DB::table('migrations')->insert(['migration' => '2099_01_00_000000_elsewhere', 'batch' => 99]);
+
+        return true;
     });
 
     $this->artisan('tesserarr:migrate')->assertExitCode(0);
