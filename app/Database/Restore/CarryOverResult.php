@@ -46,6 +46,9 @@ final class CarryOverResult
     /** @var list<string> methods and providers that stay on so that an operator gets in. worker-safe: one object per run, never shared. */
     public array $keptOn = [];
 
+    /** Set when no active operator can sign in: the command that changes that. worker-safe: one object per run, never shared. */
+    public ?string $wayBack = null;
+
     /** @var list<string> second factor rules the backup loosens, not changed. worker-safe: one object per run, never shared. */
     public array $loosened = [];
 
@@ -69,6 +72,7 @@ final class CarryOverResult
             'providers_disabled' => $this->providersOff,
             'methods_disabled' => $this->methodsOff,
             'kept_enabled' => $this->keptOn,
+            'no_operator_gets_in' => $this->wayBack !== null,
             'rules_loosened' => count($this->loosened),
             'rights_regained' => $ids($this->rights),
             'accounts_to_check' => array_values(array_unique(array_filter(array_column($this->returning, 'id'), static fn (?int $id): bool => $id !== null))),

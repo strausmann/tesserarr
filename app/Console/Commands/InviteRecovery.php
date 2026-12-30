@@ -11,10 +11,13 @@ use App\Audit\Actor;
 use App\Console\Commands\Concerns\FindsAccounts;
 use App\Console\Commands\Concerns\MailsInvitations;
 use App\Console\Commands\Concerns\ReadsInvitationDays;
+use App\Identity\LoginMethod;
+use App\Identity\LoginMethodSettings;
 use App\Invitations\InvalidInvitationRequest;
 use App\Invitations\InvitationKind;
 use App\Invitations\InvitationService;
 use App\Mail\InvitationMailer;
+use App\Settings\Settings;
 use Illuminate\Console\Command;
 
 /**
@@ -28,18 +31,24 @@ final class InviteRecovery extends Command
     use FindsAccounts, MailsInvitations, ReadsInvitationDays;
 
     protected $signature = 'tesserarr:invite:recovery
-        {username : the account that gets a new way in}
+        {username? : the account that gets a new way in}
+        {--id= : the account by its number, instead of the username}
+        {--enable-password : switch the sign-in with a password on first, when a link could not be used without it}
         {--days= : how many days the link stays valid, 1 to 3 (default: one day)}
         {--mail : also send the link to the confirmed address of the account, encrypted to its PGP key when it has one}';
 
     protected $description = 'Issue a recovery invitation: a link that adds a sign-in method to an existing account';
 
-    public function handle(InvitationService $invitations, InvitationMailer $mailer): int
+    public function handle(InvitationService $invitations, InvitationMailer $mailer, Settings $settings): int
     {
-        $user = $this->findAccount((string) $this->argument('username'));
+        $user = $this->findNamedAccount();
         [$valid, $ttl] = $this->invitationDays();
         if ($user === null || ! $valid) {
             return self::FAILURE;
+        }
+        if ($this->option('enable-password') === true) {
+            $settings->set(LoginMethodSettings::key(LoginMethod::Password), true, Actor::console());
+            $this->info('The sign-in with a password is switched on.');
         }
 
         try {

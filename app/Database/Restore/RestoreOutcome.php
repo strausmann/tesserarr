@@ -101,6 +101,13 @@ final readonly class RestoreOutcome
                 $preview ? 'would stay' : 'STAYS',
             )];
         }
+        if ($carried->wayBack !== null) {
+            $lines[] = ['warn', sprintf(
+                'WARNING: no active operator %s sign in to the restored database. The way back:',
+                $preview ? 'would be able to' : 'can',
+            )];
+            $lines[] = ['line', '      '.$carried->wayBack];
+        }
         foreach ($carried->loosened as $what) {
             $lines[] = ['warn', sprintf('Check by hand, not changed: %s.', TerminalText::safe($what))];
         }

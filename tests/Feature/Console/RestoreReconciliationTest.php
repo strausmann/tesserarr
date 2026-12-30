@@ -745,3 +745,65 @@ it('reports the second factor rules the backup loosens, and changes none', funct
         ->and(DB::table('oidc_providers')->value('mfa_trust'))->toBe('trust')
         ->and(DB::table('app_settings')->where('key', 'mfa.required')->exists())->toBeFalse();
 });
+
+it('switches everything off when no operator could sign in before, and names the way back once', function () {
+    $other = account('other');
+    $first = provider($other);
+    $second = provider($other);
+    DB::table('users')->where('id', $this->operator->id)->update(['password' => null]);
+    switched('login.plex.enabled', true);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('oidc_providers')->update(['enabled' => false]);
+    switched('login.plex.enabled', false);
+
+    $output = restoreOutput();
+
+    expect(DB::table('oidc_providers')->where('enabled', true)->count())->toBe(0)
+        ->and(DB::table('app_settings')->where('key', 'login.plex.enabled')->value('value'))->toBe('false')
+        ->and($output)->not->toContain('STAYS ON')
+        ->toContain('no active operator can sign in')
+        ->toContain('tesserarr:invite:recovery --id='.$this->operator->id)
+        ->not->toContain('--enable-password')
+        ->and(substr_count($output, 'The way back'))->toBe(1);
+});
+
+it('leaves at most one of two ways on', function () {
+    $first = provider($this->operator);
+    $second = provider($this->operator);
+    DB::table('users')->where('id', $this->operator->id)->update(['password' => null]);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('oidc_providers')->update(['enabled' => false]);
+
+    $output = restoreOutput();
+
+    expect(DB::table('oidc_providers')->where('enabled', true)->pluck('id')->all())->toBe([$second])
+        ->and(substr_count($output, 'STAYS ON'))->toBe(1)
+        ->and($output)->not->toContain('The way back');
+});
+
+it('keeps the password of an operator rather than a provider', function () {
+    $provider = provider($this->operator);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('oidc_providers')->update(['enabled' => false]);
+    switched('login.password.enabled', false);
+
+    $output = restoreOutput();
+
+    expect((bool) DB::table('oidc_providers')->value('enabled'))->toBeFalse()
+        ->and(DB::table('app_settings')->where('key', 'login.password.enabled')->exists())->toBeFalse()
+        ->and($output)->toContain('sign-in method password was switched off or removed since the backup and STAYS ON')
+        ->toContain('Switched off again: sign-in provider #'.$provider);
+});
+
+it('lets an operator back in with the command it names', function () {
+    switched('login.password.enabled', false);
+    switched('login.passkey.enabled', false);
+
+    $this->artisan('tesserarr:invite:recovery', ['--id' => (string) $this->operator->id, '--enable-password' => true])->assertExitCode(0);
+    expect(DB::table('app_settings')->where('key', 'login.password.enabled')->value('value'))->toBe('true')
+        ->and(DB::table('invitations')->where('for_user_id', $this->operator->id)->count())->toBe(1);
+
+    DB::table('users')->where('id', $this->operator->id)->update(['locked_at' => now()]);
+    $this->artisan('tesserarr:user:unlock', ['--id' => (string) $this->operator->id])->assertExitCode(0);
+    expect(DB::table('users')->where('id', $this->operator->id)->value('locked_at'))->toBeNull();
+});
