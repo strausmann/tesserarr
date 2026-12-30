@@ -583,6 +583,8 @@ it('shows the same list with --dry-run and changes nothing', function () {
 });
 
 it('ends access after a restore by hand, without comparing', function () {
+    $ahead = time() + 100000;
+    DB::table('users')->update(['sign_in_epoch' => $ahead]);
     DB::table('sessions')->insert(['id' => 'abc', 'user_id' => $this->operator->id, 'payload' => 'x', 'last_activity' => time()]);
     $open = invite();
     $this->operator->createToken('laptop', ['catalog.browse']);
@@ -590,6 +592,7 @@ it('ends access after a restore by hand, without comparing', function () {
     $code = Artisan::call('tesserarr:restore', ['--after-manual-restore' => true]);
 
     expect($code)->toBe(0)
+        ->and((int) DB::table('users')->value('sign_in_epoch'))->toBeGreaterThan($ahead)
         ->and(DB::table('sessions')->count())->toBe(0)
         ->and(DB::table('invitations')->where('id', $open)->value('revoked_at'))->not->toBeNull()
         ->and(DB::table('personal_access_tokens')->count())->toBe(1)
