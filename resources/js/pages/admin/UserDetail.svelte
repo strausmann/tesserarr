@@ -105,11 +105,25 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             : null;
     }
 
+    const isBuiltIn = (name: string | null): boolean =>
+        name === 'operator' || name === 'user';
+
     function roleLabel(name: string | null): string {
-        return name === 'operator' || name === 'user'
+        return isBuiltIn(name)
             ? t(`roles.name.${name}`)
             : (name ?? t('users.no_role'));
     }
+
+    /** The built-in roles and the own ones apart, so that a name alone never says which is which. */
+    const roleGroups = $derived(
+        [
+            { label: 'roles.built_in', roles: roles.filter(isBuiltIn) },
+            {
+                label: 'roles.own',
+                roles: roles.filter((name) => !isBuiltIn(name)),
+            },
+        ].filter((group) => group.roles.length > 0),
+    );
 
     const role = $derived(roleLabel(account.role));
     const date = (iso: string): string =>
@@ -274,8 +288,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             roleMessageSeen = true;
                         }}
                     >
-                        {#each roles as option (option)}
-                            <option value={option}>{roleLabel(option)}</option>
+                        {#each roleGroups as group (group.label)}
+                            <optgroup label={t(group.label)}>
+                                {#each group.roles as option (option)}
+                                    <option value={option}>
+                                        {roleLabel(option)}
+                                    </option>
+                                {/each}
+                            </optgroup>
                         {/each}
                     </select>
                     <button

@@ -96,8 +96,15 @@ it('refuses a role name that looks like the name of an existing role', function 
 })->with([
     'a Cyrillic e in the built-in name' => "op\u{0435}rator",
     'a Cyrillic e in the other built-in name' => "us\u{0435}r",
+    'Cyrillic o and a in capitals' => "\u{041E}per\u{0410}tor",
+    'a zero for the capital O' => '0perator',
+    'a capital I for an l' => 'FamiIy',
     'rn for m in an own name' => 'farnily',
     'the same with a capital' => 'Farnily',
+    'the German label of the operator' => 'Betreiber',
+    'the German label in capitals' => 'BETREIBER',
+    'the German label with a Cyrillic e' => "B\u{0435}treiber",
+    'the German label of the other built-in role' => 'nutzer',
 ]);
 
 it('takes a role name that only resembles one', function (string $name) {
@@ -105,7 +112,7 @@ it('takes a role name that only resembles one', function (string $name) {
     customRole('family', [Permission::CatalogBrowse]);
 
     $this->actingAs($operator)->postJson('/roles', ['name' => $name, 'permissions' => []])->assertRedirect();
-})->with(['families', 'Family friends', 'users of the house', "G\u{00E4}ste"]);
+})->with(['families', 'Family friends', 'Familie 2', 'Family 2', 'users of the house', 'Betreiber Stellvertretung', 'Nutzer 2', "G\u{00E4}ste", 'Kids', 'Cellar']);
 
 it('refuses to grant a permission the actor lacks through a custom role', function () {
     $actor = coMaintainer();

@@ -19,6 +19,7 @@ use App\Authorization\RoleGuard;
 use App\Authorization\Roles;
 use App\Broadcasting\LiveConnections;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\SetLocale;
 use App\Identity\Rules\DisplayName;
 use App\Models\User;
 use Closure;
@@ -215,8 +216,7 @@ final class RoleController extends Controller
 
                 return;
             }
-            $taken = [...Roles::builtIn(), ...Role::query()->orderBy('id')->pluck('name')->all()];
-            $like = self::lookAlikeOf($name, $taken);
+            $like = self::lookAlikeOf($name, self::takenRoleNames());
             if ($like !== null) {
                 $fail('validation.role.confusable')->translate(['name' => $like]);
             }
@@ -224,22 +224,61 @@ final class RoleController extends Controller
     }
 
     /**
-     * The first of $taken that a person can take for $name (ICU's confusables, such as a Cyrillic letter for a
-     * Latin one), with and without case; null for none.
+     * The names a new role must not be taken for: every role, and for a built-in one also what the interface
+     * shows for it, in every language.
      *
-     * @param  array<array-key, mixed>  $taken
+     * @return list<string>
+     */
+    private static function takenRoleNames(): array
+    {
+        $names = array_values(Role::query()->orderBy('id')->pluck('name')->map(fn ($name): string => (string) $name)->all());
+        foreach (Roles::builtIn() as $builtIn) {
+            $names[] = $builtIn;
+            foreach (SetLocale::SUPPORTED as $locale) {
+                $names[] = (string) trans('roles.name.'.$builtIn, [], $locale);
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * The first of $taken that a person can take for $name, or null: the same without case, or one of ICU's
+     * confusables (a Cyrillic letter for a Latin one, a digit for a letter). The check of ICU knows no case
+     * folding and ext-intl offers no skeleton to fold, so both names are compared in every usual writing: as
+     * given, lower, upper, a capital first letter and capitals on every word.
+     *
+     * @param  list<string>  $taken
      */
     private static function lookAlikeOf(string $name, array $taken): ?string
     {
         $checker = new Spoofchecker;
+        $writings = self::writingsOf($name);
         foreach ($taken as $other) {
-            $other = (string) $other;
-            if ($checker->areConfusable($name, $other) || $checker->areConfusable(mb_strtolower($name), mb_strtolower($other))) {
-                return $other;
+            foreach (self::writingsOf($other) as $theirs) {
+                foreach ($writings as $mine) {
+                    if ($mine === $theirs || $checker->areConfusable($mine, $theirs)) {
+                        return $other;
+                    }
+                }
             }
         }
 
         return null;
+    }
+
+    /** @return list<string> */
+    private static function writingsOf(string $name): array
+    {
+        $lower = mb_strtolower($name);
+
+        return array_values(array_unique([
+            $name,
+            $lower,
+            mb_strtoupper($name),
+            mb_strtoupper(mb_substr($lower, 0, 1)).mb_substr($lower, 1),
+            mb_convert_case($name, MB_CASE_TITLE),
+        ]));
     }
 
     /**
