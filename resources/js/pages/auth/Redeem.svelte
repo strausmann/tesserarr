@@ -37,6 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         inviter: string | null;
         expires_at: string;
         account: string | null;
+        second_factor?: boolean;
     };
     type Reservation = { invitation: number; until: string };
 
@@ -199,6 +200,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     </button>
                 {/if}
                 {#if token !== ''}
+                    {#if
+                        invitation.second_factor &&
+                        (oidc.length > 0 || plex || header)
+                    }
+                        <p class="tr-sub">
+                            {t('invitations.redeem.second_factor_provider')}
+                        </p>
+                    {/if}
                     <OidcButtons providers={oidc} {token} />
                     {#if plex}
                         <PlexButton {token} divider={oidc.length === 0} />
@@ -216,6 +225,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 invitation={reservation.invitation}
                 {methods}
                 needsUsername={invitation.kind !== 'recovery'}
+                secondFactor={invitation.second_factor === true}
             />
         {:else}
             <section aria-labelledby="h-method" class="flex flex-col gap-4">

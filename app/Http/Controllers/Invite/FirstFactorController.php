@@ -19,6 +19,7 @@ use App\Invitations\InvitationService;
 use App\Invitations\RedeemedInvitation;
 use App\Invitations\Reservation;
 use App\Invitations\UsernameTaken;
+use App\Mfa\MfaPolicy;
 use App\Mfa\RecoveryCodes;
 use App\Mfa\RecoveryCodeView;
 use App\Mfa\SessionAuthContext;
@@ -59,6 +60,7 @@ final class FirstFactorController extends Controller
         private readonly ReservationGate $gate,
         private readonly LoginMethodSettings $methods,
         private readonly RecoveryCodes $codes,
+        private readonly MfaPolicy $policy,
     ) {}
 
     public function password(Request $request, int $invitation): RedirectResponse
@@ -68,7 +70,12 @@ final class FirstFactorController extends Controller
         $valid = $request->validate([
             ...$this->usernameRules($reservation),
             'password' => ['required', 'string', 'confirmed', Password::defaults()],
-        ]);
+            // A password does not stand in for a factor the account still has: say so before the link is used up
+            // (ADR-0029). Checked here, before complete(), so an unticked box leaves the invitation open.
+            ...($reservation->kind === InvitationKind::Recovery && $this->policy->hasSecondFactor($this->accountFor($reservation))
+                ? ['second_factor_acknowledged' => ['accepted']]
+                : []),
+        ], ['second_factor_acknowledged.accepted' => __('invitations.redeem.second_factor_required')]);
         $username = $reservation->kind === InvitationKind::Recovery ? null : (string) $valid['username'];
 
         $redeemed = $this->complete($request, $reservation, LoginMethod::Password, $username, FirstFactor::password((string) $valid['password']));

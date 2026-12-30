@@ -11,17 +11,24 @@ use App\Identity\AttachReason;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
 use App\Identity\LoginMethod;
+use App\Invitations\Invitation;
 use App\Invitations\InvitationKind;
 use App\Invitations\InvitationService;
+use App\Mail\ConfirmEmailMail;
 use App\Mfa\MfaPolicy;
 use App\Mfa\RecoveryCodes;
 use App\Mfa\SecurityAction;
 use App\Mfa\SessionAuthContext;
 use App\Mfa\UpstreamMfaTrust;
 use App\Models\User;
+use App\Privacy\AccountEmailPolicy;
+use App\Privacy\EmailConfirmation;
 use App\Settings\Settings;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\Passkeys\VirtualAuthenticator;
 
 /*
 | An account that has a second factor of its own (a confirmed authenticator
@@ -51,7 +58,7 @@ function doorAccount(string $role, string $factor): array
         $secret = withConfirmedTotp($user);
     }
     if ($factor === 'passkey') {
-        $user->passkeys()->forceCreate(['user_id' => $user->id, 'name' => 'Key', 'credential_id' => 'own-'.$user->id, 'credential' => []]);
+        $user->passkeys()->forceCreate(['user_id' => $user->id, 'name' => 'Key', 'credential_id' => rtrim(strtr(base64_encode('own-passkey-of-'.$user->id), '+/', '-_'), '='), 'credential' => []]);
     }
 
     return [$user, $secret];
@@ -220,16 +227,95 @@ it('asks an OIDC sign-in for the own factor unless the provider is trusted for i
     expectDoor($user, $outcome);
 })->with(oidcMatrix(...));
 
-it('asks for the own factor after a recovery invitation was redeemed with a password', function (string $factor) {
-    [$user] = doorAccount('user', $factor);
+/** @return array{int, string} the reserved recovery invitation of $user and its token */
+function reservedRecovery(User $user): array
+{
     $issued = app(InvitationService::class)->issue(Actor::console(), InvitationKind::Recovery, $user);
+    test()->post(route('invite.reserve'), ['token' => $issued->plainToken])->assertRedirect();
 
-    $this->post(route('invite.reserve'), ['token' => $issued->plainToken])->assertRedirect();
-    $this->post(route('invite.password', $issued->invitation->id), ['password' => 'another-horse-battery', 'password_confirmation' => 'another-horse-battery'])
-        ->assertRedirect(route('home'));
+    return [(int) $issued->invitation->id, $issued->plainToken];
+}
 
-    expectDoor($user, unproven('user', $factor));
-})->with(['none', 'app', 'passkey']);
+const RECOVERY_PASSWORD = ['password' => 'another-horse-battery', 'password_confirmation' => 'another-horse-battery'];
+
+it('takes a recovery password at once from an account without a factor', function (string $role) {
+    [$user] = doorAccount($role, 'none');
+    [$id] = reservedRecovery($user);
+
+    $this->get(route('invite.reserved', $id))->assertInertia(fn (Assert $page) => $page->where('invitation.second_factor', false));
+    $this->post(route('invite.password', $id), RECOVERY_PASSWORD)->assertRedirect(route('home'));
+
+    expectDoor($user, unproven($role, 'none'));
+})->with(['user', 'admin']);
+
+it('takes a recovery password from an account with a factor only after it was told, and uses the link up then', function (string $role, string $factor) {
+    [$user] = doorAccount($role, $factor);
+    [$id, $token] = reservedRecovery($user);
+
+    $this->get(route('invite.reserved', $id))->assertInertia(fn (Assert $page) => $page->where('invitation.second_factor', true));
+
+    foreach ([[], ['second_factor_acknowledged' => false]] as $unticked) {
+        $this->from(route('invite.reserved', $id))->post(route('invite.password', $id), [...RECOVERY_PASSWORD, ...$unticked])
+            ->assertRedirect(route('invite.reserved', $id))->assertSessionHasErrors('second_factor_acknowledged');
+    }
+    $this->assertGuest('web');
+    expect(Invitation::query()->findOrFail($id)->redeemed_at)->toBeNull()
+        ->and(app(InvitationService::class)->find($token))->not->toBeNull();
+
+    $this->post(route('invite.password', $id), [...RECOVERY_PASSWORD, 'second_factor_acknowledged' => true])->assertRedirect(route('home'));
+
+    expectDoor($user, 'challenge');
+})->with(['user', 'admin'])->with(['app', 'passkey']);
+
+it('lets a recovery with a new passkey in, whatever factor the account had', function (string $role, string $factor) {
+    [$user] = doorAccount($role, $factor);
+    [$id] = reservedRecovery($user);
+
+    $options = $this->getJson(route('invite.passkey-options', $id))->assertOk()->json('options');
+    $this->postJson(route('invite.passkey', $id), ['name' => 'New key', 'credential' => (new VirtualAuthenticator)->register($options)])->assertOk();
+
+    expectDoor($user, 'in');
+})->with(roleAndFactor(...));
+
+it('tells who holds no recovery link nothing about a factor', function () {
+    [$user] = doorAccount('user', 'app');
+
+    $this->post(route('invite.check'), ['token' => str_repeat('a', 43)])->assertSessionHasErrors('token');
+    $this->get(route('invite.show'))->assertInertia(fn (Assert $page) => $page->where('invitation', null));
+    $this->post(route('invite.check'), ['token' => app(InvitationService::class)->issue(Actor::cli('test'))->plainToken])
+        ->assertInertia(fn (Assert $page) => $page->where('invitation.second_factor', false));
+});
+
+it('leaves the pages whose link carries the proof open to a session that owes its factor', function () {
+    [$user] = doorAccount('user', 'app');
+    $token = app(InvitationService::class)->issue(Actor::cli('test'))->plainToken;
+
+    $this->signedInWithPasswordOnly($user)->get('/email/confirm')->assertOk();
+    $this->get('/invite')->assertOk();
+    $this->post(route('invite.check'), ['token' => $token])->assertOk();
+    // A wrong token is refused by the confirmation itself, not by the door.
+    $this->from('/email/confirm')->post(route('email.confirm'), ['token' => 'not-a-token'])
+        ->assertRedirect('/email/confirm')->assertSessionHasErrors('token');
+    // Everything else stays behind the door.
+    $this->get('/account')->assertRedirect(route('mfa.challenge'));
+});
+
+it('confirms an address through its link in a session that owes its factor', function () {
+    Mail::fake();
+    app(Settings::class)->set(AccountEmailPolicy::SETTING, true, Actor::cli('test'));
+    [$user] = doorAccount('user', 'app');
+    app(EmailConfirmation::class)->request($user, 'kim@example.org', Actor::user($user));
+    $token = '';
+    Mail::assertQueued(ConfirmEmailMail::class, function (ConfirmEmailMail $mail) use (&$token) {
+        $token = substr($mail->url, (int) strrpos($mail->url, '#') + 1);
+
+        return true;
+    });
+
+    $this->signedInWithPasswordOnly($user)->post(route('email.confirm'), ['token' => $token])->assertSessionHasNoErrors();
+
+    expect($user->refresh()->email_confirmed_at)->not->toBeNull();
+});
 
 it('asks a session from before once, and lets it through after a recovery code', function () {
     [$user] = doorAccount('user', 'app');

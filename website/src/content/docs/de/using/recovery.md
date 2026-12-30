@@ -20,8 +20,16 @@ Im zweiten Schritt der Anmeldung, oder wenn Tesserarr nach deinem zweiten Faktor
 spielen keine Rolle. Jeder Code gilt einmal; der Betreiber sieht im Protokoll, dass einer benutzt wurde. Erzeuge neue,
 wenn nur noch wenige übrig sind.
 
-## Alles verloren?
+**Ein Code lässt dich hinein, ersetzt aber nicht, was du verloren hast.** Ist dein einziger Passkey oder deine
+Authenticator-App weg, kannst du keinen neuen Faktor anlegen und keine neuen Codes erzeugen: Diese Änderungen verlangen
+den verlorenen Faktor. Jede weitere Anmeldung kostet einen Code. Bitte einen Betreiber um das Zurücksetzen, **bevor
+die Codes ausgehen**.
+
+## Einen Faktor oder alles verloren?
 
 Frag einen Betreiber. Er entfernt den verlorenen Faktor und gibt dir eine **Wiederherstellungs-Einladung**: einen Link,
 der deinem Konto einen neuen Anmeldeweg hinzufügt. Freigaben, Token und Verlauf bleiben. Solange der Link offen ist, bist
 du überall abgemeldet.
+
+Entfernt dein Link keinen Faktor und hat dein Konto noch einen, wähle beim Öffnen **einen neuen Passkey**. Nach einem
+Passwort verlangt Tesserarr den vorhandenen Faktor oder einen Wiederherstellungscode.

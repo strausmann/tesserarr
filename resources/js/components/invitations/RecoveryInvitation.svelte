@@ -71,6 +71,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <div class="flex flex-col gap-2">
     <p class="tr-sub">{t('invitations.recovery.lead')}</p>
+    <p class="tr-sub">{t('invitations.recovery.lost_factor')}</p>
     {#if error}
         <p class="tr-error" role="alert">{error}</p>
     {/if}

@@ -25,8 +25,11 @@ mandatory, so sign-ins other than the passkey and the password with an authentic
    factor is mandatory for it.
 2. The exceptions of ADR-0015 stay: a passkey sign-in with user verification counts on its own; an upstream sign-in
    counts only when its method is set to trust it (or to trust it when proven, and it is proven), never for an account
-   with an administrative permission.
-3. A session without that proof reaches only the routes that lead to it. This includes a session restored by "remember
+   with an administrative permission. Redeeming a recovery invitation with a new passkey is a passkey proof too: it
+   opens the account although an earlier factor is still on it. A password redeemed for an account with a factor is
+   no proof, and the person has to tick that they were told before the invitation is used up.
+3. A session without that proof reaches only the routes that lead to it, and the pages whose proof is the token of
+   their own link (address confirmation, invitation). This includes a session restored by "remember
    me", a session that was already open, and the channel authorisation of the live server. API tokens are not sessions
    and are not affected.
 4. One place decides this (`MfaPolicy::requiredInSession`); no sign-in path has a check of its own.

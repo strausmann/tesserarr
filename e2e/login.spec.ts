@@ -41,26 +41,32 @@ test.afterAll(async () => {
     );
 });
 
-async function virtualAuthenticator(page: Page): Promise<CDPSession> {
+const AUTHENTICATOR = {
+    protocol: 'ctap2',
+    transport: 'internal',
+    hasResidentKey: true,
+    hasUserVerification: true,
+    isUserVerified: true,
+    automaticPresenceSimulation: true,
+} as const;
+
+async function virtualAuthenticator(
+    page: Page,
+): Promise<{ cdp: CDPSession; authenticatorId: string }> {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('WebAuthn.enable');
-    await cdp.send('WebAuthn.addVirtualAuthenticator', {
-        options: {
-            protocol: 'ctap2',
-            transport: 'internal',
-            hasResidentKey: true,
-            hasUserVerification: true,
-            isUserVerified: true,
-            automaticPresenceSimulation: true,
-        },
-    });
+    const { authenticatorId } = await cdp.send(
+        'WebAuthn.addVirtualAuthenticator',
+        { options: AUTHENTICATOR },
+    );
 
-    return cdp;
+    return { cdp, authenticatorId };
 }
 
-async function newInvitationLink(page: Page): Promise<string> {
+/** A link to redeem: for a new account, or a recovery of the account `user`. */
+async function newInvitationLink(page: Page, user?: number): Promise<string> {
     await signInAs(page, 'operator');
-    const link = await page.evaluate(async () => {
+    const link = await page.evaluate(async (forUser) => {
         const cookie = document.cookie
             .split('; ')
             .find((c) => c.startsWith('XSRF-TOKEN='));
@@ -75,11 +81,11 @@ async function newInvitationLink(page: Page): Promise<string> {
                     (cookie ?? '').slice('XSRF-TOKEN='.length),
                 ),
             },
-            body: JSON.stringify({ days: 1 }),
+            body: JSON.stringify({ days: 1, user: forUser }),
         });
 
         return ((await response.json()) as { url: string }).url;
-    });
+    }, user);
     await page.context().clearCookies();
 
     return new URL(link).pathname + new URL(link).hash;
@@ -172,11 +178,12 @@ test('redeems an invitation with a new passkey and signs in with it afterwards',
     await expect(page).not.toHaveURL(/\/login/);
 });
 
-test('asks an ordinary account for its own passkey after a password sign-in', async ({
+test('asks an ordinary account for its own passkey, and recovers it by passkey or by password', async ({
     page,
 }) => {
+    test.setTimeout(150_000);
     const link = await newInvitationLink(page);
-    await virtualAuthenticator(page);
+    const { cdp, authenticatorId } = await virtualAuthenticator(page);
     const username = `e2e-own-${Date.now() % 100000}`;
     const password = `A long passphrase 7 for ${username}!`;
 
@@ -215,6 +222,52 @@ test('asks an ordinary account for its own passkey after a password sign-in', as
     ).toBeVisible();
     await page.getByRole('button', { name: 'Mit Passkey bestätigen' }).click();
     await page.waitForURL((url) => url.pathname !== '/mfa/challenge');
+    await page.goto(`${local}/account`);
+    await expect(
+        page.getByRole('heading', { name: 'Mein Konto' }),
+    ).toBeVisible();
+
+    const id = await page.evaluate(async () => {
+        const response = await fetch('/api/v1/app/me', {
+            headers: { 'X-Requested-With': 'tesserarr' },
+        });
+
+        return ((await response.json()) as { id: number }).id;
+    });
+    await page.context().clearCookies();
+    // The redemption routes are limited per minute and address: let the window of the steps above run out.
+    await page.waitForTimeout(61_000);
+
+    // Recovery with a password: the account still has its passkey, so it is told first and has to tick.
+    const byPassword = await newInvitationLink(page, id);
+    await page.goto(local + byPassword);
+    await page.getByRole('button', { name: 'Los geht’s' }).click();
+    await page
+        .getByRole('radio', { name: /^Benutzername und Passwort/ })
+        .click();
+    await page.getByLabel('Passwort', { exact: true }).fill(password);
+    await page.getByLabel('Passwort wiederholen').fill(password);
+    const create = page.getByRole('button', { name: 'Konto anlegen' });
+    await expect(create).toBeDisabled();
+    await page
+        .getByRole('checkbox', {
+            name: 'Verstanden, ich werde danach gefragt.',
+        })
+        .check();
+    await create.click();
+    await page.waitForURL('**/mfa/challenge');
+    await page.context().clearCookies();
+
+    // Recovery with a new passkey, the old one gone: in without any further question.
+    const byPasskey = await newInvitationLink(page, id);
+    await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId });
+    await cdp.send('WebAuthn.addVirtualAuthenticator', {
+        options: AUTHENTICATOR,
+    });
+    await page.goto(local + byPasskey);
+    await page.getByRole('button', { name: 'Los geht’s' }).click();
+    await page.getByRole('button', { name: 'Passkey anlegen' }).click();
+    await page.waitForURL((url) => !url.pathname.startsWith('/invite'));
     await page.goto(`${local}/account`);
     await expect(
         page.getByRole('heading', { name: 'Mein Konto' }),

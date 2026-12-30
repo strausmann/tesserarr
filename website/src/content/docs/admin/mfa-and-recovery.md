@@ -13,7 +13,8 @@ description: Require a second factor, and get someone back in who lost theirs.
 
 **A factor an account has is always asked for.** An account with a confirmed authenticator app or a passkey has to
 prove it at every sign-in, also when nothing above makes a factor mandatory for it and the person set it up by choice.
-The only exceptions are the ones below: a passkey sign-in, and an upstream sign-in its method trusts. An account
+The only exceptions are the ones below: a passkey sign-in, an upstream sign-in its method trusts, and a recovery
+invitation redeemed with a new passkey (that passkey is the proof, and the earlier factor stays on the account). An account
 without a factor that needs none is never asked.
 
 ## What counts as a second factor
@@ -32,7 +33,8 @@ without a factor that needs none is never asked.
 
 An account that has or needs a second factor, and has proven none in its session, reaches no page and no request of the
 interface. That holds for a session which is already open, too: after an update from an earlier build, such a session
-is asked once at its next request. API tokens are not affected.
+is asked once at its next request. API tokens are not affected. The pages behind a confirmation link and an invitation
+link stay open, because the link is their proof.
 
 - Without any factor yet it lands on *Set up a second factor*: a passkey or the authenticator app, confirmed with its
   password (the one change the password alone may confirm).

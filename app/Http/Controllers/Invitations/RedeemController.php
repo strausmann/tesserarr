@@ -16,6 +16,7 @@ use App\Invitations\Invitation;
 use App\Invitations\InvitationKind;
 use App\Invitations\InvitationNotRedeemable;
 use App\Invitations\InvitationService;
+use App\Mfa\MfaPolicy;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -43,6 +44,7 @@ final class RedeemController extends Controller
         private readonly LoginMethodSettings $loginMethods,
         private readonly ReservationGate $gate,
         private readonly OidcProviderRegistry $oidc,
+        private readonly MfaPolicy $policy,
     ) {}
 
     public function show(): Response
@@ -128,6 +130,10 @@ final class RedeemController extends Controller
                 'expires_at' => $invitation->expires_at->toIso8601String(),
                 // A recovery invitation is for one account: its owner sees which.
                 'account' => $invitation->kind === InvitationKind::Recovery ? $invitation->forUser?->username : null,
+                // The account still has a factor of its own: a password alone will not get in (ADR-0029).
+                // Told to whoever holds the link of this recovery invitation, and to nobody else.
+                'second_factor' => $invitation->kind === InvitationKind::Recovery
+                    && $invitation->forUser !== null && $this->policy->hasSecondFactor($invitation->forUser),
             ],
             'methods' => $this->methods(),
             // Task 13: redeem with an OIDC provider (the button starts its sign-in with the token).

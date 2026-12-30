@@ -21,8 +21,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         invitation,
         methods,
         needsUsername,
-    }: { invitation: number; methods: string[]; needsUsername: boolean } =
-        $props();
+        secondFactor = false,
+    }: {
+        invitation: number;
+        methods: string[];
+        needsUsername: boolean;
+        /** A recovery of an account that still has a factor: a password alone will not get in (ADR-0029). */
+        secondFactor?: boolean;
+    } = $props();
 
     const errors = $derived(
         ((page.props as { errors?: Record<string, string> }).errors ??
@@ -43,11 +49,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let problem = $state('');
     // The passkey path answers in JSON, so a taken name reaches the field from here, not from the page errors.
     let usernameProblem = $state('');
+    let acknowledged = $state(false);
 
     const ready = $derived(
         (!needsUsername || username.trim().length >= 3) &&
             (method === 'passkey' ||
-                (password !== '' && password === confirmation)),
+                (password !== '' &&
+                    password === confirmation &&
+                    (!secondFactor || acknowledged))),
     );
 
     async function submit(event: SubmitEvent): Promise<void> {
@@ -62,6 +71,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     ...(needsUsername ? { username: username.trim() } : {}),
                     password,
                     password_confirmation: confirmation,
+                    ...(secondFactor
+                        ? { second_factor_acknowledged: acknowledged }
+                        : {}),
                 },
                 { onFinish: () => (busy = false) },
             );
@@ -103,6 +115,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {t('invitations.redeem.method_title')}
     </h2>
     <p class="tr-sub">{t('invitations.redeem.method_lead')}</p>
+    {#if secondFactor && methods.includes('passkey')}
+        <p class="tr-sub">{t('invitations.redeem.second_factor_passkey')}</p>
+    {/if}
     <div role="radiogroup" aria-labelledby="h-way" class="flex flex-col gap-2">
         {#each methods as option (option)}
             <button
@@ -129,6 +144,26 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         />
     {/if}
     {#if method === 'password'}
+        {#if secondFactor}
+            <p id="second-factor-notice" role="status">
+                {methods.includes('passkey')
+                    ? t('invitations.redeem.second_factor_password')
+                    : t('invitations.redeem.second_factor_password_only')}
+            </p>
+            <label class="tr-check">
+                <input
+                    type="checkbox"
+                    aria-describedby="second-factor-notice"
+                    bind:checked={acknowledged}
+                />
+                <span>{t('invitations.redeem.second_factor_ack')}</span>
+            </label>
+            {#if errors.second_factor_acknowledged}
+                <p class="tr-error" role="alert">
+                    {errors.second_factor_acknowledged}
+                </p>
+            {/if}
+        {/if}
         <Field
             purpose="new-password"
             label={t('redeem.password')}

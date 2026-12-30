@@ -55,6 +55,18 @@ final class EnsureMfaSatisfied
     ];
 
     /** Route names an account with a second factor may use before it proved it in this session. */
+    /**
+     * Pages whose proof is the token in the fragment of their link, open to a session that has not proven its
+     * factor: the door would drop the fragment on the way, and they give nothing a guest does not get.
+     */
+    public const PROVED_BY_TOKEN = [
+        'email.confirm.show',
+        'email.confirm',
+        'invite.show',
+        'invite.check',
+    ];
+
+    /** Route names an account with a second factor may use before it proved it in this session. */
     public const CHALLENGE = [
         'mfa.challenge',
         'mfa.challenge.passkey-options',
@@ -103,7 +115,7 @@ final class EnsureMfaSatisfied
                 : redirect()->route('login');
         }
         $route = (string) $request->route()?->getName();
-        if (in_array($route, $enrol ? self::ENROLMENT : self::CHALLENGE, true)) {
+        if (in_array($route, [...($enrol ? self::ENROLMENT : self::CHALLENGE), ...self::PROVED_BY_TOKEN], true)) {
             return $next($request);
         }
 

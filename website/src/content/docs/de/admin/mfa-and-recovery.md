@@ -13,8 +13,10 @@ description: Einen zweiten Faktor verlangen und jemanden wieder hereinlassen, de
 
 **Ein vorhandener Faktor wird immer verlangt.** Ein Konto mit bestätigter Authenticator-App oder mit Passkey muss ihn
 bei jeder Anmeldung nachweisen, auch wenn nichts davon oben ihn zur Pflicht macht und die Person ihn freiwillig
-eingerichtet hat. Ausnahmen sind nur die unten genannten: eine Anmeldung mit Passkey und eine vorgelagerte Anmeldung,
-der ihr Anmeldeweg vertraut. Ein Konto ohne Faktor, das keinen braucht, wird nie gefragt.
+eingerichtet hat. Ausnahmen sind nur diese: eine Anmeldung mit Passkey, eine vorgelagerte Anmeldung, der ihr
+Anmeldeweg vertraut, und eine mit einem neuen Passkey eingelöste Wiederherstellungs-Einladung (dieser Passkey ist der
+Nachweis, der frühere Faktor bleibt am Konto).
+Ein Konto ohne Faktor, das keinen braucht, wird nie gefragt.
 
 ## Was als zweiter Faktor zählt
 
@@ -33,7 +35,8 @@ der ihr Anmeldeweg vertraut. Ein Konto ohne Faktor, das keinen braucht, wird nie
 
 Ein Konto, das einen zweiten Faktor hat oder braucht und in seiner Sitzung keinen nachgewiesen hat, erreicht keine Seite
 und keine Anfrage der Oberfläche. Das gilt auch für eine schon offene Sitzung: Nach dem Update von einem früheren Stand
-wird eine solche Sitzung bei der nächsten Anfrage einmal gefragt. API-Token sind nicht betroffen.
+wird eine solche Sitzung bei der nächsten Anfrage einmal gefragt. API-Token sind nicht betroffen. Die Seiten hinter
+einem Bestätigungs- und einem Einladungslink bleiben offen, weil der Link ihr Nachweis ist.
 
 - Ohne jeden Faktor landet es bei *Zweiten Faktor einrichten*: Passkey oder Authenticator-App, bestätigt mit dem Passwort
   (die einzige Änderung, die das Passwort allein bestätigen darf).
