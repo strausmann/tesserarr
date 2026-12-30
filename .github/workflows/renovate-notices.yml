@@ -85,6 +85,11 @@ jobs:
 
       # No install script and no Composer plugin runs: --ignore-scripts for npm, --no-scripts and --no-plugins for Composer
       # (a plugin such as php-http/discovery would run code of the updated package), the same commands as the licence gate.
+      # The checker comes from its own lockfile (.github/licence-tools), like every other dependency.
+      - name: Install the licence checker (locked, no scripts)
+        if: steps.app.outputs.exists == 'true'
+        run: npm --prefix .github/licence-tools ci --ignore-scripts --no-audit --no-fund
+
       - name: Install the npm production tree
         if: steps.app.outputs.exists == 'true'
         run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
@@ -97,7 +102,7 @@ jobs:
         if: steps.app.outputs.exists == 'true'
         run: |
           composer licenses --no-plugins --format=json --no-dev --locked > "$RUNNER_TEMP/composer-licences.json"
-          npx --yes license-checker-rseidelsohn@5.0.1 --production --excludePrivatePackages --json > "$RUNNER_TEMP/npm-licences.json"
+          .github/licence-tools/node_modules/.bin/license-checker-rseidelsohn --production --excludePrivatePackages --json > "$RUNNER_TEMP/npm-licences.json"
 
       - name: Generate the file and compare it with the branch
         id: compare

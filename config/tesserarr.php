@@ -55,11 +55,11 @@ return [
 
     'selftest' => [
         // Directories `tesserarr:selftest` expects to be writable (logs, cache, sessions, compiled views).
+        // bootstrap/cache is not one: the image builds it and keeps it read-only.
         'writable_paths' => [
             storage_path('app'),
             storage_path('framework'),
             storage_path('logs'),
-            base_path('bootstrap/cache'),
         ],
     ],
 
@@ -238,6 +238,18 @@ return [
     */
 
     'share_roots' => Env::getRepository()->get('TESSERARR_SHARE_ROOTS'),
+
+    /*
+    | A new password is checked against known data breaches: the first five characters
+    | of its SHA-1 hash go to api.pwnedpasswords.com, never the password itself. A
+    | service that does not answer in `timeout` seconds stops no password.
+    | TESSERARR_PASSWORD_BREACH_CHECK=false sends nothing.
+    */
+
+    'password_breach_check' => [
+        'enabled' => (bool) env('TESSERARR_PASSWORD_BREACH_CHECK', true),
+        'timeout' => 5,
+    ],
 
     'release_check' => [
         'enabled' => (bool) env('TESSERARR_RELEASE_CHECK', false),

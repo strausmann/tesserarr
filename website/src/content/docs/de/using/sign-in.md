@@ -43,9 +43,12 @@ fünfmal.
   auf deiner Kontoseite bestätigt hast; bis dahin nimm den Benutzernamen. Groß und klein zählt im Benutzernamen gleich.
 - Eine fehlgeschlagene Anmeldung sagt nur, dass sie fehlgeschlagen ist, nie, ob es den Namen gibt. Nach fünf Versuchen
   in einer Minute für einen Namen von einer Adresse (20 je Stunde für einen Namen, 30 je Minute von einer Adresse)
-  wartest du kurz. Nach fünf Fehlversuchen für dein Konto in einer Minute scheitert für diese Minute auch das richtige
-  Passwort; warte kurz und versuch es noch einmal. Nach 20 Fehlversuchen in einer Stunde pausiert die Anmeldung mit
-  Passwort bis zum Ende dieser Stunde, und du bekommst eine Mail, bis wann; ein Passkey, falls du einen hast, funktioniert weiter.
+  wartest du kurz.
+- Dein Konto zählt außerdem selbst, egal ob du den Benutzernamen oder die E-Mail eintippst. Von einer Adresse werden
+  fünf Versuche je Minute geprüft; danach scheitert auch das richtige Passwort, bis die Minute vorbei ist, und eine
+  erfolgreiche Anmeldung beginnt diese Zählung neu. Nach 20 Fehlversuchen für dein Konto innerhalb einer Uhrzeitstunde,
+  von beliebigen Adressen, pausiert die Anmeldung mit Passwort, bis die Stunde vorbei ist. Hat dein Konto eine
+  bestätigte Adresse, bekommst du eine Mail, bis wann. Ein Passkey, falls du einen hast, funktioniert weiter.
 
 Auf dem Handy öffnet **Mit Benutzername anmelden** das Passwortformular.
 

@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# The installed checker (npm ci) stays out of git and out of scripts/lockfile_sources.py.
+node_modules/

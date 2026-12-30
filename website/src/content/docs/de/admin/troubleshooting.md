@@ -23,6 +23,7 @@ description: Erste Prüfungen, wenn etwas nicht funktioniert.
 | Ein Satellit ist `unhealthy` | Kein Lebenszeichen wurde beantwortet: `docker compose logs tesserarr-satellite` auf dem Host des Satelliten ([Satellit](/tesserarr/de/install/satellite/#gesundheitsprüfung)). |
 | Der Selbsttest schlägt bei *Queue-Worker*, *Scheduler* oder *Live-Updates* fehl | `docker compose ps`, dann `docker compose logs <dienst>` für `worker`, `scheduler` oder `reverb`; `docker compose restart <dienst>` startet ihn neu. |
 | Die Anmeldung über OpenID Connect oder den Header-Wächter scheitert, oder der Anbieter ist ausgefallen | Melde dich mit Passwort oder Passkey an. Ein Konto ohne beides bekommt mit `docker compose exec web php artisan tesserarr:invite:recovery <benutzername>` wieder einen Zugang ([Einladungen](/tesserarr/de/admin/invitations/)). Beim Header-Wächter nennt das Log ein Grundwort ([Header-Anmeldung](/tesserarr/de/admin/login-methods/)). |
+| Die Anmeldung über OpenID Connect endet auf der Anmeldeseite mit „hat nicht geklappt“, und das Log sagt `OIDC sign-in refused` mit dem Grund `token` | Das ID-Token wurde abgelehnt. Prüfe die Uhren beider Rechner, die Client-ID und das Signaturverfahren. Der Anbieter muss außerdem den `nonce` der Anfrage in das ID-Token schreiben, wie OpenID Connect es verlangt: Ein Token ohne ihn oder mit einem anderen Wert wird abgelehnt. |
 
 Diese Seite wächst mit jeder Version.
 

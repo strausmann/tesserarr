@@ -47,7 +47,7 @@ provenance attestation:
 
 ```bash
 cosign verify docker.io/bstrausmann/tesserarr:0.1.0-rc.1 \
-  --certificate-identity-regexp 'https://github.com/strausmann/tesserarr/.*' \
+  --certificate-identity-regexp '^https://github\.com/strausmann/tesserarr/\.github/workflows/docker-publish\.yml@refs/heads/(main|milestone/[0-9]+\.[0-9]+\.(0|x))$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
@@ -56,7 +56,7 @@ cosign v2 does not look there and reports `no signatures found`. Without a local
 
 ```bash
 docker run --rm ghcr.io/sigstore/cosign/cosign:v3.0.2 verify docker.io/bstrausmann/tesserarr:0.1.0-rc.1 \
-  --certificate-identity-regexp 'https://github.com/strausmann/tesserarr/.*' \
+  --certificate-identity-regexp '^https://github\.com/strausmann/tesserarr/\.github/workflows/docker-publish\.yml@refs/heads/(main|milestone/[0-9]+\.[0-9]+\.(0|x))$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 

@@ -30,10 +30,13 @@ use RuntimeException;
  */
 final class FakeIdp implements OidcHttpClient
 {
+    /** As the value of a claim or header field of willIssue(): leave it out of the token. */
+    public const ABSENT = "\0absent";
+
     /** @var array<string, JWK> one key per kind and process: generating RSA keys is slow */
     private static array $keys = [];
 
-    /** @var array<string, array{alg: string, key: JWK, discovery: array<string, mixed>, next: array<string, mixed>|null, signWith: JWK|null, header: array<string, mixed>}> */
+    /** @var array<string, array{alg: string, key: JWK, discovery: array<string, mixed>, next: array<string, mixed>|null, signWith: JWK|null, header: array<string, mixed>, raw?: string}> */
     private array $issuers = [];
 
     /** @var list<RequestInterface> */
@@ -88,6 +91,13 @@ final class FakeIdp implements OidcHttpClient
         $this->issuers[$issuer]['header'] = $header;
     }
 
+    /** The next token answer of $issuer carries $idToken as it is written. */
+    public function willAnswerWithToken(string $issuer, string $idToken): void
+    {
+        $this->issuers[$issuer]['next'] = [];
+        $this->issuers[$issuer]['raw'] = $idToken;
+    }
+
     /** The last request whose URL ends with $suffix. */
     public function lastRequestTo(string $suffix): ?RequestInterface
     {
@@ -140,12 +150,13 @@ final class FakeIdp implements OidcHttpClient
         $this->issuers[$issuer]['next'] = null;
         $key = $config['signWith'] ?? $config['key'];
         $header = array_merge(['alg' => $config['alg'], 'kid' => $key->has('kid') ? $key->get('kid') : 'x', 'typ' => 'JWT'], $config['header']);
+        $present = fn (mixed $value): bool => $value !== self::ABSENT;
 
         return self::json([
             'access_token' => 'synthetic-access-token',
             'token_type' => 'Bearer',
             'expires_in' => 300,
-            'id_token' => self::sign($claims, $key, $header),
+            'id_token' => $config['raw'] ?? self::sign(array_filter($claims, $present), $key, array_filter($header, $present)),
         ]);
     }
 

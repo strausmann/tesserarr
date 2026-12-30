@@ -80,17 +80,34 @@ it('names the commit as well, so two builds of the rolling tag dev differ', func
     config(['app.version' => 'dev', 'app.revision' => '4f2a9c1']);
     $user = User::factory()->operator()->create();
 
-    $this->get('/login')
+    // Signed in: the header names the build.
+    $this->actingAs($user)->get('/dashboard')->assertOk()
         ->assertHeader(VERSION_HEADER, 'dev+4f2a9c1')
         ->assertInertia(fn (Assert $page) => $page->where('version', 'dev'));
-    expect($this->get('/login')->viewData('page')['version'])->toBe('dev+4f2a9c1');
-    $this->actingAs($user)->getJson('/api/v1/app/version')
-        ->assertExactJson(['version' => 'dev'])
-        ->assertHeader(VERSION_HEADER, 'dev+4f2a9c1');
+    expect($this->actingAs($user)->get('/dashboard')->viewData('page')['version'])->toBe('dev+4f2a9c1');
+    $this->actingAs($user)->get('/dashboard', ['X-Inertia' => 'true', 'X-Inertia-Version' => 'old'])
+        ->assertStatus(409)->assertHeader(VERSION_HEADER, 'dev+4f2a9c1');
 
     // A build without a known commit (a local or CI build) names the version alone.
     config(['app.revision' => 'unknown']);
-    $this->get('/login')->assertHeader(VERSION_HEADER, 'dev');
+    $this->actingAs($user)->get('/dashboard')->assertHeader(VERSION_HEADER, 'dev');
+});
+
+it('names the commit to a signed-in caller only', function () {
+    config(['app.revision' => '4f2a9c1']);
+    $user = User::factory()->operator()->create();
+    Route::middleware('token-api')->get('/api/v1/_probe', fn () => ['ok' => true]);
+
+    // A guest: a page, the version check, a refused API call, a path without a route.
+    $this->get('/login')->assertOk()->assertHeader(VERSION_HEADER, '1.2.3');
+    $this->getJson('/api/v1/app/version')->assertOk()->assertHeader(VERSION_HEADER, '1.2.3');
+    $this->getJson('/api/v1/_probe')->assertUnauthorized()->assertHeader(VERSION_HEADER, '1.2.3');
+    $this->withToken('1|not-a-token')->getJson('/api/v1/_probe')->assertUnauthorized()->assertHeader(VERSION_HEADER, '1.2.3');
+    $this->getJson('/api/v1/nothing-here')->assertNotFound()->assertHeader(VERSION_HEADER, '1.2.3');
+
+    // A token of an account: the build.
+    $this->withToken($user->createToken('probe', ['status.view'])->plainTextToken)
+        ->getJson('/api/v1/_probe')->assertOk()->assertHeader(VERSION_HEADER, '1.2.3+4f2a9c1');
 });
 
 it('answers the version check without a session, so it keeps no sign-in alive', function () {
