@@ -41,6 +41,8 @@ interface ConcurrencyBarrier
         'session.epoch',
         // ADR-0030: an invitation is written, not committed (reached by InvitationService::issue).
         'invitation.issue',
+        // ADR-0030: an account is taken back, the redemption not committed (reached by InvitationService).
+        'recovery.taken',
     ];
 
     public function reached(string $point): void;

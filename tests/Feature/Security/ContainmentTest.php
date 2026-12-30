@@ -39,6 +39,7 @@ use App\Settings\Settings;
 use Illuminate\Broadcasting\Broadcasters\PusherBroadcaster;
 use Illuminate\Contracts\Broadcasting\Factory;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -814,3 +815,33 @@ it('writes no username into the log, only the account id, and shows the name', f
         ->and(collect(app(AuditPresenter::class)->present(AuditEntry::query()->where('action', 'grant.create')->get()))->pluck('context.user')->unique()->all())
         ->toBe(['Zelda']);
 });
+
+/* --- nothing lasting is issued with a session that ends meanwhile --- */
+
+it('issues nothing when the account is taken back while the request runs', function (string $what) {
+    $share = indexedShare(['Serien'], 'Late');
+    $friend = User::factory()->create();
+    $count = fn () => [Invitation::query()->count(), Grant::query()->count(), DB::table('satellites')->count(), Role::query()->count(), $friend->fresh()?->getRoleNames()->all()];
+    $before = $count();
+    $raised = false;
+    Event::listen(TransactionBeginning::class, function () use (&$raised): void {
+        // The request is past its sign-in check; the change commits before its own transaction takes a lock.
+        if (! $raised) {
+            $raised = true;
+            SignInEpoch::raise(User::query()->findOrFail($this->operator->id));
+        }
+    });
+    $request = ui($this->operator)->withSession(confirmedFor($this->operator, ...SecurityAction::cases()));
+
+    $response = match ($what) {
+        'invitation' => $request->postJson('/api/v1/app/invitations', []),
+        'grant' => $request->postJson("/api/v1/app/shares/{$share->id}/grants/bulk", ['paths' => ['Serien'], 'action' => 'grant', 'audience' => 'all']),
+        'satellite' => $request->postJson('/api/v1/app/satellites', ['name' => 'Late NAS']),
+        'role' => $request->postJson('/roles', ['name' => 'late', 'permissions' => ['catalog.browse']]),
+        'role given' => $request->putJson("/users/{$friend->id}/role", ['role' => Roles::OPERATOR]),
+    };
+
+    expect($raised)->toBeTrue()
+        ->and($response->status())->toBe(401)
+        ->and($count())->toBe($before);
+})->with(['invitation', 'grant', 'satellite', 'role', 'role given']);

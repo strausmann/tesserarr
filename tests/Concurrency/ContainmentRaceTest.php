@@ -147,6 +147,51 @@ it('takes an invitation along that its access was issuing while being revoked', 
         ->and(Invitation::query()->open()->count())->toBe(0);
 });
 
+it('leaves no invitation behind that the account issued while its recovery was redeemed', function (string $first) {
+    $operator = User::factory()->withRole(Roles::OPERATOR)->create();
+    $target = User::factory()->withRole(Roles::OPERATOR)->create();
+    $recovery = app(InvitationService::class)->issue(Actor::user($operator), InvitationKind::Recovery, $target);
+    $point = $first === 'redemption' ? 'recovery.taken' : 'invitation.issue';
+
+    $key = crc32("containment-race-{$first}");
+    config(['database.connections.race_lock' => config('database.connections.'.config('database.default'))]);
+    $lock = DB::connection('race_lock');
+    $lock->select('select pg_advisory_lock(?)', [$key]);
+    $child = fn (string $scenario, array $args) => Process::path(base_path())->timeout(60)->env([
+        'APP_ENV' => 'testing',
+        'TESSERARR_TEST_BARRIER' => 'advisory',
+        'TESSERARR_TEST_BARRIER_POINT' => $point,
+        'TESSERARR_TEST_BARRIER_KEY' => (string) $key,
+    ])->start([PHP_BINARY, 'artisan', 'tesserarr:test:race', '--', $point, $scenario, ...$args]);
+    $until = function (Closure $done): void {
+        $deadline = microtime(true) + 30;
+        while (! $done() && microtime(true) < $deadline) {
+            usleep(20_000);
+        }
+    };
+    $waiting = fn (string $type) => (int) $lock->scalar("select count(*) from pg_locks where locktype {$type} 'advisory' and not granted");
+    $redeemIt = fn () => $child('Redeem', [$recovery->plainToken, 'race-recovered']);
+    $issueIt = fn () => $child('IssueInvitation', ['access', (string) $target->id]);
+
+    try {
+        $held = $first === 'redemption' ? $redeemIt() : $issueIt();
+        $until(fn () => $waiting('=') >= 1 || ! $held->running());
+        $other = $first === 'redemption' ? $issueIt() : $redeemIt();
+        // Either the second one is through, or it waits for a row the first one holds.
+        $until(fn () => ! $other->running() || $waiting('<>') >= 1);
+    } finally {
+        $lock->select('select pg_advisory_unlock(?)', [$key]);
+    }
+
+    $heldResult = $held->wait();
+    $otherResult = $other->wait();
+    $lock->disconnect();
+
+    expect($heldResult->successful())->toBeTrue($heldResult->output().$heldResult->errorOutput())
+        ->and($recovery->invitation->refresh()->redeemed_at)->not->toBeNull()
+        ->and(Invitation::query()->open()->count())->toBe(0, $otherResult->output().$otherResult->errorOutput());
+})->with(['redemption', 'issue']);
+
 it('never lets a redemption and a lock cross', function (InvitationKind $kind) {
     $operator = User::factory()->withRole(Roles::OPERATOR)->create();
     $target = User::factory()->withRole(Roles::OPERATOR)->create(['username' => 'race-target']);

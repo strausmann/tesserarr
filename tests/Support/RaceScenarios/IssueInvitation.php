@@ -14,7 +14,8 @@ use App\Models\User;
 use Laravel\Sanctum\PersonalAccessToken;
 
 /**
- * Issues one invitation: `recovery <operator id> <account id>`, or `token
+ * Issues one invitation: `recovery <operator id> <account id>`, `access
+ * <issuer id>`, or `token
  * <owner id> <token id>` for an access invitation through an API access. The
  * barrier point `invitation.issue` sits before the commit.
  */
@@ -24,8 +25,13 @@ final class IssueInvitation implements RaceScenario
 
     public function run(array $arguments): mixed
     {
-        [$mode, $user, $other] = $arguments;
+        [$mode, $user] = $arguments;
+        $other = $arguments[2] ?? 0;
         $actor = User::query()->findOrFail((int) $user);
+
+        if ($mode === 'access') {
+            return ['invitation' => (int) $this->invitations->issue(Actor::user($actor))->invitation->getKey()];
+        }
 
         $issued = $mode === 'token'
             ? $this->invitations->issue(Actor::token(PersonalAccessToken::query()->findOrFail((int) $other), $actor))

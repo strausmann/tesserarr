@@ -11,6 +11,7 @@ use App\Audit\Actor;
 use App\Concurrency\ConcurrencyBarrier;
 use App\Concurrency\InvariantGuard;
 use App\Invitations\SetupCode;
+use App\Mfa\LiveSession;
 use App\Models\User;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -156,6 +157,12 @@ final class RoleGuard
         foreach ($modes as $id => $mode) {
             $query = $this->db->table('users')->where('id', $id);
             ($mode === 'update' ? $query->lockForUpdate() : $query->sharedLock())->first(['id']);
+        }
+        // Whoever issues or changes something with a session that ended meanwhile is refused (ADR-0030).
+        foreach ([...$changing, ...$deciding] as $user) {
+            if ($user !== null) {
+                LiveSession::assertCurrent($user);
+            }
         }
     }
 

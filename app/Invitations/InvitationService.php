@@ -24,6 +24,7 @@ use App\Identity\IdentityLinker;
 use App\Identity\LoginMethod;
 use App\Identity\Rules\Username;
 use App\Identity\UsernameDeriver;
+use App\Mfa\LiveSession;
 use App\Models\User;
 use App\Settings\SettingKey;
 use App\Settings\SettingsRegistry;
@@ -134,15 +135,20 @@ final class InvitationService
                     // The links before the accounts (ADR-0025): the older ones end with the new one.
                     $this->links->hold($this->links->recoveryFor((int) $forUser->getKey()));
                 }
-                $this->guard->lockAccounts([], [$by->user, $forUser]);
+                // The issuer for update at once: a lock or a recovery of it either finished, and is seen below, or waits
+                // and then revokes this link (ADR-0030).
+                $this->guard->lockAccounts($by->user === null ? [] : [$by->user], [$forUser]);
+                LiveSession::lockAccount($by->user);
                 if ($by->type === Actor::TOKEN && ! $this->db->table('personal_access_tokens')->where('id', (int) $by->label)->sharedLock()->exists()) {
                     // Revoked while this request waited. Held until the link is committed, so that revoking the
                     // access with its invitations waits for this one (ADR-0030).
                     throw new PrivilegeEscalation([Permission::InvitationsCreate]);
                 }
-                $this->assertMay($by, $kind === InvitationKind::Recovery
+                $needed = $kind === InvitationKind::Recovery
                     ? [Permission::InvitationsCreate, Permission::UsersManage]
-                    : [Permission::InvitationsCreate]);
+                    : [Permission::InvitationsCreate];
+                $this->assertIssuerStands($by, $needed);
+                $this->assertMay($by, $needed);
                 if ($forUser !== null && ! $this->db->table('users')->where('id', $forUser->getKey())->exists()) {
                     // Removed while this request waited for its lock (ADR-0025): there is nothing to recover.
                     throw new InvalidInvitationRequest(InvalidInvitationRequest::KIND);
@@ -414,6 +420,7 @@ final class InvitationService
                     $this->recordRedemption($user, $invitation, $identity, $claim, $ip, consumed: true);
                     if ($invitation->kind === InvitationKind::Recovery) {
                         $this->takeBack($user);
+                        $this->barrier->reached('recovery.taken');
                     }
 
                     return new RedeemedInvitation($user, $invitation->kind);
@@ -508,7 +515,8 @@ final class InvitationService
         $target = User::query()->findOrFail($invitation->for_user_id);
         $issuer = $this->issuerOf($invitation);
 
-        $this->guard->lockAccounts([], [$issuer, $target]);
+        // For update: the recovery changes the account, and what it issues meanwhile waits for it.
+        $this->guard->lockAccounts([$target], [$issuer]);
         if ($target->isBlocked()) {
             throw new RedemptionRefused(InvitationNotRedeemable::TARGET_LOCKED);
         }
@@ -786,6 +794,20 @@ final class InvitationService
      *
      * @throws PrivilegeEscalation
      */
+    private function assertIssuerStands(Actor $by, array $permissions): void
+    {
+        if ($by->user === null) {
+            return;
+        }
+        // Read now, not from the account the request holds: locked, or signed in before a new password or recovery.
+        $now = $this->db->table('users')->where('id', $by->user->getKey())->first(['locked_at', 'sign_in_epoch']);
+        $ended = $by->type === Actor::USER && (int) ($now->sign_in_epoch ?? 0) !== (int) ($by->user->getAttributes()['sign_in_epoch'] ?? 0);
+        if ($now === null || $now->locked_at !== null || $ended) {
+            throw new PrivilegeEscalation($permissions);
+        }
+    }
+
+    /** @param list<Permission> $permissions */
     private function assertMay(Actor $by, array $permissions): void
     {
         $held = $this->guard->grantableBy($by);

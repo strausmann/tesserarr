@@ -13,6 +13,7 @@ use App\Audit\AuditLogger;
 use App\Audit\AuditOutcome;
 use App\Authorization\Permission;
 use App\Broadcasting\SatelliteStatusAnnouncer;
+use App\Mfa\LiveSession;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 
@@ -54,6 +55,8 @@ final class SatelliteRegistrar
 
         try {
             return $this->db->transaction(function () use ($by, $name): IssuedSatelliteToken {
+                // A credential is not issued with a session that ended meanwhile (ADR-0030).
+                LiveSession::lockAccount($by->user);
                 $satellite = Satellite::query()->create(['name' => $name]);
                 $token = $satellite->createToken('satellite', [Permission::SatelliteExecute->value]);
                 $this->audit->record(AuditAction::SatelliteRegistered, $by, $satellite, ['satellite' => $name]);

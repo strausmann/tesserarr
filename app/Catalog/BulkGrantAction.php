@@ -14,6 +14,7 @@ use App\Indexing\FolderIndex;
 use App\Indexing\FolderIndexEntry;
 use App\Indexing\InvalidIndexEntry;
 use App\MediaShares\MediaShare;
+use App\Mfa\LiveSession;
 use App\Models\User;
 use Illuminate\Database\ConnectionInterface;
 
@@ -69,6 +70,8 @@ final class BulkGrantAction
         }
 
         return $this->db->transaction(function () use ($actor, $by, $share, $paths, $change, $account): BulkResult {
+            // A grant is not made with a session that a lock or a recovery ended meanwhile (ADR-0030).
+            LiveSession::lockAccount($by);
             if ($change->grant) {
                 $known = FolderIndex::query()->where('media_share_id', $share->getKey())->whereIn('path', array_values(array_filter($paths, fn (string $p) => $p !== '')))->lockForUpdate()->pluck('path')->all();
                 foreach ($paths as $path) {

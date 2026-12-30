@@ -34,6 +34,8 @@ handed out and confirmations already possible must end with them (#34).
 5. A role change revokes, for good, the open invitations the account could no longer issue. Revoking an API token may
    take the invitations made with it along: the own ones always, another account's only with `invitations.revoke`.
    A session is written with the sign-in epoch the account was authenticated or raised with, never a later read.
+   Whatever an account issues or changes for good (invitation, token, grant, role, satellite credential) is written
+   under its account row and refused when its session ended meanwhile.
 6. An unconfirmed address is reserved for 24 hours from the first request, however often the account switches; then
    the account waits 24 hours for that address, also after an operator released it.
 7. `mail.without_key=withhold` holds for every mail; an address that could not be mailed is not requested.
