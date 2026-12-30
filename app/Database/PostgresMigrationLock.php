@@ -14,13 +14,18 @@ use Illuminate\Database\ConnectionInterface;
  * role: its lock lives in the cache table the first migration creates, so it
  * fails on a fresh installation with the database cache store. The lock falls
  * by itself when the session ends.
+ *
+ * Advisory locks belong to one database. The connection given here points at
+ * the `postgres` maintenance database, so tesserarr:migrate and
+ * tesserarr:restore exclude each other while a restore renames databases; the
+ * second key keeps instances on one server apart.
  */
 final class PostgresMigrationLock implements MigrationLock
 {
-    /** "tesserarr:migrate" as a fixed 64-bit number. */
-    public const KEY = 7_514_731_002_316_401_517;
+    /** "tesserarr:migrate" as a fixed 32-bit number. */
+    public const KEY = 1_952_805_747;
 
-    public function __construct(private readonly ConnectionInterface $connection) {}
+    public function __construct(private readonly ConnectionInterface $connection, private readonly string $database) {}
 
     /**
      * Polls pg_try_advisory_lock instead of waiting in pg_advisory_lock with a
@@ -30,7 +35,7 @@ final class PostgresMigrationLock implements MigrationLock
     {
         $deadline = microtime(true) + max(1, $timeoutSeconds);
         do {
-            $row = $this->connection->selectOne('select pg_try_advisory_lock(?) as locked', [self::KEY]);
+            $row = $this->connection->selectOne('select pg_try_advisory_lock(?, hashtext(?)) as locked', [self::KEY, $this->database]);
             if ((bool) ($row->locked ?? false)) {
                 return true;
             }
@@ -42,6 +47,6 @@ final class PostgresMigrationLock implements MigrationLock
 
     public function release(): void
     {
-        $this->connection->select('select pg_advisory_unlock(?)', [self::KEY]);
+        $this->connection->select('select pg_advisory_unlock(?, hashtext(?))', [self::KEY, $this->database]);
     }
 }

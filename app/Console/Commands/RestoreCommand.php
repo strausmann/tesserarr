@@ -14,6 +14,7 @@ use App\Database\Backup\DatabaseRestorer;
 use App\Database\Backup\DatabaseSwap;
 use App\Database\Backup\PreMigrateBackups;
 use App\Database\Backup\RestoreFailed;
+use App\Database\MigrationLock;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -26,30 +27,45 @@ use Throwable;
  * Puts a backup of TESSERARR_BACKUP_DIR back.
  *
  *   1. The file must be a backup in that folder that pg_restore can list.
- *   2. Nobody else may be connected to the database.
- *   3. The backup goes into a new database.
- *   4. Only when that worked, the database in use is renamed to
- *      `<name>_before_<time>` and the new one takes its name.
+ *   2. No tesserarr:migrate or second restore runs (MigrationLock).
+ *   3. Nobody else may be connected to the database; it is then closed for new
+ *      connections until the end of the run.
+ *   4. The backup goes into a new database.
+ *   5. Only when that worked, the database in use is renamed to
+ *      `<name>_before_<time>` and the new one takes its name, both in one
+ *      transaction.
  *
- * Nothing is dropped that existed before the run. Without a file name it lists
- * the backups.
+ * Nothing is dropped that existed before the run. A run that was killed leaves
+ * `<name>_restore_<time>` behind and the database closed: the next run and
+ * tesserarr:migrate report it and open the database again, and
+ * --remove-leftovers drops those copies. Without a file name it lists the
+ * backups.
  */
 final class RestoreCommand extends Command
 {
     protected $signature = 'tesserarr:restore
-        {file? : name of a backup in the backup folder; without it the backups are listed}';
+        {file? : name of a backup in the backup folder; without it the backups are listed}
+        {--remove-leftovers : drop the databases an interrupted restore left behind}';
 
     protected $description = 'Restore a backup into the database; the current database is kept under another name';
 
-    public function handle(DatabaseRestorer $restorer, DatabaseSwap $swap): int
+    public function handle(DatabaseRestorer $restorer, DatabaseSwap $swap, MigrationLock $lock): int
     {
         $backups = new PreMigrateBackups((string) config('tesserarr.backup.dir'));
         $file = $this->argument('file');
+        if ($this->option('remove-leftovers')) {
+            if (is_string($file)) {
+                return $this->refuse('--remove-leftovers takes no file name.');
+            }
+
+            return $this->locked($lock, fn (): int => $this->removeLeftovers($swap));
+        }
         if (! is_string($file)) {
             $this->table(['Backup', 'State'], array_map(static fn (string $name): array => [
                 $name,
                 PreMigrateBackups::isMidUpgrade($name) ? 'half-finished upgrade' : 'complete, from before an upgrade',
             ], array_reverse($backups->names())));
+            $this->reportLeftovers($swap);
 
             return SymfonyCommand::SUCCESS;
         }
@@ -60,43 +76,82 @@ final class RestoreCommand extends Command
         }
         try {
             $restorer->verify($path);
-            $ownDatabase = $swap->database() === config('database.connections.'.config('database.default').'.database');
-            if ($ownDatabase) {
+        } catch (Throwable $failure) {
+            return $this->refuse($failure->getMessage().'.', $failure instanceof RestoreFailed ? $failure->lines : []);
+        }
+
+        return $this->locked($lock, fn (): int => $this->restore($restorer, $swap, $path));
+    }
+
+    /**
+     * @param  callable(): int  $run
+     */
+    private function locked(MigrationLock $lock, callable $run): int
+    {
+        try {
+            if (! $lock->acquire(1)) {
+                return $this->refuse('A tesserarr:migrate or another tesserarr:restore is running.');
+            }
+        } catch (Throwable $failure) {
+            return $this->refuse(sprintf('The database server cannot be asked (%s).', $failure::class));
+        }
+        try {
+            return $run();
+        } finally {
+            try {
+                $lock->release();
+            } catch (Throwable $unlock) {
+                $this->log('restore.unlock_failed', ['error' => $unlock::class], 'warning');
+            }
+        }
+    }
+
+    private function restore(DatabaseRestorer $restorer, DatabaseSwap $swap, string $path): int
+    {
+        try {
+            $missing = $swap->missingDatabaseHint();
+            if ($missing !== null) {
+                foreach ($missing as $line) {
+                    $this->line($line);
+                }
+
+                return $this->refuse('The database is missing.');
+            }
+            if (! $swap->isOpen()) {
+                $swap->open();
+                $this->warn('An interrupted restore left the database closed for connections; it is open again.');
+            }
+            $this->reportLeftovers($swap);
+            if ($swap->database() === config('database.connections.'.config('database.default').'.database')) {
                 DB::purge();
             }
             if ($swap->connections() > 0) {
                 return $this->refuse('The database is in use. Stop web, worker, scheduler and reverb first.');
             }
         } catch (Throwable $failure) {
-            return $this->refuse($failure->getMessage().'.', $failure instanceof RestoreFailed ? $failure->lines : []);
+            return $this->refuse($failure->getMessage().'.');
         }
 
         $name = basename($path);
         $stamp = Carbon::now('UTC')->format('YmdHis');
-        $new = substr($swap->database(), 0, 40).'_restore_'.$stamp;
-        $old = substr($swap->database(), 0, 40).'_before_'.$stamp;
+        $new = $swap->restoreName($stamp);
+        $old = $swap->keptName($stamp);
         $this->info(sprintf('Restoring %s into a new database …', $name));
         $created = false;
-        // True while no database carries the name the application expects.
-        $stranded = false;
         try {
             $swap->create($new);
             $created = true;
+            // Closed first and counted after: no session can start in between.
+            $swap->close();
+            $this->refuseSessions($swap);
             $restorer->restore($path, $new);
-            $swap->rename($swap->database(), $old);
-            $stranded = true;
-            try {
-                $swap->rename($new, $swap->database());
-            } catch (Throwable $failure) {
-                $swap->rename($old, $swap->database());
-                $stranded = false;
-                throw $failure;
-            }
+            $this->refuseSessions($swap);
+            $swap->swap($new, $old);
         } catch (Throwable $failure) {
-            if ($created && ! $stranded) {
+            $swapped = $this->report($failure, $swap, $old);
+            if ($created && ! $swapped) {
                 $this->discard($swap, $new);
             }
-            $this->report($failure, $swap->database(), $stranded ? $old : null, $new);
             $this->log('restore.failed', ['backup' => $name, 'error' => $failure::class], 'error');
 
             return SymfonyCommand::FAILURE;
@@ -114,6 +169,53 @@ final class RestoreCommand extends Command
         return SymfonyCommand::SUCCESS;
     }
 
+    /** @throws RestoreFailed when a session uses the database */
+    private function refuseSessions(DatabaseSwap $swap): void
+    {
+        if ($swap->connections() > 0) {
+            throw new RestoreFailed('the database is in use, stop web, worker, scheduler and reverb first');
+        }
+    }
+
+    private function reportLeftovers(DatabaseSwap $swap): void
+    {
+        try {
+            $leftovers = $swap->leftovers();
+        } catch (Throwable) {
+            return;
+        }
+        if ($leftovers !== []) {
+            $this->warn(sprintf('Left over from an interrupted restore: %s.', implode(', ', $leftovers)));
+            $this->line('They take disk space and nothing reads them. Remove them with: tesserarr:restore --remove-leftovers');
+        }
+    }
+
+    private function removeLeftovers(DatabaseSwap $swap): int
+    {
+        try {
+            $leftovers = $swap->leftovers();
+        } catch (Throwable $failure) {
+            return $this->refuse(sprintf('The database server cannot be asked (%s).', $failure::class));
+        }
+        $failed = false;
+        foreach ($leftovers as $database) {
+            try {
+                $swap->drop($database);
+                $this->info(sprintf('Removed %s.', $database));
+                $this->log('restore.leftover_removed', ['database' => $database]);
+            } catch (Throwable $failure) {
+                $failed = true;
+                $this->error(sprintf('Could not remove %s (%s).', $database, $failure::class));
+                $this->log('restore.discard_failed', ['database' => $database, 'error' => $failure::class], 'warning');
+            }
+        }
+        if ($leftovers === []) {
+            $this->info('Nothing is left over.');
+        }
+
+        return $failed ? SymfonyCommand::FAILURE : SymfonyCommand::SUCCESS;
+    }
+
     /**
      * @param  list<string>  $lines
      */
@@ -128,24 +230,33 @@ final class RestoreCommand extends Command
 
     /**
      * A failed restore: what pg_restore said, the state of the databases and the
-     * next step. The lines go to the console only, never into the log.
+     * next step. The lines go to the console only, never into the log. The
+     * database is opened again here; the server is asked what happened, because
+     * a connection can break after the swap was committed.
      *
-     * @param  string|null  $stranded  the name of the database as it was, when it could not be renamed back
+     * @return bool false only when the server says that nothing was swapped
      */
-    private function report(Throwable $failure, string $database, ?string $stranded, string $restored): void
+    private function report(Throwable $failure, DatabaseSwap $swap, string $kept): bool
     {
         $this->errorLines($failure instanceof RestoreFailed ? $failure->lines : []);
         $this->error(sprintf('Restore failed: %s.', $failure->getMessage()));
-        if ($stranded === null) {
-            $this->line('The database in use is unchanged.');
-            $this->line('Next: fix the cause and run tesserarr:restore again, with this backup or another one (without a name it lists them). `docker compose logs postgres` has the full messages.');
+        try {
+            if ($swap->exists($kept)) {
+                $this->line(sprintf('The databases were swapped all the same: the restored one is in use, the one from before is %s.', $kept));
 
-            return;
+                return true;
+            }
+            $swap->open();
+        } catch (Throwable $unknown) {
+            $this->line('The state of the databases could not be read. Run tesserarr:restore again without a name, or look with `docker compose exec postgres psql -l`.');
+            $this->log('restore.state_unknown', ['error' => $unknown::class], 'error');
+
+            return true;
         }
-        $user = (string) config('database.connections.pgsql.username');
-        $this->line(sprintf('No database is called %s now. The database as it was is called %s, the restored one %s.', $database, $stranded, $restored));
-        $this->line('Rename it back before you start the application:');
-        $this->line(sprintf('docker compose exec postgres psql -U %s -d postgres -c \'alter database "%s" rename to "%s"\'', $user, $stranded, $database));
+        $this->line('The database in use is unchanged.');
+        $this->line('Next: fix the cause and run tesserarr:restore again, with this backup or another one (without a name it lists them). `docker compose logs postgres` has the full messages.');
+
+        return false;
     }
 
     /**

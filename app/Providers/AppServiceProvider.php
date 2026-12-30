@@ -90,7 +90,11 @@ class AppServiceProvider extends ServiceProvider
         ));
         $this->app->bind(DatabaseRestorer::class, fn () => new PgRestore(DB::connection()->getConfig()));
         $this->app->bind(DatabaseSwap::class, fn () => new DatabaseSwap(DB::connection()->getConfig()));
-        $this->app->bind(MigrationLock::class, fn () => new PostgresMigrationLock(DB::connection()));
+        $this->app->bind(MigrationLock::class, function (): PostgresMigrationLock {
+            $swap = $this->app->make(DatabaseSwap::class);
+
+            return new PostgresMigrationLock($swap->maintenance(), $swap->database());
+        });
 
         // Stateless: it reads request and guard on every call. A binding, not
         // a class name in the gates, so a test can decorate it.
