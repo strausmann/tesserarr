@@ -164,6 +164,22 @@ it('says that the swap took place when the connection broke after it', function 
     expect(serverDatabases($this->live))->toHaveCount(2)->each->toBeTrue();
 });
 
+it('does not swap once the session that holds the lock is gone', function () {
+    // The application's own wiring, only aimed at the test database.
+    app()->extend(DatabaseSwap::class, fn () => new DatabaseSwap(['database' => $this->live] + config('database.connections.pgsql')));
+    $this->restorer->during = function () {
+        $query = serverSession()->prepare("select pid from pg_locks where locktype = 'advisory' and granted and classid = ? and objid = hashtext(?)::oid");
+        $query->execute([PostgresMigrationLock::KEY, $this->live]);
+        serverSession()->query('select pg_terminate_backend('.(int) $query->fetchColumn().', 5000)');
+    };
+
+    $this->artisan('tesserarr:restore', ['file' => $this->dump])
+        ->expectsOutputToContain('The database in use is unchanged and open.')
+        ->assertExitCode(1);
+
+    expect(serverDatabases($this->live))->toBe([$this->live => true]);
+});
+
 it('leaves the database to a run that took the lock after the connection was lost', function () {
     $swap = cutOff($this, 'load');
     $other = serverSession();

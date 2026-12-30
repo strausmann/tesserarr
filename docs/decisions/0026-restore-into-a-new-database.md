@@ -25,6 +25,7 @@ repeated upgrade attempts wrote backups of a half migrated database that pushed 
    success. Both renames run in one transaction. The database in use is kept as `<name>_before_<time>` and is never
    dropped by Tesserarr.
 2. `migrate` and `restore` exclude each other with an advisory lock in the `postgres` maintenance database. A restore
+   swaps over the connection that holds the lock, so it cannot swap once the lock is gone. A restore
    closes the database for new connections before it loads and refuses while a session is open.
 3. After a failure the server is asked over a new connection, then the database is opened, only with the lock taken
    again; the swap took place when this run's copy no longer exists and the kept database does. A killed restore leaves a

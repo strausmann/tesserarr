@@ -89,7 +89,9 @@ class AppServiceProvider extends ServiceProvider
             (string) config('tesserarr.backup.pg_dump'),
         ));
         $this->app->bind(DatabaseRestorer::class, fn () => new PgRestore(DB::connection()->getConfig()));
-        $this->app->bind(DatabaseSwap::class, fn () => new DatabaseSwap(DB::connection()->getConfig()));
+        // One instance per command run: the lock and the swap use the same
+        // connection, so a restore that lost the lock cannot go on to swap.
+        $this->app->scoped(DatabaseSwap::class, fn () => new DatabaseSwap(DB::connection()->getConfig()));
         $this->app->bind(MigrationLock::class, function (): PostgresMigrationLock {
             $swap = $this->app->make(DatabaseSwap::class);
 
