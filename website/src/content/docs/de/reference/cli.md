@@ -209,7 +209,7 @@ tesserarr:migrate [--lock-timeout [LOCK-TIMEOUT]]
 
 | Option | Beschreibung | Standard |
 | --- | --- | --- |
-| `--lock-timeout` | seconds to wait for another tesserarr:migrate | `300` |
+| `--lock-timeout` | seconds to wait for another tesserarr:migrate or tesserarr:restore | `300` |
 
 ## `tesserarr:pii:rotate`
 
@@ -244,7 +244,7 @@ Restore a backup into the database; the current database is kept under another n
 ### Aufruf
 
 ```text
-tesserarr:restore [<file>]
+tesserarr:restore [--remove-leftovers] [--] [<file>]
 ```
 
 ### Argumente
@@ -252,6 +252,12 @@ tesserarr:restore [<file>]
 | Argument | Pflicht | Beschreibung |
 | --- | --- | --- |
 | `file` | nein | name of a backup in the backup folder; without it the backups are listed |
+
+### Optionen
+
+| Option | Beschreibung | Standard |
+| --- | --- | --- |
+| `--remove-leftovers` | drop the databases an interrupted restore left behind |  |
 
 ## `tesserarr:role:assign`
 

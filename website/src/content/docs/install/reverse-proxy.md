@@ -38,6 +38,21 @@ networks:
 
 `192.0.2.0/24` is a range reserved for examples: use a private range nothing else on your network uses.
 
+Docker cannot change the range of an existing network, so the whole stack stops once. Do not use `up -d` alone here: it
+replaces the network under the running database, and the stack stays down. Run:
+
+```bash
+docker compose down
+docker compose up -d --wait
+docker network inspect tesserarr_default -f '{{(index .IPAM.Config 0).Gateway}}'
+```
+
+The data stays in `./data`. The last line prints the gateway of your range:
+
+```text
+192.0.2.1
+```
+
 **Proxy in a container.** It cannot reach `127.0.0.1` of the host. Add it to the override file with a network it shares
 with `web` only and a fixed address, as [for a tunnel connector](/tesserarr/install/tunnels/#give-the-connector-a-network-of-its-own),
 forward to `http://web:8080` and trust that address. If the proxy runs in another compose project, join that network

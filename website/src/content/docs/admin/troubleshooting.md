@@ -13,6 +13,8 @@ description: First checks when something does not work.
 | `413` on an API request | The body is above 64 KiB, the limit of `/api/`. |
 | `400` on every request through a proxy or a health check | The `Host` header is neither the host of `APP_URL` nor listed in `TESSERARR_TRUSTED_HOSTS` ([configuration](/tesserarr/install/configuration/)). |
 | `migrate` says "the backup directory is not writable" | The backup folder belongs to another user than `10001`. The `prepare` service of [the compose template](/tesserarr/install/getting-started/) sets this. |
+| `migrate` says "There is no database called tesserarr" | A database was renamed or removed by hand. The output names the databases a restore kept and the command that renames one back. |
+| The log says `database "tesserarr" is not currently accepting connections` | A restore is running, or one was interrupted: [what to do](/tesserarr/admin/backups-and-upgrades/#when-a-restore-was-interrupted). |
 | `migrate` says "Migration failed" | Do not repeat `up`: [when a migration fails](/tesserarr/admin/backups-and-upgrades/#when-a-migration-fails). |
 | `prepare` or `migrate` stops with "empty or still CHANGE_ME" | Give the named variables a value in `.env` ([configuration](/tesserarr/install/configuration/)). If PostgreSQL already started with `CHANGE_ME`, change its password too ([how](/tesserarr/install/configuration/#change-a-password-or-a-reverb-secret)). |
 | The self-test fails for *Stored secrets* or *Personal data keys* | A key in `.env` does not belong to the data: [check the keys](/tesserarr/admin/backups-and-upgrades/#check-the-keys). |

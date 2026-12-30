@@ -40,6 +40,21 @@ networks:
 `192.0.2.0/24` ist ein für Beispiele reservierter Bereich: Nimm einen privaten Bereich, den in deinem Netz nichts anderes
 nutzt.
 
+Docker kann den Bereich eines bestehenden Netzes nicht ändern, deshalb steht der ganze Stack einmal. Nimm hier nicht nur
+`up -d`: Das ersetzt das Netz unter der laufenden Datenbank, und der Stack bleibt unten. Sondern:
+
+```bash
+docker compose down
+docker compose up -d --wait
+docker network inspect tesserarr_default -f '{{(index .IPAM.Config 0).Gateway}}'
+```
+
+Die Daten bleiben in `./data`. Die letzte Zeile gibt das Gateway deines Bereichs aus:
+
+```text
+192.0.2.1
+```
+
 **Proxy in einem Container.** Er erreicht `127.0.0.1` des Hosts nicht. Füg ihn in der Override-Datei mit einem Netz, das
 er sich nur mit `web` teilt, und einer festen Adresse hinzu, so wie
 [einen Tunnel-Connector](/tesserarr/de/install/tunnels/#dem-connector-ein-eigenes-netz-geben), leite auf

@@ -79,7 +79,7 @@ Version. `docker compose logs migrate` endet so:
 
 ```text
 Migration failed (Illuminate\Database\QueryException); the backup pre-migrate-…-0.1.0-rc.83.dump is kept.
-To go back to the state before the upgrade: tesserarr:restore pre-migrate-…-0.1.0-rc.83.dump
+To go back to the state before the upgrade: tesserarr:restore pre-migrate-…-0.1.0-rc.83.dump (taken 2026-12-29 22:15:07 UTC; everything entered after that is lost).
 ```
 
 Wiederhol `up` nicht immer wieder: Die Datenbank kann halb migriert sein. Du kannst
@@ -88,8 +88,14 @@ Wiederhol `up` nicht immer wieder: Die Datenbank kann halb migriert sein. Du kan
 - auf eine reparierte Version warten und auf sie aktualisieren.
 
 Ein späterer Versuch schreibt trotzdem eine Sicherung, aber vom halb migrierten Stand. Ihr Name endet auf
-`-mid-upgrade.dump`, das Log nennt die Sicherung von vor der Aktualisierung, und nur die neueste `-mid-upgrade`-Datei
+`-mid-upgrade.dump`, das Log nennt die Sicherung von vor der Aktualisierung samt Zeitpunkt, und nur die neueste
+`-mid-upgrade`-Datei
 bleibt erhalten. Sie verdrängt nie eine vollständige.
+
+War Tesserarr seit dieser Sicherung wieder in Betrieb, etwa weil dazwischen die vorherige Version lief, schreibt der
+nächste Versuch stattdessen eine normale Sicherung: Sie enthält, was seither eingegeben wurde. Das Log sagt dann, dass
+das Einspielen der älteren diese Eingaben verlieren würde. Ein Lauf, nach dem nichts mehr zu migrieren ist, auch einer
+der vorherigen Version, vergisst die abgebrochene Aktualisierung.
 
 ## Zurückrollen
 
@@ -123,7 +129,8 @@ Restored pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.82.dump. The data
 ```
 
 Der Befehl liest die Datei zuerst und schreibt in eine neue Datenbank. Erst wenn das geklappt hat, benennt er die
-benutzte Datenbank um und setzt die neue an ihre Stelle. Ein falscher Name, eine beschädigte Datei oder eine
+benutzte Datenbank um und setzt die neue an ihre Stelle, beides in einem Schritt. Von Anfang bis Ende nimmt die
+Datenbank keine Verbindung an, und weder `migrate` noch eine zweite Wiederherstellung kann laufen. Ein falscher Name, eine beschädigte Datei oder eine
 gescheiterte Wiederherstellung ändern nichts. Scheitert `pg_restore`, zeigt der Befehl die letzten Fehlerzeilen, ohne die
 darin zitierten Werte, und sagt, was als Nächstes zu tun ist.
 
@@ -142,6 +149,30 @@ Läuft alles, entferne die aufgehobene Datenbank mit dem Namen aus der Ausgabe:
 ```bash
 docker compose exec postgres dropdb -U tesserarr tesserarr_before_20261230120000
 ```
+
+### Wenn eine Wiederherstellung abgebrochen wurde
+
+Eine mitten im Lauf gestoppte Wiederherstellung (Strg+C, Neustart des Servers) hat beide Datenbanken getauscht oder
+keine. Sie kann die Datenbank für Verbindungen geschlossen und eine halb geladene Kopie `tesserarr_restore_<Zeit>`
+zurücklassen. Das nächste `docker compose up -d --wait` oder die nächste Wiederherstellung öffnet die Datenbank wieder und
+nennt die Kopie:
+
+```text
+An interrupted restore left the database closed for connections; it is open again, with the data from before that restore.
+Left over from an interrupted restore: tesserarr_restore_20261230120000. Remove with: artisan tesserarr:restore --remove-leftovers
+```
+
+Die Kopie belegt so viel Platz, wie geladen war. So entfernst du sie:
+
+```bash
+docker compose run --rm --no-deps migrate artisan tesserarr:restore --remove-leftovers
+```
+
+```text
+Removed tesserarr_restore_20261230120000.
+```
+
+Der Befehl entfernt nur solche Kopien, nie eine `_before_`-Datenbank.
 
 ## Auf einem leeren System wiederherstellen
 
@@ -190,7 +221,8 @@ behalte den alten Ordner, bis der neue läuft. Mach das nur, wenn die `compose.y
 PostgreSQL-Image nennt: Die Sicherungen vor Migrationen entstehen mit dem `pg_dump` im Tesserarr-Image, und das kann
 keinen Server lesen, der neuer ist als es selbst.
 
-1. Erstell mit der laufenden alten Version eine [Sicherung](#sicherung-erstellen) und behalte die `compose.yaml` als
+1. Halt die Anwendung an, damit nach dem Dump nichts mehr geschrieben wird: `docker compose stop web worker scheduler reverb`.
+   Erstell dann eine [Sicherung](#sicherung-erstellen) und behalte die `compose.yaml` als
    `compose.yaml.old`.
 2. Halt alles an: `docker compose down`.
 3. Nimm die neue `compose.yaml`. Zeig beim Dienst `postgres` mit dem Volume auf einen neuen Ordner, zum Beispiel

@@ -77,7 +77,7 @@ The version in the file name is the version that was about to migrate, so the du
 
 ```text
 Migration failed (Illuminate\Database\QueryException); the backup pre-migrate-…-0.1.0-rc.83.dump is kept.
-To go back to the state before the upgrade: tesserarr:restore pre-migrate-…-0.1.0-rc.83.dump
+To go back to the state before the upgrade: tesserarr:restore pre-migrate-…-0.1.0-rc.83.dump (taken 2026-12-29 22:15:07 UTC; everything entered after that is lost).
 ```
 
 Do not try `up` again and again: the database may be half migrated. You can
@@ -86,8 +86,13 @@ Do not try `up` again and again: the database may be half migrated. You can
 - wait for a fixed release and upgrade to it.
 
 A later attempt still writes a backup, but of the half migrated state. Its name ends in `-mid-upgrade.dump`, the log
-names the backup from before the upgrade, and only the newest `-mid-upgrade` file is kept. It never replaces a complete
-one.
+names the backup from before the upgrade and when it was taken, and only the newest `-mid-upgrade` file is kept. It never
+replaces a complete one.
+
+When Tesserarr was in use again since that backup, for example because the previous version ran in between, the next
+attempt writes a normal backup instead: it holds what was entered since. The log then says that restoring the older one
+would lose those entries. A run that ends with nothing left to migrate, also one of the previous version, forgets the
+interrupted upgrade.
 
 ## Roll back
 
@@ -121,7 +126,8 @@ Restored pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.82.dump. The data
 ```
 
 The command reads the file first and writes into a new database. Only when that worked it renames the database in use
-and puts the new one in its place. A wrong name, a damaged file or a failed restore changes nothing. When `pg_restore`
+and puts the new one in its place, both in one step. From the start to the end the database accepts no connection, and
+neither `migrate` nor a second restore can run. A wrong name, a damaged file or a failed restore changes nothing. When `pg_restore`
 fails, the command shows its last error lines, with the values they quote left out, and says what to do next.
 
 Then set `TESSERARR_IMAGE_TAG` back to the previous tag and:
@@ -139,6 +145,29 @@ Once everything is fine, remove the kept database with the name from the output:
 ```bash
 docker compose exec postgres dropdb -U tesserarr tesserarr_before_20261230120000
 ```
+
+### When a restore was interrupted
+
+A restore that was stopped in the middle (Ctrl+C, a restart of the server) has swapped both databases or none. It can
+leave the database closed for connections and a half loaded copy `tesserarr_restore_<time>` behind. The next
+`docker compose up -d --wait` or restore opens the database again and names the copy:
+
+```text
+An interrupted restore left the database closed for connections; it is open again, with the data from before that restore.
+Left over from an interrupted restore: tesserarr_restore_20261230120000. Remove with: artisan tesserarr:restore --remove-leftovers
+```
+
+The copy takes as much disk space as it had loaded. Remove it with:
+
+```bash
+docker compose run --rm --no-deps migrate artisan tesserarr:restore --remove-leftovers
+```
+
+```text
+Removed tesserarr_restore_20261230120000.
+```
+
+The command removes only such copies, never a `_before_` database.
 
 ## Restore on an empty system
 
@@ -187,7 +216,8 @@ old folder until the new one works. Do this only when the `compose.yaml` of a re
 the backups before a migration are made with the `pg_dump` in the Tesserarr image, which cannot read a server newer
 than itself.
 
-1. Make a [backup](#make-a-backup) with the old version running and keep `compose.yaml` as `compose.yaml.old`.
+1. Stop the application, so that nothing is written after the dump: `docker compose stop web worker scheduler reverb`.
+   Then make a [backup](#make-a-backup) and keep `compose.yaml` as `compose.yaml.old`.
 2. Stop everything: `docker compose down`.
 3. Take the new `compose.yaml`. In the `postgres` service, point the volume at a new folder, for example
    `./data/postgresql-new:/var/lib/postgresql`.
