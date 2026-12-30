@@ -153,7 +153,7 @@ Auf der Konsole:
 | `draft_not_removed:<Ablehnung>` | Der Server lehnte die Mail ab (`<Ablehnung>`, zum Beispiel `forbiddenToSend`), und der Entwurf ließ sich nicht zerstören. | Versucht es erneut; der nächste Versuch findet den Entwurf, übermittelt ihn noch einmal und zerstört ihn wieder, wenn das abgelehnt wird. | Lösche den Entwurf im Ordner „Entwürfe“ des Sendekontos, wenn die Versuche aufgebraucht sind. |
 | `max_attempts` | Der Worker wurde im letzten Versuch beendet, nach einer Ablehnung und vor dem Zerstören des Entwurfs. Es bleibt kein Versuch, der aufräumt. | Nichts. | Sieh in den Ordner „Entwürfe“ des Sendekontos und lösche einen Entwurf der Mail. |
 
-Die Testmail auf der Einstellungsseite nennt `submission_unknown` und `draft_not_removed` ebenfalls.
+Die Testmail auf der Einstellungsseite nennt `submission_unknown`, `draft_not_removed` und `key_check` ebenfalls.
 
 ### SMTP: die Mail kann doppelt ankommen
 

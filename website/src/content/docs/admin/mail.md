@@ -138,7 +138,7 @@ delivered (`invitation.mail_failed`), with the reason. On the console:
 | `draft_not_removed:<refusal>` | The server refused the mail (`<refusal>`, for example `forbiddenToSend`) and the draft could not be destroyed. | Tries again, and the next attempt finds the draft, submits it again, and destroys it again if that is refused. | Delete the draft in the Drafts folder of the sending account when the retries are used up. |
 | `max_attempts` | The worker was stopped in the last attempt, after a refusal and before the draft was destroyed. No attempt is left to clean up. | Nothing. | Look in the Drafts folder of the sending account and delete a draft of the mail. |
 
-The test mail on the settings page shows `submission_unknown` and `draft_not_removed` as well.
+The test mail on the settings page shows `submission_unknown`, `draft_not_removed` and `key_check` as well.
 
 ### SMTP: the mail can arrive twice
 

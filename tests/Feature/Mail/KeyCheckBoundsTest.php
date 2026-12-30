@@ -15,6 +15,8 @@ use App\Mail\KeyCheck;
 use App\Mail\KeyCheckFailed;
 use App\Mail\KeyFacts;
 use App\Mail\MailDelivery;
+use App\Mail\MailSetup;
+use App\Mail\MailSetupFailed;
 use App\Mail\RecipientKey;
 use App\Mail\RecoveryInvitationMail;
 use App\Mail\UncheckedKeys;
@@ -164,6 +166,18 @@ it('tries a mail again when the check does not come to an end, and never sends i
             ->and((string) DB::table('failed_jobs')->value('exception'))->toContain('key_check')->not->toContain('sam@');
     }
 })->with(['the next attempt goes out' => [true], 'no attempt comes to an end' => [false]]);
+
+it('names the key check as the cause of a test mail that did not go out', function () {
+    readySmtpAccount(closedPort());
+    [$public] = TestKeys::pair();
+    $operator = User::factory()->withConfirmedEmail('operator@example.invalid')->create();
+    $operator->forceFill(['pgp_public_key' => trim($public)])->save();
+    checksDoNotEnd();
+
+    expect(fn () => app(MailSetup::class)->sendTest($operator, Actor::user($operator)))
+        ->toThrow(MailSetupFailed::class, '(key_check)')
+        ->and(__('mail.error.key_check'))->not->toBe('mail.error.key_check');
+});
 
 it('notes what a stored key says, a few per run of the scheduler', function () {
     [$public] = TestKeys::pair();

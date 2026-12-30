@@ -61,8 +61,11 @@ final class MailSetup
      */
     public const REGISTRATION_REFUSED = ['registration_rejected', 'registration_unavailable', 'registration_not_supported', 'invalid_client_metadata', 'invalid_redirect_uri'];
 
-    /** What the test mail names beyond "it failed": a mail that may have gone out, a draft that stays. */
-    private const DELIVERY_OUTCOMES = ['submission_unknown', 'draft_not_removed'];
+    /**
+     * What the test mail names beyond "it failed": a mail that may have gone out, a draft that stays, a key that could
+     * not be checked just now.
+     */
+    private const DELIVERY_OUTCOMES = ['submission_unknown', 'draft_not_removed', 'key_check'];
 
     public function __construct(
         private readonly AuditLogger $audit,
