@@ -14,11 +14,17 @@
 /** Where Inertia keeps the key of the history (@inertiajs/core, history.ts). */
 const KEY_ITEMS = ['historyKey', 'historyIv'];
 const TAB_ACCOUNT = 'tesserarr.tab-account';
-const LAST_ACCOUNT = 'tesserarr.last-account';
+/** The last answer any tab heard. Its own name for its own form: a value written by an earlier build is left alone. */
+const LAST_ANSWER = 'tesserarr.last-answer';
 
 /** Without the key Inertia cannot read a kept page and asks the server. */
-export const forgetHistory = (win: Window = window): void =>
-    KEY_ITEMS.forEach((item) => win.sessionStorage.removeItem(item));
+export function forgetHistory(win: Window = window): void {
+    try {
+        KEY_ITEMS.forEach((item) => win.sessionStorage.removeItem(item));
+    } catch {
+        // No storage: there is no key Inertia could read either.
+    }
+}
 
 /** What an answer of the server says about the sign-in (shared props, HandleInertiaRequests). */
 export type Heard = {
@@ -40,10 +46,21 @@ const documents = new WeakMap<
     { account: string; heard: number; lifetime: number | null }
 >();
 
-function lastHeard(win: Window): Last | null {
-    const stored = win.localStorage.getItem(LAST_ACCOUNT);
+/** Null: nothing heard yet. Undefined: what is there cannot be read, so it matches nobody. */
+function lastHeard(win: Window): Last | null | undefined {
+    try {
+        const stored = win.localStorage.getItem(LAST_ANSWER);
+        if (stored === null) {
+            return null;
+        }
+        const last = JSON.parse(stored) as Partial<Last> | null;
 
-    return stored === null ? null : (JSON.parse(stored) as Last);
+        return typeof last?.account === 'string' && Number.isFinite(last.at)
+            ? (last as Last)
+            : undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 /**
@@ -56,7 +73,7 @@ export function noteAccount(heard: Heard, win: Window = window): boolean {
     const at = heard.accountAt ?? 0;
     const last = lastHeard(win);
     if (
-        last !== null &&
+        last &&
         last.account !== account &&
         at < last.at &&
         last.at - at < LATE_SECONDS
@@ -65,12 +82,20 @@ export function noteAccount(heard: Heard, win: Window = window): boolean {
 
         return false;
     }
-    const before = win.sessionStorage.getItem(TAB_ACCOUNT);
-    if (before !== null && before !== account) {
+    if (last === undefined) {
         forgetHistory(win);
     }
-    win.sessionStorage.setItem(TAB_ACCOUNT, account);
-    win.localStorage.setItem(LAST_ACCOUNT, JSON.stringify({ account, at }));
+    try {
+        const before = win.sessionStorage.getItem(TAB_ACCOUNT);
+        if (before !== null && before !== account) {
+            forgetHistory(win);
+        }
+        win.sessionStorage.setItem(TAB_ACCOUNT, account);
+        win.localStorage.setItem(LAST_ANSWER, JSON.stringify({ account, at }));
+    } catch {
+        // Who the kept pages belong to cannot be noted: none is kept.
+        forgetHistory(win);
+    }
     documents.set(win, {
         account,
         heard: Date.now(),
@@ -91,11 +116,18 @@ function dropIfExpired(win: Window): void {
     }
 }
 
-/** Another tab heard of another account than this one belongs to. */
+/** Another tab heard of another account than this one belongs to, or what they heard cannot be read. */
 function dropIfBehind(win: Window): void {
-    const tab = win.sessionStorage.getItem(TAB_ACCOUNT);
     const last = lastHeard(win);
-    if (tab !== null && last !== null && tab !== last.account) {
+    try {
+        const tab = win.sessionStorage.getItem(TAB_ACCOUNT);
+        if (
+            last === undefined ||
+            (tab !== null && last !== null && tab !== last.account)
+        ) {
+            forgetHistory(win);
+        }
+    } catch {
         forgetHistory(win);
     }
 }

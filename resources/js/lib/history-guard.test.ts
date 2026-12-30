@@ -70,7 +70,7 @@ function fakeWindow(
     const wake = () => emit('visibilitychange', {});
     const timer = () => tick();
     const last = (account: string, at = 0) =>
-        shared.set('tesserarr.last-account', JSON.stringify({ account, at }));
+        shared.set('tesserarr.last-answer', JSON.stringify({ account, at }));
 
     return { win, history, reload, pop, show, wake, timer, last, tab, shared };
 }
@@ -199,7 +199,7 @@ describe('a late answer', () => {
 
         expect(tab.has('historyKey')).toBe(false);
         // It does not become the account the other tabs hear of.
-        expect(shared.get('tesserarr.last-account')).toContain('"account":""');
+        expect(shared.get('tesserarr.last-answer')).toContain('"account":""');
     });
 
     it.each([
@@ -248,6 +248,69 @@ describe('a sign-in that runs out without an answer', () => {
     );
 });
 
+describe('a storage that cannot be read', () => {
+    it.each([
+        ['the form of an earlier build', '7'],
+        ['broken JSON', '{"account":'],
+        ['another form', '{"account":7,"at":"now"}'],
+        ['nothing in it', 'null'],
+    ])(
+        'with %s matches nobody, and the other checks still run',
+        (_name, value) => {
+            const { win, tab, shared, pop } = fakeWindow(null);
+            guardHistory(win);
+            noteAccount({ accountId: 7 }, win);
+            shared.set('tesserarr.last-answer', value);
+
+            const stop = pop(clear);
+
+            expect(tab.has('historyKey')).toBe(false);
+            expect(stop).toHaveBeenCalled();
+
+            tab.set('historyKey', 'key');
+            shared.set('tesserarr.last-answer', value);
+            expect(noteAccount({ accountId: 7 }, win)).toBe(true);
+            expect(tab.has('historyKey')).toBe(false);
+            // Written anew in the right form.
+            expect(shared.get('tesserarr.last-answer')).toBe(
+                '{"account":"7","at":0}',
+            );
+        },
+    );
+
+    it.each(['localStorage', 'sessionStorage'] as const)(
+        'where access to %s throws drops the key, reloads nothing on its own and still guards the history',
+        (store) => {
+            const { win, reload, pop, tab, timer, wake, show } =
+                fakeWindow(null);
+            const blocked = () => {
+                throw new Error('SecurityError');
+            };
+            Object.defineProperty(win, store, {
+                get:
+                    store === 'localStorage'
+                        ? blocked
+                        : () => ({
+                              getItem: blocked,
+                              setItem: blocked,
+                              removeItem: (name: string) => tab.delete(name),
+                          }),
+            });
+
+            guardHistory(win);
+            expect(noteAccount({ accountId: 7 }, win)).toBe(true);
+            expect(tab.has('historyKey')).toBe(false);
+            timer();
+            wake();
+            show(false);
+            expect(reload).not.toHaveBeenCalled();
+
+            expect(pop(clear)).toHaveBeenCalled();
+            expect(reload).toHaveBeenCalledTimes(1);
+        },
+    );
+});
+
 describe('a document the browser kept', () => {
     it('is loaded again when it shows an account, and loses the key when the tab is behind', () => {
         const { win, tab, last, reload, show } = fakeWindow(null);
@@ -270,7 +333,7 @@ describe('a document the browser kept', () => {
         );
         guardHistory(win);
         tab.set('tesserarr.tab-account', '7');
-        shared.set('tesserarr.last-account', '{"account":"7","at":300}');
+        shared.set('tesserarr.last-answer', '{"account":"7","at":300}');
 
         show(true);
 

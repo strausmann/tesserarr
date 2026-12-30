@@ -183,6 +183,59 @@ for (const [context, origin, form] of [
             await expect(page.getByText('E2E Operator')).toHaveCount(0);
         });
 
+        test('an answer that arrives after the sign-out in another tab is not left on the screen', async ({
+            browserName,
+            context,
+            page,
+        }) => {
+            // Playwright's Firefox does not hand an Inertia answer of its own making to the page over localhost (the
+            // visit ends as a network error, also without any delay). Chromium and Firefox over http cover the case.
+            test.skip(browserName === 'firefox' && origin === secure);
+            await page.goto(`${origin}/login`);
+            await signInAt(page, origin, 'operator');
+            await page.goto(`${origin}/account`);
+            // The server answers for the account at once; the browser gets the answer only later.
+            let deliver = () => {};
+            const held = new Promise<void>((resolve) => (deliver = resolve));
+            let answered = () => {};
+            const fetched = new Promise<void>(
+                (resolve) => (answered = resolve),
+            );
+            await page.route(`${origin}/users`, async (route) => {
+                if (!route.request().headers()['x-inertia']) {
+                    return route.continue();
+                }
+                const response = await route.fetch();
+                // Read now: Firefox lets go of a response that is held for long.
+                // Passed on as the server wrote it, with the headers Inertia reads and no others: Firefox refuses a
+                // copy of all of them. Read now, it lets go of a response that is held for long.
+                const body = await response.text();
+                answered();
+                await held;
+                await route.fulfill({
+                    status: response.status(),
+                    headers: {
+                        'content-type': 'application/json',
+                        'x-inertia': 'true',
+                    },
+                    body,
+                });
+            });
+            await page.locator('a[href$="/users"]:visible').first().click();
+            await fetched;
+
+            const other = await context.newPage();
+            await other.goto(`${origin}/account`);
+            await other.getByRole('button', { name: 'Abmelden' }).click();
+            await expect(other).toHaveURL(`${origin}/login`);
+            deliver();
+
+            await expect(
+                page.getByRole('heading', { level: 1, name: 'Anmelden' }),
+            ).toBeVisible();
+            await expect(accounts(page)).toHaveCount(0);
+        });
+
         test('Back into a page left before the server ended the sign-in shows nothing of the account', async ({
             context,
             page,
