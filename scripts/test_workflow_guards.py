@@ -405,10 +405,26 @@ class RenovateAppCredentialsTest(unittest.TestCase):
         self.assertNotIn("RENOVATE_CUSTOM_ENV_VARIABLES", "\n".join(code_lines(text)))
 
 
-class ToolingAdvisoriesTest(unittest.TestCase):
-    """The release tools and the website have their own lockfiles; the gate audits them like the application."""
+class NoUnlockedToolTest(unittest.TestCase):
+    """A tool a workflow runs comes from a lockfile, never from a download at run time."""
 
-    PROJECTS = (".github/release-tools", "website")
+    def test_no_workflow_fetches_a_package_with_npx(self) -> None:
+        fetch = re.compile(r"\b(npx\b.*\s(--yes|-y|--package|-p)\b|npm (exec|x)\b.*\s(--yes|-y|--package)\b)")
+        for path in sorted(WORKFLOWS.glob("*.yml")):
+            with self.subTest(workflow=path.name):
+                lines = [line for line in code_lines(path.read_text()) if fetch.search(line)]
+                self.assertEqual(lines, [])
+
+    def test_the_licence_checker_is_installed_from_its_lockfile(self) -> None:
+        commands = code_lines((WORKFLOWS / "licence-gate.yml").read_text())
+        self.assertIn("run: npm --prefix .github/licence-tools ci --ignore-scripts --no-audit --no-fund", commands)
+        self.assertTrue(any(c.startswith(".github/licence-tools/node_modules/.bin/license-checker-rseidelsohn ") for c in commands))
+
+
+class ToolingAdvisoriesTest(unittest.TestCase):
+    """The licence checker, the release tools and the website have their own lockfiles; the gate audits them like the application."""
+
+    PROJECTS = (".github/licence-tools", ".github/release-tools", "website")
 
     def commands(self) -> list[str]:
         return code_lines((WORKFLOWS / "licence-gate.yml").read_text())

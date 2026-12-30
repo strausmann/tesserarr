@@ -40,6 +40,7 @@ use App\Runtime\RoleBoot;
 use App\Settings\Settings;
 use App\Settings\SettingsRegistry;
 use App\Support\SelfTest\Heartbeat;
+use App\Validation\QuietPwnedVerifier;
 use App\Validation\TypeStrictValidator;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\Response;
@@ -65,7 +66,6 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Factory as ValidationFactory;
-use Illuminate\Validation\NotPwnedVerifier;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Reverb\Protocols\Pusher\EventHandler;
 use Laravel\Reverb\Servers\Reverb\Console\Commands\StartServer;
@@ -254,8 +254,10 @@ class AppServiceProvider extends ServiceProvider
     /**
      * The same processes do not start when the header sign-in is set up
      * wrongly (task 15, Go audit #5.2): a shared secret shorter than 32 bytes,
-     * a proxy entry that is no address, an unknown portal. An empty secret is
-     * no mistake: the method is just not set up and refuses every request.
+     * a proxy entry that is no address, an unknown portal, a secret without a
+     * subject header (a portal without a stable key and no
+     * TESSERARR_HEADER_AUTH_HEADER_SUBJECT). An empty secret is no mistake:
+     * the method is just not set up and refuses every request.
      */
     private function refuseToServeWithBadHeaderAuthSettings(): void
     {
@@ -384,7 +386,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         // The service that is asked has five seconds, not the framework's thirty: it fails open either way.
-        $this->app->extend(UncompromisedVerifier::class, fn (UncompromisedVerifier $verifier, Application $app) => new NotPwnedVerifier(
+        $this->app->extend(UncompromisedVerifier::class, fn (UncompromisedVerifier $verifier, Application $app) => new QuietPwnedVerifier(
             $app->make(HttpFactory::class),
             (int) $app->make('config')->get('tesserarr.password_breach_check.timeout'),
         ));

@@ -1,0 +1,13 @@
+{
+    "name": "licence-tools",
+    "description": "The npm licence checker of the licence gate, locked like every other dependency. Not part of the image.",
+    "private": true,
+    "license": "AGPL-3.0-or-later",
+    "dependencies": {
+        "license-checker-rseidelsohn": "5.0.1"
+    },
+    "overrides": {
+        "glob": "^15.0.20",
+        "tar": "^8.2.3"
+    }
+}

@@ -147,15 +147,17 @@ neither `migrate` nor a second restore can run. A wrong name, a damaged file or 
 use unchanged. When `pg_restore` fails, the command shows its last error lines, with the values they quote left out, and
 says what to do next.
 
-Then set `TESSERARR_IMAGE_TAG` back to the previous tag and:
+Then set `TESSERARR_IMAGE_TAG` back to the previous tag. If you replaced `compose.yaml` with the upgrade, put the
+previous file back as well: an older image may not start with a newer one. The `reverb` service of an image from before
+the current file, for example, needs the application key, which the current file no longer gives it. Then:
 
 ```bash
 docker compose up -d --wait
 docker compose logs migrate
 ```
 
-The log says `Nothing to migrate; no backup written.` When the upgrade ran no migration, setting the previous tag and
-`docker compose up -d --wait` is all.
+The log says `Nothing to migrate; no backup written.` When the upgrade ran no migration, setting the previous tag, with its
+`compose.yaml`, and `docker compose up -d --wait` is all.
 
 Once everything is fine, remove the kept database with the name from the output:
 

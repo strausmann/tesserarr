@@ -21,6 +21,9 @@ use Symfony\Component\HttpFoundation\IpUtils;
  *   start as well, so a typo cannot silently shrink or widen the list.
  * - The portal preset and the three header names (subject, name, email); the
  *   names set one by one win over the preset.
+ * - With a secret, a subject header is required: a portal whose preset names no
+ *   stable key needs TESSERARR_HEADER_AUTH_HEADER_SUBJECT, or the process does
+ *   not start (ADR-0010, rule 4).
  */
 final readonly class HeaderAuthConfig
 {

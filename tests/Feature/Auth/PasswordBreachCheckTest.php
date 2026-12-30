@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
@@ -72,6 +74,21 @@ it('accepts the password when the service answers with an error or not at all', 
     'an error' => [fn () => fn () => Http::response('', 503)],
     'no answer in time' => [fn () => fn () => throw new ConnectionException('timed out')],
 ]);
+
+it('logs an outage as a warning with the error class only, never with a part of the hash', function () {
+    [$prefix] = hashParts();
+    $logged = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged) {
+        $logged[] = $event;
+    });
+    Http::fake(fn () => throw new ConnectionException('cURL error 28 for https://api.pwnedpasswords.com/range/'.$prefix));
+
+    expect(passwordPasses())->toBeTrue()
+        ->and($logged)->toHaveCount(1)
+        ->and($logged[0]->level)->toBe('warning')
+        ->and($logged[0]->context)->toBe(['error' => ConnectionException::class])
+        ->and($logged[0]->message.json_encode($logged[0]->context))->not->toContain($prefix);
+});
 
 it('asks nothing when the operator switched it off, and keeps the other rules', function () {
     config(['tesserarr.password_breach_check.enabled' => false]);

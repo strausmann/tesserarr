@@ -13,7 +13,7 @@ declare(strict_types=1);
  *   composer install --no-dev --no-scripts --no-autoloader
  *   npm ci --omit=dev --ignore-scripts
  *   composer licenses --format=json --no-dev --locked > composer-licences.json
- *   npx --yes license-checker-rseidelsohn@5.0.1 --production --excludePrivatePackages --json > npm-licences.json
+ *   .github/licence-tools/node_modules/.bin/license-checker-rseidelsohn --production --excludePrivatePackages --json > npm-licences.json
  *   php scripts/third_party_notices.php generate composer-licences.json npm-licences.json licence-policy.yml > THIRD_PARTY_NOTICES
  *   php scripts/third_party_notices.php check composer-licences.json npm-licences.json licence-policy.yml THIRD_PARTY_NOTICES
  *   php scripts/third_party_notices.php verify-image THIRD_PARTY_NOTICES installed.json
