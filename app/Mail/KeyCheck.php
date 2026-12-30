@@ -9,6 +9,7 @@ namespace App\Mail;
 
 use Illuminate\Support\Facades\Log;
 use SensitiveParameter;
+use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\PhpExecutableFinder;
 use Symfony\Component\Process\Process;
@@ -73,7 +74,8 @@ final class KeyCheck
 
         try {
             $process->run();
-        } catch (ProcessTimedOutException) {
+        } catch (ProcessTimedOutException|ProcessSignaledException) {
+            // Also a child that a signal ended, a segfault for one.
             throw new InvalidRecipientKey('too_costly');
         }
 

@@ -190,6 +190,7 @@ it('ends a check by its time and by its memory', function (string $code, float $
     'never ends' => ['sleep(30);', 0.5],
     'takes all the memory' => ['$all = []; while (true) { $all[] = str_repeat("x", 1 << 20); }', 10.0],
     'says nothing' => ['exit(0);', 5.0],
+    'crashes' => ['posix_kill(posix_getpid(), 11);', 5.0],
 ]);
 
 /** The armored public key of $key with $extra packets behind it. */
