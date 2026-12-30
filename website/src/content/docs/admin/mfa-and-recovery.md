@@ -11,6 +11,11 @@ description: Require a second factor, and get someone back in who lost theirs.
 - **Everybody**, when you switch on *Second factor required for everybody* under *Settings → Sign-in*. The change is
   written to the [audit log](/tesserarr/admin/audit-log/).
 
+**A factor an account has is always asked for.** An account with a confirmed authenticator app or a passkey has to
+prove it at every sign-in, also when nothing above makes a factor mandatory for it and the person set it up by choice.
+The only exceptions are the ones below: a passkey sign-in, and an upstream sign-in its method trusts. An account
+without a factor that needs none is never asked.
+
 ## What counts as a second factor
 
 - A **passkey** sign-in with user verification counts on its own.
@@ -18,14 +23,16 @@ description: Require a second factor, and get someone back in who lost theirs.
   in the same session.
 - An **upstream sign-in** (OIDC, Plex, the header) follows the trust setting of that method: ask for the own factor
   (the default), trust the upstream sign-in, or (OIDC only) trust it when the ID token of this sign-in proves a second
-  factor.
+  factor. Trust never applies to an account with an administrative permission.
 - The first sign-ins through an OIDC identity bound by [automatic assignment](/tesserarr/admin/login-methods/#automatic-assignment-by-the-confirmed-address)
   count only with the account's own factor, until it was proven once.
-- A "remember me" sign-in starts without a second factor: an account that needs one is asked for it again.
+- A "remember me" sign-in starts without a second factor: an account that has or needs one is asked for it again.
 
 ## The door
 
-An account that needs a second factor and has none in its session reaches no page and no request of the interface:
+An account that has or needs a second factor, and has proven none in its session, reaches no page and no request of the
+interface. That holds for a session which is already open, too: after an update from an earlier build, such a session
+is asked once at its next request. API tokens are not affected.
 
 - Without any factor yet it lands on *Set up a second factor*: a passkey or the authenticator app, confirmed with its
   password (the one change the password alone may confirm).
@@ -35,7 +42,8 @@ An account that needs a second factor and has none in its session reaches no pag
 
 Requests of the interface API answer `403` with `{"error": "mfa_required", "next": "enroll"}` (or `"challenge"`).
 Signing out always works. An account that needs a second factor cannot remove its last one itself; it sets up the
-other first.
+other first. A factor set up by choice can be removed at any time; after the last one, the account is not asked any
+more.
 
 ## Recovery codes
 

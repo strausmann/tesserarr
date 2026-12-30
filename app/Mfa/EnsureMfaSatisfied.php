@@ -15,9 +15,10 @@ use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Holds a signed-in account that needs a second factor (MfaPolicy) and whose
- * session has none at the door (Spec 9.3): every session route answers with
- * the way to one, except the routes of that way.
+ * Holds a signed-in account that needs a second factor, or has one of its own
+ * (MfaPolicy::requiredInSession), and whose session has proven none at the
+ * door (Spec 9.3, ADR-0029): every session route answers with the way to one,
+ * except the routes of that way.
  *
  * - The account has no second factor yet: to `mfa.enroll` (set up a passkey
  *   or the authenticator app; ENROLMENT lists what that needs).

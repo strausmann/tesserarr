@@ -11,6 +11,11 @@ description: Einen zweiten Faktor verlangen und jemanden wieder hereinlassen, de
 - **Alle**, wenn du unter *Einstellungen → Anmeldung* den Schalter *Zweiter Faktor für alle Pflicht* einschaltest. Die
   Änderung landet im [Protokoll](/tesserarr/de/admin/audit-log/).
 
+**Ein vorhandener Faktor wird immer verlangt.** Ein Konto mit bestätigter Authenticator-App oder mit Passkey muss ihn
+bei jeder Anmeldung nachweisen, auch wenn nichts davon oben ihn zur Pflicht macht und die Person ihn freiwillig
+eingerichtet hat. Ausnahmen sind nur die unten genannten: eine Anmeldung mit Passkey und eine vorgelagerte Anmeldung,
+der ihr Anmeldeweg vertraut. Ein Konto ohne Faktor, das keinen braucht, wird nie gefragt.
+
 ## Was als zweiter Faktor zählt
 
 - Eine Anmeldung mit **Passkey** und Benutzerbestätigung zählt allein.
@@ -18,15 +23,17 @@ description: Einen zweiten Faktor verlangen und jemanden wieder hereinlassen, de
   (TOTP) oder einen Wiederherstellungscode nachgewiesen hat.
 - Eine **vorgelagerte Anmeldung** (OIDC, Plex, Kopfzeile) folgt der Vertrauenseinstellung des Anmeldewegs: eigenen Faktor
   verlangen (Vorgabe), der vorgelagerten Anmeldung vertrauen oder (nur OIDC) vertrauen, wenn das ID-Token dieser Anmeldung
-  einen zweiten Faktor belegt.
+  einen zweiten Faktor belegt. Für ein Konto mit Verwaltungsrecht gilt Vertrauen nie.
 - Die ersten Anmeldungen über eine OIDC-Identität aus der [automatischen Zuordnung](/tesserarr/de/admin/login-methods/#automatische-zuordnung-über-die-bestätigte-adresse)
   zählen nur mit dem eigenen Faktor des Kontos, bis er einmal nachgewiesen wurde.
-- Eine Anmeldung über „Angemeldet bleiben“ beginnt ohne zweiten Faktor: Ein Konto, das einen braucht, wird erneut gefragt.
+- Eine Anmeldung über „Angemeldet bleiben“ beginnt ohne zweiten Faktor: Ein Konto, das einen hat oder braucht, wird
+  erneut gefragt.
 
 ## Die Tür
 
-Ein Konto, das einen zweiten Faktor braucht und in seiner Sitzung keinen hat, erreicht keine Seite und keine Anfrage der
-Oberfläche:
+Ein Konto, das einen zweiten Faktor hat oder braucht und in seiner Sitzung keinen nachgewiesen hat, erreicht keine Seite
+und keine Anfrage der Oberfläche. Das gilt auch für eine schon offene Sitzung: Nach dem Update von einem früheren Stand
+wird eine solche Sitzung bei der nächsten Anfrage einmal gefragt. API-Token sind nicht betroffen.
 
 - Ohne jeden Faktor landet es bei *Zweiten Faktor einrichten*: Passkey oder Authenticator-App, bestätigt mit dem Passwort
   (die einzige Änderung, die das Passwort allein bestätigen darf).
@@ -36,7 +43,8 @@ Oberfläche:
 
 Anfragen an die Oberflächen-API antworten mit `403` und `{"error": "mfa_required", "next": "enroll"}` (oder
 `"challenge"`). Abmelden geht immer. Ein Konto, das einen zweiten Faktor braucht, kann seinen letzten nicht selbst
-entfernen; es richtet zuerst den anderen ein.
+entfernen; es richtet zuerst den anderen ein. Einen freiwillig eingerichteten Faktor kannst du jederzeit entfernen; nach
+dem letzten wird das Konto nicht mehr gefragt.
 
 ## Wiederherstellungscodes
 

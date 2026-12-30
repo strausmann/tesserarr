@@ -171,3 +171,52 @@ test('redeems an invitation with a new passkey and signs in with it afterwards',
     await page.waitForURL((url) => url.pathname !== '/login');
     await expect(page).not.toHaveURL(/\/login/);
 });
+
+test('asks an ordinary account for its own passkey after a password sign-in', async ({
+    page,
+}) => {
+    const link = await newInvitationLink(page);
+    await virtualAuthenticator(page);
+    const username = `e2e-own-${Date.now() % 100000}`;
+    const password = `A long passphrase 7 for ${username}!`;
+
+    await page.goto(local + link);
+    await page.getByRole('button', { name: 'Los geht’s' }).click();
+    await page
+        .getByRole('radio', { name: /^Benutzername und Passwort/ })
+        .click();
+    await page.getByRole('textbox', { name: 'Benutzername' }).fill(username);
+    await page.getByLabel('Passwort', { exact: true }).fill(password);
+    await page.getByLabel('Passwort wiederholen').fill(password);
+    await page.getByRole('button', { name: 'Konto anlegen' }).click();
+    await page.waitForURL((url) => !url.pathname.startsWith('/invite'));
+
+    // A factor set up by choice: nothing makes one mandatory for this account.
+    await page.goto(`${local}/account`);
+    await page.getByRole('button', { name: 'Passkey hinzufügen' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Passwort', { exact: true }).fill(password);
+    await dialog
+        .getByRole('button', { name: 'Mit Passwort bestätigen' })
+        .click();
+    await page.waitForURL('**/account/recovery-codes');
+    await page.context().clearCookies();
+
+    await page.goto(`${local}/login`);
+    await page
+        .getByRole('textbox', { name: 'Benutzername oder E-Mail' })
+        .fill(username);
+    await page.getByLabel('Passwort', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
+
+    await page.waitForURL('**/mfa/challenge');
+    await expect(
+        page.getByRole('heading', { name: 'Zweiter Faktor' }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Mit Passkey bestätigen' }).click();
+    await page.waitForURL((url) => url.pathname !== '/mfa/challenge');
+    await page.goto(`${local}/account`);
+    await expect(
+        page.getByRole('heading', { name: 'Mein Konto' }),
+    ).toBeVisible();
+});

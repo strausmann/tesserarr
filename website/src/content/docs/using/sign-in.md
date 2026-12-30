@@ -46,6 +46,10 @@ If you take longer than ten minutes, nothing is created: open the link again. A 
   attempts on your account in a minute, even the right password fails for that minute; wait and try again. After 20
   failed attempts in an hour, password sign-in pauses until the end of that hour and you get a mail saying until when;
   a passkey, if you have one, still works.
+- If your account has a second factor (an authenticator app or a passkey), Tesserarr asks for it after every other way
+  of signing in, also after "remember me". Use the passkey, the code of the app or a
+  [recovery code](/tesserarr/using/recovery/). A provider the operator trusts for the second factor is not followed by
+  this question, unless your account administers the instance.
 
 On a phone, **Sign in with username** opens the password form.
 

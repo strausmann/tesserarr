@@ -16,7 +16,9 @@ use App\Settings\SettingsRegistry;
 /**
  * Who needs a second factor, and when a session has one (Spec 9.3).
  *
- * - requiredFor(): the operator's switch "a second factor for everybody"
+ * - requiredInSession(): an account that has a factor of its own is asked for
+ *   it in every session, mandatory or not (ADR-0029).
+ * - requiredFor(): whether the account must have one. The operator's switch "a second factor for everybody"
  *   (`mfa.required` in app_settings, K28), or the account holds at least one
  *   administrative permission (Permission::administrative()). There is no
  *   branch of its own for the role `operator`: that role holds every
@@ -64,13 +66,19 @@ final class MfaPolicy
     }
 
     /**
-     * Whether this session needs a second factor: the account needs one
-     * (requiredFor), or it signed in through an auto-linked identity whose
-     * account has not proven its own factor since (task 13).
+     * Whether this session needs a second factor: the account has one of its
+     * own (hasSecondFactor), it needs one (requiredFor), or it signed in
+     * through an auto-linked identity whose account has not proven its own
+     * factor since (task 13).
+     *
+     * An own factor counts for every sign-in in every session, whether or not
+     * anything makes it mandatory (ADR-0029). This is the one place that
+     * decides it; no sign-in path checks it again.
      */
     public function requiredInSession(User $user, ?SessionAuthContext $context): bool
     {
         return ($context !== null && $context->userId === (int) $user->getKey() && $context->pendingIdentityId !== null)
+            || $this->hasSecondFactor($user)
             || $this->requiredFor($user);
     }
 
