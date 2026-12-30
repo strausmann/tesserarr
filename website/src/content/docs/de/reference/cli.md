@@ -245,7 +245,7 @@ Restore a backup into the database; the current database is kept under another n
 ### Aufruf
 
 ```text
-tesserarr:restore [--remove-leftovers] [--database-timeout [DATABASE-TIMEOUT]] [--] [<file>]
+tesserarr:restore [--remove-leftovers] [--dry-run] [--after-manual-restore] [--database-timeout [DATABASE-TIMEOUT]] [--] [<file>]
 ```
 
 ### Argumente
@@ -259,6 +259,8 @@ tesserarr:restore [--remove-leftovers] [--database-timeout [DATABASE-TIMEOUT]] [
 | Option | Beschreibung | Standard |
 | --- | --- | --- |
 | `--remove-leftovers` | drop the databases an interrupted restore left behind |  |
+| `--dry-run` | show what a restore of the file would end and take over, without changing anything |  |
+| `--after-manual-restore` | after a restore with pg_restore, end sessions, open invitations and links in the database |  |
 | `--database-timeout` | seconds to wait for the database server to answer | `60` |
 
 ## `tesserarr:role:assign`

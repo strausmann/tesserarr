@@ -7,9 +7,6 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use App\Audit\Actor;
-use App\Audit\AuditAction;
-use App\Audit\AuditLogger;
 use App\Database\Backup\DatabaseRestorer;
 use App\Database\Backup\DatabaseSwap;
 use App\Database\Backup\PreMigrateBackups;
@@ -18,6 +15,8 @@ use App\Database\DatabaseFailure;
 use App\Database\DatabaseUnavailable;
 use App\Database\DatabaseWait;
 use App\Database\MigrationLock;
+use App\Database\Restore\RestoreOutcome;
+use App\Database\Restore\RestoreReconciliation;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +38,13 @@ use Throwable;
  *      `<name>_before_<time>` and the new one takes its name, both in one
  *      transaction.
  *
+ * Between 4 and 5 the new database is reconciled (ADR-0034): everything that
+ * lets somebody in is ended, and what was revoked, locked or removed since the
+ * backup is taken over from the database in use, which is only read.
+ * --dry-run stops there and drops the new database again;
+ * --after-manual-restore ends access in the database in use after a restore
+ * with pg_restore.
+ *
  * Nothing is dropped that existed before the run. A run that was killed leaves
  * `<name>_restore_<time>` behind and the database closed: the next run and
  * tesserarr:migrate report it and open the database again, and
@@ -53,14 +59,31 @@ final class RestoreCommand extends Command
     protected $signature = 'tesserarr:restore
         {file? : name of a backup in the backup folder; without it the backups are listed}
         {--remove-leftovers : drop the databases an interrupted restore left behind}
+        {--dry-run : show what a restore of the file would end and take over, without changing anything}
+        {--after-manual-restore : after a restore with pg_restore, end sessions, open invitations and links in the database}
         {--database-timeout=60 : seconds to wait for the database server to answer}';
 
     protected $description = 'Restore a backup into the database; the current database is kept under another name';
 
-    public function handle(DatabaseRestorer $restorer, DatabaseSwap $swap, MigrationLock $lock, DatabaseWait $wait): int
-    {
+    public function handle(
+        DatabaseRestorer $restorer,
+        DatabaseSwap $swap,
+        MigrationLock $lock,
+        DatabaseWait $wait,
+        RestoreReconciliation $reconciliation,
+    ): int {
         $backups = new PreMigrateBackups((string) config('tesserarr.backup.dir'));
         $file = $this->argument('file');
+        if ($this->option('after-manual-restore')) {
+            if (is_string($file) || $this->option('remove-leftovers') || $this->option('dry-run')) {
+                return $this->refuse('--after-manual-restore takes no file name and no other option.');
+            }
+
+            return $this->locked($wait, $lock, fn (): int => $this->endAccess($swap, $reconciliation));
+        }
+        if ($this->option('dry-run') && (! is_string($file) || $this->option('remove-leftovers'))) {
+            return $this->refuse('--dry-run takes the file name of a backup.');
+        }
         if ($this->option('remove-leftovers')) {
             if (is_string($file)) {
                 return $this->refuse('--remove-leftovers takes no file name.');
@@ -86,7 +109,9 @@ final class RestoreCommand extends Command
             return $this->refuse($failure->getMessage().'.', $failure instanceof RestoreFailed ? $failure->lines : []);
         }
 
-        return $this->locked($wait, $lock, fn (): int => $this->restore($restorer, $swap, $lock, $path));
+        return $this->locked($wait, $lock, fn (): int => $this->option('dry-run')
+            ? $this->preview($restorer, $swap, $reconciliation, $path)
+            : $this->restore($restorer, $swap, $lock, $reconciliation, $path));
     }
 
     /**
@@ -117,8 +142,73 @@ final class RestoreCommand extends Command
         }
     }
 
-    private function restore(DatabaseRestorer $restorer, DatabaseSwap $swap, MigrationLock $lock, string $path): int
+    /**
+     * The same load and reconciliation as a restore, then the copy is dropped.
+     * The database in use stays open: it is only read.
+     */
+    private function preview(DatabaseRestorer $restorer, DatabaseSwap $swap, RestoreReconciliation $reconciliation, string $path): int
     {
+        $name = basename($path);
+        $new = $swap->restoreName(Carbon::now('UTC')->format('YmdHis'));
+        $created = false;
+        try {
+            if (! $swap->exists($swap->database())) {
+                return $this->refuse('The database is missing.');
+            }
+            $this->info(sprintf('Preview of %s: loading it into a temporary database …', $name));
+            $current = $swap->openReader();
+            $swap->create($new);
+            $created = true;
+            $restorer->restore($path, $new);
+            $this->show($reconciliation->run($swap->configurationFor($new), $current, $name), preview: true);
+            $this->line('Nothing was changed.');
+
+            return SymfonyCommand::SUCCESS;
+        } catch (Throwable $failure) {
+            $this->errorLines($failure instanceof RestoreFailed ? $failure->lines : []);
+            $this->error(sprintf('Preview failed: %s. Nothing was changed.', $failure instanceof RestoreFailed ? $failure->getMessage() : $failure::class));
+            $this->log('restore.preview_failed', ['backup' => $name, 'error' => $failure::class], 'error');
+
+            return SymfonyCommand::FAILURE;
+        } finally {
+            $swap->closeReader();
+            if ($created) {
+                $this->discard($swap, $new);
+            }
+        }
+    }
+
+    /** After a restore with pg_restore: there is no second database to compare with. */
+    private function endAccess(DatabaseSwap $swap, RestoreReconciliation $reconciliation): int
+    {
+        try {
+            if (! $swap->isOpen()) {
+                $swap->open();
+            }
+            $outcome = $reconciliation->run($swap->configurationFor($swap->database()), null, null, false);
+        } catch (Throwable $failure) {
+            return $this->refuse($this->describe($failure));
+        }
+        $this->show($outcome);
+        $this->log('restore.access_ended', $outcome->ended->toContext());
+
+        return SymfonyCommand::SUCCESS;
+    }
+
+    private function show(RestoreOutcome $outcome, bool $preview = false): void
+    {
+        foreach ($outcome->lines($preview) as [$kind, $text]) {
+            $kind === 'warn' ? $this->warn($text) : $this->line($text);
+        }
+    }
+
+    private function restore(
+        DatabaseRestorer $restorer,
+        DatabaseSwap $swap,
+        MigrationLock $lock,
+        RestoreReconciliation $reconciliation,
+        string $path,
+    ): int {
         try {
             $missing = $swap->missingDatabaseHint();
             if ($missing !== null) {
@@ -161,14 +251,19 @@ final class RestoreCommand extends Command
         try {
             $swap->create($new);
             $created = true;
+            // Opened before the database is closed, read while nobody can change it.
+            $current = $swap->openReader();
             // Closed first and counted after: no session can start in between.
             $swap->close();
             $this->refuseSessions($swap);
             $restorer->restore($path, $new);
+            $outcome = $reconciliation->run($swap->configurationFor($new), $current, $name);
+            $swap->closeReader();
             $this->refuseSessions($swap);
             $swapping = true;
             $swap->swap($new, $old);
         } catch (Throwable $failure) {
+            $swap->closeReader();
             $swapped = $this->report($failure, $swap, $lock, $old, $new, $swapping);
             if ($created && ! $swapped) {
                 $this->discard($swap, $new);
@@ -180,12 +275,8 @@ final class RestoreCommand extends Command
 
         $this->info(sprintf('Restored %s. The database as it was is kept as %s.', $name, $old));
         $this->line(sprintf('Once everything is fine you can remove it: docker compose exec postgres dropdb -U %s %s', config('database.connections.pgsql.username'), $old));
+        $this->show($outcome);
         $this->log('restore.done', ['backup' => $name, 'kept' => $old]);
-        try {
-            app(AuditLogger::class)->record(AuditAction::DatabaseRestored, Actor::console(), null, ['backup' => $name]);
-        } catch (Throwable $failure) {
-            $this->log('restore.audit_failed', ['error' => $failure::class], 'warning');
-        }
 
         return SymfonyCommand::SUCCESS;
     }

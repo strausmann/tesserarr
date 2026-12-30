@@ -143,6 +143,13 @@ docker run --rm -v "$backups":/b --entrypoint sh "$image" -c "
 " || fail "the backup $complete is not a 0600 custom-format dump of UID 10001"
 echo "ok: upgraded after a 0600 custom-format backup ($complete)"
 
+# What the next backup holds and somebody takes away afterwards: an account, a
+# token, a session. The log entry is how restore recognises the current database.
+sql tesserarr "insert into audit_entries (action, actor_type, context, outcome, occurred_at) values ('user.lock', 'cli', '{}', 'done', now())" >/dev/null
+sql tesserarr "insert into users (id, username, created_at) values (900, 'smokelocked', now())" >/dev/null
+sql tesserarr "insert into personal_access_tokens (id, tokenable_type, tokenable_id, name, token, created_at) values (900, 'App\Models\User', 900, 'smoketoken', repeat('a', 64), now())" >/dev/null
+sql tesserarr "insert into sessions (id, payload, last_activity) values ('smokesession', 'x', 0)" >/dev/null
+
 # A failing upgrade, twice: the second backup is of a half migrated database.
 failing='2099_01_01_000000_probe_one 2099_01_02_000000_probe_broken 2099_01_03_000000_probe_three'
 probe 2099_01_02_000000_probe_broken 'Illuminate\Support\Facades\DB::statement("create table smoke_two (id int)");'
@@ -151,7 +158,17 @@ if app "$backups" "$failing" tesserarr:migrate >/dev/null 2>&1; then fail "the b
 before_failure="$(newest)"
 if app "$backups" "$failing" tesserarr:migrate >/dev/null 2>&1; then fail "the broken upgrade succeeded"; fi
 grep -q -- '-mid-upgrade' <<<"$(dumps)" || fail "the retry did not mark its backup"
+sql tesserarr "delete from personal_access_tokens where id = 900" >/dev/null
+sql tesserarr "update users set locked_at = now() where id = 900" >/dev/null
+preview="$(app "$backups" 2099_01_01_000000_probe_one tesserarr:restore "$before_failure" --dry-run)" || fail "the preview exited with $?"
+grep -q 'smoketoken' <<<"$preview" || fail "the preview does not list the revoked token"
+[ "$(sql tesserarr 'select count(*) from sessions')" = 1 ] || fail "the preview changed the database"
+[ "$(sql postgres "select count(*) from pg_database where datname like 'tesserarr\_%\_%'")" = 0 ] || fail "the preview left a database behind"
 app "$backups" 2099_01_01_000000_probe_one tesserarr:restore "$before_failure" >/dev/null || fail "tesserarr:restore exited with $?"
+[ "$(sql tesserarr 'select count(*) from sessions')" = 0 ] || fail "a session survived the restore"
+[ "$(sql tesserarr 'select count(*) from personal_access_tokens where id = 900')" = 0 ] || fail "a revoked token is back"
+[ "$(sql tesserarr 'select count(*) from users where id = 900 and locked_at is not null')" = 1 ] || fail "a locked account is open again"
+echo "ok: restore ends sessions and keeps a revoked token and a lock"
 [ -z "$(sql tesserarr "select to_regclass('public.smoke_two')")" ] || fail "the restored database is not the one of the backup"
 kept="$(sql tesserarr "select datname from pg_database where datname like 'tesserarr\_before\_%'")"
 [ -n "$kept" ] || fail "the database as it was is gone"

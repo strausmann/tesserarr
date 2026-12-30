@@ -11,6 +11,7 @@ use App\Database\BoundedProbe;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Connectors\ConnectionFactory;
 use PDO;
+use Throwable;
 
 /**
  * The server-side steps of a restore: count who uses the database, close it,
@@ -31,6 +32,10 @@ class DatabaseSwap
     private const PROBE_SECONDS = 8;
 
     private ?Connection $maintenance = null;
+
+    private ?Connection $reader = null;
+
+    private ?int $readerPid = null;
 
     /**
      * @param  array<string, mixed>  $connection  the configuration of the database to restore
@@ -95,12 +100,46 @@ class DatabaseSwap
         return $this->named('_before_');
     }
 
-    /** Sessions of clients on the database in use. */
+    /** @return array<string, mixed> the configuration of another database on the same server */
+    public function configurationFor(string $database): array
+    {
+        return ['database' => $database] + $this->connection;
+    }
+
+    /**
+     * A read-only session on the database in use, opened before it is closed for
+     * new connections, so that it can still be read afterwards. It does not
+     * count as somebody using the database. Null when it cannot be opened.
+     */
+    public function openReader(): ?Connection
+    {
+        try {
+            $reader = app(ConnectionFactory::class)->make($this->connection, 'restore-reader');
+            $reader->statement('set session characteristics as transaction read only');
+            $this->readerPid = (int) ((array) $reader->selectOne('select pg_backend_pid() as pid'))['pid'];
+
+            return $this->reader = $reader;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /** Ends the reader; a database with a session cannot be renamed. */
+    public function closeReader(): void
+    {
+        try {
+            $this->reader?->disconnect();
+        } finally {
+            $this->reader = null;
+        }
+    }
+
+    /** Sessions of clients on the database in use, the reader left out. */
     public function connections(): int
     {
         $row = $this->maintenance()->selectOne(
-            "select count(*) as open from pg_stat_activity where datname = ? and backend_type = 'client backend'",
-            [$this->database()],
+            "select count(*) as open from pg_stat_activity where datname = ? and backend_type = 'client backend' and pid <> ?",
+            [$this->database(), $this->readerPid ?? 0],
         );
 
         return (int) ((array) $row)['open'];

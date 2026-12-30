@@ -118,7 +118,8 @@ Eine Datenbank ohne diesen Eintrag, etwa aus einer früheren Vorabversion, gilt 
 
 Migrationen gehen nur vorwärts. Um nach einer Aktualisierung mit Migration zurückzugehen, spielst du eine Sicherung von
 vor der Migration ein und startest das **vorherige** Image. Alles, was nach dem Zeitpunkt der Sicherung eingegeben
-wurde, ist weg.
+wurde, ist weg. Was seitdem entzogen wurde, kommt nicht einfach zurück, siehe
+[was eine Wiederherstellung beendet und übernimmt](#was-eine-wiederherstellung-beendet-und-übernimmt).
 
 Halt die Anwendung an und liste die Sicherungen, solange `TESSERARR_IMAGE_TAG` noch die neue Version nennt:
 
@@ -145,6 +146,12 @@ docker compose run --rm --no-deps migrate artisan tesserarr:restore pre-migrate-
 ```text
 Restoring pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.82.dump into a new database …
 Restored pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.82.dump. The database as it was is kept as tesserarr_before_20261230120000.
+Once everything is fine you can remove it: docker compose exec postgres dropdb -U tesserarr tesserarr_before_20261230120000
+Ended in the restored database: 3 session(s), 1 open invitation(s), 0 confirmation link(s), 0 pending request(s), 0 waiting mail(s).
+Everybody has to sign in again.
+Taken over from the current database:
+  API token revoked again: #12 "old laptop" (account #3)
+  Satellite revoked again: #2 "cellar"
 ```
 
 Der Befehl liest die Datei zuerst und schreibt in eine neue Datenbank. Erst wenn das geklappt hat, benennt er die
@@ -169,6 +176,49 @@ Läuft alles, entferne die aufgehobene Datenbank mit dem Namen aus der Ausgabe:
 ```bash
 docker compose exec postgres dropdb -U tesserarr tesserarr_before_20261230120000
 ```
+
+### Was eine Wiederherstellung beendet und übernimmt
+
+Eine Sicherung hält den Stand eines Zeitpunkts fest. Ohne Weiteres käme beim Einspielen jeder seitdem widerrufene Token
+und jedes seitdem gesperrte Konto zurück. Deshalb gleicht der Befehl die neue Datenbank ab, bevor er sie in Betrieb
+nimmt.
+
+In der wiederhergestellten Datenbank beendet er immer:
+
+- jede Sitzung und jedes "Angemeldet bleiben": Alle melden sich neu an,
+- offene Einladungen, Wiederherstellungs- und Einrichtungslinks,
+- Links zum Bestätigen einer Adresse, Anfragen zum Verknüpfen einer Identität und noch wartende Mails.
+
+Danach vergleicht er mit der bisher benutzten Datenbank, die er nur liest, und übernimmt:
+
+- seit der Sicherung widerrufene API-Token und Satelliten,
+- seit der Sicherung gesperrte Konten,
+- seit der Sicherung entfernte Konten: Sie kommen gesperrt zurück.
+
+Rechte, die einem Konto seit der Sicherung entzogen wurden, ändert er **nicht**, denn vielleicht stellst du gerade
+wieder her, um genau das rückgängig zu machen. Er listet sie zum Prüfen auf. Den letzten aktiven Betreiber sperrt er
+nie, er warnt stattdessen.
+
+Der Vergleich braucht eine aktuelle Datenbank, die an die Sicherung anschließt. Ist sie leer, nicht lesbar oder aus einem
+anderen Verlauf, läuft die Wiederherstellung trotzdem und meldet `Not compared with the current database`.
+
+So siehst du dieselbe Liste vorher, ohne etwas zu ändern und während die Anwendung läuft:
+
+```bash
+docker compose run --rm --no-deps migrate artisan tesserarr:restore <Datei> --dry-run
+```
+
+Das Ergebnis steht außerdem als Eintrag im [Protokoll](/tesserarr/de/admin/audit-log/) der wiederhergestellten
+Datenbank.
+
+**Danach von Hand prüfen.** Das Folgende wird nicht verglichen, was du seit der Sicherung geändert hast, ist also wieder
+wie damals:
+
+- geänderte oder entfernte Passwörter, Passkeys und zweite Faktoren sowie seitdem benutzte Wiederherstellungscodes,
+- verknüpfte Anmeldeidentitäten,
+- Zugriffsregeln, Einstellungen der Freigaben, Verbindungen und ihre Schlüssel, Anmeldeanbieter, allgemeine Einstellungen.
+
+Was nach der Sicherung angelegt wurde, etwa Konten, Token oder Satelliten, ist weg und muss neu angelegt werden.
 
 ### Wenn die Verbindung zum Datenbankserver abreißt
 
@@ -224,13 +274,18 @@ Du brauchst `compose.yaml`, deine gesicherte `.env` und einen Dump. Leg sie in e
 ```bash
 docker compose up -d --wait postgres
 docker compose exec -T postgres pg_restore --exit-on-error --no-owner -U tesserarr -d tesserarr < tesserarr.dump
+docker compose run --rm --no-deps migrate artisan tesserarr:restore --after-manual-restore
 docker compose up -d --wait
 ```
 
+`pg_restore` legt alles so zurück, wie es war, auch Sitzungen und offene Links. Der dritte Befehl beendet diese, bevor
+die Anwendung startet. Vergleichen kann er nicht: Widerrufe von Hand, was du nach dem Dump widerrufen, gesperrt oder
+entfernt hattest, siehe die Liste [oben](#was-eine-wiederherstellung-beendet-und-übernimmt).
+
 [Prüf danach, ob die Schlüssel zu den Daten passen](#die-schlüssel-prüfen).
 
-Satelliten und API-Token funktionieren weiter, denn die Datenbank enthält ihre Hashes. Passkeys funktionieren, solange
-`APP_URL` denselben Hostnamen hat.
+Satelliten und API-Token, die es beim Dump gab, funktionieren wieder, auch später widerrufene: Die Datenbank enthält ihre
+Hashes. Passkeys funktionieren, solange `APP_URL` denselben Hostnamen hat.
 
 ## Die Schlüssel prüfen
 

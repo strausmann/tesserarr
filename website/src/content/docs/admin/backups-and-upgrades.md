@@ -113,7 +113,8 @@ A database without such a record, one from an earlier preview, is taken as compl
 ## Roll back
 
 Migrations only go forward. To go back after an upgrade that migrated, restore a backup from before the migration and
-start the **previous** image. Everything entered after the backup was taken is lost.
+start the **previous** image. Everything entered after the backup was taken is lost. What was taken away since is not
+simply given back, see [what a restore ends and takes over](#what-a-restore-ends-and-takes-over).
 
 Stop the application and list the backups while `TESSERARR_IMAGE_TAG` still names the new version:
 
@@ -139,6 +140,12 @@ docker compose run --rm --no-deps migrate artisan tesserarr:restore pre-migrate-
 ```text
 Restoring pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.82.dump into a new database …
 Restored pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.82.dump. The database as it was is kept as tesserarr_before_20261230120000.
+Once everything is fine you can remove it: docker compose exec postgres dropdb -U tesserarr tesserarr_before_20261230120000
+Ended in the restored database: 3 session(s), 1 open invitation(s), 0 confirmation link(s), 0 pending request(s), 0 waiting mail(s).
+Everybody has to sign in again.
+Taken over from the current database:
+  API token revoked again: #12 "old laptop" (account #3)
+  Satellite revoked again: #2 "cellar"
 ```
 
 The command reads the file first and writes into a new database. Only when that worked it renames the database in use
@@ -162,6 +169,45 @@ Once everything is fine, remove the kept database with the name from the output:
 ```bash
 docker compose exec postgres dropdb -U tesserarr tesserarr_before_20261230120000
 ```
+
+### What a restore ends and takes over
+
+A backup holds the state of one moment. Without more, restoring it would bring back every token revoked since and every
+account locked since. So the command reconciles the new database before it puts it in use.
+
+It always ends, in the restored database:
+
+- every session and every "remember me": everybody signs in again,
+- open invitations, recovery links and setup links,
+- links to confirm an address, requests to link an identity, and mails that still wait to be sent.
+
+It then compares with the database that was in use, which it only reads, and takes over:
+
+- API tokens and satellites revoked since the backup,
+- accounts locked since the backup,
+- accounts removed since the backup: they come back, locked.
+
+Rights taken from an account since the backup are **not** changed, because you may be restoring to undo exactly that.
+The command lists them for you to check. It never locks the last active operator: it warns instead.
+
+The comparison needs a current database that continues from the backup. When it is empty, unreadable or from another
+history, the restore still runs and says `Not compared with the current database`.
+
+To see the same list beforehand, without changing anything and while the application runs:
+
+```bash
+docker compose run --rm --no-deps migrate artisan tesserarr:restore <file> --dry-run
+```
+
+The result is also an entry in the [audit log](/tesserarr/admin/audit-log/) of the restored database.
+
+**Check by hand afterwards.** These are not compared, so what you changed since the backup is back as it was:
+
+- passwords, passkeys and second factors that were changed or removed, and recovery codes used since,
+- linked sign-in identities,
+- access rules, share settings, connections and their keys, sign-in providers, general settings.
+
+What was created after the backup, such as accounts, tokens or satellites, is gone and has to be created again.
 
 ### When the connection to the database server is lost
 
@@ -216,13 +262,18 @@ version that last ran (or a newer one), then:
 ```bash
 docker compose up -d --wait postgres
 docker compose exec -T postgres pg_restore --exit-on-error --no-owner -U tesserarr -d tesserarr < tesserarr.dump
+docker compose run --rm --no-deps migrate artisan tesserarr:restore --after-manual-restore
 docker compose up -d --wait
 ```
 
+`pg_restore` puts everything back as it was, sessions and open links included. The third command ends those, before the
+application starts. It has nothing to compare with: revoke by hand what you had revoked, locked or removed after the dump
+was taken, see the list [above](#what-a-restore-ends-and-takes-over).
+
 Then [check that the keys fit the data](#check-the-keys).
 
-Satellites and API tokens keep working: the database holds their hashes. Passkeys work as long as `APP_URL` has the same
-host name.
+Satellites and API tokens that existed when the dump was taken work again, also ones revoked later: the database holds
+their hashes. Passkeys work as long as `APP_URL` has the same host name.
 
 ## Check the keys
 

@@ -5,7 +5,6 @@
 
 declare(strict_types=1);
 
-use App\Audit\AuditEntry;
 use App\Database\Backup\DatabaseRestorer;
 use App\Database\Backup\DatabaseSwap;
 use App\Database\Backup\RestoreFailed;
@@ -54,41 +53,6 @@ final class FakeRestorer implements DatabaseRestorer
         databasePdo($database)->exec('create table from_backup (content text)');
         databasePdo($database)->exec("insert into from_backup values ('".str_replace("'", '', (string) file_get_contents($path))."')");
     }
-}
-
-function databasePdo(string $database): PDO
-{
-    $config = config('database.connections.pgsql');
-
-    return new PDO(
-        sprintf('pgsql:host=%s;port=%s;dbname=%s', $config['host'], $config['port'], $database),
-        (string) $config['username'],
-        (string) $config['password'],
-        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
-    );
-}
-
-/** A closed connection leaves pg_stat_activity a moment later; the command counts it. */
-function waitUntilUnused(string $database): void
-{
-    $query = databasePdo('postgres')->prepare('select count(*) from pg_stat_activity where datname = ?');
-    for ($attempt = 0; $attempt < 100; $attempt++) {
-        $query->execute([$database]);
-        if ((int) $query->fetchColumn() === 0) {
-            return;
-        }
-        usleep(50_000);
-    }
-    throw new RuntimeException('the database is still in use');
-}
-
-/** @return list<string> the databases whose name starts with $prefix */
-function databasesStarting(string $prefix): array
-{
-    $query = databasePdo('postgres')->prepare('select datname from pg_database where datname like ? order by datname');
-    $query->execute([$prefix.'%']);
-
-    return $query->fetchAll(PDO::FETCH_COLUMN);
 }
 
 function hasTableIn(string $database, string $table): bool
@@ -144,13 +108,6 @@ it('restores a database that is named by its path in the backup folder', functio
     $this->artisan('tesserarr:restore', ['file' => $this->backupDir.'/'.DUMP_NAME])->assertExitCode(0);
 
     expect(hasTableIn($this->live, 'from_backup'))->toBeTrue();
-});
-
-it('writes an audit entry of the console after a restore', function () {
-    $this->artisan('tesserarr:restore', ['file' => DUMP_NAME])->assertExitCode(0);
-
-    $entry = AuditEntry::query()->where('action', 'database.restore')->sole();
-    expect($entry->actor_type)->toBe('cli')->and($entry->context['backup'])->toBe(DUMP_NAME);
 });
 
 it('changes nothing for a name that is no backup in the folder', function (string $file) {
