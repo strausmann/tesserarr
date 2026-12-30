@@ -87,6 +87,10 @@ Do not try `up` again and again: the database may be half migrated. You can
 - [roll back](#roll-back) to a complete backup and the previous version, or
 - wait for a fixed release and upgrade to it.
 
+When the list holds no complete backup, the last line says `There is no complete backup` instead: restoring one of those
+brings the half finished upgrade back. Upgrade to a fixed release, or go back with a [dump of your own](#make-a-backup)
+from before the upgrade.
+
 **Complete or half finished.** At the end of every run with nothing left to migrate, `migrate` records in the database
 which migrations have run. A backup is *complete* when the database matches that record. After an upgrade that stopped
 half-way it does not: later backups end in `-mid-upgrade.dump`, and only the newest of these is kept. It never replaces

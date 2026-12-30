@@ -90,6 +90,10 @@ Wiederhol `up` nicht immer wieder: Die Datenbank kann halb migriert sein. Du kan
 - [zurückrollen](#zurückrollen) auf eine vollständige Sicherung und die vorherige Version, oder
 - auf eine reparierte Version warten und auf sie aktualisieren.
 
+Steht in der Liste keine vollständige Sicherung, heißt die letzte Zeile stattdessen `There is no complete backup`: Eine
+dieser Sicherungen einzuspielen bringt die halb fertige Aktualisierung zurück. Aktualisiere auf eine reparierte Version
+oder geh mit einem [eigenen Dump](#sicherung-erstellen) von vor der Aktualisierung zurück.
+
 **Vollständig oder halb fertig.** Am Ende jedes Laufs, nach dem nichts mehr zu migrieren ist, hält `migrate` in der
 Datenbank fest, welche Migrationen gelaufen sind. Eine Sicherung ist *vollständig* (`complete`), wenn die Datenbank zu
 diesem Eintrag passt. Nach einer auf halbem Weg abgebrochenen Aktualisierung passt sie nicht: Spätere Sicherungen enden

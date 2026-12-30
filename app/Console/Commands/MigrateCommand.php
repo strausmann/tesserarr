@@ -198,12 +198,15 @@ final class MigrateCommand extends Command
             return SymfonyCommand::FAILURE;
         }
 
-        if (! $this->record($state, $this->ran($migrator))) {
-            return SymfonyCommand::FAILURE;
-        }
         $removed = $backups->prune($keep);
         $this->log('migrate.done', ['migrated' => $pending, 'backup' => $backup?->name(), 'pruned' => $removed]);
         $this->audit($pending, $backup?->name());
+
+        // Recorded last: when only this fails, the next run finds nothing pending
+        // and records the state, and the audit entry has been written once already.
+        if (! $this->record($state, $this->ran($migrator))) {
+            return SymfonyCommand::FAILURE;
+        }
 
         return SymfonyCommand::SUCCESS;
     }
@@ -226,6 +229,12 @@ final class MigrateCommand extends Command
         $this->line('Backups, complete ones first:');
         foreach ($offered as $backup) {
             $this->line(sprintf('  %s  taken %s  %s', $backup['name'], $backup['taken'], $backup['state']));
+        }
+        // Complete ones come first: a half finished one at the top means there is no other.
+        if (PreMigrateBackups::isMidUpgrade($offered[0]['name'])) {
+            $this->line('There is no complete backup: restoring one of these brings the half finished upgrade back, it does not undo it. Upgrade to a fixed release, or go back with a dump of your own from before the upgrade.');
+
+            return;
         }
         $this->line('To go back: tesserarr:restore <name>. Everything entered after the time that backup was taken is missing then.');
     }

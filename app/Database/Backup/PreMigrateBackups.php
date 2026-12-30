@@ -23,7 +23,7 @@ use Throwable;
  * through deleteOwnFile().
  *
  * A backup taken while an upgrade is half finished ends in `-mid-upgrade.dump`
- * (UpgradeMarker). It does not count against the kept backups and never
+ * (CompleteState says when). It does not count against the kept backups and never
  * displaces one from before an upgrade; only the newest of its kind stays.
  */
 final class PreMigrateBackups

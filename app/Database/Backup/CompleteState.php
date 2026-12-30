@@ -42,14 +42,18 @@ final class CompleteState
     /** @param  list<string>  $ran  the migrations that have run */
     public function record(array $ran): void
     {
-        DB::statement(sprintf(
-            'create table if not exists %s (id smallint primary key check (id = 1), migrations jsonb not null, recorded_at timestamptz not null default now())',
-            self::TABLE,
-        ));
-        DB::statement(sprintf(
-            'insert into %s (id, migrations) values (1, ?::jsonb) on conflict (id) do update set migrations = excluded.migrations, recorded_at = now()',
-            self::TABLE,
-        ), [json_encode(self::sorted($ran), JSON_THROW_ON_ERROR)]);
+        // One transaction, so that a refused row leaves neither an empty table
+        // nor, inside an outer transaction, an aborted one.
+        DB::transaction(function () use ($ran): void {
+            DB::statement(sprintf(
+                'create table if not exists %s (id smallint primary key check (id = 1), migrations jsonb not null, recorded_at timestamptz not null default now())',
+                self::TABLE,
+            ));
+            DB::statement(sprintf(
+                'insert into %s (id, migrations) values (1, ?::jsonb) on conflict (id) do update set migrations = excluded.migrations, recorded_at = now()',
+                self::TABLE,
+            ), [json_encode(self::sorted($ran), JSON_THROW_ON_ERROR)]);
+        });
     }
 
     /**

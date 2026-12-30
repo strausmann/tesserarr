@@ -35,7 +35,8 @@ repeated upgrade attempts wrote backups of a half migrated database that pushed 
    complete and gets it before anything changes.
 5. A backup of a database whose applied migrations differ from the record ends in `-mid-upgrade`. Only the newest of
    these is kept, and it never pushes a complete backup out of the kept set.
-6. After a failed migration the command lists the backups, complete ones first, with their times. It does not guess
+6. After a failed migration the command lists the backups, complete ones first, with their times, and suggests going
+   back only when a complete one is among them. It does not guess
    what happened since.
 7. The output of `pg_restore` reaches the console only as its error lines, without quoted values and connection data,
    and never the log.
@@ -54,8 +55,8 @@ repeated upgrade attempts wrote backups of a half migrated database that pushed 
 
 A restore needs room for a second database, and the kept one has to be removed by hand. Everything written after the
 backup, audit log entries included, is only in the kept database. The database role needs the maintenance database.
-Migrations run by hand with `artisan migrate` are not recorded: the next backup of `tesserarr:migrate` counts as half
-finished.
+A migration run by hand with `artisan migrate` is not recorded by itself: the next `tesserarr:migrate` with nothing
+pending records the state, one that has pending migrations of its own marks its backup as half finished.
 
 ## Enforced by
 

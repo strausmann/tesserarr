@@ -6,6 +6,7 @@
 declare(strict_types=1);
 
 use App\Audit\Actor;
+use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Database\Backup\BackupFailed;
 use App\Database\Backup\CompleteState;
@@ -225,6 +226,13 @@ it('stays half finished when the backup from before the upgrade is deleted', fun
 
     expect(migrateOnce($this, 1))->toEndWith('-mid-upgrade.dump')
         ->and(migrateOnce($this, 1))->toEndWith('-mid-upgrade.dump');
+
+    // Nothing complete is left: no way back is suggested.
+    useDumper(fn (string $path) => file_put_contents($path, 'half'));
+    $this->artisan('tesserarr:migrate')
+        ->expectsOutputToContain('There is no complete backup')
+        ->doesntExpectOutputToContain('To go back:')
+        ->assertExitCode(1);
 });
 
 it('lists what there is to go back to, complete ones first, with their times', function () {
@@ -266,6 +274,22 @@ it('records what has run after a successful upgrade and when nothing was pending
     pendingProbeMigration($this->migrationDir);
     migrateOnce($this, 0);
     expect((new CompleteState)->recorded())->toContain('2099_01_01_000000_create_t4_probe_table');
+});
+
+it('writes the audit entry once when only recording the state failed', function () {
+    migrateOnce($this, 0);
+    $entries = fn (): int => AuditEntry::query()->where('action', AuditAction::DatabaseMigrated->value)->count();
+    $before = $entries();
+    file_put_contents($this->migrationDir.'/2099_01_01_000000_refuse_the_state.php', "<?php\nreturn new class extends Illuminate\\Database\\Migrations\\Migration { public function up(): void { Illuminate\\Support\\Facades\\DB::statement('alter table tesserarr_schema_state add constraint refuse_record check (id <> 1) not valid'); } };\n");
+    app('migrator')->path($this->migrationDir);
+
+    migrateOnce($this, 1);
+    expect($entries())->toBe($before + 1);
+
+    DB::statement('alter table tesserarr_schema_state drop constraint refuse_record');
+    migrateOnce($this, 0);
+    expect($entries())->toBe($before + 1)
+        ->and((new CompleteState)->recorded())->toContain('2099_01_01_000000_refuse_the_state');
 });
 
 it('migrates an empty database without a backup', function () {
