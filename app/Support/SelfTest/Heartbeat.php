@@ -54,14 +54,6 @@ final class Heartbeat
         return is_int($at) ? max(0, now()->getTimestamp() - $at) : null;
     }
 
-    /** The moment (Unix time) of the last mark of $name, or null when there is none. */
-    public function lastAt(string $name): ?int
-    {
-        $at = $this->cache->get(self::key($name));
-
-        return is_int($at) ? $at : null;
-    }
-
     public static function workerName(string $connection): string
     {
         return 'worker.'.$connection;

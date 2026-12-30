@@ -409,13 +409,13 @@ it('refuses while another connection uses the database', function () {
     expect(databasesStarting($this->live))->toBe([$this->live])->and($this->restorer->restoredInto)->toBe([]);
 });
 
-it('lists the backups, newest first, and says which hold a half finished upgrade', function () {
+it('lists the backups with their times, complete ones first', function () {
     file_put_contents($this->backupDir.'/pre-migrate-20261205T000000.000000Z-bbbbbbbb-0.2.0-mid-upgrade.dump', 'x');
 
     $this->artisan('tesserarr:restore')
-        ->expectsTable(['Backup', 'State'], [
-            ['pre-migrate-20261205T000000.000000Z-bbbbbbbb-0.2.0-mid-upgrade.dump', 'half-finished upgrade'],
-            [DUMP_NAME, 'complete, from before an upgrade'],
+        ->expectsTable(['Backup', 'Taken', 'State'], [
+            [DUMP_NAME, '2026-12-01 10:15:00 UTC', 'complete'],
+            ['pre-migrate-20261205T000000.000000Z-bbbbbbbb-0.2.0-mid-upgrade.dump', '2026-12-05 00:00:00 UTC', 'half-finished upgrade'],
         ])
         ->assertExitCode(0);
 

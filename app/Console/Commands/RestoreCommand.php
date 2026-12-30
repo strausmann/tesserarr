@@ -19,6 +19,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Throwable;
@@ -43,6 +44,9 @@ use Throwable;
  */
 final class RestoreCommand extends Command
 {
+    /** How often the server is asked after a failure, a second apart. */
+    private const SERVER_ATTEMPTS = 30;
+
     protected $signature = 'tesserarr:restore
         {file? : name of a backup in the backup folder; without it the backups are listed}
         {--remove-leftovers : drop the databases an interrupted restore left behind}';
@@ -61,10 +65,8 @@ final class RestoreCommand extends Command
             return $this->locked($lock, fn (): int => $this->removeLeftovers($swap));
         }
         if (! is_string($file)) {
-            $this->table(['Backup', 'State'], array_map(static fn (string $name): array => [
-                $name,
-                PreMigrateBackups::isMidUpgrade($name) ? 'half-finished upgrade' : 'complete, from before an upgrade',
-            ], array_reverse($backups->names())));
+            $this->table(['Backup', 'Taken', 'State'], $backups->offered());
+            $this->openIfClosed($swap, $lock);
             $this->reportLeftovers($swap);
 
             return SymfonyCommand::SUCCESS;
@@ -148,7 +150,7 @@ final class RestoreCommand extends Command
             $this->refuseSessions($swap);
             $swap->swap($new, $old);
         } catch (Throwable $failure) {
-            $swapped = $this->report($failure, $swap, $old);
+            $swapped = $this->report($failure, $swap, $old, $new);
             if ($created && ! $swapped) {
                 $this->discard($swap, $new);
             }
@@ -167,6 +169,28 @@ final class RestoreCommand extends Command
         }
 
         return SymfonyCommand::SUCCESS;
+    }
+
+    /**
+     * Opens a database that an interrupted restore left closed. Only with the
+     * lock: while a restore runs, the database is closed on purpose.
+     */
+    private function openIfClosed(DatabaseSwap $swap, MigrationLock $lock): void
+    {
+        try {
+            if ($swap->isOpen() || ! $lock->acquire(1)) {
+                return;
+            }
+            try {
+                $swap->open();
+                $this->warn('An interrupted restore left the database closed for connections; it is open again.');
+                $this->log('restore.database_opened', [], 'warning');
+            } finally {
+                $lock->release();
+            }
+        } catch (Throwable $failure) {
+            $this->log('restore.database_check_failed', ['error' => $failure::class], 'warning');
+        }
     }
 
     /** @throws RestoreFailed when a session uses the database */
@@ -231,29 +255,50 @@ final class RestoreCommand extends Command
     /**
      * A failed restore: what pg_restore said, the state of the databases and the
      * next step. The lines go to the console only, never into the log. The
-     * database is opened again here; the server is asked what happened, because
-     * a connection can break after the swap was committed.
+     * connection to the server may be what failed, so the server is asked over
+     * a new one, for a while, before anything is said about the databases.
      *
      * @return bool false only when the server says that nothing was swapped
      */
-    private function report(Throwable $failure, DatabaseSwap $swap, string $kept): bool
+    private function report(Throwable $failure, DatabaseSwap $swap, string $kept, string $new): bool
     {
         $this->errorLines($failure instanceof RestoreFailed ? $failure->lines : []);
-        $this->error(sprintf('Restore failed: %s.', $failure->getMessage()));
-        try {
-            if ($swap->exists($kept)) {
-                $this->line(sprintf('The databases were swapped all the same: the restored one is in use, the one from before is %s.', $kept));
-
-                return true;
+        $this->error(sprintf('Restore failed: %s.', $failure instanceof RestoreFailed ? $failure->getMessage() : $failure::class));
+        $swapped = null;
+        for ($attempt = 1; $swapped === null && $attempt <= self::SERVER_ATTEMPTS; $attempt++) {
+            try {
+                $swap->reconnect();
+                if ($swap->exists($kept)) {
+                    $swapped = true;
+                } else {
+                    $swap->open();
+                    $swapped = false;
+                }
+            } catch (Throwable $unreachable) {
+                if ($attempt === self::SERVER_ATTEMPTS) {
+                    $this->log('restore.state_unknown', ['error' => $unreachable::class], 'error');
+                } else {
+                    Sleep::for(1)->second();
+                }
             }
-            $swap->open();
-        } catch (Throwable $unknown) {
-            $this->line('The state of the databases could not be read. Run tesserarr:restore again without a name, or look with `docker compose exec postgres psql -l`.');
-            $this->log('restore.state_unknown', ['error' => $unknown::class], 'error');
+        }
+        if ($swapped === true) {
+            $this->line(sprintf('The databases were swapped all the same: the restored one is in use, the one from before is %s.', $kept));
 
             return true;
         }
-        $this->line('The database in use is unchanged.');
+        if ($swapped === null) {
+            $this->line(sprintf('The database server does not answer. The database %s may be closed for new connections, and the half loaded copy %s may be left.', $swap->database(), $new));
+            $this->line('Once the server answers, this opens it (so do `docker compose up -d --wait` and tesserarr:restore without a name):');
+            $this->line(sprintf(
+                'docker compose exec postgres psql -U %s -d postgres -c \'alter database "%s" allow_connections true\'',
+                config('database.connections.pgsql.username'),
+                $swap->database(),
+            ));
+
+            return true;
+        }
+        $this->line('The database in use is unchanged and open.');
         $this->line('Next: fix the cause and run tesserarr:restore again, with this backup or another one (without a name it lists them). `docker compose logs postgres` has the full messages.');
 
         return false;

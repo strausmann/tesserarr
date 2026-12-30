@@ -155,6 +155,16 @@ class DatabaseSwap
         return $lines;
     }
 
+    /** Drops the maintenance connection; the next question opens a new one. */
+    public function reconnect(): void
+    {
+        try {
+            $this->maintenance?->disconnect();
+        } finally {
+            $this->maintenance = null;
+        }
+    }
+
     public function maintenance(): Connection
     {
         return $this->maintenance ??= app(ConnectionFactory::class)->make(['database' => 'postgres'] + $this->connection, 'maintenance');
@@ -170,10 +180,16 @@ class DatabaseSwap
         $this->maintenance()->statement(sprintf('alter database %s allow_connections %s', $this->quote($name), $allow ? 'true' : 'false'));
     }
 
-    /** PostgreSQL cuts names at 63 bytes; the suffix and the time need 23. */
+    /**
+     * PostgreSQL cuts names at 63 bytes; the suffix and the time need 23. A name
+     * too long for that is cut and carries a hash of the whole name, so that the
+     * copies of two databases never look alike.
+     */
     private function prefix(): string
     {
-        return substr($this->database(), 0, 40);
+        $name = $this->database();
+
+        return strlen($name) <= 40 ? $name : substr($name, 0, 31).'_'.substr(hash('sha256', $name), 0, 8);
     }
 
     /**

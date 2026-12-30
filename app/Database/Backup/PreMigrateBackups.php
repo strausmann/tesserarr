@@ -239,6 +239,31 @@ final class PreMigrateBackups
         return $names;
     }
 
+    /**
+     * The backups in the order to offer them: the complete ones, newest first,
+     * then those of a half finished upgrade, newest first.
+     *
+     * @return list<array{name: string, taken: string, state: string}>
+     */
+    public function offered(): array
+    {
+        $newestFirst = array_reverse($this->names());
+        $ordered = [
+            ...array_filter($newestFirst, static fn (string $name): bool => ! self::isMidUpgrade($name)),
+            ...array_filter($newestFirst, self::isMidUpgrade(...)),
+        ];
+
+        return array_map(static function (string $name): array {
+            $described = self::describe($name);
+
+            return [
+                'name' => $name,
+                'taken' => $described === null ? 'unknown' : $described['created_at']->format('Y-m-d H:i:s \\U\\T\\C'),
+                'state' => self::isMidUpgrade($name) ? 'half-finished upgrade' : 'complete',
+            ];
+        }, $ordered);
+    }
+
     public static function isMidUpgrade(string $name): bool
     {
         return str_ends_with($name, self::MID_UPGRADE.'.dump');
