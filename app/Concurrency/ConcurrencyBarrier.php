@@ -39,6 +39,8 @@ interface ConcurrencyBarrier
         'account.remove',
         // ADR-0030: a sign-in after a redemption, another change of the account in between (reached by the race scenario).
         'session.epoch',
+        // ADR-0030: an invitation is written, not committed (reached by InvitationService::issue).
+        'invitation.issue',
     ];
 
     public function reached(string $point): void;

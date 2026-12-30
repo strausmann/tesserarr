@@ -162,10 +162,7 @@ final class RoleController extends Controller
                     'removed' => Permission::values(array_values(array_diff_key(self::keyed($before), self::keyed($after)))),
                 ]);
 
-                $ended = 0;
-                foreach ($issuers as $issuer) {
-                    $ended += $this->invitations->revokeNoLongerAllowed($issuer, $by);
-                }
+                $ended = $this->invitations->revokeNoLongerAllowedOfRole($locked, $by);
 
                 return [array_diff_key(self::keyed($before), self::keyed($after)) !== [], $ended];
             }, 3);

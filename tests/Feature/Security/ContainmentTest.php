@@ -33,6 +33,7 @@ use App\Privacy\EmailKeyRequired;
 use App\Privacy\EmailReservationBlocked;
 use App\Privacy\InvalidConfirmationLink;
 use App\Settings\Settings;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -273,6 +274,26 @@ it('revokes for good what a demoted account could not issue any more', function 
 
     expect(revoked($link))->toBeTrue();
 })->with(['interface', 'console', 'role changed', 'role deleted']);
+
+it('judges a link a member made while the change of their role was under way', function () {
+    $role = Role::create(['name' => 'Inviters', 'guard_name' => Roles::GUARD]);
+    $role->syncPermissions(['invitations.create', 'catalog.browse', 'tokens.manage_own']);
+    $member = User::factory()->create();
+    $member->assignRole($role);
+    $link = null;
+    // The first lock on accounts comes after the members with links were read: only now does this one issue.
+    DB::listen(function (QueryExecuted $query) use ($member, &$link): void {
+        if ($link === null && str_contains($query->sql, 'from "users"') && (str_contains($query->sql, 'for update') || str_contains($query->sql, 'for share'))) {
+            $link = false;
+            $link = accessBy($member);
+        }
+    });
+
+    ui($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::ChangeRole))
+        ->put("/roles/{$role->getKey()}", ['permissions' => ['catalog.browse', 'tokens.manage_own']])->assertSessionHasNoErrors();
+
+    expect($link)->toBeInstanceOf(Invitation::class)->and(revoked($link))->toBeTrue();
+});
 
 it('keeps what the new role still allows', function () {
     $issuer = inviter();

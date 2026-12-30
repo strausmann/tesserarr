@@ -54,12 +54,15 @@ final class TokenRevoker
                     // The links before the accounts (ADR-0025).
                     $this->links->hold($open);
                     $this->assertMayRevokeInvitations($by, $owner);
-                    $this->links->revoke($open, $by, 'token_revoked');
                 }
                 /** @var PersonalAccessToken|null $locked */
                 $locked = PersonalAccessToken::query()->whereKey($token->getKey())->lockForUpdate()->first();
                 if ($locked === null) {
                     throw (new ModelNotFoundException)->setModel(PersonalAccessToken::class, [$token->getKey()]);
+                }
+                // After the lock on the access: an invitation it was issuing is committed by now, and read here.
+                if ($withInvitations) {
+                    $this->links->revoke($this->links->issuedByToken((int) $token->getKey(), $owner), $by, 'token_revoked');
                 }
 
                 $locked->delete();

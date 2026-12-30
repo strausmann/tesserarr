@@ -16,6 +16,7 @@ use App\Authorization\PrivilegeEscalation;
 use App\Authorization\RoleGuard;
 use App\Authorization\Roles;
 use App\Broadcasting\LiveConnections;
+use App\Concurrency\ConcurrencyBarrier;
 use App\Identity\AttachReason;
 use App\Identity\Identity;
 use App\Identity\IdentityClaim;
@@ -89,6 +90,7 @@ final class InvitationService
         private readonly RecoveryNotice $notice,
         private readonly TokenRevoker $tokens,
         private readonly LiveConnections $live,
+        private readonly ConcurrencyBarrier $barrier,
     ) {}
 
     /**
@@ -127,10 +129,17 @@ final class InvitationService
         try {
             $invitation = $this->db->transaction(function () use ($by, $kind, $forUser, $ttl, $note, $plain, &$context): Invitation {
                 if ($forUser !== null) {
+                    // One recovery link for an account at a time: with none open there is no row to lock.
+                    $this->db->select('select pg_advisory_xact_lock(hashtext(?))', ['recovery-link:'.$forUser->getKey()]);
                     // The links before the accounts (ADR-0025): the older ones end with the new one.
                     $this->links->hold($this->links->recoveryFor((int) $forUser->getKey()));
                 }
                 $this->guard->lockAccounts([], [$by->user, $forUser]);
+                if ($by->type === Actor::TOKEN && ! $this->db->table('personal_access_tokens')->where('id', (int) $by->label)->sharedLock()->exists()) {
+                    // Revoked while this request waited. Held until the link is committed, so that revoking the
+                    // access with its invitations waits for this one (ADR-0030).
+                    throw new PrivilegeEscalation([Permission::InvitationsCreate]);
+                }
                 $this->assertMay($by, $kind === InvitationKind::Recovery
                     ? [Permission::InvitationsCreate, Permission::UsersManage]
                     : [Permission::InvitationsCreate]);
@@ -169,6 +178,7 @@ final class InvitationService
                     // Queued after the outermost transaction: a factor reset that fails sends nothing.
                     $this->notice->send((int) $forUser->getKey());
                 }
+                $this->barrier->reached('invitation.issue');
 
                 return $invitation;
             }, 3);
@@ -692,6 +702,25 @@ final class InvitationService
         }
 
         return $issuers;
+    }
+
+    /**
+     * revokeNoLongerAllowed() for every member of $role, after the role changed:
+     * the members are read again under the role lock, so a link issued since
+     * holdLinksOfRole() is judged too.
+     *
+     * @return int how many were revoked
+     */
+    public function revokeNoLongerAllowedOfRole(Role $role, Actor $by): int
+    {
+        $revoked = 0;
+        foreach (User::role($role)->orderBy('id')->get() as $member) {
+            if ($this->links->issuedBy((int) $member->getKey())->exists()) {
+                $revoked += $this->revokeNoLongerAllowed($member, $by);
+            }
+        }
+
+        return $revoked;
     }
 
     /** Open invitation links the members of $role issued, for the question before a change of it. */
