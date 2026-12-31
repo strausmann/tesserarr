@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 // What tesserarr:restore does between loading a backup and putting it in use
@@ -1248,6 +1249,27 @@ it('keeps an account held that is held today', function () {
         fn ($key) => $key->toBeNull(),
         fn ($held) => $held->not->toBeNull(),
     );
+});
+
+it('takes the settings over into a backup from before there was a place for them', function () {
+    $migration = '2026_11_26_100400_create_app_settings_table';
+    $batch = DB::table('migrations')->where('migration', $migration)->value('batch');
+    Schema::drop('app_settings');
+    DB::table('migrations')->where('migration', $migration)->delete();
+    takeBackup($this->live, $this->snapshot);
+    (require database_path("migrations/{$migration}.php"))->up();
+    DB::table('migrations')->insert(['migration' => $migration, 'batch' => $batch]);
+    switched(WithoutKeyPolicy::SETTING, 'withhold');
+
+    $output = restoreOutput();
+
+    DB::purge('rec');
+    expect($output)->toContain('Mail without a PGP key is withheld again')
+        ->and(WithoutKeyPolicy::current(app(Settings::class)))->toBe(WithoutKeyPolicy::Withhold)
+        // The next start runs the migration that was still pending, over the table that is there now.
+        ->and(Artisan::call('migrate', ['--force' => true]))->toBe(0)
+        ->and(DB::table('migrations')->where('migration', $migration)->exists())->toBeTrue()
+        ->and(WithoutKeyPolicy::current(app(Settings::class)))->toBe(WithoutKeyPolicy::Withhold);
 });
 
 it('withholds mail without a key again when it does so today', function (bool $today) {

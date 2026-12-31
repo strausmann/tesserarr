@@ -73,6 +73,11 @@ final class CarryOver
         }
 
         DB::usingConnection($connection, function () use ($new, $backup, $now, $result): void {
+            // What is switched off or withheld today is written to the settings, which an older backup lacks. The
+            // migration that creates them runs after this and leaves a table that exists.
+            if (! $new->getSchemaBuilder()->hasTable('app_settings')) {
+                (require database_path('migrations/2026_11_26_100400_create_app_settings_table.php'))->up();
+            }
             $this->revokeTokens($new, $backup, $now, $result);
             $this->lockAccounts($new, $backup, $now, $result);
         });
