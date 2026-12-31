@@ -48,6 +48,17 @@ final class InvitationMail extends Mailable implements EncryptableMail, ShouldBe
         $this->recordUndelivered($reason);
     }
 
+    /** An invitee has no account: what did not go out is written about the invitation. */
+    public function withdrawn(string $reason): void
+    {
+        $this->recordUndelivered($reason);
+    }
+
+    protected function takenBack(): ?string
+    {
+        return $this->invitationRevoked() ? 'revoked' : null;
+    }
+
     protected function recipientKey(): ?string
     {
         return $this->pgpKey;

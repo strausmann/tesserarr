@@ -94,6 +94,7 @@ it('requires ShouldBeEncrypted on every mailable and notification', function () 
         'App\\Mail\\Transport\\AccountTransport',
         'App\\Mail\\Transport\\DeadlineSmtpTransport',
         'App\\Mail\\Transport\\DeadlineStream',
+        'App\\Mail\\Transport\\SmtpAnswerTooLarge',
         'App\\Mail\\Transport\\SmtpTooSlow',
         'App\\Mail\\UncheckedKeys',
         'App\\Mail\\WithoutKeyPolicy',

@@ -182,6 +182,7 @@ it('does not claim that a link with an unknown outcome was not sent', function (
     ['submission_unknown', 'unknown'],
     ['draft_not_removed', 'unknown'],
     ['smtp_timeout', 'unknown'],
+    ['smtp_answer_too_large', 'unknown'],
     ['max_attempts', 'unknown'],
     ['http_502', 'delivery'],
 ]);

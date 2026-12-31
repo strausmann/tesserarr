@@ -11,6 +11,7 @@ use App\Mail\TestMail;
 use App\Mail\Transport\AccountTransport;
 use App\Mail\Transport\DeadlineSmtpTransport;
 use App\Mail\Transport\DeadlineStream;
+use App\Mail\Transport\SmtpAnswerTooLarge;
 use App\Mail\Transport\SmtpTooSlow;
 use Illuminate\Mail\Mailer;
 use Illuminate\Support\Facades\Mail;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\Route;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\Process\Process;
 
 use function Tests\Support\smtpServer;
 
@@ -234,3 +236,70 @@ it('gives a delivery one budget, the reconnect after a silent kept connection in
     $server->stop(0);
     unlink($file);
 });
+
+/*
+| The answers of one delivery are bounded as well (DeadlineStream): a server without an end would fill the memory.
+*/
+
+it('gives a delivery up when the server answers with more than a mail server sends', function (string $mode) {
+    [$server, $port] = smtpServer($mode);
+    $started = microtime(true);
+    try {
+        app(AccountTransport::class)->overSmtp(smtpAccountOn($port, 'auto'), testMail(), budget: 5);
+        $thrown = null;
+    } catch (Throwable $e) {
+        $thrown = $e;
+    } finally {
+        $server->stop(0);
+    }
+
+    expect($thrown)->toBeInstanceOf(SmtpAnswerTooLarge::class)
+        ->and($thrown->getMessage())->not->toContain('aaa')->not->toContain('250')->not->toContain('127.0.0.1')
+        ->and(microtime(true) - $started)->toBeLessThan(4.0);
+})->with(['endless-line', 'endless-lines']);
+
+it('does not buffer a line that never ends', function () {
+    // In a process of its own with little memory: without a length fgets gathers the line until the memory is gone.
+    $reader = new Process([PHP_BINARY, base_path('tests/Support/Mail/read-endless-line.php')]);
+    $reader->run();
+
+    expect($reader->getOutput().$reader->getErrorOutput())->toBe('too-large');
+});
+
+it('takes a long EHLO answer and delivers', function () {
+    $file = tempnam(sys_get_temp_dir(), 'tesserarr-mail');
+    [$server, $port] = smtpServer('long-ehlo', $file);
+
+    app(AccountTransport::class)->overSmtp(smtpAccountOn($port, 'auto'), testMail('after a long answer'), budget: 10);
+    $server->wait();
+
+    expect((string) file_get_contents($file))->toContain('after a long answer');
+    unlink($file);
+});
+
+it('counts the answers per delivery, not over a connection the worker keeps', function () {
+    $file = tempnam(sys_get_temp_dir(), 'tesserarr-mail');
+    [$server, $port] = smtpServer('wordy', $file);
+    $transport = DeadlineSmtpTransport::replacing(new EsmtpTransport('127.0.0.1', $port), fn (): float => 10.0);
+
+    // Each mail reads about 12 KiB: twelve of them are more than the limit of one delivery.
+    foreach (range(1, 12) as $n) {
+        $transport->send(testMail('mail '.$n));
+    }
+    $transport->smtp->stop();
+    $server->wait();
+
+    expect((string) file_get_contents($file))->toContain('mail 12');
+    unlink($file);
+});
+
+it('names the kind of TLS that could not be set up', function (string $encryption, string $mode, string $named) {
+    [$server, $port] = smtpServer($mode);
+
+    expect(fn () => app(AccountTransport::class)->smtp(smtpAccountOn($port, $encryption), 5)->send(testMail()))
+        ->toThrow(TransportException::class, 'Unable to connect with '.$named.':');
+    $server->stop(0);
+})->with([
+    'TLS from the start' => ['tls', 'ok', 'TLS'],
+    'STARTTLS' => ['starttls', 'starttls', 'STARTTLS'],
+]);

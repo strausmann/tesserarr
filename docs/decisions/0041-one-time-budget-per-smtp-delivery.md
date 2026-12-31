@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-# ADR-0041: One time budget for each SMTP delivery
+# ADR-0041: One time budget and a bounded answer for each SMTP delivery
 
 - **Status:** proposed
 - **Date:** 2026-12-31
@@ -16,7 +16,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 ## Context
 
 The mail library limits each read, not the delivery. A server that answers byte by byte held a queue worker past its
-job limit, and a test mail held a web thread past `max_execution_time`.
+job limit, and a test mail held a web thread past `max_execution_time`. It also limits no answer: an endless one
+ends the process for lack of memory.
 
 ## Decision
 
@@ -27,6 +28,8 @@ job limit, and a test mail held a web thread past `max_execution_time`.
 3. A delivery given up for time has the reason `smtp_timeout` and counts as outcome unknown: the server may have taken
    the mail. The queue tries again as after any stopped delivery.
 4. The lookup of the server's name is not part of the budget; the resolver of the host limits it.
+5. An answer line is read up to 4 KiB (RFC 5321 allows 512 bytes), all answers of one delivery up to 64 KiB. Beyond
+   that the delivery is given up with the reason `smtp_answer_too_large`, treated like `smtp_timeout`.
 
 ## Rejected alternatives
 

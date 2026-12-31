@@ -36,9 +36,9 @@ with a bound that also covers mail, a busy account would lose the mails that pro
    has a second entry, about the invitation. A restore discards the waiting mail of the restored database as a whole
    and only counts it. A confirmation link that does not go out is also said on the account.
 8. A mail to an account that a worker holds is not withdrawn from outside. The worker decides immediately before the
-   handover to the transport whether it still holds (the account exists, a recovery link is not revoked) and writes the
-   entry. A mail without an account of its own (an invitation) is taken out of the queue at once and is never tried
-   again. No mail that no longer holds is stored among the failed jobs.
+   handover to the transport whether it still holds (the account exists, the invitation behind its link is not revoked) and
+   writes the entry. A mail without an account of its own (an invitation) is taken out of the queue at once and is never tried
+   again; where a worker holds it, that worker writes the entry, and only if the mail did not go out. No mail that no longer holds is stored among the failed jobs.
 
 ## Rejected alternatives
 

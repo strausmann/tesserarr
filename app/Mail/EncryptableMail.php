@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 namespace App\Mail;
 
+use Throwable;
+
 /** A mail of the application: it knows whether it goes out encrypted (ComposesAppMail). */
 interface EncryptableMail
 {
@@ -17,6 +19,9 @@ interface EncryptableMail
 
     /** The entry for a waiting mail that is taken out of the queue (RecordsMailOutcome). */
     public function withdrawn(string $reason): void;
+
+    /** The entry and the follow-up for a mail that is given up (RecordsMailOutcome). */
+    public function failed(Throwable $failure): void;
 
     /** Why the mail is for nobody any more (account removed, link taken back), or null while it holds. */
     public function noLongerHolds(): ?string;
