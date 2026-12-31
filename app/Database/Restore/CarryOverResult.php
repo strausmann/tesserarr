@@ -56,10 +56,10 @@ final class CarryOverResult
     public ?string $wayBack = null;
 
     /**
-     * What happened to PGP keys: the one of the backup taken out (`removed` by its owner, `account` removed), today's
+     * What happened to PGP keys: the one of the backup taken out (`removed` by its owner), today's
      * taken over (`replaced`, `added`), or mail to the account held back (`held`).
      *
-     * @var list<array{id: int, username: string, fingerprint: ?string, why: 'removed'|'replaced'|'added'|'account'|'held'}> worker-safe: one object per run, never shared.
+     * @var list<array{id: int, username: string, fingerprint: ?string, why: 'removed'|'replaced'|'added'|'held'}> worker-safe: one object per run, never shared.
      */
     public array $keys = [];
 
@@ -103,7 +103,7 @@ final class CarryOverResult
             'providers_kept' => $this->providersKept,
             'methods_kept' => $this->methodsKept,
             'no_operator_gets_in' => $this->wayBack !== null,
-            'pgp_removed' => $this->keyIds('removed', 'account'),
+            'pgp_removed' => $this->keyIds('removed'),
             'pgp_taken_over' => $this->keyIds('replaced', 'added'),
             'mail_held' => $this->keyIds('held'),
             'mail_withheld_again' => $this->withheldAgain,

@@ -222,8 +222,9 @@ that one is taken over and checked again. Where today's key cannot be taken over
 restored account has no key and **nothing is mailed to it until it stores one**, whatever the setting for accounts
 without a key says. The account's Account page says so. There its owner stores a key; where mail without a key is sent,
 they can also go on without one after a fresh confirmation. Where it is not sent, only a key helps. The page of the
-account under Users shows the hold too. A key its owner removed since the backup stays removed,
-as does the key of an account removed since. The command names each such account. When mail without a key is withheld
+account under Users shows the hold too. A key its owner removed since the backup stays removed. The key of an account
+removed since does not come back either, and mail to it is held back the same way. The command names each such account.
+When mail without a key is withheld
 today, it stays withheld, whatever the backup says.
 
 **An operator who lost their second factor.** When the passkey or authenticator app of an operator changed since the

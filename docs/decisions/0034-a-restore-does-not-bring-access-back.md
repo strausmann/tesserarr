@@ -47,7 +47,8 @@ would return in the state of the backup, undoing every revocation made since.
     is taken over and checked again; where that one cannot be taken over, no mail goes to the account unencrypted until
     it stores a key, whatever `mail.without_key` says, or until its owner goes on without one (a fresh confirmation,
     logged; offered only where mail without a key is sent at all). The owner and the Users page see the hold. A key the owner removed stays
-    removed, as does the key of an account removed since. When mail without a key is withheld today, it stays withheld.
+    removed. The key of an account removed since does not come back either, and mail to it is held back the same way.
+    When mail without a key is withheld today, it stays withheld.
 11. Without a comparison (`--without-comparison`, `--after-manual-restore`) the keys of the backup apply. Each is marked
     as not checked, and the output counts the accounts with and without a key and names `mail.without_key`.
 
