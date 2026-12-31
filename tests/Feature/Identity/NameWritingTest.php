@@ -102,3 +102,13 @@ it('takes foreign marks out of a very long name in one pass', function () {
     expect($left)->toBe(str_repeat('a', 5_000))
         ->and((hrtime(true) - $started) / 1e9)->toBeLessThan(3.0);
 });
+
+it('derives a composed username where a removed character stood between a letter and its mark', function (string $between) {
+    $derived = app(UsernameDeriver::class)->derive("e{$between}\u{0301}ric@idp.test");
+
+    expect($derived)->toBe("\u{00E9}ric")
+        ->and(Validator::make(['username' => $derived], ['username' => [new Username]])->passes())->toBeTrue();
+})->with([
+    'a mark of another writing' => ["\u{0E34}"],
+    'a character no username has' => ['!'],
+]);

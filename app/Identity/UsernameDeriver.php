@@ -30,7 +30,8 @@ final class UsernameDeriver
         $local = explode('@', $preferred, 2)[0];
         $base = (string) preg_replace('/[^\p{Ll}\p{Lo}\p{Lm}\p{Mn}\p{Nd}._-]+/u', '', NameForm::withoutInvisible(Username::normalise($local)));
         $base = NameForm::withoutForeignMarks($base);
-        $base = trim($base, '.-_');
+        // What was taken out can have stood between a letter and its mark: composed again, or no sign-in finds it.
+        $base = trim(Username::normalise($base), '.-_');
 
         if ($base === '') {
             $base = self::FALLBACK;
