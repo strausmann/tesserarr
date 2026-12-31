@@ -10,6 +10,7 @@ namespace App\Mfa;
 use App\Models\User;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -27,8 +28,8 @@ final class SignInEpoch
 {
     public const SESSION_KEY = 'auth.sign_in_epoch';
 
-    /** How long a kept session is noted: longer than any request that ran beside the change. */
-    private const KEPT_SECONDS = 300;
+    /** Longer than any request that ran beside the change can take, on top of the lifetime of a session. */
+    private const KEPT_SLACK_SECONDS = 300;
 
     public static function remember(Session $session, User $user): void
     {
@@ -57,13 +58,15 @@ final class SignInEpoch
 
     /**
      * This session goes on after its own change raised the number, under the same id. A request of the session that
-     * runs beside the change still holds the old number, and saves it over the new one when it ends: for a short while
-     * the number is also noted under the session id, and outdated() takes it from there.
+     * runs beside the change still holds the old number, and saves it over the new one when it ends. The browser may
+     * stay idle after that for as long as the session lives, so the number is noted under the session id for that
+     * long too, and outdated() takes it from there.
      */
     public static function keep(Session $session, User $user): void
     {
         self::remember($session, $user);
-        Cache::put(self::keptKey($session), (int) ($user->getAttributes()['sign_in_epoch'] ?? 0), self::KEPT_SECONDS);
+        Cache::put(self::keptKey($session), (int) ($user->getAttributes()['sign_in_epoch'] ?? 0),
+            Config::integer('session.lifetime') * 60 + self::KEPT_SLACK_SECONDS);
     }
 
     public static function outdated(Session $session, User $user): bool
