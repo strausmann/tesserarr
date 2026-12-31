@@ -67,6 +67,7 @@ enum AuditAction: string
     // Task 11 (operator decision 01.12.2026): the password sign-in of the
     // account paused for the rest of the hour; once per window.
     case SignInPaused = 'user.sign_in_paused';
+    case SignInReviewed = 'user.sign_in_reviewed';
     // Second factors (task 12, Spec 9.3): the own authenticator app set up or
     // removed (its set-up started), a passkey added, renamed or removed, a set of recovery codes made, one
     // recovery code used (every recovery is logged), the challenge refused

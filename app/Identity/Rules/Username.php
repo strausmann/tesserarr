@@ -7,13 +7,15 @@ declare(strict_types=1);
 
 namespace App\Identity\Rules;
 
+use App\Identity\NameForm;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Normalizer;
 
 /**
  * A username: 3 to 64 characters, lower case, in Unicode NFC, made of
- * letters, digits, dot, underscore and dash. Never an "@": a username must
+ * letters, digits, dot, underscore and dash, and nothing invisible (NameForm:
+ * some fillers count as letters). Never an "@": a username must
  * never look like an e-mail address, or the sign-in name "username or
  * e-mail" would be ambiguous (Spec 16.16).
  *
@@ -62,7 +64,8 @@ final class Username implements ValidationRule
 
         if (Normalizer::normalize($value, Normalizer::FORM_C) !== $value
             || mb_strtolower($value) !== $value
-            || preg_match(self::PATTERN, $value) !== 1) {
+            || preg_match(self::PATTERN, $value) !== 1
+            || NameForm::hasInvisible($value)) {
             $fail('validation.username.format')->translate();
         }
     }

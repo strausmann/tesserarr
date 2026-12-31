@@ -129,11 +129,18 @@ enough. Lock the account first (`tesserarr:user:lock`): that signs it out everyw
 2. Check the confirmed address and the PGP key: recovery mail goes to that address, encrypted to that key.
 3. Unlock the account and only then reset the factor, choosing all of them, so the recovery link is made after the
    cleanup.
-4. Once the person is back in: have them remove identities and passkeys they do not know, replace or remove the PGP
-   key under *Encryption*, and set a new password.
+4. Once the person is back in: their *My account* lists what was there before the recovery (passkeys, authenticator
+   app, linked sign-ins, confirmed address, PGP key). Have them remove or change what they do not know, and set a new
+   password.
 
 The recovery invitation is valid for a limited time and can be revoked: until it is used, the account has no way
 back in other than the ones listed above.
+
+## Give every operator a passkey
+
+After 20 failed attempts in an hour an account's **password** sign-in pauses until the hour is over, and anybody who
+knows the user name can cause that. A passkey keeps working during the pause, so every operator should have one (with
+user verification it also counts as the second factor).
 
 ## In the log
 

@@ -404,6 +404,11 @@ function auditedRouteCalls(): array
             'call' => fn (array $c) => $confirmed($c['user'])->delete('/account/pgp-key/hold'),
             'expect' => $onUser(AuditAction::PgpHoldReleased),
         ],
+        'account.sign-in-review.dismiss' => [
+            'setup' => fn () => ['user' => $friend()],
+            'call' => fn (array $c) => test()->actingAs($c['user'], 'web')->post('/account/sign-in-review'),
+            'expect' => $onUser(AuditAction::SignInReviewed),
+        ],
         'settings.mail.smtp' => [
             'setup' => fn () => ['operator' => $operator()],
             'call' => fn (array $c) => $confirmed($c['operator'])->put('/settings/mail/smtp', ['host' => 'smtp.example.org', 'port' => 587, 'encryption' => 'starttls', 'from_address' => 'tesserarr@example.org']),

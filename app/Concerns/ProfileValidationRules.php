@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Concerns;
 
 use App\Identity\Rules\DisplayName;
+use App\Identity\Rules\UnlikeOtherUsernames;
 use App\Identity\Rules\Username;
 use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -38,6 +39,7 @@ trait ProfileValidationRules
             $userId === null
                 ? Rule::unique(User::class, 'username')
                 : Rule::unique(User::class, 'username')->ignore($userId),
+            new UnlikeOtherUsernames($userId),
         ];
     }
 }

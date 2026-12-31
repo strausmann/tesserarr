@@ -12,6 +12,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import type { EmailState } from '@/components/account/AccountEmailForm.svelte';
     import ConnectedWays from '@/components/account/ConnectedWays.svelte';
     import MailHeldNotice from '@/components/account/MailHeldNotice.svelte';
+    import SignInReview from '@/components/account/SignInReview.svelte';
+    import type { ReviewEntry } from '@/components/account/SignInReview.svelte';
     import ActivityList from '@/components/account/ActivityList.svelte';
     import PgpKey from '@/components/account/PgpKey.svelte';
     import type { ActivityEntry } from '@/components/account/ActivityList.svelte';
@@ -45,6 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         ways,
         pgp = { fingerprint: null, state: null },
         mailHold = null,
+        review = [],
         activity,
     }: {
         account: { username: string; display_name: string };
@@ -55,6 +58,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         ways: Ways;
         pgp?: { fingerprint: string | null; state?: string | null };
         mailHold?: { releasable: boolean } | null;
+        review?: ReviewEntry[];
         activity: ActivityEntry[];
     } = $props();
 
@@ -80,6 +84,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         </Link>
     </header>
 
+    <SignInReview entries={review} />
+
     <MailHeldNotice hold={mailHold} />
 
     <div class="tr-settings-grid tr-settings-grid--two">
@@ -95,11 +101,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 label={t('account.email.field')}
                 submit={t('account.email.save')}
                 {suggestion}
-                locked={
-                    email.confirmed !== null
-                        ? t('account.email.disabled.confirmed_exists')
-                        : null
-                }
             />
         </section>
 

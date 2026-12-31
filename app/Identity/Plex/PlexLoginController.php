@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Plex;
 
+use App\Accounts\SignInReview;
 use App\Http\Controllers\Controller;
 use App\Identity\IdentityLinker;
 use App\Identity\LinkIntentService;
@@ -104,6 +105,7 @@ final class PlexLoginController extends Controller
         $request->session()->regenerate();
         // After the Login event (which starts a password context): what this sign-in was.
         SessionAuthContext::upstream($user, LoginMethod::Plex, MfaEvidence::NotProven, PlexPinFlow::PROVIDER_KEY)->store($request->session());
+        app(SignInReview::class)->used($user, LoginMethod::Plex);
         // After regenerate(): the marker is bound to the session id (written
         // before, it would never verify). Only for a sign-in or a redemption,
         // never for the link intent (answered 501 above), and only through an

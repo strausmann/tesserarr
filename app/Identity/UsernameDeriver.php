@@ -8,7 +8,6 @@ declare(strict_types=1);
 namespace App\Identity;
 
 use App\Identity\Rules\Username;
-use Illuminate\Database\ConnectionInterface;
 
 /**
  * Proposes a free username from what a sign-in provider sends, for example
@@ -24,12 +23,12 @@ final class UsernameDeriver
 {
     private const FALLBACK = 'user';
 
-    public function __construct(private readonly ConnectionInterface $db) {}
+    public function __construct(private readonly Usernames $usernames) {}
 
     public function derive(string $preferred): string
     {
         $local = explode('@', $preferred, 2)[0];
-        $base = (string) preg_replace('/[^\p{Ll}\p{Lo}\p{Lm}\p{Mn}\p{Nd}._-]+/u', '', Username::normalise($local));
+        $base = (string) preg_replace('/[^\p{Ll}\p{Lo}\p{Lm}\p{Mn}\p{Nd}._-]+/u', '', NameForm::withoutInvisible(Username::normalise($local)));
         $base = trim($base, '.-_');
 
         if ($base === '') {
@@ -40,16 +39,14 @@ final class UsernameDeriver
 
         $base = mb_substr($base, 0, Username::MAX - 6);
 
+        $taken = $this->usernames->all();
+        $exact = array_flip($taken);
         $candidate = $base;
-        for ($n = 2; $this->taken($candidate); $n++) {
+        // Numbered on while the name is used, or could be taken for one that is.
+        for ($n = 2; isset($exact[$candidate]) || NameForm::lookAlikeOf($candidate, $taken) !== null; $n++) {
             $candidate = $base.$n;
         }
 
         return $candidate;
-    }
-
-    private function taken(string $username): bool
-    {
-        return $this->db->table('users')->where('username', $username)->exists();
     }
 }

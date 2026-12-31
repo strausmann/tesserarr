@@ -11,6 +11,7 @@ use App\Accounts\AccountActions;
 use App\Accounts\AccountContainment;
 use App\Accounts\AccountRemoval;
 use App\Accounts\CannotRemoveSelf;
+use App\Accounts\SignInReview;
 use App\Accounts\VisibleGrants;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
@@ -188,6 +189,8 @@ final class UserController extends Controller
             'removal' => $actions !== null && $actions['remove'] === null ? $this->removal->preview($user) : null,
             // How many open invitation links a lock, a recovery or another role would end (ADR-0030).
             'links' => $actions !== null ? $this->linksAtStake($user, $actions['roles']) : null,
+            // The ways in a recovery link leaves in place (ADR-0037).
+            'keptWays' => $actions !== null ? app(SignInReview::class)->count($user) : 0,
             // The roles the account can be given (role and lock are on this page, not on the list; issue #282).
             'roles' => $actions['roles'] ?? [],
             'email' => AccountEmailState::of($user, $this->policy),

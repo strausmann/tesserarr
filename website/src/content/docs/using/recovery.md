@@ -38,6 +38,25 @@ method to your account. Your shares and history stay.
   change waiting for its link is dropped, and a sign-in elsewhere that still asks for the second factor starts over.
 - A lock signs you out everywhere and drops an address change waiting for its link; unlocking brings neither back.
 
+## What stays after a recovery link
+
+A recovery link removes nothing you signed in with or are reached at:
+
+- your passkeys and the authenticator app,
+- your recovery codes,
+- your linked sign-ins (OIDC, Plex, portal),
+- your password, unless you set a new one with the link,
+- your confirmed email address,
+- your stored PGP key,
+- your shares, your role and your history.
+
+Somebody who had your account may have added one of these. After the recovery, *My account* shows the notice **This
+account was recovered** with the passkeys, the authenticator app, the linked sign-ins, the confirmed address and the PGP
+key that were there before: since when and, where recorded, when last used. Remove or change what you do not know, or
+choose **I know all of them**. The notice stays until you have done one of the two. The operator sees how many such
+entries your account has when they make the link. The notice does not list your password and your recovery codes: if
+somebody else may know them, set a new password and make new codes.
+
 If your link does not remove a factor and your account still has one, choose **a new passkey** when you open it. After a
 password, or a sign-in provider that does not count as a second factor, Tesserarr asks for the existing factor or a
 recovery code, and you tick that you know this before the link is used up.

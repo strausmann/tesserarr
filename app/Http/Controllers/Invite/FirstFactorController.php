@@ -11,6 +11,7 @@ use App\Http\Controllers\Controller;
 use App\Identity\IdentityClaim;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
+use App\Identity\Rules\UnlikeOtherUsernames;
 use App\Identity\Rules\Username;
 use App\Invitations\FirstFactor;
 use App\Invitations\InvitationKind;
@@ -169,7 +170,7 @@ final class FirstFactorController extends Controller
             $request->merge(['username' => Username::normalise($request->input('username'))]);
         }
 
-        return ['username' => ['required', 'string', new Username, Rule::unique('users', 'username')]];
+        return ['username' => ['required', 'string', new Username, Rule::unique('users', 'username'), new UnlikeOtherUsernames]];
     }
 
     /**

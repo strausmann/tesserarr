@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Header;
 
+use App\Accounts\SignInReview;
 use App\Http\Controllers\Controller;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
@@ -156,6 +157,7 @@ final class HeaderLoginController extends Controller
         $request->session()->regenerate();
         // After the Login event (which starts a password context): what this sign-in was.
         SessionAuthContext::upstream($user, LoginMethod::Header, MfaEvidence::NotProven, 'header')->store($request->session());
+        app(SignInReview::class)->used($user, LoginMethod::Header);
         // After regenerate(): the marker is bound to the session id. It is only an offer for the first second
         // factor; the person presses the button of the dialog to use it (UpstreamBootstrap::rememberHeader).
         $identity = $this->identities->find($claim);

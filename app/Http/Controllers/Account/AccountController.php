@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Account;
 
+use App\Accounts\SignInReview;
 use App\Audit\Actor;
 use App\Audit\AuditPresenter;
 use App\Http\Controllers\Controller;
@@ -80,6 +81,8 @@ final class AccountController extends Controller
         return Inertia::render('account/Index', [
             'account' => ['username' => $user->username, 'display_name' => $user->display_name],
             'email' => $email,
+            // What a recovery left in place and nobody has looked at yet (ADR-0037).
+            'review' => app(SignInReview::class)->entries($user),
             'identities' => $identities->map(fn (Identity $identity) => [
                 'id' => $identity->id,
                 'method' => $identity->method,

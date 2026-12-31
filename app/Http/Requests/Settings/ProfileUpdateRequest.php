@@ -35,6 +35,18 @@ class ProfileUpdateRequest extends FormRequest
      */
     public function rules(): array
     {
-        return $this->profileRules($this->user()?->id);
+        $rules = $this->profileRules($this->user()?->id);
+        // A name the account has already stays savable, whatever a rule for new names says today.
+        $user = $this->user();
+        if ($user !== null) {
+            if ($this->input('username') === $user->username) {
+                $rules['username'] = ['required', 'string'];
+            }
+            if ($this->input('display_name') === $user->display_name) {
+                $rules['display_name'] = ['present', 'nullable', 'string'];
+            }
+        }
+
+        return $rules;
     }
 }

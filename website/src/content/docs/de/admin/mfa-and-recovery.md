@@ -137,11 +137,18 @@ widerruft seine offenen Links. Dann:
    mit diesem Schlüssel.
 3. Das Konto entsperren und erst dann den Faktor zurücksetzen, mit Auswahl „alle“, damit der Wiederherstellungslink
    nach dem Aufräumen entsteht.
-4. Ist die Person wieder drin: unbekannte Identitäten und Passkeys entfernen lassen, den PGP-Schlüssel unter
-   *Verschlüsselung* ersetzen oder entfernen und ein neues Passwort setzen.
+4. Ist die Person wieder drin: *Mein Konto* führt auf, was vor der Wiederherstellung da war (Passkeys,
+   Authenticator-App, verknüpfte Anmeldungen, bestätigte Adresse, PGP-Schlüssel). Unbekanntes entfernen oder ändern
+   lassen und ein neues Passwort setzen.
 
 Die Wiederherstellungs-Einladung gilt begrenzt und lässt sich widerrufen: Bis sie eingelöst ist, hat das Konto keinen
 anderen Weg zurück als die oben genannten.
+
+## Jeder Betreiber braucht einen Passkey
+
+Nach 20 Fehlversuchen in einer Stunde pausiert die **Passwort**-Anmeldung eines Kontos bis zum Ablauf der Stunde, und
+auslösen kann das jeder, der den Benutzernamen kennt. Ein Passkey funktioniert während der Pause weiter. Deshalb sollte
+jeder Betreiber einen haben (mit Nutzerprüfung zählt er zugleich als zweiter Faktor).
 
 ## Im Protokoll
 

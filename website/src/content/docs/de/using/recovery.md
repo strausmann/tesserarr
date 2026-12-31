@@ -43,6 +43,26 @@ der deinem Konto einen neuen Anmeldeweg hinzufügt. Freigaben und Verlauf bleibe
 - Eine Sperre meldet dich überall ab und verwirft einen Adresswechsel, der noch auf seinen Link wartet; Entsperren bringt
   nichts davon zurück.
 
+## Was nach einem Wiederherstellungslink bleibt
+
+Ein Wiederherstellungslink entfernt nichts, womit du dich anmeldest oder worüber du erreicht wirst:
+
+- deine Passkeys und die Authenticator-App,
+- deine Wiederherstellungscodes,
+- deine verknüpften Anmeldungen (OIDC, Plex, Portal),
+- dein Passwort, wenn du mit dem Link kein neues setzt,
+- deine bestätigte E-Mail-Adresse,
+- deinen hinterlegten PGP-Schlüssel,
+- deine Freigaben, deine Rolle und deinen Verlauf.
+
+Wer dein Konto hatte, kann eines davon hinzugefügt haben. *Mein Konto* zeigt nach der Wiederherstellung den Hinweis
+**Das Konto wurde wiederhergestellt** mit den Passkeys, der Authenticator-App, den verknüpften Anmeldungen, der
+bestätigten Adresse und dem PGP-Schlüssel, die vorher da waren: seit wann und, wo erfasst, wann zuletzt benutzt. Entferne
+oder ändere, was du nicht kennst, oder wähle **Alle kenne ich**. Der Hinweis bleibt, bis eines von beidem geschehen ist.
+Der Betreiber sieht beim Erzeugen des Links, wie viele solche Einträge dein Konto hat. Passwort und
+Wiederherstellungscodes führt der Hinweis nicht auf: Kann jemand anderes sie kennen, setze ein neues Passwort und
+erzeuge neue Codes.
+
 Entfernt dein Link keinen Faktor und hat dein Konto noch einen, wähle beim Öffnen **einen neuen Passkey**. Nach einem
 Passwort, oder nach einem Anmeldeanbieter, der nicht als zweiter Faktor zählt, verlangt Tesserarr den vorhandenen
 Faktor oder einen Wiederherstellungscode. Dass du das weißt, bestätigst du mit einem Haken, bevor der Link verbraucht

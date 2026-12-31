@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Oidc;
 
+use App\Accounts\SignInReview;
 use App\Http\Controllers\Controller;
 use App\Identity\LinkIntentService;
 use App\Identity\LinkRefused;
@@ -96,6 +97,7 @@ final class OidcLoginController extends Controller
         Auth::guard('web')->login($result->user);
         $request->session()->regenerate();
         // After the Login event (which starts a password context): what this sign-in was.
+        app(SignInReview::class)->used($result->user, LoginMethod::Oidc, $model->key());
         SessionAuthContext::upstream($result->user, LoginMethod::Oidc, $result->evidence, $model->key(), $result->pendingIdentityId)
             ->store($request->session());
         // After regenerate(): the marker is bound to the session id. Not for a

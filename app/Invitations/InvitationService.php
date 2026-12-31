@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace App\Invitations;
 
 use App\Accounts\AccountContainment;
+use App\Accounts\SignInReview;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
@@ -22,8 +23,10 @@ use App\Identity\Identity;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
 use App\Identity\LoginMethod;
+use App\Identity\NameForm;
 use App\Identity\Rules\Username;
 use App\Identity\UsernameDeriver;
+use App\Identity\Usernames;
 use App\Mfa\LiveSession;
 use App\Mfa\MfaPolicy;
 use App\Models\User;
@@ -273,10 +276,16 @@ final class InvitationService
     /**
      * A redeemed recovery link takes the account back (ADR-0030): every
      * session and "remember me" from before ends, its API accesses are revoked
-     * and it is contained like a locked one (AccountContainment). Runs inside the redemption.
+     * and it is contained like a locked one (AccountContainment). Passkeys, the authenticator app and linked
+     * sign-ins stay, and the account is asked to look at them (ADR-0037). Runs inside the redemption.
+     *
+     * @param  array{passkeys: list<int>, identities: list<int>, totp: string|null, email: string|null, pgp: string|null}|null  $before
      */
-    private function takeBack(User $user): void
+    private function takeBack(User $user, ?array $before): void
     {
+        if ($before !== null) {
+            app(SignInReview::class)->ask($user, $before);
+        }
         $by = Actor::user($user);
         foreach ($user->tokens()->orderBy('id')->get() as $token) {
             try {
@@ -411,6 +420,9 @@ final class InvitationService
                         throw new RedemptionRefused(InvitationNotRedeemable::FACTOR_UNACKNOWLEDGED);
                     }
 
+                    // What the account has before this recovery adds to it (ADR-0037).
+                    $before = $invitation->kind === InvitationKind::Recovery ? app(SignInReview::class)->snapshot($user) : null;
+
                     // Password and passkey belong to the account itself: a
                     // recovery may bring one the account had before.
                     $identity = in_array($claim->method, [LoginMethod::Password, LoginMethod::Passkey], true)
@@ -429,7 +441,7 @@ final class InvitationService
                     }
                     $this->recordRedemption($user, $invitation, $identity, $claim, $ip, consumed: true);
                     if ($invitation->kind === InvitationKind::Recovery) {
-                        $this->takeBack($user);
+                        $this->takeBack($user, $before);
                         $this->barrier->reached('recovery.taken');
                     }
 
@@ -491,7 +503,8 @@ final class InvitationService
         $user = $identity->user;
         $this->recordRedemption($user, $invitation, $identity, $claim, $ip, consumed: false);
         if ($invitation->kind === InvitationKind::Recovery) {
-            $this->takeBack($user);
+            // The identity in hand is one the person knows.
+            $this->takeBack($user, app(SignInReview::class)->snapshot($user, (int) $identity->getKey()));
         }
 
         return new RedeemedInvitation($user, $invitation->kind, consumed: false);
@@ -637,9 +650,15 @@ final class InvitationService
         // (Codex review: deriving would strip ".sam" or cut a 64-character
         // name, and the account could not sign in with the accepted name);
         // a name from a provider is derived to a free, valid one.
+        $names = app(Usernames::class);
+        $names->lock();
         $username = $claim->usernameChosen && $claim->username !== null
             ? Username::normalise($claim->username)
             : $this->usernames->derive($claim->username ?? $claim->displayName ?? $claim->email ?? '');
+        // Checked again under the lock: a name that only looks like another passes the unique index.
+        if ($claim->usernameChosen && $names->looksTaken($username)) {
+            throw new UsernameTaken;
+        }
 
         $user = new User;
         $user->forceFill(array_filter([
@@ -866,7 +885,7 @@ final class InvitationService
         if ($name === null) {
             return null;
         }
-        $name = trim((string) preg_replace('/\p{C}+/u', '', $name));
+        $name = trim(NameForm::withoutInvisible($name));
 
         return $name === '' ? null : mb_substr($name, 0, 100);
     }

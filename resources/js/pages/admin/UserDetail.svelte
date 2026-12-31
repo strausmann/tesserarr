@@ -63,6 +63,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         removal,
         mailHold = null,
         links = null,
+        keptWays = 0,
         confirm = ensureConfirmed,
         mfa,
     }: {
@@ -92,6 +93,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             issued?: number;
             roles: Record<string, number>;
         } | null;
+        /** Passkeys, app and linked sign-ins a recovery link leaves in place (ADR-0037). */
+        keptWays?: number;
         confirm?: typeof ensureConfirmed;
         mfa: Mfa;
     } = $props();
@@ -542,6 +545,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         hasAddress={email.confirmed !== null}
                         openLinks={links?.recovery ?? 0}
                         issuedLinks={links?.issued ?? 0}
+                        {keptWays}
                     />
                 </div>
             {:else if actions?.recover === 'invitations'}
