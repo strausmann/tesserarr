@@ -11,6 +11,7 @@ use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Audit\AuditOutcome;
+use App\Mfa\LiveSession;
 use App\Models\User;
 use App\Settings\SettingKey;
 use App\Settings\Settings;
@@ -93,7 +94,12 @@ final class MailSetup
      */
     private function locked(callable $write): mixed
     {
-        return $this->tokens->lock('1', $write);
+        return $this->tokens->lock('1', function () use ($write) {
+            // Under the lock of the account, the actor: no sign-in that ended stores a server or a secret.
+            LiveSession::lockActor();
+
+            return $write();
+        });
     }
 
     /**
@@ -201,7 +207,7 @@ final class MailSetup
         $methods = [...$methods, 'token', 'password'];
 
         $account = MailAccount::current();
-        $account->forceFill(['oauth_pending' => json_encode([
+        $this->keepPending($account, [
             'step' => 'discovered',
             // What the page showed: a secret or a sign-in is sent back with it (pendingDiscovery).
             'discovery' => Str::random(32),
@@ -211,7 +217,7 @@ final class MailSetup
             'source' => $found->source,
             'metadata' => $server?->toArray(),
             'methods' => $methods,
-        ], JSON_THROW_ON_ERROR)])->save();
+        ]);
 
         $this->audit->record(AuditAction::MailSignInStarted, $by, $account, ['step' => 'discover', 'source' => $found->source, 'methods' => $methods]);
 
@@ -598,7 +604,7 @@ final class MailSetup
     /** @param array<string, mixed>|null $pending */
     private function keepPending(MailAccount $account, ?array $pending): void
     {
-        $account->forceFill(['oauth_pending' => $pending === null ? null : json_encode($pending, JSON_THROW_ON_ERROR)])->save();
+        $this->locked(fn () => $account->forceFill(['oauth_pending' => $pending === null ? null : json_encode($pending, JSON_THROW_ON_ERROR)])->save());
     }
 
     /** @return array{user_code: string, verification_uri: string, verification_uri_complete: ?string, expires_at: string, interval: int} */

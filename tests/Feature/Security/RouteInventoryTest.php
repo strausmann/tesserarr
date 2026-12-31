@@ -13,6 +13,7 @@ use App\Audit\AuditEntry;
 use App\Audit\AuditOutcome;
 use App\Authorization\Roles;
 use App\Connections\ConnectionKind;
+use App\Http\Controllers\Admin\MailSettingsController;
 use App\Http\Middleware\LimitRequestBody;
 use App\Identity\AttachReason;
 use App\Identity\IdentityClaim;
@@ -27,9 +28,11 @@ use App\MediaShares\MediaShare;
 use App\MediaShares\Plex\PlexImportPrefix;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\EnableTwoFactorWithoutFortifyCodes;
+use App\Mfa\LiveSession;
 use App\Mfa\ProofKind;
 use App\Mfa\RecoveryCodes;
 use App\Mfa\SecurityAction;
+use App\Mfa\SignInEpoch;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Privacy\EmailConfirmation;
@@ -38,12 +41,18 @@ use App\Satellites\Satellite;
 use App\Satellites\SatelliteJobs;
 use App\Settings\Settings;
 use App\Setup\SetupState;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route as RouteFacade;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Laravel\Sanctum\PersonalAccessToken;
 use PragmaRX\Google2FA\Google2FA;
 use Spatie\Permission\Models\Role;
 use Strausmann\JmapClient\Tests\Support as Jmap;
@@ -51,6 +60,7 @@ use Tests\Support\Mail\TestKeys;
 use Tests\Support\Passkeys\VirtualAuthenticator;
 
 use function Tests\Support\authGroupsOf;
+use function Tests\Support\authorizationServerFixture;
 use function Tests\Support\closedPort;
 use function Tests\Support\fakeJmapServer;
 use function Tests\Support\fakeMailDns;
@@ -93,7 +103,6 @@ function auditedRouteCalls(): array
     $addresses = fn () => app(Settings::class)->set(AccountEmailPolicy::SETTING, true, Actor::cli('test'));
     $onUser = fn (AuditAction $action) => fn (array $c) => [$action, 'user', (int) $c['user']->id];
     $onToken = fn (AuditAction $action) => fn (array $c) => [$action, 'token', (int) $c['token']->id];
-    $bearer = fn (User $owner, array $abilities) => test()->withToken($owner->createToken('t', $abilities)->plainTextToken);
     $invitation = fn () => app(InvitationService::class)->issue(Actor::cli('test'))->invitation;
     $invitationToken = fn () => app(InvitationService::class)->issue(Actor::cli('test'))->plainToken;
     $onInvitation = fn (AuditAction $action) => fn (array $c) => [$action, 'invitation', isset($c['invitation']) ? (int) $c['invitation']->id : null];
@@ -354,13 +363,14 @@ function auditedRouteCalls(): array
             'expect' => $onInvitation(AuditAction::InvitationRevoked),
         ],
         'api.invitations.store' => [
-            'setup' => fn () => ['operator' => $operator()],
-            'call' => fn (array $c) => $bearer($c['operator'], ['invitations.create'])->postJson('/api/v1/invitations', ['days' => 3]),
+            // The token is made in the setup: the watcher of writes sees only what the request writes.
+            'setup' => fn () => ['bearer' => $operator()->createToken('t', ['invitations.create'])->plainTextToken],
+            'call' => fn (array $c) => test()->withToken($c['bearer'])->postJson('/api/v1/invitations', ['days' => 3]),
             'expect' => $onInvitation(AuditAction::InvitationIssued),
         ],
         'api.invitations.destroy' => [
-            'setup' => fn () => ['operator' => $operator(), 'invitation' => $invitation()],
-            'call' => fn (array $c) => $bearer($c['operator'], ['invitations.revoke'])->deleteJson("/api/v1/invitations/{$c['invitation']->id}"),
+            'setup' => fn () => ['bearer' => $operator()->createToken('t', ['invitations.revoke'])->plainTextToken, 'invitation' => $invitation()],
+            'call' => fn (array $c) => test()->withToken($c['bearer'])->deleteJson("/api/v1/invitations/{$c['invitation']->id}"),
             'expect' => $onInvitation(AuditAction::InvitationRevoked),
         ],
         'account.identities.destroy' => [
@@ -618,12 +628,12 @@ function auditedRouteCalls(): array
         ],
         'app-api.shares.grants.bulk' => [
             'setup' => fn () => ['operator' => $operator(), 'share' => indexedShare(['Serien'], 'Bulk')],
-            'call' => fn (array $c) => $app($c['operator'])->postJson("/api/v1/app/shares/{$c['share']->id}/grants/bulk", ['paths' => ['Serien'], 'action' => 'grant', 'audience' => 'all'])->assertOk(),
+            'call' => fn (array $c) => $app($c['operator'])->postJson("/api/v1/app/shares/{$c['share']->id}/grants/bulk", ['paths' => ['Serien'], 'action' => 'grant', 'audience' => 'all']),
             'expect' => fn (array $c) => [AuditAction::GrantCreated, 'media_share', (int) $c['share']->id],
         ],
         'app-api.grants.destroy' => [
             'setup' => fn () => ['operator' => $operator(), 'grant' => grantOn(indexedShare(['Serien'], 'Unbulk'), null, 'Serien')],
-            'call' => fn (array $c) => $app($c['operator'])->deleteJson("/api/v1/app/grants/{$c['grant']->id}")->assertOk(),
+            'call' => fn (array $c) => $app($c['operator'])->deleteJson("/api/v1/app/grants/{$c['grant']->id}"),
             'expect' => fn (array $c) => [AuditAction::GrantDeleted, 'media_share', (int) $c['grant']->media_share_id],
         ],
         'app-api.grants.reactivate' => [
@@ -634,12 +644,12 @@ function auditedRouteCalls(): array
 
                 return ['operator' => $operator(), 'grant' => $grant];
             },
-            'call' => fn (array $c) => $app($c['operator'])->postJson("/api/v1/app/grants/{$c['grant']->id}/reactivate")->assertOk(),
+            'call' => fn (array $c) => $app($c['operator'])->postJson("/api/v1/app/grants/{$c['grant']->id}/reactivate"),
             'expect' => fn (array $c) => [AuditAction::GrantReactivated, 'media_share', (int) $c['grant']->media_share_id],
         ],
         'app-api.shares.rescan' => [
             'setup' => fn () => ['operator' => $operator(), 'share' => indexShare(indexTree(['Serien' => ['a.mkv' => 'x']]), 'Rescanned')],
-            'call' => fn (array $c) => $app($c['operator'])->postJson("/api/v1/app/shares/{$c['share']->id}/rescan", ['path' => ''])->assertAccepted(),
+            'call' => fn (array $c) => $app($c['operator'])->postJson("/api/v1/app/shares/{$c['share']->id}/rescan", ['path' => '']),
             'expect' => fn (array $c) => [AuditAction::MediaShareReindexed, 'media_share', (int) $c['share']->id],
         ],
         'app-api.satellites.store' => [
@@ -798,6 +808,265 @@ it('writes an audit entry for every mutating route', function () {
         $this->flushSession();
         $this->flushHeaders();
     }
+});
+
+/**
+ * The calls of routes that write no audit entry (so auditedRouteCalls() has
+ * none) but check the actor, or that write on GET.
+ *
+ * @return array<string, array{setup: Closure(): array<string, mixed>, call: Closure(array<string, mixed>): TestResponse}>
+ */
+function otherActorCheckedCalls(): array
+{
+    $satellite = function (): array {
+        $satellite = Satellite::query()->create(['name' => 'Claiming NAS '.bin2hex(random_bytes(4)), 'capabilities' => ['probe', 'index_scan']]);
+
+        return ['satellite' => $satellite, 'token' => $satellite->createToken('satellite', ['satellite.execute'])->plainTextToken];
+    };
+
+    return [
+        'api.satellite.jobs.claim' => [
+            'setup' => function () use ($satellite) {
+                $context = $satellite();
+                app(SatelliteJobs::class)->enqueue($context['satellite'], JobType::Probe, []);
+
+                return $context;
+            },
+            'call' => fn (array $c) => test()->withToken($c['token'])->postJson('/api/v1/satellite/jobs/claim'),
+        ],
+        'api.satellite.jobs.index_batch' => [
+            'setup' => function () use ($satellite) {
+                $context = $satellite();
+                $share = MediaShare::query()->create(['name' => 'Remote '.bin2hex(random_bytes(4)), 'site_type' => 'satellite', 'satellite_id' => $context['satellite']->id, 'root_name' => 'media']);
+                $job = app(SatelliteJobs::class)->enqueue($context['satellite'], JobType::IndexScan, ['share_id' => $share->id, 'root' => 'media', 'path' => '', 'mode' => 'full']);
+                app(SatelliteJobs::class)->claim($context['satellite']);
+
+                return $context + ['job' => $job];
+            },
+            'call' => fn (array $c) => test()->withToken($c['token'])->postJson("/api/v1/satellite/jobs/{$c['job']->id}/index-batch", [
+                'batch_no' => 1, 'final' => false, 'entries' => [['path' => 'a', 'entry_count' => 1, 'child_folder_count' => 0, 'size_bytes' => 1, 'mtime' => 1]],
+            ]),
+        ],
+        'settings.mail.device.poll' => [
+            'setup' => function () {
+                fakeMailDns();
+                Http::fake([
+                    'https://mail.example.org/auth/register' => Http::response(['client_id' => 'swc1.EXAMPLE'], 201),
+                    'https://mail.example.org/auth/device' => Http::response(Jmap::fixture('device-authorization.json')),
+                    'https://mail.example.org/auth/token' => Http::response(['error' => 'authorization_pending'], 400),
+                ]);
+                pendingDiscovery();
+                $operator = User::factory()->operator()->create();
+                test()->actingAs($operator, 'web')->withSession(confirmedFor($operator, ...SecurityAction::cases()))->post('/settings/mail/device', ['discovery' => MAIL_DISCOVERY]);
+
+                return ['operator' => $operator];
+            },
+            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->post('/settings/mail/device/poll'),
+        ],
+        'app-api.connections.folders' => [
+            'setup' => function () {
+                $satellite = Satellite::query()->create(['name' => 'Folder NAS '.bin2hex(random_bytes(4)), 'capabilities' => ['syncthing_folders']]);
+                $slug = 'st-'.bin2hex(random_bytes(4));
+                connectionOf(ConnectionKind::Syncthing, ['slug' => $slug, 'name' => $slug, 'via_satellite_id' => $satellite->id, 'api_key' => null, 'base_url' => 'http://127.0.0.1:8384']);
+
+                return ['operator' => User::factory()->operator()->create(), 'slug' => $slug];
+            },
+            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->withHeader('X-Requested-With', 'tesserarr')->getJson("/api/v1/app/connections/{$c['slug']}/folders"),
+        ],
+        'settings.mail.callback' => [
+            'setup' => function () {
+                fakeJmapServer([], ['https://mail.example.org/auth/token' => Http::response(['access_token' => 'EXAMPLE_access', 'token_type' => 'Bearer', 'expires_in' => 3600, 'refresh_token' => 'EXAMPLE_refresh'])]);
+                pendingDiscovery();
+                $operator = User::factory()->operator()->create();
+                $url = test()->actingAs($operator, 'web')->withSession(confirmedFor($operator, ...SecurityAction::cases()))
+                    ->post('/settings/mail/code', ['client_id' => 'tesserarr', 'discovery' => MAIL_DISCOVERY])->headers->get('Location')
+                    ?? throw new RuntimeException('no sign-in address');
+                parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
+                return ['operator' => $operator, 'query' => http_build_query(['code' => 'EXAMPLE_code', 'state' => $query['state'] ?? '', 'iss' => authorizationServerFixture()->issuer])];
+            },
+            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->get('/'.MailSettingsController::CALLBACK.'?'.$c['query']),
+        ],
+    ];
+}
+
+/** Ends what signs the current request, as a lock or recovery that lands now would. */
+function takeTheSignInBack(): bool
+{
+    $actor = request()->user();
+    if ($actor instanceof User && $actor->currentAccessToken() instanceof PersonalAccessToken) {
+        $actor->tokens()->delete();
+    } elseif ($actor instanceof User) {
+        SignInEpoch::raise(User::query()->findOrFail($actor->id));
+    } elseif ($actor instanceof Satellite) {
+        $actor->tokens()->delete();
+    } else {
+        return false;
+    }
+
+    return true;
+}
+
+/**
+ * From the route registration: every route that writes, without the exempt ones.
+ * A route that is new here has no call yet and fails.
+ *
+ * @return list<string>
+ */
+function actorCheckedRouteNames(): array
+{
+    $names = [];
+    foreach (allRoutes() as $route) {
+        $name = (string) ($route->getName() ?? $route->uri());
+        if ((isMutating($route) || in_array($name, Tests\Support\WRITING_GET_ROUTES, true)) && ! array_key_exists($name, Tests\Support\ACTOR_CHECK_EXEMPT)) {
+            $names[] = $name;
+        }
+    }
+
+    return $names;
+}
+
+it('writes nothing for a sign-in that ends while the request runs', function () {
+    Mail::fake();
+    $calls = auditedRouteCalls() + otherActorCheckedCalls();
+
+    // The first transaction of the request with a signed-in actor: after every check at its start.
+    $armed = false;
+    $taken = false;
+    Event::listen(TransactionBeginning::class, function () use (&$armed, &$taken): void {
+        if ($armed && takeTheSignInBack()) {
+            $armed = false;
+            $taken = true;
+        }
+    });
+
+    $failures = [];
+    foreach (actorCheckedRouteNames() as $name) {
+        if (! isset($calls[$name])) {
+            $failures[$name] = 'no call: add one, or a reason to ACTOR_CHECK_EXEMPT';
+
+            continue;
+        }
+        $context = $calls[$name]['setup']();
+        $before = (int) (AuditEntry::query()->max('id') ?? 0);
+
+        [$armed, $taken] = [true, false];
+        $response = $calls[$name]['call']($context);
+        $armed = false;
+
+        $logged = AuditEntry::query()->where('id', '>', $before)->where('outcome', AuditOutcome::Done)->pluck('action')
+            ->map(fn (mixed $action) => $action instanceof AuditAction ? $action->value : (string) $action)->implode(', ');
+        $refused = $response->isRedirect(route('login')) || $response->status() === 401;
+        if (! $taken || ! $refused || $logged !== '') {
+            $failures[$name] = sprintf('%s; status %d; logged [%s]', $taken ? 'taken' : 'no transaction', $response->status(), $logged);
+        }
+
+        auth()->forgetGuards();
+        $this->flushSession();
+        $this->flushHeaders();
+    }
+
+    expect($failures)->toBe([]);
+});
+
+/** Writes that may stand outside the lock of the actor: table statement => why. */
+const WRITES_OUTSIDE_THE_LOCK = [
+    '/^insert into "audit_entries"/' => 'logged after the commit of the change it names',
+    '/^update "connections" set "last_status"/' => 'the outcome of a probe',
+    '/^update "personal_access_tokens" set "last_used_at"/' => 'Sanctum notes the use of a token',
+];
+
+/**
+ * Watches every statement of a call: an INSERT, UPDATE or DELETE has to stand in a transaction of the request (one
+ * level above the test's own) in which a row of `users` or `satellites` was locked before. Ending the sign-in at the
+ * first transaction alone would not see a guard in one transaction and the write in another (ADR-0035).
+ *
+ * @return Closure(Closure(): mixed): list<string> runs the call and returns the statements that were not guarded
+ */
+function writeWatcher(): Closure
+{
+    $state = new stdClass;
+    [$state->armed, $state->locked, $state->found, $state->outer] = [false, false, [], DB::transactionLevel()];
+
+    Event::listen(TransactionBeginning::class, function () use ($state): void {
+        if ($state->armed && DB::transactionLevel() === $state->outer + 1) {
+            $state->locked = false;
+        }
+    });
+    DB::listen(function (QueryExecuted $query) use ($state): void {
+        if (! $state->armed) {
+            return;
+        }
+        if (preg_match('/from "(users|satellites)" .*for (update|share|no key update)/', $query->sql) === 1) {
+            $state->locked = true;
+        } elseif (preg_match('/^\s*(insert into|update|delete from)\s/i', $query->sql) === 1
+            && (DB::transactionLevel() <= $state->outer || ! $state->locked)
+            && array_filter(array_keys(WRITES_OUTSIDE_THE_LOCK), fn (string $pattern) => preg_match($pattern, $query->sql) === 1) === []) {
+            $state->found[] = Str::limit($query->sql, 80);
+        }
+    });
+
+    return function (Closure $call) use ($state): array {
+        [$state->armed, $state->locked, $state->found] = [true, false, []];
+        $call();
+        $state->armed = false;
+
+        return $state->found;
+    };
+}
+
+it('writes only behind the lock of the actor, in the same transaction', function () {
+    Mail::fake();
+    $calls = auditedRouteCalls() + otherActorCheckedCalls();
+    $watch = writeWatcher();
+
+    $unguarded = [];
+    foreach (actorCheckedRouteNames() as $name) {
+        if (! isset($calls[$name])) {
+            continue;
+        }
+        $context = $calls[$name]['setup']();
+        $found = $watch(fn () => $calls[$name]['call']($context));
+        if ($found !== []) {
+            $unguarded[$name] = array_values(array_unique($found));
+        }
+
+        auth()->forgetGuards();
+        $this->flushSession();
+        $this->flushHeaders();
+    }
+
+    expect($unguarded)->toBe([]);
+});
+
+it('sees a write that slips past the lock of the actor', function (string $way, bool $seen) {
+    $user = User::factory()->create();
+    $this->actingAs($user);
+    $watch = writeWatcher();
+    $guard = fn () => DB::transaction(fn () => LiveSession::lockActor());
+    $change = fn () => DB::table('users')->where('id', $user->id)->update(['display_name' => 'Changed']);
+
+    $found = $watch(function () use ($way, $guard, $change): void {
+        match ($way) {
+            'guarded' => LiveSession::write($change),
+            'write after' => [$guard(), DB::transaction($change)],
+            'write before' => [DB::transaction($change), $guard()],
+            'write outside' => [$change(), LiveSession::write(fn () => null)],
+        };
+    });
+
+    expect($found !== [])->toBe($seen);
+})->with([
+    'guarded' => ['guarded', false],
+    'the guard in one transaction, the write in the next' => ['write after', true],
+    'a write in a transaction before the guard' => ['write before', true],
+    'a write outside a transaction before the guarded one' => ['write outside', true],
+]);
+
+it('exempts only routes that exist from the check of the actor', function () {
+    $names = array_map(fn (Route $route) => (string) ($route->getName() ?? $route->uri()), allRoutes());
+
+    expect(array_values(array_diff(array_keys(Tests\Support\ACTOR_CHECK_EXEMPT), $names)))->toBe([]);
 });
 
 it('gives exactly the listed routes a body limit other than 64 KiB', function () {

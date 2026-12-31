@@ -10,6 +10,7 @@ namespace App\Setup;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
+use App\Mfa\LiveSession;
 use Illuminate\Database\ConnectionInterface;
 
 /**
@@ -61,6 +62,7 @@ final class SetupState
         }
 
         $this->db->transaction(function () use ($step, $by): void {
+            LiveSession::lockActor();
             $this->ensureRow();
             $this->db->table('setup_state')->where('id', 1)->lockForUpdate()->value('id');
             $names = array_map(fn (SetupStep $s) => $s->value, $this->skipped());
@@ -105,6 +107,7 @@ final class SetupState
     private function setDismissed(bool $dismissed, Actor $by): void
     {
         $this->db->transaction(function () use ($dismissed, $by): void {
+            LiveSession::lockActor();
             $this->ensureRow();
             $this->db->table('setup_state')->where('id', 1)->update(['dismissed_at' => $dismissed ? now() : null]);
             $this->audit->record($dismissed ? AuditAction::SetupDismissed : AuditAction::SetupRestored, $by);

@@ -134,7 +134,7 @@ it('counts the account a Plex redemption creates while an operator switches Plex
     // went through and the new account had no way in (Codex review of #276).
     $results = AdvisoryBarrier::race(2, [
         ['point' => 'login-methods.check', 'scenario' => 'DisablePlex', 'args' => ['race-op-a']],
-        ['point' => 'invitation.consume', 'scenario' => 'PlexRedeem', 'args' => [$token, '4711']],
+        ['point' => 'method.entered', 'scenario' => 'PlexRedeem', 'args' => [$token, '4711']],
     ]);
 
     expect(array_column($results, 'ok'))->toBe([true, true], json_encode($results))
@@ -142,6 +142,26 @@ it('counts the account a Plex redemption creates while an operator switches Plex
         ->and($results[0]['result'])->toBe(['applied' => false, 'affected' => 1])
         ->and(app(Settings::class)->get('login.plex.enabled'))->toBeTrue()
         ->and(DeadlockCounter::read() - $deadlocks)->toBe(0, 'PostgreSQL resolved a deadlock between the redemption and the switch');
+});
+
+it('lets an operator switch Plex off while his own invitation is redeemed with Plex, without a deadlock', function () {
+    [$operator] = raceTwoOperators();
+    app(Settings::class)->set('login.plex.enabled', true, Actor::cli('test'));
+    $token = app(InvitationService::class)->issue(Actor::user($operator))->plainToken;
+    $deadlocks = DeadlockCounter::read();
+
+    // The operator holds his own row (ADR-0035); the redemption asks for that row as the issuer of the invitation.
+    // It must not hold the lock of the guard by then, or the two wait for each other.
+    $results = AdvisoryBarrier::race(2, [
+        ['point' => 'login-methods.check', 'scenario' => 'DisablePlex', 'args' => ['race-op-a']],
+        ['point' => 'invitation.consume', 'scenario' => 'PlexRedeem', 'args' => [$token, '4713']],
+    ]);
+
+    expect(array_column($results, 'ok'))->toBe([true, true], json_encode($results))
+        ->and($results[0]['result']['applied'])->toBeTrue()
+        ->and($results[1]['result']['outcome'])->toBe('refused: unavailable')
+        ->and(Identity::query()->count())->toBe(0)
+        ->and(DeadlockCounter::read() - $deadlocks)->toBe(0, 'PostgreSQL resolved a deadlock between the switch and the redemption');
 });
 
 it('lets exactly one of linking Plex plus deleting the passkey and switching Plex off win, without a deadlock', function () {

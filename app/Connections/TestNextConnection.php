@@ -35,7 +35,8 @@ final class TestNextConnection implements ShouldQueue
 
     public int $timeout = 60;
 
-    public function __construct(public readonly string $runId, public readonly int $userId, public readonly int $index) {}
+    /** @param  int  $epoch  the sign-in epoch of the account when the run was started */
+    public function __construct(public readonly string $runId, public readonly int $userId, public readonly int $index, public readonly int $epoch = 0) {}
 
     public function handle(ConnectionTester $tester): void
     {
@@ -44,9 +45,10 @@ final class TestNextConnection implements ShouldQueue
             return;
         }
 
-        // The run belongs to who started it: it ends with their account, it does not go on as the console.
+        // The run belongs to who started it: it ends with their account, a lock or a recovery of it, and does not go on
+        // as the console. Asked before every step.
         $user = User::query()->find($this->userId);
-        if ($user === null) {
+        if ($user === null || $user->isBlocked() || (int) $user->getAttribute('sign_in_epoch') !== $this->epoch) {
             ConnectionTestRun::finish($this->runId, 'cancelled');
             ConnectionTestRun::announce(0, 0);
 
@@ -78,7 +80,7 @@ final class TestNextConnection implements ShouldQueue
 
         ConnectionTestRun::step($this->runId, $next, null);
         try {
-            dispatch(new self($this->runId, $this->userId, $next));
+            dispatch(new self($this->runId, $this->userId, $next, $this->epoch));
         } catch (Throwable $e) {
             Log::warning('Testing all connections: the next step could not be queued.', ['exception' => $e::class]);
             ConnectionTestRun::finish($this->runId, 'cancelled');

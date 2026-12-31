@@ -21,6 +21,7 @@ use App\MediaShares\Plex\PlexImportPrefix;
 use App\MediaShares\Plex\PlexPathTranslator;
 use App\MediaShares\Plex\PlexShareImporter;
 use App\MediaShares\Plex\ShareProposals;
+use App\Mfa\LiveSession;
 use App\Models\User;
 use App\Setup\ReturnPath;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -142,6 +143,7 @@ final class PlexShareProposalController extends Controller
         $connection = $this->plex($slug);
 
         DB::transaction(function () use ($connection, $prefix, $actor): void {
+            LiveSession::lockActor();
             $row = PlexImportPrefix::query()->where('connection_id', $connection->getKey())->whereKey($prefix)->firstOrFail();
             $row->delete();
             $this->audit->record(AuditAction::PlexImportPrefixRemoved, Actor::user($actor), $connection, [

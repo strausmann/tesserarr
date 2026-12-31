@@ -11,6 +11,7 @@ use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Http\Controllers\Controller;
+use App\Mfa\LiveSession;
 use App\Models\User;
 use App\Satellites\JobType;
 use App\Satellites\Satellite;
@@ -19,7 +20,6 @@ use App\Satellites\SatelliteRegistrar;
 use App\Satellites\SatelliteRequestRefused;
 use App\Satellites\SatelliteView;
 use Illuminate\Container\Attributes\CurrentUser;
-use Illuminate\Database\ConnectionInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -40,7 +40,6 @@ final class SatelliteController extends Controller
         private readonly SatelliteRegistrar $registrar,
         private readonly SatelliteJobs $jobs,
         private readonly AuditLogger $audit,
-        private readonly ConnectionInterface $db,
     ) {}
 
     public function store(Request $request, #[CurrentUser] User $user): JsonResponse
@@ -72,12 +71,12 @@ final class SatelliteController extends Controller
             return response()->json(['message' => 'satellite_revoked'], 409);
         }
 
-        $job = $this->db->transaction(function () use ($found, $user) {
+        $job = LiveSession::write(function () use ($found, $user) {
             $job = $this->jobs->enqueue($found, JobType::Probe, []);
             $this->audit->record(AuditAction::SatelliteProbeSent, Actor::user($user), $found, ['satellite' => $found->name, 'job' => $job->id]);
 
             return $job;
-        }, 3);
+        });
 
         return response()->json(['job' => ['id' => $job->id, 'status' => $job->status->value]], 202);
     }

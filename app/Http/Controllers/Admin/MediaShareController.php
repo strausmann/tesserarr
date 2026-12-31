@@ -26,6 +26,7 @@ use App\MediaShares\MediaShareRootRules;
 use App\MediaShares\MediaShareWriter;
 use App\MediaShares\Plex\FolderState;
 use App\MediaShares\SiteType;
+use App\Mfa\LiveSession;
 use App\Models\User;
 use App\Setup\ReturnPath;
 use Closure;
@@ -139,6 +140,7 @@ final class MediaShareController extends Controller
 
         try {
             DB::transaction(function () use ($model, $valid, $previous, $actor): void {
+                LiveSession::lockActor();
                 $model->update(['name' => (string) $valid['name'], 'content_kind' => (string) ($valid['content_kind'] ?? $model->content_kind->value)]);
                 $this->audit->record(AuditAction::MediaShareChanged, Actor::user($actor), $model, ['share' => $model->name, 'previous' => $previous]);
             }, 3);
@@ -159,6 +161,7 @@ final class MediaShareController extends Controller
         // (restrict) is the second line for a rule that is written between this check and the delete.
         try {
             DB::transaction(function () use ($model, $actor): void {
+                LiveSession::lockActor();
                 if (Grant::query()->where('media_share_id', $model->id)->exists()) {
                     throw new ShareHasGrants;
                 }

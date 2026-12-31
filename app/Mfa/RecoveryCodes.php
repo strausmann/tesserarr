@@ -104,6 +104,7 @@ final class RecoveryCodes
         }
 
         return $this->db->transaction(function () use ($user, $canonical): bool {
+            LiveSession::lockActor();
             $used = $this->db->table('recovery_codes')
                 ->where('user_id', $user->getKey())
                 ->whereIn('code_hash', self::hashes($canonical))

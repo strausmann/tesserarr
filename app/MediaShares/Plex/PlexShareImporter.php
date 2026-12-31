@@ -19,6 +19,7 @@ use App\MediaShares\InvalidMediaShare;
 use App\MediaShares\MediaShare;
 use App\MediaShares\MediaShareRootRules;
 use App\MediaShares\SiteType;
+use App\Mfa\LiveSession;
 use Illuminate\Database\UniqueConstraintViolationException;
 
 /**
@@ -149,6 +150,8 @@ final class PlexShareImporter
      */
     private function create(Actor $actor, Connection $connection, array $rows, array $plan, bool $remember): array
     {
+        // First in the change of the guard: the account before the shares (ADR-0025).
+        LiveSession::lockActor();
         $created = [];
         foreach ($rows as $position => $row) {
             $share = new MediaShare;

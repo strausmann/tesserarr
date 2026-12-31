@@ -25,6 +25,7 @@ use App\Connections\ProbeState;
 use App\Http\Controllers\Controller;
 use App\Identity\Rules\DisplayName;
 use App\Mfa\ConfirmationProofs;
+use App\Mfa\LiveSession;
 use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Satellites\Satellite;
@@ -129,6 +130,7 @@ final class ConnectionController extends Controller
 
         try {
             $connection = DB::transaction(function () use ($valid, $kind, $viaSatellite, $key, $actor, $external): Connection {
+                LiveSession::lockActor();
                 $connection = Connection::query()->create([
                     'kind' => $kind,
                     'slug' => (string) $valid['slug'],
@@ -223,6 +225,7 @@ final class ConnectionController extends Controller
 
         try {
             DB::transaction(function () use ($model, $valid, $address, $viaSatellite, $key, $keyChanged, $changed, $actor, $external): void {
+                LiveSession::lockActor();
                 $attributes = ['slug' => (string) $valid['slug'], 'name' => (string) $valid['name'], 'base_url' => $address, 'via_satellite_id' => $viaSatellite, 'external_url' => $external];
                 if (in_array('address', $changed, true)) {
                     // The identifier read from the server at the old address is not this server's (task 22c). It goes in the
@@ -279,6 +282,7 @@ final class ConnectionController extends Controller
         $model = $this->find($connection);
 
         DB::transaction(function () use ($model, $actor): void {
+            LiveSession::lockActor();
             $model->delete();
             $this->audit->record(AuditAction::ConnectionDeleted, Actor::user($actor), $model, [
                 'connection' => $model->name, 'kind' => $model->kind->value, 'slug' => $model->slug,

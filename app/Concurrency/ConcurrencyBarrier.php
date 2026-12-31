@@ -45,6 +45,8 @@ interface ConcurrencyBarrier
         'recovery.taken',
         // ADR-0030: the accounts of a grant are locked, the grant not written yet (reached by BulkGrantAction).
         'grants.locked',
+        // ADR-0035: a Plex redemption holds the shared lock of the sign-in method and has checked the switch, not committed.
+        'method.entered',
     ];
 
     public function reached(string $point): void;

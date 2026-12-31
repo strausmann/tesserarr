@@ -14,6 +14,7 @@ use App\Http\Middleware\LimitSatelliteAuthFailures;
 use App\Http\Middleware\LimitTokenPathByAddress;
 use App\Http\Middleware\NoteInsecureRequest;
 use App\Http\Middleware\NoteUntrustedProxy;
+use App\Http\Middleware\OwnOriginReferer;
 use App\Http\Middleware\RejectInvalidUtf8;
 use App\Http\Middleware\RequireAppHeader;
 use App\Http\Middleware\RequireConfirmation;
@@ -30,6 +31,7 @@ use App\Runtime\InstanceRole;
 use App\Runtime\RoleBoot;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -37,6 +39,7 @@ use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Inertia\Inertia;
 use Webauthn\Exception\WebauthnException;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -80,6 +83,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prepend(AddSecurityHeaders::class);
         // First, so it also logs responses that later middleware short-circuits.
         $middleware->prepend(AccessLog::class);
+        // Before anything can redirect back: the Referer of another origin is not a page to go back to.
+        $middleware->append(OwnOriginReferer::class);
         $middleware->append(LimitRequestBody::class);
         // Text that is no UTF-8 is refused with 422 before a query or an answer reads it.
         $middleware->append(RejectInvalidUtf8::class);
@@ -182,6 +187,22 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(fn (WebauthnException $e, Request $request) => $request->expectsJson()
             ? response()->json(['message' => __('passkeys.invalid'), 'errors' => ['credential' => [__('passkeys.invalid')]]], 422)
             : back()->withErrors(['credential' => __('passkeys.invalid')]));
+
+        // A wait for a row or a lock that ran out (lock_timeout, SQLSTATE 55P03): the transaction is rolled back and
+        // nothing is stored. One place for every writing route: a message instead of an error page. A form of the pages
+        // keeps what was typed, because it comes back with an error (ADR-0035).
+        $exceptions->render(function (QueryException $e, Request $request) {
+            if ((string) $e->getCode() !== '55P03') {
+                return null;
+            }
+            $message = __('request.busy');
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return response()->json(['error' => 'busy', 'message' => $message], 503, ['Retry-After' => '5']);
+            }
+            Inertia::flash('toast', ['type' => 'error', 'message' => $message]);
+
+            return back(303)->withErrors(['busy' => $message]);
+        });
 
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),

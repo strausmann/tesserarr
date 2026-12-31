@@ -15,6 +15,7 @@ use App\Authorization\Permission;
 use App\Authorization\PrivilegeEscalation;
 use App\Authorization\RoleGuard;
 use App\Invitations\OpenLinks;
+use App\Mfa\LiveSession;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -54,6 +55,9 @@ final class TokenRevoker
                     // The links before the accounts (ADR-0025).
                     $this->links->hold($open);
                     $this->assertMayRevokeInvitations($by, $owner);
+                } else {
+                    // The account row and the sign-in of who revokes (ADR-0030); above, lockAccounts() does it.
+                    LiveSession::lockActor();
                 }
                 /** @var PersonalAccessToken|null $locked */
                 $locked = PersonalAccessToken::query()->whereKey($token->getKey())->lockForUpdate()->first();

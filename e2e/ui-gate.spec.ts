@@ -8,6 +8,7 @@ import {
     stateFixtures,
 } from './support/artboard';
 import { serveFixtures } from './support/fixtures';
+import type { Page } from '@playwright/test';
 import { assertUiGate, signInAs } from './support/gate';
 import { dialogInsetFindings, measurePhone } from './support/phone-rules';
 import { gatedViews, themes, viewportsFor } from './support/views';
@@ -69,6 +70,52 @@ test.describe('the gate itself', () => {
             phone,
             'light',
         );
+    });
+
+    // A live channel can announce a change while a view is prepared; a partial reload the page gives up again is
+    // nothing the view failed to load. A partial reload that fails to connect still counts.
+    const partialReload = (give: 'up' | 'fail') => async (page: Page) => {
+        await page.route('**/_fixtures/partial', async (route) => {
+            if (give === 'fail') {
+                await route.abort('connectionrefused');
+            }
+        });
+        await page.evaluate(async (abandon) => {
+            const controller = new AbortController();
+            const reload = fetch('/_fixtures/partial', {
+                headers: { 'X-Inertia-Partial-Data': 'rows' },
+                signal: controller.signal,
+            }).catch(() => undefined);
+            if (abandon) {
+                setTimeout(() => controller.abort(), 200);
+            }
+            await reload;
+        }, give === 'up');
+    };
+
+    test('does not count a partial reload the page gave up', async ({
+        page,
+    }) => {
+        await assertUiGate(
+            page,
+            { ...fixtureView('clean.html'), prepare: partialReload('up') },
+            phone,
+            'light',
+        );
+    });
+
+    test('counts a partial reload that could not connect', async ({ page }) => {
+        await expect(
+            assertUiGate(
+                page,
+                {
+                    ...fixtureView('clean.html'),
+                    prepare: partialReload('fail'),
+                },
+                phone,
+                'light',
+            ),
+        ).rejects.toThrow(/no failed request/);
     });
 
     // The app frame is checked once (e2e/app-shell.spec.ts), not per view.

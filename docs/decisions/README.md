@@ -67,4 +67,5 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0032](0032-what-the-browser-keeps-and-what-an-answer-tells.md) | What the browser keeps follows APP_URL, and an answer tells no more than the permission allows | proposed | 2026-12-30 |
 | [0033](0033-each-process-gets-only-the-secrets-it-needs.md) | Each process gets only the secrets it needs, and production does not start without them | proposed | 2026-12-30 |
 | [0034](0034-a-restore-does-not-bring-access-back.md) | A restore does not bring revoked access back | proposed | 2026-12-30 |
+| [0035](0035-every-signed-in-write-checks-the-sign-in-under-its-row.md) | Every signed-in write checks the sign-in under its row | proposed | 2026-12-31 |
 | [0036](0036-pages-are-isolated-from-other-origins-and-the-entry-asks.md) | Pages are isolated from other origins, and the header entry asks before it changes an account | proposed | 2026-12-31 |

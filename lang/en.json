@@ -1509,6 +1509,7 @@
     "redeem.password_again": "Password again",
     "redeem.username": "Username",
     "redeem.username_hint": "No email address – others can see the username. 3 to 64 characters: letters, digits, dot, hyphen. Upper and lower case count the same.",
+    "request.busy": "The server is busy with another change. Nothing was saved. Try again in a moment.",
     "request.failed": "The server did not answer, or answered with an error. Check your connection and try again.",
     "request.throttled": "Too many requests in a short time. Wait a moment, then try again.",
     "request.throttled_hours": "Too many requests in a short time. Try again in about :hours hours.",

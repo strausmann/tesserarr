@@ -54,8 +54,9 @@ final class AdvisoryBarrier
      *   with what the child printed (a scenario or a setup that fails);
      * - the timeout passes while the children still run (not one ended): the
      *   machine is too slow. Tried again with fresh children; when that times
-     *   out too, the test is skipped with the boot times as its reason, never
-     *   reported as a result of the race.
+     *   out too, the test fails with the boot times as its reason: a race that
+     *   did not run proves nothing, and a child that waits for a row the other
+     *   side holds looks exactly like a slow one.
      *
      * The assertions about the outcome stay with the test and are never
      * weakened here.
@@ -65,9 +66,9 @@ final class AdvisoryBarrier
      * @return list<array{exit: int|null, ok: bool, result: mixed, error: string|null, output: string}>
      *
      * @throws RaceChildFailed when a child ends before it reached the barrier
-     * @throws RaceTimedOut when $attempts is spent and skipping is off (BarrierBindingTest)
+     * @throws RaceTimedOut when $attempts is spent
      */
-    public static function race(int $n, array|Closure $tasks, ?int $key = null, float $timeout = self::TIMEOUT_SECONDS, int $attempts = self::ATTEMPTS, bool $skipWhenSlow = true): array
+    public static function race(int $n, array|Closure $tasks, ?int $key = null, float $timeout = self::TIMEOUT_SECONDS, int $attempts = self::ATTEMPTS): array
     {
         $specs = $tasks instanceof Closure ? array_map($tasks, range(0, $n - 1)) : array_values($tasks);
         $key ??= crc32(TestSuite::getInstance()->test->name());
@@ -82,10 +83,6 @@ final class AdvisoryBarrier
         }
 
         $reason = sprintf('the children did not reach the barrier within %.0f s in %d attempts: machine under load (%s)', $timeout, $attempts, implode('; ', $slow));
-        if ($skipWhenSlow) {
-            TestSuite::getInstance()->test->markTestSkipped($reason);
-        }
-
         throw new RaceTimedOut($reason);
     }
 

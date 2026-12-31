@@ -52,11 +52,12 @@ final class HeaderSignIn
         if ($invitation !== null) {
             try {
                 $user = $this->db->transaction(function () use ($invitation, $claim, $ip, $factorAcknowledged): User {
-                    // The shared lock of the guard, then the switch (LoginMethodGuard::enterMethod, #222).
+                    $redeemed = $this->invitations->redeem($invitation, $claim, $ip, $factorAcknowledged);
+                    // The shared lock of the guard, then the switch (LoginMethodGuard::enterMethod, #222). Only now that
+                    // the account rows are locked, and a refusal rolls the redemption back.
                     if (! $this->guard->enterMethod(LoginMethod::Header)) {
                         throw new HeaderSignInFailed(HeaderSignInFailed::NOT_CONFIGURED);
                     }
-                    $redeemed = $this->invitations->redeem($invitation, $claim, $ip, $factorAcknowledged);
 
                     return $this->unlocked($redeemed->user);
                 });
