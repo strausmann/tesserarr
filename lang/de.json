@@ -460,7 +460,7 @@
     "media_shares.new.no_plex.title": "Kein Plex-Server verbunden",
     "media_shares.new.roots_limited": "Der Betreiber hat Freigaben auf bestimmte Ordner beschränkt; ein Ordner außerhalb wird abgelehnt.",
     "media_shares.new.source": "Quelle",
-    "media_shares.new.title": "Medien\u00adfreigabe hinzu\u00adfügen",
+    "media_shares.new.title": "Medien\u00adfreigabe hinzufügen",
     "media_shares.plex.by_hand": "Von Hand anlegen",
     "media_shares.plex.checking": "Prüfe …",
     "media_shares.plex.create": ":count Freigaben anlegen",
