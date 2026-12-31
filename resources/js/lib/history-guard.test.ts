@@ -2,13 +2,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { guardHistory, noteAccount, timeRequests } from './history-guard';
+import {
+    guardHistory,
+    judge,
+    noteAccount,
+    timeRequests,
+} from './history-guard';
 import type { Visits } from './history-guard';
 
 function fakeWindow(
     state: unknown,
     type = 'navigate',
     documentAccount?: number | null,
+    timing?: { timeOrigin: number; requestStart: number },
 ) {
     const listeners: [string, (event: never) => void][] = [];
     const history = {
@@ -52,7 +58,12 @@ function fakeWindow(
         localStorage: storage(shared),
         history,
         location: { reload },
-        performance: { getEntriesByType: () => [{ type }] },
+        performance: {
+            timeOrigin: timing?.timeOrigin,
+            getEntriesByType: () => [
+                { type, requestStart: timing?.requestStart },
+            ],
+        },
         addEventListener: (name: string, listener: (event: never) => void) =>
             listeners.push([name, listener]),
     } as unknown as Window;
@@ -190,7 +201,45 @@ describe('the account of a tab', () => {
     });
 });
 
-describe('a late answer', () => {
+describe('the decision for a page of the server', () => {
+    const now = 1_000;
+    const noted = {
+        nothing: null,
+        unreadable: undefined,
+        'a time ahead of the clock': { account: '7', heard: 1_001 },
+        'the same account': { account: '7', heard: 500 },
+        'another account': { account: '8', heard: 500 },
+    };
+    const asked = { before: 499, after: 500, unknown: undefined };
+
+    // Every combination; the verdict of each, asked before / after / unknown.
+    it.each([
+        ['nothing', false, 'anew', 'anew', 'anew'],
+        ['nothing', true, 'anew', 'anew', 'anew'],
+        ['unreadable', false, 'reset', 'reset', 'reset'],
+        ['unreadable', true, 'reset', 'reset', 'reset'],
+        ['a time ahead of the clock', false, 'reset', 'reset', 'reset'],
+        ['a time ahead of the clock', true, 'reset', 'reset', 'reset'],
+        ['the same account', false, 'keep', 'keep', 'keep'],
+        ['the same account', true, 'keep', 'keep', 'keep'],
+        ['another account', false, 'stale', 'anew', 'anew'],
+        ['another account', true, 'anew', 'anew', 'anew'],
+    ] as const)(
+        'noted %s, loaded again %s',
+        (stored, reloaded, before, after, unknown) => {
+            const verdict = (askedAt: number | undefined) =>
+                judge(noted[stored], '7', askedAt, now, reloaded);
+
+            expect([
+                verdict(asked.before),
+                verdict(asked.after),
+                verdict(asked.unknown),
+            ]).toEqual([before, after, unknown]);
+        },
+    );
+});
+
+describe('a stale page', () => {
     afterEach(() => {
         vi.useRealTimers();
     });
@@ -200,7 +249,7 @@ describe('a late answer', () => {
         vi.setSystemTime(time);
     }
 
-    it('is one asked for before this browser heard of another account, and drops the key', () => {
+    it('drops the key, becomes nobody the other tabs hear of, and is asked for again once only', () => {
         const { win, tab, shared } = fakeWindow(null);
         at(200_000);
         noteAccount({ accountId: null }, win);
@@ -211,20 +260,35 @@ describe('a late answer', () => {
         );
 
         expect(tab.has('historyKey')).toBe(false);
-        // It does not become the account the other tabs hear of.
         expect(shared.get('tesserarr.last-answer')).toContain('"account":""');
+        // Stale again after the reload: what the server says counts.
+        expect(noteAccount({ accountId: 7, askedAt: 199_000 }, win)).toBe(true);
+        expect(shared.get('tesserarr.last-answer')).toContain('"account":"7"');
+        expect(tab.has('tesserarr.reloaded')).toBe(false);
     });
 
+    // A document asked for before another tab signed out, run after that.
     it.each([
-        ['one asked for after that', 8, 201_000],
-        ['one about the same account', 7, 199_000],
-        ['the page of a document', 8, undefined],
-    ])('is not %s', (_name, accountId, askedAt) => {
-        const { win } = fakeWindow(null);
-        at(200_000);
-        noteAccount({ accountId: 7 }, win);
+        ['asked for before the sign-out', 199_000, 1],
+        ['asked for after it', 201_000, 0],
+    ])('as a document %s', (_name, requestStart, reloads) => {
+        const { win, reload, shared, tab, last } = fakeWindow(
+            null,
+            'navigate',
+            7,
+            { timeOrigin: 0, requestStart },
+        );
+        at(202_000);
+        tab.set('tesserarr.tab-account', '7');
+        last('', 200_000);
 
-        expect(noteAccount({ accountId, askedAt }, win)).toBe(true);
+        guardHistory(win);
+
+        expect(reload).toHaveBeenCalledTimes(reloads);
+        expect(shared.get('tesserarr.last-answer')).toContain(
+            reloads ? '"account":""' : '"account":"7"',
+        );
+        expect(tab.has('historyKey')).toBe(reloads === 0);
     });
 
     it('is not the sign-out asked for while another answer of the account came in', () => {
@@ -239,26 +303,17 @@ describe('a late answer', () => {
         );
     });
 
-    // The clock of the browser is set back and the account changes: the first answer looks late and the page is
-    // loaded again; the loaded document notes the account, and nothing after it is late.
-    it('costs one reload after the clock was set back', () => {
-        const { win, shared } = fakeWindow(null);
+    it('is not one after the clock was set back: the note is written anew and the key dropped', () => {
+        const { win, shared, tab } = fakeWindow(null);
         at(1_000_000);
         noteAccount({ accountId: 7 }, win);
         vi.setSystemTime(900_000);
-        expect(noteAccount({ accountId: 8, askedAt: 900_000 }, win)).toBe(
-            false,
-        );
 
-        noteAccount({ accountId: 8 }, win);
+        expect(noteAccount({ accountId: 7, askedAt: 900_000 }, win)).toBe(true);
 
+        expect(tab.has('historyKey')).toBe(false);
         expect(shared.get('tesserarr.last-answer')).toBe(
-            '{"account":"8","heard":900000}',
-        );
-        vi.setSystemTime(901_000);
-        expect(noteAccount({ accountId: 8, askedAt: 900_500 }, win)).toBe(true);
-        expect(noteAccount({ accountId: null, askedAt: 900_500 }, win)).toBe(
-            true,
+            '{"account":"7","heard":900000}',
         );
     });
 

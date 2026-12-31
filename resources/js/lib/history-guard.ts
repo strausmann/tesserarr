@@ -19,6 +19,9 @@ const TAB_ACCOUNT = 'tesserarr.tab-account';
 /** The last answer any tab heard. Its own name for its own form: a value written by an earlier build is left alone. */
 const LAST_ANSWER = 'tesserarr.last-answer';
 
+/** Set while the tab loads a stale page again, so that it does that once only. */
+const RELOADED = 'tesserarr.reloaded';
+
 /** Without the key Inertia cannot read a kept page and asks the server. */
 export function forgetHistory(win: Window = window): void {
     try {
@@ -31,14 +34,14 @@ export function forgetHistory(win: Window = window): void {
 /** What an answer of the server says about the sign-in (shared props, HandleInertiaRequests). */
 export type Heard = {
     accountId?: number | string | null;
-    /** When this browser asked, in milliseconds (timeRequests); unset for the page of a document. */
+    /** When this browser asked, in milliseconds; unset where that is not known. */
     askedAt?: number;
     /** How long an idle sign-in lasts, in seconds. */
     sessionSeconds?: number | null;
 };
 
 /** The account a tab of this browser last heard of, and since when, in milliseconds. */
-type Last = { account: string; heard: number };
+export type Last = { account: string; heard: number };
 
 /** On the visit itself, so that it goes along when Inertia copies the visit. */
 const ASKED = Symbol('askedAt');
@@ -91,28 +94,78 @@ function lastHeard(win: Window): Last | null | undefined {
 }
 
 /**
- * Notes who an answer of the server was for: pages kept for another one are dropped. False for a late answer, one
- * asked for before this browser heard of another account (this tab or any other): it says nothing about who is signed
- * in now, and what it shows must not stay. Only times of this browser are compared, and the page of a document is
- * never late: after its clock was set back, one reload notes the account again.
+ * The one decision for every page of the server: a document, an answer, a partial reload. Only times of this browser
+ * are compared.
+ *
+ * | noted before               | asked            | reloaded for it | verdict                              |
+ * |----------------------------|------------------|-----------------|--------------------------------------|
+ * | nothing                    | any              | any             | anew: note it                        |
+ * | unreadable, or later than now (a clock set back) | any | any | reset: drop the key, note it   |
+ * | the same account           | any              | any             | keep: note it, since as before       |
+ * | another account            | before the note  | no              | stale: drop the key, note nothing    |
+ * | another account            | before the note  | yes             | anew: the server's answer counts     |
+ * | another account            | after or unknown | any             | anew                                 |
+ */
+export function judge(
+    last: Last | null | undefined,
+    account: string,
+    askedAt: number | undefined,
+    now: number,
+    reloaded: boolean,
+): 'keep' | 'anew' | 'reset' | 'stale' {
+    if (last === null) {
+        return 'anew';
+    }
+    if (last === undefined || last.heard > now) {
+        return 'reset';
+    }
+    if (last.account === account) {
+        return 'keep';
+    }
+
+    return askedAt !== undefined && askedAt < last.heard && !reloaded
+        ? 'stale'
+        : 'anew';
+}
+
+/** Whether the page was loaded again for a stale one; false where that cannot be noted, so nothing loops. */
+function reloadedFor(win: Window): boolean {
+    try {
+        return win.sessionStorage.getItem(RELOADED) !== null;
+    } catch {
+        return false;
+    }
+}
+
+/** Notes that the page is loaded again; false where that cannot be noted, and then it is not. */
+function noteReload(win: Window): boolean {
+    try {
+        win.sessionStorage.setItem(RELOADED, '1');
+
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Notes who a page of the server was for: pages kept for another one are dropped. False for a stale one, asked for
+ * before this browser heard of another account (this tab or any other): it says nothing about who is signed in now,
+ * what it shows must not stay, and it is to be loaded again. Never twice in a row.
  */
 export function noteAccount(heard: Heard, win: Window = window): boolean {
     const account = String(heard.accountId ?? '');
     const last = lastHeard(win);
-    if (
-        last &&
-        last.account !== account &&
-        heard.askedAt !== undefined &&
-        heard.askedAt < last.heard
-    ) {
+    const now = Date.now();
+    const verdict = judge(last, account, heard.askedAt, now, reloadedFor(win));
+    if (verdict === 'reset' || verdict === 'stale') {
         forgetHistory(win);
-
-        return false;
     }
-    if (last === undefined) {
-        forgetHistory(win);
+    if (verdict === 'stale') {
+        return !noteReload(win);
     }
     try {
+        win.sessionStorage.removeItem(RELOADED);
         const before = win.sessionStorage.getItem(TAB_ACCOUNT);
         if (before !== null && before !== account) {
             forgetHistory(win);
@@ -121,10 +174,10 @@ export function noteAccount(heard: Heard, win: Window = window): boolean {
         win.localStorage.setItem(
             LAST_ANSWER,
             // Since when: only a change of the account moves it, so that an answer asked for just before another
-            // one of the same account is not late.
+            // one of the same account is not stale.
             JSON.stringify({
                 account,
-                heard: last?.account === account ? last.heard : Date.now(),
+                heard: verdict === 'keep' ? last?.heard : now,
             }),
         );
     } catch {
@@ -133,7 +186,7 @@ export function noteAccount(heard: Heard, win: Window = window): boolean {
     }
     documents.set(win, {
         account,
-        heard: Date.now(),
+        heard: now,
         lifetime: heard.sessionSeconds ?? null,
     });
 
@@ -167,7 +220,17 @@ function dropIfBehind(win: Window): void {
     }
 }
 
-/** The page the server put into this document (@inertiajs/core, initialPage). */
+/** When this browser asked for the document, by its own clock. */
+function documentAskedAt(win: Window): number | undefined {
+    const [entry] = win.performance.getEntriesByType(
+        'navigation',
+    ) as PerformanceNavigationTiming[];
+    const asked = entry?.requestStart || entry?.fetchStart;
+
+    return asked ? win.performance.timeOrigin + asked : undefined;
+}
+
+/** The page the server put into this document (@inertiajs/core, initialPage); a stale one is loaded again. */
 function noteDocumentAccount(win: Window): void {
     const script = win.document.querySelector(
         'script[data-page="app"][type="application/json"]',
@@ -176,7 +239,9 @@ function noteDocumentAccount(win: Window): void {
         return;
     }
     const { props } = JSON.parse(script.textContent) as { props: Heard };
-    noteAccount(props, win);
+    if (!noteAccount({ ...props, askedAt: documentAskedAt(win) }, win)) {
+        win.location.reload();
+    }
 }
 
 /** An entry that holds a page anybody at this browser can read: there is one, and it is not encrypted. */
