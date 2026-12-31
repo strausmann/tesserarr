@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\Process;
 beforeEach(fn () => (new RolesSeeder)->run());
 
 afterEach(function () {
-    foreach (['sessions', 'cache', 'app_settings', 'invitations', 'identities', 'model_has_roles', 'users'] as $table) {
+    foreach (['sessions', 'cache', 'app_settings', 'invitations', 'identities', 'oidc_providers', 'model_has_roles', 'users'] as $table) {
         DB::table($table)->delete();
     }
     (new RolesSeeder)->run();
@@ -194,3 +194,24 @@ it('refuses to switch Plex off for an account that gets its first way while the 
         ->and($switch)->toBe(['applied' => false, 'affected' => 1])
         ->and(app(Settings::class)->get('login.plex.enabled'))->toBeTrue();
 })->with(['a second factor', 'a recovery link redeemed with Plex']);
+
+it('refuses to switch a provider off for an account that allows its link again while the switch is under way', function () {
+    User::factory()->operator()->create(['username' => 'race-op']);
+    $provider = oidcProvider('race');
+    // A recovery switched the link off; the password is the way of the account.
+    $user = User::factory()->withRole(Roles::USER)->create(['username' => 'race-allow']);
+    $identity = $user->identities()->create(['method' => 'oidc', 'provider_key' => $provider->key(), 'subject' => 'race-allow', 'email' => null]);
+    $identity->forceFill(['disabled_at' => now()])->save();
+
+    // The operator has made the change and has not counted yet; the holder swaps the password for the link.
+    [$switch, $other, $forced] = oneAfterTheOther(
+        ['point' => 'login-methods.check', 'command' => ['DisableProvider', 'race-op', (string) $provider->getKey()]],
+        ['AllowAgainAndRemovePassword', (string) $user->id, (string) $identity->getKey()],
+        secondWaits: false,
+    );
+
+    expect($forced)->toBeTrue('the holder did not swap the ways while the operator was held')
+        ->and($other['swapped'])->toBeTrue()
+        ->and($switch)->toBe(['applied' => false, 'affected' => 1])
+        ->and($provider->fresh()?->enabled)->toBeTrue();
+});

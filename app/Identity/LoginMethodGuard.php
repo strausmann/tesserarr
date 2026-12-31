@@ -100,9 +100,8 @@ final class LoginMethodGuard
      * Order: the change (row locks), then the exclusive lock of the guard, then the accounts are read and counted.
      * Nothing is counted before the lock: an account that gets a way meanwhile would be missed.
      * A self-service removal, the creation of a Plex or header identity and a link hold the lock shared, so each of them
-     * is either counted here or waits and sees the result. For a provider of OIDC the accounts are read before the
-     * change (the caller holds the row of the provider: nothing binds to it meanwhile). The change switches the method
-     * off and removes no identity: the count needs them.
+     * is either counted here or waits and sees the result. The change switches the method off and removes no identity:
+     * the count needs them.
      *
      * @param  callable(): mixed  $change
      *
@@ -112,7 +111,6 @@ final class LoginMethodGuard
     {
         $this->db->transaction(function () use ($method, $providerKey, $change): void {
             $keys = $this->usableKeys($method, $providerKey);
-            $before = $this->holders($method, $keys);
             LiveSession::lockActor();
 
             $change();
@@ -120,7 +118,7 @@ final class LoginMethodGuard
             $this->lockAll(exclusive: true);
 
             // Both under the lock, and in this order: an account that gets a way between the two reads is counted.
-            $without = $this->withoutAWay($providerKey !== null ? $before : $this->holders($method, $keys));
+            $without = $this->withoutAWay($this->holders($method, $keys));
             $anyway = $this->withoutAWay($without, LoginMethod::from($method), $keys);
             $lost = count(array_diff($without, $anyway));
             if ($lost > 0) {
