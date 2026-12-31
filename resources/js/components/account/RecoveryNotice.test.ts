@@ -147,6 +147,7 @@ describe('the notice after a recovery', () => {
         await settle();
         expect(confirmation.ensureConfirmed).toHaveBeenLastCalledWith(
             'remove_passkey',
+            // No strings in this test: t() answers with the key.
             'confirmation.action.remove_passkey',
         );
         expect(inertia.router.delete).toHaveBeenLastCalledWith(
@@ -221,6 +222,99 @@ describe('the notice after a recovery', () => {
             expect(text).not.toMatch(/[{}]|(?<=\s):[a-z]+\b/);
             expect(text).toContain('Company');
             expect(text).toContain('alice@example.org');
+        },
+    );
+
+    it.each([
+        ['en', en as Record<string, string>],
+        ['de', de as Record<string, string>],
+    ])(
+        'names every action in the confirmation dialog in words (%s)',
+        async (_, lines) => {
+            render(recovery(), lines);
+            const asked = async (button: string, nth: number) => {
+                confirmation.ensureConfirmed.mockResolvedValueOnce(false);
+                named(lines[button])[nth].click();
+                await settle();
+                const call = confirmation.ensureConfirmed.mock
+                    .lastCall as unknown as string[];
+
+                return call[1];
+            };
+
+            expect(await asked('account.recovery.allow', 0)).toBe(
+                lines['confirmation.action.allow_sign_in'],
+            );
+            expect(await asked('account.recovery.remove', 1)).toBe(
+                lines['confirmation.action.remove_passkey'].replace(
+                    ':name',
+                    'Old phone',
+                ),
+            );
+            expect(await asked('account.recovery.remove', 2)).toBe(
+                lines['confirmation.action.allow_sign_in'],
+            );
+        },
+    );
+
+    it('answers a waiting way with a rejection after a fresh confirmation, and says what to do if it was theirs', async () => {
+        render(
+            recovery({
+                waiting: { method: 'password', name: null },
+                factor: true,
+            }),
+        );
+
+        expect(document.body.textContent).toContain(
+            'account.recovery.accept_other_way',
+        );
+        named('account.recovery.reject')[0].click();
+        await settle();
+
+        expect(confirmation.ensureConfirmed).toHaveBeenLastCalledWith(
+            'answer_recovery',
+            'confirmation.action.answer_recovery',
+        );
+        expect(inertia.router.post).toHaveBeenLastCalledWith(
+            '/account/recovery/reject',
+            {},
+            expect.anything(),
+        );
+    });
+
+    it('offers no answer without a second factor, and says why', () => {
+        render(
+            recovery({
+                waiting: { method: 'password', name: null },
+                factor: false,
+            }),
+        );
+
+        expect(named('account.recovery.reject')).toHaveLength(0);
+        expect(document.body.textContent).toContain(
+            'account.recovery.no_factor',
+        );
+    });
+
+    it.each([
+        ['account.recovery.reviewed', { switched_off: [] }],
+        [
+            'account.recovery.reject',
+            { waiting: { method: 'password', name: null }, factor: true },
+        ],
+    ])(
+        'moves the focus to the heading of the page after %s',
+        async (button, more) => {
+            document.body.innerHTML =
+                '<h1 class="tr-page-title" tabindex="-1">Account</h1>';
+            render(recovery(more));
+
+            named(button)[0].click();
+            await settle();
+            const options = inertia.router.post.mock.calls[0][2];
+            options.onSuccess();
+
+            expect(document.activeElement?.tagName).toBe('H1');
         },
     );
 });

@@ -12,9 +12,9 @@ use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 
 /**
- * The name an account is shown with: up to 255 characters, no control or
- * formatting characters (no terminal escape sequences, no bidi overrides) and
- * nothing else invisible (NameForm).
+ * The name an account is shown with: up to 255 characters, no control
+ * characters or bidi overrides and nothing invisible that its writing does
+ * not need (NameForm::hasHidden: emoji sequences and joiners stay).
  * Empty means "show the username".
  */
 final class DisplayName implements ValidationRule
@@ -23,8 +23,13 @@ final class DisplayName implements ValidationRule
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        if (! is_string($value) || mb_strlen($value) > self::MAX || NameForm::hasInvisible($value)) {
-            $fail('validation.display_name.format')->translate(['max' => self::MAX]);
+        if (! is_string($value) || NameForm::hasHidden($value)) {
+            $fail('validation.display_name.format')->translate();
+
+            return;
+        }
+        if (mb_strlen($value) > self::MAX) {
+            $fail('validation.display_name.length')->translate(['max' => self::MAX]);
         }
     }
 }

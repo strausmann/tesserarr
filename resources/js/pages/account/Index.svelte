@@ -76,7 +76,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <div class="tr-page">
     <header class="tr-page-header">
         <div>
-            <h1 class="tr-page-title">{t('account.title')}</h1>
+            <h1 class="tr-page-title" tabindex="-1">{t('account.title')}</h1>
             <p class="tr-lead">
                 {t('account.lead', { name: shown, username: account.username })}
             </p>

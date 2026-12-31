@@ -14,6 +14,7 @@ use App\Identity\Header\HeaderAuthMisconfigured;
 use App\Identity\Oidc\OidcProvider;
 use App\Identity\Oidc\OidcProviderRegistry;
 use App\Mfa\LiveSession;
+use App\Mfa\MfaPolicy;
 use App\Models\User;
 use Illuminate\Database\ConnectionInterface;
 
@@ -52,6 +53,7 @@ final class LoginMethodGuard
         private readonly ConnectionInterface $db,
         private readonly LoginMethodSettings $settings,
         private readonly OidcProviderRegistry $providers,
+        private readonly MfaPolicy $mfa,
     ) {}
 
     /**
@@ -91,13 +93,15 @@ final class LoginMethodGuard
      * (#222, ADR-0025). Rolled back and SignInMethodsInUse thrown, naming how many accounts.
      *
      * Which accounts count: those that hold such a usable identity, are not locked, and have no usable way in after the
-     * change. An account that had none before loses nothing, and a locked account cannot sign in anyway (its unlocking
-     * is the operator's act, ADR-0025). The count is set-based (lostAmong()) and equals methods() == 0 for each account.
+     * change. An account that would have none with the method still on loses nothing, and a locked account cannot sign
+     * in anyway (its unlocking is the operator's act, ADR-0025). The count is set-based (withoutAWay()) and equals
+     * methods() == 0 for each account.
      *
-     * Order: the change first (row locks), then the exclusive lock of the guard, then the accounts are read and counted.
+     * Order: the change (row locks), then the exclusive lock of the guard, then the accounts are read and counted.
+     * Nothing is counted before the lock: an account that gets a way meanwhile would be missed.
      * A self-service removal, the creation of a Plex or header identity and a link hold the lock shared, so each of them
-     * is either counted here or waits and sees the result. For a provider of OIDC the accounts are read before the
-     * change (the caller holds the row of the provider: nothing binds to it meanwhile), because the change deletes them.
+     * is either counted here or waits and sees the result. The change switches the method off and removes no identity:
+     * the count needs them.
      *
      * @param  callable(): mixed  $change
      *
@@ -107,14 +111,16 @@ final class LoginMethodGuard
     {
         $this->db->transaction(function () use ($method, $providerKey, $change): void {
             $keys = $this->usableKeys($method, $providerKey);
-            $before = $providerKey !== null ? $this->holders($method, $keys) : null;
             LiveSession::lockActor();
 
             $change();
             $this->barrier->reached('login-methods.check');
             $this->lockAll(exclusive: true);
 
-            $lost = $this->lostAmong($before ?? $this->holders($method, $keys));
+            // Both under the lock, and in this order: an account that gets a way between the two reads is counted.
+            $without = $this->withoutAWay($this->holders($method, $keys));
+            $anyway = $this->withoutAWay($without, LoginMethod::from($method), $keys);
+            $lost = count(array_diff($without, $anyway));
             if ($lost > 0) {
                 throw new SignInMethodsInUse($lost);
             }
@@ -200,36 +206,52 @@ final class LoginMethodGuard
     }
 
     /**
-     * How many of the accounts $ids have no usable way to sign in now: the set-based form of methods() == 0, in a
+     * Which of the accounts $ids have no usable way to sign in now: the set-based form of methods() == 0, in a
      * query per thousand accounts. The two must agree (a test holds them against each other).
      *
+     * With $stillOn, the method counts as on at $keys although it is switched off by now: who has no way then
+     * either loses nothing with it.
+     *
      * @param  list<int>  $ids
+     * @param  list<string>  $keys
+     * @return list<int>
      */
-    private function lostAmong(array $ids): int
+    private function withoutAWay(array $ids, ?LoginMethod $stillOn = null, array $keys = []): array
     {
         $oidc = array_map(fn (int $id) => OidcProvider::KEY_PREFIX.$id, $this->providers->enabledIds());
-        $plex = $this->settings->enabled(LoginMethod::Plex);
+        if ($stillOn === LoginMethod::Oidc) {
+            $oidc = array_values(array_unique([...$oidc, ...$keys]));
+        }
+        $plex = $stillOn === LoginMethod::Plex || $this->settings->enabled(LoginMethod::Plex);
         $header = $this->settings->enabled(LoginMethod::Header) ? $this->headerKey() : null;
         $header = $header !== null && $this->identityUsable('header', $header) ? $header : null;
-        $password = $this->settings->enabled(LoginMethod::Password);
-        $passkey = $this->settings->enabled(LoginMethod::Passkey);
+        if ($stillOn === LoginMethod::Header) {
+            $header = $keys[0] ?? $header;
+        }
+        $password = $stillOn === LoginMethod::Password || $this->settings->enabled(LoginMethod::Password);
+        $passkey = $stillOn === LoginMethod::Passkey || $this->settings->enabled(LoginMethod::Passkey);
 
         // As methodsOf(): the new way of a recovery that still waits for the second factor counts only where the account
         // has no other way that is not switched off, whether or not that other one is on today.
+        // An identity that waits for an own factor the account does not have signs nobody in (OidcSignIn refuses it).
+        $factor = '(users.two_factor_secret is not null and users.two_factor_confirmed_at is not null'
+            .' or exists (select 1 from passkeys f where f.user_id = users.id))';
         $noted = "users.recovery_pending->>'way'";
         $notedId = "(users.recovery_pending->>'id')::bigint";
         $unproven = '(users.recovery_pending is not null and (exists (select 1 from passkeys k where k.user_id = users.id and k.disabled_at is null)'
             ." or exists (select 1 from identities o where o.user_id = users.id and o.disabled_at is null and o.method not in ('password', 'passkey')"
+            ." and (o.requires_own_factor = false or {$factor})"
             ." and not ({$noted} = 'identity' and o.id = {$notedId}))"
             ." or ({$noted} <> 'password' and users.password is not null and users.password_disabled_at is null)))";
-        $lost = 0;
+        $lost = [];
         foreach (array_chunk($ids, self::CHUNK) as $chunk) {
-            $lost += $this->db->table('users')->whereIn('id', $chunk)
+            $found = $this->db->table('users')->whereIn('id', $chunk)
                 ->when($password, fn ($query) => $query->where(fn ($none) => $none->whereNull('password')->orWhereNotNull('password_disabled_at')
                     ->orWhereRaw("({$unproven} and {$noted} = 'password')")))
                 ->when($passkey, fn ($query) => $query->whereNotExists(fn ($sub) => $sub->selectRaw('1')->from('passkeys')->whereColumn('passkeys.user_id', 'users.id')->whereNull('passkeys.disabled_at')))
-                ->whereNotExists(function ($sub) use ($oidc, $plex, $header, $unproven, $noted, $notedId): void {
+                ->whereNotExists(function ($sub) use ($oidc, $plex, $header, $unproven, $noted, $notedId, $factor): void {
                     $sub->selectRaw('1')->from('identities')->whereColumn('identities.user_id', 'users.id')->whereNull('identities.disabled_at')
+                        ->whereRaw("(identities.requires_own_factor = false or {$factor})")
                         ->whereRaw("not ({$unproven} and {$noted} = 'identity' and identities.id = {$notedId})")->where(function ($any) use ($oidc, $plex, $header): void {
                             $any->whereRaw('false');
                             if ($oidc !== []) {
@@ -243,7 +265,10 @@ final class LoginMethodGuard
                             }
                         });
                 })
-                ->count();
+                ->pluck('id');
+            foreach ($found as $id) {
+                $lost[] = (int) $id;
+            }
         }
 
         return $lost;
@@ -276,7 +301,11 @@ final class LoginMethodGuard
         $usable = $user?->hasPassword() === true;
         $passkeys = (int) $this->db->table('passkeys')->where('user_id', $id)->whereNull('disabled_at')->count();
         $identities = $this->db->table('identities')->where('user_id', $id)->whereNull('disabled_at')
-            ->whereNotIn('method', [LoginMethod::Password->value, LoginMethod::Passkey->value])->get(['id', 'method', 'provider_key']);
+            ->whereNotIn('method', [LoginMethod::Password->value, LoginMethod::Passkey->value])->get(['id', 'method', 'provider_key', 'requires_own_factor']);
+        // An identity that waits for an own factor the account does not have signs nobody in (OidcSignIn::result).
+        if ($user !== null && ! $this->mfa->hasSecondFactor($user)) {
+            $identities = $identities->reject(fn (object $identity): bool => (bool) $identity->requires_own_factor);
+        }
         $noted = $user?->recovery_pending;
         if ($noted !== null) {
             $others = $identities->reject(fn (object $identity): bool => $noted['way'] === DisabledSignIns::IDENTITY && (int) $identity->id === $noted['id']);

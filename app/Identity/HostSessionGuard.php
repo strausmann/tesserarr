@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Identity;
 
+use App\Models\User;
 use Illuminate\Auth\AuthManager;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Foundation\Application;
@@ -45,6 +46,27 @@ final class HostSessionGuard extends SessionGuard
     public function getName(): string
     {
         return 'login_'.$this->name.'_'.sha1(SessionGuard::class); // nosemgrep: php.lang.security.weak-crypto.weak-crypto (the framework's cookie and session key names, not a secret)
+    }
+
+    /** Did this browser send a "remember me" of $user that still counts: was "keep me signed in" chosen? */
+    public function remembers(User $user): bool
+    {
+        $recaller = $this->recaller();
+        $token = (string) $user->getRememberToken();
+
+        return $recaller !== null && $recaller->valid() && $token !== ''
+            && hash_equals((string) $user->getAuthIdentifier(), (string) $recaller->id())
+            && hash_equals($token, (string) $recaller->token());
+    }
+
+    /**
+     * A new "remember me" for the signed-in browser, after a change of its account took the old one (ADR-0037).
+     * No sign-in: no event, the session stays as it is.
+     */
+    public function renewRemember(User $user): void
+    {
+        $this->cycleRememberToken($user);
+        $this->queueRecallerCookie($user);
     }
 
     public function getRecallerName(): string

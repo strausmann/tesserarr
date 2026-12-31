@@ -205,7 +205,7 @@ describe('Users', () => {
         const text = document.body.textContent ?? '';
         expect(text).toContain('roles.name.operator');
         expect(text).toContain('Example');
-        expect(text).toContain('users.local_only');
+        expect(text).toContain('users.no_way');
         expect(text).not.toContain('@');
     });
 
@@ -843,7 +843,7 @@ describe('on a phone', () => {
         expect(lines).toHaveLength(2);
         expect(lines[0].textContent).toContain('alice');
         expect(lines[0].textContent).toContain('users.you');
-        expect(lines[0].textContent).toContain('users.local_only');
+        expect(lines[0].textContent).toContain('users.no_way');
         expect(lines[0].querySelector('.tr-tag--bad')?.textContent).toContain(
             'users.locked',
         );

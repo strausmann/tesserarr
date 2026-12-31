@@ -133,7 +133,9 @@ final class OidcProviderController extends Controller
         $switchingOff = in_array('enabled', $changed, true) && ! $oidcProvider->enabled;
         try {
             $this->db->transaction(function () use ($oidcProvider, $changed, $switchingOff): void {
-                $this->lockProviderThenActor($oidcProvider);
+                // What is changed, confirmed and logged above is the row as it was read. Another operator wrote it
+                // since then: nothing is written over their change.
+                $this->assertUnchanged($oidcProvider, $this->lockProviderThenActor($oidcProvider));
                 if (array_intersect($changed, self::IDENTITY_FIELDS) !== [] && $this->hasIdentities($oidcProvider)) {
                     throw ValidationException::withMessages(['issuer' => __('oidc.identity_fields_locked')]);
                 }
@@ -168,13 +170,18 @@ final class OidcProviderController extends Controller
             $removed = $this->db->transaction(function () use ($oidcProvider): int {
                 // A sign-in that binds an identity holds the row FOR SHARE, so no
                 // identity is made after the delete below and left without its provider.
-                $this->lockProviderThenActor($oidcProvider);
-                $count = 0;
-                // Refused while an account would be left without a usable way in (ADR-0025).
-                $this->loginMethods->assertNoneLockedOut(LoginMethod::Oidc->value, $oidcProvider->key(), function () use ($oidcProvider, &$count): void {
-                    $count = Identity::query()->where('method', LoginMethod::Oidc->value)->where('provider_key', $oidcProvider->key())->delete();
-                    $oidcProvider->delete();
+                // The row as it is under the lock: saved from the one read above, a switch-off of a provider that
+                // was switched on since then would write nothing, and the check below would count nobody.
+                $locked = $this->lockProviderThenActor($oidcProvider);
+                $identities = Identity::query()->where('method', LoginMethod::Oidc->value)->where('provider_key', $locked->key());
+                // Refused while an account would be left without a usable way in (ADR-0025). The count looks at the
+                // identities, so the check only switches the provider off; they are removed after it.
+                $this->loginMethods->assertNoneLockedOut(LoginMethod::Oidc->value, $locked->key(), function () use ($locked, $identities): void {
+                    (clone $identities)->orderBy('id')->lockForUpdate()->pluck('id');
+                    $locked->forceFill(['enabled' => false])->save();
                 });
+                $count = (clone $identities)->delete();
+                $locked->delete();
 
                 return $count;
             });
@@ -228,11 +235,25 @@ final class OidcProviderController extends Controller
     /**
      * The order of a sign-in that binds an identity, and of a link (OidcSignIn::whileProviderUnchanged): the row of the
      * provider first, the account after it. The other way round, two sessions of one operator could deadlock.
+     *
+     * Returns the provider as it is under the lock; one that is gone by then is not found (404).
      */
-    private function lockProviderThenActor(OidcProvider $provider): void
+    private function lockProviderThenActor(OidcProvider $provider): OidcProvider
     {
-        $this->db->table('oidc_providers')->where('id', $provider->getKey())->lockForUpdate()->first(['id']);
+        $locked = OidcProvider::query()->whereKey($provider->getKey())->lockForUpdate()->firstOrFail();
         LiveSession::lockActor();
+
+        return $locked;
+    }
+
+    /** Refuses a change that was made up from another state of the provider than the locked one. */
+    private function assertUnchanged(OidcProvider $read, OidcProvider $locked): void
+    {
+        foreach ([...self::FIELDS, 'client_secret'] as $field) {
+            if ($read->getRawOriginal($field) !== $locked->getRawOriginal($field)) {
+                throw ValidationException::withMessages(['enabled' => __('oidc.changed_meanwhile')]);
+            }
+        }
     }
 
     private function hasIdentities(OidcProvider $provider): bool

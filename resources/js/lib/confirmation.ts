@@ -38,7 +38,8 @@ export type SecurityAction =
     | 'reset_factors'
     | 'change_role'
     | 'mfa_policy'
-    | 'allow_sign_in';
+    | 'allow_sign_in'
+    | 'answer_recovery';
 
 export type ProofKind =
     | 'passkey'

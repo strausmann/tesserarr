@@ -56,6 +56,17 @@ final class InvitationStore
     }
 
     /**
+     * Gives the own reservation back: the invitation is free for any way again. The count of reservations stays.
+     */
+    public function release(string $tokenHash, string $reservationHash): void
+    {
+        $this->db->update(<<<'SQL'
+            update invitations set reserved_until = null, reservation_hash = null, reserved_user_id = null, updated_at = now()
+            where token_hash = ? and reservation_hash = ? and redeemed_at is null
+            SQL, [$tokenHash, $reservationHash]);
+    }
+
+    /**
      * Holds the invitation for one redemption until $until (task 11: the
      * account is made in several steps). At most MAX_RESERVATIONS times.
      *

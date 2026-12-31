@@ -296,7 +296,7 @@ it('refuses a redemption with a switched-off method', function () {
     $invitation = reserveInvitation(newInvitation());
 
     $this->post("/invite/{$invitation}/password", ['username' => 'kim', 'password' => 'a-long-password-1', 'password_confirmation' => 'a-long-password-1'])
-        ->assertForbidden();
+        ->assertRedirect(route('invite.show'))->assertSessionHasErrors(['token' => __('invitations.redeem.method_off')]);
     expect(User::query()->count())->toBe(0);
 });
 

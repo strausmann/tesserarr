@@ -11,7 +11,10 @@ Every person who uses Tesserarr has one account. New accounts come in through an
 - **Username.** The name you sign in with: 3 to 64 characters, lower case, letters, digits, dot, underscore and dash. A
   username never contains `@`, so it cannot be mistaken for an e-mail address. `Max` and `max` are the same name.
   Everyone can change their own username under *Account*; the change is logged.
-- **Display name.** The name others see. Control characters are refused.
+  A new username carries no accent mark of another writing, and one that differs from an existing name by accents alone
+  (`josé` next to `jose`) counts as taken. Accounts that already have such a name keep it.
+- **Display name.** The name others see. Emoji and the joiners a script needs are fine; control characters and other
+  invisible characters are refused.
 - **Account address.** Optional. It counts once its owner opened the link sent to it, and it is unique: one address,
   one account. It is encrypted at rest. An operator can enter one on the user's page (*Save and send confirmation
   link*), with a fresh confirmation by second factor; see [Personal data](/tesserarr/admin/privacy/) for the rules.

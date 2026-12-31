@@ -23,6 +23,7 @@ use App\Identity\Identity;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
 use App\Identity\LoginMethod;
+use App\Identity\LoginMethodGuard;
 use App\Identity\NameForm;
 use App\Identity\Rules\Username;
 use App\Identity\UsernameDeriver;
@@ -98,6 +99,7 @@ final class InvitationService
         private readonly AccountContainment $containment,
         private readonly ConcurrencyBarrier $barrier,
         private readonly MfaPolicy $mfa,
+        private readonly LoginMethodGuard $loginMethods,
     ) {}
 
     /**
@@ -344,6 +346,12 @@ final class InvitationService
         throw new InvitationNotRedeemable((string) $reason);
     }
 
+    /** Ends a reservation that cannot be finished, so that the link can be opened again at once. */
+    public function release(Reservation $reservation): void
+    {
+        $this->store->release($reservation->tokenHash, $reservation->hash());
+    }
+
     /**
      * Finishes a reservation (task 11): uses the invitation up with the own
      * reservation (H18: only while it runs), makes the account (with the
@@ -449,6 +457,11 @@ final class InvitationService
                         $this->usedNotice->send($user, $holder, $identity);
                         $this->barrier->reached('recovery.taken');
                     }
+                    // Password and passkey: the switch is read again under the guard's lock, after the account rows
+                    // (the other methods do this in their sign-in). A method switched off meanwhile uses nothing up.
+                    if ($factor !== null && ! $this->loginMethods->enterMethod($claim->method)) {
+                        throw new RedemptionRefused(InvitationNotRedeemable::METHOD_OFF);
+                    }
 
                     return new RedeemedInvitation($user, $invitation->kind);
                 });
@@ -511,6 +524,11 @@ final class InvitationService
         }
 
         $user = $identity->user;
+        // Redeeming and signing in go together: an identity the sign-in would refuse uses nothing up
+        // (OidcSignIn::result, task review I1).
+        if ($identity->requires_own_factor && ! $this->mfa->hasSecondFactor($user)) {
+            return InvitationNotRedeemable::OWN_FACTOR_MISSING;
+        }
         $holder = $invitation->kind === InvitationKind::Recovery ? RecoveryHolder::of($user) : null;
         $this->recordRedemption($user, $invitation, $identity, $claim, $ip, consumed: false);
         if ($holder !== null) {
@@ -897,8 +915,9 @@ final class InvitationService
         if ($name === null) {
             return null;
         }
-        $name = trim(NameForm::withoutInvisible($name));
+        // Cut first: a cut through an emoji sequence leaves a joiner that nothing needs.
+        $name = trim(NameForm::withoutHidden(mb_substr(trim($name), 0, 100)));
 
-        return $name === '' ? null : mb_substr($name, 0, 100);
+        return $name === '' ? null : $name;
     }
 }

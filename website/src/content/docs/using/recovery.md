@@ -58,6 +58,16 @@ without your factor switches nothing off. A password set through the link replac
 When a recovery link is used, your confirmed address gets a mail: when, which new way to sign in, and what to do if it
 was not you (tell your operator at once). It goes to the address and PGP key you had before.
 
+While the new way waits, *My account* offers one answer, confirmed with your passkey or authenticator app.
+**That was not me** removes the new password or linked sign-in, signs out every other session, revokes API access and
+is logged; it is refused where the account would be left without any way to sign in. Your confirmed address gets a
+mail that the new way was thrown away. If the recovery was yours, there is nothing to press: sign in with the new way
+and confirm your second factor, and the old ways are switched off. Until then you cannot remove your last second factor.
+
+A link whose sign-in would be refused is not used up: for example a provider that asks for a second factor of your own
+when the account has none, or a sign-in method that has been switched off. Open the link again, at once, and choose
+another way.
+
 Under *My account*, **This account was recovered** lists what is switched off. Choose **Allow again** for what you know
 and **Remove** for the rest, both with a fresh confirmation (without a second factor: your new password or a fresh
 sign-in at your provider). Removing deletes the block: where automatic linking is on, the same provider account can be

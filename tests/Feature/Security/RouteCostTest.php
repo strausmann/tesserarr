@@ -44,6 +44,7 @@ const WITHOUT_THROTTLE = [
     'account.switched-off.allow' => WRITES,
     'account.switched-off.destroy' => WRITES,
     'account.recovery-reviewed' => WRITES,
+    'account.recovery.reject' => WRITES,
     'account.pgp-key.destroy' => WRITES,
     'account.pgp-key.hold.destroy' => WRITES,
     'appearance.edit' => SHOWS,

@@ -12,7 +12,11 @@ Jede Person, die Tesserarr nutzt, hat ein Konto. Neue Konten entstehen nur über
   Unterstrich und Bindestrich. Ein Benutzername enthält nie `@`, damit er nicht mit einer E-Mail-Adresse verwechselt
   wird. `Max` und `max` sind derselbe Name. Jeder kann seinen eigenen Benutzernamen unter *Konto* ändern; die Änderung
   wird protokolliert.
-- **Anzeigename.** Der Name, den andere sehen. Steuerzeichen werden abgelehnt.
+  Ein neuer Benutzername trägt keine Kombinationszeichen einer anderen Schrift, und ein Name, der sich von einem
+  vorhandenen nur durch Akzente unterscheidet (`josé` neben `jose`), gilt als vergeben. Bestehende Konten behalten
+  ihren Namen.
+- **Anzeigename.** Der Name, den andere sehen. Emoji und die Verbinder, die eine Schrift braucht, sind erlaubt;
+  Steuerzeichen und andere unsichtbare Zeichen werden abgelehnt.
 - **Konto-Adresse.** Freiwillig. Sie gilt, sobald ihr Inhaber den Link geöffnet hat, der an sie geht, und sie ist
   eindeutig: eine Adresse, ein Konto. Sie liegt verschlüsselt in der Datenbank. Ein Betreiber kann sie auf der Seite des
   Nutzers eintragen (*Speichern und Bestätigungslink senden*), mit einer frischen Bestätigung durch den zweiten Faktor; die Regeln stehen unter

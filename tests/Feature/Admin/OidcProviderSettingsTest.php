@@ -209,3 +209,56 @@ it('never flashes the client secret into the session when the form is refused (C
         ->and(session()->getOldInput('display_name'))->toBe('Home sign-in')
         ->and(json_encode(session()->all()))->not->toContain('flash-me-not-secret');
 });
+
+/**
+ * Another operator writes the provider after a request has read it and before it locks it: $values, or with null the
+ * row is gone.
+ *
+ * @param  array<string, mixed>|null  $values
+ */
+function writtenMeanwhile(OidcProvider $provider, ?array $values): void
+{
+    $done = false;
+    OidcProvider::retrieved(function (OidcProvider $read) use (&$done, $provider, $values): void {
+        if ($done || ! $read->is($provider)) {
+            return;
+        }
+        $done = true;
+        $row = DB::table('oidc_providers')->where('id', $provider->getKey());
+        $values === null ? $row->delete() : $row->update($values);
+    });
+}
+
+it('refuses to delete a provider that was switched on after the request had read it', function () {
+    $provider = oidcProvider('home', ['enabled' => false]);
+    $user = User::factory()->withRole(Roles::USER)->create(['password' => null]);
+    app(IdentityLinker::class)->attach($user, new IdentityClaim(LoginMethod::Oidc, $provider->key(), 'only-way'), AttachReason::Invited);
+    writtenMeanwhile($provider, ['enabled' => true]);
+
+    ($this->proved)()->delete(route('settings.oidc.destroy', $provider))
+        ->assertSessionHasErrors(['provider' => __('signin_settings.in_use', ['count' => 1])]);
+
+    expect($provider->fresh()?->enabled)->toBeTrue()
+        ->and($user->identities()->count())->toBe(1);
+});
+
+it('saves nothing over a change another operator made after the request had read the provider', function () {
+    $provider = oidcProvider('home');
+    writtenMeanwhile($provider, ['issuer' => 'https://other-idp.example.net/']);
+
+    ($this->proved)()->put(route('settings.oidc.update', $provider), oidcForm(['client_secret' => 'a-new-synthetic-secret']))
+        ->assertSessionHasErrors(['enabled' => __('oidc.changed_meanwhile')]);
+
+    expect($provider->fresh()?->client_secret)->toBe('synthetic-client-secret')
+        ->and(AuditEntry::query()->where('action', AuditAction::OidcProviderChanged->value)->exists())->toBeFalse();
+});
+
+it('answers not found for a provider that is gone by the time it is locked', function (string $verb, string $route) {
+    $provider = oidcProvider('home');
+    writtenMeanwhile($provider, null);
+
+    ($this->proved)()->{$verb}(route($route, $provider), oidcForm(['client_secret' => 'a-new-synthetic-secret']))->assertNotFound();
+})->with([
+    'saving' => ['put', 'settings.oidc.update'],
+    'deleting' => ['delete', 'settings.oidc.destroy'],
+]);

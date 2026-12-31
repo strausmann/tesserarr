@@ -292,7 +292,9 @@ test('asks an ordinary account for its own passkey, and recovers it by passkey, 
         .click();
     await page.getByLabel('Passwort', { exact: true }).fill(password);
     await page.getByLabel('Passwort wiederholen').fill(password);
-    const create = page.getByRole('button', { name: 'Konto anlegen' });
+    const create = page.getByRole('button', {
+        name: 'Zugang wiederherstellen',
+    });
     await expect(create).toBeDisabled();
     await page
         .getByRole('checkbox', {
