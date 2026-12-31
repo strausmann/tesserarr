@@ -201,6 +201,7 @@ it('names the account in every queued mail that is for one', function () {
         'app/Identity/Oidc/OidcSignIn.php' => 1,
         'app/Mail/InvitationMailer.php' => 1,
         'app/Invitations/RecoveryNotice.php' => 1,
+        'app/Invitations/RecoveryUsedNotice.php' => 1,
     ];
     $queued = 0;
     foreach ($paths as $path => $expected) {
