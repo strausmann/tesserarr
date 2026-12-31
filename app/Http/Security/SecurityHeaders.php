@@ -118,7 +118,17 @@ final class SecurityHeaders
             'X-Frame-Options' => 'DENY',
             'Referrer-Policy' => self::REFERRER_POLICY,
             'Permissions-Policy' => self::PERMISSIONS_POLICY,
+            // No page of another origin loads an answer of this one (an image, a script, a no-cors fetch).
+            'Cross-Origin-Resource-Policy' => 'same-origin',
         ];
+
+        // A page that opened one of ours, from another origin, loses its handle on the window. Nothing here needs one:
+        // each sign-in with a provider is a navigation of the whole window, and the windows the interface opens are
+        // opened with noopener. A browser ignores the header on an origin it does not trust, and reports that as an
+        // error on every page: so it is sent over https (as APP_URL says, or as the request shows) and on localhost.
+        if (self::isPage($response) && self::isTrustworthy($request)) {
+            $headers['Cross-Origin-Opener-Policy'] = 'same-origin';
+        }
 
         // Only on a connection the application recognises as https: TLS ends at a proxy, and X-Forwarded-Proto counts
         // only from a proxy named in TESSERARR_TRUSTED_PROXIES (TrustProxies). A client cannot claim it.
@@ -129,6 +139,13 @@ final class SecurityHeaders
         }
 
         return $headers;
+    }
+
+    private static function isTrustworthy(Request $request): bool
+    {
+        return $request->isSecure()
+            || str_starts_with((string) config('app.url'), 'https://')
+            || in_array($request->getHost(), ['localhost', '127.0.0.1', '[::1]'], true);
     }
 
     /** The nonce of the request, for the views that print an inline element (an empty string outside a request). */

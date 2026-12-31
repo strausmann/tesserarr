@@ -110,6 +110,8 @@ const UNAUDITED_MUTATIONS = [
     // Hands the token of an invitation over for the next header sign-in (task
     // 15): a value in the own session for ten minutes, nothing else.
     'auth/header/invitation' => 'sign-in',
+    // The confirmed change to the account the portal names: a sign-in like the entry.
+    'auth/header/switch' => 'sign-in',
     // Starts linking one more sign-in method (task 16): a link intent and a flow in the own
     // session, nothing else; the link itself is logged as identity.linked by its callback.
     'account/identities/link' => 'starts a link flow in the own session',
