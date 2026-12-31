@@ -7,7 +7,8 @@ declare(strict_types=1);
 
 // A small SMTP server for one connection, for SmtpDeadlineTest: `php smtp-server.php <port> <mode> [<file>]`.
 // Modes: ok (takes the mail and writes it to <file>), starttls (the same after STARTTLS, self-signed),
-// drip-ehlo, drip-handshake, drip-after-tls (byte by byte, never a whole answer), stall-data (stops reading).
+// drip-ehlo, drip-handshake, drip-after-tls (byte by byte, never a whole answer), stall-data (stops reading),
+// mute-noop (takes a mail, then never answers NOOP).
 
 [, $port, $mode] = $argv;
 $file = $argv[3] ?? null;
@@ -73,6 +74,9 @@ while (($line = fgets($c)) !== false) {
         }
         file_put_contents($file, $mail);
         $say('250 queued');
+    } elseif ($verb === 'NOOP' && $mode === 'mute-noop') {
+        sleep(30);
+        exit;
     } elseif ($verb === 'QUIT') {
         $say('221 bye');
         break;

@@ -37,6 +37,9 @@ final class DeadlineStream extends AbstractStream
 
     private bool $expired = false;
 
+    /** Set by allow(): a reconnect within that delivery keeps its deadline. */
+    private bool $allowed = false;
+
     public function __construct(private float $budget, private readonly float $idle) {}
 
     /** A new delivery, maybe over the connection the last one left open: $budget seconds from now. */
@@ -45,6 +48,7 @@ final class DeadlineStream extends AbstractStream
         $this->budget = $budget;
         $this->deadline = microtime(true) + $budget;
         $this->expired = false;
+        $this->allowed = true;
     }
 
     public function setHost(string $host): static
@@ -100,7 +104,10 @@ final class DeadlineStream extends AbstractStream
 
     public function initialize(): void
     {
-        $this->deadline = microtime(true) + $this->budget;
+        // The mailer reconnects inside one delivery when a kept connection no longer answers.
+        if (! $this->allowed) {
+            $this->deadline = microtime(true) + $this->budget;
+        }
         $this->expired = false;
 
         $options = $this->options;

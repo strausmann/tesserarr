@@ -219,3 +219,18 @@ it('gives each mail its own budget over a connection the worker keeps', function
     expect((string) file_get_contents($file))->toContain('second');
     unlink($file);
 });
+
+it('gives a delivery one budget, the reconnect after a silent kept connection included', function () {
+    $file = tempnam(sys_get_temp_dir(), 'tesserarr-mail');
+    [$server, $port] = smtpServer('mute-noop', $file);
+    $transport = DeadlineSmtpTransport::replacing(new EsmtpTransport('127.0.0.1', $port), fn (): float => 2.0);
+    $transport->smtp->setPingThreshold(0);
+    $transport->send(testMail('first'));
+    usleep(10_000);
+    $started = microtime(true);
+
+    expect(fn () => $transport->send(testMail('second')))->toThrow(SmtpTooSlow::class)
+        ->and(microtime(true) - $started)->toBeGreaterThan(1.5)->toBeLessThan(3.5);
+    $server->stop(0);
+    unlink($file);
+});
