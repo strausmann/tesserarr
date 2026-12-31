@@ -201,9 +201,7 @@ test.describe('the header entry and a signed-in account', () => {
         await page.getByRole('button', { name: 'Konto wechseln' }).click();
         await expect(page).toHaveURL(`${pickPortal}/shared`);
         await page.goto('/account');
-        await expect(
-            page.getByText(`Portal ${subject}`).first(),
-        ).toBeVisible();
+        await expect(page.getByText(`Portal ${subject}`).first()).toBeVisible();
         await context.close();
     });
 });
