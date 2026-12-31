@@ -107,6 +107,16 @@ const type = (value: string) => {
 };
 
 describe('My account', () => {
+    it('shows the notice about held mail only while mail is held', async () => {
+        await render(Index, indexProps());
+        expect(document.getElementById('h-mail-hold')).toBeNull();
+
+        void unmount(app!);
+        document.body.innerHTML = '';
+        await render(Index, indexProps({ mailHold: { withheld: false } }));
+        expect(document.getElementById('h-mail-hold')).not.toBeNull();
+    });
+
     it('sends a first address to /account/email and empties the field after success', async () => {
         await render(Index, indexProps());
 
@@ -401,6 +411,20 @@ describe('User detail', () => {
             recovery: { remaining: 0, exists: false, total: 10 },
         },
         ...over,
+    });
+
+    it('says that mail to the account is held back, and only then', async () => {
+        await render(UserDetail, props(), { permissions: ['users.view'] });
+        expect(document.body.textContent).not.toContain(
+            'users.detail.mail_held',
+        );
+
+        void unmount(app!);
+        document.body.innerHTML = '';
+        await render(UserDetail, props({ mailHeld: true }), {
+            permissions: ['users.view'],
+        });
+        expect(document.body.textContent).toContain('users.detail.mail_held');
     });
 
     it.each(['switched_off', 'no_transport', 'reauth_required'])(

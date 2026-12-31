@@ -17,6 +17,7 @@ use App\Identity\LoginMethodGuard;
 use App\Identity\LoginMethodSettings;
 use App\Identity\Oidc\OidcProvider;
 use App\Identity\Oidc\OidcProviderRegistry;
+use App\Mail\WithoutKeyPolicy;
 use App\Mfa\ConfirmationProof;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\MfaPolicy;
@@ -30,6 +31,7 @@ use App\Privacy\EmailClaimThrottled;
 use App\Privacy\EmailConfirmation;
 use App\Privacy\EmailEntryDisabled;
 use App\Privacy\EmailKeyUnusable;
+use App\Settings\Settings;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -115,6 +117,8 @@ final class AccountController extends Controller
             // The key holds the address and stays on the server; the page shows
             // its fingerprint and whether it still encrypts (expired, revoked …).
             'pgp' => self::pgpKey($user),
+            // A restore held mail without a key back (ADR-0034); null without a hold.
+            'mailHold' => $user->mail_held_at === null ? null : ['withheld' => WithoutKeyPolicy::current(app(Settings::class)) === WithoutKeyPolicy::Withhold],
             'activity' => $this->presenter->present(
                 AuditPresenter::involving($user)->orderByDesc('id')->limit(self::RECENT_ACTIVITY)->get(),
             ),

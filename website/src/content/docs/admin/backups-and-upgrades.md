@@ -218,7 +218,9 @@ sign-in method is switched on only when the link is issued.
 **PGP keys.** The key of the backup stays only when the account holds the same one today. Where it holds another one today,
 that one is taken over and checked again. Where today's key cannot be taken over (unreadable, expired, revoked), the
 restored account has no key and **nothing is mailed to it until it stores one**, whatever the setting for accounts
-without a key says. The account does that on its Account page. A key its owner removed since the backup stays removed,
+without a key says. The account's Account page says so: there its owner stores a key, or goes on without one after a
+fresh confirmation, and then the setting for accounts without a key applies again. The page of the account under Users
+shows the hold too. A key its owner removed since the backup stays removed,
 as does the key of an account removed since. The command names each such account. When mail without a key is withheld
 today, it stays withheld, whatever the backup says.
 

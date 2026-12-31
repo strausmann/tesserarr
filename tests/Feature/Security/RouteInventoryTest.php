@@ -382,6 +382,16 @@ function auditedRouteCalls(): array
             'call' => fn (array $c) => $confirmed($c['user'])->delete('/account/pgp-key'),
             'expect' => $onUser(AuditAction::PgpKeyRemoved),
         ],
+        'account.pgp-key.hold.destroy' => [
+            'setup' => function () use ($friend) {
+                $user = $friend();
+                $user->forceFill(['mail_held_at' => now()])->save();
+
+                return ['user' => $user];
+            },
+            'call' => fn (array $c) => $confirmed($c['user'])->delete('/account/pgp-key/hold'),
+            'expect' => $onUser(AuditAction::PgpHoldReleased),
+        ],
         'settings.mail.smtp' => [
             'setup' => fn () => ['operator' => $operator()],
             'call' => fn (array $c) => $confirmed($c['operator'])->put('/settings/mail/smtp', ['host' => 'smtp.example.org', 'port' => 587, 'encryption' => 'starttls', 'from_address' => 'tesserarr@example.org']),

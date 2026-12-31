@@ -45,8 +45,9 @@ would return in the state of the backup, undoing every revocation made since.
 9. `--dry-run` shows the same list and changes nothing. `--after-manual-restore` applies rule 2 after `pg_restore`.
 10. A PGP key of the backup stays only when today's is the same. Where the same account holds another one today, today's
     is taken over and checked again; where that one cannot be taken over, no mail goes to the account unencrypted until
-    it stores a key, whatever `mail.without_key` says. A key the owner removed stays removed, as does the key of an
-    account removed since. When mail without a key is withheld today, it stays withheld.
+    it stores a key, whatever `mail.without_key` says, or until its owner goes on without one (a fresh confirmation,
+    logged; then `mail.without_key` applies). The owner and the Users page see the hold. A key the owner removed stays
+    removed, as does the key of an account removed since. When mail without a key is withheld today, it stays withheld.
 
 ## Rejected alternatives
 

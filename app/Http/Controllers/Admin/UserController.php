@@ -179,6 +179,8 @@ final class UserController extends Controller
             // The roles the account can be given (role and lock are on this page, not on the list; issue #282).
             'roles' => $actions['roles'] ?? [],
             'email' => AccountEmailState::of($user, $this->policy),
+            // A restore held mail without a key back until the account stores one or goes on without (ADR-0034).
+            'mailHeld' => $user->mail_held_at !== null,
             // Whether the account's own ways work now; an identity carries its own answer.
             'usable' => [
                 'password' => $this->methodSettings->enabled(LoginMethod::Password),
