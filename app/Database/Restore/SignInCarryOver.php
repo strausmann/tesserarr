@@ -33,6 +33,18 @@ final class SignInCarryOver
             $result->wayBack = $this->wayBack($new, $backup);
         }
         $this->reportLoosened($backup, $now, $result);
+        $this->openFactorWayBack($new, $result);
+    }
+
+    /** The commands of factorChanged, once the switches are what they will be. */
+    private function openFactorWayBack(Connection $new, CarryOverResult $result): void
+    {
+        if ($result->factorChanged === [] || $this->enabled(AccessRecords::read($new), LoginMethod::Passkey)) {
+            return;
+        }
+        foreach ($result->factorChanged as $key => $row) {
+            $result->factorChanged[$key]['command'] = $row['command'].' --enable-passkey';
+        }
     }
 
     /**
@@ -180,10 +192,15 @@ final class SignInCarryOver
         if ($state->accounts[$id]['locked']) {
             return sprintf('tesserarr:user:unlock --id=%d', $id);
         }
-        // A recovery link sets a password or a passkey: with both off it needs the password switched on.
-        $own = $this->enabled($state, LoginMethod::Password) || $this->enabled($state, LoginMethod::Passkey);
+        // A second factor that may be lost is replaced only through a new passkey (ADR-0029). Otherwise a link
+        // sets a password or a passkey, and with both off it needs the password switched on.
+        $flag = match (true) {
+            $this->enabled($state, LoginMethod::Passkey) => '',
+            $state->hasFactor($id) => ' --enable-passkey',
+            default => $this->enabled($state, LoginMethod::Password) ? '' : ' --enable-password',
+        };
 
-        return sprintf('tesserarr:invite:recovery --id=%d%s', $id, $own ? '' : ' --enable-password');
+        return sprintf('tesserarr:invite:recovery --id=%d%s', $id, $flag);
     }
 
     /** @return array<int, array{permissions: list<string>, roles: list<string>}> */

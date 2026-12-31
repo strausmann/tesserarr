@@ -184,7 +184,7 @@ Benennst du die aufgehobene Datenbank von Hand zurück, statt mit dem Befehl ein
 Anmeldungen, Links, Token und Sperren so zurück, wie sie damals waren, und nichts gleicht sie ab. Führ dann vor dem
 Start der Anwendung `docker compose run --rm --no-deps migrate artisan tesserarr:restore --after-manual-restore` aus, um
 Sitzungen und offene Links zu beenden, und widerrufe und sperre danach von Hand, was du seitdem widerrufen oder gesperrt
-hattest.
+hattest. Auch die PGP-Schlüssel sind dann die der Sicherung: Prüf sie von Hand.
 
 ### Was eine Wiederherstellung beendet und übernimmt
 
@@ -223,9 +223,25 @@ zurück:
 docker compose run --rm --no-deps migrate artisan tesserarr:invite:recovery --id=3
 ```
 
-Häng `--enable-password` an, wenn der Befehl es vorschlägt: Ein Wiederherstellungslink setzt ein Passwort oder einen
-Passkey, eines von beiden muss also eingeschaltet sein. Die Passwort-Anmeldung wird nur eingeschaltet, wenn der Link
-auch ausgestellt wird.
+Häng `--enable-password` oder `--enable-passkey` an, wenn der Befehl es vorschlägt: Ein Wiederherstellungslink setzt
+ein Passwort oder einen Passkey, eines von beiden muss also eingeschaltet sein, und ein Konto mit zweitem Faktor braucht
+Passkeys (siehe unten). Die Anmeldemethode wird nur eingeschaltet, wenn der Link auch ausgestellt wird.
+
+**PGP-Schlüssel.** Der Schlüssel aus der Sicherung bleibt nur, wenn das Konto heute denselben hat. Hat es heute einen
+anderen, wird dieser übernommen und erneut geprüft. Lässt sich der heutige Schlüssel nicht übernehmen (nicht lesbar,
+abgelaufen, widerrufen), hat das wiederhergestellte Konto keinen Schlüssel und **bekommt keine Post, bis es wieder einen
+hinterlegt hat**, egal was die Einstellung für Konten ohne Schlüssel sagt. Die Kontoseite weist darauf hin. Dort
+hinterlegt der Inhaber einen Schlüssel; wo Mail ohne Schlüssel verschickt wird, kann er auch nach einer frischen
+Bestätigung ohne Schlüssel weitermachen. Wo sie nicht verschickt wird, hilft nur ein Schlüssel. Auch die Seite des Kontos
+unter Benutzer zeigt den Hinweis. Ein seit der
+Sicherung entfernter Schlüssel bleibt entfernt, ebenso der eines seitdem entfernten Kontos. Der Befehl nennt jedes
+betroffene Konto. Wird Post ohne Schlüssel heute zurückgehalten, bleibt es dabei, egal was die Sicherung sagt.
+
+**Ein Betreiber ohne seinen zweiten Faktor.** Hat sich Passkey oder Authenticator-App eines Betreibers seit der
+Sicherung geändert oder kommt niemand hinein, löse einen Wiederherstellungslink mit einem **neuen Passkey ein, nicht
+mit einem Passwort**: Ein Passwort ersetzt keinen zweiten Faktor. Ist die Passkey-Anmeldung aus, nennt der Befehl
+`--enable-passkey`; damit wird sie zusammen mit dem Link eingeschaltet. Danach entfernst du den alten Faktor und
+richtest auf der Kontoseite einen neuen ein.
 
 Manches kommt zurück und wird **nicht** geändert, denn vielleicht stellst du wieder her, um genau das rückgängig zu
 machen. Der Befehl listet es je Konto auf, mit dem Befehl oder der Seite zum Entfernen:
@@ -254,7 +270,7 @@ docker compose run --rm --no-deps migrate artisan tesserarr:restore <Datei> --dr
 Das Ergebnis steht außerdem als Eintrag im [Protokoll](/tesserarr/de/admin/audit-log/) der wiederhergestellten
 Datenbank.
 
-**Danach von Hand prüfen.** Einstellungen der Freigaben, Verbindungen und ihre Schlüssel, Mail-Einstellungen und
+**Danach von Hand prüfen.** Bis auf die Einstellung zu Mails ohne Schlüssel (siehe oben) gilt: Einstellungen der Freigaben, Verbindungen und ihre Schlüssel, Mail-Einstellungen und
 allgemeine Einstellungen werden nicht verglichen: Was du seit der Sicherung geändert hast, ist wieder wie damals. Was
 nach der Sicherung angelegt wurde, etwa Konten, Token oder Satelliten, ist weg und muss neu angelegt werden.
 
@@ -274,7 +290,9 @@ docker compose run --rm --no-deps migrate artisan tesserarr:restore <Datei> --wi
 ```
 
 Dann wird nichts übernommen: Seit der Sicherung widerrufene, gesperrte oder entfernte Token, Satelliten und Konten sind
-zurück. Geh sie von Hand durch.
+zurück, und es gelten die PGP-Schlüssel der Sicherung, auch ein seitdem ersetzter oder entfernter. Der Befehl markiert
+jeden Schlüssel als ungeprüft und nennt, wie viele Konten einen haben und was `mail.without_key` sagt.
+Geh all das von Hand durch.
 
 ### Wenn die Verbindung zum Datenbankserver abreißt
 

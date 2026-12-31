@@ -20,7 +20,7 @@ trait MailsInvitations
         match ($delivery) {
             MailDelivery::Encrypted => $this->comment('The link was queued for mail, PGP/MIME encrypted.'),
             MailDelivery::Plain => $this->comment('The link was queued for mail, not encrypted (the recipient has no key).'),
-            MailDelivery::Withheld => $this->warn('No mail was sent: the recipient has no PGP key and this instance withholds mail without one. '.$passOn),
+            MailDelivery::Withheld => $this->warn('No mail was sent: the recipient has no PGP key and mail without one is withheld. '.$passOn),
             MailDelivery::NoAddress => $this->warn('No mail was sent: the account has no confirmed address. '.$passOn),
             MailDelivery::KeyInvalid => $this->warn('No mail was sent: the PGP key of the account no longer encrypts (expired or revoked). '.$passOn),
             MailDelivery::NoTransport => $this->warn('No mail was sent: no mail account is set up. '.$passOn),

@@ -95,6 +95,16 @@ class User extends Authenticatable implements PasskeyUser, PermissionSubject
         return $this->hasMany(Identity::class);
     }
 
+    /** A stored key ends the hold on mail to the account (WithoutKeyPolicy::heldBack). */
+    protected static function booted(): void
+    {
+        self::saving(static function (User $user): void {
+            if ($user->isDirty('pgp_public_key') && $user->pgp_public_key !== null) {
+                $user->setAttribute('mail_held_at', null);
+            }
+        });
+    }
+
     /** What is known of the stored PGP key without reading it again, or null. */
     public function pgpKeyFacts(): ?KeyFacts
     {

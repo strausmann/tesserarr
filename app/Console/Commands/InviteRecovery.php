@@ -36,6 +36,7 @@ final class InviteRecovery extends Command
         {username? : the account that gets a new way in}
         {--id= : the account by its number, instead of the username}
         {--enable-password : switch the sign-in with a password on with the invitation, when a link could not be used without it}
+        {--enable-passkey : switch the sign-in with a passkey on with the invitation, for an account whose second factor is lost}
         {--days= : how many days the link stays valid, 1 to 3 (default: one day)}
         {--mail : also send the link to the confirmed address of the account, encrypted to its PGP key when it has one}';
 
@@ -48,14 +49,17 @@ final class InviteRecovery extends Command
         if ($user === null || ! $valid) {
             return self::FAILURE;
         }
-        $enable = $this->option('enable-password') === true;
+        $enable = array_values(array_filter(
+            [LoginMethod::Password, LoginMethod::Passkey],
+            fn (LoginMethod $method): bool => $this->option('enable-'.$method->value) === true,
+        ));
 
         try {
             // One transaction: no invitation, no change to the sign-in methods.
             $issued = DB::transaction(function () use ($invitations, $settings, $user, $ttl, $enable): IssuedInvitation {
                 $issued = $invitations->issue(Actor::console(), InvitationKind::Recovery, $user, $ttl);
-                if ($enable) {
-                    $settings->set(LoginMethodSettings::key(LoginMethod::Password), true, Actor::console());
+                foreach ($enable as $method) {
+                    $settings->set(LoginMethodSettings::key($method), true, Actor::console());
                 }
 
                 return $issued;
@@ -66,8 +70,8 @@ final class InviteRecovery extends Command
             return self::FAILURE;
         }
 
-        if ($enable) {
-            $this->info('The sign-in with a password is switched on.');
+        foreach ($enable as $method) {
+            $this->info(sprintf('The sign-in with a %s is switched on.', $method->value));
         }
         $this->info(sprintf('Recovery invitation %d for %s, valid until %s:', $issued->invitation->id, $this->describe($user), $issued->invitation->expires_at->toIso8601String()));
         $this->line($issued->url);

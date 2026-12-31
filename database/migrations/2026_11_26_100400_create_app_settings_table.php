@@ -18,6 +18,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // A restore creates the table in the copy of an older backup before the migrations run.
+        if (Schema::hasTable('app_settings')) {
+            return;
+        }
         Schema::create('app_settings', function (Blueprint $table) {
             $table->string('key')->primary();
             $table->jsonb('value');
