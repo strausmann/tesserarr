@@ -47,6 +47,12 @@ interface ConcurrencyBarrier
         'grants.locked',
         // ADR-0035: a Plex redemption holds the shared lock of the sign-in method and has checked the switch, not committed.
         'method.entered',
+        // ADR-0037: a door has checked its way, the gate has not read the account yet.
+        'sign-in.enter',
+        // ADR-0037: the gate holds the row of the account, the session is not made yet.
+        'sign-in.locked',
+        // ADR-0037: a new username was checked against the look-alikes under its lock, the account is not written yet.
+        'username.checked',
     ];
 
     public function reached(string $point): void;

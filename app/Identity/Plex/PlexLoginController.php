@@ -14,6 +14,9 @@ use App\Identity\LinkIntentService;
 use App\Identity\LinkRefused;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
+use App\Identity\SignInGate;
+use App\Identity\SignInRefused;
+use App\Identity\SignInWay;
 use App\Invitations\InvitationNotRedeemable;
 use App\Mfa\MfaEvidence;
 use App\Mfa\SessionAuthContext;
@@ -21,7 +24,6 @@ use App\Mfa\UpstreamBootstrap;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
@@ -53,6 +55,7 @@ final class PlexLoginController extends Controller
         private readonly IdentityLinker $identities,
         private readonly UpstreamBootstrap $bootstrap,
         private readonly LinkIntentService $intents,
+        private readonly SignInGate $gate,
     ) {}
 
     public function start(Request $request): Response
@@ -101,10 +104,18 @@ final class PlexLoginController extends Controller
             return $this->failed($request, $purpose['intent'], $failed);
         }
 
-        Auth::guard('web')->login($user);
+        $identity = $this->identities->find($claim);
+        try {
+            $this->gate->enter($user, SignInWay::identity($user, (int) $identity?->getKey()));
+        } catch (SignInRefused $refused) {
+            return $this->failed($request, $purpose['intent'], new PlexSignInFailed(match ($refused->reason) {
+                SignInRefused::DISABLED => PlexSignInFailed::DISABLED,
+                SignInRefused::LOCKED => PlexSignInFailed::LOCKED,
+                default => PlexSignInFailed::CHANGED,
+            }));
+        }
         $request->session()->regenerate();
         // After the Login event (which starts a password context): what this sign-in was.
-        $identity = $this->identities->find($claim);
         SessionAuthContext::upstream($user, LoginMethod::Plex, MfaEvidence::NotProven, PlexPinFlow::PROVIDER_KEY, identityId: $identity === null ? null : (int) $identity->getKey())->store($request->session());
         if ($identity !== null) {
             app(DisabledSignIns::class)->used($identity);

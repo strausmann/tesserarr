@@ -31,6 +31,9 @@ final class OidcSignInFailed extends RuntimeException
 
     public const LOCKED = 'locked';
 
+    /** A lock, a reset or a new password came between the check and the session (SignInGate). */
+    public const CHANGED = 'account_changed';
+
     public const CONFLICT = 'conflict';
 
     public const INVITATION = 'invitation';

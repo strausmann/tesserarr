@@ -1554,7 +1554,10 @@ it('switches off what the account lost in a recovery after the backup, and says 
         ->and(DB::table('identities')->value('disabled_at'))->not->toBeNull()
         ->and(userRow($user)->sign_ins_disabled_at)->not->toBeNull()
         ->and($output)->toContain('#'.$user->id.' kim has no way to sign in left')
-        ->toContain('tesserarr:invite:recovery --id='.$user->id);
+        ->toContain('tesserarr:invite:recovery --id='.$user->id)
+        // Nothing comes back that stays switched off; the passkey does, as a second factor only.
+        ->not->toContain('the old one works again')->not->toContain('unlinked since the backup')
+        ->toContain('passkey "aW50cnVkZXI" removed since the backup: switched off for signing in');
 });
 
 it('leaves a way that was only removed since the backup, without a recovery', function () {

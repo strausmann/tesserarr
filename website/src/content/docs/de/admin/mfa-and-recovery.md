@@ -150,6 +150,10 @@ keinen zweiten Faktor hat oder die Einlösung ihn nachweist, sonst sobald der ne
 ein übernommenes Konto zuerst und entferne Faktoren, denen du nicht traust: **Ein gestohlener Link plus neuer Passkey
 ergibt eine volle Sitzung**, und wer das Konto besitzt, braucht dann einen neuen Link von dir.
 
+Solange eine solche Wiederherstellung wartet, ändert ein Zurücksetzen der Faktoren, worauf sie wartet: Ist kein Faktor
+mehr da, legt die nächste Anmeldung über den neuen Weg die anderen ohne Faktor still. Der Dialog zum Zurücksetzen sagt,
+wenn eine Wiederherstellung wartet. Setze dann nur zurück, wenn du weißt, dass die Wiederherstellung vom Inhaber stammt.
+
 ## Jeder Betreiber braucht einen Passkey
 
 Nach 20 Fehlversuchen in einer Stunde pausiert die **Passwort**-Anmeldung eines Kontos bis zum Ende der Stunde, und das

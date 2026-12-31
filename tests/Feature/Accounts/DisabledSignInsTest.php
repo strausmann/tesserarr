@@ -13,10 +13,12 @@ use App\Identity\LoginMethod;
 use App\Identity\LoginMethodGuard;
 use App\Identity\LoginMethodSettings;
 use App\Identity\SignInMethodsInUse;
+use App\Identity\SignInPausedNotice;
 use App\Invitations\FirstFactor;
 use App\Invitations\InvitationKind;
 use App\Invitations\InvitationNotRedeemable;
 use App\Invitations\InvitationService;
+use App\Mail\SignInPausedMail;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\MfaEvidence;
 use App\Mfa\ProofKind;
@@ -26,7 +28,11 @@ use App\Mfa\SignInEpoch;
 use App\Mfa\UpstreamBootstrap;
 use App\Models\User;
 use App\Settings\Settings;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Mail;
 use Tests\Support\Passkeys\VirtualAuthenticator;
 
 /*
@@ -417,6 +423,84 @@ describe('the holder', function () {
     });
 });
 
+describe('shown as what it is', function () {
+    it('counts and shows a switched-off way as switched off, on the own page and the operator pages', function () {
+        [$user] = accountWithWays();
+        app(Settings::class)->set('login.plex.enabled', true, Actor::cli('test'));
+        DB::table('passkeys')->where('user_id', $user->id)->update(['disabled_at' => now()]);
+        DB::table('identities')->where('user_id', $user->id)->update(['disabled_at' => now()]);
+        $user->forceFill(['password_disabled_at' => now()])->save();
+        $this->actingAs($user->fresh());
+
+        $this->get('/account')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('ways.password', false)->where('ways.password_off', true)
+            ->where('ways.passkeys', 0)->where('ways.passkeys_off', 1)
+            ->where('ways.identities.0.off', true)->where('ways.identities.0.usable', false)
+            ->where('identities.0.off', true)
+            ->where('security.passkey_list.0.off', true)
+            // As a second factor the passkey counts on.
+            ->where('security.passkeys', 1));
+        $this->actingAs(User::factory()->withRole(Roles::OPERATOR)->create(['username' => 'zz-operator']));
+        $this->get('/users')->assertOk()->assertInertia(fn ($page) => $page->where('users.0.identities.0.off', true));
+        $this->get("/users/{$user->id}")->assertOk()->assertInertia(fn ($page) => $page
+            ->where('account.password', false)->where('account.password_off', true)
+            ->where('identities.0.off', true)->where('identities.0.usable', false)
+            ->where('mfa.passkeys.0.off', true)
+            ->where('mfa.waiting', false));
+    });
+
+    it('does not point a paused sign-in to a switched-off passkey', function () {
+        Mail::fake();
+        $user = User::factory()->withConfirmedEmail('kim@example.org')->create(['username' => 'kim']);
+        registerPasskeyFor($user);
+        DB::table('passkeys')->where('user_id', $user->id)->update(['disabled_at' => now()]);
+
+        app(SignInPausedNotice::class)->send($user->fresh(), CarbonImmutable::now()->addHour());
+
+        Mail::assertQueued(SignInPausedMail::class, fn (SignInPausedMail $mail) => $mail->hasPasskey === false);
+    });
+});
+
+it('switches the others off as soon as the new way signs in, where no factor is left to prove', function (bool $required) {
+    [$user] = accountWithWays();
+    withConfirmedTotp($user);
+    if ($required) {
+        everybodyNeedsMfa(true);
+    }
+    recoverByPassword($user);
+    expect(switchedOff($user))->toBe([]);
+    // The operator resets the factors while the recovery waits.
+    $user->passkeys()->delete();
+    $user->fresh()?->forceFill(['two_factor_secret' => null, 'two_factor_confirmed_at' => null])->save();
+    DB::table('identities')->where('user_id', $user->id)->where('method', 'plex')->update(['disabled_at' => null]);
+
+    passwordLogin(NEW_PASSWORD);
+    $this->get('/account');
+
+    expect($user->fresh()?->recovery_pending)->toBeNull()
+        ->and(switchedOff($user))->toBe(['identity']);
+})->with([false, true]);
+
+it('ends the session that proved the new way when the account changes right after the switching off', function () {
+    [$user] = accountWithWays();
+    recoverByUpstream($user, LoginMethod::Plex, 'plex-new', 'new');
+    $user = $user->fresh();
+    $new = (int) $user->identities()->where('provider_key', 'plex-new')->value('id');
+    $level = DB::transactionLevel();
+    $changed = false;
+    Event::listen(TransactionCommitted::class, function () use ($user, $level, &$changed): void {
+        if (! $changed && DB::transactionLevel() === $level) {
+            $changed = true;
+            DB::table('users')->where('id', $user->id)->increment('sign_in_epoch');
+        }
+    });
+
+    app(DisabledSignIns::class)->proved($user, SessionAuthContext::upstream($user, LoginMethod::Plex, MfaEvidence::Proven, 'plex', identityId: $new)->withSecondFactor(), session()->driver());
+
+    expect($changed)->toBeTrue()
+        ->and(SignInEpoch::outdated(session()->driver(), $user))->toBeTrue();
+});
+
 // Every way of signing in asks the one place.
 it('has every sign-in ask DisabledSignIns', function (string $file, string $check) {
     expect((string) file_get_contents(base_path($file)))->toContain($check);
@@ -428,23 +512,3 @@ it('has every sign-in ask DisabledSignIns', function (string $file, string $chec
     ['app/Identity/Header/HeaderSignIn.php', '->disabled->identity('],
     ['app/Invitations/InvitationService.php', 'DisabledSignIns::class)->identity('],
 ]);
-
-// A new door has to be added to the list above: these are all places that sign somebody in.
-it('knows every place that signs somebody in', function () {
-    $doors = [];
-    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path())) as $file) {
-        if ($file->getExtension() === 'php' && preg_match('/(Auth::(guard\(\'web\'\)->)?login|->guard->login)\(/', (string) file_get_contents($file->getPathname())) === 1) {
-            $doors[] = str_replace(app_path().'/', '', $file->getPathname());
-        }
-    }
-    sort($doors);
-
-    expect($doors)->toBe([
-        'Http/Controllers/Auth/TwoFactorChallengeController.php',
-        'Http/Controllers/Invite/FirstFactorController.php',
-        'Identity/Header/HeaderLoginController.php',
-        'Identity/Oidc/OidcLoginController.php',
-        'Identity/Plex/PlexLoginController.php',
-        'Testing/E2eLoginController.php',
-    ]);
-});

@@ -8,6 +8,7 @@ use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Http\Throttle\AddressKey;
+use App\Identity\AttemptToAuthenticateThroughGate;
 use App\Identity\DisabledSignIns;
 use App\Identity\HashedLoginRateLimiter;
 use App\Identity\LoginMethod;
@@ -32,6 +33,7 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Timebox;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Laravel\Fortify\Actions\AttemptToAuthenticate;
 use Laravel\Fortify\Actions\ConfirmTwoFactorAuthentication;
 use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
 use Laravel\Fortify\Actions\EnableTwoFactorAuthentication;
@@ -72,6 +74,8 @@ class FortifyServiceProvider extends ServiceProvider
         $this->app->bind(DisableTwoFactorAuthentication::class, DisableTwoFactorWithPendingSecret::class);
         // A passkey is written under the account row and only for a session no reset has ended (I3).
         $this->app->bind(StorePasskey::class, StorePasskeyForLiveSession::class);
+        // Every session starts in SignInGate (ADR-0037).
+        $this->app->bind(AttemptToAuthenticate::class, AttemptToAuthenticateThroughGate::class);
     }
 
     /**

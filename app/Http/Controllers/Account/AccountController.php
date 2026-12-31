@@ -90,6 +90,7 @@ final class AccountController extends Controller
                 // The operator's name of the provider, null for every other kind and for a provider that is gone.
                 'name' => $providerNames[$identity->provider_key] ?? null,
                 'email' => $identity->email,
+                'off' => $identity->disabled_at !== null,
             ])->values()->all(),
             // The provider's address as a proposal while the account has none;
             // taking it over is a request like any other (unique, confirmed by link).
@@ -109,10 +110,11 @@ final class AccountController extends Controller
                     'everybody' => $this->mfa->requiredForEverybody(),
                 ],
                 // The own passkeys by name (task 11): never the credential.
-                'passkey_list' => $user->passkeys()->orderBy('id')->get(['id', 'name', 'created_at', 'last_used_at'])
+                'passkey_list' => $user->passkeys()->orderBy('id')->get(['id', 'name', 'created_at', 'last_used_at', 'disabled_at'])
                     ->map(fn ($passkey) => [
                         'id' => (int) $passkey->id,
                         'name' => (string) $passkey->name,
+                        'off' => $passkey->getAttribute('disabled_at') !== null,
                         'created_at' => $passkey->created_at?->toIso8601String(),
                         'last_used_at' => $passkey->last_used_at?->toIso8601String(),
                     ])->values()->all(),
@@ -138,12 +140,13 @@ final class AccountController extends Controller
      * account has no identity at yet (one per provider).
      *
      * @param  Collection<int, Identity>  $identities
-     * @return array{password: bool, passkeys: int, identities: array<int, array<string, mixed>>, only: bool, targets: array<int, array<string, mixed>>}
+     * @return array{password: bool, password_off: bool, passkeys: int, passkeys_off: int, identities: array<int, array<string, mixed>>, only: bool, targets: array<int, array<string, mixed>>}
      */
     private function ways(User $user, Collection $identities): array
     {
         $providerNames = OidcProvider::namesByKey($identities->pluck('provider_key'));
-        $passkeys = $user->passkeys()->count();
+        // A way a recovery switched off is shown as such and counts as none (ADR-0037).
+        $passkeys = $user->passkeys()->whereNull('disabled_at')->count();
         // The identities of the password and of passkeys only record how the account began (LoginMethodGuard does not
         // count them): the password and the passkeys have one row of their own each.
         $local = [LoginMethod::Password->value, LoginMethod::Passkey->value];
@@ -155,7 +158,8 @@ final class AccountController extends Controller
                 'name' => $providerNames[$identity->provider_key] ?? null,
                 'linked_at' => $identity->created_at?->toIso8601String(),
                 // Can it sign in now? Only a usable identity may be the one that cannot be disconnected.
-                'usable' => $this->guard->identityUsable($identity->method, $identity->provider_key),
+                'usable' => $identity->disabled_at === null && $this->guard->identityUsable($identity->method, $identity->provider_key),
+                'off' => $identity->disabled_at !== null,
             ])->values()->all();
 
         $linked = $identities->pluck('provider_key')->all();
@@ -172,7 +176,9 @@ final class AccountController extends Controller
 
         return [
             'password' => $user->hasPassword(),
+            'password_off' => $user->password !== null && $user->password_disabled_at !== null,
             'passkeys' => $passkeys,
+            'passkeys_off' => $user->passkeys()->whereNotNull('disabled_at')->count(),
             'identities' => $list,
             // The only way in: nothing may be disconnected or deleted (LoginMethodGuard says the last word).
             'only' => $this->guard->methods($user) <= 1,

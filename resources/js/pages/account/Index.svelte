@@ -36,6 +36,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         provider_key: string;
         name: string | null;
         email: string | null;
+        /** Switched off by a recovery (ADR-0037). */
+        off?: boolean;
     };
 
     let {
@@ -125,6 +127,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {#each identities as identity (identity.id)}
                     <li class="tr-activity-row">
                         <span class="tr-tag">{identityLabel(identity, t)}</span>
+                        {#if identity.off}
+                            <span class="tr-tag">
+                                {t('users.ways.switched_off')}
+                            </span>
+                        {/if}
                         <span class="tr-sub">
                             {t('users.provider_email')}:
                             <span class="tr-email-address">

@@ -13,6 +13,8 @@ export type WayIdentity = {
     name: string | null;
     linked_at: string | null;
     usable?: boolean;
+    /** Switched off by a recovery (ADR-0037): never usable, listed as such. */
+    off?: boolean;
 };
 
 export type WayTarget = {
@@ -23,7 +25,10 @@ export type WayTarget = {
 
 export type Ways = {
     password: boolean;
+    password_off?: boolean;
+    /** The passkeys that can sign in; the switched-off ones are counted apart. */
     passkeys: number;
+    passkeys_off?: number;
     identities: WayIdentity[];
     only: boolean;
     targets: WayTarget[];

@@ -11,13 +11,15 @@ use App\Http\Controllers\Controller;
 use App\Identity\LinkIntentService;
 use App\Identity\LinkRefused;
 use App\Identity\LoginMethod;
+use App\Identity\SignInGate;
+use App\Identity\SignInRefused;
+use App\Identity\SignInWay;
 use App\Invitations\InvitationNotRedeemable;
 use App\Mfa\SessionAuthContext;
 use App\Mfa\UpstreamBootstrap;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
@@ -47,6 +49,7 @@ final class OidcLoginController extends Controller
         private readonly OidcSignIn $signIn,
         private readonly UpstreamBootstrap $upstream,
         private readonly LinkIntentService $intents,
+        private readonly SignInGate $gate,
     ) {}
 
     public function start(Request $request, string $provider): Response
@@ -93,7 +96,15 @@ final class OidcLoginController extends Controller
             return $this->failed($request, $model, $flow, $failed);
         }
 
-        Auth::guard('web')->login($result->user);
+        try {
+            $this->gate->enter($result->user, SignInWay::identity($result->user, (int) $result->identityId));
+        } catch (SignInRefused $refused) {
+            return $this->failed($request, $model, $flow, new OidcSignInFailed(match ($refused->reason) {
+                SignInRefused::DISABLED => OidcSignInFailed::DISABLED,
+                SignInRefused::LOCKED => OidcSignInFailed::LOCKED,
+                default => OidcSignInFailed::CHANGED,
+            }));
+        }
         $request->session()->regenerate();
         // After the Login event (which starts a password context): what this sign-in was.
         SessionAuthContext::upstream($result->user, LoginMethod::Oidc, $result->evidence, $model->key(), $result->pendingIdentityId, $result->identityId)

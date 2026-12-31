@@ -20,12 +20,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
    sign-in of their own, linked sign-ins (OIDC, Plex, header) and the password. Nothing is deleted.
 2. It does so at once when the account has no second factor or the redemption proves it (ADR-0029). Otherwise the new
    way is noted on the account, and the others are switched off the moment a session signed in with exactly that way
-   (never by "remember me") has proven the factor; every other session and API access ends then. A second redemption
-   replaces the note; it lapses only when the noted way is removed or replaced.
-3. Every sign-in asks one place (`App\Identity\DisabledSignIns`). A switched-off password counts as no password
+   (never by "remember me") has proven the factor; where the account has no factor left by then (an operator reset
+   it), the next sign-in with that way does it without one. Every other session and API access ends then. A second
+   redemption replaces the note; it lapses only when the noted way is removed or replaced.
+3. Every sign-in asks one place (`App\Identity\DisabledSignIns`), and every session is made in one place
+   (`App\Identity\SignInGate`), under the lock of the account: a way switched off, sign-ins ended, a new password or
+   a lock that happened since the way was checked refuse it. A switched-off password counts as no password
    everywhere. Second factors stay: a passkey still confirms and still is the second step.
 4. The holder allows a way again or removes it, with a fresh confirmation; an account without a second factor confirms
-   as it would to set up its first one.
+   as it would to set up its first one. Removing deletes the block with the entry: where automatic linking is on, the
+   same provider account can be linked again. Leaving it switched off prevents that.
 5. Where the last way in is protected, a switched-off way is none, and the new way of a waiting note counts only when
    the account has no other way that is not switched off.
 

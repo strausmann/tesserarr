@@ -129,14 +129,14 @@ final class DisabledSignIns
             return;
         }
         $by = Actor::user($user);
-        $this->db->transaction(function () use ($user, $context, $by): void {
+        $switched = $this->db->transaction(function () use ($user, $context, $by): bool {
             // Links before accounts (ADR-0025).
             $this->containment->hold($user);
             LiveSession::lockAccount($user);
             $user->refresh();
             $pending = $this->pending($user);
             if (! self::signedInWith($context, $pending)) {
-                return;
+                return false;
             }
             $this->disableOthers($user, $pending['way'], $pending['id']);
             $user->forceFill(['recovery_pending' => null])->save();
@@ -149,10 +149,14 @@ final class DisabledSignIns
                 }
             }
             $this->containment->contain($user, $by, AccountContainment::RECOVERED);
+
+            return true;
         });
-        $user->refresh();
-        $session->migrate(true);
-        SignInEpoch::remember($session, $user);
+        if ($switched) {
+            $session->migrate(true);
+            // The number contain() raised, never a fresh read: a change that committed since ends this session too.
+            SignInEpoch::remember($session, $user);
+        }
     }
 
     /**

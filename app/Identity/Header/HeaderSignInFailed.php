@@ -43,6 +43,9 @@ final class HeaderSignInFailed extends RuntimeException
 
     public const LOCKED = 'header_locked';
 
+    /** A lock, a reset or a new password came between the check and the session (SignInGate). */
+    public const CHANGED = 'header_account_changed';
+
     public const INVITATION = 'header_invitation';
 
     public function __construct(public readonly string $reason, ?Throwable $previous = null)

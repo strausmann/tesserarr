@@ -64,5 +64,6 @@ gestohlener Link ohne deinen Faktor legt so nichts still. Ein über den Link ges
 
 Unter *Mein Konto* führt **Das Konto wurde wiederhergestellt** auf, was stillgelegt ist. Wähle **Wieder erlauben** für
 Bekanntes und **Entfernen** für den Rest, beides mit frischer Bestätigung (ohne zweiten Faktor: das neue Passwort oder
-eine frische Anmeldung beim Anbieter). Prüfe dort auch Passkeys, App, Adresse und PGP-Schlüssel. **Durchgesehen**
+eine frische Anmeldung beim Anbieter). Entfernen löscht auch die Sperre: Ist das automatische Verknüpfen an, kann
+dasselbe Konto beim Anbieter wieder verknüpft werden. Stillgelegt lassen verhindert das. Prüfe dort auch Passkeys, App, Adresse und PGP-Schlüssel. **Durchgesehen**
 schließt den Hinweis, sobald nichts mehr stillgelegt ist.

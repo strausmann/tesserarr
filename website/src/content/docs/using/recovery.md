@@ -57,5 +57,6 @@ without your factor switches nothing off. A password set through the link replac
 
 Under *My account*, **This account was recovered** lists what is switched off. Choose **Allow again** for what you know
 and **Remove** for the rest, both with a fresh confirmation (without a second factor: your new password or a fresh
-sign-in at your provider). Also check your passkeys, app, address and PGP key there. **Checked** closes the notice once
+sign-in at your provider). Removing deletes the block: where automatic linking is on, the same provider account can be
+linked again. Leaving it switched off prevents that. Also check your passkeys, app, address and PGP key there. **Checked** closes the notice once
 nothing is switched off.

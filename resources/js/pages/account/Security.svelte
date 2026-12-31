@@ -27,6 +27,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         name: string;
         created_at: string | null;
         last_used_at: string | null;
+        /** Switched off as a way to sign in (ADR-0037); it still counts as a second factor. */
+        off?: boolean;
     };
     type Security = {
         passkeys: number;
@@ -245,6 +247,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         onclick={() => edit(passkey)}
                     >
                         <span class="font-bold">{passkey.name}</span>
+                        {#if passkey.off}
+                            <span class="tr-tag">
+                                {t('account.passkeys.off')}
+                            </span>
+                        {/if}
                         <span class="tr-sub">
                             {t('account.passkeys.added', {
                                 date: when(passkey.created_at),

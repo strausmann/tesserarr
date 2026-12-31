@@ -13,6 +13,9 @@ use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
 use App\Identity\Rules\UnlikeOtherUsernames;
 use App\Identity\Rules\Username;
+use App\Identity\SignInGate;
+use App\Identity\SignInRefused;
+use App\Identity\SignInWay;
 use App\Invitations\FirstFactor;
 use App\Invitations\InvitationKind;
 use App\Invitations\InvitationNotRedeemable;
@@ -27,7 +30,6 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
@@ -60,6 +62,7 @@ final class FirstFactorController extends Controller
         private readonly ReservationGate $gate,
         private readonly LoginMethodSettings $methods,
         private readonly RecoveryCodes $codes,
+        private readonly SignInGate $signInGate,
     ) {}
 
     public function password(Request $request, int $invitation): RedirectResponse
@@ -74,7 +77,7 @@ final class FirstFactorController extends Controller
 
         $redeemed = $this->complete($request, $reservation, LoginMethod::Password, $username, FirstFactor::password((string) $valid['password']), $request->boolean('second_factor_acknowledged'));
 
-        return redirect()->to($this->home($redeemed));
+        return redirect()->to($redeemed === null ? route('login') : $this->home($redeemed));
     }
 
     public function passkeyOptions(Request $request, int $invitation, GenerateRegistrationOptions $generate): JsonResponse
@@ -115,6 +118,10 @@ final class FirstFactorController extends Controller
 
         $redeemed = $this->complete($request, $reservation, LoginMethod::Passkey, $reservation->username, FirstFactor::passkey($credential, $options, (string) $valid['name']));
 
+        if ($redeemed === null) {
+            return response()->json(['redirect' => route('login')]);
+        }
+
         // The passkey is the account's first second factor: it comes with a set of
         // recovery codes, shown once, now that the account is signed in (review round 1, M8).
         if (! $this->codes->exists($redeemed->user)) {
@@ -127,7 +134,8 @@ final class FirstFactorController extends Controller
         return response()->json(['redirect' => $this->home($redeemed)]);
     }
 
-    private function complete(Request $request, Reservation $reservation, LoginMethod $method, ?string $username, FirstFactor $factor, bool $factorAcknowledged = false): RedeemedInvitation
+    /** Redeems and signs in; null where the redemption stands but the account may not be signed in any more. */
+    private function complete(Request $request, Reservation $reservation, LoginMethod $method, ?string $username, FirstFactor $factor, bool $factorAcknowledged = false): ?RedeemedInvitation
     {
         // Password and passkey belong to the account: the identity names it by its key.
         $claim = new IdentityClaim($method, 'local', (string) $reservation->accountId, username: $username, displayName: $username, usernameChosen: $username !== null);
@@ -148,7 +156,15 @@ final class FirstFactorController extends Controller
         }
 
         Reservation::forget($request->session(), $reservation->invitationId);
-        Auth::login($redeemed->user);
+        $user = $redeemed->user;
+        try {
+            $this->signInGate->enter($user, $method === LoginMethod::Passkey
+                ? SignInWay::passkey($user, (int) $user->passkeys()->orderByDesc('id')->value('id'))
+                : SignInWay::password($user));
+        } catch (SignInRefused) {
+            // The redemption stands, the account was changed right after it (a lock, another recovery).
+            return null;
+        }
         $request->session()->regenerate();
         // A passkey just made with user verification is a second factor of this sign-in (task 12).
         if ($method === LoginMethod::Passkey) {

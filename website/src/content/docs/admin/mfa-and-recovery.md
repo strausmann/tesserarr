@@ -143,6 +143,10 @@ factor or the redemption proves it, otherwise once the new way has passed the fa
 remove the factors you do not trust: **a stolen link plus a new passkey gives a full session**, and the holder then needs
 a new link from you.
 
+While such a recovery waits, a reset of the factors changes what it waits for: once no factor is left, the next sign-in
+with the new way switches the others off without one. The reset dialog says when a recovery waits. Reset then only if
+you know the recovery is the holder's.
+
 ## Give every operator a passkey
 
 After 20 failed attempts in an hour an account's **password** sign-in pauses until the hour is over, and anybody who

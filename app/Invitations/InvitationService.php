@@ -663,6 +663,7 @@ final class InvitationService
         if ($claim->usernameChosen && $names->looksTaken($username)) {
             throw new UsernameTaken;
         }
+        $this->barrier->reached('username.checked');
 
         $user = new User;
         $user->forceFill(array_filter([

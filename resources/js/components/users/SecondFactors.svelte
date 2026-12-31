@@ -22,8 +22,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         required: boolean;
         everybody: boolean;
         totp_at: string | null;
-        passkeys: { id: number; name: string; created_at: string | null }[];
+        passkeys: {
+            id: number;
+            name: string;
+            created_at: string | null;
+            /** Switched off as a way to sign in (ADR-0037); it still counts as a second factor. */
+            off?: boolean;
+        }[];
         recovery: { remaining: number; exists: boolean; total: number };
+        /** A recovery waits for the second factor (ADR-0037). */
+        waiting?: boolean;
     };
 
     let {
@@ -237,6 +245,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </label>
         </fieldset>
         <p class="tr-sub">{t('users.mfa.reset_effect', { name })}</p>
+        {#if mfa.waiting}
+            <p class="tr-note" role="note">{t('users.mfa.waiting')}</p>
+        {/if}
         {#if openLinks > 0}
             <p class="tr-note" role="note">
                 {t('users.links.recovery', { count: openLinks })}

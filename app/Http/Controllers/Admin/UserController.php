@@ -123,6 +123,7 @@ final class UserController extends Controller
                     'method' => $identity->method,
                     'provider_key' => $identity->provider_key,
                     'name' => $providerNames[$identity->provider_key] ?? null,
+                    'off' => $identity->disabled_at !== null,
                 ])->values()->all(),
                 'self' => $user->id === $actor->id,
             ])->values()->all(),
@@ -182,6 +183,7 @@ final class UserController extends Controller
                 'locked_at' => $user->locked_at?->toIso8601String(),
                 'self' => $user->id === $actor->id,
                 'password' => $user->hasPassword(),
+                'password_off' => $user->password !== null && $user->password_disabled_at !== null,
                 'invited_at' => $this->invitedAt($user),
             ],
             'actions' => $actions,
@@ -207,7 +209,9 @@ final class UserController extends Controller
                 'provider_key' => $identity->provider_key,
                 'name' => $providerNames[$identity->provider_key] ?? null,
                 'provider_email' => $identity->email,
-                'usable' => $this->loginMethods->identityUsable($identity->method, $identity->provider_key),
+                // Switched off by a recovery it signs nobody in (ADR-0037).
+                'usable' => $identity->disabled_at === null && $this->loginMethods->identityUsable($identity->method, $identity->provider_key),
+                'off' => $identity->disabled_at !== null,
             ])->values()->all(),
             // The log only for who may read it (issue #284), the folders only for who keeps the rules.
             'entries' => $this->may($actor, Permission::AuditView) ? $this->presenter->present(
@@ -221,12 +225,15 @@ final class UserController extends Controller
                 'required' => $this->mfa->requiredFor($user),
                 'everybody' => $this->mfa->requiredForEverybody(),
                 'totp_at' => $user->two_factor_secret !== null ? $user->two_factor_confirmed_at?->toIso8601String() : null,
-                'passkeys' => $user->passkeys()->orderBy('id')->get(['id', 'name', 'created_at'])->map(fn ($passkey) => [
+                'passkeys' => $user->passkeys()->orderBy('id')->get(['id', 'name', 'created_at', 'disabled_at'])->map(fn ($passkey) => [
                     'id' => (int) $passkey->id,
                     'name' => (string) $passkey->name,
+                    'off' => $passkey->getAttribute('disabled_at') !== null,
                     'created_at' => $passkey->created_at?->toIso8601String(),
                 ])->values()->all(),
                 'recovery' => ['remaining' => $this->codes->remaining($user), 'exists' => $this->codes->exists($user), 'total' => RecoveryCodes::COUNT],
+                // Resetting the factor now lets the next sign-in with the new way switch the others off (ADR-0037).
+                'waiting' => app(DisabledSignIns::class)->pending($user) !== null,
             ],
         ]);
     }

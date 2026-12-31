@@ -35,6 +35,9 @@ final class PlexSignInFailed extends RuntimeException
 
     public const LOCKED = 'locked';
 
+    /** A lock, a reset or a new password came between the check and the session (SignInGate). */
+    public const CHANGED = 'account_changed';
+
     public const INVITATION = 'invitation';
 
     public function __construct(public readonly string $reason, ?Throwable $previous = null)

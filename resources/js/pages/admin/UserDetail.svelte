@@ -38,6 +38,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         name: string | null;
         provider_email: string | null;
         usable: boolean;
+        /** Switched off by a recovery (ADR-0037). */
+        off?: boolean;
     };
     // What the server refuses this person on this account, each action null or why not (App\Accounts\AccountActions).
     type Refusal =
@@ -75,6 +77,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             locked_at: string | null;
             self: boolean;
             password: boolean;
+            password_off?: boolean;
             invited_at: string | null;
         };
         roles?: string[];
@@ -152,16 +155,21 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                           meta: t('users.ways.not_connected'),
                           on: false,
                           off: false,
+                          switched: false,
                       },
                   ]
                 : found.map((identity) => ({
                       key: `${method}-${identity.id}`,
                       name: identityLabel(identity, t),
                       meta: `${t('users.provider_email')}: ${identity.provider_email ?? t('users.none')}`,
-                      on: identity.usable,
+                      on: identity.usable && !identity.off,
                       off: !identity.usable,
+                      switched: identity.off === true,
                   }));
         };
+        const active = mfa.passkeys.filter((key) => !key.off).length;
+        const switchedPasskeys = mfa.passkeys.length > 0 && active === 0;
+        const passwordOff = account.password_off === true;
 
         return [
             {
@@ -171,28 +179,34 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     mfa.passkeys.length === 0
                         ? t('users.ways.not_set_up')
                         : mfa.passkeys
-                              .map((key) =>
-                                  key.created_at
+                              .map((key) => {
+                                  const added = key.created_at
                                       ? t('users.ways.passkey_added', {
                                             name: key.name,
                                             date: date(key.created_at),
                                         })
-                                      : key.name,
-                              )
+                                      : key.name;
+
+                                  return key.off
+                                      ? `${added} (${t('users.ways.switched_off')})`
+                                      : added;
+                              })
                               .join(', '),
-                on: mfa.passkeys.length > 0 && usable.passkey,
-                off: mfa.passkeys.length > 0 && !usable.passkey,
+                on: active > 0 && usable.passkey,
+                off: active > 0 && !usable.passkey,
+                switched: switchedPasskeys,
             },
             {
                 key: 'password',
                 name: t('users.ways.password'),
                 meta: t(
-                    account.password
+                    account.password || passwordOff
                         ? 'users.ways.set_up'
                         : 'users.ways.not_set_up',
                 ),
                 on: account.password && usable.password,
                 off: account.password && !usable.password,
+                switched: passwordOff,
             },
             ...linked('oidc', t('users.ways.oidc')),
             ...linked('plex', t('users.ways.plex')),
@@ -350,11 +364,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     </span>
                     <span class="tr-tag" class:tr-tag--ok={way.on}>
                         {t(
-                            way.on
-                                ? 'users.ways.active'
-                                : way.off
-                                  ? 'users.ways.disabled'
-                                  : 'users.ways.off',
+                            way.switched
+                                ? 'users.ways.switched_off'
+                                : way.on
+                                  ? 'users.ways.active'
+                                  : way.off
+                                    ? 'users.ways.disabled'
+                                    : 'users.ways.off',
                         )}
                     </span>
                 </li>

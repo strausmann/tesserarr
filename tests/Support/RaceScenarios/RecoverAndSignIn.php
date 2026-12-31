@@ -10,9 +10,11 @@ namespace Tests\Support\RaceScenarios;
 use App\Concurrency\ConcurrencyBarrier;
 use App\Identity\IdentityClaim;
 use App\Identity\LoginMethod;
+use App\Identity\SignInGate;
+use App\Identity\SignInRefused;
+use App\Identity\SignInWay;
 use App\Invitations\InvitationService;
 use App\Mfa\SignInEpoch;
-use Illuminate\Support\Facades\Auth;
 
 /**
  * Redeems the recovery link in the first argument, stops at the barrier point
@@ -35,8 +37,13 @@ final class RecoverAndSignIn implements RaceScenario
 
         $session = app('session.store');
         request()->setLaravelSession($session);
-        Auth::login($redeemed->user);
+        $user = $redeemed->user;
+        try {
+            app(SignInGate::class)->enter($user, SignInWay::identity($user, (int) $user->identities()->where('method', 'oidc')->value('id')));
+        } catch (SignInRefused) {
+            return ['outdated' => true];
+        }
 
-        return ['outdated' => SignInEpoch::outdated($session, $redeemed->user)];
+        return ['outdated' => SignInEpoch::outdated($session, $user)];
     }
 }
