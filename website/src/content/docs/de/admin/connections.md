@@ -82,7 +82,8 @@ Token aussagen (Zeitüberschreitung, keine Verbindung, Serverfehler), bis ein Te
 
 Ein Syncthing neben einem Satelliten prüft der Satellit mit seinem eigenen Schlüssel (`TESSERARR_SATELLITE_SYNCTHING_API_KEY_FILE`);
 zentral wird kein Schlüssel gespeichert. Der Satellit schickt diesen Schlüssel nur an **sein eigenes** Syncthing, festgelegt durch
-`TESSERARR_SATELLITE_SYNCTHING_URL`; ein Auftrag mit anderem Ursprung wird abgelehnt. Eine solche Verbindung anzulegen, eine
+`TESSERARR_SATELLITE_SYNCTHING_URL`; ein Auftrag mit anderer Adresse wird abgelehnt. Die Adresse zählt mit ihrem Pfad: Liefert ein Reverse Proxy
+Syncthing unter `/syncthing` aus, nenne diesen Pfad in der Variable und in der Verbindung. Eine solche Verbindung anzulegen, eine
 über einen Satelliten zu leiten oder ihre Adresse zu ändern braucht einen frischen zweiten Faktor.
 
 ## Syncthing: die Ordner der Instanz

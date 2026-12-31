@@ -60,7 +60,7 @@ it('refuses a device sign-in whose pages are not https', function (string $field
     $answer = Support::json('device-authorization.json');
     $answer[$field] = $url;
     $http = Support::http(['https://mail.example.org/auth/device' => Factory::response($answer)]);
-    $flow = new DeviceFlow(new TokenEndpoint($http, new HostGuard(new FakeDns(['mail.example.org' => ['192.0.2.20']]))));
+    $flow = new DeviceFlow(new TokenEndpoint($http, new HostGuard(new FakeDns(['mail.example.org' => ['93.184.216.20']]))));
 
     expect(fn () => $flow->start(AuthorizationServer::fromArray(Support::json('authorization-server.json')), 'c'))
         ->toThrow(OAuthFailed::class, 'invalid_device_response');
@@ -74,7 +74,7 @@ it('refuses a device sign-in whose pages are not https', function (string $field
 it('accepts a device sign-in with https pages', function () {
     CarbonImmutable::setTestNow('2026-12-01 10:00:00');
     $http = Support::http(['https://mail.example.org/auth/device' => Factory::response(Support::fixture('device-authorization.json'))]);
-    $flow = new DeviceFlow(new TokenEndpoint($http, new HostGuard(new FakeDns(['mail.example.org' => ['192.0.2.20']]))));
+    $flow = new DeviceFlow(new TokenEndpoint($http, new HostGuard(new FakeDns(['mail.example.org' => ['93.184.216.20']]))));
 
     $device = $flow->start(AuthorizationServer::fromArray(Support::json('authorization-server.json')), 'c');
     expect(DeviceAuthorization::fromArray($device->toArray())->verificationUri)->toBe('https://mail.example.org/device');

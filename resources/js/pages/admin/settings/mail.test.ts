@@ -49,6 +49,7 @@ const discovered = (registers: boolean) => ({
     account,
     pending: {
         step: 'discovered',
+        discovery: 'shown-mark',
         address: 'tesserarr@example.org',
         name: null,
         session_url: 'https://mail.example.org/jmap/session',
@@ -190,7 +191,7 @@ describe('Mail settings page', () => {
         await vi.waitFor(() => expect(inertia.router.post).toHaveBeenCalled());
         expect(inertia.router.post).toHaveBeenCalledWith(
             '/settings/mail/device',
-            { client_id: 'tesserarr-device' },
+            { client_id: 'tesserarr-device', discovery: 'shown-mark' },
             expect.anything(),
         );
     });
@@ -234,6 +235,45 @@ describe('Mail settings page', () => {
         );
     });
 
+    it('asks for the stored smtp password again once the server changes', async () => {
+        await render({
+            ...discovered(true),
+            pending: null,
+            account: {
+                ...account,
+                transport: 'smtp',
+                state: 'ready',
+                from_address: 'tesserarr@example.org',
+                smtp: {
+                    host: 'smtp.example.org',
+                    port: 587,
+                    encryption: 'starttls',
+                    username: 'tesserarr',
+                    password_set: true,
+                },
+            },
+        });
+        const field = (label: string) =>
+            [...document.querySelectorAll('input')].find((i) =>
+                i.labels?.[0]?.textContent?.includes(label),
+            ) as HTMLInputElement;
+        const password = field('mail_settings.field.password');
+
+        expect(password.required).toBe(false);
+        expect(document.body.textContent).toContain(
+            'mail_settings.hint.password_kept',
+        );
+        const host = field('mail_settings.field.host');
+        host.value = 'smtp.example.net';
+        host.dispatchEvent(new Event('input', { bubbles: true }));
+        await tick();
+
+        expect(password.required).toBe(true);
+        expect(document.body.textContent).toContain(
+            'mail_settings.hint.password_required',
+        );
+    });
+
     it('names the mailer that sends instead of the account on this page', async () => {
         await render({ ...discovered(true), mailer_override: 'smtp' });
         expect(document.getElementById('mail-override')?.textContent).toBe(
@@ -255,7 +295,7 @@ describe('Mail settings page', () => {
         await vi.waitFor(() => expect(inertia.router.post).toHaveBeenCalled());
         expect(inertia.router.post).toHaveBeenCalledWith(
             '/settings/mail/device',
-            {},
+            { discovery: 'shown-mark' },
             expect.anything(),
         );
         expect(
@@ -295,7 +335,7 @@ describe('Mail settings page', () => {
         await vi.waitFor(() => expect(inertia.router.post).toHaveBeenCalled());
         expect(inertia.router.post).toHaveBeenCalledWith(
             '/settings/mail/device',
-            { client_id: 'tesserarr-device' },
+            { client_id: 'tesserarr-device', discovery: 'shown-mark' },
             expect.anything(),
         );
     });

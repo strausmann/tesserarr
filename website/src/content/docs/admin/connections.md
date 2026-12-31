@@ -82,7 +82,9 @@ about the token (a timeout, no connection, a server error) until a test succeeds
 
 A Syncthing next to a satellite is checked by the satellite, with the key of the satellite (`TESSERARR_SATELLITE_SYNCTHING_API_KEY_FILE`);
 no key is stored centrally. The satellite only sends that key to **its own** Syncthing, set by `TESSERARR_SATELLITE_SYNCTHING_URL`;
-a job naming another origin is refused. Creating such a connection, sending one through a satellite or changing its
+a job naming another address is refused. The address counts
+with its path: if a reverse proxy serves Syncthing below `/syncthing`, name that path in the variable and in the
+connection. Creating such a connection, sending one through a satellite or changing its
 address needs a fresh second factor.
 
 ## Syncthing: the folders of the instance

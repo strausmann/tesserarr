@@ -113,6 +113,31 @@ final class IndexWriter
     }
 
     /**
+     * Whether the index of $share holds more folders than it takes. While a scan runs, what was renamed or removed
+     * is still there beside what replaced it: twice the ceiling. The final batch has removed it, so then the ceiling
+     * itself holds. Asked in the transaction of the batch, after it was written; that is rolled back when the answer
+     * is yes.
+     *
+     * $bound carries what a run knows from batch to batch: no more folders than this are stored. Each batch adds its
+     * $added entries, and the table is counted only when the bound no longer shows that the share is below the
+     * ceiling. Null counts.
+     *
+     * @param-out int $bound
+     */
+    public function pastCeiling(MediaShare $share, bool $final, int $added, ?int &$bound): bool
+    {
+        $ceiling = IndexRunner::maxEntries() * ($final ? 1 : 2);
+        if ($bound !== null && $bound + $added <= $ceiling) {
+            $bound += $added;
+
+            return false;
+        }
+        $bound = $this->db->table('folder_index')->where('media_share_id', $share->getKey())->count();
+
+        return $bound > $ceiling;
+    }
+
+    /**
      * The rules of folders that are no longer in the index stop deciding (security review L4): they are marked, not
      * deleted. A new folder of the same name must not inherit them, and a folder that is only gone for one scan must
      * not cost the rules. The whole-share rule ('') belongs to no folder.

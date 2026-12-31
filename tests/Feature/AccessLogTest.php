@@ -73,6 +73,14 @@ it('escapes quotes and control characters so a header cannot forge a log line', 
         ->and($lines[0])->toEndWith('"evil\\" 200 0 \\"-\\" \\"x\\x0Aforged line"');
 });
 
+it('keeps the whole line of a request that names a database error', function () {
+    $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.2'])
+        ->withHeader('User-Agent', 'SQLSTATE[22P02] (Connection: a, SQL: b) probe/1.0')
+        ->get('/_probe/access-log');
+
+    expect(accessLogLines($this->logFile)[0])->toEndWith('"SQLSTATE[22P02] (Connection: a, SQL: b) probe/1.0"');
+});
+
 it('logs only scheme, host and path of the referer', function () {
     $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.2'])
         ->withHeader('Referer', 'https://example.invalid:8443/invite/accept?token=s3cr3t#frag')

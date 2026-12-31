@@ -212,6 +212,16 @@ tesserarr:migrate [--lock-timeout [LOCK-TIMEOUT]] [--database-timeout [DATABASE-
 | `--lock-timeout` | seconds to wait for another tesserarr:migrate or tesserarr:restore | `300` |
 | `--database-timeout` | seconds to wait for the database server to answer | `60` |
 
+## `tesserarr:pgp:check-keys`
+
+Check stored PGP public keys of which nothing is noted yet
+
+### Aufruf
+
+```text
+tesserarr:pgp:check-keys
+```
+
 ## `tesserarr:pii:rotate`
 
 Re-encrypt personal data with TESSERARR_PII_KEY and recompute the blind index after a key change

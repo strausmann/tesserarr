@@ -6,6 +6,7 @@ import {
     emptyForm,
     formOf,
     needsProof,
+    secretNeeded,
     payload,
     shortIssuer,
     slugFrom,
@@ -77,6 +78,19 @@ describe('slugFrom', () => {
         expect(slugFrom('Heim-Anmeldung')).toBe('heim-anmeldung');
         expect(slugFrom('  Büro & Co.  ')).toBe('buro-co');
         expect(slugFrom('x'.repeat(80))).toHaveLength(63);
+    });
+});
+
+describe('secretNeeded', () => {
+    const other = 'https://other.example.org/';
+
+    it('asks for the secret for a new provider and for another issuer', () => {
+        expect(secretNeeded(emptyForm(), null)).toBe(true);
+        expect(secretNeeded(formOf(row), row)).toBe(false);
+        expect(secretNeeded({ ...formOf(row), issuer: other }, row)).toBe(true);
+        expect(secretNeeded({ ...formOf(row), client_id: 'other' }, row)).toBe(
+            false,
+        );
     });
 });
 

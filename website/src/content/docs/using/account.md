@@ -4,7 +4,9 @@ description: Passkeys, the second factor, recovery codes and your own API tokens
 ---
 
 - **Passkeys.** A passkey with user verification counts as two factors on its own.
-- **Second factor.** With a password you add a passkey or an authenticator app (TOTP) when the operator requires it.
+- **Second factor.** You can add a passkey or an authenticator app (TOTP) at any time, and have to when the operator
+  requires it. Once your account has one, Tesserarr asks for it at every sign-in, unless you signed in with a passkey
+  or through a provider the operator trusts for it.
 - **Authenticator app.** *Set up anew* replaces it once the first code of the new one is confirmed; until then the
   old one keeps working. *Remove* is refused while it is your last second factor and your account needs one.
 - **Recovery codes.** Ten codes, made with your first second factor, shown once, each valid once. Creating a new set

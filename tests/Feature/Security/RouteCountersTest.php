@@ -51,6 +51,7 @@ const LIMITS = [
     'invite.passkey' => ['10,1,invite-redeem'],
     'setup.store' => ['setup'],
     'account.identities.link' => ['10,1,account.identities.link'],
+    'account.pgp-key' => ['10,1,account.pgp-key'],
     'mfa.challenge.passkey-options' => ['10,1,mfa-passkey'],
     'mfa.challenge.passkey' => ['10,1,mfa-passkey'],
     'mfa.challenge.totp' => ['mfa-challenge'],

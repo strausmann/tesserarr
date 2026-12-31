@@ -98,7 +98,7 @@ final class PlexReader
             $libraries[] = new PlexLibrary(
                 (int) $connection->getKey(),
                 $directory['key'],
-                mb_substr(is_string($directory['title'] ?? null) ? $directory['title'] : '', 0, self::TITLE_MAX),
+                mb_substr(self::title($directory['title'] ?? null), 0, self::TITLE_MAX),
                 mb_substr(is_string($directory['type'] ?? null) ? $directory['type'] : '', 0, 32),
                 $locations,
             );
@@ -125,5 +125,19 @@ final class PlexReader
         }
 
         return $groups;
+    }
+
+    /**
+     * A title as shown: one line, no control character and nothing that turns the direction of the text around it.
+     * The joiners a script or an emoji needs stay.
+     */
+    private static function title(mixed $title): string
+    {
+        if (! is_string($title)) {
+            return '';
+        }
+        $spaced = (string) preg_replace('/[\s\p{Z}]+/u', ' ', $title);
+
+        return trim((string) preg_replace('/[\p{Cc}\x{061C}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $spaced));
     }
 }

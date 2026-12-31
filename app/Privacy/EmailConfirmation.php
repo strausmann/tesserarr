@@ -20,6 +20,7 @@ use App\Mfa\ConfirmationProof;
 use App\Mfa\LiveSession;
 use App\Mfa\SecurityAction;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -116,22 +117,73 @@ final class EmailConfirmation
 
         $this->throttle($by);
 
+        // Checked and tried again while the key is replaced between its check and the lock.
+        $attempt = 1;
+        do {
+            $sent = $this->reserve($user, $email, $bidx, $now, $by, $authorise, $proof);
+        } while ($sent === false && $attempt++ < self::ATTEMPTS);
+
+        if ($sent === false) {
+            throw new EmailKeyUnusable('changed', $by->type === Actor::USER && $by->id === $user->id);
+        }
+        if ($sent === null) {
+            return;
+        }
+        if (isset($sent['key_invalid'])) {
+            $this->audit->record(AuditAction::EmailRequested, $by, $user, ['reason' => 'key_invalid', 'key' => $sent['key_invalid']], AuditOutcome::Denied);
+
+            throw new EmailKeyUnusable($sent['key_invalid'], $by->type === Actor::USER && $by->id === $user->id);
+        }
+
+        $fresh = $user->fresh() ?? $user;
+        Mail::to($email)->locale($fresh->locale)->queue((new ConfirmEmailMail(
+            self::link($sent['token']),
+            self::LINK_MINUTES,
+            $fresh->username,
+            $fresh->pgp_public_key,
+        ))->forAccount($fresh->id)->afterCommit());
+
+        $old = $fresh->confirmedEmail();
+        if ($sent['old'] && $old !== null) {
+            Mail::to($old)->locale($fresh->locale)->queue((new EmailChangeRequestedMail($fresh->username, $fresh->pgp_public_key))->forAccount($fresh->id)->afterCommit());
+        }
+    }
+
+    /**
+     * The transaction of request(): null when there is nothing to send, false when the key was replaced since its
+     * check, else what happened.
+     *
+     * The stored key is checked BEFORE it: a check takes seconds and one of the slots of KeyCheck, which on the
+     * database cache would stay taken for everybody until the commit. Inside, under the account's row lock, only
+     * that the key is still the one checked is established, and what the check found is told only after the
+     * authorisation: what a caller learns about the key needs the right to change the account.
+     *
+     * @param  (callable(): void)|null  $authorise
+     * @return array{key_invalid: string}|array{token: string, old: bool}|false|null
+     *
+     * @throws EmailAlreadyClaimed
+     * @throws EmailEntryDisabled
+     */
+    private function reserve(User $user, string $email, string $bidx, CarbonInterface $now, Actor $by, ?callable $authorise, ?ConfirmationProof $proof): array|false|null
+    {
+        [$checkedKey, $unusable] = $this->checkStoredKey($user->id);
+
         try {
-            $sent = $this->db->transaction(function () use ($user, $email, $bidx, $now, $by, $authorise, $proof): ?array {
+            return $this->db->transaction(function () use ($user, $email, $bidx, $now, $by, $authorise, $proof, $checkedKey, $unusable): array|false|null {
                 if ($authorise !== null) {
                     $authorise();
                 }
 
                 LiveSession::lockAccount($by->user);
                 $row = $this->db->table('users')->where('id', $user->id)->lockForUpdate()
-                    ->first(['email_bidx', 'email_confirmed_at', 'pending_email_bidx', 'pending_email_reserved_until']);
+                    ->first(['email_bidx', 'email_confirmed_at', 'pending_email_bidx', 'pending_email_reserved_until', 'pgp_public_key']);
                 if ($row === null) {
                     return null;
                 }
 
-                // Only now, after the throttle and the authorisation: what a
-                // caller learns about the key needs the right to change the account.
-                $unusable = self::unusableKeyReason($user);
+                if ($row->pgp_public_key !== $checkedKey) {
+                    return false;
+                }
                 if ($unusable !== null) {
                     return ['key_invalid' => $unusable];
                 }
@@ -197,53 +249,31 @@ final class EmailConfirmation
 
             throw new EmailAlreadyClaimed;
         }
-
-        if ($sent === null) {
-            return;
-        }
-        if (isset($sent['key_invalid'])) {
-            $this->audit->record(AuditAction::EmailRequested, $by, $user, ['reason' => 'key_invalid', 'key' => $sent['key_invalid']], AuditOutcome::Denied);
-
-            throw new EmailKeyUnusable($sent['key_invalid'], $by->type === Actor::USER && $by->id === $user->id);
-        }
-
-        $fresh = $user->fresh() ?? $user;
-        Mail::to($email)->locale($fresh->locale)->queue((new ConfirmEmailMail(
-            self::link($sent['token']),
-            self::LINK_MINUTES,
-            $fresh->username,
-            $fresh->pgp_public_key,
-        ))->forAccount($fresh->id)->afterCommit());
-
-        $old = $fresh->confirmedEmail();
-        if ($sent['old'] && $old !== null) {
-            Mail::to($old)->locale($fresh->locale)->queue((new EmailChangeRequestedMail($fresh->username, $fresh->pgp_public_key))->forAccount($fresh->id)->afterCommit());
-        }
     }
 
     /**
      * The confirmation link and the change notice are encrypted to the stored
      * key of the account (task 10a). A key that expired or was revoked since
      * would fail the mail in the worker, after the page said "link sent", so
-     * request() refuses it before anything is reserved or queued: the reason
-     * of the key (InvalidRecipientKey::REASONS), or null while it encrypts or
-     * none is stored. Called under the account's row lock, after the throttle
-     * and the authorisation.
+     * request() refuses it before anything is reserved or queued. Returns the
+     * column as stored (encrypted, or null without a key) and the reason of
+     * the key (InvalidRecipientKey::REASONS), or null while it encrypts.
+     *
+     * @return array{?string, ?string}
      */
-    private static function unusableKeyReason(User $user): ?string
+    private function checkStoredKey(int $userId): array
     {
-        // As stored now: the owner may have replaced the key meanwhile.
-        $armored = User::query()->whereKey($user->id)->value('pgp_public_key');
-        if (! is_string($armored)) {
-            return null;
+        $stored = $this->db->table('users')->where('id', $userId)->value('pgp_public_key');
+        if (! is_string($stored)) {
+            return [null, null];
         }
         try {
-            RecipientKey::fromArmored($armored);
+            RecipientKey::assertUsable(app(PiiEncrypter::class)->decrypt($stored));
         } catch (InvalidRecipientKey $invalid) {
-            return $invalid->reason;
+            return [$stored, $invalid->reason];
         }
 
-        return null;
+        return [$stored, null];
     }
 
     /**

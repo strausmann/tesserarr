@@ -94,6 +94,7 @@ alte; „Logo entfernen“ bringt das neutrale Symbol zurück.
   seine interne ID, nicht den Kurznamen);
 - Client-ID und Client-Geheimnis. Das Geheimnis wird verschlüsselt gespeichert und nie wieder angezeigt; ein leeres
   Feld behält es.
+  Ein gespeichertes Geheimnis gehört zu seinem Issuer: Ändert sich der Issuer, gib das Geheimnis erneut ein.
 
 Einen Anbieter anlegen oder entfernen und seinen Issuer, die Client-ID, das Vertrauen in den zweiten Faktor, `max_age`
 oder die automatische Zuordnung ändern verlangt einen frischen eigenen zweiten Faktor; jede solche Änderung wird mit altem und
@@ -121,7 +122,7 @@ Weiterleitungen werden nicht verfolgt.
 den die Sitzung angemeldet wurde. „Vertrauen, wenn belegt“ funktioniert mit authentik, Authelia und Keycloak (mit dem
 Mapper „Authentication Method Reference (AMR)“), Entra ID (`amr` und `auth_time` als optionale Claims des ID-Tokens in
 der App-Registrierung hinzufügen) und mit Vorbehalt Zitadel. Authelia und oauth2-proxy lassen sich auch als
-Kopfzeilen-Anmeldung davorschalten; das ist ein [anderer Anmeldeweg](#kopfzeilen-anmeldung-hinter-einem-forward-auth-proxy) ohne `amr`. Egal wie das Vertrauen eingestellt ist: Ein Konto mit Verwaltungsrechten braucht immer einen eigenen zweiten Faktor.
+Kopfzeilen-Anmeldung davorschalten; das ist ein [anderer Anmeldeweg](#kopfzeilen-anmeldung-hinter-einem-forward-auth-proxy) ohne `amr`. Egal wie das Vertrauen eingestellt ist: Ein Konto mit Verwaltungsrechten braucht immer einen eigenen zweiten Faktor. „Eigenen zweiten Faktor von Tesserarr verlangen“ fragt jedes Konto, das einen hat, ob Pflicht oder nicht; ein Konto ohne Faktor muss deshalb keinen einrichten ([wer einen zweiten Faktor braucht](/tesserarr/de/admin/mfa-and-recovery/#wer-einen-zweiten-faktor-braucht)).
 
 ### Automatische Zuordnung über die bestätigte Adresse
 
@@ -197,11 +198,12 @@ angezeigt.
   Mail, wenn das Konto eine bestätigte Adresse hat, und das Protokoll hält `mfa.bootstrap.plex` fest. „Frisch“ heißt
   „in diesem Browser wurde gerade eine Freigabe abgeschlossen“, nicht „bei Plex neu angemeldet“: Die Freigabeseite
   nutzt die Sitzung, die plex.tv schon hat.
-- **Eine fremde PIN.** Wer einen Code freigibt, den jemand anderes gestartet hat, meldet den fremden Browser an. Wo
-  Tesserarr seinen eigenen zweiten Faktor verlangt (Standard, und für Administratoren immer), genügt das allein nicht.
-  Es genügt für ein normales Konto unter „der Plex-Anmeldung vertrauen“ und für den ersten Faktor eines Kontos ohne
-  Passwort und ohne Faktor. Sag den Leuten, die sich mit Plex anmelden: Gib nur einen Code frei, den du selbst
-  gestartet hast.
+- **Eine fremde PIN.** Wer einen Code freigibt, den jemand anderes gestartet hat, meldet den fremden Browser an. Bei
+  einem Konto mit eigenem zweiten Faktor, wo Tesserarr ihn verlangt (Standard, und für Administratoren immer), genügt
+  das allein nicht. Es genügt für ein normales Konto unter „der Plex-Anmeldung vertrauen“, für ein normales Konto, das
+  keinen Faktor hat und keinen braucht, und für den ersten Faktor eines Kontos ohne Passwort und ohne Faktor. Sag den
+  Leuten, die sich mit Plex anmelden: Gib nur einen Code frei, den du selbst gestartet hast, und richte einen zweiten
+  Faktor ein.
 
 ## Kopfzeilen-Anmeldung hinter einem Forward-Auth-Proxy
 
@@ -302,7 +304,8 @@ Minuten in der Sitzung gehalten und einmal verwendet.
 
 **Zweiter Faktor.** Wie bei Plex gibt es zwei Einstellungen: den eigenen zweiten Faktor von Tesserarr verlangen
 (Vorgabe) oder dem Wächter vertrauen. „Vertrauen, wenn belegt“ wird nicht angeboten, eine Kopfzeile belegt nichts. Ein
-Konto mit Verwaltungsrechten braucht immer einen eigenen zweiten Faktor, was du auch wählst.
+Konto mit Verwaltungsrechten braucht immer einen eigenen zweiten Faktor, was du auch wählst. Mit der Vorgabe wird auch ein
+normales Konto gefragt, das einen Faktor hat.
 
 **Erster Faktor für ein Konto, das nur über den Wächter hereinkam.** Ein Konto ohne Passwort und ohne zweiten Faktor,
 das nur über den Wächter hereinkommt, richtet seinen ersten Passkey oder seine erste Authenticator-App mit einer frischen

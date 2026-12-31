@@ -7,13 +7,13 @@ declare(strict_types=1);
 
 namespace App\Mail;
 
-use OpenPGP\OpenPGP;
+use SensitiveParameter;
 use Symfony\Component\Mime\Email;
 
 /**
  * PGP/MIME after RFC 3156 (https://www.rfc-editor.org/rfc/rfc3156): the body
  * of the mail, as a complete MIME entity with its own headers, is encrypted
- * to the recipient's key (OpenPGP::encrypt, a literal message) and replaces
+ * to the recipient's key (a literal message, KeyWork) and replaces
  * the body:
  *
  *   multipart/encrypted; protocol="application/pgp-encrypted"
@@ -27,22 +27,31 @@ use Symfony\Component\Mime\Email;
  */
 final class PgpMimeEncrypter
 {
+    public function __construct(private readonly KeyCheck $check) {}
+
     /** A copy of $email whose body is encrypted to $key. */
     public function encrypt(Email $email, RecipientKey $key): Email
     {
         $copy = clone $email;
-        $this->seal($copy, $key);
+        $this->seal($copy, $key->armored);
 
         return $copy;
     }
 
-    /** Encrypts the body of $email in place (for Mailable::withSymfonyMessage). */
-    public function seal(Email $email, RecipientKey $key): void
+    /**
+     * Encrypts the body of $email in place (for Mailable::withSymfonyMessage), to a key as it is stored. The key is
+     * checked and the body encrypted in one run of KeyCheck; a failure sends nothing.
+     *
+     * @throws InvalidRecipientKey
+     * @throws KeyCheckFailed
+     */
+    public function seal(Email $email, #[SensitiveParameter] string $armored): void
     {
-        $inner = $email->getBody()->toString();
-        $armored = OpenPGP::encrypt(OpenPGP::createLiteralMessage($inner), [$key->key])->armor();
+        $armored = trim(str_replace("\r\n", "\n", $armored));
+        PublicKeyPackets::assert($armored);
+        $sealed = $this->check->seal($armored, $email->getBody()->toString());
 
         $email->text(null)->html(null);
-        $email->setBody(PgpMimePart::encrypted(PgpMimePart::control(), PgpMimePart::payload($armored)));
+        $email->setBody(PgpMimePart::encrypted(PgpMimePart::control(), PgpMimePart::payload($sealed)));
     }
 }

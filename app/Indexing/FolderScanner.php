@@ -89,7 +89,7 @@ final class FolderScanner
         $resolved = PathResolver::resolveBelow($root, $relativePath);
         // A scope that leads through a link inside the share resolves to another spelling than it was given in:
         // the folder would be indexed under both names. The path is clean here, so the plain join is the spelling.
-        if ($relativePath !== '' && $resolved !== rtrim($root, '/').'/'.$relativePath) {
+        if (! self::spelledAs($root, $relativePath, $resolved)) {
             throw PathOutsideShare::because(PathOutsideShare::SYMLINK);
         }
 
@@ -131,6 +131,11 @@ final class FolderScanner
         try {
             $absolute = PathResolver::resolveBelow($root, $relative);
         } catch (PathOutsideShare) {
+            return null;
+        }
+        // The same rule as for the scanned folder: a folder that has become a link since it was listed would be
+        // indexed under two spellings.
+        if (! self::spelledAs($root, $relative, $absolute)) {
             return null;
         }
 
@@ -240,6 +245,12 @@ final class FolderScanner
         }
 
         return new FolderIndexEntry($relative, $entries, $folders, $size, $mtime);
+    }
+
+    /** Whether $resolved is the plain join of the resolved root and the clean relative path. */
+    private static function spelledAs(string $root, string $relative, string $resolved): bool
+    {
+        return $relative === '' || $resolved === rtrim($root, '/').'/'.$relative;
     }
 
     private static function join(string $relative, string $name): string

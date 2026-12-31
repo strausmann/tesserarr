@@ -13,6 +13,7 @@ use App\Identity\LinkIntentService;
 use App\Identity\LinkRefused;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
+use App\Invitations\InvitationNotRedeemable;
 use App\Mfa\MfaEvidence;
 use App\Mfa\SessionAuthContext;
 use App\Mfa\UpstreamBootstrap;
@@ -59,11 +60,12 @@ final class PlexLoginController extends Controller
         $valid = $request->validate([
             'intent' => ['sometimes', 'string', 'in:'.PlexPinFlow::SIGN_IN.','.PlexPinFlow::REDEEM],
             'token' => ['required_if:intent,'.PlexPinFlow::REDEEM, 'nullable', 'string', 'max:128'],
+            'second_factor_acknowledged' => ['sometimes', 'boolean'],
         ]);
         $intent = (string) ($valid['intent'] ?? PlexPinFlow::SIGN_IN);
 
         try {
-            $pin = $this->pins->start($intent, $intent === PlexPinFlow::REDEEM ? (string) $valid['token'] : null);
+            $pin = $this->pins->start($intent, $intent === PlexPinFlow::REDEEM ? (string) $valid['token'] : null, $request->boolean('second_factor_acknowledged'));
         } catch (PlexSignInFailed $failed) {
             return $this->failed($request, $intent, $failed);
         }
@@ -93,7 +95,7 @@ final class PlexLoginController extends Controller
                 // Not approved (yet): the PIN stays, the person may approve and try again until it runs out.
                 throw new PlexSignInFailed(PlexSignInFailed::NOT_APPROVED);
             }
-            $user = $this->signIn->complete($claim, $purpose['intent'], $purpose['invitation'], (string) $request->ip());
+            $user = $this->signIn->complete($claim, $purpose['intent'], $purpose['invitation'], (string) $request->ip(), $purpose['acknowledged']);
         } catch (PlexSignInFailed $failed) {
             return $this->failed($request, $purpose['intent'], $failed);
         }
@@ -174,7 +176,7 @@ final class PlexLoginController extends Controller
         $message = $failed->reason === PlexSignInFailed::NO_ACCOUNT ? __('plex.no_account') : __('plex.failed');
 
         if ($intent === PlexPinFlow::REDEEM) {
-            return redirect()->route('invite.show')->withErrors(['token' => $failed->reason === PlexSignInFailed::INVITATION ? __('invitations.redeem.not_redeemable') : $message]);
+            return redirect()->route('invite.show')->withErrors(['token' => $failed->reason === PlexSignInFailed::INVITATION ? InvitationNotRedeemable::pageMessage($failed->getPrevious()) : $message]);
         }
 
         return redirect()->route('login')->withErrors(['plex' => $message]);

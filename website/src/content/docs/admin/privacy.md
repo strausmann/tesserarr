@@ -13,6 +13,11 @@ Tesserarr keeps as little personal data as it can, and what it keeps is encrypte
 | Address a sign-in provider reported | `identities.email` | encrypted the same way |
 | PGP key for encrypted mail | `users.pgp_public_key` | encrypted the same way |
 | Mail on the queue (the confirmation link, later invitations) | `jobs`, `failed_jobs` | the queued job is encrypted with `APP_KEY`; jobs are short-lived |
+| Sessions (a form that failed its validation keeps its input there) | `sessions` | encrypted with `APP_KEY` (`SESSION_ENCRYPT`, on by default) |
+
+The fingerprint of a PGP key is not stored in the clear: it leads to the key on a key server and there to a name and
+an address. What *My account* shows of a key (fingerprint, expiry) is noted when the key is stored (for keys stored
+earlier: by the scheduler afterwards), encrypted like the key (`users.pgp_key_facts`).
 
 An address is found through a blind index: an HMAC-SHA256 of the address with a key of its own,
 `TESSERARR_BLIND_INDEX_KEY`. The address is normalised first (spaces around it removed, Unicode NFC, lower case, the
@@ -21,7 +26,7 @@ without the key.
 
 Both keys come from the environment only (see [Configuration](/tesserarr/install/configuration/)). They are never
 stored in the database, written to a log or sent to the browser. The central instance does not start without them,
-and refuses a `TESSERARR_PII_KEY` that equals `APP_KEY`.
+and refuses a `TESSERARR_PII_KEY`, or a previous key, that equals `APP_KEY`.
 
 ## Addresses: optional, unique, confirmed
 

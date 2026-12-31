@@ -42,18 +42,21 @@ final readonly class OidcFlow
         public string $intent,
         #[SensitiveParameter] public ?string $invitation,
         public int $createdAt,
+        /** The person ticked that the account's second factor will be asked for (redeem only, ADR-0029). */
+        public bool $factorAcknowledged = false,
     ) {}
 
     /** A new flow for $provider, stored in $session (it replaces an older flow of the same provider). */
-    public static function begin(Session $session, OidcProvider $provider, string $intent = self::SIGN_IN, #[SensitiveParameter] ?string $invitation = null): self
+    public static function begin(Session $session, OidcProvider $provider, string $intent = self::SIGN_IN, #[SensitiveParameter] ?string $invitation = null, bool $factorAcknowledged = false): self
     {
-        $flow = new self((int) $provider->getKey(), Str::random(43), Str::random(43), Str::random(64), $intent, $invitation, time());
+        $flow = new self((int) $provider->getKey(), Str::random(43), Str::random(43), Str::random(64), $intent, $invitation, time(), $factorAcknowledged);
         $session->put(self::SESSION_KEY.$flow->providerId, [
             'state' => $flow->state,
             'nonce' => $flow->nonce,
             'verifier' => $flow->codeVerifier,
             'intent' => $flow->intent,
             'invitation' => $flow->invitation,
+            'acknowledged' => $flow->factorAcknowledged,
             'at' => $flow->createdAt,
         ]);
 
@@ -76,7 +79,7 @@ final readonly class OidcFlow
         }
         $invitation = $entry['invitation'] ?? null;
 
-        return new self((int) $provider->getKey(), $entry['state'], $entry['nonce'], $entry['verifier'], $entry['intent'], is_string($invitation) ? $invitation : null, $entry['at']);
+        return new self((int) $provider->getKey(), $entry['state'], $entry['nonce'], $entry['verifier'], $entry['intent'], is_string($invitation) ? $invitation : null, $entry['at'], ($entry['acknowledged'] ?? false) === true);
     }
 
     /** RFC 7636, S256. */

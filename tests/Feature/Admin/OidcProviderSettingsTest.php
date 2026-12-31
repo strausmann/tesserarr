@@ -145,7 +145,7 @@ it('lets issuer and client change while no account is connected', function () {
     ($this->proved)()->post(route('settings.oidc.store'), oidcForm())->assertSessionHasNoErrors();
     $provider = OidcProvider::query()->sole();
 
-    ($this->proved)()->put(route('settings.oidc.update', $provider), oidcForm(['issuer' => 'https://other-idp.example.net/', 'client_secret' => '']))
+    ($this->proved)()->put(route('settings.oidc.update', $provider), oidcForm(['issuer' => 'https://other-idp.example.net/', 'client_secret' => 'a-new-synthetic-secret']))
         ->assertSessionHasNoErrors();
 
     expect($provider->fresh()?->issuer)->toBe('https://other-idp.example.net/');
@@ -163,7 +163,7 @@ it('refuses adding a provider and changing its security settings without a fresh
     expect($provider->fresh()?->getAttribute($field))->toEqual($before);
 
     // The proof is for one change.
-    ($this->proved)()->put(route('settings.oidc.update', $provider), oidcForm([$field => $value, 'client_secret' => '']))->assertSessionHasNoErrors();
+    ($this->proved)()->put(route('settings.oidc.update', $provider), oidcForm([$field => $value, 'client_secret' => 'a-new-synthetic-secret']))->assertSessionHasNoErrors();
 })->with([
     ['issuer', 'https://other-idp.example.net/'],
     ['client_id', 'another-client'],
@@ -187,7 +187,7 @@ it('logs each security setting with its old and new value', function () {
     $provider = OidcProvider::query()->sole();
 
     ($this->proved)()->put(route('settings.oidc.update', $provider), oidcForm([
-        'issuer' => 'https://other-idp.example.net/', 'mfa_trust' => 'trust_if_proven', 'max_age' => 600, 'auto_link_by_verified_email' => true, 'client_secret' => '',
+        'issuer' => 'https://other-idp.example.net/', 'mfa_trust' => 'trust_if_proven', 'max_age' => 600, 'auto_link_by_verified_email' => true, 'client_secret' => 'a-new-synthetic-secret',
     ]))->assertSessionHasNoErrors();
 
     $entries = AuditEntry::query()->where('action', AuditAction::OidcProviderSecurityChanged->value)->where('id', '>', AuditEntry::query()->where('action', AuditAction::OidcProviderChanged->value)->min('id') - 1)

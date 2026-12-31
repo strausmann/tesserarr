@@ -96,7 +96,7 @@ it('sends the notice encrypted to the key of the account', function () {
     readySmtpAccount($sink->port);
     [$public] = TestKeys::pair();
     $user = User::factory()->withConfirmedEmail('sam@example.org')->create(['username' => 'sam']);
-    $user->forceFill(['pgp_public_key' => trim($public), 'pgp_fingerprint' => 'EXAMPLE'])->save();
+    $user->forceFill(['pgp_public_key' => trim($public)])->save();
 
     failAttempts(AccountThrottle::PER_HOUR);
     expect(DB::table('jobs')->count())->toBe(1);

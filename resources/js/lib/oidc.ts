@@ -31,11 +31,15 @@ export function startOidc(
     slug: string,
     token: string | null,
     done: () => void,
+    acknowledged: boolean = false,
 ): void {
     const data: Record<string, string> =
         token === null || token === ''
             ? { intent: 'sign_in' }
             : { intent: 'redeem', token };
+    if (acknowledged) {
+        data.second_factor_acknowledged = '1';
+    }
     router.post(oidcStartUrl(slug), data, {
         preserveScroll: true,
         onFinish: done,

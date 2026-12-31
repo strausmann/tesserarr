@@ -120,7 +120,7 @@ final class JobRunner
         }
 
         // The key is this satellite's own: it goes to its own Syncthing and nowhere else, whatever the job says.
-        if ($this->syncthingUrl === null || ! ConnectionAddress::sameOrigin($this->syncthingUrl, $base)) {
+        if ($this->syncthingUrl === null || ! ConnectionAddress::sameAddress($this->syncthingUrl, $base)) {
             return JobOutcome::failed('address_not_allowed');
         }
 
@@ -141,7 +141,7 @@ final class JobRunner
         } catch (InvalidConnectionAddress) {
             return JobOutcome::failed('invalid_payload');
         }
-        if ($this->syncthingUrl === null || ! ConnectionAddress::sameOrigin($this->syncthingUrl, $base)) {
+        if ($this->syncthingUrl === null || ! ConnectionAddress::sameAddress($this->syncthingUrl, $base)) {
             return JobOutcome::failed('address_not_allowed');
         }
 

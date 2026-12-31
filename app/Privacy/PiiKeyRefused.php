@@ -22,6 +22,7 @@ final class PiiKeyRefused extends RuntimeException
         'pii_key_invalid' => 'TESSERARR_PII_KEY must be 32 bytes, written raw or as "base64:" followed by 32 bytes in Base64.',
         'pii_key_is_app_key' => 'TESSERARR_PII_KEY must differ from APP_KEY: personal data has a key of its own.',
         'pii_previous_key_invalid' => 'TESSERARR_PII_PREVIOUS_KEYS holds a key that is not 32 bytes.',
+        'pii_previous_key_is_app_key' => 'TESSERARR_PII_PREVIOUS_KEYS must not hold APP_KEY: personal data has keys of its own.',
         'blind_index_key_missing' => 'TESSERARR_BLIND_INDEX_KEY is not set: addresses cannot be found without it.',
         'blind_index_key_invalid' => 'TESSERARR_BLIND_INDEX_KEY must be at least 32 bytes.',
         'blind_index_key_reused' => 'TESSERARR_BLIND_INDEX_KEY must differ from TESSERARR_PII_KEY and APP_KEY.',
