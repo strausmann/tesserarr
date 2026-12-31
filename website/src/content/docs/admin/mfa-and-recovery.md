@@ -143,7 +143,8 @@ factor or the redemption proves it, otherwise once the new way has passed the fa
 remove the factors you do not trust: **a stolen link plus a new passkey gives a full session**, and the holder then needs
 a new link from you.
 
-When the link is used, the address confirmed before gets a mail about it, and the account's detail page shows the date.
+When the link is used, the address confirmed before gets a mail about it, and the account's detail page shows the date for as long
+as the log keeps the entry.
 The log has the redemption (`invitation.redeem`) and how the mail ended.
 
 While such a recovery waits, a reset of the factors changes what it waits for: once no factor is left, the next sign-in

@@ -34,6 +34,11 @@ dataset('invisible', [
     'zero width space U+200B' => ["\u{200B}"],
     'line separator U+2028' => ["\u{2028}"],
     'paragraph separator U+2029' => ["\u{2029}"],
+    'empty Braille pattern U+2800' => ["\u{2800}"],
+    'Egyptian full blank U+13441' => ["\u{13441}"],
+    'Egyptian half blank U+13442' => ["\u{13442}"],
+    'Khitan filler U+16FE4' => ["\u{16FE4}"],
+    'null notehead U+1D159' => ["\u{1D159}"],
 ]);
 
 it('refuses a character nobody sees in a username and in a display name', function (string $hidden) {

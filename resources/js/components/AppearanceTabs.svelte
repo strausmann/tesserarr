@@ -3,6 +3,7 @@
     import Moon from '@lucide/svelte/icons/moon';
     import Sun from '@lucide/svelte/icons/sun';
     import type { Component, SvelteComponent } from 'svelte';
+    import { t } from '@/lib/i18n';
     import { themeState } from '@/lib/theme.svelte';
     import type { Appearance } from '@/types';
 
@@ -13,9 +14,9 @@
         | (new (...args: any[]) => SvelteComponent<{ class?: string }>);
 
     const tabs: { value: Appearance; Icon: IconComponent; label: string }[] = [
-        { value: 'light', Icon: Sun, label: 'Light' },
-        { value: 'dark', Icon: Moon, label: 'Dark' },
-        { value: 'system', Icon: Monitor, label: 'System' },
+        { value: 'light', Icon: Sun, label: 'preferences.light' },
+        { value: 'dark', Icon: Moon, label: 'preferences.dark' },
+        { value: 'system', Icon: Monitor, label: 'preferences.system' },
     ];
 
     function handleAppearanceChange(value: Appearance) {
@@ -35,7 +36,7 @@
                 : 'text-neutral-500 hover:bg-neutral-200/60 hover:text-black dark:text-neutral-400 dark:hover:bg-neutral-700/60'}"
         >
             <Icon class="-ml-1 h-4 w-4" />
-            <span class="ml-1.5 text-sm">{label}</span>
+            <span class="ml-1.5 text-sm">{t(label)}</span>
         </button>
     {/each}
 </div>

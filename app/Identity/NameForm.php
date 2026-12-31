@@ -19,9 +19,11 @@ final class NameForm
     /**
      * Characters nobody sees: control and format characters, line and paragraph separators, and every
      * default-ignorable code point (zero-width characters, variation selectors, the Hangul fillers U+115F,
-     * U+1160, U+3164 and U+FFA0, which count as letters).
+     * U+1160, U+3164 and U+FFA0, which count as letters), and the characters that are drawn blank without being
+     * either: the empty Braille pattern U+2800, the Egyptian blanks U+13441 and U+13442, the Khitan filler
+     * U+16FE4 and the null notehead U+1D159. White space is not among them: normalised() makes one space of it.
      */
-    private const INVISIBLE = '/[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]+/u';
+    private const INVISIBLE = '/[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\x{2800}\x{13441}\x{13442}\x{16FE4}\x{1D159}]+/u';
 
     /**
      * The ASCII characters of an ordinary name. Between two such names ICU's confusables are exactly: 0 and O,

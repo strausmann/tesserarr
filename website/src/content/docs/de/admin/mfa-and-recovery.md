@@ -151,7 +151,7 @@ ein übernommenes Konto zuerst und entferne Faktoren, denen du nicht traust: **E
 ergibt eine volle Sitzung**, und wer das Konto besitzt, braucht dann einen neuen Link von dir.
 
 Wird der Link eingelöst, bekommt die vorher bestätigte Adresse eine Mail darüber, und die Detailseite des Kontos zeigt
-das Datum. Das Protokoll enthält die Einlösung (`invitation.redeem`) und wie die Mail geendet hat.
+das Datum, solange das Protokoll den Eintrag hält. Das Protokoll enthält die Einlösung (`invitation.redeem`) und wie die Mail geendet hat.
 
 Solange eine solche Wiederherstellung wartet, ändert ein Zurücksetzen der Faktoren, worauf sie wartet: Ist kein Faktor
 mehr da, legt die nächste Anmeldung über den neuen Weg die anderen ohne Faktor still. Der Dialog zum Zurücksetzen sagt,

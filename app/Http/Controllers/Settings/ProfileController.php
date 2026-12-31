@@ -79,7 +79,7 @@ class ProfileController extends Controller
             throw ValidationException::withMessages(['username' => __('validation.unique', ['attribute' => 'username'])]);
         }
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Profile updated.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('profile.updated')]);
 
         return to_route('profile.edit');
     }

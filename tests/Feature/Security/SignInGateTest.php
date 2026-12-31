@@ -17,6 +17,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Laravel\Fortify\Actions\AttemptToAuthenticate;
 use Symfony\Component\Finder\Finder;
 use Tests\Support\Passkeys\VirtualAuthenticator;
@@ -172,17 +173,55 @@ it('refuses a password that was replaced between its check and the session', fun
     $this->assertGuest();
 });
 
+/**
+ * Every call in $source that can start a session, as "line ->method". The search reads text, not code: it takes any
+ * method or static call of these names, whatever stands before it. It cannot see a method name held in a variable
+ * ($guard->{$name}()), a callable array ([$guard, 'login']), a package that signs in by itself (the test below holds
+ * those we know) or a write of the session keys of the guard.
+ *
+ * @return list<string>
+ */
+function sessionStarts(string $source): array
+{
+    preg_match_all('/(?:->|::)\\s*(login|loginUsingId|once|onceUsingId|onceBasic|basic|attempt|attemptWhen|setUser)\\s*\\(/i', $source, $matches, PREG_OFFSET_CAPTURE);
+
+    return array_map(fn (array $match) => (substr_count(substr($source, 0, $match[1]), "\n") + 1).' ->'.$match[0], $matches[1]);
+}
+
+it('sees a sign-in however it is written', function (string $call) {
+    expect(sessionStarts("<?php\n\n{$call};"))->toHaveCount(1)->each->toStartWith((3 + substr_count($call, "\n")).' ->');
+})->with([
+    "auth('web')->login(\$user)", 'auth()->login($user)', "Auth::guard('web')->login(\$user)", 'Auth::login($user)',
+    '$this->guard->login($user)', 'Auth::loginUsingId(1)', 'Auth::onceUsingId(1)', 'Auth::once([])', 'auth()->setUser($user)',
+    'Auth::attempt([])', 'Auth::attemptWhen([], fn () => true)', 'Auth::onceBasic()', "auth()->guard()\n    ->Login(\$user)",
+]);
+
 it('starts no session anywhere but in the gate', function () {
-    $found = [];
-    foreach (Finder::create()->files()->name('*.php')->in(app_path()) as $file) {
-        if (preg_match('/(?:Auth::|guard(?:\([^)]*\))?->|auth\(\)->)\s*(?:login|loginUsingId|attempt|once)\s*\(/', $file->getContents()) === 1) {
-            $found[] = str_replace('\\', '/', $file->getRelativePathname());
+    // "path ->method" => how often, and why it may.
+    $allowed = [
+        'app/Identity/SignInGate.php ->login' => [1, 'the gate'],
+        'app/Testing/E2eLoginController.php ->login' => [1, 'the browser tests sign in without a door; in the e2e image only (App\\Runtime\\E2eImage)'],
+        'app/Providers/FortifyServiceProvider.php ->attempt' => [1, 'PasswordSignIn::attempt checks a password and starts no session'],
+        'app/Console/Commands/MigrateCommand.php ->attempt' => [1, 'a method of the command itself'],
+    ];
+    $calls = [];
+    foreach (Finder::create()->files()->name('*.php')->in([app_path(), base_path('routes'), base_path('bootstrap')])->exclude('cache') as $file) {
+        $path = str_replace('\\', '/', Str::after($file->getPathname(), base_path().DIRECTORY_SEPARATOR));
+        foreach (sessionStarts($file->getContents()) as $call) {
+            [$line, $method] = explode(' ', $call);
+            $calls["{$path} {$method}"][] = "{$path}:{$line} {$method}";
         }
     }
-    sort($found);
 
-    // The browser tests sign in without a door: that controller is in the e2e image only (App\Runtime\E2eImage).
-    expect($found)->toBe(['Identity/SignInGate.php', 'Testing/E2eLoginController.php']);
+    $unexpected = [];
+    foreach ($calls as $key => $places) {
+        if (count($places) !== ($allowed[$key][0] ?? 0)) {
+            array_push($unexpected, ...$places);
+        }
+    }
+
+    expect($unexpected)->toBe([], 'a session starts outside App\\Identity\\SignInGate, or an excepted file got a second call: '.implode(', ', $unexpected))
+        ->and(array_keys(array_diff_key($allowed, $calls)))->toBe([], 'an exception that matches nothing any more');
 });
 
 it('puts the gate where the packages would sign in themselves', function () {

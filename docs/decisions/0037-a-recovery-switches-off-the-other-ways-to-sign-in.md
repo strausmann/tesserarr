@@ -25,7 +25,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
    redemption replaces the note; it lapses only when the noted way is removed or replaced.
 3. Every sign-in asks one place (`App\Identity\DisabledSignIns`), and every session is made in one place
    (`App\Identity\SignInGate`), under the lock of the account: a way switched off, sign-ins ended, a new password or
-   a lock that happened since the way was checked refuse it. A switched-off password counts as no password
+   a lock that happened since the way was checked refuse it. The one exception is "remember me", which the guard
+   recalls by itself: its token and the sign-in number come from the same row, every ending of sign-ins removes the
+   token and raises the number, and a recalled session proves no factor. A switched-off password counts as no password
    everywhere. Second factors stay: a passkey still confirms and still is the second step.
 4. The holder allows a way again or removes it, with a fresh confirmation; an account without a second factor confirms
    as it would to set up its first one. Removing deletes the block with the entry: where automatic linking is on, the
@@ -41,7 +43,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 7. Every use of a recovery link is mailed to the address confirmed before it, sealed to the key of before, with the
    time and the new way and without a link; also where the switching off still waits. The job is written in the
    transaction of the redemption (ADR-0039) and no change of the address withdraws it. The account page of the
-   operator says when a link was used.
+   operator says when a link was used, for as long as the audit log keeps the entry (ADR-0021).
 
 ## Context
 
@@ -65,11 +67,13 @@ kept tight.
 - A stolen link without the factor switches nothing off. A password it sets still replaces the old one, as before
   (ADR-0030); the holder's passkeys and linked sign-ins keep working.
 - Somebody whose only new way is switched off later by an operator needs a new recovery link.
-- A new way to sign in must ask `DisabledSignIns`.
+- A new way to sign in must ask `DisabledSignIns` and start its session through `SignInGate`.
 
 ## Enforced by
 
-`tests/Feature/Accounts/DisabledSignInsTest.php`, `resources/js/components/account/RecoveryNotice.test.ts`.
+`tests/Feature/Accounts/DisabledSignInsTest.php`, `tests/Feature/Security/SignInGateTest.php`,
+`tests/Concurrency/SignInGateLockTest.php`, `tests/Feature/Invitations/RecoveryUsedMailTest.php`,
+`resources/js/components/account/RecoveryNotice.test.ts`.
 
 ## Revisit when
 

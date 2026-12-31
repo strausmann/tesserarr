@@ -5,6 +5,7 @@
     import { Button } from '@/components/ui/button';
     import { Separator } from '@/components/ui/separator';
     import { currentUrlState } from '@/lib/currentUrl.svelte';
+    import { t } from '@/lib/i18n';
     import { toUrl } from '@/lib/utils';
     import { edit as editAppearance } from '@/routes/appearance';
     import { edit as editProfile } from '@/routes/profile';
@@ -17,35 +18,35 @@
         children?: Snippet;
     } = $props();
 
-    const sidebarNavItems: NavItem[] = [
+    const sidebarNavItems: NavItem[] = $derived([
         {
-            title: 'Profile',
+            title: t('preferences.profile'),
             href: editProfile(),
         },
         {
-            title: 'Security',
+            title: t('preferences.security'),
             href: editSecurity(),
         },
         {
-            title: 'Appearance',
+            title: t('preferences.appearance'),
             href: editAppearance(),
         },
-    ];
+    ]);
 
     const url = currentUrlState();
 </script>
 
 <div class="px-4 py-6">
     <Heading
-        title="Settings"
-        description="Manage your profile and account settings"
+        title={t('preferences.title')}
+        description={t('preferences.description')}
     />
 
     <div class="flex flex-col lg:flex-row lg:space-x-12">
         <aside class="w-full max-w-xl lg:w-48">
             <nav
                 class="flex flex-col space-y-1 space-x-0"
-                aria-label="Settings"
+                aria-label={t('preferences.title')}
             >
                 {#each sidebarNavItems as item (toUrl(item.href))}
                     <Button

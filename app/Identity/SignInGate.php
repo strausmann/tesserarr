@@ -20,7 +20,12 @@ use stdClass;
  * recovery, a lock and a new password hold while they write, the state is read again and the session is made with the
  * number of that row. A change that committed before is seen; a later one waits and then ends this session.
  *
- * A test (tests/Feature/Security/SignInGateTest.php) fails for any other sign-in of the web guard.
+ * The one exception is "remember me": the guard recalls such a session by itself. It is safe without the gate, as the
+ * remember token and the sign-in number are read from the same row, and whatever ends sign-ins (SignInEpoch::raise)
+ * removes the token and raises the number, so a recall cannot outlive a change. A recalled session has proven no
+ * second factor and never sets off a waiting recovery note.
+ *
+ * A test (tests/Feature/Security/SignInGateTest.php) searches the code for any other sign-in.
  */
 final class SignInGate
 {
