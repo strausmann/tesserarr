@@ -287,7 +287,10 @@ the session for ten minutes and used once.
 **Already signed in.** Any page can send a browser to `/auth/header`, so opening it never changes the account that is
 signed in. When the guard names another account, or an invitation is waiting that would make one, Tesserarr asks first
 ("Switch account?"). "Switch account" ends the session of the first account and signs in the other one; "Stay with this
-account" changes nothing. The same account, or no signed-in account, goes on without a question.
+account" changes nothing. The answer counts for the account that was named: where the guard names another one by
+then, the question comes again. For the account that is signed in already, `/auth/header` only leads on: it is not a new
+sign-in, so for a fresh one (for example the first second factor below) sign out first. Without a signed-in account
+nothing is asked.
 
 **Second factor.** As with Plex there are two settings: ask for Tesserarr's own second factor (the default) or trust the
 guard. "Trust if proven" is not offered, a header proves nothing. An account with administrative rights always needs its

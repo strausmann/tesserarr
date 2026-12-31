@@ -7,9 +7,13 @@ declare(strict_types=1);
 
 use App\Audit\Actor;
 use App\Identity\Identity;
+use App\Identity\LoginMethod;
 use App\Invitations\Invitation;
 use App\Invitations\InvitationService;
+use App\Mfa\MfaEvidence;
+use App\Mfa\SessionAuthContext;
 use App\Models\User;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -51,18 +55,70 @@ it('changes the account once it is confirmed, without what the session held befo
     $other = headerAccount('portal-user-1');
     $this->actingAs(User::factory()->create())->withSession(['of_the_first_account' => 'kept?']);
 
+    headerEntry()->assertOk();
     headerSwitch()->assertRedirect(route('home'))->assertSessionMissing('of_the_first_account');
 
     $this->assertAuthenticatedAs($other);
 });
 
-it('signs the same account in again without asking', function () {
+it('only leads on for the account that is signed in, and keeps what its session has proven', function () {
     $user = headerAccount('portal-user-1');
     $this->actingAs($user);
+    $proven = SessionAuthContext::upstream($user, LoginMethod::Oidc, MfaEvidence::Proven, 'example')->withSecondFactor();
+    $this->withSession(['of_this_session' => 'kept']);
+    $proven->store(session()->driver());
+    $context = session(SessionAuthContext::SESSION_KEY);
 
-    headerEntry()->assertRedirect(route('home'));
+    headerEntry(['Remote-Name' => 'Another Name'])->assertRedirect(route('home'))->assertSessionHas('of_this_session', 'kept');
 
+    expect(session(SessionAuthContext::SESSION_KEY))->toBe($context);
     $this->assertAuthenticatedAs($user);
+});
+
+it('asks again when the portal names a third account by the time of the confirmation', function () {
+    headerAccount('portal-user-1');
+    $third = headerAccount('portal-user-3');
+    $current = User::factory()->create();
+    $this->actingAs($current);
+    headerEntry()->assertOk();
+
+    headerSwitch(['Remote-User-Id' => 'portal-user-3'])->assertRedirect(route('header.enter'));
+    $this->assertAuthenticatedAs($current);
+
+    headerEntry(['Remote-User-Id' => 'portal-user-3'])->assertOk();
+    headerSwitch(['Remote-User-Id' => 'portal-user-3'])->assertRedirect(route('home'));
+    $this->assertAuthenticatedAs($third);
+});
+
+it('confirms nothing that was not asked', function () {
+    headerAccount('portal-user-1');
+    $current = User::factory()->create();
+    $this->actingAs($current);
+
+    headerSwitch()->assertRedirect(route('header.enter'));
+
+    $this->assertAuthenticatedAs($current);
+});
+
+it('drops the history of the first account and forgets it for this browser', function () {
+    headerAccount('portal-user-1');
+    $this->actingAs(User::factory()->create());
+    headerEntry()->assertOk();
+    $recaller = Auth::guard('web')->getRecallerName();
+
+    test()->withCookie($recaller, '1|example-token|example-hash');
+    headerSwitch()->assertRedirect(route('home'))
+        ->assertSessionHas('inertia.clear_history', true)
+        ->assertCookieExpired($recaller);
+});
+
+it('says on the page why a switch was refused', function () {
+    headerAccount('portal-user-1')->forceFill(['locked_at' => now()])->save();
+    $this->actingAs(User::factory()->create());
+    headerEntry()->assertOk();
+
+    headerSwitch()->assertRedirect(route('login'))
+        ->assertSessionHas('inertia.flash_data.toast', ['type' => 'error', 'message' => __('header.failed')]);
 });
 
 it('keeps the account when the portal names nobody with an account', function () {
@@ -78,6 +134,7 @@ it('keeps the account when the switch is refused', function () {
     headerAccount('portal-user-1')->forceFill(['locked_at' => now()])->save();
     $current = User::factory()->create();
     $this->actingAs($current);
+    headerEntry()->assertOk();
 
     headerSwitch()->assertRedirect(route('login'));
 
@@ -88,6 +145,7 @@ it('switches only for a request that may speak for the portal', function () {
     headerAccount('portal-user-1');
     $current = User::factory()->create();
     $this->actingAs($current);
+    headerEntry()->assertOk();
 
     headerSwitch(['X-Tesserarr-Header-Auth' => 'not-the-secret-not-the-secret-32'])->assertRedirect(route('login'));
 

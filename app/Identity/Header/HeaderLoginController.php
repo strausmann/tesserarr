@@ -43,7 +43,11 @@ use Symfony\Component\HttpFoundation\Response;
  *   never changes the account of a session that is signed in: where the portal
  *   names another account, or an invitation waits to make one, the person is
  *   asked, and `POST /auth/header/switch` (switchAccount), a form of this
- *   instance with its forgery protection, does it.
+ *   instance with its forgery protection, does it. The answer counts for the
+ *   account that was asked about: where the portal names another one by then,
+ *   the person is asked again.
+ * - For the account that is signed in already, the entry only leads on: no new
+ *   sign-in, so nothing the session has proven is lost.
  * - `POST /auth/header/invitation` (invitation): the redeem page hands over the
  *   token of the invitation in the body (never in the URL); it waits in the
  *   session for ten minutes and is used by the next entry, once.
@@ -59,6 +63,9 @@ use Symfony\Component\HttpFoundation\Response;
 final class HeaderLoginController extends Controller
 {
     private const INVITATION_KEY = 'header.invitation';
+
+    /** Whom the question before a change of the account was about, as a hash. */
+    private const TARGET_KEY = 'header.switch_target';
 
     /** How long a token handed over by the redeem page waits for the entry. */
     private const INVITATION_SECONDS = 600;
@@ -79,8 +86,19 @@ final class HeaderLoginController extends Controller
         if ($user instanceof User && $intent !== null) {
             return $this->link($request, $user, $intent, $claim);
         }
-        if ($user instanceof User && $this->changesAccount($request, $user, $claim)) {
-            return Inertia::render('auth/HeaderSwitch', ['current' => (string) $user->display_name, 'portal' => $claim->displayName])->toResponse($request);
+        if ($user instanceof User) {
+            $identity = $this->identities->find($claim);
+            $invited = $this->fresh($request->session()->get(self::INVITATION_KEY)) !== null;
+            $other = $identity !== null ? ! $identity->user->is($user) : $invited;
+            if ($other) {
+                $request->session()->put(self::TARGET_KEY, self::target($claim));
+
+                return Inertia::render('auth/HeaderSwitch', ['current' => (string) $user->display_name, 'portal' => $claim->displayName])->toResponse($request);
+            }
+            // A GET any page can cause: the account is the signed-in one, so the session stays as it is.
+            if ($identity !== null && ! $invited) {
+                return redirect()->intended(route('home'));
+            }
         }
 
         return $this->open($request, $claim);
@@ -89,7 +107,12 @@ final class HeaderLoginController extends Controller
     /** The confirmed change from the signed-in account to the one the portal names. */
     public function switchAccount(Request $request): RedirectResponse
     {
-        return $this->open($request, $this->claim($request));
+        $claim = $this->claim($request);
+        if ($request->session()->pull(self::TARGET_KEY) !== self::target($claim)) {
+            return redirect()->route('header.enter');
+        }
+
+        return $this->open($request, $claim);
     }
 
     private function claim(Request $request): IdentityClaim
@@ -100,11 +123,9 @@ final class HeaderLoginController extends Controller
         return $claim;
     }
 
-    private function changesAccount(Request $request, User $user, IdentityClaim $claim): bool
+    private static function target(IdentityClaim $claim): string
     {
-        $identity = $this->identities->find($claim);
-
-        return $identity !== null ? ! $identity->user->is($user) : $this->fresh($request->session()->get(self::INVITATION_KEY)) !== null;
+        return hash('sha256', implode("\n", [$claim->method->value, $claim->providerKey, $claim->subject]));
     }
 
     /** Signs in the account of the claim, made from a waiting invitation where there is none yet. */
