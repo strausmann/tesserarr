@@ -20,9 +20,11 @@ use App\Invitations\FirstFactor;
 use App\Invitations\InvitationKind;
 use App\Invitations\InvitationNotRedeemable;
 use App\Invitations\InvitationService;
+use App\Mail\ConfirmEmailMail;
 use App\Mail\RecoveryRejectedMail;
 use App\Mail\SignInPausedMail;
 use App\Mfa\ConfirmationProofs;
+use App\Mfa\FactorReset;
 use App\Mfa\MfaEvidence;
 use App\Mfa\MfaPolicy;
 use App\Mfa\ProofKind;
@@ -32,6 +34,7 @@ use App\Mfa\SignInEpoch;
 use App\Mfa\UpstreamBootstrap;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
+use App\Privacy\EmailConfirmation;
 use App\Settings\Settings;
 use App\Tokens\TokenIssuer;
 use Carbon\CarbonImmutable;
@@ -41,6 +44,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Tests\Support\Mail\TestKeys;
 use Tests\Support\Passkeys\VirtualAuthenticator;
 
 /*
@@ -707,6 +711,47 @@ describe('the holder answers for a waiting way', function () {
         expect(app(MfaPolicy::class)->hasSecondFactor($user->fresh()))->toBeFalse();
     })->with(['totp', 'passkey']);
 
+    it('keeps the account\'s "remember me" when a session the change ended comes by', function () {
+        [$user, $secret] = accountWaitingForThePassword();
+        $name = Auth::guard('web')->getRecallerName();
+        $this->post(route('login.store'), ['login' => 'kim', 'password' => NEW_PASSWORD, 'remember' => true]);
+        $chosen = $this->post(route('two-factor.login.store'), ['code' => totpCode($secret)])->getCookie($name)?->getValue();
+        $this->withCookie($name, (string) $chosen)->get('/account')->assertOk();
+        $token = $user->fresh()?->getRememberToken();
+
+        // Another device, signed in before the change: its own browser, whose session holds the old number. (No
+        // sign-out here: that would replace the token by itself.)
+        Auth::forgetGuards();
+        session()->flush();
+        $this->defaultCookies = [];
+        $this->actingAs($user->fresh())->withSession([SignInEpoch::SESSION_KEY => 1])->get('/account')->assertRedirect(route('login'));
+
+        expect($token)->not->toBeNull()->not->toBe('')
+            ->and($user->fresh()?->getRememberToken())->toBe($token);
+    });
+
+    it('keeps "remember me" working after "that was not me" removed the password', function () {
+        [$user] = accountWaitingForThePassword();
+        $user->forceFill(['password' => null])->save();
+        $user->forceFill(['password' => Hash::make(NEW_PASSWORD), 'remember_token' => str_repeat('r', 60)])->save();
+        $guard = Auth::guard('web');
+        $name = $guard->getRecallerName();
+
+        signedInAnotherWay($user);
+        $cookie = $user->id.'|'.str_repeat('r', 60).'|'.$guard->hashPasswordForCookie($user->fresh()?->password);
+        $new = $this->withSession(confirmedFor($user, SecurityAction::AnswerRecovery))->withCookie($name, $cookie)
+            ->post('/account/recovery/reject')->assertSessionHasNoErrors()->getCookie($name)?->getValue();
+        expect($user->fresh()?->password)->toBeNull()->and($new)->not->toBeNull()->not->toBe($cookie);
+
+        // The browser is restarted: only the new cookie is left.
+        Auth::forgetGuards();
+        session()->flush();
+        $this->defaultCookies = [];
+        $this->withCookie($name, (string) $new)->get('/account')->assertRedirect(route('mfa.challenge'));
+
+        expect(Auth::guard('web')->id())->toBe($user->id);
+    });
+
     it('keeps "remember me" for the session that proved the new way, only where it was chosen', function (bool $remember) {
         [$user, $secret] = accountWaitingForThePassword();
         $name = Auth::guard('web')->getRecallerName();
@@ -722,6 +767,162 @@ describe('the holder answers for a waiting way', function () {
             ->and($token !== null && $token !== '')->toBe($remember)
             ->and(explode('|', (string) $response->getCookie($name)?->getValue())[1] ?? null)->toBe($remember ? $token : null);
     })->with([true, false]);
+});
+
+/** Redeems the recovery link with the token $token with a new password, the second factor acknowledged. */
+function redeemWithPassword(User $user, string $token): void
+{
+    $invitations = app(InvitationService::class);
+    $reservation = $invitations->reserve($token, '192.0.2.2');
+    $claim = new IdentityClaim(LoginMethod::Password, 'local', (string) $user->id);
+    $invitations->complete($reservation, $claim, FirstFactor::password(NEW_PASSWORD), '192.0.2.2', factorAcknowledged: true);
+}
+
+describe('somebody else with a way and a factor of their own', function () {
+    it('throws every new password away until the operator has reset the factors first', function () {
+        $operator = User::factory()->operator()->create(['username' => 'alex']);
+        [$user] = accountWaitingForThePassword();
+
+        answering($user, 'reject')->assertSessionHasNoErrors();
+        leave();
+        recoverByPassword($user->fresh());
+        answering($user, 'reject')->assertSessionHasNoErrors();
+        leave();
+        expect($user->fresh()?->password)->toBeNull();
+
+        $this->actingAs($operator)->get("/users/{$user->id}")->assertInertia(fn ($page) => $page
+            ->where('account.recovery_rejected_at', fn ($at) => is_string($at)));
+
+        // The way out: the factors first, then the link.
+        $issued = app(FactorReset::class)->reset($operator, $user->fresh(), 'all', null);
+        leave();
+        redeemWithPassword($user->fresh(), $issued->plainToken);
+
+        expect($user->fresh()?->recovery_pending)->toBeNull()
+            ->and($user->fresh()?->hasPassword())->toBeTrue()
+            ->and(switchedOff($user))->toBe(['identity'])
+            ->and(app(MfaPolicy::class)->hasSecondFactor($user->fresh()))->toBeFalse();
+        passwordLogin(NEW_PASSWORD)->assertSessionHasNoErrors();
+    });
+
+    it('cannot answer a recovery that set up a new passkey through the link', function () {
+        [$user] = accountWaitingForThePassword();
+        answering($user, 'reject')->assertSessionHasNoErrors();
+        leave();
+
+        $issued = app(InvitationService::class)->issue(Actor::console(), InvitationKind::Recovery, $user->fresh());
+        $this->post('/invite/reserve', ['token' => $issued->plainToken])->assertRedirect();
+        $id = (int) $issued->invitation->getKey();
+        $options = $this->getJson(route('invite.passkey-options', $id))->assertOk()->json('options');
+        $this->postJson(route('invite.passkey', $id), ['name' => 'New key', 'credential' => (new VirtualAuthenticator)->register($options)])->assertOk();
+
+        expect($user->fresh()?->recovery_pending)->toBeNull()
+            ->and(switchedOff($user))->toBe(['identity']);
+    });
+
+    it('shows no rejection where there was none', function () {
+        $operator = User::factory()->operator()->create(['username' => 'alex']);
+        [$user] = accountWaitingForThePassword();
+        leave();
+
+        $this->actingAs($operator)->get("/users/{$user->id}")->assertInertia(fn ($page) => $page
+            ->where('account.recovery_rejected_at', null));
+    });
+});
+
+describe('where the holder is reached, while a recovery waits', function () {
+    beforeEach(function () {
+        Mail::fake();
+        app(Settings::class)->set(AccountEmailPolicy::SETTING, true, Actor::cli('test'));
+    });
+
+    /** $user signed in another way, factor proven, confirmed for $action. */
+    function asHolder(User $user, SecurityAction $action)
+    {
+        signedInAnotherWay($user);
+
+        return test()->withSession(confirmedFor($user, $action));
+    }
+
+    it('keeps the PGP key', function () {
+        [$user] = accountWaitingForThePassword();
+        [$key] = TestKeys::pair();
+        $user->forceFill(['pgp_public_key' => $key])->save();
+        $message = ['pgp_public_key' => __('account.recovery.contact_locked')];
+
+        asHolder($user, SecurityAction::PgpKey)->put('/account/pgp-key', ['pgp_public_key' => $key])->assertSessionHasErrors($message);
+        asHolder($user, SecurityAction::PgpKey)->delete('/account/pgp-key')->assertSessionHasErrors($message);
+
+        expect($user->fresh()?->pgp_public_key)->toBe($key)
+            ->and(DB::table('audit_entries')->whereIn('action', ['user.pgp_key_set', 'user.pgp_key_removed'])->count())->toBe(0);
+
+        app(DisabledSignIns::class)->forgetPending($user->fresh());
+        asHolder($user, SecurityAction::PgpKey)->delete('/account/pgp-key')->assertSessionHasNoErrors();
+        expect($user->fresh()?->pgp_public_key)->toBeNull();
+    });
+
+    it('keeps the hold on mail without a key', function () {
+        [$user] = accountWaitingForThePassword();
+        $user->forceFill(['mail_held_at' => now()])->save();
+
+        asHolder($user, SecurityAction::PgpKey)->delete('/account/pgp-key/hold')
+            ->assertSessionHasErrors(['pgp_public_key' => __('account.recovery.contact_locked')]);
+
+        expect($user->fresh()?->mail_held_at)->not->toBeNull();
+    });
+
+    it('keeps the address, the holder neither changes it nor sends a waiting one its link again', function () {
+        [$user] = accountWaitingForThePassword();
+        $message = ['email' => __('account.email.disabled.recovery_waiting')];
+
+        asHolder($user, SecurityAction::ChangeEmail)->put('/account/email', ['email' => 'else@example.invalid'])->assertSessionHasErrors($message);
+        expect($user->fresh()?->pending_email)->toBeNull();
+
+        // An operator may still enter one; the holder's page sends no further link for it.
+        $operator = User::factory()->operator()->create(['username' => 'alex']);
+        app(EmailConfirmation::class)->request($user->fresh(), 'kim@example.invalid', Actor::user($operator));
+        asHolder($user, SecurityAction::ChangeEmail)->post('/account/email/resend')->assertSessionHasErrors($message);
+
+        expect(DB::table('email_confirmations')->where('user_id', $user->id)->count())->toBe(1);
+    });
+
+    it('ends an address change begun before the recovery, so its link confirms nothing afterwards', function () {
+        app(Settings::class)->set('login.plex.enabled', true, Actor::cli('test'));
+        $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim']);
+        withConfirmedTotp($user);
+        app(EmailConfirmation::class)->request($user, 'else@example.invalid', Actor::user($user));
+        $link = null;
+        Mail::assertQueued(ConfirmEmailMail::class, function (ConfirmEmailMail $mail) use (&$link) {
+            $link = $mail->url;
+
+            return true;
+        });
+
+        recoverByPassword($user->fresh());
+        leave();
+        $this->post('/email/confirm', ['token' => substr((string) $link, (int) strpos((string) $link, '#') + 1)])
+            ->assertSessionHasErrors('token');
+
+        expect($user->fresh()?->recovery_pending)->not->toBeNull()
+            ->and($user->fresh()?->email)->toBeNull();
+    });
+});
+
+describe('the authenticator app and the last way in', function () {
+    it('stays where the only way left waits for an own factor', function () {
+        $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim', 'password' => null]);
+        $identity = $user->identities()->create(['method' => 'oidc', 'provider_key' => oidcProvider()->key(), 'subject' => 'linked', 'email' => null]);
+        $identity->forceFill(['requires_own_factor' => true])->save();
+        withConfirmedTotp($user);
+
+        $this->actingAs($user);
+        SessionAuthContext::upstream($user, LoginMethod::Oidc, MfaEvidence::Proven, 'x', identityId: (int) $identity->id)->withSecondFactor()->store(session()->driver());
+        $this->withSession(confirmedFor($user, SecurityAction::RemoveTotp))->deleteJson('/user/two-factor-authentication')
+            ->assertStatus(422)->assertJson(['error' => 'last_login_method']);
+
+        expect($user->fresh()?->two_factor_confirmed_at)->not->toBeNull()
+            ->and(DB::table('audit_entries')->where('action', 'user.totp_removed')->count())->toBe(0);
+    });
 });
 
 describe('a redemption the sign-in would refuse', function () {

@@ -61,7 +61,16 @@ was not you (tell your operator at once). It goes to the address and PGP key you
 While the new way waits, *My account* offers one answer, confirmed with your passkey or authenticator app.
 **That was not me** removes the new password or linked sign-in, signs out every other session, revokes API access and
 is logged; it is refused where the account would be left without any way to sign in. Your confirmed address gets a
-mail that the new way was thrown away. If the recovery was yours, there is nothing to press: sign in with the new way
+mail that the new way was thrown away.
+
+If somebody else has a way to sign in and a second factor on your account, they can use **That was not me** against
+your recovery, and again against the next link. A new link brings you back only when you set up a **new passkey**
+through it, or when your operator **resets the second factors first** and then sends the link. The operator's page of
+your account shows when a recovery was thrown away.
+
+While a recovery waits, your address and PGP key cannot be changed or removed, so that these mails reach you.
+
+If the recovery was yours, there is nothing to press: sign in with the new way
 and confirm your second factor, and the old ways are switched off. Until then you cannot remove your last second factor.
 
 A link whose sign-in would be refused is not used up: for example a provider that asks for a second factor of your own

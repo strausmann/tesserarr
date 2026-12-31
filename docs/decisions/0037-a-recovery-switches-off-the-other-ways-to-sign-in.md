@@ -53,7 +53,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
    There is no answer "that was me": a session that signed in with the noted way settles the note by itself once it
    has proven the factor (2). An account without a factor has no answer here; it signs in with the new way or asks the
    operator.
-9. While a note waits, the holder cannot remove the last second factor. An operator's reset stays as in 2.
+9. While a note waits, the holder cannot remove the last second factor, and cannot change or remove the PGP key or the
+   address of the account (nor send a waiting address its link again): whoever holds the noted way has not shown to be
+   the holder, and the mails of 7 and 8 must stay readable where they were. The redemption itself ends an address change
+   begun before it (ADR-0030). An operator's reset stays as in 2, and an operator changes the address of others as
+   before. The authenticator app is never removed where no way to sign in would be left without it.
 10. A redemption is taken only where the sign-in that follows it would be: an identity that needs an own factor the
     account does not have, or a sign-in method switched off by then, uses nothing up and changes nothing. Such an
     identity is no way in where the last one is protected. An account that had no way in before a sign-in method is
@@ -81,8 +85,10 @@ kept tight.
   for a short time, and an operator can issue a new link.
 - A stolen link without the factor switches nothing off. A password it sets still replaces the old one, as before
   (ADR-0030); the holder's passkeys and linked sign-ins keep working.
-- A factor that somebody else added before the recovery can answer "That was not me" against the new way. The answer
-  is logged, and a new recovery link brings the holder back.
+- A factor that somebody else added before the recovery, together with a way to sign in of their own, can answer "That
+  was not me" against the new way, again after every new link. A new link brings the holder back only with a new passkey
+  set up through it, which proves a factor and switches the other ways off at once, or after the operator has reset the
+  factors first. The answer is logged, and the operator's page of the account shows when it was given.
 - Because the session keeps its id, a copy of that one session cookie stays signed in through the switching off.
   The note that keeps it holds only with the audit entry of that change, so a change that is rolled back keeps none.
 - Somebody whose only new way is switched off later by an operator needs a new recovery link.

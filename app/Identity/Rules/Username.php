@@ -15,8 +15,9 @@ use Normalizer;
 /**
  * A username: 3 to 64 characters, lower case, in Unicode NFC, made of
  * letters, digits, dot, underscore and dash, and nothing invisible (NameForm:
- * some fillers count as letters), and no combining mark of another writing
- * than the letter it sits on. Never an "@": a username must
+ * some fillers count as letters). A combining mark, spacing or not (the vowel
+ * signs of Bengali or Tamil), only on a letter of its own writing. Never an
+ * "@": a username must
  * never look like an e-mail address, or the sign-in name "username or
  * e-mail" would be ambiguous (Spec 16.16).
  *
@@ -33,7 +34,7 @@ final class Username implements ValidationRule
 
     public const MAX = 64;
 
-    private const PATTERN = '/\A[\p{Ll}\p{Lo}\p{Lm}\p{Mn}\p{Nd}._-]+\z/u';
+    private const PATTERN = '/\A[\p{Ll}\p{Lo}\p{Lm}\p{Mn}\p{Mc}\p{Nd}._-]+\z/u';
 
     public static function normalise(string $value): string
     {

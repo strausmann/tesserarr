@@ -69,7 +69,17 @@ PGP-Schlüssel, die du vorher hattest.
 Solange der neue Weg wartet, bietet *Mein Konto* eine Antwort, mit deinem Passkey oder der Authenticator-App
 bestätigt. **Das war ich nicht** entfernt das neue Passwort oder die neue Verknüpfung, meldet alle anderen Sitzungen ab,
 entzieht die API-Zugänge und wird protokolliert; es wird abgelehnt, wenn das Konto danach keinen Anmeldeweg mehr hätte.
-Deine bestätigte Adresse bekommt eine Mail, dass der neue Weg verworfen wurde. War die Wiederherstellung von dir,
+Deine bestätigte Adresse bekommt eine Mail, dass der neue Weg verworfen wurde.
+
+Hat jemand anderes einen eigenen Anmeldeweg und einen zweiten Faktor an deinem Konto, kann er **Das war ich nicht**
+gegen deine Wiederherstellung verwenden, auch beim nächsten Link wieder. Ein neuer Link bringt dich nur zurück, wenn du
+darüber einen **neuen Passkey** einrichtest oder wenn dein Betreiber **zuerst die zweiten Faktoren zurücksetzt** und
+dann den Link schickt. Auf der Betreiberseite deines Kontos steht, wann eine Wiederherstellung verworfen wurde.
+
+Solange eine Wiederherstellung wartet, lassen sich deine Adresse und dein PGP-Schlüssel nicht ändern oder entfernen,
+damit diese Mails dich erreichen.
+
+War die Wiederherstellung von dir,
 gibt es nichts zu drücken: Melde dich mit dem neuen Weg an und bestätige deinen zweiten Faktor, dann werden die alten
 Wege stillgelegt. Bis dahin kannst du deinen letzten zweiten Faktor nicht entfernen.
 

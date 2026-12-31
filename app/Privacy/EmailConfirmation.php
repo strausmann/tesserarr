@@ -12,6 +12,7 @@ use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Audit\AuditOutcome;
 use App\Concurrency\ConcurrencyBarrier;
+use App\Identity\WaitingRecovery;
 use App\Invitations\OpenLinks;
 use App\Mail\ConfirmEmailMail;
 use App\Mail\EmailChangeRequestedMail;
@@ -91,6 +92,7 @@ final class EmailConfirmation
         private readonly OutgoingMail $mail,
         private readonly OpenLinks $links,
         private readonly MailQueuePurge $queue,
+        private readonly WaitingRecovery $waiting,
     ) {}
 
     /**
@@ -176,6 +178,10 @@ final class EmailConfirmation
                     ->first(['email_bidx', 'email_confirmed_at', 'pending_email_bidx', 'pending_email_reserved_until', 'pgp_public_key']);
                 if ($row === null) {
                     return null;
+                }
+                // The address stays while a recovery of the account waits (ADR-0037); the resend of a link too.
+                if ($this->waiting->bars($user, $by)) {
+                    throw new EmailEntryDisabled('recovery_waiting');
                 }
 
                 if ($row->pgp_public_key !== $checkedKey) {

@@ -8,6 +8,8 @@ declare(strict_types=1);
 namespace App\Mfa;
 
 use App\Identity\DisabledSignIns;
+use App\Identity\LastLoginMethodProtected;
+use App\Identity\LoginMethodGuard;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
@@ -27,13 +29,22 @@ use Symfony\Component\HttpFoundation\Response;
  * lost device is the operator's reset with a recovery invitation
  * (FactorReset).
  *
+ * Nor does the authenticator app go where no way to sign in would be left
+ * without it (422 `last_login_method`): a linked sign-in that waits for an own
+ * factor is no way without one. Removing a passkey asks the same in its
+ * controller.
+ *
  * In the `web` group, for the Fortify routes in ROUTES (by name).
  */
 final class KeepRequiredSecondFactor
 {
     public const ROUTES = ['two-factor.disable', 'passkey.destroy'];
 
-    public function __construct(private readonly MfaPolicy $policy, private readonly DisabledSignIns $disabled) {}
+    public function __construct(
+        private readonly MfaPolicy $policy,
+        private readonly DisabledSignIns $disabled,
+        private readonly LoginMethodGuard $loginMethods,
+    ) {}
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -49,15 +60,32 @@ final class KeepRequiredSecondFactor
             // The account row, and the sign-in of this request still standing (ADR-0030).
             LiveSession::lockAccount($user);
             $left = $this->leftAfter($user, (string) $route?->getName(), $route?->parameter('passkey'));
-            if ($left > 0) {
-                return $next($request);
-            }
-            if ($this->disabled->pending($user) !== null) {
+            if ($left === 0 && $this->disabled->pending($user) !== null) {
                 return $this->refuse($request, 'recovery_waiting', __('mfa.last_factor_recovery'));
             }
+            if ($left === 0 && $this->policy->requiredFor($user)) {
+                return $this->refuse($request, 'last_second_factor', __('mfa.last_factor'));
+            }
 
-            return $this->policy->requiredFor($user) ? $this->refuse($request, 'last_second_factor', __('mfa.last_factor')) : $next($request);
+            return (string) $route?->getName() === 'two-factor.disable'
+                ? $this->keepingAWayIn($request, $next, $user)
+                : $next($request);
         });
+    }
+
+    /** The app goes only where a way to sign in is left without it, as a passkey does (PasskeyDeleteController). */
+    private function keepingAWayIn(Request $request, Closure $next, User $user): Response
+    {
+        $response = null;
+        try {
+            $this->loginMethods->assertKeepsOne($user, function () use ($request, $next, &$response): void {
+                $response = $next($request);
+            });
+        } catch (LastLoginMethodProtected) {
+            return $this->refuse($request, 'last_login_method', __('identities.last_method'));
+        }
+
+        return $response;
     }
 
     private function refuse(Request $request, string $error, string $message): Response

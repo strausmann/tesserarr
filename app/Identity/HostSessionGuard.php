@@ -9,6 +9,7 @@ namespace App\Identity;
 
 use App\Models\User;
 use Illuminate\Auth\AuthManager;
+use Illuminate\Auth\Recaller;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Foundation\Application;
 use LogicException;
@@ -40,6 +41,37 @@ final class HostSessionGuard extends SessionGuard
         $guard->setRequest($app->refresh('request', $guard, 'setRequest'));
 
         return $guard;
+    }
+
+    /**
+     * The user a "remember me" cookie names, or null. As the framework's, but an account without a password (a passkey
+     * account) is recalled too: its cookie carries the keyed hash of the empty text. Token and sign-in number are read
+     * from the same row, so whatever ends the sign-ins ends the cookie; it proves no factor (viaRemember()).
+     *
+     * A cookie made while the account had a password does not match once it has none, and the other way round.
+     *
+     * @param  Recaller  $recaller
+     * @return User|null
+     */
+    protected function userFromRecaller($recaller)
+    {
+        if (! $recaller->valid() || $this->recallAttempted) {
+            return null;
+        }
+        $this->recallAttempted = true;
+        $this->viaRemember = false;
+        $user = $this->provider->retrieveByToken($recaller->id(), $recaller->token());
+        // Three parts: a cookie without the hash is none.
+        if (! $user instanceof User || count($recaller->segments()) < 3) {
+            return null;
+        }
+        $password = (string) $user->getAuthPassword();
+        $hash = (string) $recaller->hash();
+        // The stored hash itself is what a cookie of an older framework carries; never compared where there is none.
+        $this->viaRemember = hash_equals($this->hashPasswordForCookie($password), $hash)
+            || ($password !== '' && hash_equals($password, $hash));
+
+        return $this->viaRemember ? $user : null;
     }
 
     /** The name of the framework's guard: the key in the session does not change with the class. */

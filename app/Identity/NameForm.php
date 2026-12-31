@@ -49,13 +49,23 @@ final class NameForm
 
     private const SKIN_TONE = '/\A[\x{1F3FB}-\x{1F3FF}]\z/u';
 
+    private const BLACK_FLAG = "\u{1F3F4}";
+
+    /** The characters that spell a tag sequence after a black flag, without the closing U+E007F. */
+    private const TAG = '/\A[\x{E0020}-\x{E007E}]\z/u';
+
+    private const TAG_END = "\u{E007F}";
+
+    /** The flags of subdivisions that are drawn as such (RGI): England, Scotland, Wales. */
+    private const FLAGS = ['gbeng', 'gbsct', 'gbwls'];
+
     /** Canonical_Combining_Class of a virama (RFC 5892, appendix A). */
     private const VIRAMA = 9;
 
     /**
      * Does a display name carry a character nobody sees that its writing does not need? Emoji sequences
-     * (U+FE0F, the zero-width joiner inside them, keycaps) and the joiners where RFC 5892 allows them are
-     * needed; anything alone or piled up is not. Usernames stay strict: hasInvisible(). Also true for text
+     * (U+FE0F, the zero-width joiner inside them, keycaps, the tags of the three subdivision flags) and the
+     * joiners where RFC 5892 allows them are needed; anything alone or piled up is not. Usernames stay strict: hasInvisible(). Also true for text
      * that is no UTF-8.
      */
     public static function hasHidden(string $name): bool
@@ -94,7 +104,7 @@ final class NameForm
                 self::EMOJI_SELECTOR => self::selects($chars, $i),
                 self::ZWJ => self::afterVirama($chars, $i) || self::joinsEmoji($chars, $i),
                 self::ZWNJ => self::afterVirama($chars, $i) || self::breaksCursive($chars, $i),
-                default => false,
+                default => self::spellsFlag($chars, $i),
             };
             if (! $needed) {
                 $hidden[$i] = true;
@@ -102,6 +112,32 @@ final class NameForm
         }
 
         return $hidden;
+    }
+
+    /**
+     * A tag character that is part of one of FLAGS: a black flag, its letters and the closing tag. Any other run
+     * of tags is text nobody sees.
+     *
+     * @param  list<string>  $chars
+     */
+    private static function spellsFlag(array $chars, int $i): bool
+    {
+        if (preg_match(self::TAG, $chars[$i]) !== 1 && $chars[$i] !== self::TAG_END) {
+            return false;
+        }
+        $from = $i;
+        while ($from > 0 && preg_match(self::TAG, $chars[$from - 1]) === 1) {
+            $from--;
+        }
+        if (($chars[$from - 1] ?? '') !== self::BLACK_FLAG) {
+            return false;
+        }
+        $spelt = '';
+        for ($at = $from; isset($chars[$at]) && preg_match(self::TAG, $chars[$at]) === 1; $at++) {
+            $spelt .= mb_chr(mb_ord($chars[$at]) - 0xE0000);
+        }
+
+        return ($chars[$at] ?? '') === self::TAG_END && in_array($spelt, self::FLAGS, true);
     }
 
     /**

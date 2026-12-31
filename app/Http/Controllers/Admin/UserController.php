@@ -218,6 +218,7 @@ final class UserController extends Controller
                 'invited_at' => $this->invitedAt($user),
                 // Also after the holder has closed its own notice: whoever issued the link sees that it was used.
                 'recovered_at' => $this->recoveredAt($user),
+                'recovery_rejected_at' => $this->recoveryRejectedAt($user),
             ],
             'actions' => $actions,
             // What the removal takes with it; nothing where the account may not be removed.
@@ -310,6 +311,13 @@ final class UserController extends Controller
         return AuditEntry::query()->where('subject_type', 'user')->where('subject_id', $user->id)
             ->where('action', AuditAction::InvitationRedeemed->value)->where('context->kind', InvitationKind::Recovery->value)
             ->orderByDesc('id')->first()?->occurred_at->toIso8601String();
+    }
+
+    /** When "that was not me" last threw a recovery of the account away (ADR-0037), from the log. */
+    private function recoveryRejectedAt(User $user): ?string
+    {
+        return AuditEntry::query()->where('subject_type', 'user')->where('subject_id', $user->id)
+            ->where('action', AuditAction::RecoveryRejected->value)->orderByDesc('id')->first()?->occurred_at->toIso8601String();
     }
 
     /**
