@@ -172,6 +172,52 @@ describe('MediaShareNew', () => {
         );
     });
 
+    it('notes while typing that a folder lies in or above a share, and still posts', async () => {
+        await render({
+            connections: [],
+            return: null,
+            roots_limited: false,
+            shares: [{ name: 'Films', root_path: '/srv/media/films' }],
+        });
+        const root = [
+            ...document.querySelectorAll<HTMLInputElement>(
+                '#tr-media-share-create input[type=text], #tr-media-share-create input:not([type])',
+            ),
+        ][1];
+        const type = (path: string) => {
+            root.value = path;
+            root.dispatchEvent(new Event('input', { bubbles: true }));
+            flushSync();
+        };
+        const noted = () =>
+            document.body.textContent!.includes(
+                'media_shares.plex.hint.overlaps_share',
+            );
+
+        for (const path of ['/srv/media/films/Action', '//srv/media/']) {
+            type(path);
+            expect(noted(), path).toBe(true);
+        }
+        // The same folder is refused by the server, a neighbour is none of its business.
+        for (const path of [
+            '',
+            '/srv/media/films/',
+            '/srv/media/films-4k',
+            'srv/media',
+        ]) {
+            type(path);
+            expect(noted(), path).toBe(false);
+        }
+
+        type('/srv/media');
+        document
+            .querySelector<HTMLFormElement>('#tr-media-share-create')!
+            .dispatchEvent(
+                new Event('submit', { bubbles: true, cancelable: true }),
+            );
+        expect(inertia.router.post).toHaveBeenCalled();
+    });
+
     it('sends no return field when the page was not opened from the setup', async () => {
         await render({ connections: [], return: null, roots_limited: false });
 

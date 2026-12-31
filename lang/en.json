@@ -1303,6 +1303,7 @@
     "media_shares.col.site": "Where",
     "media_shares.create": "Create media share",
     "media_shares.created": ":name created.",
+    "media_shares.created_overlapping": ":name created. Its folder lies in or above the folder of the share :other.",
     "media_shares.deleted": ":name removed.",
     "media_shares.empty.body": "Create a media share to name a folder of this server. Nothing is shared until you add rules for it.",
     "media_shares.empty.title": "No media shares yet",

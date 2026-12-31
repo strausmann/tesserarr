@@ -1303,6 +1303,7 @@
     "media_shares.col.site": "Wo",
     "media_shares.create": "Medienfreigabe anlegen",
     "media_shares.created": ":name angelegt.",
+    "media_shares.created_overlapping": ":name angelegt. Der Ordner liegt in oder über dem Ordner der Freigabe :other.",
     "media_shares.deleted": ":name entfernt.",
     "media_shares.empty.body": "Lege eine Medienfreigabe an, um einen Ordner dieses Servers zu benennen. Geteilt wird erst etwas, wenn du Regeln dafür anlegst.",
     "media_shares.empty.title": "Noch keine Medienfreigaben",
