@@ -14,6 +14,7 @@ use App\Http\Middleware\LimitSatelliteAuthFailures;
 use App\Http\Middleware\LimitTokenPathByAddress;
 use App\Http\Middleware\NoteInsecureRequest;
 use App\Http\Middleware\NoteUntrustedProxy;
+use App\Http\Middleware\OwnOriginReferer;
 use App\Http\Middleware\RejectInvalidUtf8;
 use App\Http\Middleware\RequireAppHeader;
 use App\Http\Middleware\RequireConfirmation;
@@ -82,6 +83,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prepend(AddSecurityHeaders::class);
         // First, so it also logs responses that later middleware short-circuits.
         $middleware->prepend(AccessLog::class);
+        // Before anything can redirect back: the Referer of another origin is not a page to go back to.
+        $middleware->append(OwnOriginReferer::class);
         $middleware->append(LimitRequestBody::class);
         // Text that is no UTF-8 is refused with 422 before a query or an answer reads it.
         $middleware->append(RejectInvalidUtf8::class);

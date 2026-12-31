@@ -34,7 +34,8 @@ change in place, for settings, providers, keys and connections as much as for ne
 4. Work a request leaves behind for an account checks it again: a job for a satellite is queued under the actor's
    row, and a run of "Test all" ends before its next step when its account is locked, recovered or gone.
 5. A wait for a lock that runs out ends the request with a message and nothing stored (503, or the form again), in one
-   place for every writing route.
+   place for every writing route. "Back" to a form means a page of this instance: a Referer of another origin is
+   dropped before any redirect is built from it.
 6. A new writing route either does this or is listed with a reason in `ACTOR_CHECK_EXEMPT` (`tests/Support/Routes.php`).
    Exempt are routes nobody is signed in at, those that write the own session only, probes and own display preferences.
 

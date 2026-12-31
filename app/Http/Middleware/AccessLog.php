@@ -96,7 +96,7 @@ final class AccessLog
      */
     private static function referer(Request $request): string
     {
-        $referer = $request->headers->get('Referer');
+        $referer = $request->attributes->get(OwnOriginReferer::ORIGINAL) ?? $request->headers->get('Referer');
 
         if ($referer === null || $referer === '') {
             return '-';
