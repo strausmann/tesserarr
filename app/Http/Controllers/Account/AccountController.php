@@ -36,6 +36,7 @@ use App\Privacy\EmailKeyUnusable;
 use App\Privacy\EmailReservationBlocked;
 use App\Settings\Settings;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Contracts\Session\Session;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -74,6 +75,9 @@ final class AccountController extends Controller
 
     public function show(Request $request, #[CurrentUser] User $user): Response
     {
+        // A list that has run empty ends with the next look of the session that may answer it (ADR-0037).
+        app(SignInReview::class)->closeIfDone($user, $request->session());
+
         $identities = $user->identities()->orderBy('id')->get();
         $providerNames = OidcProvider::namesByKey($identities->pluck('provider_key'));
         $email = AccountEmailState::of($user, $this->policy);
@@ -215,7 +219,7 @@ final class AccountController extends Controller
             ? $this->proofs->consume($request->session(), $user, SecurityAction::ChangeEmail)
             : null;
 
-        return $this->request($user, (string) $valid['email'], $proof);
+        return $this->request($user, (string) $valid['email'], $proof, $request->session());
     }
 
     public function resendEmail(#[CurrentUser] User $user): RedirectResponse
@@ -229,7 +233,7 @@ final class AccountController extends Controller
         return $this->request($user, $pending);
     }
 
-    private function request(User $user, string $email, ?ConfirmationProof $proof = null): RedirectResponse
+    private function request(User $user, string $email, ?ConfirmationProof $proof = null, ?Session $typedBy = null): RedirectResponse
     {
         try {
             $this->confirmation->request($user, $email, Actor::user($user), proof: $proof);
@@ -242,6 +246,10 @@ final class AccountController extends Controller
             return back()->withErrors(['email' => $e->getMessage()]);
         }
 
+        // An address typed by a session that may answer is the account's own once it is confirmed (ADR-0037).
+        if ($typedBy !== null) {
+            app(SignInReview::class)->adopt($user, $typedBy, 'email', $email);
+        }
         Inertia::flash('toast', ['type' => 'success', 'message' => __('account.email.link_sent')]);
 
         return back();

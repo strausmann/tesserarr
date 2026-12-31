@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Identity;
 
+use App\Accounts\SignInReview;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
@@ -137,6 +138,8 @@ final class IdentityLinker
                 $this->barrier->reached('identity.link');
                 $identity = $this->attach($user, $claim, AttachReason::Linked);
                 $this->audit->record(AuditAction::IdentityLinked, Actor::user($user), $user, self::context($identity));
+                // While a review is open only a session that may answer it gets to link (SignInReview::guards).
+                app(SignInReview::class)->claim($user, 'identity', (int) $identity->getKey());
 
                 return $identity;
             });

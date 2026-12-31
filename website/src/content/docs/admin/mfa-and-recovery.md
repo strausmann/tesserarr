@@ -129,9 +129,9 @@ enough. Lock the account first (`tesserarr:user:lock`): that signs it out everyw
 2. Check the confirmed address and the PGP key: recovery mail goes to that address, encrypted to that key.
 3. Unlock the account and only then reset the factor, choosing all of them, so the recovery link is made after the
    cleanup.
-4. Once the person is back in: their *My account* lists what was there before the recovery (passkeys, authenticator
+4. Once the person is back in: their *My account* lists what they did not set up during the recovery or since (passkeys, authenticator
    app, linked sign-ins, password, recovery codes, confirmed address, PGP key). Have them remove or change what they do
-   not know; they can only do so signed in with what they set up during the recovery.
+   not know; they can only do so signed in with exactly what they set up during the recovery.
 
 The recovery invitation is valid for a limited time and can be revoked: until it is used, the account has no way
 back in other than the ones listed above.

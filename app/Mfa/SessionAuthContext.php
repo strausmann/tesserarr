@@ -41,12 +41,14 @@ final readonly class SessionAuthContext
         // Which passkey signed in, and whether "remember me" did: a review after a recovery asks (ADR-0037).
         public ?int $passkeyId = null,
         public bool $recalled = false,
+        // Which linked identity signed in (OIDC, Plex, header): an account can hold two of one provider.
+        public ?int $identityId = null,
     ) {}
 
     /** A sign-in through an upstream method (OIDC, Plex, header) and what it reported. */
-    public static function upstream(User $user, LoginMethod $method, MfaEvidence $evidence, ?string $providerKey, ?int $pendingIdentityId = null): self
+    public static function upstream(User $user, LoginMethod $method, MfaEvidence $evidence, ?string $providerKey, ?int $pendingIdentityId = null, ?int $identityId = null): self
     {
-        return new self((int) $user->getKey(), $method, null, false, $evidence, $providerKey, $pendingIdentityId);
+        return new self((int) $user->getKey(), $method, null, false, $evidence, $providerKey, $pendingIdentityId, identityId: $identityId);
     }
 
     /** A sign-in with the password and nothing else (yet). */
@@ -64,13 +66,13 @@ final readonly class SessionAuthContext
     /** The same sign-in, with a second factor proven now. */
     public function withSecondFactor(?CarbonImmutable $at = null): self
     {
-        return new self($this->userId, $this->method, $at ?? CarbonImmutable::now(), $this->passkeyUserVerified, $this->upstreamEvidence, $this->providerKey, $this->pendingIdentityId, $this->passkeyId, $this->recalled);
+        return new self($this->userId, $this->method, $at ?? CarbonImmutable::now(), $this->passkeyUserVerified, $this->upstreamEvidence, $this->providerKey, $this->pendingIdentityId, $this->passkeyId, $this->recalled, $this->identityId);
     }
 
     /** The same sign-in, its pending identity settled (the own factor was proven). */
     public function withoutPendingIdentity(): self
     {
-        return new self($this->userId, $this->method, $this->secondFactorAt, $this->passkeyUserVerified, $this->upstreamEvidence, $this->providerKey, null, $this->passkeyId, $this->recalled);
+        return new self($this->userId, $this->method, $this->secondFactorAt, $this->passkeyUserVerified, $this->upstreamEvidence, $this->providerKey, null, $this->passkeyId, $this->recalled, $this->identityId);
     }
 
     public function store(Session $session): void
@@ -85,6 +87,7 @@ final readonly class SessionAuthContext
             'pending_identity' => $this->pendingIdentityId,
             'passkey' => $this->passkeyId,
             'recalled' => $this->recalled,
+            'identity' => $this->identityId,
         ]);
     }
 
@@ -117,6 +120,7 @@ final readonly class SessionAuthContext
             is_int($entry['pending_identity'] ?? null) ? $entry['pending_identity'] : null,
             is_int($entry['passkey'] ?? null) ? $entry['passkey'] : null,
             ($entry['recalled'] ?? false) === true,
+            is_int($entry['identity'] ?? null) ? $entry['identity'] : null,
         );
     }
 

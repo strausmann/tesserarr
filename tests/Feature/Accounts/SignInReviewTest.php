@@ -43,12 +43,12 @@ function recoverByProvider(User $user): void
     app(InvitationService::class)->redeem($issued->plainToken, new IdentityClaim(LoginMethod::Oidc, 'example', 'review-new'), '192.0.2.2', factorAcknowledged: true);
 }
 
-/** A session of $user that signed in by $method, as one after the recovery. */
-function signedInBy(User $user, LoginMethod $method): void
+/** A session of $user that signed in by $method (with exactly the identity $identity), as one after the recovery. */
+function signedInBy(User $user, LoginMethod $method, ?int $identity = null): void
 {
     $fresh = $user->fresh();
     test()->actingAs($fresh, 'web')->withSession([SignInEpoch::SESSION_KEY => (int) $fresh->sign_in_epoch]);
-    $context = SessionAuthContext::upstream($fresh, $method, MfaEvidence::Proven, $method === LoginMethod::Oidc ? 'example' : 'plex')->withSecondFactor();
+    $context = SessionAuthContext::upstream($fresh, $method, MfaEvidence::Proven, $method === LoginMethod::Oidc ? 'example' : 'plex', identityId: $identity ?? (int) $fresh->identities()->where('method', $method->value)->orderByDesc('id')->value('id'))->withSecondFactor();
     $context->store(app('session.store'));
     test()->withSession([SessionAuthContext::SESSION_KEY => app('session.store')->get(SessionAuthContext::SESSION_KEY)]);
 }
@@ -77,14 +77,15 @@ it('has nothing to ask an account that had no other way in', function () {
     expect($user->fresh()?->sign_in_review)->toBeNull();
 });
 
-it('leaves out what is removed, and what is set up anew', function () {
+it('drops what is removed, and keeps what somebody else set up anew', function () {
     $user = accountWithOtherWays();
     recoverByProvider($user);
 
     DB::table('passkeys')->where('user_id', $user->id)->delete();
     $user->fresh()?->forceFill(['two_factor_confirmed_at' => now()])->save();
 
-    expect(reviewKinds($user))->toBe(['identity', 'password']);
+    // A new app that no entitled session set up is still to be looked at.
+    expect(reviewKinds($user))->toBe(['totp', 'identity', 'password']);
 });
 
 it('shows the list on the account page until the holder of the new way knows all of it', function () {
@@ -129,11 +130,28 @@ it('lets no session that signed in with something older answer, or take a way aw
     expect($proofs->kindsFor($user->fresh(), SecurityAction::SignInReview, app('session.store')))->toBe([]);
 });
 
+it('tells two identities of one provider apart', function () {
+    $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim']);
+    $old = $user->identities()->create(['method' => 'oidc', 'provider_key' => 'example', 'subject' => 'intruder', 'email' => null]);
+    recoverByProvider($user);
+    $review = app(SignInReview::class);
+
+    signedInBy($user, LoginMethod::Oidc, (int) $old->id);
+    expect($review->mayAnswer($user->fresh(), app('session.store')))->toBeFalse();
+    signedInBy($user, LoginMethod::Oidc);
+    expect($review->mayAnswer($user->fresh(), app('session.store')))->toBeTrue();
+
+    // A session that does not know which identity it signed in with may not answer.
+    (new SessionAuthContext($user->id, LoginMethod::Oidc, providerKey: 'example'))->store(app('session.store'));
+    expect($review->mayAnswer($user->fresh(), app('session.store')))->toBeFalse();
+});
+
 it('counts no sign-in by "remember me"', function () {
     $user = accountWithOtherWays();
     recoverByProvider($user);
 
-    (new SessionAuthContext($user->id, LoginMethod::Oidc, providerKey: 'example', recalled: true))->store(app('session.store'));
+    $own = (int) $user->fresh()->identities()->where('method', 'oidc')->value('id');
+    (new SessionAuthContext($user->id, LoginMethod::Oidc, providerKey: 'example', recalled: true, identityId: $own))->store(app('session.store'));
 
     expect(app(SignInReview::class)->mayAnswer($user->fresh(), app('session.store')))->toBeFalse();
 });
@@ -189,17 +207,22 @@ it('notes when a linked sign-in was last used', function () {
     expect(app(SignInReview::class)->entries($user->fresh())[2]['last_used_at'])->not->toBeNull();
 });
 
-it('lists the confirmed address and the PGP key too, until they are changed', function () {
+it('lists the confirmed address and the PGP key too, until the holder changes them', function () {
     $user = accountWithOtherWays();
     $user->forceFill(['email' => 'alice@example.test', 'email_confirmed_at' => now()->subWeek(), 'pgp_public_key' => 'a stored key'])->save();
     expect(app(SignInReview::class)->count($user))->toBe(6);
 
     recoverByProvider($user);
-    expect(reviewKinds($user))->toBe(['passkey', 'totp', 'identity', 'email', 'pgp', 'password'])
-        ->and(app(SignInReview::class)->entries($user->fresh())[3]['name'])->toBe('alice@example.test');
+    expect(reviewKinds($user))->toBe(['passkey', 'totp', 'identity', 'password', 'email', 'pgp'])
+        ->and(app(SignInReview::class)->entries($user->fresh())[4]['name'])->toBe('alice@example.test');
 
-    // A new address and a new key are the person's own doing.
+    // A new address and key are still listed, unless the session that may answer set them.
     $user->fresh()?->forceFill(['email' => 'new@example.test', 'email_confirmed_at' => now(), 'pgp_public_key' => 'another key'])->save();
+    expect(reviewKinds($user))->toContain('email', 'pgp');
+    signedInBy($user, LoginMethod::Oidc);
+    $review = app(SignInReview::class);
+    $review->adopt($user->fresh(), app('session.store'), 'email', 'New@example.test');
+    $review->adopt($user->fresh(), app('session.store'), 'pgp', 'another key');
     expect(reviewKinds($user))->toBe(['passkey', 'totp', 'identity', 'password']);
 });
 

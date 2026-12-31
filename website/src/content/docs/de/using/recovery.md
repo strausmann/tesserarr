@@ -56,17 +56,20 @@ Ein Wiederherstellungslink entfernt nichts, womit du dich anmeldest oder worübe
 - deine Freigaben, deine Rolle und deinen Verlauf.
 
 Wer dein Konto hatte, kann eines davon hinzugefügt haben oder kennen. *Mein Konto* zeigt nach der Wiederherstellung den
-Hinweis **Das Konto wurde wiederhergestellt** mit allem, was vorher da war: seit wann und, wo erfasst, wann zuletzt
-benutzt. Entferne oder ändere, was du nicht kennst (auch Passwort und Wiederherstellungscodes), oder wähle **Alle kenne
-ich**. Der Hinweis bleibt, bis eines von beidem geschehen ist. Der Betreiber sieht beim Erzeugen des Links, wie viele
-solche Einträge dein Konto hat.
+Hinweis **Das Konto wurde wiederhergestellt** mit allem, was dein Konto hat und was du nicht bei der Wiederherstellung
+oder seither aus einer Anmeldung mit dem neu Eingerichteten angelegt hast: seit wann und, wo erfasst, wann zuletzt
+benutzt. Dazu gehören auch danach erzeugte API-Token. Entferne oder ändere, was du nicht kennst (auch Passwort und
+Wiederherstellungscodes), oder wähle **Alle kenne ich**. Der Hinweis bleibt, bis eines von beidem geschehen ist. Der
+Betreiber sieht beim Erzeugen des Links, wie viele solche Einträge dein Konto hat.
 
-Antworten kannst nur du: Melde dich mit dem an, was du bei der Wiederherstellung eingerichtet hast (neues Passwort,
-Passkey oder verknüpfte Anmeldung), und bestätige mit einem Passkey oder einer Authenticator-App, die damals oder
-seither eingerichtet wurde. Ohne zweiten Faktor bestätigt das neue Passwort. Ein älterer Weg oder „Angemeldet bleiben“
-kann nicht antworten und, solange der Hinweis offen ist, weder deine Anmeldewege noch Adresse oder PGP-Schlüssel
-entfernen oder ändern. Ist das neu Eingerichtete weg, bitte den Betreiber um einen neuen Wiederherstellungslink. Dein
-altes Passwort kannst du entfernen, solange du einen anderen Anmeldeweg hast.
+Antworten kannst nur du: Melde dich mit genau dem an, was du bei der Wiederherstellung eingerichtet hast (neues
+Passwort, Passkey oder verknüpfte Anmeldung), und bestätige mit einem Passkey oder einer Authenticator-App, die damals
+oder seither eingerichtet wurde. Ohne zweiten Faktor bestätigt das neue Passwort. Ein anderer Weg, auch ein anderes
+Konto beim selben Anbieter, oder „Angemeldet bleiben“ kann nicht antworten. Solange der Hinweis offen ist, kann eine
+solche Anmeldung nichts ersetzen oder entfernen (Anmeldewege, Wiederherstellungscodes, Adresse, PGP-Schlüssel,
+API-Token). Was dein Konto noch nicht hat, etwa einen verlangten zweiten Faktor, kann sie einrichten; das steht dann in
+der Liste. Ist das neu Eingerichtete weg, bitte den Betreiber um einen neuen Wiederherstellungslink. Dein altes Passwort
+kannst du entfernen, solange du einen anderen Anmeldeweg hast.
 
 Entfernt dein Link keinen Faktor und hat dein Konto noch einen, wähle beim Öffnen **einen neuen Passkey**. Nach einem
 Passwort, oder nach einem Anmeldeanbieter, der nicht als zweiter Faktor zählt, verlangt Tesserarr den vorhandenen

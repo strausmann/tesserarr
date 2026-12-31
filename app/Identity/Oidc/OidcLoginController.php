@@ -98,7 +98,7 @@ final class OidcLoginController extends Controller
         $request->session()->regenerate();
         // After the Login event (which starts a password context): what this sign-in was.
         app(SignInReview::class)->used($result->user, LoginMethod::Oidc, $model->key());
-        SessionAuthContext::upstream($result->user, LoginMethod::Oidc, $result->evidence, $model->key(), $result->pendingIdentityId)
+        SessionAuthContext::upstream($result->user, LoginMethod::Oidc, $result->evidence, $model->key(), $result->pendingIdentityId, $result->identityId)
             ->store($request->session());
         // After regenerate(): the marker is bound to the session id. Not for a
         // sign-in through an auto-linked identity that waits for the own

@@ -210,6 +210,44 @@ describe('the notice after a recovery', () => {
         );
     });
 
+    it('sends an API token to the token page, where revoking has its own dialog', () => {
+        render([entry('token', 3, 'script')]);
+
+        expect(
+            document.querySelector('a[href="/tokens"]')?.textContent?.trim(),
+        ).toBe('account.review.manage');
+        expect(removeButtons().filter((b) => !b.hidden)).toHaveLength(0);
+    });
+
+    it('names a failed removal of the password and of new codes', async () => {
+        render([entry('password', null, null), entry('codes', null, '7')]);
+
+        removeButtons()[0].click();
+        await settle();
+        inertia.router.delete.mock.calls[0][1].onError({ password: 'kept' });
+        inertia.router.delete.mock.calls[0][1].onFinish();
+        flushSync();
+        expect(document.querySelector('[role="alert"]')).not.toBeNull();
+
+        buttons()
+            .find((b) => b.textContent?.trim() === 'account.review.new_codes')!
+            .click();
+        await settle();
+        inertia.router.post.mock.calls[0][2].onError({});
+        inertia.router.post.mock.calls[0][2].onFinish();
+        flushSync();
+        expect(document.querySelector('[role="alert"]')).not.toBeNull();
+    });
+
+    it('only says to set up a factor first where the session has none that counts', () => {
+        render(entries, { state: 'factor', ways: ['oidc', 'passkey'] });
+
+        expect(buttons()).toHaveLength(0);
+        expect(document.querySelector('section')?.textContent).toContain(
+            'account.review.',
+        );
+    });
+
     it('offers nothing to a session that cannot answer, and says what can', () => {
         render(entries, { state: 'sign_in', ways: ['password'] });
 

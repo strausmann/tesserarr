@@ -146,6 +146,7 @@ final class SecondFactorEvents
         SessionAuthContext::proveSecondFactor($this->request->session(), $user, $fallback);
         if (! $this->codes->exists($user)) {
             RecoveryCodeView::offer($this->request->session(), $this->codes->regenerate($user, $factor, $ref));
+            $this->review->adopt($user, $this->request->session(), 'codes');
         }
     }
 

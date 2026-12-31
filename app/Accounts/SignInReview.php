@@ -20,24 +20,27 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Collection;
+use LogicException;
 
 /**
- * What a recovery leaves in place (ADR-0037): the passkeys, the authenticator
- * app, the linked sign-ins, the password and the recovery codes, and the
- * confirmed address and PGP key that recovery mail goes to. Nothing is removed
- * for the person; the account page
- * lists what was there before the recovery until they remove or change it, or
- * say that they know all of it.
+ * The review of an account after a recovery (ADR-0037). A recovery removes
+ * nothing. From then on the account keeps the list of what is **its own**:
+ * what the recovery set up, and what a session signed in with that set up or
+ * changed since. Everything else the account has now (passkeys, authenticator
+ * app, linked sign-ins, password, recovery codes, address, PGP key, API
+ * tokens) is to be looked at, whenever it came.
  *
- * What the recovery itself set up is the account's "own". Only a session signed
- * in with that may answer for the rest or take it away: somebody who still
- * gets in with something older cannot, and the list stays for the holder.
+ * While the review is open (until it is answered), only a session signed in with one of the
+ * own ways, that very one, may answer, replace or remove: somebody who still
+ * gets in with something else cannot, and the list stays for the holder.
  *
  * The identities of the password and of passkeys only record how the account
  * began and are not ways of their own.
  *
- * @phpstan-type Snapshot array{passkeys: list<int>, identities: list<int>, totp: string|null, email: string|null, pgp: string|null, password: string|null, codes: string|null}
- * @phpstan-type Own array{passkeys: list<int>, identities: list<int>, totp: string|null, password: string|null}
+ * Each thing is named by a mark that changes when it is replaced: an id, a
+ * time, or a hash of the address or key. Nothing of a password is kept.
+ *
+ * @phpstan-type Marks array{passkeys: list<int>, identities: list<int>, tokens: list<int>, totp: string|null, password: string|null, codes: string|null, email: string|null, pgp: string|null}
  * @phpstan-type Entry array{kind: string, id: int|null, method: string|null, name: string|null, created_at: string|null, last_used_at: string|null}
  */
 final class SignInReview
@@ -45,79 +48,164 @@ final class SignInReview
     public function __construct(private readonly ConnectionInterface $db) {}
 
     /**
-     * What the account has now, to be noted before a recovery adds to it.
+     * What the account has now.
      *
-     * @param  int|null  $known  an identity the person is using right now
-     * @return Snapshot
+     * @return Marks
      */
-    public function snapshot(User $user, ?int $known = null): array
+    public function snapshot(User $user): array
     {
         return [
             'passkeys' => array_values($user->passkeys()->orderBy('id')->pluck('id')->map(fn ($id): int => (int) $id)->all()),
-            'identities' => array_values($this->linked($user)->filter(fn (Identity $identity) => (int) $identity->id !== $known)
-                ->map(fn (Identity $identity): int => (int) $identity->id)->all()),
+            'identities' => array_values($this->linked($user)->map(fn (Identity $identity): int => (int) $identity->id)->all()),
+            'tokens' => array_values($user->tokens()->orderBy('id')->pluck('id')->map(fn ($id): int => (int) $id)->all()),
             'totp' => $user->two_factor_confirmed_at?->toIso8601String(),
-            'email' => $user->email === null ? null : $user->email_confirmed_at?->toIso8601String(),
-            // A mark of the stored key, to tell a later one from it.
-            'pgp' => $user->pgp_public_key === null ? null : hash('sha256', $user->pgp_public_key),
             // Since when, never anything of the password itself.
             'password' => $user->password === null ? null : ($user->password_changed_at?->toIso8601String() ?? 'unrecorded'),
             'codes' => $this->codesMadeAt($user),
+            'email' => $user->email === null || $user->email_confirmed_at === null ? null : self::addressMark($user->email),
+            'pgp' => $user->pgp_public_key === null ? null : hash('sha256', $user->pgp_public_key),
         ];
     }
 
-    /** How many entries the account has that a recovery link does not remove. */
+    /** How many entries the account has that a recovery link does not remove (API tokens end with it). */
     public function count(User $user): int
     {
         $now = $this->snapshot($user);
 
         return count($now['passkeys']) + count($now['identities'])
-            + count(array_filter([$now['totp'], $now['email'], $now['pgp'], $now['password'], $now['codes']], fn (?string $one) => $one !== null));
+            + count(array_filter([$now['totp'], $now['password'], $now['codes'], $now['email'], $now['pgp']], fn (?string $one) => $one !== null));
     }
 
     /**
-     * Notes what was there before a recovery; what the recovery added is the account's own.
+     * Opens the review: what the recovery added to $before, and the identity
+     * it was signed with, is the account's own.
      *
-     * @param  Snapshot  $before
+     * @param  Marks  $before
+     * @param  int|null  $known  an identity the person signed the redemption with
      */
-    public function ask(User $user, array $before): void
+    public function open(User $user, array $before, ?int $known = null): void
     {
         $after = $this->snapshot($user);
-        $own = [
+        $identities = array_values(array_diff($after['identities'], $before['identities']));
+        if ($known !== null) {
+            $identities[] = $known;
+        }
+        $this->store($user, [
             'passkeys' => array_values(array_diff($after['passkeys'], $before['passkeys'])),
-            'identities' => array_values(array_diff($this->linked($user)->map(fn (Identity $identity): int => (int) $identity->id)->all(), $before['identities'])),
-            'totp' => $after['totp'] === $before['totp'] ? null : $after['totp'],
+            'identities' => $identities,
+            'tokens' => [],
+            'totp' => null,
             'password' => $after['password'] === $before['password'] ? null : $after['password'],
-        ];
-        $nothing = array_filter($before, fn ($one) => $one !== null && $one !== []) === [];
-        $user->forceFill(['sign_in_review' => $nothing ? null : [...$before, 'own' => $own]])->save();
+            'codes' => $after['codes'] === $before['codes'] ? null : $after['codes'],
+            'email' => null,
+            'pgp' => null,
+        ]);
+        if ($this->entries($user) === []) {
+            $this->store($user, null);
+        }
     }
 
-    /** Is something still waiting for an answer? */
+    /** Ends a review with nothing left to check, for the session that may answer it. */
+    public function closeIfDone(User $user, Session $session): void
+    {
+        if ($this->mayAnswer($user, $session) && ! $this->pending($user)) {
+            $this->dismiss($user);
+        }
+    }
+
+    public function dismiss(User $user): void
+    {
+        $this->store($user, null);
+    }
+
+    /** Is something waiting for an answer? */
     public function pending(User $user): bool
     {
         return $this->entries($user) !== [];
     }
 
-    /** Is $action one that answers for, or takes away, what a review lists? */
-    public function guards(User $user, SecurityAction $action): bool
+    /**
+     * Everything the account has now that is not its own.
+     *
+     * @return list<Entry>
+     */
+    public function entries(User $user): array
     {
-        $guarded = match ($action) {
-            SecurityAction::SignInReview, SecurityAction::RemovePasskey, SecurityAction::RemoveTotp,
-            SecurityAction::ChangePassword, SecurityAction::LinkIdentity, SecurityAction::ChangeEmail,
-            SecurityAction::PgpKey, SecurityAction::RegenerateRecoveryCodes => true,
-            // A new authenticator app replaces the account's own.
-            SecurityAction::SetupTotp => $this->ownsTotp($user),
-            default => false,
-        };
+        $own = $this->own($user);
+        if ($own === null) {
+            return [];
+        }
+        $now = $this->snapshot($user);
+        $entries = [];
+        foreach ($user->passkeys()->whereNotIn('id', $own['passkeys'])->orderBy('id')->get() as $passkey) {
+            $entries[] = self::entry('passkey', (int) $passkey->id, (string) $passkey->name, $passkey->created_at?->toIso8601String(), $passkey->last_used_at?->toIso8601String());
+        }
+        if ($now['totp'] !== null && $now['totp'] !== $own['totp']) {
+            $entries[] = self::entry('totp', null, null, $now['totp']);
+        }
+        $identities = $this->linked($user)->reject(fn (Identity $identity) => in_array((int) $identity->id, $own['identities'], true));
+        $names = OidcProvider::namesByKey($identities->pluck('provider_key'));
+        foreach ($identities as $identity) {
+            $used = $this->db->table('identities')->where('id', $identity->id)->value('last_used_at');
+            $entries[] = self::entry(
+                'identity',
+                (int) $identity->id,
+                $names[$identity->provider_key] ?? null,
+                $identity->created_at?->toIso8601String(),
+                $used === null ? null : CarbonImmutable::parse((string) $used)->toIso8601String(),
+                $identity->method,
+            );
+        }
+        if ($now['password'] !== null && $now['password'] !== $own['password']) {
+            $entries[] = self::entry('password', null, null, $user->password_changed_at?->toIso8601String());
+        }
+        if ($now['codes'] !== null && $now['codes'] !== $own['codes']) {
+            $left = $this->db->table('recovery_codes')->where('user_id', $user->getKey())->whereNull('used_at')->count();
+            $entries[] = self::entry('codes', null, (string) $left, $now['codes']);
+        }
+        if ($now['email'] !== null && $now['email'] !== $own['email']) {
+            $entries[] = self::entry('email', null, $user->email, $user->email_confirmed_at?->toIso8601String());
+        }
+        if ($now['pgp'] !== null && $now['pgp'] !== $own['pgp']) {
+            $entries[] = self::entry('pgp', null, $user->pgpKeyFacts()?->fingerprint, $this->keyStoredAt($user));
+        }
+        foreach ($user->tokens()->whereNotIn('id', $own['tokens'])->orderBy('id')->get() as $token) {
+            $entries[] = self::entry('token', (int) $token->id, (string) $token->name, $token->created_at?->toIso8601String(), $token->last_used_at?->toIso8601String());
+        }
 
-        return $guarded && $this->pending($user);
+        return $entries;
     }
 
     /**
-     * The kinds of proof that count for a guarded $action: none for a session that signed in with something older,
-     * otherwise only the account's own factors. An account without any second factor answers with the password the
-     * recovery set.
+     * Is $action one that answers the review, or replaces or removes something the account has? Setting up what the
+     * account has not yet (the second factor it must have) is not.
+     */
+    public function guards(User $user, SecurityAction $action): bool
+    {
+        $guarded = match ($action) {
+            SecurityAction::SignInReview, SecurityAction::RemovePasskey, SecurityAction::LinkIdentity => true,
+            // Setting an app up again replaces the one there is.
+            SecurityAction::SetupTotp, SecurityAction::RemoveTotp => $user->two_factor_confirmed_at !== null,
+            SecurityAction::ChangePassword => $user->password !== null,
+            SecurityAction::RegenerateRecoveryCodes => $this->codesMadeAt($user) !== null,
+            SecurityAction::ChangeEmail => $user->email !== null && $user->email_confirmed_at !== null,
+            SecurityAction::PgpKey => $user->pgp_public_key !== null || $user->mail_held_at !== null,
+            default => false,
+        };
+
+        // While it is open, also with nothing left to check: what is the account's own stays protected.
+        return $guarded && $this->own($user) !== null;
+    }
+
+    /** May $session remove what the account has where no proof is asked (an API token)? */
+    public function allows(User $user, Session $session): bool
+    {
+        return $this->own($user) === null || $this->mayAnswer($user, $session);
+    }
+
+    /**
+     * The kinds of proof that count for a guarded $action: none for a session that may not answer, otherwise only the
+     * account's own factors. An account without any second factor answers with the password the recovery set.
      *
      * @param  list<ProofKind>  $offered  what the account could confirm with otherwise
      * @return list<ProofKind>
@@ -127,45 +215,46 @@ final class SignInReview
         if ($session === null || ! $this->mayAnswer($user, $session)) {
             return [];
         }
-        $own = $this->own($user);
-        $kinds = array_values(array_filter($offered, fn (ProofKind $kind) => match ($kind) {
-            ProofKind::Passkey => $user->passkeys()->whereIn('id', $own['passkeys'])->exists(),
-            ProofKind::Totp => $this->ownsTotp($user),
-            default => false,
-        }));
         $noFactor = $user->two_factor_confirmed_at === null && ! $user->passkeys()->exists();
         if ($action === SecurityAction::SignInReview && $noFactor && $this->ownsPassword($user)) {
             return [ProofKind::PasswordBootstrap];
         }
 
-        return $kinds;
+        return array_values(array_filter($offered, fn (ProofKind $kind) => match ($kind) {
+            ProofKind::Passkey => $user->passkeys()->whereIn('id', $this->own($user)['passkeys'] ?? [])->exists(),
+            ProofKind::Totp => $this->ownsTotp($user),
+            default => false,
+        }));
     }
 
-    /** Did this session sign in with something the recovery set up? */
+    /** Did this session sign in with exactly one of the account's own ways? */
     public function mayAnswer(User $user, Session $session): bool
     {
+        $own = $this->own($user);
         $context = SessionAuthContext::of($session, $user);
-        if ($context === null || $context->recalled) {
+        if ($own === null || $context === null || $context->recalled) {
             return false;
         }
 
         return match ($context->method) {
             LoginMethod::Password => $this->ownsPassword($user),
             LoginMethod::Passkey => $context->passkeyId !== null && $this->owns($user, $context->passkeyId),
-            default => $user->identities()->whereIn('id', $this->own($user)['identities'])->where('method', $context->method->value)
-                ->when($context->method === LoginMethod::Oidc, fn ($query) => $query->where('provider_key', $context->providerKey))
-                ->exists(),
+            default => $context->identityId !== null && in_array($context->identityId, $own['identities'], true)
+                && $user->identities()->whereKey($context->identityId)->where('method', $context->method->value)->exists(),
         };
     }
 
     /**
-     * The kinds of way the account set up in the recovery, to say what to sign in with.
+     * The kinds of the account's own ways, to say what to sign in with.
      *
      * @return list<string>
      */
     public function ownWays(User $user): array
     {
         $own = $this->own($user);
+        if ($own === null) {
+            return [];
+        }
         $ways = $this->ownsPassword($user) ? [LoginMethod::Password->value] : [];
         if ($user->passkeys()->whereIn('id', $own['passkeys'])->exists()) {
             $ways[] = LoginMethod::Passkey->value;
@@ -180,108 +269,37 @@ final class SignInReview
     /** Is passkey $id one of the account's own? */
     public function owns(User $user, int $id): bool
     {
-        return in_array($id, $this->own($user)['passkeys'], true);
-    }
-
-    /** A way set up while a review is open counts as the account's own, when its session may answer. */
-    public function adopt(User $user, Session $session, string $kind, ?string $ref = null): void
-    {
-        $noted = $user->sign_in_review;
-        if (! is_array($noted) || ! $this->mayAnswer($user, $session)) {
-            return;
-        }
-        $now = $this->snapshot($user);
-        match ($kind) {
-            'passkey' => $noted['own']['passkeys'][] = (int) $ref,
-            'totp' => $noted['own']['totp'] = $now['totp'],
-            'password' => $noted['own']['password'] = $now['password'],
-            default => null,
-        };
-        $user->forceFill(['sign_in_review' => $noted])->save();
-    }
-
-    /** @return Own */
-    private function own(User $user): array
-    {
-        return $user->sign_in_review['own'] ?? ['passkeys' => [], 'identities' => [], 'totp' => null, 'password' => null];
-    }
-
-    private function ownsPassword(User $user): bool
-    {
-        $mark = $this->own($user)['password'];
-
-        return $mark !== null && $mark === $this->snapshot($user)['password'];
-    }
-
-    private function ownsTotp(User $user): bool
-    {
-        $mark = $this->own($user)['totp'];
-
-        return $mark !== null && $mark === $user->two_factor_confirmed_at?->toIso8601String();
-    }
-
-    private function codesMadeAt(User $user): ?string
-    {
-        $made = $this->db->table('recovery_codes')->where('user_id', $user->getKey())->max('created_at');
-
-        return $made === null ? null : CarbonImmutable::parse((string) $made)->toIso8601String();
-    }
-
-    public function dismiss(User $user): void
-    {
-        $user->forceFill(['sign_in_review' => null])->save();
+        return in_array($id, $this->own($user)['passkeys'] ?? [], true);
     }
 
     /**
-     * What is left to look at: what was noted and still is as it was. A passkey,
-     * a link, an address or a key set since is the person's own doing and not
-     * listed.
-     *
-     * @return list<Entry>
+     * Something was just set up or changed by $session: it is the account's own if that session may answer, and to be
+     * looked at otherwise. $value is the id (passkey, token) or the address or armored key.
      */
-    public function entries(User $user): array
+    public function adopt(User $user, Session $session, string $kind, int|string|null $value = null): void
     {
-        $noted = $user->sign_in_review;
-        if (! is_array($noted)) {
-            return [];
+        if ($this->mayAnswer($user, $session)) {
+            $this->claim($user, $kind, $value);
         }
-        $now = $this->snapshot($user);
-        $entries = [];
-        foreach ($user->passkeys()->whereIn('id', $noted['passkeys'])->orderBy('id')->get() as $passkey) {
-            $entries[] = self::entry('passkey', (int) $passkey->id, (string) $passkey->name, $passkey->created_at?->toIso8601String(), $passkey->last_used_at?->toIso8601String());
-        }
-        if ($now['totp'] !== null && $now['totp'] === $noted['totp']) {
-            $entries[] = self::entry('totp', null, null, $now['totp']);
-        }
-        $identities = $this->linked($user)->filter(fn (Identity $identity) => in_array((int) $identity->id, $noted['identities'], true));
-        $names = OidcProvider::namesByKey($identities->pluck('provider_key'));
-        foreach ($identities as $identity) {
-            $used = $this->db->table('identities')->where('id', $identity->id)->value('last_used_at');
-            $entries[] = self::entry(
-                'identity',
-                (int) $identity->id,
-                $names[$identity->provider_key] ?? null,
-                $identity->created_at?->toIso8601String(),
-                $used === null ? null : CarbonImmutable::parse((string) $used)->toIso8601String(),
-                $identity->method,
-            );
-        }
-        if ($now['email'] !== null && $now['email'] === ($noted['email'] ?? null)) {
-            $entries[] = self::entry('email', null, $user->email, $now['email']);
-        }
-        if ($now['pgp'] !== null && $now['pgp'] === ($noted['pgp'] ?? null)) {
-            $entries[] = self::entry('pgp', null, $user->pgpKeyFacts()?->fingerprint, $this->keyStoredAt($user));
-        }
+    }
 
-        if ($now['password'] !== null && $now['password'] === ($noted['password'] ?? null)) {
-            $entries[] = self::entry('password', null, null, $user->password_changed_at?->toIso8601String());
+    /** As adopt(), for what only a session that may answer could have done, or the redemption itself. */
+    public function claim(User $user, string $kind, int|string|null $value = null): void
+    {
+        $own = $this->own($user);
+        if ($own === null) {
+            return;
         }
-        if ($now['codes'] !== null && $now['codes'] === ($noted['codes'] ?? null)) {
-            $left = $this->db->table('recovery_codes')->where('user_id', $user->getKey())->whereNull('used_at')->count();
-            $entries[] = self::entry('codes', null, (string) $left, $now['codes']);
-        }
-
-        return $entries;
+        match ($kind) {
+            'passkey' => $own['passkeys'][] = (int) $value,
+            'identity' => $own['identities'][] = (int) $value,
+            'token' => $own['tokens'][] = (int) $value,
+            'email' => $own['email'] = self::addressMark((string) $value),
+            'pgp' => $own['pgp'] = hash('sha256', (string) $value),
+            'totp', 'password', 'codes' => $own[$kind] = $this->snapshot($user)[$kind],
+            default => throw new LogicException('unknown kind '.$kind),
+        };
+        $this->store($user, $own);
     }
 
     /** A sign-in through a linked identity has happened. */
@@ -292,10 +310,48 @@ final class SignInReview
             ->update(['last_used_at' => now()]);
     }
 
+    /** @return Marks|null */
+    private function own(User $user): ?array
+    {
+        return $user->sign_in_review;
+    }
+
+    /** @param  Marks|null  $own */
+    private function store(User $user, ?array $own): void
+    {
+        $user->forceFill(['sign_in_review' => $own])->save();
+    }
+
     /** @return Entry */
     private static function entry(string $kind, ?int $id, ?string $name, ?string $createdAt, ?string $lastUsedAt = null, ?string $method = null): array
     {
         return ['kind' => $kind, 'id' => $id, 'method' => $method, 'name' => $name, 'created_at' => $createdAt, 'last_used_at' => $lastUsedAt];
+    }
+
+    private static function addressMark(string $address): string
+    {
+        return hash('sha256', mb_strtolower(trim($address)));
+    }
+
+    private function ownsPassword(User $user): bool
+    {
+        $mark = $this->own($user)['password'] ?? null;
+
+        return $mark !== null && $mark === $this->snapshot($user)['password'];
+    }
+
+    private function ownsTotp(User $user): bool
+    {
+        $mark = $this->own($user)['totp'] ?? null;
+
+        return $mark !== null && $mark === $user->two_factor_confirmed_at?->toIso8601String();
+    }
+
+    private function codesMadeAt(User $user): ?string
+    {
+        $made = $this->db->table('recovery_codes')->where('user_id', $user->getKey())->max('created_at');
+
+        return $made === null ? null : CarbonImmutable::parse((string) $made)->toIso8601String();
     }
 
     /** When the key was last stored, from the log; null once the log no longer holds it. */

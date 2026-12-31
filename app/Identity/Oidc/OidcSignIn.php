@@ -318,6 +318,6 @@ final class OidcSignIn
             throw new OidcSignInFailed(OidcSignInFailed::OWN_FACTOR_MISSING);
         }
 
-        return new OidcSignInResult($user, $autoLinked, is_int($authTime) ? $authTime : null, $claim->mfaEvidence, $pending);
+        return new OidcSignInResult($user, $autoLinked, is_int($authTime) ? $authTime : null, $claim->mfaEvidence, $pending, $identity === null ? null : (int) $identity->getKey());
     }
 }

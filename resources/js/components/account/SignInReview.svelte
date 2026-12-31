@@ -11,7 +11,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             | 'email'
             | 'pgp'
             | 'password'
-            | 'codes';
+            | 'codes'
+            | 'token';
         id: number | null;
         method: string | null;
         name: string | null;
@@ -83,6 +84,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
               : null;
 
     function label(entry: ReviewEntry): string {
+        if (entry.kind === 'token') {
+            return t('account.review.token', { name: entry.name ?? '' });
+        }
         if (entry.kind === 'password') {
             return t('account.review.password');
         }
@@ -255,9 +259,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                   })}
                             <!-- An address and a key are not signed in with. -->
                             {#if
-                                ['passkey', 'totp', 'identity'].includes(
-                                    entry.kind,
-                                )
+                                [
+                                    'passkey',
+                                    'totp',
+                                    'identity',
+                                    'token',
+                                ].includes(entry.kind)
                             }
                                 ·
                                 {entry.last_used_at === null
@@ -270,6 +277,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     </span>
                     {#if answer.state === 'ok'}
                         <span class="flex flex-wrap gap-2">
+                            {#if entry.kind === 'token'}
+                                <!-- Revoking has its own dialog (invitations of the token). -->
+                                <a
+                                    href="/tokens"
+                                    class="tr-button"
+                                    aria-label={`${t('account.review.manage')}: ${label(entry)}`}
+                                >
+                                    {t('account.review.manage')}
+                                </a>
+                            {/if}
                             {#if entry.kind === 'password'}
                                 <a href="/settings/security" class="tr-button">
                                     {t('account.review.change')}
@@ -277,6 +294,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             {/if}
                             <button
                                 type="button"
+                                hidden={entry.kind === 'token'}
                                 class="tr-button {changes(entry.kind) === null
                                     ? 'tr-button--danger'
                                     : ''}"

@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Account;
 
+use App\Accounts\SignInReview;
 use App\Http\Controllers\Controller;
 use App\Http\SelfService;
 use App\Mfa\RecoveryCodes;
@@ -70,6 +71,7 @@ final class RecoveryCodeController extends Controller
         }
 
         RecoveryCodeView::offer($request->session(), $this->codes->regenerate($user, $factor, $ref));
+        app(SignInReview::class)->adopt($user, $request->session(), 'codes');
 
         return redirect()->route('account.recovery-codes');
     }

@@ -67,9 +67,14 @@ class SecurityController extends Controller
     {
         DB::transaction(function () use ($request, $user): void {
             LiveSession::lockAccount($user);
+            // Asked before the change: a session signed in with the old password no longer matches after it.
+            $review = app(SignInReview::class);
+            $entitled = $review->mayAnswer($user, $request->session());
             $user->forceFill(['password' => $request->password, 'password_changed_at' => now()])->save();
             // Changed by the session that may answer a review after a recovery: its own (ADR-0037).
-            app(SignInReview::class)->adopt($user, $request->session(), 'password');
+            if ($entitled) {
+                $review->claim($user, 'password');
+            }
             // Every other session and "remember me" ends (ADR-0030); API accesses stay.
             app(AccountContainment::class)->endSessions($user, Actor::user($user));
             // Every change of an account is logged (Spec 12.10); the entry

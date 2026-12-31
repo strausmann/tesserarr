@@ -279,13 +279,11 @@ final class InvitationService
      * and it is contained like a locked one (AccountContainment). Passkeys, the authenticator app and linked
      * sign-ins stay, and the account is asked to look at them (ADR-0037). Runs inside the redemption.
      *
-     * @param  array{passkeys: list<int>, identities: list<int>, totp: string|null, email: string|null, pgp: string|null, password: string|null, codes: string|null}|null  $before
+     * @param  array{passkeys: list<int>, identities: list<int>, tokens: list<int>, totp: string|null, password: string|null, codes: string|null, email: string|null, pgp: string|null}|null  $before  what the account had before the redemption
+     * @param  int|null  $known  the identity the redemption was signed with
      */
-    private function takeBack(User $user, ?array $before): void
+    private function takeBack(User $user, ?array $before, ?int $known = null): void
     {
-        if ($before !== null) {
-            app(SignInReview::class)->ask($user, $before);
-        }
         $by = Actor::user($user);
         foreach ($user->tokens()->orderBy('id')->get() as $token) {
             try {
@@ -295,6 +293,9 @@ final class InvitationService
             }
         }
         $this->containment->contain($user, $by, AccountContainment::RECOVERED);
+        if ($before !== null) {
+            app(SignInReview::class)->open($user, $before, $known);
+        }
     }
 
     /**
@@ -504,7 +505,7 @@ final class InvitationService
         $this->recordRedemption($user, $invitation, $identity, $claim, $ip, consumed: false);
         if ($invitation->kind === InvitationKind::Recovery) {
             // The identity in hand is one the person knows.
-            $this->takeBack($user, app(SignInReview::class)->snapshot($user, (int) $identity->getKey()));
+            $this->takeBack($user, app(SignInReview::class)->snapshot($user), (int) $identity->getKey());
         }
 
         return new RedeemedInvitation($user, $invitation->kind, consumed: false);

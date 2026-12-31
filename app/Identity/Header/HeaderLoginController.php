@@ -156,11 +156,11 @@ final class HeaderLoginController extends Controller
         Auth::guard('web')->login($user);
         $request->session()->regenerate();
         // After the Login event (which starts a password context): what this sign-in was.
-        SessionAuthContext::upstream($user, LoginMethod::Header, MfaEvidence::NotProven, 'header')->store($request->session());
+        $identity = $this->identities->find($claim);
+        SessionAuthContext::upstream($user, LoginMethod::Header, MfaEvidence::NotProven, 'header', identityId: $identity === null ? null : (int) $identity->getKey())->store($request->session());
         app(SignInReview::class)->used($user, LoginMethod::Header);
         // After regenerate(): the marker is bound to the session id. It is only an offer for the first second
         // factor; the person presses the button of the dialog to use it (UpstreamBootstrap::rememberHeader).
-        $identity = $this->identities->find($claim);
         if ($identity !== null) {
             $this->bootstrap->rememberHeader($request->session(), $user, $identity);
         }

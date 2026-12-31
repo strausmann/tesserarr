@@ -50,6 +50,7 @@ it('signs a known identity in and records how it signed in', function () {
     $this->assertAuthenticatedAs($user);
     $context = SessionAuthContext::of(session()->driver(), $user);
     expect($context?->method)->toBe(LoginMethod::Header)->and($context?->providerKey)->toBe('header');
+    expect($context?->identityId)->toBe((int) $user->identities()->where('method', 'header')->value('id'));
 });
 
 describe('who may speak for the portal', function () {

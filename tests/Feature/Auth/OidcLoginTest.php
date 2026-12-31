@@ -55,6 +55,7 @@ it('signs in the account of an existing identity', function () {
     $this->assertAuthenticatedAs($user);
     $context = SessionAuthContext::of(session()->driver(), $user);
     expect($context?->method)->toBe(LoginMethod::Oidc)
+        ->and($context?->identityId)->toBe((int) $user->identities()->where('method', 'oidc')->value('id'))
         ->and($context?->providerKey)->toBe('oidc:'.$provider->id);
 });
 

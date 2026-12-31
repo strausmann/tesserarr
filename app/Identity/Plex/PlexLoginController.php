@@ -104,13 +104,13 @@ final class PlexLoginController extends Controller
         Auth::guard('web')->login($user);
         $request->session()->regenerate();
         // After the Login event (which starts a password context): what this sign-in was.
-        SessionAuthContext::upstream($user, LoginMethod::Plex, MfaEvidence::NotProven, PlexPinFlow::PROVIDER_KEY)->store($request->session());
+        $identity = $this->identities->find($claim);
+        SessionAuthContext::upstream($user, LoginMethod::Plex, MfaEvidence::NotProven, PlexPinFlow::PROVIDER_KEY, identityId: $identity === null ? null : (int) $identity->getKey())->store($request->session());
         app(SignInReview::class)->used($user, LoginMethod::Plex);
         // After regenerate(): the marker is bound to the session id (written
         // before, it would never verify). Only for a sign-in or a redemption,
         // never for the link intent (answered 501 above), and only through an
         // identity that waits for no own factor (UpstreamBootstrap checks).
-        $identity = $this->identities->find($claim);
         if ($approval !== null && $identity !== null) {
             $this->bootstrap->rememberPlex($request->session(), $user, $identity, $approval['started'], $approval['observed']);
         }

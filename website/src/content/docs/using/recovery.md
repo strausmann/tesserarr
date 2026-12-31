@@ -51,16 +51,19 @@ A recovery link removes nothing you signed in with or are reached at:
 - your shares, your role and your history.
 
 Somebody who had your account may have added or may know one of these. After the recovery, *My account* shows the
-notice **This account was recovered** with everything that was there before: since when and, where recorded, when last
-used. Remove or change what you do not know (your password and your recovery codes included), or choose **I know all of
-them**. The notice stays until you have done one of the two. The operator sees how many such entries your account has
-when they make the link.
+notice **This account was recovered** with everything your account has that you did not set up during the recovery or
+since, from a sign-in with what you set up: since when and, where recorded, when last used. That includes API tokens made
+afterwards. Remove or change what you do not know (your password and your recovery codes included), or choose **I know
+all of them**. The notice stays until you have done one of the two. The operator sees how many such entries your account
+has when they make the link.
 
-Only you can answer: sign in with what you set up during the recovery (the new password, passkey or linked sign-in) and
-confirm with a passkey or authenticator app set up then or since. Without any second factor, the new password confirms.
-An older way, or "remember me", cannot answer, and it cannot remove or change your ways in, your address or your PGP key
-while the notice is open. If what you set up is gone, ask the operator for a new recovery link. You can remove your old
-password as long as you have another way to sign in.
+Only you can answer: sign in with exactly what you set up during the recovery (the new password, passkey or linked
+sign-in) and confirm with a passkey or authenticator app set up then or since. Without any second factor, the new
+password confirms. Another way, also another account at the same provider, or "remember me", cannot answer. While the
+notice is open, such a sign-in cannot replace or remove anything (sign-in methods, recovery codes, address, PGP key, API
+tokens). It can still set up what the account does not have yet, such as a required second factor; that is then listed.
+If what you set up is gone, ask the operator for a new recovery link. You can remove your old password as long as you
+have another way to sign in.
 
 If your link does not remove a factor and your account still has one, choose **a new passkey** when you open it. After a
 password, or a sign-in provider that does not count as a second factor, Tesserarr asks for the existing factor or a

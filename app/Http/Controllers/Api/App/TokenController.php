@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\App;
 
+use App\Accounts\SignInReview;
 use App\Audit\Actor;
 use App\Authorization\Permission;
 use App\Authorization\PrivilegeEscalation;
@@ -78,6 +79,8 @@ final class TokenController extends Controller
             ]);
         }
 
+        app(SignInReview::class)->adopt($user, $request->session(), 'token', (int) $new->accessToken->getKey());
+
         return response()->json([
             'token' => TokenView::of($new->accessToken, $user),
             'plain_text' => $new->plainTextToken,
@@ -98,13 +101,28 @@ final class TokenController extends Controller
             ->where('tokenable_id', $user->getKey())
             ->first();
 
+        if ($found !== null && ! app(SignInReview::class)->allows($user, $request->session())) {
+            return self::reviewOpen();
+        }
+
         return $this->revoke($found, $user, $request->boolean('revoke_invitations'));
     }
 
     /** Revokes any token of an account (`tokens.manage_all`); a satellite's token is revoked with its satellite. */
     public function destroyAny(Request $request, int $token, #[CurrentUser] User $user): Response|JsonResponse
     {
-        return $this->revoke(PersonalAccessToken::query()->where('tokenable_type', $user->getMorphClass())->find($token), $user, $request->boolean('revoke_invitations'));
+        $found = PersonalAccessToken::query()->where('tokenable_type', $user->getMorphClass())->find($token);
+        // An own token stays as protected through this door.
+        if ($found !== null && (int) $found->tokenable_id === (int) $user->getKey() && ! app(SignInReview::class)->allows($user, $request->session())) {
+            return self::reviewOpen();
+        }
+
+        return $this->revoke($found, $user, $request->boolean('revoke_invitations'));
+    }
+
+    private static function reviewOpen(): JsonResponse
+    {
+        return response()->json(['message' => __('account.review.locked')], 403);
     }
 
     private function revoke(?PersonalAccessToken $token, User $user, bool $withInvitations): Response|JsonResponse
