@@ -171,12 +171,16 @@ it('seals a recovery invitation to the key the operator hands over', function ()
     expect($sent)->toHaveCount(1)->and(TestKeys::decrypt($private, $sent[0]))->toContain('made a recovery link');
 });
 
-it('says which invitation did not arrive when its mail is dropped', function () {
-    $invitation = app(InvitationService::class)->issue(Actor::cli('test'))->invitation;
-    Mail::to('sam@example.invalid')->queue((new InvitationMail('https://tesserarr.example.org/invite#token', 'soon', 'Test'))->forInvitation($invitation->id));
+it('says which invitation did not arrive when its mail is dropped', function (bool $recovery) {
+    $user = $recovery ? User::factory()->create() : null;
+    $invitation = app(InvitationService::class)->issue(Actor::cli('test'), $recovery ? InvitationKind::Recovery : InvitationKind::Access, $user)->invitation;
+    $mail = $user === null
+        ? new InvitationMail('https://tesserarr.example.org/invite#token', 'soon', 'Test')
+        : (new RecoveryInvitationMail('https://tesserarr.example.org/invite#token', 'soon', 'Test', 'sam'))->forAccount($user->id);
+    Mail::to('sam@example.invalid')->queue($mail->forInvitation($invitation->id));
     withholdNow();
 
     expect(sentBodies())->toBe([]);
     $entry = AuditEntry::query()->where('action', AuditAction::InvitationMailFailed->value)->sole();
     expect($entry->context)->toEqual(['invitation' => $invitation->id, 'reason' => 'withhold']);
-});
+})->with(['an invitation' => [false], 'a recovery link' => [true]]);

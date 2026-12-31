@@ -182,6 +182,10 @@ it('refuses a host name curl would rewrite, before it resolves it', function (st
     'a hex part' => ['https://0x7f.1/'],
     'octal parts' => ['https://0177.0.0.1/'],
     'a hex last label' => ['https://mail.0x7f/'],
+    'a leading hyphen' => ['https://-mail.example.org/'],
+    'a leading plus' => ['https://+mail.example.org/'],
+    'a star' => ['https://*.example.org/'],
+    'a comma' => ['https://mail,example.org/'],
 ]);
 
 it('pins an international name in its xn-- form', function () {
@@ -278,6 +282,32 @@ it('takes a canonical address and names with digits in front of the last label',
 it('refuses a number as the last label in any writing', function (string $host) {
     expect(PinnedHost::accepts($host))->toBeFalse();
 })->with(['0X7F000001', 'mail.example.7', 'mail.0x']);
+
+it('refuses everything that is no host name, what CURLOPT_RESOLVE would read above all', function (string $host) {
+    expect(PinnedHost::accepts($host))->toBeFalse();
+    expect(fn () => PinnedHost::entry($host, 443, ['93.184.216.20']))->toThrow(InvalidArgumentException::class);
+})->with([
+    'removes an entry' => ['-mail.example.org'],
+    'adds a passing entry' => ['+mail.example.org'],
+    'a wildcard' => ['*'],
+    'a port' => ['mail.example.org:443'],
+    'a second address' => ['mail.example.org,other.example.org'],
+    'an underscore' => ['mail_1.example.org'],
+    'a hyphen at the end of a label' => ['mail-.example.org'],
+    'a hyphen at the start of a later label' => ['mail.-example.org'],
+    'an empty label' => ['mail..example.org'],
+    'a trailing dot' => ['mail.example.org.'],
+    'a label too long' => [str_repeat('a', 64).'.example.org'],
+    'a name too long' => [implode('.', array_fill(0, 4, str_repeat('a', 63)))],
+]);
+
+it('takes the longest label and the longest name DNS has', function () {
+    $label = str_repeat('a', 63);
+
+    expect(PinnedHost::accepts($label.'.example.org'))->toBeTrue()
+        ->and(PinnedHost::accepts("{$label}.{$label}.{$label}.".str_repeat('a', 61)))->toBeTrue()
+        ->and(PinnedHost::accepts('xn--bcher-kva.Example.ORG'))->toBeTrue();
+});
 
 it('pins the request to the addresses it checked', function () {
     $options = (new HostGuard(new FakeDns(['mail.example.org' => ['93.184.216.20', '2606:2800:220:1::20']])))->check('https://mail.example.org/jmap/session');
