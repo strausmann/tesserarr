@@ -115,11 +115,11 @@ it('announces a recovery link also when the key could not be checked just now: t
     Mail::assertQueued(RecoveryLinkIssuedMail::class, fn (RecoveryLinkIssuedMail $mail) => $mail->hasTo('sam@example.invalid') && $mail->isEncrypted());
     expect(AuditEntry::query()->where('action', AuditAction::MailWithheldNoKey->value)->count())->toBe(0);
 })->with([
-    'a check of the issuer runs already' => [fn () => function (User $operator): void {
+    'a check of the issuer runs already' => [function (User $operator): void {
         countedChecks();
         Cache::lock("pgp-key-check:account:{$operator->id}", 60)->get();
     }],
-    'the check comes to no end' => [fn () => function (): void {
+    'the check comes to no end' => [function (): void {
         app()->instance(KeyCheck::class, new KeyCheck(script: '/nonexistent'));
     }],
 ]);
