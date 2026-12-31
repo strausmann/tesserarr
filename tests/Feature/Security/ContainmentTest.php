@@ -214,6 +214,7 @@ it('asks for a fresh factor to switch the second factor for everybody off, not o
 it('ends sessions, remember-me and open links with a lock, and unlocking brings none back', function (bool $console) {
     $target = inviter();
     $target->forceFill(['remember_token' => 'remembered'])->save();
+    $epoch = $target->sign_in_epoch;
     $issued = accessBy($target);
     $recovery = recoveryFor($target);
     $other = accessBy($this->operator);
@@ -227,7 +228,7 @@ it('ends sessions, remember-me and open links with a lock, and unlocking brings 
     }
 
     $target->refresh();
-    expect($target->sign_in_epoch)->toBe(1)
+    expect($target->sign_in_epoch)->toBe($epoch + 1)
         ->and($target->remember_token)->toBeNull()
         ->and(revoked($issued))->toBeTrue()
         ->and(revoked($recovery))->toBeTrue()
@@ -254,6 +255,7 @@ it('keeps one open recovery link per account: a newer one and a reset end the ol
 it('takes the account back when a recovery link is redeemed', function () {
     $target = User::factory()->create();
     $target->forceFill(['remember_token' => 'remembered'])->save();
+    $epoch = $target->sign_in_epoch;
     $target->createToken('script');
     $issued = links()->issue(Actor::cli('test'), InvitationKind::Recovery, $target);
     // A second open link, as a restore or an older release could leave one.
@@ -263,7 +265,7 @@ it('takes the account back when a recovery link is redeemed', function () {
     links()->redeem($issued->plainToken, oidcClaim('back'), '192.0.2.1');
 
     $target->refresh();
-    expect($target->sign_in_epoch)->toBe(1)
+    expect($target->sign_in_epoch)->toBe($epoch + 1)
         ->and($target->remember_token)->toBeNull()
         ->and($target->tokens()->count())->toBe(0)
         ->and(revoked($other))->toBeTrue();
@@ -328,6 +330,7 @@ it('offers to revoke the links an API access made when it is revoked', function 
 it('ends the other sessions with a new password and keeps this one and the API accesses', function () {
     $user = User::factory()->create(['password' => 'the-old-password-1']);
     $user->forceFill(['remember_token' => 'remembered'])->save();
+    $epoch = $user->sign_in_epoch;
     $user->createToken('script');
 
     $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::ChangePassword))->put('/settings/password', [
@@ -337,10 +340,10 @@ it('ends the other sessions with a new password and keeps this one and the API a
     ])->assertSessionHasNoErrors();
 
     $user->refresh();
-    expect($user->sign_in_epoch)->toBe(1)
+    expect($user->sign_in_epoch)->toBe($epoch + 1)
         ->and($user->remember_token)->toBeNull()
         ->and($user->tokens()->count())->toBe(1)
-        ->and(session(SignInEpoch::SESSION_KEY))->toBe(1);
+        ->and(session(SignInEpoch::SESSION_KEY))->toBe($epoch + 1);
 });
 
 it('lets only who may revoke invitations take those of another account along with its access', function (bool $may) {
@@ -401,9 +404,10 @@ it('makes an access invitation through the token API whatever account is named',
 it('does not carry a session past a change that commits while the password is changed', function () {
     $user = User::factory()->create(['password' => 'the-old-password-1']);
     $raised = false;
-    Event::listen(TransactionCommitted::class, function () use ($user, &$raised): void {
+    $epoch = $user->sign_in_epoch;
+    Event::listen(TransactionCommitted::class, function () use ($user, $epoch, &$raised): void {
         // Somebody else raises the number right after the change of the password.
-        if (! $raised && (int) DB::table('users')->where('id', $user->id)->value('sign_in_epoch') === 1) {
+        if (! $raised && (int) DB::table('users')->where('id', $user->id)->value('sign_in_epoch') === $epoch + 1) {
             $raised = true;
             SignInEpoch::raise(User::query()->findOrFail($user->id));
         }
@@ -415,7 +419,7 @@ it('does not carry a session past a change that commits while the password is ch
         'password_confirmation' => 'a-new-password-of-length-2',
     ])->assertSessionHasNoErrors();
 
-    expect($raised)->toBeTrue()->and(session(SignInEpoch::SESSION_KEY))->toBe(1);
+    expect($raised)->toBeTrue()->and(session(SignInEpoch::SESSION_KEY))->toBe($epoch + 1);
     $this->get('/settings/profile')->assertRedirect(route('login'));
 });
 
@@ -573,6 +577,7 @@ it('takes the account back although an API access is revoked at the same moment'
     $token = $target->createToken('script')->accessToken;
     $issued = links()->issue(Actor::user($this->operator), InvitationKind::Recovery, $target);
     $gone = false;
+    $epoch = $target->sign_in_epoch;
     // Right after the recovery read the accesses, somebody else takes this one away.
     DB::listen(function (QueryExecuted $query) use ($token, &$gone): void {
         if (! $gone && str_starts_with($query->sql, 'select * from "personal_access_tokens"') && str_contains($query->sql, 'order by')) {
@@ -583,7 +588,7 @@ it('takes the account back although an API access is revoked at the same moment'
 
     links()->redeem($issued->plainToken, oidcClaim('back'), '192.0.2.1');
 
-    expect($gone)->toBeTrue()->and($target->refresh()->sign_in_epoch)->toBe(1);
+    expect($gone)->toBeTrue()->and($target->refresh()->sign_in_epoch)->toBe($epoch + 1);
 });
 
 /* --- I-1: `mail.without_key` holds for every mail --- */

@@ -17,9 +17,9 @@ use SensitiveParameter;
  * connect, 10 s in all, no redirect, no proxy, a satellite for Syncthing.
  *
  * The key is the one typed. Without one, the stored key stands in, but only
- * for the origin it was stored for: another scheme, host or port gets none
- * (the same rule as the save), so a stored key never travels to an address the
- * person chose a moment ago. The key is never part of an answer.
+ * for the address it was stored for: another scheme, host, port or path gets
+ * none (the same rule as the save), so a stored key never travels to an address
+ * the person chose a moment ago. The key is never part of an answer.
  */
 class DraftConnectionTest
 {
@@ -46,7 +46,7 @@ class DraftConnectionTest
 
     private function storedKeyFor(?Connection $existing, string $address): ?string
     {
-        if ($existing === null || $existing->getRawOriginal('api_key') === null || ! ConnectionAddress::sameOrigin($existing->base_url, $address)) {
+        if ($existing === null || $existing->getRawOriginal('api_key') === null || ! ConnectionAddress::sameAddress($existing->base_url, $address)) {
             return null;
         }
         try {

@@ -7,8 +7,14 @@ declare(strict_types=1);
 
 namespace App\Mail;
 
+use App\Audit\Actor;
+use App\Audit\AuditAction;
+use App\Audit\AuditLogger;
+use App\Models\User;
 use App\Settings\SettingKey;
+use App\Settings\Settings;
 use App\Settings\SettingsRegistry;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\Mime\Email;
 
@@ -40,12 +46,25 @@ trait ComposesAppMail
     /** The whole Message-ID without angle brackets; made each time the mail is queued, and the same on every attempt of that job. */
     public ?string $stableMessageId = null;
 
+    /** The key this attempt seals with, as judged when it is sent (withheldNow); false before that. */
+    private string|false|null $keyAtSending = false;
+
+    /** The key was handed over for this mail and is not the account's: it stays, whatever the account stores. */
+    public bool $keySupplied = false;
+
     /** The account this mail is for, or null (an invitee has none). A mail for a removed account is dropped. */
     public ?int $accountId = null;
 
     public function forAccount(int $accountId): static
     {
         $this->accountId = $accountId;
+
+        return $this;
+    }
+
+    public function withSuppliedKey(): static
+    {
+        $this->keySupplied = true;
 
         return $this;
     }
@@ -97,19 +116,55 @@ trait ComposesAppMail
     }
 
     /**
-     * Whether this mail may not go out: it has no key and its account is held
-     * back (WithoutKeyPolicy). Asked where every mail goes out, queued or at
-     * once (TranslatesDeliveryFailures::send).
+     * Whether this mail may not go out any more, decided where every mail goes out, queued or at once
+     * (TranslatesDeliveryFailures::send). What applies now counts, not what applied when it was queued (ADR-0030):
+     * a mail to an account is sealed with the key the account has now, or not at all when that one cannot encrypt;
+     * without a key, `withhold` and a hold on the account (WithoutKeyPolicy) keep it back. A recipient without an
+     * account, and a key handed over for this mail: the mail keeps the key it was queued with, and without a key
+     * the setting of now decides.
+     *
+     * @throws KeyCheckFailed when the key of now could not be checked: the mail is tried again
      */
-    private function heldBack(): bool
+    private function withheldNow(): bool
     {
-        if ($this->recipientKey() !== null || $this->accountId === null || ! WithoutKeyPolicy::heldBack($this->accountId)) {
+        $this->keyAtSending = $queued = $this->recipientKey();
+        $account = $this->accountId === null ? null : User::query()->find($this->accountId);
+        if ($queued !== null && ($account === null || $this->keySupplied)) {
             return false;
         }
-        Log::warning('A mail was held back: the account has to store a PGP key first.', ['account' => $this->accountId]);
+        try {
+            $key = $account?->pgp_public_key;
+            if ($key !== null) {
+                // The key it was queued for is judged by the sealing itself, which fails the mail when it cannot.
+                if ($queued === null || trim($key) !== trim($queued)) {
+                    RecipientKey::assertUsable($key);
+                    $this->keyAtSending = $key;
+                }
+
+                return false;
+            }
+        } catch (InvalidRecipientKey|DecryptException) { // @phpstan-ignore catch.neverThrown (the encrypted cast throws on read)
+            return $this->drop($account, 'key_unusable');
+        }
+        if (WithoutKeyPolicy::for(app(Settings::class), $this->accountId) === WithoutKeyPolicy::Withhold) {
+            return $this->drop($account, 'withhold');
+        }
+        $this->keyAtSending = null;
+
+        return false;
+    }
+
+    private function drop(?User $account, string $reason): bool
+    {
+        Log::warning('A queued mail was not sent.', ['account' => $this->accountId, 'reason' => $reason]);
+        app(AuditLogger::class)->record(AuditAction::MailWithheldNoKey, Actor::console(), $account, ['reason' => $reason, 'when' => 'sending']);
+        $this->dropped($reason);
 
         return true;
     }
+
+    /** A mail that somebody waits for says more about being dropped (RecordsUndeliveredInvitation). */
+    protected function dropped(string $reason): void {}
 
     public function build(): void
     {
@@ -131,7 +186,7 @@ trait ComposesAppMail
             }
         }
 
-        $armored = $this->recipientKey();
+        $armored = $this->keyAtSending === false ? $this->recipientKey() : $this->keyAtSending;
         if ($armored !== null) {
             $this->withSymfonyMessage(fn (Email $email) => app(PgpMimeEncrypter::class)->seal($email, $armored));
         }

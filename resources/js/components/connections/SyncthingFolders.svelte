@@ -137,6 +137,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {#if answer.truncated}
                 <span class="tr-sub">{t('connections.folders.truncated')}</span>
             {/if}
+            {#if answer.skipped}
+                <span class="tr-sub">
+                    {t('connections.folders.skipped', {
+                        count: answer.skipped,
+                    })}
+                </span>
+            {/if}
             {#if all.length === 0}
                 <span class="tr-sub">{t('connections.folders.empty')}</span>
             {:else}
@@ -161,7 +168,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </p>
         {:else}
             <ul class="tr-cardlist" aria-label={t('connections.folders.title')}>
-                {#each shown as folder (folder.id)}
+                {#each shown as folder, index (`${index}:${folder.id}`)}
                     <RowCard
                         title={folder.label}
                         sub={

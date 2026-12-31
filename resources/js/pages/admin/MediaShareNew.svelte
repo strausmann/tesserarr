@@ -30,10 +30,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         connections,
         return: returnTo = null,
         roots_limited: rootsLimited = false,
+        shares = [],
     }: {
         connections: { id: number; slug: string; name: string }[];
         return?: string | null;
         roots_limited?: boolean;
+        shares?: { name: string; root_path: string }[];
     } = $props();
 
     const errors = $derived(
@@ -56,6 +58,25 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             label: t(`shares.kind.${value}`),
         })),
     );
+    // A folder in or above another share is allowed; the form says so while the path is typed, as the import does
+    // for its rows. By the text only: the server says it again after creating, by the real folder.
+    const overlapping = $derived.by(() => {
+        const typed = root
+            .trim()
+            .replace(/\/{2,}/g, '/')
+            .replace(/(.)\/$/, '$1');
+        const within = (inner: string, outer: string) =>
+            inner !== outer &&
+            inner.startsWith(outer === '/' ? '/' : `${outer}/`);
+
+        return typed.startsWith('/')
+            ? shares.find(
+                  (share) =>
+                      within(typed, share.root_path) ||
+                      within(share.root_path, typed),
+              )
+            : undefined;
+    });
     const tabs = $derived([
         { value: 'plex', label: t('media_shares.new.from_plex') },
         { value: 'hand', label: t('media_shares.new.by_hand') },
@@ -180,15 +201,29 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 error={errors.name ?? null}
                 required
             />
-            <Field
-                purpose="identifier"
-                label={t('media_shares.root_label')}
-                bind:value={root}
-                hint={t('media_shares.root_hint')}
-                placeholder="/srv/media/series"
-                error={errors.root_path ?? errors.site_type ?? null}
-                required
-            />
+            <!-- The note belongs to the field: empty, it takes no gap of its own. -->
+            <div>
+                <Field
+                    purpose="identifier"
+                    label={t('media_shares.root_label')}
+                    bind:value={root}
+                    hint={t('media_shares.root_hint')}
+                    placeholder="/srv/media/series"
+                    error={errors.root_path ?? errors.site_type ?? null}
+                    required
+                />
+                <p
+                    class="tr-sub"
+                    class:mt-2={overlapping !== undefined}
+                    role="status"
+                >
+                    {overlapping
+                        ? t('media_shares.plex.hint.overlaps_share', {
+                              name: overlapping.name,
+                          })
+                        : ''}
+                </p>
+            </div>
             <Segmented
                 id="tr-media-share-kind"
                 label={t('media_shares.content_kind')}

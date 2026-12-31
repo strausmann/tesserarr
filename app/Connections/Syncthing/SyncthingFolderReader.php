@@ -30,6 +30,8 @@ use Throwable;
  * ProbeResult::ERROR_CLASSES, never the words of the service or of the transport (they carry the address). The key
  * is in no answer, no log line and no error text.
  *
+ * A folder whose ID is longer than TEXT_MAX is left out and counted (`skipped`): cut, two IDs could become one.
+ *
  * Bounds: at most MAX_FOLDERS folders, and the status calls stop after BUDGET seconds in all; the folders not asked
  * by then are listed with the state `unknown` and the answer says it is partial.
  */
@@ -56,7 +58,7 @@ final class SyncthingFolderReader
     public function __construct(private readonly mixed $clock = null) {}
 
     /**
-     * @return array{ok: true, folders: list<array{id: string, label: string, type: string, paused: bool, state: string, problem: bool, need_bytes: int|null, pull_errors: int|null}>, partial: bool, truncated: bool}|array{ok: false, error_class: string}
+     * @return array{ok: true, folders: list<array{id: string, label: string, type: string, paused: bool, state: string, problem: bool, need_bytes: int|null, pull_errors: int|null}>, partial: bool, truncated: bool, skipped: int}|array{ok: false, error_class: string}
      */
     public function read(string $baseUrl, #[SensitiveParameter] ?string $key): array
     {
@@ -83,11 +85,20 @@ final class SyncthingFolderReader
         $partial = false;
         $folders = [];
         $bytes = 0;
+        $skipped = 0;
+        $seen = [];
         foreach (array_slice($list, 0, self::MAX_FOLDERS) as $entry) {
-            $id = is_array($entry) ? self::clean($entry['id'] ?? null) : null;
-            if ($id === null) {
+            if (is_array($entry) && self::tooLong($entry['id'] ?? null)) {
+                $skipped++;
+
                 continue;
             }
+            $id = is_array($entry) ? self::clean($entry['id'] ?? null) : null;
+            // The same ID twice would be one row twice (and a key twice on the page): the first one counts.
+            if ($id === null || isset($seen[$id])) {
+                continue;
+            }
+            $seen[$id] = true;
             $label = self::clean($entry['label'] ?? null) ?? $id;
             $type = is_string($entry['type'] ?? null) && in_array($entry['type'], self::TYPES, true) ? $entry['type'] : 'sendreceive';
             $paused = ($entry['paused'] ?? false) === true;
@@ -112,7 +123,7 @@ final class SyncthingFolderReader
             $folders[] = $folder;
         }
 
-        return ['ok' => true, 'folders' => $folders, 'partial' => $partial, 'truncated' => $truncated];
+        return ['ok' => true, 'folders' => $folders, 'partial' => $partial, 'truncated' => $truncated, 'skipped' => $skipped];
     }
 
     /**
@@ -183,12 +194,25 @@ final class SyncthingFolderReader
     /** A text of a service, cleaned: no control or bidi characters, cut to TEXT_MAX; null when nothing is left. */
     public static function clean(mixed $value): ?string
     {
+        $clean = self::visible($value);
+
+        return $clean === null ? null : mb_substr($clean, 0, self::TEXT_MAX);
+    }
+
+    /** Whether clean() would cut this text. */
+    public static function tooLong(mixed $value): bool
+    {
+        return mb_strlen(self::visible($value) ?? '') > self::TEXT_MAX;
+    }
+
+    private static function visible(mixed $value): ?string
+    {
         if (! is_string($value) || $value === '') {
             return null;
         }
         $clean = preg_replace('/[\p{Cc}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $value);
 
-        return is_string($clean) && $clean !== '' ? mb_substr($clean, 0, self::TEXT_MAX) : null;
+        return is_string($clean) && $clean !== '' ? $clean : null;
     }
 
     private function now(): float

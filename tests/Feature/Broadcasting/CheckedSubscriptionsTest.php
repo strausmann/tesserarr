@@ -87,7 +87,7 @@ function fakeConnection(string $id = '1.1'): Connection
 /** Subscribes with what /broadcasting/auth would sign for the account; answers the event sent back. */
 function subscribeAs(Connection $connection, string $channel, ?string $userId, ?string $data = null, ?string $auth = null): string
 {
-    $data ??= $userId === null ? null : (string) json_encode(['user_id' => $userId, 'epoch' => 0]);
+    $data ??= $userId === null ? null : (string) json_encode(['user_id' => $userId, 'epoch' => (int) User::query()->whereKey($userId)->value('sign_in_epoch')]);
     $signed = $connection->id().':'.$channel.':'.$data;
     $auth ??= 'key:'.hash_hmac('sha256', $signed, $connection->app()->secret());
 
@@ -154,7 +154,9 @@ it('refuses a signature the application did not make, before it reads the databa
         $queries++;
     });
 
-    expect(subscribeAs(fakeConnection(), 'private-status', (string) $user->id, auth: 'key:'.str_repeat('0', 64)))
+    // The channel data is given, so that the helper asks the database for nothing.
+    $data = (string) json_encode(['user_id' => (string) $user->id, 'epoch' => $user->sign_in_epoch]);
+    expect(subscribeAs(fakeConnection(), 'private-status', (string) $user->id, $data, 'key:'.str_repeat('0', 64)))
         ->toBe('pusher:subscription_error')
         ->and($queries)->toBe(0);
 });
@@ -171,9 +173,10 @@ it('keeps a socket with the account of its first subscription', function () {
 
 it('refuses a signature made before the sessions of the account were ended', function () {
     $user = User::factory()->operator()->create();
-    $user->forceFill(['sign_in_epoch' => 1])->save();
+    $before = (string) json_encode(['user_id' => (string) $user->id, 'epoch' => $user->sign_in_epoch]);
+    $user->forceFill(['sign_in_epoch' => $user->sign_in_epoch + 1])->save();
 
-    expect(subscribeAs(fakeConnection(), 'private-status', (string) $user->id))->toBe('pusher:subscription_error');
+    expect(subscribeAs(fakeConnection(), 'private-status', (string) $user->id, $before))->toBe('pusher:subscription_error');
 });
 
 /** Makes every query fail, as a database that does not answer; answers how to undo it. */

@@ -7,9 +7,12 @@ declare(strict_types=1);
 
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Strausmann\JmapClient\Discovery\Challenge;
 use Strausmann\JmapClient\Discovery\DiscoveredSession;
+use Strausmann\JmapClient\Discovery\DnsResolver;
 use Strausmann\JmapClient\Discovery\HostGuard;
+use Strausmann\JmapClient\Discovery\PinnedHost;
 use Strausmann\JmapClient\Discovery\SessionLocator;
 use Strausmann\JmapClient\Exceptions\DiscoveryFailed;
 use Strausmann\JmapClient\Exceptions\HostNotAllowed;
@@ -160,6 +163,151 @@ it('judges addresses as public or private', function (string $ip, bool $public) 
     ['::ffff:'.implode('.', [10, 0, 0, 1]), false],
     ['not-an-ip', false],
 ]);
+
+it('refuses a host name curl would rewrite, before it resolves it', function (string $url) {
+    // The DNS would answer for the name as written; curl would look up another one, past the pin.
+    $host = (string) parse_url($url, PHP_URL_HOST);
+    $guard = new HostGuard(new FakeDns([strtolower($host) => ['93.184.216.20']]));
+
+    expect(fn () => $guard->check($url))->toThrow(HostNotAllowed::class, 'bad_host');
+})->with([
+    'a percent escape' => ['https://%6dail.example.org/'],
+    'a fullwidth letter' => ["https://\u{FF4D}ail.example.org/"],
+    'an international name' => ["https://b\u{00FC}cher.example.org/"],
+    'a control character' => ["https://mail\x01.example.org/"],
+    'a space' => ['https://mail .example.org/'],
+    'a trailing dot' => ['https://mail.example.org./'],
+    'one number' => ['https://2130706433/'],
+    'a short address' => ['https://127.1/'],
+    'a hex part' => ['https://0x7f.1/'],
+    'octal parts' => ['https://0177.0.0.1/'],
+    'a hex last label' => ['https://mail.0x7f/'],
+    'a leading hyphen' => ['https://-mail.example.org/'],
+    'a leading plus' => ['https://+mail.example.org/'],
+    'a star' => ['https://*.example.org/'],
+    'a comma' => ['https://mail,example.org/'],
+]);
+
+it('pins an international name in its xn-- form', function () {
+    $options = (new HostGuard(new FakeDns(['xn--bcher-kva.example.org' => ['93.184.216.20']])))->check('https://xn--bcher-kva.example.org/');
+
+    expect($options['curl'][CURLOPT_RESOLVE])->toBe(['xn--bcher-kva.example.org:443:93.184.216.20']);
+});
+
+it('asks at most ten targets of the SRV records', function () {
+    $records = [];
+    $addresses = [];
+    foreach (range(1, 50) as $i) {
+        $records[] = ['target' => "t{$i}.example.org", 'port' => 443, 'priority' => $i, 'weight' => 0];
+        $addresses["t{$i}.example.org"] = ['93.184.216.30'];
+    }
+    $http = Support::http(['*' => Factory::response('', 404)]);
+
+    expect(fn () => locatorFor($http, publicDns(['_jmap._tcp.example.org' => $records], $addresses))->locate('example.org'))
+        ->toThrow(DiscoveryFailed::class, 'not_found');
+    // Ten targets and the well-known address of the domain.
+    expect(count($http->recorded()))->toBe(11);
+});
+
+it('ends the whole search when its time is up, redirects and the last step included', function () {
+    $records = [];
+    $addresses = [];
+    foreach (range(1, 10) as $i) {
+        $records[] = ['target' => "t{$i}.example.org", 'port' => 443, 'priority' => $i, 'weight' => 0];
+        $addresses["t{$i}.example.org"] = ['93.184.216.30'];
+    }
+    Carbon::setTestNow('2026-01-01 00:00:00');
+    try {
+        // Every answer takes ten seconds.
+        $http = Support::http(['*' => function () {
+            Carbon::setTestNow(Carbon::now()->addSeconds(10));
+
+            return Factory::response('', 404);
+        }]);
+
+        expect(fn () => locatorFor($http, publicDns(['_jmap._tcp.example.org' => $records], $addresses))->locate('example.org'))
+            ->toThrow(DiscoveryFailed::class, 'not_found');
+        expect(count($http->recorded()))->toBe(3);
+    } finally {
+        Carbon::setTestNow();
+    }
+});
+
+it('sends no request when the name lookup used up the time of the search', function () {
+    $dns = new class implements DnsResolver
+    {
+        public function srv(string $name): array
+        {
+            return [];
+        }
+
+        public function addresses(string $host): array
+        {
+            Carbon::setTestNow(Carbon::now()->addSeconds(SessionLocator::SEARCH_SECONDS));
+
+            return ['93.184.216.10'];
+        }
+    };
+    Carbon::setTestNow('2026-01-01 00:00:00');
+    try {
+        $http = Support::http(['*' => Factory::response('', 404)]);
+
+        expect(fn () => (new SessionLocator($http, $dns, new HostGuard($dns)))->locate('example.org'))->toThrow(DiscoveryFailed::class, 'not_found');
+        expect(count($http->recorded()))->toBe(0);
+    } finally {
+        Carbon::setTestNow();
+    }
+});
+
+it('refuses the spellings curl reads as an IPv4 address, past the pin', function (string $host) {
+    $server = stream_socket_server('tcp://127.0.0.1:0');
+    $port = (int) substr((string) strrchr((string) stream_socket_get_name($server, false), ':'), 1);
+    $curl = curl_init("http://{$host}:{$port}/");
+    curl_setopt_array($curl, [
+        CURLOPT_RESOLVE => ["{$host}:{$port}:192.0.2.1"], CURLOPT_PROXY => '', CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT_MS => 500, CURLOPT_TIMEOUT_MS => 500,
+    ]);
+    curl_exec($curl);
+
+    // The kernel took a connection into the backlog: curl went to 127.0.0.1, not to the pinned address.
+    expect(@stream_socket_accept($server, 0))->not->toBeFalse()
+        ->and(PinnedHost::accepts($host))->toBeFalse();
+    fclose($server);
+})->with(['2130706433', '127.1', '0x7f.1', '0177.0.0.1', '0x7f000001', '017700000001']);
+
+it('takes a canonical address and names with digits in front of the last label', function (string $host) {
+    expect(PinnedHost::accepts($host))->toBeTrue();
+})->with(['127.0.0.1', '[2001:db8::1]', '1.example.org', 'mail.example.a1']);
+
+it('refuses a number as the last label in any writing', function (string $host) {
+    expect(PinnedHost::accepts($host))->toBeFalse();
+})->with(['0X7F000001', 'mail.example.7', 'mail.0x']);
+
+it('refuses everything that is no host name, what CURLOPT_RESOLVE would read above all', function (string $host) {
+    expect(PinnedHost::accepts($host))->toBeFalse();
+    expect(fn () => PinnedHost::entry($host, 443, ['93.184.216.20']))->toThrow(InvalidArgumentException::class);
+})->with([
+    'removes an entry' => ['-mail.example.org'],
+    'adds a passing entry' => ['+mail.example.org'],
+    'a wildcard' => ['*'],
+    'a port' => ['mail.example.org:443'],
+    'a second address' => ['mail.example.org,other.example.org'],
+    'an underscore' => ['mail_1.example.org'],
+    'a hyphen at the end of a label' => ['mail-.example.org'],
+    'a hyphen at the start of a later label' => ['mail.-example.org'],
+    'an empty label' => ['mail..example.org'],
+    'a trailing dot' => ['mail.example.org.'],
+    'a label too long' => [str_repeat('a', 64).'.example.org'],
+    'a name too long' => [implode('.', array_fill(0, 4, str_repeat('a', 63)))],
+]);
+
+it('takes the longest label and the longest name DNS has', function () {
+    $label = str_repeat('a', 63);
+
+    expect(PinnedHost::accepts($label.'.example.org'))->toBeTrue()
+        ->and(PinnedHost::accepts("{$label}.{$label}.{$label}.".str_repeat('a', 61)))->toBeTrue()
+        ->and(PinnedHost::accepts('xn--bcher-kva.Example.ORG'))->toBeTrue();
+});
 
 it('pins the request to the addresses it checked', function () {
     $options = (new HostGuard(new FakeDns(['mail.example.org' => ['93.184.216.20', '2606:2800:220:1::20']])))->check('https://mail.example.org/jmap/session');

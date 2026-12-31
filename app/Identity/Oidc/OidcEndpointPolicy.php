@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace App\Identity\Oidc;
 
 use Strausmann\JmapClient\Discovery\AddressRanges;
+use Strausmann\JmapClient\Discovery\PinnedHost;
 
 /**
  * Which addresses of an OIDC provider the server connects to (task 13). The
@@ -45,13 +46,10 @@ final class OidcEndpointPolicy
         if (strtolower($parts['scheme']) !== 'https') {
             throw new ProviderAddressRefused(ProviderAddressRefused::NOT_HTTPS);
         }
-        if (isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment']) || $parts['host'] === ''
-            || preg_match('/[\s\\\\]/', $url) === 1) {
-            throw new ProviderAddressRefused(ProviderAddressRefused::MALFORMED);
-        }
-        // A trailing dot would make the pinned name (CURLOPT_RESOLVE) differ from
-        // the one curl connects to, and curl would resolve again (Codex review).
-        if (str_ends_with($parts['host'], '.')) {
+        // A name curl would rewrite is looked up past the pin, and one with a trailing dot differs from the pinned
+        // one (PinnedHost).
+        if (isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment']) || ! PinnedHost::accepts($parts['host'])
+            || ! PinnedHost::acceptsUrl($url) || str_contains($url, '\\')) {
             throw new ProviderAddressRefused(ProviderAddressRefused::MALFORMED);
         }
         $host = strtolower($parts['host']);

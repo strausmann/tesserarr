@@ -69,4 +69,5 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0034](0034-a-restore-does-not-bring-access-back.md) | A restore does not bring revoked access back | proposed | 2026-12-30 |
 | [0035](0035-every-signed-in-write-checks-the-sign-in-under-its-row.md) | Every signed-in write checks the sign-in under its row | proposed | 2026-12-31 |
 | [0036](0036-pages-are-isolated-from-other-origins-and-the-entry-asks.md) | Pages are isolated from other origins, and the header entry asks before it changes an account | proposed | 2026-12-31 |
+| [0038](0038-without-users-view-no-answer-says-whether-an-account-exists.md) | Without `users.view`, no answer says whether an account id exists | proposed | 2026-12-31 |
 | [0039](0039-key-checks-and-security-mails.md) | One key check per account, and no security mail lost to it | proposed | 2026-12-31 |

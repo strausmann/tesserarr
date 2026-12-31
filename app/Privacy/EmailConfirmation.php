@@ -636,6 +636,68 @@ final class EmailConfirmation
         return $dropped;
     }
 
+    /**
+     * The account addresses of a database a restore brought back (ADR-0034): the accounts of $clear lose their
+     * confirmed address, then those of $take get the one the database in use holds for them (ciphertext and time of
+     * confirmation, as they are). Clearing all of them first lets two accounts swap. Returns the accounts of $take
+     * that could not get theirs: another account holds it in this database.
+     *
+     * @param  list<int>  $clear
+     * @param  array<int, array{string, string}>  $take  account => sealed address, confirmed at
+     * @return list<int>
+     */
+    public static function carryOverIn(Connection $db, array $clear, array $take): array
+    {
+        if ($clear === []) {
+            return [];
+        }
+        // A backup from before addresses were confirmed: without the column nothing counts, and nothing is kept that
+        // its migration would take for a confirmed one.
+        if (! $db->getSchemaBuilder()->hasColumn('users', 'email_confirmed_at')) {
+            $db->table('users')->whereIn('id', $clear)->update(['email' => null]);
+
+            return array_keys($take);
+        }
+        $db->table('account_email_claims')->whereIn('user_id', $clear)->where('kind', 'confirmed')->delete();
+        $db->table('users')->whereIn('id', $clear)->update(['email' => null, 'email_bidx' => null, 'email_confirmed_at' => null]);
+
+        $refused = [];
+        foreach ($take as $id => [$sealed, $confirmedAt]) {
+            $address = app(PiiEncrypter::class)->decrypt($sealed);
+            $bidx = BlindIndex::of($address);
+            // A change still waiting ends with the restore anyway (dropAllPendingIn).
+            $db->table('account_email_claims')->whereIn('bidx', BlindIndex::candidates($address))->where('kind', 'pending')->delete();
+            if ($db->table('account_email_claims')->whereIn('bidx', BlindIndex::candidates($address))->exists()) {
+                $refused[] = $id;
+
+                continue;
+            }
+            $db->table('account_email_claims')->insert(['bidx' => $bidx, 'user_id' => $id, 'kind' => 'confirmed']);
+            $db->table('users')->where('id', $id)->update(['email' => $sealed, 'email_bidx' => $bidx, 'email_confirmed_at' => $confirmedAt]);
+        }
+
+        return $refused;
+    }
+
+    /**
+     * No confirmed address of a database that was not compared counts (ADR-0034). Returns how many lost theirs.
+     */
+    public static function unconfirmAllIn(Connection $db): int
+    {
+        $schema = $db->getSchemaBuilder();
+        if (! $schema->hasColumn('users', 'email')) {
+            return 0;
+        }
+        $held = $db->table('users')->whereNotNull('email');
+        if ($schema->hasColumn('users', 'email_confirmed_at')) {
+            $held->whereNotNull('email_confirmed_at');
+        }
+        $ids = array_map(intval(...), $held->pluck('id')->all());
+        self::carryOverIn($db, array_values($ids), []);
+
+        return count($ids);
+    }
+
     /** Frees the reservation of an account and voids its open links. Returns the number of claims freed. */
     private function dropReservationOf(int $userId): int
     {

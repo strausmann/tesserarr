@@ -202,6 +202,14 @@ senden**, ein zurückgehaltenes Konto oder ein Schlüssel, der nicht mehr versch
 `mail.recovery_notice_failed` (keine bestätigte Adresse, kein Mailkonto oder von der Warteschlange aufgegeben, mit
 Grund).
 
+Es zählt, was beim **Versand** gilt, nicht nur, was beim Einreihen galt. Eine wartende Mail an ein Konto wird an den
+Schlüssel verschlüsselt, den das Konto in diesem Moment hat, auch wenn beim Einreihen ein anderer oder keiner
+hinterlegt war, und sie wird verworfen, wenn dieser Schlüssel nicht verschlüsseln kann. Eine Mail, die ohne
+Verschlüsselung hinausginge, weil es keinen Schlüssel (mehr) gibt, wird nicht verschickt, sobald **Nicht senden** gewählt
+ist. Ein Schlüssel, den du im Einladungsdialog einfügst, bleibt der dieser Mail. Eine verworfene Mail steht im Log und
+im Protokoll (`mail.withheld_no_key`, bei einer Einladung zusätzlich `invitation.mail_failed`); für eine Einladung oder
+einen Wiederherstellungslink stellst du einen neuen aus.
+
 Ein Konto, das eine Wiederherstellung zurückhält
 ([Sicherungen und Aktualisierungen](/tesserarr/de/admin/backups-and-upgrades/)), wird genauso behandelt, was auch immer
 die Einstellung sagt: An dieses geht nichts unverschlüsselt, bis es einen Schlüssel hinterlegt oder, wo Mail ohne

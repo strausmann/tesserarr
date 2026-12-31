@@ -210,6 +210,7 @@ final class UserController extends Controller
             // The log only for who may read it (issue #284), the folders only for who keeps the rules.
             'entries' => $this->may($actor, Permission::AuditView) ? $this->presenter->present(
                 AuditPresenter::involving($user)->orderByDesc('id')->limit(self::RECENT_ENTRIES)->get(),
+                $actor,
             ) : null,
             'shares' => $this->may($actor, Permission::GrantsManage) ? $this->visibleGrants->of($user) : null,
             // Second factors (task 12, User-Detail.dc.html "Zweiter Faktor (MFA)"):

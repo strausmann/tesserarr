@@ -9,6 +9,7 @@ use App\Broadcasting\SatelliteJobFinished;
 use App\Broadcasting\SatelliteStatusChanged;
 use App\Identity\LoginMethod;
 use App\Mfa\SessionAuthContext;
+use App\Mfa\SignInEpoch;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -52,7 +53,7 @@ abstract class TestCase extends BaseTestCase
     {
         parent::be($user, $guard);
         if ($user instanceof User) {
-            $this->withSession([SessionAuthContext::SESSION_KEY => self::contextEntry(new SessionAuthContext((int) $user->getKey(), LoginMethod::Password, CarbonImmutable::now()))]);
+            $this->withSignInOf($user, new SessionAuthContext((int) $user->getKey(), LoginMethod::Password, CarbonImmutable::now()));
         }
 
         return $this;
@@ -62,9 +63,18 @@ abstract class TestCase extends BaseTestCase
     public function signedInWithPasswordOnly(User $user): static
     {
         parent::be($user);
-        $this->withSession([SessionAuthContext::SESSION_KEY => self::contextEntry(SessionAuthContext::password($user))]);
+        $this->withSignInOf($user, SessionAuthContext::password($user));
 
         return $this;
+    }
+
+    /** What a sign-in writes into the session: its context and the account's sign-in number (SignInEpoch). */
+    private function withSignInOf(User $user, SessionAuthContext $context): void
+    {
+        $this->withSession([
+            SessionAuthContext::SESSION_KEY => self::contextEntry($context),
+            SignInEpoch::SESSION_KEY => (int) ($user->getAttributes()['sign_in_epoch'] ?? 0),
+        ]);
     }
 
     /** @return array<string, mixed> the session entry of $context */

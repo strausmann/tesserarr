@@ -8,6 +8,7 @@ declare(strict_types=1);
 use App\MediaShares\MediaShare;
 use App\Models\User;
 use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia as Assert;
 
 /*
 | The form made by hand follows the same rules as the import from Plex (task 22b): no system folder and no folder of
@@ -63,6 +64,27 @@ it('refuses a manual root equal to the real path of an existing central share', 
     manualPost('Third', $link)->assertSessionHasErrors('root_path');
 
     expect(MediaShare::query()->count())->toBe(1);
+});
+
+it('says after creating a share that its folder lies in or above another one, through a link too', function () {
+    $outer = mediaShareRoot();
+    $inner = $outer.'/Movies';
+    mkdir($inner);
+    $link = dirname($outer).'/link-'.basename($outer);
+    symlink($inner, $link);
+    manualPost('Outer', $outer)->assertSessionHasNoErrors()->assertInertiaFlash('toast.type', 'success');
+
+    manualPost('Inner', $link)->assertSessionHasNoErrors()
+        ->assertInertiaFlash('toast.type', 'warning')
+        ->assertInertiaFlash('toast.message', __('media_shares.created_overlapping', ['name' => 'Inner', 'other' => 'Outer']));
+});
+
+it('gives the form the folders of the existing shares for its hint', function () {
+    $folder = mediaShareRoot('Films');
+    manualPost('Films', $folder)->assertSessionHasNoErrors();
+
+    test()->actingAs(User::factory()->operator()->create())->get('/media-shares/new')
+        ->assertInertia(fn (Assert $page) => $page->where('shares', [['name' => 'Films', 'root_path' => realpath($folder)]]));
 });
 
 it('still allows a manual root that overlaps an existing share', function () {

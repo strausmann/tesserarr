@@ -174,7 +174,13 @@ final class ConnectionFolders
 
         $clean = [];
         $seen = [];
+        $skipped = is_int($result['skipped'] ?? null) && $result['skipped'] >= 0 ? min($result['skipped'], SyncthingFolderReader::MAX_FOLDERS) : 0;
         foreach ($folders as $f) {
+            if (is_array($f) && SyncthingFolderReader::tooLong($f['id'] ?? null)) {
+                $skipped++;
+
+                continue;
+            }
             $id = is_array($f) ? SyncthingFolderReader::clean($f['id'] ?? null) : null;
             if ($id === null || ! is_string($f['label'] ?? null) || ! is_string($f['state'] ?? null)
                 || ! in_array($f['state'], SyncthingFolderReader::STATES, true)) {
@@ -197,6 +203,6 @@ final class ConnectionFolders
             ];
         }
 
-        return ['ok' => true, 'folders' => $clean, 'partial' => ($result['partial'] ?? false) === true, 'truncated' => ($result['truncated'] ?? false) === true];
+        return ['ok' => true, 'folders' => $clean, 'partial' => ($result['partial'] ?? false) === true, 'truncated' => ($result['truncated'] ?? false) === true, 'skipped' => $skipped];
     }
 }

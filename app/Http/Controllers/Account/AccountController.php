@@ -123,6 +123,7 @@ final class AccountController extends Controller
             'mailHold' => WithoutKeyPolicy::holdOn(app(Settings::class), $user->id),
             'activity' => $this->presenter->present(
                 AuditPresenter::involving($user)->orderByDesc('id')->limit(self::RECENT_ACTIVITY)->get(),
+                $user,
             ),
         ]);
     }
@@ -181,6 +182,7 @@ final class AccountController extends Controller
         return Inertia::render('account/Activity', [
             'entries' => $this->presenter->present(
                 AuditPresenter::involving($user)->orderByDesc('id')->limit(self::ACTIVITY_PAGE)->get(),
+                $user,
             ),
         ]);
     }
