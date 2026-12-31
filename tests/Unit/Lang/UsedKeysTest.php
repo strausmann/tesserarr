@@ -5,9 +5,12 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Arr;
+
 /*
 | Every text key app/ names has a string in both languages. A key without one shows itself, and for a
-| `validation.*` key the framework answers in English. A key ending in "." is completed at run time: some key
+| `validation.*` key the framework answers in English. A key of the framework's rules is in lang/<language>/
+| validation.php (German) or in the framework's own file (English). A key ending in "." is completed at run time: some key
 | has to start with it. The rules of the framework used by `validate()` alone name no key and are not covered.
 */
 
@@ -30,7 +33,10 @@ function keysUsedInApp(): array
 }
 
 it('has a string in both languages for every key the application names', function (string $language) {
-    $lines = json_decode((string) file_get_contents(dirname(__DIR__, 3)."/lang/{$language}.json"), true, flags: JSON_THROW_ON_ERROR);
+    $root = dirname(__DIR__, 3);
+    $lines = json_decode((string) file_get_contents("{$root}/lang/{$language}.json"), true, flags: JSON_THROW_ON_ERROR);
+    $rules = require $language === 'en' ? "{$root}/vendor/laravel/framework/src/Illuminate/Translation/lang/en/validation.php" : "{$root}/lang/{$language}/validation.php";
+    $lines += Arr::dot($rules, 'validation.');
     $used = keysUsedInApp();
     $missing = array_values(array_filter($used, fn (string $key): bool => str_ends_with($key, '.')
         ? array_filter(array_keys($lines), fn (string $line): bool => str_starts_with($line, $key)) === []

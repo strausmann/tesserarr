@@ -77,6 +77,8 @@ enum AuditAction: string
     case SignInAllowed = 'user.sign_in_allowed';
     case PasswordRemoved = 'user.password_removed';
     case RecoveryReviewed = 'user.recovery_reviewed';
+    case RecoveryAccepted = 'user.recovery_accepted';
+
     case RecoveryRejected = 'user.recovery_rejected';
     // Second factors (task 12, Spec 9.3): the own authenticator app set up or
     // removed (its set-up started), a passkey added, renamed or removed, a set of recovery codes made, one

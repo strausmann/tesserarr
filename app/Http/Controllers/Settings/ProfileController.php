@@ -54,7 +54,7 @@ class ProfileController extends Controller
                     $names = app(Usernames::class);
                     $names->lock();
                     if ($names->looksTaken($new, $user->id)) {
-                        throw ValidationException::withMessages(['username' => __('validation.unique', ['attribute' => 'username'])]);
+                        throw ValidationException::withMessages(['username' => __('validation.unique', ['attribute' => __('validation.attributes.username')])]);
                     }
                 }
                 $user->fill([
@@ -76,7 +76,7 @@ class ProfileController extends Controller
             // Taken between the validation and the save: the index decides.
             $user->username = $before;
 
-            throw ValidationException::withMessages(['username' => __('validation.unique', ['attribute' => 'username'])]);
+            throw ValidationException::withMessages(['username' => __('validation.unique', ['attribute' => __('validation.attributes.username')])]);
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('profile.updated')]);

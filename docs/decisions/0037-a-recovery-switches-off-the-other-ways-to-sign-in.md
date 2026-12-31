@@ -48,14 +48,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 8. While a note waits, the holder answers for it, each time with a fresh confirmation by a passkey or the
    authenticator app. "That was not me" removes the noted way and the note, ends every other session, API access and
-   open link, and is logged; it is refused where the account would be left without a way to sign in. "That was me"
-   settles the note only for a session that signed in with the noted way. An account without a factor has no answer
-   here; it signs in with the new way or asks the operator.
+   open link, and is logged; it is refused where the account would be left without a way to sign in. The confirmed
+   address of the account is mailed which new way was thrown away and when, without a link, under the rules of 7.
+   "That was me" settles the note only for a session that signed in with the noted way, which the next request of such
+   a session does by itself, so the page offers no button for it. An account without a factor has no answer here; it
+   signs in with the new way or asks the operator.
 9. While a note waits, the holder cannot remove the last second factor. An operator's reset stays as in 2.
 10. A redemption is taken only where the sign-in that follows it would be: an identity that needs an own factor the
     account does not have, or a sign-in method switched off by then, uses nothing up and changes nothing. Such an
     identity is no way in where the last one is protected. An account that had no way in before a sign-in method is
-    switched off does not stop the switching off.
+    switched off does not stop the switching off. A password or passkey way switched off after the link was reserved
+    ends the reservation, so that the link opens again at once.
 
 ## Context
 
@@ -81,6 +84,7 @@ kept tight.
 - A factor that somebody else added before the recovery can answer "That was not me" against the new way. The answer
   is logged, and a new recovery link brings the holder back.
 - Because the session keeps its id, a copy of that one session cookie stays signed in through the switching off.
+  The note that keeps it holds only with the audit entry of that change, so a change that is rolled back keeps none.
 - Somebody whose only new way is switched off later by an operator needs a new recovery link.
 - A new way to sign in must ask `DisabledSignIns` and start its session through `SignInGate`.
 
@@ -88,7 +92,8 @@ kept tight.
 
 `tests/Feature/Accounts/DisabledSignInsTest.php`, `tests/Feature/Security/SignInGateTest.php`,
 `tests/Concurrency/SignInGateLockTest.php`, `tests/Concurrency/RecoveryAnswerRaceTest.php`,
-`tests/Feature/Invitations/RecoveryUsedMailTest.php`,
+`tests/Feature/Invitations/RecoveryUsedMailTest.php`, `tests/Feature/Invitations/RedeemMethodOffTest.php`,
+`tests/Feature/Mfa/KeptSessionTest.php`,
 `resources/js/components/account/RecoveryNotice.test.ts`.
 
 ## Revisit when

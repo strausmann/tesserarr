@@ -82,10 +82,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             : account.username;
     }
 
-    // The name of each way an account signs in; "local only" for one without any entry.
+    // The name of each way an account signs in; says so for an account without any.
     function signIn(account: Account): string {
         return account.identities.length === 0
-            ? t('users.local_only')
+            ? t('users.no_way')
             : account.identities.map(wayName).join(', ');
     }
 
@@ -180,7 +180,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     {#if column.key === 'role'}
                         <span class="tr-tag">{roleName(account.role, t)}</span>
                     {:else if account.identities.length === 0}
-                        <span class="tr-sub">{t('users.local_only')}</span>
+                        <span class="tr-sub">{t('users.no_way')}</span>
                     {:else}
                         <ul class="flex flex-wrap gap-1">
                             {#each

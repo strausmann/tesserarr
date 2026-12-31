@@ -222,7 +222,7 @@ final class LoginMethodGuard
 
         // As methodsOf(): the new way of a recovery that still waits for the second factor counts only where the account
         // has no other way that is not switched off, whether or not that other one is on today.
-        // An identity that waits for an own factor the account does not have signs nobody in (usableFor()).
+        // An identity that waits for an own factor the account does not have signs nobody in (OidcSignIn refuses it).
         $factor = '(users.two_factor_secret is not null and users.two_factor_confirmed_at is not null'
             .' or exists (select 1 from passkeys f where f.user_id = users.id))';
         $noted = "users.recovery_pending->>'way'";

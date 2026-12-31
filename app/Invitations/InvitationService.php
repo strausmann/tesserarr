@@ -346,6 +346,12 @@ final class InvitationService
         throw new InvitationNotRedeemable((string) $reason);
     }
 
+    /** Ends a reservation that cannot be finished, so that the link can be opened again at once. */
+    public function release(Reservation $reservation): void
+    {
+        $this->store->release($reservation->tokenHash, $reservation->hash());
+    }
+
     /**
      * Finishes a reservation (task 11): uses the invitation up with the own
      * reservation (H18: only while it runs), makes the account (with the

@@ -6,6 +6,7 @@
 declare(strict_types=1);
 
 use App\Audit\Actor;
+use App\Audit\AuditEntry;
 use App\Authorization\Permission;
 use App\Authorization\Roles;
 use App\Identity\DisabledSignIns;
@@ -19,6 +20,7 @@ use App\Invitations\FirstFactor;
 use App\Invitations\InvitationKind;
 use App\Invitations\InvitationNotRedeemable;
 use App\Invitations\InvitationService;
+use App\Mail\RecoveryRejectedMail;
 use App\Mail\SignInPausedMail;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\MfaEvidence;
@@ -29,6 +31,7 @@ use App\Mfa\SessionAuthContext;
 use App\Mfa\SignInEpoch;
 use App\Mfa\UpstreamBootstrap;
 use App\Models\User;
+use App\Privacy\AccountEmailPolicy;
 use App\Settings\Settings;
 use App\Tokens\TokenIssuer;
 use Carbon\CarbonImmutable;
@@ -576,6 +579,67 @@ describe('the holder answers for a waiting way', function () {
             ->and($user->fresh()?->recovery_pending)->not->toBeNull()
             ->and($user->fresh()?->sign_in_epoch)->toBe($epoch)
             ->and(DB::table('audit_entries')->where('action', 'user.recovery_rejected')->count())->toBe(0);
+    });
+
+    it('tells the holder at the confirmed address which new way was thrown away, without a link', function () {
+        Mail::fake();
+        app(Settings::class)->set(AccountEmailPolicy::SETTING, true, Actor::cli('test'));
+        [$user] = accountWaitingForThePassword();
+        $user->forceFill(['email' => 'sam@example.invalid', 'email_bidx' => 'bidx-sam', 'email_confirmed_at' => now()])->save();
+
+        answering($user, 'reject')->assertSessionHasNoErrors();
+
+        Mail::assertQueued(RecoveryRejectedMail::class, fn (RecoveryRejectedMail $mail) => $mail->hasTo('sam@example.invalid')
+            && $mail->method === 'password' && $mail->accountId === $user->id && $mail->keySupplied);
+        $text = (new RecoveryRejectedMail('kim', 'Tesserarr', '2026-12-31 10:00 UTC', 'password'))->render();
+        expect($text)->toContain('kim')->toContain('2026-12-31 10:00 UTC')->not->toContain('http');
+    });
+
+    it('says so in the log where the holder cannot be told', function () {
+        Mail::fake();
+        [$user] = accountWaitingForThePassword();
+
+        answering($user, 'reject')->assertSessionHasNoErrors();
+
+        Mail::assertNotQueued(RecoveryRejectedMail::class);
+        expect(AuditEntry::query()->where('action', 'mail.account_failed')->get()->map(fn (AuditEntry $entry) => $entry->context)->all())
+            ->toContain(['kind' => 'recovery_rejected', 'reason' => 'no_address']);
+    });
+
+    it('queues no mail for a rejection that is refused', function () {
+        Mail::fake();
+        app(Settings::class)->set(AccountEmailPolicy::SETTING, true, Actor::cli('test'));
+        $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim']);
+        withConfirmedTotp($user);
+        recoverByPassword($user);
+        $user->forceFill(['email' => 'sam@example.invalid', 'email_bidx' => 'bidx-sam', 'email_confirmed_at' => now()])->save();
+        Mail::fake();
+
+        answering($user, 'reject')->assertSessionHasErrors(['recovery' => __('account.recovery.reject_last')]);
+
+        Mail::assertNotQueued(RecoveryRejectedMail::class);
+    });
+
+    it('keeps no session past a switching off that was rolled back', function () {
+        [$user] = accountWaitingForThePassword();
+        $context = SessionAuthContext::password($user->fresh())->withSecondFactor();
+        $session = session()->driver();
+        $session->put(SignInEpoch::SESSION_KEY, (int) $user->sign_in_epoch);
+
+        try {
+            DB::transaction(function () use ($user, $context, $session): void {
+                app(DisabledSignIns::class)->proved($user->fresh(), $context, $session);
+
+                throw new RuntimeException('the commit fails');
+            });
+        } catch (RuntimeException) {
+            // Rolled back: the account keeps its number and its ways.
+        }
+        $user->refresh();
+        SignInEpoch::raise($user);
+
+        expect($user->fresh()?->recovery_pending)->not->toBeNull()
+            ->and(SignInEpoch::outdated($session, $user))->toBeTrue();
     });
 
     it('needs a fresh confirmation by a factor the account has', function () {

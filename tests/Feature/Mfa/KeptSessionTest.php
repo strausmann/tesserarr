@@ -5,16 +5,20 @@
 
 declare(strict_types=1);
 
+use App\Audit\Actor;
+use App\Audit\AuditAction;
+use App\Audit\AuditLogger;
 use App\Mfa\SignInEpoch;
 use App\Models\User;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 
 // A session kept through its own change, after a request beside it saved the old number over the new one.
 
 function keptSessionWithStaleNumber(User $user): void
 {
     SignInEpoch::raise($user);
-    SignInEpoch::keep(session()->driver(), $user);
+    SignInEpoch::keep(session()->driver(), $user, app(AuditLogger::class)->record(AuditAction::RecoveryAccepted, Actor::user($user), $user));
     session()->put(SignInEpoch::SESSION_KEY, 0);
 }
 
@@ -36,4 +40,26 @@ it('ends with any later change all the same', function () {
     SignInEpoch::raise($user);
 
     expect(SignInEpoch::outdated(session()->driver(), $user))->toBeTrue();
+});
+
+it('honours no note of a change that was rolled back, not even once its number comes again', function () {
+    $user = User::factory()->create();
+    $session = session()->driver();
+    $session->put(SignInEpoch::SESSION_KEY, (int) $user->sign_in_epoch);
+
+    try {
+        DB::transaction(function () use ($user, $session): void {
+            SignInEpoch::raise($user);
+            SignInEpoch::keep($session, $user, app(AuditLogger::class)->record(AuditAction::RecoveryAccepted, Actor::user($user), $user));
+
+            throw new RuntimeException('the commit fails');
+        });
+    } catch (RuntimeException) {
+        // Rolled back: the account keeps its number.
+    }
+    $user->refresh();
+    // Somebody ends every sign-in: the number is the one the rolled-back change had taken.
+    SignInEpoch::raise($user);
+
+    expect(SignInEpoch::outdated($session, $user))->toBeTrue();
 });

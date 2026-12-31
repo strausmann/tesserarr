@@ -113,13 +113,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                   router.delete(address(entry), callbacks),
               );
 
-    const answer = (what: 'accept' | 'reject') =>
+    const reject = () =>
         act('answer_recovery', t('confirmation.action.answer_recovery'), () =>
-            router.post(
-                `/account/recovery/${what}`,
-                {},
-                what === 'reject' ? toPageHeading : callbacks,
-            ),
+            router.post('/account/recovery/reject', {}, toPageHeading),
         );
 
     function reviewed(): void {
@@ -154,25 +150,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         ),
                     })}
                 </p>
-                <div class="flex flex-wrap gap-2">
-                    <button
-                        type="button"
-                        class="tr-button"
-                        disabled={busy}
-                        onclick={() => answer('accept')}
-                    >
-                        {t('account.recovery.accept')}
-                    </button>
-                    <button
-                        type="button"
-                        class="tr-button tr-button--danger"
-                        disabled={busy}
-                        aria-describedby="h-recovery-reject"
-                        onclick={() => answer('reject')}
-                    >
-                        {t('account.recovery.reject')}
-                    </button>
-                </div>
+                <!-- "That was me" needs no button: a session that signed in with the new way has settled the
+                     question before this page is drawn (ADR-0037). -->
+                <p class="tr-sub">{t('account.recovery.accept_other_way')}</p>
+                <button
+                    type="button"
+                    class="tr-button tr-button--danger self-start"
+                    disabled={busy}
+                    aria-describedby="h-recovery-reject"
+                    onclick={reject}
+                >
+                    {t('account.recovery.reject')}
+                </button>
             {:else}
                 <p class="tr-sub">{t('account.recovery.no_factor')}</p>
             {/if}

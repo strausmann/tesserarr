@@ -257,30 +257,31 @@ describe('the notice after a recovery', () => {
         },
     );
 
-    it.each(['accept', 'reject'])(
-        'answers a waiting way with %s after a fresh confirmation',
-        async (what) => {
-            render(
-                recovery({
-                    waiting: { method: 'password', name: null },
-                    factor: true,
-                }),
-            );
+    it('answers a waiting way with a rejection after a fresh confirmation, and says what to do if it was theirs', async () => {
+        render(
+            recovery({
+                waiting: { method: 'password', name: null },
+                factor: true,
+            }),
+        );
 
-            named(`account.recovery.${what}`)[0].click();
-            await settle();
+        expect(document.body.textContent).toContain(
+            'account.recovery.accept_other_way',
+        );
+        expect(named('account.recovery.accept')).toHaveLength(0);
+        named('account.recovery.reject')[0].click();
+        await settle();
 
-            expect(confirmation.ensureConfirmed).toHaveBeenLastCalledWith(
-                'answer_recovery',
-                'confirmation.action.answer_recovery',
-            );
-            expect(inertia.router.post).toHaveBeenLastCalledWith(
-                `/account/recovery/${what}`,
-                {},
-                expect.anything(),
-            );
-        },
-    );
+        expect(confirmation.ensureConfirmed).toHaveBeenLastCalledWith(
+            'answer_recovery',
+            'confirmation.action.answer_recovery',
+        );
+        expect(inertia.router.post).toHaveBeenLastCalledWith(
+            '/account/recovery/reject',
+            {},
+            expect.anything(),
+        );
+    });
 
     it('offers no answer without a second factor, and says why', () => {
         render(

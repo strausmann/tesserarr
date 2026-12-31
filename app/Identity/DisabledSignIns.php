@@ -10,9 +10,11 @@ namespace App\Identity;
 use App\Accounts\AccountContainment;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
+use App\Audit\AuditEntry;
 use App\Audit\AuditLogger;
 use App\Concurrency\ConcurrencyBarrier;
 use App\Identity\Oidc\OidcProvider;
+use App\Invitations\RecoveryHolder;
 use App\Mfa\LiveSession;
 use App\Mfa\SessionAuthContext;
 use App\Mfa\SignInEpoch;
@@ -58,6 +60,7 @@ final class DisabledSignIns
         private readonly AuditLogger $audit,
         private readonly LoginMethodGuard $guard,
         private readonly ConcurrencyBarrier $barrier,
+        private readonly RecoveryRejectedNotice $rejectedNotice,
     ) {}
 
     /** Is the password switched off? A switched-off password counts as none, everywhere (User::hasPassword()). */
@@ -154,7 +157,8 @@ final class DisabledSignIns
             $this->barrier->reached('recovery.switching');
             $this->disableOthers($user, $pending['way'], $pending['id']);
             $user->forceFill(['recovery_pending' => null])->save();
-            $this->endEverythingElse($user, AccountContainment::RECOVERED, $session);
+            $accepted = $this->audit->record(AuditAction::RecoveryAccepted, Actor::user($user), $user, ['way' => $pending['way']]);
+            $this->endEverythingElse($user, AccountContainment::RECOVERED, $session, $accepted);
 
             return true;
         });
@@ -176,7 +180,9 @@ final class DisabledSignIns
             if ($pending === null) {
                 return false;
             }
+            $this->barrier->reached('recovery.rejecting');
             $by = Actor::user($user);
+            $identity = null;
             if ($pending['way'] === self::PASSWORD) {
                 $user->forceFill(['password' => null, 'password_disabled_at' => null])->save();
                 $this->audit->record(AuditAction::PasswordRemoved, $by, $user);
@@ -186,14 +192,14 @@ final class DisabledSignIns
                 $this->audit->record(AuditAction::IdentityUnlinked, $by, $user, ['method' => $identity->method, 'identity' => $pending['id']]);
             }
             $user->forceFill(['recovery_pending' => null])->save();
-            $this->barrier->reached('recovery.rejecting');
             // After the change, then the guard's lock (LoginMethodGuard); no leniency: one way has to stay.
             $this->guard->lockAll();
             if ($this->guard->methods($user) < 1) {
                 throw new LastLoginMethodProtected;
             }
-            $this->audit->record(AuditAction::RecoveryRejected, $by, $user, ['way' => $pending['way']]);
-            $this->endEverythingElse($user, AccountContainment::RECOVERY_REJECTED, $session);
+            $rejected = $this->audit->record(AuditAction::RecoveryRejected, $by, $user, ['way' => $pending['way']]);
+            $this->endEverythingElse($user, AccountContainment::RECOVERY_REJECTED, $session, $rejected);
+            $this->rejectedNotice->send($user, RecoveryHolder::of($user), $pending['way'], $identity);
 
             return true;
         });
@@ -203,7 +209,7 @@ final class DisabledSignIns
      * Every session, "remember me", API access and open link of the account ends, but this session, and its
      * "remember me" where this browser holds one. Inside the transaction of the change.
      */
-    private function endEverythingElse(User $user, string $reason, Session $session): void
+    private function endEverythingElse(User $user, string $reason, Session $session, AuditEntry $change): void
     {
         $by = Actor::user($user);
         foreach ($user->tokens()->orderBy('id')->get() as $token) {
@@ -218,7 +224,7 @@ final class DisabledSignIns
         $remembered = $guard instanceof HostSessionGuard && $guard->remembers($user);
         $this->containment->contain($user, $by, $reason);
         // Before the commit: whoever sees the new number also finds this session kept.
-        SignInEpoch::keep($session, $user);
+        SignInEpoch::keep($session, $user, $change);
         if ($remembered) {
             $guard->renewRemember($user);
         }

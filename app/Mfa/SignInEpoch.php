@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Mfa;
 
+use App\Audit\AuditEntry;
 use App\Models\User;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Support\Facades\Cache;
@@ -61,12 +62,18 @@ final class SignInEpoch
      * runs beside the change still holds the old number, and saves it over the new one when it ends. The browser may
      * stay idle after that for as long as the session lives, so the number is noted under the session id for that
      * long too, and outdated() takes it from there.
+     *
+     * Called inside the transaction of the change, before the commit, so that no request can see the new number
+     * without the note. The note holds only while $change, an entry of the audit log written in the same transaction,
+     * exists: a change that is rolled back leaves a note that nothing honours, whatever the cache is. Its number
+     * would come again with the next raise, and this session would live on past it. The session takes the number
+     * once the change is committed.
      */
-    public static function keep(Session $session, User $user): void
+    public static function keep(Session $session, User $user, AuditEntry $change): void
     {
-        self::remember($session, $user);
-        Cache::put(self::keptKey($session), (int) ($user->getAttributes()['sign_in_epoch'] ?? 0),
+        Cache::put(self::keptKey($session), ['epoch' => (int) ($user->getAttributes()['sign_in_epoch'] ?? 0), 'change' => (int) $change->getKey()],
             Config::integer('session.lifetime') * 60 + self::KEPT_SLACK_SECONDS);
+        DB::afterCommit(fn () => self::remember($session, $user));
     }
 
     public static function outdated(Session $session, User $user): bool
@@ -77,7 +84,8 @@ final class SignInEpoch
             return false;
         }
         // Kept for exactly this number: any change after it ends the session as usual.
-        if (Cache::get(self::keptKey($session)) !== $current) {
+        $kept = Cache::get(self::keptKey($session));
+        if (! is_array($kept) || ($kept['epoch'] ?? null) !== $current || ! AuditEntry::query()->whereKey($kept['change'] ?? 0)->exists()) {
             return true;
         }
         $session->put(self::SESSION_KEY, $current);
