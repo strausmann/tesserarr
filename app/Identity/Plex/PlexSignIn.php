@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Plex;
 
+use App\Concurrency\ConcurrencyBarrier;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
 use App\Identity\LoginMethod;
@@ -41,6 +42,7 @@ final class PlexSignIn
         private readonly InvitationService $invitations,
         private readonly ConnectionInterface $db,
         private readonly LoginMethodGuard $guard,
+        private readonly ConcurrencyBarrier $barrier,
     ) {}
 
     /** @throws PlexSignInFailed */
@@ -49,11 +51,13 @@ final class PlexSignIn
         if ($intent === PlexPinFlow::REDEEM) {
             try {
                 return $this->db->transaction(function () use ($invitation, $claim, $ip, $factorAcknowledged): User {
-                    // The shared lock of the guard, then the switch (LoginMethodGuard::enterMethod, #222).
+                    $redeemed = $this->invitations->redeem((string) $invitation, $claim, $ip, $factorAcknowledged);
+                    // The shared lock of the guard, then the switch (LoginMethodGuard::enterMethod, #222). Only now that
+                    // the account rows are locked, and a refusal rolls the redemption back.
                     if (! $this->guard->enterMethod(LoginMethod::Plex)) {
                         throw new PlexSignInFailed(PlexSignInFailed::UNAVAILABLE);
                     }
-                    $redeemed = $this->invitations->redeem((string) $invitation, $claim, $ip, $factorAcknowledged);
+                    $this->barrier->reached('method.entered');
 
                     return $this->unlocked($redeemed->user);
                 });

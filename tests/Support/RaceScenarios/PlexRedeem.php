@@ -15,8 +15,8 @@ use App\Identity\Plex\PlexSignInFailed;
 
 /**
  * The first Plex sign-in of a person: redeems the invitation with the plain token in the first argument for the Plex
- * account whose number is the second argument. It holds the shared lock of the guard and checks that Plex is on, then
- * stops at the barrier point `invitation.consume`. Reports "ok" with the account, or the reason of the refusal.
+ * account whose number is the second argument. The test chooses where it stops: `invitation.consume` (no account
+ * locked yet) or `method.entered` (the lock of the guard held, Plex checked). Reports "ok" with the account, or why not.
  */
 final class PlexRedeem implements RaceScenario
 {

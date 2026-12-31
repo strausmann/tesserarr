@@ -117,7 +117,9 @@ final class LiveSession
      */
     private static function actor(): mixed
     {
-        return Auth::hasUser() ? Auth::user() : null;
+        // Without a resolved guard nobody has been authenticated; resolving one here would also build the session
+        // store from the configuration of this moment (tests/Feature/Privacy/SessionPrivacyTest.php).
+        return Auth::hasResolvedGuards() && Auth::hasUser() ? Auth::user() : null;
     }
 
     /** The order of a revocation: the satellite's row, then its token (SatelliteRegistrar::revoke). */

@@ -133,7 +133,8 @@ final class LoginMethodGuard
     /**
      * For what creates an identity of $method (a redemption, a link): the shared lock, then the answer whether the
      * method is on. False when an operator switched it off meanwhile; then nothing may be created through it.
-     * OIDC is serialised by the row of its provider and needs none of this.
+     * OIDC is serialised by the row of its provider and needs none of this. Call it after the account rows are locked:
+     * an operator's change holds the operator's own row before it waits for the guard (ADR-0035).
      */
     public function enterMethod(LoginMethod $method): bool
     {

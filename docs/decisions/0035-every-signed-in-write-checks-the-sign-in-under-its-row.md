@@ -26,7 +26,9 @@ change in place, for settings, providers, keys and connections as much as for ne
    unchanged, the token still there, the satellite not revoked. Otherwise nothing is written and the answer is 401
    or the sign-in page.
 2. The actor's row is locked before the rows of the change; with invitation rows the order of ADR-0025 holds. Where
-   several accounts are locked, `RoleGuard::lockAccounts` does the check.
+   several accounts are locked, `RoleGuard::lockAccounts` does the check. Two exceptions keep one order with what a
+   sign-in takes: the row of an OIDC provider comes before the actor, and the lock of the sign-in method guard comes
+   after the account rows (a redemption takes it last).
 3. The network is asked first and the transaction opened afterwards: no row is held over a call to another service.
 4. A new writing route either does this or is listed with a reason in `ACTOR_CHECK_EXEMPT` (`tests/Support/Routes.php`).
    Exempt are routes nobody is signed in at, those that write the own session only, probes and own display preferences.

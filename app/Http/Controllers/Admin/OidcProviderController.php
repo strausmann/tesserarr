@@ -133,8 +133,7 @@ final class OidcProviderController extends Controller
         $switchingOff = in_array('enabled', $changed, true) && ! $oidcProvider->enabled;
         try {
             $this->db->transaction(function () use ($oidcProvider, $changed, $switchingOff): void {
-                LiveSession::lockActor();
-                $this->db->table('oidc_providers')->where('id', $oidcProvider->getKey())->lockForUpdate()->first(['id']);
+                $this->lockProviderThenActor($oidcProvider);
                 if (array_intersect($changed, self::IDENTITY_FIELDS) !== [] && $this->hasIdentities($oidcProvider)) {
                     throw ValidationException::withMessages(['issuer' => __('oidc.identity_fields_locked')]);
                 }
@@ -167,11 +166,9 @@ final class OidcProviderController extends Controller
         }
         try {
             $removed = $this->db->transaction(function () use ($oidcProvider): int {
-                LiveSession::lockActor();
-                // First the row: a sign-in that binds an identity holds it FOR SHARE
-                // (OidcSignIn::whileProviderUnchanged), so no identity is made after
-                // the delete below and left without its provider.
-                $this->db->table('oidc_providers')->where('id', $oidcProvider->getKey())->lockForUpdate()->first(['id']);
+                // A sign-in that binds an identity holds the row FOR SHARE, so no
+                // identity is made after the delete below and left without its provider.
+                $this->lockProviderThenActor($oidcProvider);
                 $count = 0;
                 // Refused while an account would be left without a usable way in (ADR-0025).
                 $this->loginMethods->assertNoneLockedOut(LoginMethod::Oidc->value, $oidcProvider->key(), function () use ($oidcProvider, &$count): void {
@@ -204,10 +201,11 @@ final class OidcProviderController extends Controller
         $oidcProvider = OidcProvider::query()->findOrFail($provider);
         $file = $request->validate(['logo' => ['required', 'file']])['logo'];
         $logo = OidcProviderLogos::read($file);
-        LiveSession::write(function () use ($oidcProvider, $logo, $user): void {
+        $this->db->transaction(function () use ($oidcProvider, $logo, $user): void {
+            $this->lockProviderThenActor($oidcProvider);
             $this->logos->put($oidcProvider, $logo['bytes'], $logo['type']);
             $this->audit->record(AuditAction::OidcProviderChanged, Actor::user($user), $oidcProvider, ['changed' => ['logo']]);
-        });
+        }, 3);
         Inertia::flash('toast', ['type' => 'success', 'message' => __('oidc.logo.saved')]);
 
         return back();
@@ -216,14 +214,25 @@ final class OidcProviderController extends Controller
     public function removeLogo(int $provider, #[CurrentUser] User $user): RedirectResponse
     {
         $oidcProvider = OidcProvider::query()->findOrFail($provider);
-        LiveSession::write(function () use ($oidcProvider, $user): void {
+        $this->db->transaction(function () use ($oidcProvider, $user): void {
+            $this->lockProviderThenActor($oidcProvider);
             if ($this->logos->remove($oidcProvider)) {
                 $this->audit->record(AuditAction::OidcProviderChanged, Actor::user($user), $oidcProvider, ['changed' => ['logo']]);
             }
-        });
+        }, 3);
         Inertia::flash('toast', ['type' => 'success', 'message' => __('oidc.logo.removed')]);
 
         return back();
+    }
+
+    /**
+     * The order of a sign-in that binds an identity, and of a link (OidcSignIn::whileProviderUnchanged): the row of the
+     * provider first, the account after it. The other way round, two sessions of one operator could deadlock.
+     */
+    private function lockProviderThenActor(OidcProvider $provider): void
+    {
+        $this->db->table('oidc_providers')->where('id', $provider->getKey())->lockForUpdate()->first(['id']);
+        LiveSession::lockActor();
     }
 
     private function hasIdentities(OidcProvider $provider): bool
