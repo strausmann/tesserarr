@@ -58,6 +58,20 @@ final class MailQueuePurge
         return is_string($uuid) && $this->cache->has('mail.discarded.'.$uuid);
     }
 
+    /**
+     * Why a mail that was taken from a worker has no entry in the audit log yet, once; null otherwise. The worker
+     * writes it when the mail did not go out (FailWithoutRetry).
+     */
+    public function claimOwedEntry(mixed $uuid): ?string
+    {
+        if (! is_string($uuid) || ! is_string($reason = $this->cache->get('mail.discarded.'.$uuid))) {
+            return null;
+        }
+        $this->cache->put('mail.discarded.'.$uuid, true, now()->addDay());
+
+        return $reason;
+    }
+
     /** @param list<string> $addresses the account's addresses, as stored */
     public function forget(int $accountId, array $addresses): void
     {
@@ -90,7 +104,9 @@ final class MailQueuePurge
      *
      * A mail to an account that a worker holds right now is neither deleted nor reported: it may be on its way out.
      * The worker judges it before it sends and writes the one entry (ComposesAppMail, FailWithoutRetry). A
-     * reservation older than `retry_after` belongs to nobody any more and counts as waiting.
+     * reservation older than `retry_after` belongs to nobody any more and counts as waiting. A mail without an account
+     * (an invitee) is taken from a worker too, so that it is never tried again, but its entry is left to that worker:
+     * it may be on its way out as well.
      *
      * @param  callable(\stdClass, bool): bool  $concerns  the row of the queue, and whether it is a failed job
      */
@@ -103,23 +119,28 @@ final class MailQueuePurge
                     continue;
                 }
                 $mailable = $failed ? null : $this->mailable((string) $row->payload);
-                $delete = $db->table($table)->where('id', $row->id);
-                if (($mailable->accountId ?? null) !== null) {
-                    // In the statement that deletes: a worker may take the job between the read and here.
-                    $stale = now()->getTimestamp() - $retryAfter;
-                    $delete->where(fn (Builder $job) => $job->whereNull('reserved_at')->orWhere('reserved_at', '<=', $stale));
+                // In the statement that deletes: a worker may take the job between the read and here.
+                $stale = now()->getTimestamp() - $retryAfter;
+                $waiting = $db->table($table)->where('id', $row->id);
+                if (! $failed) {
+                    $waiting->where(fn (Builder $job) => $job->whereNull('reserved_at')->orWhere('reserved_at', '<=', $stale));
                 }
-                if ($delete->delete() === 0) {
-                    continue;
+                $held = false;
+                if ($waiting->delete() === 0) {
+                    // A worker holds it. A mail to an account stays with that worker.
+                    if ($failed || ($mailable->accountId ?? null) !== null || $db->table($table)->where('id', $row->id)->delete() === 0) {
+                        continue;
+                    }
+                    $held = true;
                 }
-                if (! $failed && ($row->reserved_at ?? null) !== null) {
+                if (! $failed && ($held || ($row->reserved_at ?? null) !== null)) {
                     // A worker that still holds the job puts it back when the attempt fails: it stays discarded.
                     $uuid = json_decode((string) $row->payload, true)['uuid'] ?? null;
                     if (is_string($uuid)) {
-                        $this->cache->put('mail.discarded.'.$uuid, true, now()->addDay());
+                        $this->cache->put('mail.discarded.'.$uuid, $held ? $reason : true, now()->addDay());
                     }
                 }
-                if ($mailable instanceof EncryptableMail) {
+                if (! $held && $mailable instanceof EncryptableMail) {
                     $mailable->withdrawn($reason);
                 }
             }

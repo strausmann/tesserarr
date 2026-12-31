@@ -214,7 +214,9 @@ Mailkonto oder von der Warteschlange aufgegeben, mit Grund). Eine wartende Mail,
 wird (das Konto wird entfernt, oder ein Wiederherstellungslink endet mit dem Adresswechsel), bekommt
 `mail.account_withdrawn`. Eine Mail an ein Konto, an der der Worker gerade arbeitet, bleibt bei ihm: Unmittelbar bevor er sie an den
 Mailserver übergibt, prüft er, ob es das Konto noch gibt und, bei einem Wiederherstellungslink, ob der Link nicht
-widerrufen wurde, und schreibt dann diesen einen Eintrag, statt zu senden. Eine bereits übergebene Mail lässt sich nicht
+widerrufen wurde, und schreibt dann diesen einen Eintrag, statt zu senden. Auch eine wartende Einladung ohne Konto wird
+nicht mehr gesendet, sobald die Einladung widerrufen ist; im Audit-Protokoll steht dann `invitation.mail_failed` mit
+`revoked`. Eine bereits übergebene Mail lässt sich nicht
 zurückholen. Geht der Bestätigungslink nicht hinaus, sagt das die Kontoseite mit Grund, ebenso die
 Benutzerseite für einen Betreiber, der das Konto verwalten darf; sende ihn auf der Kontoseite erneut. Ist nicht sicher,
 ob die Mail hinausgegangen ist, sagt die Seite genau das.

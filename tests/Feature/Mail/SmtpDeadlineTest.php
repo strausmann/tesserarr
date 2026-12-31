@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Route;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\Process\Process;
 
 use function Tests\Support\smtpServer;
 
@@ -256,6 +257,14 @@ it('gives a delivery up when the server answers with more than a mail server sen
         ->and($thrown->getMessage())->not->toContain('aaa')->not->toContain('250')->not->toContain('127.0.0.1')
         ->and(microtime(true) - $started)->toBeLessThan(4.0);
 })->with(['endless-line', 'endless-lines']);
+
+it('does not buffer a line that never ends', function () {
+    // In a process of its own with little memory: without a length fgets gathers the line until the memory is gone.
+    $reader = new Process([PHP_BINARY, base_path('tests/Support/Mail/read-endless-line.php')]);
+    $reader->run();
+
+    expect($reader->getOutput().$reader->getErrorOutput())->toBe('too-large');
+});
 
 it('takes a long EHLO answer and delivers', function () {
     $file = tempnam(sys_get_temp_dir(), 'tesserarr-mail');
