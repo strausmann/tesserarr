@@ -5,6 +5,8 @@
 
 declare(strict_types=1);
 
+use App\Mail\MailDeliveryFailed;
+use App\Mail\Transport\SmtpTooSlow;
 use App\Runtime\InstanceRole;
 use App\Support\SelfTest\Check;
 use App\Support\SelfTest\CheckResult;
@@ -112,6 +114,16 @@ it('warns about mail that stopped for good, with their number and reasons and no
 
     expect($check)->toMatchArray(['status' => 'warn', 'code' => 'mail_failed', 'params' => ['count' => 4, 'reasons' => 'delivery, draft_not_removed, submission_unknown']])
         ->and($check['message'])->toContain('4')->toContain('submission_unknown')->not->toContain('@');
+});
+
+it('names an SMTP delivery that was given up for time from the stored failure', function () {
+    healthyHeartbeats();
+    DB::table('failed_jobs')->insert([
+        'uuid' => (string) Str::uuid(), 'connection' => 'database', 'queue' => 'default', 'payload' => '{}',
+        'exception' => (string) MailDeliveryFailed::from(new SmtpTooSlow),
+    ]);
+
+    expect(checkOf(selftestReport(), 'worker'))->toMatchArray(['status' => 'warn', 'code' => 'mail_failed', 'params' => ['count' => 1, 'reasons' => 'smtp_timeout']]);
 });
 
 it('counts the mail that the queue ended for having been tried too often, and forgets the old', function () {

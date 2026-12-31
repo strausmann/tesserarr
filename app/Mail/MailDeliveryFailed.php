@@ -40,6 +40,11 @@ final class MailDeliveryFailed extends RuntimeException
             return new self($e::class.':'.$e->reason.($e->detail !== null ? ':'.$e->detail : ''), (int) $e->getCode(), $e->retry, $e->reason);
         }
 
-        return new self($e::class, (int) $e->getCode(), reason: $e instanceof SmtpTooSlow ? 'smtp_timeout' : null);
+        if ($e instanceof SmtpTooSlow) {
+            // In the message too: failed_jobs keeps text, and the self-test reads the reason from it.
+            return new self($e::class.':smtp_timeout', (int) $e->getCode(), reason: 'smtp_timeout');
+        }
+
+        return new self($e::class, (int) $e->getCode());
     }
 }
