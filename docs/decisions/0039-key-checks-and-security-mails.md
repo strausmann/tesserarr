@@ -12,7 +12,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 - **Revises:** none
 - **Revised by:** none
 - **Related:** [ADR-0028](0028-migrate-waits-and-starts-over-before-the-first-migration.md),
-  [ADR-0030](0030-containing-an-account.md)
+  [ADR-0030](0030-containing-an-account.md), [ADR-0040](0040-only-the-tesserarr-jmap-and-smtp-mailers.md),
+  [ADR-0041](0041-one-time-budget-per-smtp-delivery.md)
 
 ## Context
 
