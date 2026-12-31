@@ -1497,6 +1497,7 @@
     "oidc.field.slug_hint": "Kleinbuchstaben, Ziffern und Bindestriche. Teil der Rückleitungsadresse.",
     "oidc.field.sort_order": "Position auf der Anmeldeseite",
     "oidc.identity_fields_locked": "Über diesen Anbieter sind Konten verbunden, deshalb bleiben Issuer und Client-ID, wie sie sind. Für einen anderen Anbieter lege ihn neu an und schalte diesen ab.",
+    "oidc.changed_meanwhile": "Der Anbieter wurde geändert, während du ihn bearbeitet hast. Es wurde nichts gespeichert. Lade die Seite neu und ändere ihn erneut.",
     "oidc.client_secret_required": "Gib das Client-Geheimnis erneut ein: Es wird nicht an einen anderen Issuer gesendet.",
     "oidc.issuer.malformed": "Gib eine https-Adresse ohne Benutzername, Passwort oder Fragment an.",
     "oidc.issuer.not_https": "Der Issuer muss eine https-Adresse sein.",
