@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Mfa;
 
+use App\Concurrency\ConcurrencyBarrier;
 use App\Identity\DisabledSignIns;
 use App\Identity\Identity;
 use App\Models\User;
@@ -84,6 +85,7 @@ final class EnsureMfaSatisfied
     public function __construct(
         private readonly MfaPolicy $policy,
         private readonly DisabledSignIns $disabled,
+        private readonly ConcurrencyBarrier $barrier,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -92,6 +94,7 @@ final class EnsureMfaSatisfied
         if (! $user instanceof User || ! $request->hasSession()) {
             return $next($request);
         }
+        $this->barrier->reached('mfa.door');
         $context = SessionAuthContext::of($request->session(), $user);
         if (! $this->policy->requiredInSession($user, $context)) {
             $this->disabled->proved($user, $context, $request->session());

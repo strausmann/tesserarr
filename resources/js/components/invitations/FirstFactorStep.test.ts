@@ -142,6 +142,13 @@ describe('first factor step, recovery of an account that has a factor', () => {
         });
     });
 
+    it('offers to restore access, not to create an account', async () => {
+        await render({ needsUsername: false });
+        choosePassword();
+
+        expect(submit().textContent?.trim()).toBe('invitations.redeem.restore');
+    });
+
     it('asks for no tick when the account has no factor', async () => {
         await render({ needsUsername: false });
         choosePassword();

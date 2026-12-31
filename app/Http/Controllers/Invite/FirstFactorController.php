@@ -67,8 +67,8 @@ final class FirstFactorController extends Controller
 
     public function password(Request $request, int $invitation): RedirectResponse
     {
-        abort_unless($this->methods->enabled(LoginMethod::Password), 403, __('auth.method_disabled'));
         $reservation = $this->gate->current($request, $invitation);
+        $this->assertOn($request, $reservation, LoginMethod::Password);
         $valid = $request->validate([
             ...$this->usernameRules($reservation),
             'password' => ['required', 'string', 'confirmed', Password::defaults()],
@@ -82,8 +82,8 @@ final class FirstFactorController extends Controller
 
     public function passkeyOptions(Request $request, int $invitation, GenerateRegistrationOptions $generate): JsonResponse
     {
-        abort_unless($this->methods->enabled(LoginMethod::Passkey), 403, __('auth.method_disabled'));
         $reservation = $this->gate->current($request, $invitation);
+        $this->assertOn($request, $reservation, LoginMethod::Passkey);
         $valid = $request->validate($this->usernameRules($reservation));
         if ($reservation->kind !== InvitationKind::Recovery) {
             $reservation = $reservation->withUsername((string) $valid['username']);
@@ -98,8 +98,8 @@ final class FirstFactorController extends Controller
 
     public function passkey(Request $request, int $invitation): JsonResponse
     {
-        abort_unless($this->methods->enabled(LoginMethod::Passkey), 403, __('auth.method_disabled'));
         $reservation = $this->gate->current($request, $invitation);
+        $this->assertOn($request, $reservation, LoginMethod::Passkey);
         $valid = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'credential' => ['required', 'array'],
@@ -151,6 +151,9 @@ final class FirstFactorController extends Controller
                 // Nothing was used up and the reservation stays: tick the box and send it again.
                 throw ValidationException::withMessages(['second_factor_acknowledged' => __('invitations.redeem.second_factor_required')]);
             }
+            if ($refused->reason === InvitationNotRedeemable::METHOD_OFF) {
+                $this->giveBack($request, $reservation);
+            }
             Reservation::forget($request->session(), $reservation->invitationId);
             abort(403, __('invitations.redeem.reservation_gone'));
         }
@@ -172,6 +175,29 @@ final class FirstFactorController extends Controller
         }
 
         return $redeemed;
+    }
+
+    /** A way switched off since the link was reserved: the reservation is given back. */
+    private function assertOn(Request $request, Reservation $reservation, LoginMethod $method): void
+    {
+        if (! $this->methods->enabled($method)) {
+            $this->giveBack($request, $reservation);
+        }
+    }
+
+    /**
+     * Nothing was used up: the reservation ends, so that the link can be opened again at once and another way
+     * chosen, a provider's among them.
+     *
+     * @throws ValidationException
+     */
+    private function giveBack(Request $request, Reservation $reservation): never
+    {
+        $this->invitations->release($reservation);
+        Reservation::forget($request->session(), $reservation->invitationId);
+
+        throw ValidationException::withMessages(['token' => __('invitations.redeem.method_off')])
+            ->redirectTo(route($reservation->kind === InvitationKind::Setup ? 'setup.show' : 'invite.show'));
     }
 
     /** @return array<string, list<mixed>> */

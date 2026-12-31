@@ -41,6 +41,8 @@ final class AccountContainment
 
     public const RECOVERED = 'account_recovered';
 
+    public const RECOVERY_REJECTED = 'recovery_rejected';
+
     public function __construct(
         private readonly OpenLinks $links,
         private readonly EmailConfirmation $email,
@@ -66,7 +68,7 @@ final class AccountContainment
     }
 
     /**
-     * @param  string  $reason  LOCKED or RECOVERED, for the log
+     * @param  string  $reason  one of the constants, for the log
      * @return int how many links were revoked
      */
     public function contain(User $account, Actor $by, string $reason = self::LOCKED): int

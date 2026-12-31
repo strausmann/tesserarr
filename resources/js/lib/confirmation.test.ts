@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { toast } from 'svelte-sonner';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -18,6 +20,8 @@ import {
     ensureConfirmed,
     settleConfirmation,
 } from './confirmation.svelte';
+import de from '../../../lang/de.json';
+import en from '../../../lang/en.json';
 
 function answer(status: number, body: unknown = {}): typeof fetch {
     return vi.fn(
@@ -266,5 +270,24 @@ describe('confirmBeforeSubmit', () => {
         button.click();
         await vi.waitFor(() => expect(submitted).toHaveLength(2));
         expect(confirm).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('the names of the actions', () => {
+    const source = readFileSync(resolve(__dirname, 'confirmation.ts'), 'utf8');
+    const union = source.slice(
+        source.indexOf('export type SecurityAction'),
+        source.indexOf('export type ProofKind'),
+    );
+    const names = [...union.matchAll(/'([a-z_]+)'/g)].map(
+        (match) => 'confirmation.action.' + match[1],
+    );
+
+    it.each([
+        ['en', en as Record<string, string>],
+        ['de', de as Record<string, string>],
+    ])('has a name in %s for every action a dialog asks about', (_, lines) => {
+        expect(names).toContain('confirmation.action.answer_recovery');
+        expect(names.filter((name) => !lines[name])).toEqual([]);
     });
 });

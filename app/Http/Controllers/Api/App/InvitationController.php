@@ -121,6 +121,6 @@ final class InvitationController extends Controller
                 ['kind' => InvitationKind::Recovery->value, 'expires_at' => null],
             );
 
-        return $account ?? throw ValidationException::withMessages(['user' => __('validation.exists', ['attribute' => 'user'])]);
+        return $account ?? throw ValidationException::withMessages(['user' => __('validation.exists', ['attribute' => __('validation.attributes.user')])]);
     }
 }

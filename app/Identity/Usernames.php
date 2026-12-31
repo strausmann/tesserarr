@@ -44,6 +44,6 @@ final class Usernames
     /** Can $name (in its stored form) be taken for the name of an account other than $except? */
     public function looksTaken(string $name, ?int $except = null): bool
     {
-        return NameForm::lookAlikeOf($name, $this->all($except)) !== null;
+        return NameForm::lookAlikeOf($name, $this->all($except), ignoreAccents: true) !== null;
     }
 }

@@ -48,6 +48,15 @@ final class InvitationNotRedeemable extends RuntimeException
      */
     public const FACTOR_UNACKNOWLEDGED = 'factor_unacknowledged';
 
+    /**
+     * The identity waits for the account's own second factor (bound by auto-link) and the account has none:
+     * it could not be signed in, so nothing is used up.
+     */
+    public const OWN_FACTOR_MISSING = 'own_factor_missing';
+
+    /** The sign-in method was switched off while the redemption ran. */
+    public const METHOD_OFF = 'method_off';
+
     public function __construct(public readonly string $reason)
     {
         parent::__construct('invitation_not_redeemable');
@@ -59,8 +68,10 @@ final class InvitationNotRedeemable extends RuntimeException
      */
     public static function pageMessage(?Throwable $refusal): string
     {
-        return $refusal instanceof self && $refusal->reason === self::FACTOR_UNACKNOWLEDGED
-            ? __('invitations.redeem.second_factor_reopen')
-            : __('invitations.redeem.not_redeemable');
+        return __(match ($refusal instanceof self ? $refusal->reason : null) {
+            self::FACTOR_UNACKNOWLEDGED => 'invitations.redeem.second_factor_reopen',
+            self::OWN_FACTOR_MISSING => 'invitations.redeem.other_way',
+            default => 'invitations.redeem.not_redeemable',
+        });
     }
 }

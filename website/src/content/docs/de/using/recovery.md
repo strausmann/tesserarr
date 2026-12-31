@@ -66,6 +66,17 @@ Wird ein Wiederherstellungslink eingelöst, bekommt deine bestätigte Adresse ei
 und was zu tun ist, wenn du es nicht warst (sofort dem Betreiber Bescheid sagen). Sie geht an die Adresse und den
 PGP-Schlüssel, die du vorher hattest.
 
+Solange der neue Weg wartet, bietet *Mein Konto* eine Antwort, mit deinem Passkey oder der Authenticator-App
+bestätigt. **Das war ich nicht** entfernt das neue Passwort oder die neue Verknüpfung, meldet alle anderen Sitzungen ab,
+entzieht die API-Zugänge und wird protokolliert; es wird abgelehnt, wenn das Konto danach keinen Anmeldeweg mehr hätte.
+Deine bestätigte Adresse bekommt eine Mail, dass der neue Weg verworfen wurde. War die Wiederherstellung von dir,
+gibt es nichts zu drücken: Melde dich mit dem neuen Weg an und bestätige deinen zweiten Faktor, dann werden die alten
+Wege stillgelegt. Bis dahin kannst du deinen letzten zweiten Faktor nicht entfernen.
+
+Ein Link, dessen Anmeldung danach abgelehnt würde, wird nicht verbraucht: etwa bei einem Anbieter, der einen eigenen
+zweiten Faktor verlangt, den das Konto nicht hat, oder bei einer abgeschalteten Anmeldeart. Öffne den Link sofort erneut und
+wähle einen anderen Weg.
+
 Unter *Mein Konto* führt **Das Konto wurde wiederhergestellt** auf, was stillgelegt ist. Wähle **Wieder erlauben** für
 Bekanntes und **Entfernen** für den Rest, beides mit frischer Bestätigung (ohne zweiten Faktor: das neue Passwort oder
 eine frische Anmeldung beim Anbieter). Entfernen löscht auch die Sperre: Ist das automatische Verknüpfen an, kann

@@ -2,6 +2,7 @@
     import Eye from '@lucide/svelte/icons/eye';
     import EyeOff from '@lucide/svelte/icons/eye-off';
     import { Input } from '@/components/ui/input';
+    import { t } from '@/lib/i18n';
     import { cn } from '@/lib/utils';
 
     let { class: className = '', ...rest } = $props();
@@ -19,7 +20,7 @@
         type="button"
         onclick={() => (showPassword = !showPassword)}
         class="absolute inset-y-0 right-0 flex items-center rounded-r-md px-3 text-muted-foreground hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:outline-none"
-        aria-label={showPassword ? 'Hide password' : 'Show password'}
+        aria-label={showPassword ? t('password.hide') : t('password.show')}
         tabindex={-1}
     >
         {#if showPassword}
