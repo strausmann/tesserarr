@@ -76,6 +76,13 @@ final readonly class RestoreOutcome
                 $row['fingerprint'] === null ? '' : ' (key of the backup: '.$row['fingerprint'].')',
             );
         }
+        foreach ($carried->addresses as $row) {
+            $found[] = sprintf(match ($row['why']) {
+                'taken_over' => '  Account address of today taken over: #%d %s',
+                'removed' => '  Account address of the backup taken out, none is confirmed today: #%d %s',
+                'unconfirmed' => '  Account address not confirmed any more, it could not be compared: #%d %s',
+            }, $row['id'], TerminalText::safe($row['username']));
+        }
         if ($carried->withheldAgain) {
             $found[] = '  Mail without a PGP key is withheld again';
         }

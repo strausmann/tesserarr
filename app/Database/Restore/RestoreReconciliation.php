@@ -64,7 +64,7 @@ final class RestoreReconciliation
                         AuditAction::DatabaseRestored,
                         Actor::console(),
                         null,
-                        ($backup === null ? [] : ['backup' => $backup]) + $ended->toContext() + ($carried?->toContext() ?? []) + ($keys === null ? [] : ['pgp_unchecked' => $keys->with]),
+                        ($backup === null ? [] : ['backup' => $backup]) + $ended->toContext() + ($carried?->toContext() ?? []) + ($keys === null ? [] : ['pgp_unchecked' => $keys->with, 'addresses_unconfirmed' => $keys->addresses]),
                     ));
                 }
 

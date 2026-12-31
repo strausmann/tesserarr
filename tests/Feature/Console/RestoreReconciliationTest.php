@@ -14,6 +14,9 @@ use App\Mail\SignInPausedMail;
 use App\Mail\WithoutKeyPolicy;
 use App\Mfa\SignInEpoch;
 use App\Models\User;
+use App\Privacy\BlindIndex;
+use App\Privacy\EmailConfirmation;
+use App\Privacy\PiiEncrypter;
 use App\Satellites\Satellite;
 use App\Settings\Settings;
 use Illuminate\Database\Connection;
@@ -1370,3 +1373,116 @@ it('says that the PGP keys of the backup apply where nothing was compared', func
         ->and($row->pgp_key_facts)->toBeNull()
         ->and(AuditEntry::query()->where('action', 'database.restore')->sole()->context['pgp_unchecked'])->toBe(1);
 })->with(['without comparison', 'by hand'])->with([false, true]);
+
+/** Stores a confirmed account address as EmailConfirmation does, or takes it out. */
+function setAddress(User $user, ?string $address): void
+{
+    DB::table('account_email_claims')->where('user_id', $user->id)->delete();
+    DB::table('users')->where('id', $user->id)->update([
+        'email' => $address === null ? null : app(PiiEncrypter::class)->encrypt($address),
+        'email_bidx' => $address === null ? null : BlindIndex::of($address),
+        'email_confirmed_at' => $address === null ? null : now(),
+    ]);
+    if ($address !== null) {
+        DB::table('account_email_claims')->insert(['bidx' => BlindIndex::of($address), 'user_id' => $user->id, 'kind' => 'confirmed']);
+    }
+}
+
+function addressOf(User $user): ?string
+{
+    DB::purge('rec');
+
+    return User::query()->findOrFail($user->id)->confirmedEmail();
+}
+
+it('keeps the account address of today, not the one of the backup, and says so without naming an address', function (bool $dryRun) {
+    $replaced = account('replaced');
+    $removed = account('removed');
+    $gone = account('gone');
+    $same = account('same');
+    $left = account('left');
+    $right = account('right');
+    setAddress($replaced, 'old@example.invalid');
+    setAddress($removed, 'released@example.invalid');
+    setAddress($gone, 'gone@example.invalid');
+    setAddress($same, 'same@example.invalid');
+    setAddress($left, 'left@example.invalid');
+    setAddress($right, 'right@example.invalid');
+    takeBackup($this->live, $this->snapshot);
+    setAddress($replaced, 'new@example.invalid');
+    setAddress($removed, null);
+    setAddress($gone, null);
+    DB::table('users')->where('id', $gone->id)->delete();
+    setAddress($left, null);
+    setAddress($right, 'left@example.invalid');
+    setAddress($left, 'right@example.invalid');
+
+    $output = restoreOutput($dryRun ? ['--dry-run' => true] : []);
+
+    expect($output)->toContain('Account address of today taken over: #'.$replaced->id.' replaced')
+        ->toContain('Account address of the backup taken out, none is confirmed today: #'.$removed->id.' removed')
+        ->toContain('Account address of the backup taken out, none is confirmed today: #'.$gone->id.' gone')
+        ->toContain('Account address of today taken over: #'.$left->id.' left')
+        ->toContain('Account address of today taken over: #'.$right->id.' right')
+        ->not->toContain('#'.$same->id.' same')
+        ->not->toContain('@example');
+    if ($dryRun) {
+        expect(addressOf($replaced))->toBe('new@example.invalid');
+
+        return;
+    }
+    expect(addressOf($replaced))->toBe('new@example.invalid')
+        ->and(addressOf($removed))->toBeNull()
+        ->and(addressOf($gone))->toBeNull()
+        ->and(addressOf($same))->toBe('same@example.invalid')
+        ->and(addressOf($left))->toBe('right@example.invalid')
+        ->and(addressOf($right))->toBe('left@example.invalid');
+    // What signs in by an address and what mails a link to it goes by these two.
+    $confirmation = app(EmailConfirmation::class);
+    expect($confirmation->confirmedOwnerOf('old@example.invalid'))->toBeNull()
+        ->and($confirmation->confirmedOwnerOf('released@example.invalid'))->toBeNull()
+        ->and($confirmation->confirmedOwnerOf('new@example.invalid')?->id)->toBe($replaced->id)
+        ->and($confirmation->confirmedOwnerOf('left@example.invalid')?->id)->toBe($right->id);
+    $context = AuditEntry::query()->where('action', 'database.restore')->sole()->context;
+    expect($context['address_taken_over'])->toEqualCanonicalizing([$replaced->id, $left->id, $right->id])
+        ->and($context['address_removed'])->toEqualCanonicalizing([$removed->id, $gone->id])
+        ->and(json_encode($context))->not->toContain('@example');
+})->with(['restore' => [false], 'preview' => [true]]);
+
+it('confirms no address it could not compare', function (string $way) {
+    $user = account('somebody');
+    setAddress($user, 'somebody@example.invalid');
+    takeBackup($this->live, $this->snapshot);
+    if ($way === 'unreadable today') {
+        DB::table('users')->where('id', $user->id)->update(['email' => 'not a ciphertext']);
+        $output = restoreOutput();
+        expect($output)->toContain('Account address not confirmed any more, it could not be compared: #'.$user->id);
+    } else {
+        DB::table('instance_identity')->update(['instance_uuid' => (string) Str::uuid()]);
+        $output = restoreOutput(['--without-comparison' => true]);
+        expect($output)->toContain('Account addresses were not compared: 1 are not confirmed any more.');
+    }
+
+    expect($output)->not->toContain('@example')
+        ->and(addressOf($user))->toBeNull()
+        ->and(DB::table('account_email_claims')->where('user_id', $user->id)->count())->toBe(0);
+})->with(['unreadable today', 'without comparison']);
+
+// Before the addresses were confirmed, the column held the address as typed, and the migration that follows the
+// restore would take a verified one for confirmed.
+it('takes the address out of a backup from before addresses were confirmed', function () {
+    $user = account('early');
+    olderBackup($this->snapshot, '2026_11_27_100000');
+    DB::connection('rec_old')->table('users')->insert([
+        'id' => $user->id, 'username' => 'early', 'display_name' => 'Early', 'password' => 'hashed', 'email' => 'early@example.invalid',
+        'email_verified_at' => now(), 'created_at' => $user->created_at, 'updated_at' => $user->updated_at,
+    ]);
+    DB::purge('rec_old');
+    waitUntilUnused($this->snapshot);
+
+    $output = restoreOutput();
+
+    DB::purge('rec');
+    expect($output)->toContain('#'.$user->id.' early')->not->toContain('@example')
+        ->and(DB::table('users')->where('id', $user->id)->value('email'))->toBeNull();
+});

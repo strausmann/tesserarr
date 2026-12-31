@@ -38,7 +38,7 @@ it('signs a channel authorisation with the id of the account', function () {
     $response = $this->actingAs($user)->post('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => 'private-status'])->assertOk();
 
     $data = (string) $response->json('channel_data');
-    expect(json_decode($data, true))->toBe(['user_id' => (string) $user->id, 'epoch' => 0])
+    expect(json_decode($data, true))->toBe(['user_id' => (string) $user->id, 'epoch' => $user->sign_in_epoch])
         ->and($response->json('auth'))->toBe('tesserarr-test-key:'.hash_hmac('sha256', '1234.5678:private-status:'.$data, 'tesserarr-test-secret'));
 });
 

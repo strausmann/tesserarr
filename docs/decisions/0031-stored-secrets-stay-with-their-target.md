@@ -21,7 +21,8 @@ outside services differed in what they accepted as an answer.
 ## Decision
 
 1. A stored secret is used only for the target it was entered for (SMTP: host, port, user name and no weaker
-   encryption; OIDC: issuer; mail sign-in: the discovery the page shows). Otherwise it is asked for again.
+   encryption; OIDC: issuer; mail sign-in: the discovery the page shows; a connection: scheme, host, port and path).
+   Otherwise it is asked for again.
 2. A client of an outside service limits the size of the answer, takes no compressed one, uses no proxy from the
    environment and refuses the address ranges of one shared list (`AddressRanges`).
 3. A secret on a satellite goes to the configured address including its path.

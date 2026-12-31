@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Console\Support\TerminalText;
 use App\Database\Backup\DatabaseRestorer;
 use App\Database\Backup\DatabaseSwap;
 use App\Database\Backup\PreMigrateBackups;
@@ -472,7 +473,8 @@ final class RestoreCommand extends Command
     private function errorLines(array $lines): void
     {
         foreach ($lines as $line) {
-            $this->line('  '.OutputFormatter::escape($line));
+            // What pg_restore prints can quote the content of the backup: no control characters reach the terminal.
+            $this->line('  '.OutputFormatter::escape(TerminalText::safe($line)));
         }
     }
 

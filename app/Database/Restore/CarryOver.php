@@ -14,6 +14,7 @@ use App\Authorization\Roles;
 use App\Database\InstanceIdentity;
 use App\Mail\WithoutKeyPolicy;
 use App\Models\User;
+use App\Privacy\EmailConfirmation;
 use App\Satellites\JobStatus;
 use App\Satellites\Satellite;
 use Illuminate\Database\Connection;
@@ -85,6 +86,7 @@ final class CarryOver
         $this->reportWaysIn($backup, $now, $result);
         $this->signIn->apply($new, $backup, $now, $result);
         $this->carryKeys($new, $backup, $now, $result);
+        $this->carryAddresses($new, $backup, $now, $result);
         $this->withholdAgain($new, $backup, $now, $result);
 
         return $result;
@@ -149,6 +151,49 @@ final class CarryOver
             }
             if ($why !== null) {
                 $result->keys[] = ['id' => $id, 'username' => $account['username'], 'fingerprint' => $account['fingerprint'], 'why' => $why];
+            }
+        }
+    }
+
+    /**
+     * An address replaced or removed since the backup may be one somebody else reads now, so the one of the backup
+     * only counts where the database in use still has it (ADR-0034):
+     *
+     * - another confirmed address today is taken over;
+     * - none today (removed, released, or the account removed since): none;
+     * - it cannot be compared or read: not confirmed any more.
+     */
+    private function carryAddresses(Connection $new, AccessRecords $backup, AccessRecords $now, CarryOverResult $result): void
+    {
+        $clear = [];
+        $take = [];
+        foreach ($backup->accounts as $id => $account) {
+            $current = $this->stillThere($id, $backup, $now) ? $now->accounts[$id] : null;
+            $had = $account['address'];
+            $has = $current['address'] ?? null;
+            if ($current !== null && (! $current['addressKnown'] || $has === 'unreadable')) {
+                $why = $had === null ? null : 'unconfirmed';
+            } elseif ($has === null) {
+                $why = $had === null ? null : 'removed';
+            } elseif ($has === $had) {
+                $why = null;
+            } elseif (! $account['addressKnown']) {
+                $why = 'unconfirmed';
+            } else {
+                $why = 'taken_over';
+                $take[$id] = [(string) ($current['addressSealed'] ?? ''), (string) ($current['confirmedAt'] ?? '')];
+            }
+            if ($why === null) {
+                continue;
+            }
+            $clear[] = $id;
+            $result->addresses[] = ['id' => $id, 'username' => $account['username'], 'why' => $why];
+        }
+        // Where two accounts swapped, both are cleared before either gets its address of today.
+        $refused = EmailConfirmation::carryOverIn($new, $clear, $take);
+        foreach ($result->addresses as $key => $row) {
+            if (in_array($row['id'], $refused, true)) {
+                $result->addresses[$key]['why'] = 'unconfirmed';
             }
         }
     }

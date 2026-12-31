@@ -63,6 +63,14 @@ final class CarryOverResult
      */
     public array $keys = [];
 
+    /**
+     * Account addresses that did not stay as the backup holds them: today's one (`taken_over`), none because there is
+     * none today (`removed`), or not confirmed any more because it could not be compared (`unconfirmed`).
+     *
+     * @var list<array{id: int, username: string, why: 'taken_over'|'removed'|'unconfirmed'}> worker-safe: one object per run, never shared.
+     */
+    public array $addresses = [];
+
     /** Mail without a PGP key is withheld again. worker-safe: one object per run, never shared. */
     public bool $withheldAgain = false;
 
@@ -74,6 +82,12 @@ final class CarryOverResult
 
     /** @var list<array{id: int|null, username: string, what: string, remedy: string, command: string|null}> ways in the backup gives back, not changed. worker-safe: one object per run, never shared. */
     public array $returning = [];
+
+    /** @return list<int> */
+    private function addressIds(string $why): array
+    {
+        return array_column(array_filter($this->addresses, static fn (array $row): bool => $row['why'] === $why), 'id');
+    }
 
     /** @return list<int> */
     private function keyIds(string ...$why): array
@@ -106,6 +120,9 @@ final class CarryOverResult
             'pgp_removed' => $this->keyIds('removed'),
             'pgp_taken_over' => $this->keyIds('replaced', 'added'),
             'mail_held' => $this->keyIds('held'),
+            'address_taken_over' => $this->addressIds('taken_over'),
+            'address_removed' => $this->addressIds('removed'),
+            'address_unconfirmed' => $this->addressIds('unconfirmed'),
             'mail_withheld_again' => $this->withheldAgain,
             'rules_loosened' => count($this->loosened),
             'rights_regained' => $ids($this->rights),

@@ -98,6 +98,13 @@ class User extends Authenticatable implements PasskeyUser, PermissionSubject
     /** A stored key ends the hold on mail to the account (WithoutKeyPolicy::heldBack). */
     protected static function booted(): void
     {
+        // A session or cookie of an earlier account that had this number (ids are given out again after a restore)
+        // must never fit a new one (SignInEpoch): every account starts from its own random number.
+        self::creating(static function (User $user): void {
+            if (! array_key_exists('sign_in_epoch', $user->getAttributes())) {
+                $user->setAttribute('sign_in_epoch', random_int(1, 2 ** 52));
+            }
+        });
         self::saving(static function (User $user): void {
             if ($user->isDirty('pgp_public_key') && $user->pgp_public_key !== null) {
                 $user->setAttribute('mail_held_at', null);

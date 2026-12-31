@@ -1142,6 +1142,7 @@
     "mail.confirm.subject": "Confirm your email address",
     "mail.error.access_denied": "The sign-in was declined at the mail server.",
     "mail.error.account_gone": "The mail account was disconnected meanwhile. Set it up again.",
+    "mail.error.bad_host": "The host name has characters that are not allowed. Write an international name in its xn-- form.",
     "mail.error.connection": "The server did not answer in time.",
     "mail.error.credentials_in_url": "The address must not contain a user name or password.",
     "mail.error.cross_origin_redirect": "The session redirects to another server; Tesserarr does not send credentials there.",

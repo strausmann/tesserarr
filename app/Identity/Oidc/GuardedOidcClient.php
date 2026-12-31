@@ -11,6 +11,7 @@ use GuzzleHttp\Client;
 use GuzzleHttp\RequestOptions;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use Strausmann\JmapClient\Discovery\PinnedHost;
 use Strausmann\JmapClient\ResponseGuard;
 use Throwable;
 
@@ -61,6 +62,6 @@ final class GuardedOidcClient implements OidcHttpClient
     /** The CURLOPT_RESOLVE entry that pins $host:$port to $ip ("host:port:address", an IPv6 address in brackets). */
     public static function resolveEntry(string $host, int $port, string $ip): string
     {
-        return sprintf('%s:%d:%s', trim($host, '[]'), $port, str_contains($ip, ':') ? '['.$ip.']' : $ip);
+        return PinnedHost::entry($host, $port, [$ip]);
     }
 }

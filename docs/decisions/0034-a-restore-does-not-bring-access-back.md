@@ -52,6 +52,11 @@ would return in the state of the backup, undoing every revocation made since.
 11. Without a comparison (`--without-comparison`, `--after-manual-restore`) the keys of the backup apply. Each is marked
     as not checked, and the output counts the accounts with and without a key and names `mail.without_key`.
 
+12. A confirmed account address of the backup stays only when the same account has the same one today. Where it has
+    another one today, today's is taken over; where it has none (removed, released, or the account removed since), it
+    has none. An address that cannot be compared or read (also any without a comparison) is not confirmed any more. The
+    output names these accounts, never an address. So no link and no automatic assignment uses a former address.
+
 ## Rejected alternatives
 
 - Documentation only: a checklist is followed too late, the access is open as soon as the application starts.

@@ -351,9 +351,13 @@ it('leaves the test address nowhere in plain text, base64 or decoded session dat
     // The fingerprint of a PGP key leads to the key on a key server, and there to a name and an address.
     [$public] = TestKeys::pair();
     $fingerprint = RecipientKey::fromArmored($public)->fingerprint;
-    test()->actingAs($newcomer->refresh())->withSession(confirmedFor($newcomer, SecurityAction::PgpKey))
+    // Its own browser: a stored session of the flows above would replace what the sign-in writes.
+    sweepSignedInAs($newcomer->refresh());
+    sweepSameBrowser();
+    test()->withSession(confirmedFor($newcomer, SecurityAction::PgpKey))
         ->put('/account/pgp-key', ['pgp_public_key' => $public])->assertSessionHasNoErrors();
-    test()->actingAs($newcomer->refresh())->get('/account')->assertOk();
+    sweepSameBrowser();
+    test()->get('/account')->assertOk();
     expect($newcomer->refresh()->pgp_public_key)->not->toBeNull();
     foreach ([$fingerprint, strtolower($fingerprint)] as $needle) {
         expect(TableSweeper::find($needle))->toBe([], 'table, pgp fingerprint')

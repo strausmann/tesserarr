@@ -32,6 +32,7 @@ final class TestKeys
     {
         $key = self::$made[$kind] ??= match ($kind) {
             'normal' => OpenPGP::generateKey(['Test <recipient@example.invalid>'], self::PASSPHRASE, KeyType::Ecc, curve: Ecc::Ed25519),
+            'second' => OpenPGP::generateKey(['Second <second@example.invalid>'], self::PASSPHRASE, KeyType::Ecc, curve: Ecc::Ed25519),
             'sign-only' => OpenPGP::generateKey(['Sign <sign@example.invalid>'], self::PASSPHRASE, KeyType::Ecc, curve: Ecc::Ed25519, signOnly: true),
             'expired' => OpenPGP::generateKey(['Old <old@example.invalid>'], self::PASSPHRASE, KeyType::Ecc, curve: Ecc::Ed25519, keyExpiry: 86400, time: new DateTimeImmutable('-3 days')),
             'revoked' => self::revoked(),

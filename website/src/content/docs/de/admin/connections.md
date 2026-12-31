@@ -18,9 +18,10 @@ Wähle eine Art und **Hinzufügen**. Jede Verbindung hat:
 | API-Schlüssel | Verschlüsselt gespeichert, nie wieder angezeigt. Bei Plex meldest du dich an oder fügst ein Token ein. |
 | Ausführungsort | Nur Syncthing: die Zentrale oder ein [Satellit](/tesserarr/de/install/satellite/). |
 
-**Der Schlüssel geht nur dorthin, wofür er gespeichert wurde.** Änderst du Schema, Host oder Port einer Verbindung, gibst du
-den Schlüssel neu ein; ein gespeicherter Schlüssel wird nie an eine neue Adresse geschickt. Eine Änderung von Adresse,
-Schlüssel oder Ort setzt das letzte Testergebnis zurück. Eine Verbindung mit Schlüssel oder Token auf ein anderes Schema, einen anderen Host oder Port zu richten braucht außerdem einen frischen zweiten Faktor.
+**Der Schlüssel geht nur dorthin, wofür er gespeichert wurde.** Änderst du Schema, Host, Port oder Pfad einer Verbindung,
+gibst du den Schlüssel neu ein; ein gespeicherter Schlüssel wird nie an eine neue Adresse geschickt. Eine Änderung von
+Adresse, Schlüssel oder Ort setzt das letzte Testergebnis zurück. Eine Verbindung mit Schlüssel oder Token auf eine andere
+Adresse zu richten braucht außerdem einen frischen zweiten Faktor.
 
 ## Externe Adresse und der Link „Öffnen“
 

@@ -123,6 +123,28 @@ it('lets a request with a current session through, and one that is not the signe
     expect(true)->toBeTrue();
 });
 
+// A restore of an older backup gives account numbers out again; a session store outlives it.
+it('never lets a session of an earlier account with the same number fit a new one', function () {
+    $make = function (array $with = []): User {
+        $user = (new User)->forceFill($with + ['username' => 'sam', 'display_name' => 'Sam', 'password' => 'a-passphrase-for-tests']);
+        $user->save();
+
+        return $user;
+    };
+    $earlier = $make();
+    $session = new Store('old', new ArraySessionHandler(120));
+    $session->start();
+    SignInEpoch::remember($session, $earlier);
+    expect(SignInEpoch::outdated($session, $earlier))->toBeFalse();
+
+    $earlier->delete();
+    $new = $make(['id' => $earlier->id, 'username' => 'kim']);
+
+    expect(SignInEpoch::outdated($session, $new))->toBeTrue()
+        // A session without a number counts as 0, which no account the application creates has.
+        ->and(SignInEpoch::outdated(new Store('none', new ArraySessionHandler(120)), $new))->toBeTrue();
+});
+
 it('discards an open address change with the reset, so its link is refused afterwards', function () {
     $operator = User::factory()->operator()->create();
     app(Settings::class)->set(AccountEmailPolicy::SETTING, true, Actor::cli('test'));

@@ -49,6 +49,10 @@ final class HostGuard
             throw new HostNotAllowed('credentials_in_url');
         }
 
+        // Refused before anything is resolved: a name curl would rewrite is looked up past the pin (PinnedHost).
+        if (! PinnedHost::acceptsUrl($url) || ! PinnedHost::accepts($parts['host'])) {
+            throw new HostNotAllowed('bad_host');
+        }
         $host = strtolower(trim($parts['host'], '[]'));
         $port = (int) ($parts['port'] ?? 443);
         $addresses = filter_var($host, FILTER_VALIDATE_IP) !== false ? [$host] : $this->dns->addresses($host);
@@ -69,9 +73,7 @@ final class HostGuard
             return [];
         }
 
-        $pinned = implode(',', array_map(fn (string $ip) => str_contains($ip, ':') ? "[{$ip}]" : $ip, $addresses));
-
-        return ['curl' => [CURLOPT_RESOLVE => ["{$host}:{$port}:{$pinned}"]]];
+        return ['curl' => [CURLOPT_RESOLVE => [PinnedHost::entry($host, $port, $addresses)]]];
     }
 
     public static function isPublic(string $ip): bool
