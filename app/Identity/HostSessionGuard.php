@@ -44,7 +44,7 @@ final class HostSessionGuard extends SessionGuard
     /** The name of the framework's guard: the key in the session does not change with the class. */
     public function getName(): string
     {
-        return 'login_'.$this->name.'_'.sha1(SessionGuard::class);
+        return 'login_'.$this->name.'_'.sha1(SessionGuard::class); // nosemgrep: php.lang.security.weak-crypto.weak-crypto (the framework's cookie and session key names, not a secret)
     }
 
     public function getRecallerName(): string
@@ -55,7 +55,7 @@ final class HostSessionGuard extends SessionGuard
     /** The name without the prefix: what an installation over http uses, and what one over https used before. */
     public function plainRecallerName(): string
     {
-        return 'remember_'.$this->name.'_'.sha1(SessionGuard::class);
+        return 'remember_'.$this->name.'_'.sha1(SessionGuard::class); // nosemgrep: php.lang.security.weak-crypto.weak-crypto (the framework's cookie and session key names, not a secret)
     }
 
     /** What `__Host-` asks of a cookie: Secure, the whole site, no domain. The cookies take these from the session. */
