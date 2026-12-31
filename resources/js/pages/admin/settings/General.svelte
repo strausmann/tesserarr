@@ -14,6 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import AppHead from '@/components/AppHead.svelte';
     import Field from '@/components/ui/Field.svelte';
     import Segmented from '@/components/ui/Segmented.svelte';
+    import { copyText } from '@/lib/clipboard';
     import { t } from '@/lib/i18n';
 
     // General settings (Settings-General.dc.html, Settings-General-Phone.dc.html):
@@ -127,7 +128,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let copied = $state('');
     async function copy(id: string, text: string): Promise<void> {
         try {
-            await navigator.clipboard.writeText(text);
+            await copyText(text);
             copied = id;
             setTimeout(() => (copied = copied === id ? '' : copied), 1600);
         } catch {

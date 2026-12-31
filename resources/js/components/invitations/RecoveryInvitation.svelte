@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <script lang="ts">
     import Dialog from '@/components/ui/Dialog.svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
+    import { copyText } from '@/lib/clipboard';
     import { t } from '@/lib/i18n';
     import {
         issueInvitation,
@@ -28,7 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         issuedLinks = 0,
         switchedOff = 0,
         confirm = ensureConfirmed,
-        copy = (text: string) => navigator.clipboard.writeText(text),
+        copy = copyText,
     }: {
         userId: number;
         name: string;

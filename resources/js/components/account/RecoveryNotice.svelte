@@ -28,6 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <script lang="ts">
     import { page, router } from '@inertiajs/svelte';
+    import { tick } from 'svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import type { SecurityAction } from '@/lib/confirmation';
     import { t } from '@/lib/i18n';
@@ -62,12 +63,23 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const address = (entry: SwitchedOffEntry): string =>
         `/account/switched-off/${entry.way}${entry.id === null ? '' : `/${entry.id}`}`;
 
+    // Not state: a button that is disabled while the confirmation is asked cannot get the focus back.
+    let asking = false;
+    let pressed: HTMLElement | null = null;
+
     const callbacks = {
         preserveScroll: true,
         onSuccess: () => heading?.focus(),
         onError: (errors: Record<string, string>) =>
             (failed = errors.recovery ?? t('account.recovery.failed')),
-        onFinish: () => (busy = false),
+        onFinish: async () => {
+            busy = false;
+            if (failed) {
+                // The pressed button was disabled while the request ran, which took its focus.
+                await tick();
+                pressed?.focus();
+            }
+        },
     };
 
     /** After an action that closes what was pressed: the heading of the page. */
@@ -82,16 +94,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         label: string,
         send: () => void,
     ): Promise<void> {
-        if (busy) {
+        if (busy || asking) {
+            return;
+        }
+        asking = true;
+        failed = '';
+        pressed = document.activeElement as HTMLElement | null;
+        const proved = await ensureConfirmed(action, label);
+        asking = false;
+        if (!proved) {
             return;
         }
         busy = true;
-        failed = '';
-        if (!(await ensureConfirmed(action, label))) {
-            busy = false;
-
-            return;
-        }
         send();
     }
 

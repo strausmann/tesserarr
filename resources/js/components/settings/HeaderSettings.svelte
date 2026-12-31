@@ -26,7 +26,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let trust = $state('require_own');
     let busy = $state(false);
     const errors = $derived(
-        (page.props as { errors?: Record<string, string> }).errors ?? {},
+        (page.props as { errors?: { header?: Record<string, string> } }).errors
+            ?.header ?? {},
     );
     $effect.pre(() => {
         enabled = header.enabled;
@@ -47,9 +48,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
         busy = true;
         router.put('/settings/sign-in/header', next, {
+            errorBag: 'header',
             preserveScroll: true,
             // Refused (ADR-0025: accounts would be left without a way in): the switch shows the stored state again.
-            onError: () => (enabled = header.enabled),
+            onError: () => {
+                enabled = header.enabled;
+                trust = header.mfa_trust;
+            },
             onFinish: () => (busy = false),
         });
     }

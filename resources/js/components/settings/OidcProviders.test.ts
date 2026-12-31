@@ -24,6 +24,7 @@ vi.mock('@inertiajs/svelte', async (original) => ({
 }));
 
 const { default: OidcProviders } = await import('./OidcProviders.svelte');
+const { listed } = await import('./oidc-providers.test-support.svelte');
 
 const home: OidcProviderRow = {
     id: 7,
@@ -40,15 +41,21 @@ const home: OidcProviderRow = {
     auto_link_by_verified_email: false,
     logo: null,
     users: 4,
+    version: 'state-1',
     callback_url: 'https://tesserarr.example.org/auth/oidc/home/callback',
 };
 
 let app: ReturnType<typeof mount> | undefined;
 
 async function render(providers: OidcProviderRow[]): Promise<void> {
+    listed.providers = providers;
     app = mount(OidcProviders as Component<Record<string, unknown>>, {
         target: document.body,
-        props: { providers },
+        props: {
+            get providers() {
+                return listed.providers;
+            },
+        },
     });
     flushSync();
     await tick();
@@ -173,6 +180,10 @@ describe('OIDC providers of the sign-in settings', () => {
             client_secret: '',
         });
 
+        expect(inertia.router.put.mock.calls[0][2]).toMatchObject({
+            errorBag: 'oidc',
+        });
+
         document
             .querySelector<HTMLInputElement>('input[value="trust_if_proven"]')!
             .click();
@@ -290,15 +301,17 @@ describe('OIDC providers of the sign-in settings', () => {
     });
 
     it('shows the errors of the server under their fields', async () => {
-        inertia.page.props.errors = { issuer: 'not https' };
+        inertia.page.props.errors = { oidc: { issuer: 'not https' } };
         await render([]);
         expect(document.body.textContent).toContain('not https');
     });
 
     it('keeps the dialog open and shows the refusal when accounts would be left without a way in (ADR-0025)', async () => {
         inertia.page.props.errors = {
-            provider:
-                'Accounts that would be left without a way to sign in: 3.',
+            oidc: {
+                provider:
+                    'Accounts that would be left without a way to sign in: 3.',
+            },
         };
         await render([home]);
         (document.getElementById('oidc-7') as HTMLAnchorElement).click();
@@ -320,7 +333,10 @@ describe('OIDC providers of the sign-in settings', () => {
 
     it('shows the refusal of a switch-off under the list and sets the switch back', async () => {
         inertia.page.props.errors = {
-            enabled: 'Accounts that would be left without a way to sign in: 1.',
+            oidc: {
+                enabled:
+                    'Accounts that would be left without a way to sign in: 1.',
+            },
         };
         await render([home]);
         const toggle = document.querySelector<HTMLInputElement>(
@@ -331,8 +347,10 @@ describe('OIDC providers of the sign-in settings', () => {
         expect(toggle.checked).toBe(false);
 
         (
-            inertia.router.put.mock.calls[0][2] as { onError: () => void }
-        ).onError();
+            inertia.router.put.mock.calls[0][2] as { onFinish: () => void }
+        ).onFinish();
+        await tick();
+        await tick();
 
         expect(toggle.checked).toBe(true);
         expect(
@@ -342,5 +360,122 @@ describe('OIDC providers of the sign-in settings', () => {
         expect(toggle.getAttribute('aria-describedby')).toBe(
             'oidc-enabled-error',
         );
+    });
+
+    const finish = async (nth: number, result: 'onSuccess' | 'onError') => {
+        const options = inertia.router.put.mock.calls[nth][2] as Partial<
+            Record<'onSuccess' | 'onError' | 'onFinish', () => void>
+        >;
+        options[result]?.();
+        options.onFinish?.();
+        flushSync();
+        await tick();
+        await tick();
+    };
+    const switchOf = () =>
+        document.querySelector<HTMLInputElement>('input[role="switch"]')!;
+    const trustOf = (value: string) =>
+        document.querySelector<HTMLInputElement>(`input[value="${value}"]`)!;
+    const sent = (nth: number) =>
+        inertia.router.put.mock.calls[nth][1] as Record<string, unknown>;
+    const pickHome = async () => {
+        (document.getElementById('oidc-7') as HTMLAnchorElement).click();
+        flushSync();
+        await tick();
+    };
+    const saveForm = async () => {
+        const before = inertia.router.put.mock.calls.length;
+        buttonNamed('oidc.save').form!.requestSubmit();
+        await vi.waitFor(() =>
+            expect(inertia.router.put).toHaveBeenCalledTimes(before + 1),
+        );
+    };
+
+    it('shows the state the server holds after a refused change, not the one that was tried', async () => {
+        await render([home]);
+        trustOf('trust').click();
+        await vi.waitFor(() => expect(inertia.router.put).toHaveBeenCalled());
+        // Another operator switched the provider off: the answer brings that state.
+        listed.providers = [{ ...home, enabled: false, version: 'state-2' }];
+        flushSync();
+        await finish(0, 'onError');
+
+        expect(trustOf('require_own').checked).toBe(true);
+        expect(trustOf('trust').checked).toBe(false);
+        expect(switchOf().checked).toBe(false);
+    });
+
+    it('shows the stored state again when the request failed without an answer', async () => {
+        await render([home]);
+        switchOf().click();
+        await vi.waitFor(() => expect(inertia.router.put).toHaveBeenCalled());
+        (
+            inertia.router.put.mock.calls[0][2] as { onFinish: () => void }
+        ).onFinish();
+        await tick();
+        await tick();
+
+        expect(switchOf().checked).toBe(true);
+    });
+
+    it('sends the state it showed with a switch, and with the form the state the form was filled from', async () => {
+        await render([home]);
+        await pickHome();
+        listed.providers = [
+            { ...home, display_name: 'Theirs', version: 'state-2' },
+        ];
+        flushSync();
+
+        await saveForm();
+        expect(sent(0).version).toBe('state-1');
+
+        switchOf().click();
+        await vi.waitFor(() =>
+            expect(inertia.router.put).toHaveBeenCalledTimes(2),
+        );
+        expect(sent(1).version).toBe('state-2');
+        // The form was behind already: the own switch does not make it current.
+        listed.providers = [{ ...home, enabled: false, version: 'state-3' }];
+        flushSync();
+        await finish(1, 'onSuccess');
+        await saveForm();
+        expect(sent(2).version).toBe('state-1');
+    });
+
+    it('follows its own changes: a second save and a save after the own switch name the new state', async () => {
+        await render([home]);
+        await pickHome();
+        await saveForm();
+        listed.providers = [{ ...home, version: 'state-2' }];
+        flushSync();
+        await finish(0, 'onSuccess');
+        await saveForm();
+        expect(sent(1).version).toBe('state-2');
+        await finish(1, 'onSuccess');
+
+        switchOf().click();
+        await vi.waitFor(() =>
+            expect(inertia.router.put).toHaveBeenCalledTimes(3),
+        );
+        listed.providers = [{ ...home, enabled: false, version: 'state-3' }];
+        flushSync();
+        await finish(2, 'onSuccess');
+        await saveForm();
+        // The open form no longer switches the provider on again.
+        expect(sent(3)).toMatchObject({ version: 'state-3', enabled: false });
+    });
+
+    it('shows the refusal of the form next to its save button', async () => {
+        inertia.page.props.errors = { oidc: { enabled: 'changed meanwhile' } };
+        await render([home]);
+        await pickHome();
+        await saveForm();
+        listed.providers = [{ ...home, version: 'state-2' }];
+        flushSync();
+        await finish(0, 'onError');
+
+        const shown = document.querySelectorAll('#oidc-enabled-error');
+        expect(shown).toHaveLength(1);
+        expect(shown[0].closest('form')).not.toBeNull();
     });
 });

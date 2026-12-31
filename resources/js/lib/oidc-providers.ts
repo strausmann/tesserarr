@@ -32,6 +32,8 @@ export type OidcProviderRow = {
     logo: string | null;
     users: number;
     callback_url: string;
+    /** Which stored state this row shows; a change sends it back. */
+    version: string;
 };
 
 export type OidcProviderForm = {

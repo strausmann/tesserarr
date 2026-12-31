@@ -281,12 +281,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {t('users.detail.username', { name: account.username })}{#if
                     account.invited_at
                 }
-                    ·
+                    {' · '}
                     {t('users.detail.invited', {
                         date: date(account.invited_at),
                     })}
                 {/if}{#if account.recovered_at}
-                    ·
+                    {' · '}
                     {t('users.detail.recovered', {
                         date: date(account.recovered_at),
                     })}

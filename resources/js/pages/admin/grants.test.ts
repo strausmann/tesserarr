@@ -141,6 +141,11 @@ describe('Grants page', () => {
 
         expect(document.querySelectorAll('tbody tr').length).toBe(1);
         expect(document.querySelectorAll('.tr-grant-row').length).toBe(2);
+        expect(
+            document
+                .querySelector('.tr-grant-row')
+                ?.textContent?.replace(/\s+/g, ' '),
+        ).toMatch(/\S · \S/);
     });
 
     it('ticks all visible folders and sends one bulk request for the chosen account', async () => {

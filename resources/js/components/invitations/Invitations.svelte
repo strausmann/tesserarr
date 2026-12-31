@@ -10,6 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import type { DataColumn } from '@/lib/data-list';
     import Field from '@/components/ui/Field.svelte';
     import Segmented from '@/components/ui/Segmented.svelte';
+    import { copyText } from '@/lib/clipboard';
     import { locale, t } from '@/lib/i18n';
     import type { InvitationRow } from '@/lib/invitations';
     import {
@@ -35,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         canCreate,
         canRevoke,
         defaultDays = 7,
-        copy = (text: string) => navigator.clipboard.writeText(text),
+        copy = copyText,
         now = () => new Date(),
     }: {
         invitations?: InvitationRow[];

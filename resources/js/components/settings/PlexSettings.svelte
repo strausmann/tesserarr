@@ -22,7 +22,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let trust = $state('require_own');
     let busy = $state(false);
     const errors = $derived(
-        (page.props as { errors?: Record<string, string> }).errors ?? {},
+        (page.props as { errors?: { plex?: Record<string, string> } }).errors
+            ?.plex ?? {},
     );
     $effect.pre(() => {
         enabled = plex.enabled;
@@ -43,9 +44,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
         busy = true;
         router.put('/settings/sign-in/plex', next, {
+            errorBag: 'plex',
             preserveScroll: true,
             // Refused (ADR-0025: accounts would be left without a way in): the switch shows the stored state again.
-            onError: () => (enabled = plex.enabled),
+            onError: () => {
+                enabled = plex.enabled;
+                trust = plex.mfa_trust;
+            },
             onFinish: () => (busy = false),
         });
     }

@@ -151,7 +151,9 @@ describe('Passkeys in My account', () => {
     it('lists each passkey with when it was added and last used', async () => {
         await render();
         expect(document.body.textContent).toContain('Laptop');
-        expect(document.body.textContent).toContain('account.passkeys.used');
+        expect(document.body.textContent?.replace(/\s+/g, ' ')).toContain(
+            'account.passkeys.added · account.passkeys.used',
+        );
     });
 
     it('adds a passkey after the confirmation and reloads the list', async () => {

@@ -42,11 +42,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // The provider whose switch was used last: its switch is described by the refusal under the list.
     let switched = $state<number | null>(null);
     const errors = $derived(
-        (page.props as { errors?: Record<string, string> }).errors ?? {},
+        (page.props as { errors?: { oidc?: Record<string, string> } }).errors
+            ?.oidc ?? {},
     );
 
     let picked = $state<number | null>(null);
     let form = $state<OidcProviderForm>(emptyForm());
+    // The state of the provider the form was filled from: the server refuses the save when it is no longer stored.
+    let formVersion = $state<string | null>(null);
+    // Where the last change came from: its refusal is shown there.
+    let fromForm = $state(false);
     let slugTouched = $state(false);
     let busy = $state(false);
     let removing = $state(false);
@@ -57,6 +62,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     function pick(row: OidcProviderRow): void {
         picked = row.id;
         form = formOf(row);
+        formVersion = row.version;
         slugTouched = true;
         void focusForm();
     }
@@ -102,15 +108,23 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         busy = true;
+        fromForm = true;
+        switched = null;
         const options = {
             preserveScroll: true,
+            errorBag: 'oidc',
             onFinish: () => (busy = false),
         };
         if (current) {
             router.put(
                 `/settings/sign-in/oidc/${current.id}`,
-                payload(form),
-                options,
+                { ...payload(form), version: formVersion },
+                {
+                    ...options,
+                    onSuccess: () => {
+                        formVersion = current?.version ?? null;
+                    },
+                },
             );
         } else {
             router.post('/settings/sign-in/oidc', payload(form), options);
@@ -127,28 +141,53 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
         const next = { ...formOf(row), ...patch };
         if (!(await confirmed(next, row))) {
-            // Cancelled: the radio group shows the stored trust again.
-            const stored = document.querySelector<HTMLInputElement>(
-                `input[name="trust-${row.id}"][value="${row.mfa_trust}"]`,
-            );
-            if (stored) {
-                stored.checked = true;
-            }
+            await showStored(row.id);
 
             return;
         }
-        router.put(`/settings/sign-in/oidc/${row.id}`, payload(next), {
-            preserveScroll: true,
-            // Refused (ADR-0025: accounts would be left without a way in): the switch shows the stored state again.
-            onError: () => {
-                const stored = document.querySelector<HTMLInputElement>(
-                    `input[data-switch="${row.id}"]`,
-                );
-                if (stored) {
-                    stored.checked = row.enabled;
-                }
+        fromForm = false;
+        // Only a form that is still current follows the own switch; one already behind stays refused.
+        const followed = picked === row.id && formVersion === row.version;
+        router.put(
+            `/settings/sign-in/oidc/${row.id}`,
+            { ...payload(next), version: row.version },
+            {
+                preserveScroll: true,
+                errorBag: 'oidc',
+                onSuccess: () => {
+                    if (followed && current) {
+                        form.enabled = current.enabled;
+                        form.mfa_trust = current.mfa_trust;
+                        formVersion = current.version;
+                    }
+                },
+                onFinish: () => showStored(row.id),
             },
-        });
+        );
+    }
+
+    /**
+     * The switch and the trust of one provider show what the server holds:
+     * after a cancel, a refusal or a failed request the browser still shows
+     * the choice that was tried.
+     */
+    async function showStored(id: number): Promise<void> {
+        await tick();
+        const row = providers.find((p) => p.id === id);
+        if (!row) {
+            return;
+        }
+        const toggle = document.querySelector<HTMLInputElement>(
+            `input[data-switch="${id}"]`,
+        );
+        if (toggle) {
+            toggle.checked = row.enabled;
+        }
+        document
+            .querySelectorAll<HTMLInputElement>(`input[name="trust-${id}"]`)
+            .forEach(
+                (radio) => (radio.checked = radio.value === row.mfa_trust),
+            );
     }
 
     /** Uploads the chosen image as the provider's logo at once; the server checks its content. */
@@ -163,6 +202,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             { logo: file },
             {
                 preserveScroll: true,
+                errorBag: 'oidc',
                 forceFormData: true,
                 onFinish: () => (field.value = ''),
             },
@@ -173,6 +213,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         if (current) {
             router.delete(`/settings/sign-in/oidc/${current.id}/logo`, {
                 preserveScroll: true,
+                errorBag: 'oidc',
             });
         }
     }
@@ -193,6 +234,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
         router.delete(`/settings/sign-in/oidc/${id}`, {
             preserveScroll: true,
+            errorBag: 'oidc',
             onSuccess: () => {
                 removing = false;
                 addNew();
@@ -302,7 +344,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 </li>
             {/each}
         </ul>
-        {#if errors.enabled}
+        {#if errors.enabled && !fromForm}
             <p id="oidc-enabled-error" class="tr-field-error" role="alert">
                 {errors.enabled}
             </p>
@@ -422,6 +464,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             >
                 {t('oidc.field.auto_link_warning')}
             </p>
+            {#if errors.enabled && fromForm}
+                <p id="oidc-enabled-error" class="tr-field-error" role="alert">
+                    {errors.enabled}
+                </p>
+            {/if}
             <div class="flex flex-wrap items-center gap-3">
                 <button
                     type="submit"

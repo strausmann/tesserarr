@@ -10,6 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { Link } from '@inertiajs/svelte';
     import { onMount } from 'svelte';
     import AppHead from '@/components/AppHead.svelte';
+    import { copyText } from '@/lib/clipboard';
     import { t } from '@/lib/i18n';
     import { codesAsText, freshRecoveryCodes } from '@/lib/mfa';
 
@@ -27,7 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         waiting = false,
         remaining = 0,
         total = 10,
-        copy = (text: string) => navigator.clipboard.writeText(text),
+        copy = copyText,
         fetchCodes = () => freshRecoveryCodes(),
     }: {
         waiting?: boolean;

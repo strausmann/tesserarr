@@ -90,7 +90,7 @@ describe('Plex settings', () => {
         expect(inertia.router.put).toHaveBeenCalledWith(
             '/settings/sign-in/plex',
             { enabled: true, mfa_trust: 'require_own' },
-            expect.objectContaining({ preserveScroll: true }),
+            expect.objectContaining({ preserveScroll: true, errorBag: 'plex' }),
         );
     });
 
@@ -134,15 +134,30 @@ describe('Plex settings', () => {
         expect(save().disabled).toBe(false);
     });
 
+    it('keeps a refusal of another panel off its own switch', async () => {
+        inertia.page.props.errors = {
+            enabled: 'x',
+            oidc: { enabled: 'theirs' },
+        };
+        await render(off);
+
+        expect(document.body.textContent).not.toContain('theirs');
+        expect(document.querySelector('[id$="-enabled-error"]')).toBeNull();
+    });
+
     it('shows the refusal next to the switch and puts the switch back (ADR-0025)', async () => {
         inertia.page.props.errors = {
-            enabled: 'Accounts that would be left without a way to sign in: 2.',
+            plex: {
+                enabled:
+                    'Accounts that would be left without a way to sign in: 2.',
+            },
         };
         await render({ ...off, enabled: true });
         const toggle = document.querySelector<HTMLInputElement>(
             'input[type="checkbox"]',
         )!;
         toggle.click();
+        radios()[1].click();
         flushSync();
         await submit();
         expect(toggle.checked).toBe(false);
@@ -153,6 +168,9 @@ describe('Plex settings', () => {
         flushSync();
 
         expect(toggle.checked).toBe(true);
+        // The trust tried along with it is taken back too.
+        expect(radios()[0].checked).toBe(true);
+        expect(radios()[1].checked).toBe(false);
         expect(
             document.querySelector('#plex-enabled-error')?.textContent,
         ).toContain('left without a way to sign in: 2');

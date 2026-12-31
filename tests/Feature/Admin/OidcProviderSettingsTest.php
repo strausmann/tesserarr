@@ -8,6 +8,7 @@ declare(strict_types=1);
 use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Authorization\Roles;
+use App\Http\Controllers\Admin\OidcProviderController;
 use App\Identity\AttachReason;
 use App\Identity\Identity;
 use App\Identity\IdentityClaim;
@@ -262,3 +263,48 @@ it('answers not found for a provider that is gone by the time it is locked', fun
     'saving' => ['put', 'settings.oidc.update'],
     'deleting' => ['delete', 'settings.oidc.destroy'],
 ]);
+
+/* A tab that was left open sends the state it showed (`version`); the row read by the same request says nothing about it. */
+function shownVersion(string $slug = 'home'): string
+{
+    $rows = collect(OidcProviderController::listing())->keyBy('slug');
+
+    return (string) $rows[$slug]['version'];
+}
+
+it('refuses a change made from a state of the provider that is no longer stored', function (array $meanwhile) {
+    $provider = oidcProvider('home');
+    $shown = shownVersion();
+    OidcProvider::query()->findOrFail($provider->getKey())->forceFill($meanwhile)->save();
+
+    ($this->proved)()->put(route('settings.oidc.update', $provider), oidcForm(['display_name' => 'From the old tab', 'version' => $shown]))
+        ->assertSessionHasErrors(['enabled' => __('oidc.changed_meanwhile')]);
+
+    expect($provider->fresh()?->display_name)->not->toBe('From the old tab')
+        ->and(AuditEntry::query()->where('action', AuditAction::OidcProviderChanged->value)->exists())->toBeFalse()
+        ->and(session('confirmation.proofs'))->not->toBeEmpty();
+})->with([
+    'its trust' => [['mfa_trust' => 'trust']],
+    'its switch' => [['enabled' => false]],
+    'its secret' => [['client_secret' => 'another-synthetic-secret']],
+]);
+
+it('saves a change made from the stored state, and one that names no state', function () {
+    $provider = oidcProvider('home');
+
+    ($this->proved)()->put(route('settings.oidc.update', $provider), oidcForm(['display_name' => 'Current tab', 'version' => shownVersion()]))->assertSessionHasNoErrors();
+    expect($provider->fresh()?->display_name)->toBe('Current tab');
+
+    ($this->proved)()->put(route('settings.oidc.update', $provider), oidcForm(['display_name' => 'No state named']))->assertSessionHasNoErrors();
+    expect($provider->fresh()?->display_name)->toBe('No state named');
+});
+
+it('gives the settings page a state per provider that tells nothing about the secret', function () {
+    oidcProvider('home');
+    $first = shownVersion();
+    $raw = (string) DB::table('oidc_providers')->value('client_secret');
+
+    expect($first)->toMatch('/\A[0-9a-f]{64}\z/')->not->toBe(hash('sha256', $raw))
+        ->and(shownVersion())->toBe($first);
+    $this->get(route('settings.sign-in.edit'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('oidc.0.version', $first));
+});

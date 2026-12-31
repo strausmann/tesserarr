@@ -161,4 +161,29 @@ describe('Recovery codes', () => {
         expect(document.body.textContent).toContain('account.codes.left');
         expect(document.body.textContent).toContain('account.codes.shown_once');
     });
+
+    it('copies all codes over plain http, where the browser has no clipboard object', async () => {
+        const exec = vi.fn(() => true);
+        Object.defineProperty(document, 'execCommand', {
+            configurable: true,
+            value: exec,
+        });
+        vi.stubGlobal('navigator', {});
+        await render({
+            waiting: true,
+            remaining: 10,
+            total: 10,
+            fetchCodes: async () => codes,
+        });
+        await settle();
+        const copyButton = [...document.querySelectorAll('button')].find(
+            (b) => b.textContent === 'account.codes.copy',
+        )!;
+        copyButton.click();
+        await settle();
+        vi.unstubAllGlobals();
+
+        expect(exec).toHaveBeenCalledWith('copy');
+        expect(copyButton.textContent).toBe('account.codes.copied');
+    });
 });

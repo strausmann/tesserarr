@@ -107,6 +107,12 @@ final class OidcProviderController extends Controller
     {
         // Looked up here, after `can:`: an account without the permission learns nothing about ids.
         $oidcProvider = OidcProvider::query()->findOrFail($provider);
+        // A form sends the state it showed: the row read just now says nothing about a tab that was left open.
+        // A caller that names none is answered as before.
+        $shown = $request->validate(['version' => ['sometimes', 'string', 'max:64']])['version'] ?? null;
+        if ($shown !== null && ! hash_equals(self::version($oidcProvider), $shown)) {
+            throw ValidationException::withMessages(['enabled' => __('oidc.changed_meanwhile')]);
+        }
         $valid = $this->validated($request, $oidcProvider);
         $before = $this->securityValues($oidcProvider);
         $oidcProvider->fill($valid);
@@ -256,6 +262,14 @@ final class OidcProviderController extends Controller
         }
     }
 
+    /** Which stored state of the settings a page showed. Keyed: the stored secret is part of it, encrypted. */
+    private static function version(OidcProvider $provider): string
+    {
+        $state = array_map(fn (string $field) => $provider->getRawOriginal($field), [...self::FIELDS, 'client_secret']);
+
+        return hash_hmac('sha256', json_encode($state, JSON_THROW_ON_ERROR), (string) config('app.key'));
+    }
+
     private function hasIdentities(OidcProvider $provider): bool
     {
         return Identity::query()->where('method', LoginMethod::Oidc->value)->where('provider_key', $provider->key())->exists();
@@ -316,6 +330,7 @@ final class OidcProviderController extends Controller
             'sort_order' => $p->sort_order,
             'auto_link_by_verified_email' => $p->auto_link_by_verified_email,
             'logo' => $logos[(int) $p->getKey()] ?? null,
+            'version' => self::version($p),
             'users' => (int) ($counts[$p->key()] ?? 0),
             'callback_url' => OidcLoginController::redirectUri($p),
         ])->all());

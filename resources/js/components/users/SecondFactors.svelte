@@ -7,6 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { mailNotice } from '@/lib/invitations';
     import type { MailDelivery } from '@/lib/invitations';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
+    import { copyText } from '@/lib/clipboard';
     import { locale, t } from '@/lib/i18n';
     import { resetFactor } from '@/lib/mfa';
     import type { ResetFactor } from '@/lib/mfa';
@@ -43,7 +44,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         openLinks = 0,
         issuedLinks = 0,
         confirm = ensureConfirmed,
-        copy = (text: string) => navigator.clipboard.writeText(text),
+        copy = copyText,
         onreset,
     }: {
         userId: number;
