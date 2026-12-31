@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Settings\SettingKey;
 use App\Settings\SettingsRegistry;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Every recovery link is announced to the confirmed address of the account it
@@ -36,6 +37,14 @@ final class RecoveryNotice
     ) {}
 
     public function send(int $userId, Actor $by): void
+    {
+        // Called while the link is being made: the key is checked and the mail queued once the outermost transaction
+        // has committed, so that no lock waits for the check (KeyCheck refuses inside one) and a change that fails
+        // announces nothing.
+        DB::afterCommit(fn () => $this->announce($userId, $by));
+    }
+
+    private function announce(int $userId, Actor $by): void
     {
         $user = User::query()->find($userId);
         $address = $user?->confirmedEmail();

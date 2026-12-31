@@ -42,9 +42,9 @@ use App\Privacy\AccountEmailPolicy;
 use App\Privacy\AccountEmailState;
 use App\Privacy\EmailAlreadyClaimed;
 use App\Privacy\EmailClaimThrottled;
-use App\Privacy\EmailKeyCheckRunning;
 use App\Privacy\EmailConfirmation;
 use App\Privacy\EmailEntryDisabled;
+use App\Privacy\EmailKeyCheckRunning;
 use App\Privacy\EmailKeyRequired;
 use App\Privacy\EmailKeyUnusable;
 use App\Privacy\EmailReservationBlocked;
@@ -288,7 +288,7 @@ final class UserController extends Controller
     }
 
     /**
-     * The operator enters an account address for somebody (task 8a). It
+     * The operator enters an account address for somebody (task 8a), with a fresh confirmation (route). It
      * counts once its owner opened the link; a confirmed old address stays
      * valid until then and is told about the change. Like every change of an
      * account, it needs the permissions the account holds.

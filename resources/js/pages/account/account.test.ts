@@ -4,6 +4,7 @@
 import { flushSync, mount, tick, unmount } from 'svelte';
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ensureConfirmed } from '@/lib/confirmation.svelte';
 
 const inertia = vi.hoisted(() => ({
     page: { props: {} as Record<string, unknown>, url: '/' },
@@ -550,10 +551,17 @@ describe('User detail', () => {
 
         type('bob@example.org');
         button('users.detail.email_save')!.click();
-        expect(inertia.router.put).toHaveBeenCalledWith(
-            '/users/7/email',
-            { email: 'bob@example.org' },
-            expect.anything(),
+        await vi.waitFor(() =>
+            expect(inertia.router.put).toHaveBeenCalledWith(
+                '/users/7/email',
+                { email: 'bob@example.org' },
+                expect.anything(),
+            ),
+        );
+        // An address for an account only after a fresh confirmation (ADR-0030).
+        expect(ensureConfirmed).toHaveBeenCalledWith(
+            'account_email',
+            'confirmation.action.account_email',
         );
 
         button('account.email.release')!.click();

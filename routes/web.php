@@ -162,7 +162,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Administration (Users.dc.html, User-Detail.dc.html, Roles.dc.html, Audit.dc.html).
     Route::get('users', [UserController::class, 'index'])->middleware('can:users.view')->name('users.index');
     Route::get('users/{user}', [UserController::class, 'show'])->middleware('can:users.view')->name('users.show');
-    Route::put('users/{user}/email', [UserController::class, 'updateEmail'])->middleware('can:users.manage')->defaults('audited', true)->name('users.email');
+    Route::put('users/{user}/email', [UserController::class, 'updateEmail'])->middleware(['can:users.manage', 'confirmed:account_email'])->defaults('audited', true)->name('users.email');
     Route::delete('users/{user}/email/pending', [UserController::class, 'releaseEmail'])->middleware('can:users.manage')->defaults('audited', true)->name('users.email.release');
     Route::put('users/{user}/role', [UserController::class, 'updateRole'])->middleware(['can:users.manage', 'confirmed:change_role'])->defaults('audited', true)->name('users.role');
     Route::post('users/{user}/lock', [UserController::class, 'lock'])->middleware('can:users.manage')->defaults('audited', true)->name('users.lock');

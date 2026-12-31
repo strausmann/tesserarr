@@ -28,6 +28,8 @@ enum SecurityAction: string
     case RegenerateRecoveryCodes = 'regenerate_recovery_codes';
     case LinkIdentity = 'link_identity';
     case ChangeEmail = 'change_email';
+    // An operator enters the address of an account (ADR-0030): where its mail goes from then on.
+    case AccountEmail = 'account_email';
     case IssueToken = 'issue_token';
     case MailSettings = 'mail_settings';
     case PgpKey = 'pgp_key';

@@ -487,6 +487,7 @@
     "confirmation.action.recovery_link": "Einen Wiederherstellungslink erzeugen: einen Weg in ein anderes Konto.",
     "confirmation.action.reset_factors": "Einen zweiten Faktor eines anderen Kontos entfernen.",
     "confirmation.action.change_email": "Deine bestätigte E-Mail-Adresse ändern.",
+    "confirmation.action.account_email": "Die E-Mail-Adresse eines Kontos eintragen.",
     "confirmation.action.change_password": "Dein Passwort ändern.",
     "confirmation.action.connection_address": "Eine Verbindung mit gespeichertem Schlüssel auf eine andere Adresse richten.",
     "confirmation.action.remove_account": "Ein Konto endgültig entfernen.",

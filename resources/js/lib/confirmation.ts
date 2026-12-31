@@ -24,6 +24,7 @@ export type SecurityAction =
     | 'regenerate_recovery_codes'
     | 'link_identity'
     | 'change_email'
+    | 'account_email'
     | 'issue_token'
     | 'mail_settings'
     | 'pgp_key'

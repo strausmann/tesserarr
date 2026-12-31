@@ -20,6 +20,7 @@ use App\Privacy\EmailConfirmation;
 use App\Settings\Settings;
 use Database\Seeders\RolesSeeder;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Tests\Support\Mail\TestKeys;
 
@@ -130,6 +131,34 @@ it('withholds the announcement only for a key that certainly cannot be used, and
     Mail::assertNotQueued(RecoveryLinkIssuedMail::class);
     $entry = AuditEntry::query()->where('action', AuditAction::MailWithheldNoKey->value)->sole();
     expect(json_encode($entry->toArray()))->toContain('recovery_notice')->toContain('expired');
+});
+
+it('refuses to check or to seal inside a transaction', function () {
+    foreach ([fn (KeyCheck $check) => $check->facts(trim($this->public)), fn (KeyCheck $check) => $check->seal(trim($this->public), 'hello')] as $call) {
+        expect(fn () => DB::transaction(fn () => $call(app(KeyCheck::class))))->toThrow(LogicException::class);
+    }
+});
+
+it('checks the key for the announcement only after the outermost transaction, and announces nothing for one that fails', function () {
+    $checks = countedChecks();
+    $inside = null;
+    try {
+        DB::transaction(function () use ($checks, &$inside) {
+            recoveryLinkWithKey($this->public);
+            $inside = $checks();
+            throw new RuntimeException('the change around the link fails');
+        });
+    } catch (RuntimeException) {
+    }
+    expect($inside)->toBe(0)->and($checks())->toBe(0);
+    Mail::assertNothingQueued();
+
+    DB::transaction(function () use (&$inside, $checks) {
+        recoveryLinkWithKey($this->public);
+        $inside = $checks();
+    });
+    expect($inside)->toBe(0)->and($checks())->toBe(1);
+    Mail::assertQueued(RecoveryLinkIssuedMail::class);
 });
 
 it('does not count the sealing of a mail as a check of the account', function () {

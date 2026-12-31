@@ -11,6 +11,7 @@ use App\Mfa\LiveSession;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use LogicException;
 use SensitiveParameter;
 use Symfony\Component\Process\Exception\ExceptionInterface as ProcessException;
 use Symfony\Component\Process\PhpExecutableFinder;
@@ -27,6 +28,7 @@ use Symfony\Component\Process\Process;
  * outside and needs none of the secrets of this one. No more than SLOTS run at
  * once for the web requests, and as many for the console and the queue, so
  * that requests cannot take the worker's turn, and one of their key checks per signed-in account.
+ * It refuses to run inside a database transaction.
  */
 final class KeyCheck
 {
@@ -91,6 +93,11 @@ final class KeyCheck
      */
     private function work(#[SensitiveParameter] string $armored, #[SensitiveParameter] string $message): array
     {
+        // Never inside a transaction: the check takes seconds, the rows it holds would wait for it, and with the cache
+        // in the database the slot it takes would stay uncommitted, so that others wait for it instead of taking a free one.
+        if (app('db.transactions')->callbackApplicableTransactions()->isNotEmpty()) {
+            throw new LogicException('A public key is checked before a transaction, never inside one.');
+        }
         $slot = $this->slot();
 
         try {

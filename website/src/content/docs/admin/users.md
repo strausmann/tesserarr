@@ -14,7 +14,7 @@ Every person who uses Tesserarr has one account. New accounts come in through an
 - **Display name.** The name others see. Control characters are refused.
 - **Account address.** Optional. It counts once its owner opened the link sent to it, and it is unique: one address,
   one account. It is encrypted at rest. An operator can enter one on the user's page (*Save and send confirmation
-  link*); see [Personal data](/tesserarr/admin/privacy/) for the rules.
+  link*), with a fresh confirmation by second factor; see [Personal data](/tesserarr/admin/privacy/) for the rules.
 - **Address at the provider.** When someone signs in through a provider (OIDC, Plex), Tesserarr keeps the address the
   provider reported with that sign-in method. The user's page shows it separately from the account address. It is not
   unique, and no sign-in changes the account address.

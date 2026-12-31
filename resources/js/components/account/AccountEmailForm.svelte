@@ -78,16 +78,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
               }),
     );
 
-    // Changing a confirmed own address needs a fresh second factor (task 11);
-    // the first address does not, nor an operator's change of another account.
+    // Changing a confirmed own address needs a fresh second factor (task 11), the first one does not. An operator's
+    // entry for an account always needs one (ADR-0030).
     async function send(address: string): Promise<void> {
+        const proof =
+            action !== '/account/email'
+                ? 'account_email'
+                : email.confirmed !== null
+                  ? 'change_email'
+                  : null;
         if (
-            email.confirmed !== null &&
-            action === '/account/email' &&
-            !(await ensureConfirmed(
-                'change_email',
-                t('confirmation.action.change_email'),
-            ))
+            proof !== null &&
+            !(await ensureConfirmed(proof, t(`confirmation.action.${proof}`)))
         ) {
             return;
         }

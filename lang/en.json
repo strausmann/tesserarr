@@ -487,6 +487,7 @@
     "confirmation.action.recovery_link": "Make a recovery link: a way into another account.",
     "confirmation.action.reset_factors": "Remove a second factor of another account.",
     "confirmation.action.change_email": "Change your confirmed email address.",
+    "confirmation.action.account_email": "Enter the email address of an account.",
     "confirmation.action.change_password": "Change your password.",
     "confirmation.action.connection_address": "Point a connection with a stored key at another address.",
     "confirmation.action.remove_account": "Remove an account for good.",
