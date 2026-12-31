@@ -55,6 +55,10 @@ export async function setHeaderSignIn(
                 (await saved).status(),
                 'switching the method off',
             ).toBeLessThan(400);
+            // A refusal of the form comes back as a redirect too: only the message says it was saved.
+            await expect(
+                page.getByText('Kopfzeilen-Anmeldung gespeichert.'),
+            ).toBeVisible();
         }
     } finally {
         await operator.close();

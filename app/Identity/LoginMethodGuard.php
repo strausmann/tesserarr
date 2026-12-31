@@ -214,19 +214,23 @@ final class LoginMethodGuard
         $password = $this->settings->enabled(LoginMethod::Password);
         $passkey = $this->settings->enabled(LoginMethod::Passkey);
 
-        // DisabledSignIns::pending() in SQL: a noted way the account no longer has is none.
-        $waiting = "(users.recovery_pending is not null and case users.recovery_pending->>'way' when 'password' then users.password is not null"
-            ." when 'identity' then exists (select 1 from identities noted where noted.user_id = users.id and noted.id = (users.recovery_pending->>'id')::bigint) else false end)";
+        // As methodsOf(): the new way of a recovery that still waits for the second factor counts only where the account
+        // has no other way that is not switched off, whether or not that other one is on today.
+        $noted = "users.recovery_pending->>'way'";
+        $notedId = "(users.recovery_pending->>'id')::bigint";
+        $unproven = '(users.recovery_pending is not null and (exists (select 1 from passkeys k where k.user_id = users.id and k.disabled_at is null)'
+            ." or exists (select 1 from identities o where o.user_id = users.id and o.disabled_at is null and o.method not in ('password', 'passkey')"
+            ." and not ({$noted} = 'identity' and o.id = {$notedId}))"
+            ." or ({$noted} <> 'password' and users.password is not null and users.password_disabled_at is null)))";
         $lost = 0;
         foreach (array_chunk($ids, self::CHUNK) as $chunk) {
             $lost += $this->db->table('users')->whereIn('id', $chunk)
                 ->when($password, fn ($query) => $query->where(fn ($none) => $none->whereNull('password')->orWhereNotNull('password_disabled_at')
-                    ->orWhereRaw("({$waiting} and users.recovery_pending->>'way' <> 'password')")))
-                ->when($passkey, fn ($query) => $query->where(fn ($none) => $none->whereRaw($waiting)
-                    ->orWhereNotExists(fn ($sub) => $sub->selectRaw('1')->from('passkeys')->whereColumn('passkeys.user_id', 'users.id')->whereNull('passkeys.disabled_at'))))
-                ->whereNotExists(function ($sub) use ($oidc, $plex, $header, $waiting): void {
+                    ->orWhereRaw("({$unproven} and {$noted} = 'password')")))
+                ->when($passkey, fn ($query) => $query->whereNotExists(fn ($sub) => $sub->selectRaw('1')->from('passkeys')->whereColumn('passkeys.user_id', 'users.id')->whereNull('passkeys.disabled_at')))
+                ->whereNotExists(function ($sub) use ($oidc, $plex, $header, $unproven, $noted, $notedId): void {
                     $sub->selectRaw('1')->from('identities')->whereColumn('identities.user_id', 'users.id')->whereNull('identities.disabled_at')
-                        ->whereRaw("(not {$waiting} or identities.id = (users.recovery_pending->>'id')::bigint)")->where(function ($any) use ($oidc, $plex, $header): void {
+                        ->whereRaw("not ({$unproven} and {$noted} = 'identity' and identities.id = {$notedId})")->where(function ($any) use ($oidc, $plex, $header): void {
                             $any->whereRaw('false');
                             if ($oidc !== []) {
                                 $any->orWhere(fn ($q) => $q->where('identities.method', LoginMethod::Oidc->value)->whereIn('identities.provider_key', $oidc));
@@ -264,21 +268,28 @@ final class LoginMethodGuard
 
     private function methodsOf(int $id): int
     {
-        // Ways a recovery switched off are none. While it waits for the new way to prove the second factor, only that
-        // one counts: the others are about to be switched off (ADR-0037).
+        // Ways a recovery switched off are none (ADR-0037). Its new way, while it waits for the second factor, is not
+        // yet shown to be the holder's: it counts only where the account has no other way that is not switched off,
+        // whether or not that other one is on today. So the holder's ways stay protected, and a method can be switched
+        // off under a waiting note, which then has no effect.
         $user = User::query()->find($id);
-        $pending = $user === null ? null : app(DisabledSignIns::class)->pending($user);
-        $only = $pending['way'] ?? null;
-        $count = 0;
-        if ($this->settings->enabled(LoginMethod::Password) && ($only === null || $only === DisabledSignIns::PASSWORD) && $user?->hasPassword() === true) {
-            $count++;
-        }
-        if ($this->settings->enabled(LoginMethod::Passkey) && $only === null) {
-            $count += (int) $this->db->table('passkeys')->where('user_id', $id)->whereNull('disabled_at')->count();
-        }
+        $usable = $user?->hasPassword() === true;
+        $passkeys = (int) $this->db->table('passkeys')->where('user_id', $id)->whereNull('disabled_at')->count();
         $identities = $this->db->table('identities')->where('user_id', $id)->whereNull('disabled_at')
-            ->when($pending !== null, fn ($query) => $query->where('id', $pending['id'] ?? 0));
-        foreach ($identities->get(['method', 'provider_key']) as $identity) {
+            ->whereNotIn('method', [LoginMethod::Password->value, LoginMethod::Passkey->value])->get(['id', 'method', 'provider_key']);
+        $noted = $user?->recovery_pending;
+        if ($noted !== null) {
+            $others = $identities->reject(fn (object $identity): bool => $noted['way'] === DisabledSignIns::IDENTITY && (int) $identity->id === $noted['id']);
+            if ($passkeys > 0 || $others->isNotEmpty() || ($usable && $noted['way'] !== DisabledSignIns::PASSWORD)) {
+                $identities = $others;
+                $usable = $usable && $noted['way'] !== DisabledSignIns::PASSWORD;
+            }
+        }
+        $count = $usable && $this->settings->enabled(LoginMethod::Password) ? 1 : 0;
+        if ($this->settings->enabled(LoginMethod::Passkey)) {
+            $count += $passkeys;
+        }
+        foreach ($identities as $identity) {
             if ($this->identityUsable((string) $identity->method, (string) $identity->provider_key)) {
                 $count++;
             }

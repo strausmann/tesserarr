@@ -26,7 +26,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
    everywhere. Second factors stay: a passkey still confirms and still is the second step.
 4. The holder allows a way again or removes it, with a fresh confirmation; an account without a second factor confirms
    as it would to set up its first one.
-5. Switched-off ways, and those waiting to be switched off, are no way to sign in when the last one is protected.
+5. Where the last way in is protected, a switched-off way is none, and the new way of a waiting note counts only when
+   the account has no other way that is not switched off.
 
 6. A restore never switches a way on again: switched off today or in the backup stays off, also where it was allowed
    again since (reported). Where ways were switched off after the backup was taken, a way of the backup the account no

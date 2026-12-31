@@ -291,22 +291,42 @@ it('lets a forgotten password count as none, so a required factor can still be s
 });
 
 describe('the last way in', function () {
-    it('counts neither a switched-off way nor one about to be', function () {
+    it('counts neither a switched-off way nor the unproven new one while there are others', function () {
         [$user] = accountWithWays();
         $guard = app(LoginMethodGuard::class);
         app(Settings::class)->set('login.plex.enabled', true, Actor::cli('test'));
         expect($guard->methods($user))->toBe(3);
 
         recoverByPassword($user);
-        // Noted: only the new password counts.
+        // Noted and not yet proven: the new password does not count beside the passkey and the link.
         withConfirmedTotp($user->fresh());
         $user->fresh()?->forceFill(['recovery_pending' => ['way' => 'password', 'id' => null]])->save();
-        expect($guard->methods($user))->toBe(1);
+        expect($guard->methods($user))->toBe(2);
         // Switched off, a passkey is none either.
         DB::table('passkeys')->where('user_id', $user->id)->update(['disabled_at' => now()]);
         $user->fresh()?->forceFill(['recovery_pending' => null])->save();
         DB::table('identities')->where('user_id', $user->id)->delete();
         expect($guard->methods($user))->toBe(1);
+    });
+
+    it('lets a method be switched off under a waiting note, and keeps the older ways of the holder protected', function () {
+        config(['app.url' => 'https://tesserarr.example.org']);
+        enableHeaderAuth();
+        $guard = app(LoginMethodGuard::class);
+        $operator = User::factory()->withRole(Roles::OPERATOR)->create(['username' => 'op']);
+        headerAccount('portal-op', $operator);
+        $identity = (int) $operator->identities()->where('method', 'header')->value('id');
+        $operator->forceFill(['recovery_pending' => ['way' => 'identity', 'id' => $identity]])->save();
+        $off = fn (LoginMethod $method) => fn () => app(Settings::class)->set(LoginMethodSettings::key($method), false, Actor::cli('test'));
+
+        // The only older way is the password: switching that off is refused, although the new way could sign in.
+        expect(fn () => $guard->assertNoneLockedOut('password', null, $off(LoginMethod::Password)))->toThrow(SignInMethodsInUse::class)
+            ->and($guard->methods($operator))->toBe(1);
+        // The waiting way itself can go: the older one stays.
+        $guard->assertNoneLockedOut('header', null, $off(LoginMethod::Header));
+
+        expect(app(LoginMethodSettings::class)->enabled(LoginMethod::Header))->toBeFalse()
+            ->and($guard->methods($operator))->toBe(1);
     });
 
     it('does not treat a note about a way the account no longer has as anything', function () {
