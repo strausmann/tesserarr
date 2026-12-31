@@ -11,6 +11,7 @@ use App\Audit\AuditOutcome;
 use App\Authorization\Permission;
 use App\Authorization\Roles;
 use App\Catalog\Grant;
+use App\Database\Restore\EndAccess;
 use App\Identity\IdentityClaim;
 use App\Identity\LoginMethod;
 use App\Invitations\InvalidInvitationRequest;
@@ -40,12 +41,15 @@ use Illuminate\Contracts\Broadcasting\Factory;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Database\Events\TransactionCommitted;
+use Illuminate\Database\Events\TransactionRolledBack;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
+use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
+use Laravel\Fortify\Fortify;
 use Spatie\Permission\Models\Role;
 use Tests\Support\Mail\TestKeys;
 use Tests\TestCase;
@@ -819,6 +823,7 @@ it('writes no username into the log, only the account id', function () {
 it('issues nothing when the account is taken back while the request runs', function (string $what) {
     $share = indexedShare(['Serien'], 'Late');
     $friend = User::factory()->create();
+    $rule = Grant::query()->create(['media_share_id' => $share->id, 'relative_path' => 'Serien', 'user_id' => $friend->id]);
     $count = fn () => [Invitation::query()->count(), Grant::query()->count(), DB::table('satellites')->count(), Role::query()->count(), $friend->fresh()?->getRoleNames()->all()];
     $before = $count();
     $raised = false;
@@ -837,9 +842,80 @@ it('issues nothing when the account is taken back while the request runs', funct
         'satellite' => $request->postJson('/api/v1/app/satellites', ['name' => 'Late NAS']),
         'role' => $request->postJson('/roles', ['name' => 'late', 'permissions' => ['catalog.browse']]),
         'role given' => $request->putJson("/users/{$friend->id}/role", ['role' => Roles::OPERATOR]),
+        'grant removed' => $request->deleteJson("/api/v1/app/grants/{$rule->id}"),
     };
 
     expect($raised)->toBeTrue()
         ->and($response->status())->toBe(401)
         ->and($count())->toBe($before);
-})->with(['invitation', 'grant', 'satellite', 'role', 'role given']);
+})->with(['invitation', 'grant', 'satellite', 'role', 'role given', 'grant removed']);
+
+/* --- an authenticator app that was only begun --- */
+
+it('drops an authenticator app that was only begun when the account is taken back', function (string $way, bool $confirmedApp) {
+    $user = User::factory()->create();
+    if ($confirmedApp) {
+        withConfirmedTotp($user);
+    }
+    DB::table('users')->where('id', $user->id)->update([$confirmedApp ? 'two_factor_pending_secret' : 'two_factor_secret' => encrypt('BEGUNBYSOMEBODY')]);
+    $kept = $confirmedApp ? DB::table('users')->where('id', $user->id)->value('two_factor_secret') : null;
+
+    match ($way) {
+        'locked' => ui($this->operator)->post("/users/{$user->id}/lock")->assertSessionHasNoErrors(),
+        'recovered' => links()->redeem(links()->issue(Actor::cli('test'), InvitationKind::Recovery, $user)->plainToken, oidcClaim('totp'), '192.0.2.1', factorAcknowledged: true),
+        'password changed' => ui($user)->withSession(confirmedFor($user, SecurityAction::ChangePassword))->put(route('user-password.update'), ['current_password' => 'password', 'password' => 'a-long-password-1', 'password_confirmation' => 'a-long-password-1'])->assertSessionHasNoErrors(),
+        'restored' => DB::transaction(fn () => app(EndAccess::class)->apply(DB::connection())),
+    };
+
+    $row = DB::table('users')->where('id', $user->id)->first(['two_factor_secret', 'two_factor_pending_secret']);
+    expect($row->two_factor_pending_secret)->toBeNull()
+        ->and($row->two_factor_secret)->toBe($kept);
+})->with(['locked', 'recovered', 'password changed', 'restored'])->with(['first app' => false, 'next to a confirmed one' => true]);
+
+it('makes a new secret for every set-up and shows it only to the session that began it', function (bool $replace) {
+    $user = User::factory()->create();
+    if ($replace) {
+        withConfirmedTotp($user);
+    }
+    $signedIn = fn () => ui($user)->withSession(confirmedFor($user, ...SecurityAction::cases()));
+    $begin = function () use ($signedIn, $replace): string {
+        $signedIn()->postJson('/user/two-factor-authentication', $replace ? ['force' => true] : [])->assertSuccessful();
+
+        return (string) $signedIn()->getJson('/user/two-factor-secret-key')->assertOk()->json('secretKey');
+    };
+    $first = $begin();
+    $current = $begin();
+    expect($current)->not->toBe($first);
+
+    // Another session started anew since: what stands now was not begun here (another session has to start its own
+    // set-up before it may read or confirm anything, RequireConfirmation).
+    $theirs = app(TwoFactorAuthenticationProvider::class)->generateSecretKey();
+    DB::table('users')->where('id', $user->id)->update([$replace ? 'two_factor_pending_secret' : 'two_factor_secret' => Fortify::currentEncrypter()->encrypt($theirs)]);
+
+    // The signed-in model of the test is read again, as a new request would.
+    ui($user->refresh())->getJson('/user/two-factor-secret-key')->assertNotFound();
+    ui($user)->getJson('/user/two-factor-qr-code')->assertNotFound();
+    ui($user)->postJson('/user/confirmed-two-factor-authentication', ['code' => totpCode($theirs)])->assertUnprocessable();
+})->with(['first app' => false, 'replacing' => true]);
+
+it('locks the links of an account before the account when it takes a known identity back', function () {
+    $user = inviter();
+    accessBy($user);
+    $recovery = links()->issue(Actor::cli('test'), InvitationKind::Recovery, $user);
+    $claim = oidcClaim('order');
+    $user->identities()->create(['method' => $claim->method, 'provider_key' => $claim->providerKey, 'subject' => $claim->subject]);
+    $locks = [];
+    // What the attempt before the collision locked was let go with its savepoint: only what comes after counts.
+    Event::listen(TransactionRolledBack::class, function () use (&$locks): void {
+        $locks = [];
+    });
+    DB::listen(function (QueryExecuted $query) use (&$locks): void {
+        if (preg_match('/from "(invitations|users)".*for (update|share)/', $query->sql, $found) === 1) {
+            $locks[] = $found[1];
+        }
+    });
+
+    links()->redeem($recovery->plainToken, $claim, '192.0.2.1');
+
+    expect($locks[0] ?? null)->toBe('invitations')->and($locks)->toContain('users');
+});

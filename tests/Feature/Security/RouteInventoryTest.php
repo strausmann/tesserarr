@@ -26,6 +26,7 @@ use App\Mail\WithoutKeyPolicy;
 use App\MediaShares\MediaShare;
 use App\MediaShares\Plex\PlexImportPrefix;
 use App\Mfa\ConfirmationProofs;
+use App\Mfa\EnableTwoFactorWithoutFortifyCodes;
 use App\Mfa\ProofKind;
 use App\Mfa\RecoveryCodes;
 use App\Mfa\SecurityAction;
@@ -470,12 +471,16 @@ function auditedRouteCalls(): array
             'setup' => function () use ($friend) {
                 $user = $friend();
                 $secret = (new Google2FA)->generateSecretKey();
-                $user->forceFill(['two_factor_secret' => encrypt($secret)])->save();
+                $stored = encrypt($secret);
+                $user->forceFill(['two_factor_secret' => $stored])->save();
 
-                return ['user' => $user, 'secret' => $secret];
+                return ['user' => $user, 'secret' => $secret, 'begun' => hash('sha256', $stored)];
             },
             'call' => fn (array $c) => test()->actingAs($c['user'], 'web')
-                ->withSession(['confirmation.flows' => ['setup_totp' => confirmedFor($c['user'], SecurityAction::SetupTotp)['confirmation.proofs']['setup_totp']]])
+                ->withSession([
+                    EnableTwoFactorWithoutFortifyCodes::BEGUN => $c['begun'],
+                    'confirmation.flows' => ['setup_totp' => confirmedFor($c['user'], SecurityAction::SetupTotp)['confirmation.proofs']['setup_totp']],
+                ])
                 ->postJson('/user/confirmed-two-factor-authentication', ['code' => (new Google2FA)->getCurrentOtp($c['secret'])]),
             'expect' => $onUser(AuditAction::TotpEnabled),
         ],

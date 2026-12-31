@@ -27,15 +27,18 @@ handed out and confirmations already possible must end with them (#34).
    account. The owner of a confirmed address is told by mail, without the link.
 3. Containing an account goes one way (`AccountContainment`). A lock, a redeemed recovery, a new password and a factor
    reset raise the sign-in epoch, drop "remember me", an address change waiting for its link, a sign-in method being
-   linked, a sign-in still waiting for its second factor, and close the live connections after the commit (the session that
-   changes the password stays). A recovery also revokes the API tokens of the account; a password change keeps them.
+   linked, a sign-in still waiting for its second factor, an authenticator app not confirmed yet, and close the live
+   connections after the commit (the session that changes the password stays). A recovery also revokes the API tokens of
+   the account; a password change keeps them. Going back to a backup drops unconfirmed authenticator apps too. Every
+   set-up of an authenticator app makes a new secret, which only the session that began it can read or confirm.
 4. A lock and a redeemed recovery revoke every open link the account issued and every one made for it. A newer recovery link, a factor reset,
    a redemption and a replaced account address revoke the other open recovery links of the account.
 5. A role change revokes, for good, the open invitations the account could no longer issue. Revoking an API token may
    take the invitations made with it along: the own ones always, another account's only with `invitations.revoke`.
    A session is written with the sign-in epoch the account was authenticated or raised with, never a later read.
-   Whatever an account issues or changes for good (invitation, token, grant, role, satellite credential) is written
-   under its account row and refused when its session ended meanwhile.
+   Issuing or revoking an invitation or API token, making, reactivating or removing a grant, changing a role and
+   registering a satellite happen under the account row and are refused when the session ended meanwhile. A grant
+   locks both accounts in id order.
 6. An unconfirmed address is reserved for 24 hours from the first request, however often the account switches; then
    the account waits 24 hours for that address, also after an operator released it.
 7. `mail.without_key=withhold` holds for every mail; an address that could not be mailed is not requested.

@@ -43,6 +43,7 @@ const LIVE_SESSION_EXEMPT = [
     'app/Testing/E2eWorstCaseController.php' => 'a route that exists only in the end-to-end environment: it seeds tokens for accounts nobody is signed in as',
     'app/Mfa/TotpSecrets.php' => 'the removal by an operator or by the account itself (revoke), not the giving of an access',
     'app/Mfa/FactorReset.php' => 'the operator side of the reset',
+    'app/Database/Restore/EndAccess.php' => 'a restore: it only empties authenticator secrets, and nobody stays signed in',
     'app/Identity/IdentityLinker.php' => 'link() uses the step; attach() is the redemption and sign-in side',
 ];
 

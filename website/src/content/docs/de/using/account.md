@@ -9,6 +9,9 @@ description: Passkeys, der zweite Faktor, Wiederherstellungscodes und deine eige
   mit einem Passkey oder über einen Anbieter angemeldet, dem der Betreiber dafür vertraut.
 - **Authenticator-App.** *Neu einrichten* ersetzt sie, sobald der erste Code der neuen bestätigt ist; bis dahin gilt
   die alte weiter. *Entfernen* geht nicht, solange sie dein letzter zweiter Faktor ist und dein Konto einen braucht.
+  Jede Einrichtung zeigt einen neuen Schlüssel: Schließt du sie vor der Code-Eingabe, beginne neu und entferne den
+  unbenutzten Eintrag aus deiner App. Eine begonnene Einrichtung verfällt auch mit einem neuen Passwort, einer Sperre,
+  einer Wiederherstellung oder einem Faktor-Reset.
 - **Wiederherstellungscodes.** Zehn Codes, entstehen mit deinem ersten zweiten Faktor, einmal angezeigt, jeder einmal
   gültig. Ein neuer Satz macht den alten ungültig; siehe [Wiederherstellungscodes](/tesserarr/de/using/recovery/).
 - **Sicherheitsänderungen** (ein neuer Passkey, ein neuer Faktor) brauchen eine frische Bestätigung per Passkey oder TOTP,

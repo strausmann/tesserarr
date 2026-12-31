@@ -43,6 +43,8 @@ interface ConcurrencyBarrier
         'invitation.issue',
         // ADR-0030: an account is taken back, the redemption not committed (reached by InvitationService).
         'recovery.taken',
+        // ADR-0030: the accounts of a grant are locked, the grant not written yet (reached by BulkGrantAction).
+        'grants.locked',
     ];
 
     public function reached(string $point): void;

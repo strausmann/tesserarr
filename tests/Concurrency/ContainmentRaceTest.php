@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 use App\Audit\Actor;
 use App\Authorization\Roles;
+use App\Catalog\Grant;
 use App\Invitations\Invitation;
 use App\Invitations\InvitationKind;
 use App\Invitations\InvitationNotRedeemable;
@@ -30,6 +31,8 @@ afterEach(function () {
     DB::table('personal_access_tokens')->delete();
     DB::table('identities')->delete();
     DB::table('invitations')->delete();
+    DB::table('grants')->delete();
+    DB::table('media_shares')->delete();
     DB::table('model_has_roles')->delete();
     DB::table('users')->delete();
     (new RolesSeeder)->run();
@@ -191,6 +194,45 @@ it('leaves no invitation behind that the account issued while its recovery was r
         ->and($recovery->invitation->refresh()->redeemed_at)->not->toBeNull()
         ->and(Invitation::query()->open()->count())->toBe(0, $otherResult->output().$otherResult->errorOutput());
 })->with(['redemption', 'issue']);
+
+it('lets two accounts grant each other at the same moment, one waiting for the other', function () {
+    $first = User::factory()->withRole(Roles::OPERATOR)->create();
+    $second = User::factory()->withRole(Roles::OPERATOR)->create();
+    $share = indexedShare(['Serien', 'Filme'], 'Crossed');
+
+    $key = crc32('containment-race-grants');
+    config(['database.connections.race_lock' => config('database.connections.'.config('database.default'))]);
+    $lock = DB::connection('race_lock');
+    $lock->select('select pg_advisory_lock(?)', [$key]);
+    $grant = fn (User $by, User $to, string $path) => Process::path(base_path())->timeout(60)->env([
+        'APP_ENV' => 'testing',
+        'TESSERARR_TEST_BARRIER' => 'advisory',
+        'TESSERARR_TEST_BARRIER_POINT' => 'grants.locked',
+        'TESSERARR_TEST_BARRIER_KEY' => (string) $key,
+    ])->start([PHP_BINARY, 'artisan', 'tesserarr:test:race', '--', 'grants.locked', 'GrantAccount', (string) $by->id, (string) $to->id, (string) $share->id, $path]);
+    $waiting = fn (string $type) => (int) $lock->scalar("select count(*) from pg_locks where locktype {$type} 'advisory' and not granted");
+
+    try {
+        $one = $grant($first, $second, 'Serien');
+        $two = $grant($second, $first, 'Filme');
+        $deadline = microtime(true) + 30;
+        while ($waiting('=') + $waiting('<>') < 2 && microtime(true) < $deadline) {
+            usleep(20_000);
+        }
+        // One holds both accounts at the barrier, the other waits for a row: never each at the barrier with its own.
+        $atBarrier = $waiting('=');
+    } finally {
+        $lock->select('select pg_advisory_unlock(?)', [$key]);
+    }
+
+    $results = [$one->wait(), $two->wait()];
+    $lock->disconnect();
+
+    expect($atBarrier)->toBe(1)
+        ->and($results[0]->successful())->toBeTrue($results[0]->output().$results[0]->errorOutput())
+        ->and($results[1]->successful())->toBeTrue($results[1]->output().$results[1]->errorOutput())
+        ->and(Grant::query()->count())->toBe(2);
+});
 
 it('never lets a redemption and a lock cross', function (InvitationKind $kind) {
     $operator = User::factory()->withRole(Roles::OPERATOR)->create();

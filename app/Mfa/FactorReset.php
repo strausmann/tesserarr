@@ -88,13 +88,11 @@ final class FactorReset
                 if (! $removed) {
                     throw new FactorResetRefused(FactorResetRefused::NOT_THERE);
                 }
-                // A set-up the owner abandoned must not be confirmable after the reset.
-                TotpSecrets::dropPending($user);
                 if (! $this->policy->hasSecondFactor($user->refresh())) {
                     $this->codes->forget($user);
                 }
                 // Whoever held the lost device may hold a session too (review round 1, M5), or have begun a link or an
-                // address change in one.
+                // address change in one. A set-up the owner abandoned goes too.
                 $this->containment->endSessions($user, Actor::user($actor));
                 $this->audit->record(AuditAction::FactorReset, Actor::user($actor), $user, $context);
 

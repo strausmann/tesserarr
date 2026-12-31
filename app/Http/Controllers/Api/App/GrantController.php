@@ -123,6 +123,7 @@ final class GrantController extends Controller
 
         $stillVisible = [];
         $this->db->transaction(function () use ($rule, $user, &$stillVisible): void {
+            LiveSession::lockAccount($user);
             $rule->delete();
             $stillVisible = $rule->share === null ? [] : $this->rules->coveredAfterRevoke($rule->share, [$rule->relative_path], $rule->user_id);
             $this->audit->record(AuditAction::GrantDeleted, Actor::user($user), $rule->share, [

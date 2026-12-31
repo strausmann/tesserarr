@@ -11,6 +11,7 @@ use App\Audit\Actor;
 use App\Broadcasting\LiveConnections;
 use App\Invitations\OpenLinks;
 use App\Mfa\SignInEpoch;
+use App\Mfa\TotpSecrets;
 use App\Models\User;
 use App\Privacy\EmailConfirmation;
 use Illuminate\Database\ConnectionInterface;
@@ -22,7 +23,8 @@ use Illuminate\Support\Facades\DB;
  *
  * - endSessions(), for a new password and a factor reset: every session and
  *   "remember me", an address still waiting for its confirmation (with its
- *   link), a sign-in method being linked, and the open live connections.
+ *   link), a sign-in method being linked, an authenticator app not confirmed
+ *   yet, and the open live connections.
  * - contain(), for a lock and a redeemed recovery link: the same, and every
  *   open invitation link the account issued or that opens it.
  *
@@ -54,6 +56,8 @@ final class AccountContainment
     public function endSessions(User $account, Actor $by): void
     {
         SignInEpoch::raise($account);
+        // A secret somebody else may have read is never confirmed later.
+        TotpSecrets::dropPending($account);
         // No waiting after it: whoever takes the account back may enter their own address at once.
         $this->email->release($account, $by, block: false);
         $this->db->table('link_intents')->where('user_id', $account->getKey())->whereNull('used_at')->update(['used_at' => now()]);
