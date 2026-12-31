@@ -85,6 +85,14 @@ afterEach(() => {
 });
 
 describe('the notice after a recovery', () => {
+    it('leads to the sections of this page where each thing is changed', () => {
+        render(recovery());
+        const targets = [...document.querySelectorAll('a')].map((link) =>
+            link.getAttribute('href'),
+        );
+        expect(targets).toEqual(['#h-passkeys', '#h-email', '#h-pgp']);
+    });
+
     it('is not there without a recovery', () => {
         render(null);
 

@@ -25,6 +25,17 @@ test('lists the switched-off ways and allows one again', async ({ page }) => {
             document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
+    // What to check is on this page: every link lands on its section.
+    for (const [link, id] of [
+        ['Passkeys, App und Wiederherstellungscodes', 'h-passkeys'],
+        ['E-Mail-Adresse', 'h-email'],
+        ['PGP-Schlüssel', 'h-pgp'],
+    ]) {
+        await expect(
+            notice.getByRole('link', { name: link, exact: true }),
+        ).toHaveAttribute('href', `#${id}`);
+        await expect(page.locator(`#${id}`)).toBeVisible();
+    }
 
     await notice
         .getByRole('button', { name: 'Wieder erlauben: das Passwort' })

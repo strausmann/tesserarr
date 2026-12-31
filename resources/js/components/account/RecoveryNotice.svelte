@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 <script lang="ts">
-    import { Link, page, router } from '@inertiajs/svelte';
+    import { page, router } from '@inertiajs/svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import type { SecurityAction } from '@/lib/confirmation';
     import { t } from '@/lib/i18n';
@@ -173,9 +173,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         {t('account.recovery.app')}
                     {/if}
                 </span>
-                <Link href="/settings/security" class="tr-row-link">
+                <a href="#h-passkeys" class="tr-row-link">
                     {t('account.recovery.change_factors')}
-                </Link>
+                </a>
             </li>
             <li class="tr-activity-row">
                 <span class="tr-sub tr-email-address">
@@ -185,6 +185,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                           })
                         : t('account.recovery.no_email')}
                 </span>
+                <a href="#h-email" class="tr-row-link">
+                    {t('account.recovery.change_email')}
+                </a>
             </li>
             <li class="tr-activity-row">
                 <span class="tr-sub">
@@ -194,6 +197,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                           })
                         : t('account.recovery.no_pgp')}
                 </span>
+                <a href="#h-pgp" class="tr-row-link">
+                    {t('account.recovery.change_pgp')}
+                </a>
             </li>
         </ul>
         {#if failed}
