@@ -139,6 +139,13 @@ it('saves smtp, keeps the stored password when the field is empty and logs no va
     expect($logged)->toContain('smtp_password')->not->toContain($first)->not->toContain('tesserarr@example.org');
 });
 
+it('takes an smtp server named with an underscore, as container names are', function (string $host) {
+    ($this->as)()->put('/settings/mail/smtp', ['host' => $host, 'port' => 587, 'encryption' => 'starttls', 'from_address' => 'tesserarr@example.org'])
+        ->assertSessionHasNoErrors();
+
+    expect(MailAccount::current()->smtp_host)->toBe($host);
+})->with(['mail_relay', 'Mail_Relay.example.org', 'mail_relay.example.org.']);
+
 it('validates the smtp form', function () {
     ($this->as)()->put('/settings/mail/smtp', ['host' => 'smtp example', 'port' => 70000, 'encryption' => 'ssl3', 'from_address' => 'not-an-address'])
         ->assertSessionHasErrors(['host', 'port', 'encryption', 'from_address']);

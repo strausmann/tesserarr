@@ -292,7 +292,6 @@ it('refuses everything that is no host name, what CURLOPT_RESOLVE would read abo
     'a wildcard' => ['*'],
     'a port' => ['mail.example.org:443'],
     'a second address' => ['mail.example.org,other.example.org'],
-    'an underscore' => ['mail_1.example.org'],
     'a hyphen at the end of a label' => ['mail-.example.org'],
     'a hyphen at the start of a later label' => ['mail.-example.org'],
     'an empty label' => ['mail..example.org'],
@@ -300,6 +299,37 @@ it('refuses everything that is no host name, what CURLOPT_RESOLVE would read abo
     'a label too long' => [str_repeat('a', 64).'.example.org'],
     'a name too long' => [implode('.', array_fill(0, 4, str_repeat('a', 63)))],
 ]);
+
+// Container names carry underscores. Allowed because curl hands such a name on as it is: see the next test.
+it('takes underscores in a label, also in a single label', function (string $host) {
+    expect(PinnedHost::accepts($host))->toBeTrue()
+        ->and(PinnedHost::entry($host, 443, ['93.184.216.20']))->toBe("{$host}:443:93.184.216.20");
+})->with(['my_auth', 'My_Auth', 'mail_1.example.org', '_auth.example.org', 'auth_.example.org', 'mail.ex_ample']);
+
+it('sends a name with an underscore unchanged over the pin, as Host header and as SNI', function (string $host) {
+    $server = stream_socket_server('tcp://127.0.0.1:0');
+    $port = (int) substr((string) strrchr((string) stream_socket_get_name($server, false), ':'), 1);
+    $sent = function (string $scheme) use ($server, $port, $host): string {
+        $curl = curl_init("{$scheme}://{$host}:{$port}/");
+        curl_setopt_array($curl, [
+            CURLOPT_RESOLVE => [PinnedHost::entry(strtolower($host), $port, ['127.0.0.1'])], CURLOPT_PROXY => '',
+            CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT_MS => 500, CURLOPT_TIMEOUT_MS => 500,
+        ]);
+        curl_exec($curl);
+        $connection = stream_socket_accept($server, 1);
+        stream_set_timeout($connection, 1);
+        $bytes = (string) fread($connection, 4096);
+        fclose($connection);
+
+        return $bytes;
+    };
+
+    // The pin led here although no resolver knows the name, and the name arrives as written. Host and SNI are
+    // compared without case, as every server reads them.
+    expect(strtolower($sent('http')))->toContain('host: '.strtolower($host).':'.$port)
+        ->and(strtolower($sent('https')))->toContain(strtolower($host));
+    fclose($server);
+})->with(['my_auth', 'My_Auth', 'mail_1.example.invalid', '_auth.example.invalid']);
 
 it('takes the longest label and the longest name DNS has', function () {
     $label = str_repeat('a', 63);

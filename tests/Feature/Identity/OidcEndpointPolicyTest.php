@@ -107,6 +107,15 @@ it('connects to a private host only when it is listed by name', function () {
         ->and(refusal(fn () => $policy->checkSyntax('https://'.implode('.', [192, 168, 0, 10]).'/')))->toBe(ProviderAddressRefused::PRIVATE_ADDRESS);
 });
 
+it('takes a provider whose name has an underscore, as container names do', function (string $written, string $listed) {
+    config(['tesserarr.oidc.private_hosts' => [$listed]]);
+    $policy = policyWith([$listed => [implode('.', [192, 168, 0, 10])]]);
+
+    expect($policy->resolve("https://{$written}/application/o/x/"))->toBe(['host' => $listed, 'port' => 443, 'ip' => implode('.', [192, 168, 0, 10])])
+        // A trailing dot stays refused: the name looked up and pinned would not be the one sent.
+        ->and(refusal(fn () => $policy->checkSyntax("https://{$written}./")))->toBe(ProviderAddressRefused::MALFORMED);
+})->with([['auth_server', 'auth_server'], ['Auth_Server', 'auth_server'], ['my_auth.home.example', 'my_auth.home.example']]);
+
 it('refuses a host that does not resolve and pins a public one', function () {
     $policy = policyWith(['idp.example.org' => ['93.184.216.34']]);
 
