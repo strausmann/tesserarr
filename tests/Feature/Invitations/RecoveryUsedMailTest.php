@@ -13,11 +13,11 @@ use App\Identity\LoginMethod;
 use App\Invitations\InvitationKind;
 use App\Invitations\InvitationService;
 use App\Mail\KeyCheck;
+use App\Mail\MailQueuePurge;
 use App\Mail\RecoveryUsedMail;
 use App\Mail\WithoutKeyPolicy;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
-use App\Privacy\EmailConfirmation;
 use App\Settings\Settings;
 use Database\Seeders\RolesSeeder;
 use Illuminate\Support\Facades\DB;
@@ -112,18 +112,17 @@ it('checks no key while the link is used', function () {
     expect(DB::table('jobs')->count())->toBe(1);
 });
 
-it('keeps the mail through an address change that follows, and sends it to the address of before', function () {
+it('stays in the queue when a change of the address withdraws the recovery links', function () {
     [$target, $token] = linkFor();
     useLink($token);
 
-    $operator = User::factory()->operator()->create();
-    app(EmailConfirmation::class)->request($target->fresh(), 'thief@example.invalid', Actor::user($operator));
+    // What confirming another address does with the waiting mail (EmailConfirmation::confirm).
+    app(MailQueuePurge::class)->forgetRecoveryLinks($target->id);
     $target->forceFill(['email' => null, 'email_bidx' => null, 'email_confirmed_at' => null])->save();
     workAll();
 
-    $to = collect(sentMails())->filter(fn ($message) => str_contains((string) $message->getOriginalMessage()->getSubject(), 'was used'))
-        ->map(fn ($message) => $message->getEnvelope()->getRecipients()[0]->getAddress())->values()->all();
-    expect($to)->toBe(['sam@example.invalid']);
+    expect(sentMails())->toHaveCount(1)
+        ->and(sentMails()[0]->getEnvelope()->getRecipients()[0]->getAddress())->toBe('sam@example.invalid');
 });
 
 it('is never sealed with a key stored after the link was used', function () {
