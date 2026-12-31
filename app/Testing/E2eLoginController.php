@@ -97,6 +97,8 @@ final class E2eLoginController extends Controller
             // And the keyboard checks of a factor reset and of a recovery invitation (ADR-0030).
             app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::ResetFactors, ProofKind::Totp);
             app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::RecoveryLink, ProofKind::Totp);
+            // And e2e/factor-required.spec.ts takes the factor for everybody back (ADR-0030).
+            app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::MfaPolicy, ProofKind::Totp);
             // And the keyboard check deletes the role it made.
             app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::ChangeRole, ProofKind::Totp);
         }
