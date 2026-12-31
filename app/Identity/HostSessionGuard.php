@@ -11,6 +11,7 @@ use App\Models\User;
 use Illuminate\Auth\AuthManager;
 use Illuminate\Auth\Recaller;
 use Illuminate\Auth\SessionGuard;
+use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Contracts\Foundation\Application;
 use LogicException;
 
@@ -99,6 +100,28 @@ final class HostSessionGuard extends SessionGuard
     {
         $this->cycleRememberToken($user);
         $this->queueRecallerCookie($user);
+    }
+
+    /** replaceRemember() on the guard of the web interface, where it is this one. */
+    public static function replaceRememberOf(StatefulGuard $guard, User $user): void
+    {
+        if ($guard instanceof self) {
+            $guard->replaceRemember($user);
+        }
+    }
+
+    /**
+     * The account lost a second factor or a passkey: every "remember me" of it ends, so that the device that had it
+     * does not stay signed in by the cookie alone. This browser gets a new one where it had one. Open sessions stay.
+     */
+    public function replaceRemember(User $user): void
+    {
+        if ($this->remembers($user)) {
+            $this->renewRemember($user);
+
+            return;
+        }
+        $this->cycleRememberToken($user);
     }
 
     public function getRecallerName(): string

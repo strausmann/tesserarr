@@ -81,6 +81,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             invited_at: string | null;
             recovered_at?: string | null;
             recovery_rejected_at?: string | null;
+            recovery_reset_advised?: boolean;
         };
         roles?: string[];
         actions: Actions | null;
@@ -401,7 +402,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         blocked={why(actions?.reset)}
         openLinks={links?.recovery ?? 0}
         issuedLinks={links?.issued ?? 0}
-        rejectedAt={account.recovery_rejected_at}
+        rejectedAt={
+            account.recovery_reset_advised ? account.recovery_rejected_at : null
+        }
         onreset={() => router.reload({ only: ['mfa', 'entries', 'links'] })}
     />
 

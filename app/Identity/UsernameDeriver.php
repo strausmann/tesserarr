@@ -23,15 +23,18 @@ final class UsernameDeriver
 {
     private const FALLBACK = 'user';
 
+    /** Characters of what a provider sends that are looked at: far more than a username keeps. */
+    private const LOOKED_AT = 512;
+
     public function __construct(private readonly Usernames $usernames) {}
 
     public function derive(string $preferred): string
     {
-        $local = explode('@', $preferred, 2)[0];
+        $local = mb_substr(trim(explode('@', $preferred, 2)[0]), 0, self::LOOKED_AT);
         $base = (string) preg_replace('/[^\p{Ll}\p{Lo}\p{Lm}\p{Mn}\p{Mc}\p{Nd}._-]+/u', '', NameForm::withoutInvisible(Username::normalise($local)));
         $base = NameForm::withoutForeignMarks($base);
         // What was taken out can have stood between a letter and its mark: composed again, or no sign-in finds it.
-        $base = trim(Username::normalise($base), '.-_');
+        $base = trim(DoNotEmit::preferred(Username::normalise($base)), '.-_');
 
         if ($base === '') {
             $base = self::FALLBACK;

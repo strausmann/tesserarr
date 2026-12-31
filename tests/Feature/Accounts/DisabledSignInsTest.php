@@ -820,6 +820,48 @@ describe('somebody else with a way and a factor of their own', function () {
             ->and(switchedOff($user))->toBe(['identity']);
     });
 
+    it('advises the factor reset only while it is still to be done', function () {
+        $operator = User::factory()->operator()->create(['username' => 'alex']);
+        [$user] = accountWaitingForThePassword();
+        answering($user, 'reject')->assertSessionHasNoErrors();
+        leave();
+        // Set up before the rejection, as the advice reads it.
+        $user->passkeys()->forceCreate(['user_id' => $user->id, 'name' => 'Key', 'credential_id' => 'b3duLWtleQ', 'credential' => [], 'created_at' => now()->subDay()]);
+        $advised = fn (bool $still) => $this->actingAs($operator)->get("/users/{$user->id}")->assertInertia(fn ($page) => $page
+            ->where('account.recovery_rejected_at', fn ($at) => is_string($at))->where('account.recovery_reset_advised', $still));
+        $advised(true);
+
+        // One factor of that time is left: still to be done.
+        $this->travel(1)->minutes();
+        app(FactorReset::class)->reset($operator, $user->fresh(), 'totp', null);
+        $advised(true);
+
+        // All of them reset, and a factor set up long after.
+        $this->travel(1)->minutes();
+        app(FactorReset::class)->reset($operator, $user->fresh(), 'all', null);
+        $advised(false);
+        $this->travel(30)->days();
+        $user->fresh()?->forceFill(['two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'), 'two_factor_confirmed_at' => now()])->save();
+        $advised(false);
+    });
+
+    it('advises no reset once a later recovery was taken', function () {
+        $operator = User::factory()->operator()->create(['username' => 'alex']);
+        [$user] = accountWaitingForThePassword();
+        answering($user, 'reject')->assertSessionHasNoErrors();
+        leave();
+
+        $issued = app(InvitationService::class)->issue(Actor::console(), InvitationKind::Recovery, $user->fresh());
+        $this->post('/invite/reserve', ['token' => $issued->plainToken])->assertRedirect();
+        $id = (int) $issued->invitation->getKey();
+        $options = $this->getJson(route('invite.passkey-options', $id))->assertOk()->json('options');
+        $this->postJson(route('invite.passkey', $id), ['name' => 'New key', 'credential' => (new VirtualAuthenticator)->register($options)])->assertOk();
+        leave();
+
+        $this->actingAs($operator)->get("/users/{$user->id}")->assertInertia(fn ($page) => $page
+            ->where('account.recovery_rejected_at', fn ($at) => is_string($at))->where('account.recovery_reset_advised', false));
+    });
+
     it('shows no rejection where there was none', function () {
         $operator = User::factory()->operator()->create(['username' => 'alex']);
         [$user] = accountWaitingForThePassword();

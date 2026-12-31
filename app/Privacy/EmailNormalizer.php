@@ -28,6 +28,11 @@ final class EmailNormalizer
     public static function normalize(string $address): string
     {
         $address = trim($address);
+        // No address is this long (RFC 5321: 254 octets), and ICU is costly on long runs: only lower-cased, for the
+        // caller to refuse or to find nothing.
+        if (strlen($address) > 1024) {
+            return mb_strtolower($address, 'UTF-8');
+        }
         $address = Normalizer::normalize($address, Normalizer::FORM_C) ?: $address;
         $address = mb_strtolower($address, 'UTF-8');
 

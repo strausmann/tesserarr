@@ -51,13 +51,23 @@ final class NameForm
 
     private const BLACK_FLAG = "\u{1F3F4}";
 
-    /** The characters that spell a tag sequence after a black flag, without the closing U+E007F. */
-    private const TAG = '/\A[\x{E0020}-\x{E007E}]\z/u';
+    /**
+     * The flags of subdivisions that are drawn as such (RGI), England, Scotland and Wales: the six tag characters
+     * after a black flag, the closing U+E007F among them.
+     */
+    private const FLAGS = [
+        "\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",
+        "\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}",
+        "\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}",
+    ];
 
-    private const TAG_END = "\u{E007F}";
+    private const FLAG_LENGTH = 6;
 
-    /** The flags of subdivisions that are drawn as such (RGI): England, Scotland, Wales. */
-    private const FLAGS = ['gbeng', 'gbsct', 'gbwls'];
+    /**
+     * Bytes up to which a text is normalised. ICU orders a long run of combining marks in quadratic time, and every
+     * name and address this instance stores is far shorter: a longer text is left as it is, for a rule to refuse.
+     */
+    public const LONGEST_NORMALISED = 4096;
 
     /** Canonical_Combining_Class of a virama (RFC 5892, appendix A). */
     private const VIRAMA = 9;
@@ -96,6 +106,7 @@ final class NameForm
     private static function hidden(array $chars): array
     {
         $hidden = [];
+        $flags = self::flagTags($chars);
         foreach ($chars as $i => $char) {
             if (preg_match(self::INVISIBLE, $char) === 0) {
                 continue;
@@ -104,7 +115,7 @@ final class NameForm
                 self::EMOJI_SELECTOR => self::selects($chars, $i),
                 self::ZWJ => self::afterVirama($chars, $i) || self::joinsEmoji($chars, $i),
                 self::ZWNJ => self::afterVirama($chars, $i) || self::breaksCursive($chars, $i),
-                default => self::spellsFlag($chars, $i),
+                default => isset($flags[$i]),
             };
             if (! $needed) {
                 $hidden[$i] = true;
@@ -115,29 +126,24 @@ final class NameForm
     }
 
     /**
-     * A tag character that is part of one of FLAGS: a black flag, its letters and the closing tag. Any other run
-     * of tags is text nobody sees.
+     * The indexes of the tag characters that spell one of FLAGS behind a black flag; any other tag is text nobody
+     * sees. One pass over the name, a few characters looked at for each black flag.
      *
      * @param  list<string>  $chars
+     * @return array<int, true>
      */
-    private static function spellsFlag(array $chars, int $i): bool
+    private static function flagTags(array $chars): array
     {
-        if (preg_match(self::TAG, $chars[$i]) !== 1 && $chars[$i] !== self::TAG_END) {
-            return false;
-        }
-        $from = $i;
-        while ($from > 0 && preg_match(self::TAG, $chars[$from - 1]) === 1) {
-            $from--;
-        }
-        if (($chars[$from - 1] ?? '') !== self::BLACK_FLAG) {
-            return false;
-        }
-        $spelt = '';
-        for ($at = $from; isset($chars[$at]) && preg_match(self::TAG, $chars[$at]) === 1; $at++) {
-            $spelt .= mb_chr(mb_ord($chars[$at]) - 0xE0000);
+        $tags = [];
+        foreach ($chars as $i => $char) {
+            if ($char === self::BLACK_FLAG && in_array(implode('', array_slice($chars, $i + 1, self::FLAG_LENGTH)), self::FLAGS, true)) {
+                for ($at = 1; $at <= self::FLAG_LENGTH; $at++) {
+                    $tags[$i + $at] = true;
+                }
+            }
         }
 
-        return ($chars[$at] ?? '') === self::TAG_END && in_array($spelt, self::FLAGS, true);
+        return $tags;
     }
 
     /**
@@ -338,6 +344,10 @@ final class NameForm
     /** NFKC, every run of white space one space, none at the ends. Invisible characters stay, for a rule to refuse. */
     public static function normalised(string $name): string
     {
+        $spaced = trim(preg_replace('/[\s\p{Z}]+/u', ' ', $name) ?? $name);
+        if (strlen($spaced) > self::LONGEST_NORMALISED) {
+            return $spaced;
+        }
         $form = Normalizer::normalize($name, Normalizer::FORM_KC);
         $name = $form === false ? $name : $form;
 

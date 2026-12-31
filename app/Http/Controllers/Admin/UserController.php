@@ -57,6 +57,7 @@ use App\Settings\Settings;
 use App\Settings\SettingsRegistry;
 use App\Support\PageParameter;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -218,7 +219,7 @@ final class UserController extends Controller
                 'invited_at' => $this->invitedAt($user),
                 // Also after the holder has closed its own notice: whoever issued the link sees that it was used.
                 'recovered_at' => $this->recoveredAt($user),
-                'recovery_rejected_at' => $this->recoveryRejectedAt($user),
+                ...$this->rejectedRecovery($user),
             ],
             'actions' => $actions,
             // What the removal takes with it; nothing where the account may not be removed.
@@ -313,11 +314,35 @@ final class UserController extends Controller
             ->orderByDesc('id')->first()?->occurred_at->toIso8601String();
     }
 
-    /** When "that was not me" last threw a recovery of the account away (ADR-0037), from the log. */
-    private function recoveryRejectedAt(User $user): ?string
+    /**
+     * When "that was not me" last threw a recovery of the account away (ADR-0037), from the log, and whether the
+     * advice to reset the factors first still holds: not once the operator has reset what was there then, and not
+     * once a later recovery was taken.
+     *
+     * @return array{recovery_rejected_at: string|null, recovery_reset_advised: bool}
+     */
+    private function rejectedRecovery(User $user): array
     {
-        return AuditEntry::query()->where('subject_type', 'user')->where('subject_id', $user->id)
-            ->where('action', AuditAction::RecoveryRejected->value)->orderByDesc('id')->first()?->occurred_at->toIso8601String();
+        $rejected = $this->entries($user)->where('action', AuditAction::RecoveryRejected->value)->orderByDesc('id')->first();
+        if ($rejected === null) {
+            return ['recovery_rejected_at' => null, 'recovery_reset_advised' => false];
+        }
+        $later = fn (AuditAction $action) => $this->entries($user)->where('action', $action->value)->where('id', '>', $rejected->id);
+
+        // Accepted by its new way, or a later link whose use switched the other ways off at once.
+        $taken = $later(AuditAction::RecoveryAccepted)->exists()
+            || ($user->recovery_pending === null && $later(AuditAction::InvitationRedeemed)->where('context->kind', InvitationKind::Recovery->value)->exists());
+        $reset = $later(AuditAction::FactorReset)->where('outcome', AuditOutcome::Done->value)->exists()
+            && ! ($user->two_factor_confirmed_at !== null && $user->two_factor_confirmed_at <= $rejected->occurred_at)
+            && ! $user->passkeys()->where('created_at', '<=', $rejected->occurred_at)->exists();
+
+        return ['recovery_rejected_at' => $rejected->occurred_at->toIso8601String(), 'recovery_reset_advised' => ! $taken && ! $reset];
+    }
+
+    /** @return Builder<AuditEntry> */
+    private function entries(User $user): Builder
+    {
+        return AuditEntry::query()->where('subject_type', 'user')->where('subject_id', $user->id);
     }
 
     /**

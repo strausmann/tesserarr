@@ -63,6 +63,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     identity is no way in where the last one is protected. An account that had no way in before a sign-in method is
     switched off does not stop the switching off. A password or passkey way switched off after the link was reserved
     ends the reservation, so that the link opens again at once.
+11. Removing a passkey or the authenticator app replaces the remember token of the account, with or without a
+    password: a device that had "remember me" does not stay signed in by the cookie alone. The browser that removes
+    keeps its own, where it had one; open sessions stay.
 
 ## Context
 

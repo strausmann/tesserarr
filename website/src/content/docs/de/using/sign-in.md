@@ -53,6 +53,8 @@ fünfmal.
   Anmeldung danach, auch nach „Angemeldet bleiben“. Nimm den Passkey, den Code der App oder einen
   [Wiederherstellungscode](/tesserarr/de/using/recovery/). Nach einem Anbieter, dem der Betreiber für den zweiten
   Faktor vertraut, entfällt die Frage, außer dein Konto verwaltet die Instanz.
+- Entfernst du einen Passkey oder die Authenticator-App, endet „Angemeldet bleiben“ auf deinen anderen Geräten. Der
+  Browser, in dem du entfernst, behält seines.
 
 Auf dem Handy öffnet **Mit Benutzername anmelden** das Passwortformular.
 
