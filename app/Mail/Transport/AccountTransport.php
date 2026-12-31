@@ -94,8 +94,8 @@ final class AccountTransport extends AbstractTransport
 
         try {
             $sent = $this->overSmtp($account, $message->getOriginalMessage(), $message->getEnvelope());
-        } catch (SmtpTooSlow $slow) {
-            throw $slow;
+        } catch (SmtpTooSlow|SmtpAnswerTooLarge $givenUp) {
+            throw $givenUp;
         } catch (TransportExceptionInterface $failed) {
             // The SMTP answer may name the recipient: only the class and the code.
             throw new TransportException(sprintf('SMTP delivery failed (%s, code %d).', $failed::class, $failed->getCode()), (int) $failed->getCode());
@@ -110,6 +110,7 @@ final class AccountTransport extends AbstractTransport
      * SEND_BUDGET for the queue, and REQUEST_BUDGET where a person waits for the answer of a request.
      *
      * @throws SmtpTooSlow
+     * @throws SmtpAnswerTooLarge
      * @throws TransportExceptionInterface
      */
     public function overSmtp(MailAccount $account, RawMessage $message, ?Envelope $envelope = null, ?float $budget = null): ?SentMessage

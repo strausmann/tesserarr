@@ -30,6 +30,22 @@ trait RecordsUndeliveredInvitation
         return $this;
     }
 
+    /**
+     * Whether the invitation this mail carries the link of was revoked, or is gone, since the mail was queued.
+     *
+     * @phpstan-impure it may be revoked while the mail is being worked on
+     */
+    private function invitationRevoked(): bool
+    {
+        if ($this->invitationId === null) {
+            return false;
+        }
+        // The lock waits for a revocation that is being committed.
+        $invitation = Invitation::query()->whereKey($this->invitationId)->sharedLock()->first();
+
+        return $invitation === null || $invitation->revoked_at !== null;
+    }
+
     private function recordUndelivered(string $reason): void
     {
         $invitation = $this->invitationId === null ? null : Invitation::query()->find($this->invitationId);

@@ -12,6 +12,8 @@ use Symfony\Component\Mailer\Exception\TransportException;
 /** The SMTP delivery was given up for time. The message names no server and no recipient. */
 final class SmtpTooSlow extends TransportException
 {
+    public const REASON = 'smtp_timeout';
+
     public function __construct()
     {
         parent::__construct('SMTP delivery took too long and was given up.');

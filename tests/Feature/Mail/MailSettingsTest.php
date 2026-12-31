@@ -477,6 +477,17 @@ it('gives the test mail up after its short budget and says so', function () {
         ->and(__('mail.error.smtp_timeout'))->not->toBe('mail.error.smtp_timeout');
 });
 
+it('gives the test mail up when the server answers with too much and says so', function () {
+    [$server, $port] = Tests\Support\smtpServer('endless-line');
+    readySmtpAccount($port);
+
+    ($this->as)()->post('/settings/mail/test')->assertSessionHasErrors(['test' => __('mail.error.smtp_answer_too_large')]);
+    $server->stop(0);
+
+    expect(__('mail.error.smtp_answer_too_large', [], 'en'))->not->toBe('mail.error.smtp_answer_too_large')
+        ->and(__('mail.error.smtp_answer_too_large', [], 'de'))->not->toBe(__('mail.error.smtp_answer_too_large', [], 'en'));
+});
+
 it('gives the test mail over JMAP the short budget too', function () {
     fakeMailDns();
     readyJmapAccount();

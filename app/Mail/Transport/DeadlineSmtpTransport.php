@@ -22,7 +22,8 @@ use Symfony\Component\Mime\RawMessage;
 /**
  * SMTP with one time budget per delivery: each send() sets the deadline of the
  * DeadlineStream anew, a connection kept from the last mail included, and a
- * delivery given up for time leaves as SmtpTooSlow.
+ * delivery given up for time leaves as SmtpTooSlow, one given up for the size
+ * of the answers as SmtpAnswerTooLarge.
  */
 final class DeadlineSmtpTransport implements TransportInterface
 {
@@ -70,6 +71,9 @@ final class DeadlineSmtpTransport implements TransportInterface
             return $this->smtp->send($message, $envelope);
         } catch (TransportExceptionInterface $failed) {
             // Which command ran into the deadline does not matter, and the mailer wraps it in several ways.
+            if ($stream->tooLarge()) {
+                throw new SmtpAnswerTooLarge;
+            }
             if ($stream->expired()) {
                 throw new SmtpTooSlow;
             }

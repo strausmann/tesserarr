@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Mail;
 
+use App\Mail\Transport\SmtpAnswerTooLarge;
 use App\Mail\Transport\SmtpTooSlow;
 use RuntimeException;
 use Strausmann\JmapClient\JmapTransportException;
@@ -40,9 +41,9 @@ final class MailDeliveryFailed extends RuntimeException
             return new self($e::class.':'.$e->reason.($e->detail !== null ? ':'.$e->detail : ''), (int) $e->getCode(), $e->retry, $e->reason);
         }
 
-        if ($e instanceof SmtpTooSlow) {
+        if ($e instanceof SmtpTooSlow || $e instanceof SmtpAnswerTooLarge) {
             // In the message too: failed_jobs keeps text, and the self-test reads the reason from it.
-            return new self($e::class.':smtp_timeout', (int) $e->getCode(), reason: 'smtp_timeout');
+            return new self($e::class.':'.$e::REASON, (int) $e->getCode(), reason: $e::REASON);
         }
 
         return new self($e::class, (int) $e->getCode());
