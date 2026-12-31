@@ -196,8 +196,8 @@ final class SessionLocator
     private function get(string $url, int $redirects): ?array
     {
         for ($hop = 0; $hop <= $redirects; $hop++) {
-            $left = $this->deadline === null ? self::SEARCH_SECONDS : (int) ceil(Carbon::now()->diffInSeconds($this->deadline));
-            if ($left <= 0) {
+            // Looked at twice: the name lookup of the check takes its own time out of the same budget.
+            if ($this->secondsLeft() <= 0) {
                 return null;
             }
             try {
@@ -208,6 +208,10 @@ final class SessionLocator
                 }
 
                 throw $refused;
+            }
+            $left = $this->secondsLeft();
+            if ($left <= 0) {
+                return null;
             }
             try {
                 $response = ResponseGuard::send(
@@ -231,5 +235,11 @@ final class SessionLocator
         }
 
         throw new DiscoveryFailed('too_many_redirects');
+    }
+
+    /** @phpstan-impure the clock moves between two looks */
+    private function secondsLeft(): int
+    {
+        return $this->deadline === null ? self::SEARCH_SECONDS : (int) ceil(Carbon::now()->diffInSeconds($this->deadline));
     }
 }

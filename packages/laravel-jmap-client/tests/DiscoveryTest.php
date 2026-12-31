@@ -10,6 +10,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
 use Strausmann\JmapClient\Discovery\Challenge;
 use Strausmann\JmapClient\Discovery\DiscoveredSession;
+use Strausmann\JmapClient\Discovery\DnsResolver;
 use Strausmann\JmapClient\Discovery\HostGuard;
 use Strausmann\JmapClient\Discovery\SessionLocator;
 use Strausmann\JmapClient\Exceptions\DiscoveryFailed;
@@ -217,6 +218,32 @@ it('ends the whole search when its time is up, redirects and the last step inclu
         expect(fn () => locatorFor($http, publicDns(['_jmap._tcp.example.org' => $records], $addresses))->locate('example.org'))
             ->toThrow(DiscoveryFailed::class, 'not_found');
         expect(count($http->recorded()))->toBe(3);
+    } finally {
+        Carbon::setTestNow();
+    }
+});
+
+it('sends no request when the name lookup used up the time of the search', function () {
+    $dns = new class implements DnsResolver
+    {
+        public function srv(string $name): array
+        {
+            return [];
+        }
+
+        public function addresses(string $host): array
+        {
+            Carbon::setTestNow(Carbon::now()->addSeconds(SessionLocator::SEARCH_SECONDS));
+
+            return ['93.184.216.10'];
+        }
+    };
+    Carbon::setTestNow('2026-01-01 00:00:00');
+    try {
+        $http = Support::http(['*' => Factory::response('', 404)]);
+
+        expect(fn () => (new SessionLocator($http, $dns, new HostGuard($dns)))->locate('example.org'))->toThrow(DiscoveryFailed::class, 'not_found');
+        expect(count($http->recorded()))->toBe(0);
     } finally {
         Carbon::setTestNow();
     }
