@@ -11,7 +11,6 @@ use App\Identity\Identity;
 use App\Invitations\InvitationService;
 use App\Mail\RecipientKey;
 use App\Mfa\SecurityAction;
-use App\Mfa\SignInEpoch;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Privacy\EmailConfirmation;
@@ -352,11 +351,9 @@ it('leaves the test address nowhere in plain text, base64 or decoded session dat
     // The fingerprint of a PGP key leads to the key on a key server, and there to a name and an address.
     [$public] = TestKeys::pair();
     $fingerprint = RecipientKey::fromArmored($public)->fingerprint;
-    // actingAs() signs nobody in, so the session needs the account's sign-in number itself.
-    $epoch = [SignInEpoch::SESSION_KEY => $newcomer->refresh()->sign_in_epoch];
-    test()->actingAs($newcomer)->withSession($epoch + confirmedFor($newcomer, SecurityAction::PgpKey))
+    test()->actingAs($newcomer->refresh())->withSession(confirmedFor($newcomer, SecurityAction::PgpKey))
         ->put('/account/pgp-key', ['pgp_public_key' => $public])->assertSessionHasNoErrors();
-    test()->actingAs($newcomer->refresh())->withSession($epoch)->get('/account')->assertOk();
+    test()->actingAs($newcomer->refresh())->get('/account')->assertOk();
     expect($newcomer->refresh()->pgp_public_key)->not->toBeNull();
     foreach ([$fingerprint, strtolower($fingerprint)] as $needle) {
         expect(TableSweeper::find($needle))->toBe([], 'table, pgp fingerprint')

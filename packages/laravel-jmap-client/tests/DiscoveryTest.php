@@ -12,6 +12,7 @@ use Strausmann\JmapClient\Discovery\Challenge;
 use Strausmann\JmapClient\Discovery\DiscoveredSession;
 use Strausmann\JmapClient\Discovery\DnsResolver;
 use Strausmann\JmapClient\Discovery\HostGuard;
+use Strausmann\JmapClient\Discovery\PinnedHost;
 use Strausmann\JmapClient\Discovery\SessionLocator;
 use Strausmann\JmapClient\Exceptions\DiscoveryFailed;
 use Strausmann\JmapClient\Exceptions\HostNotAllowed;
@@ -176,6 +177,11 @@ it('refuses a host name curl would rewrite, before it resolves it', function (st
     'a control character' => ["https://mail\x01.example.org/"],
     'a space' => ['https://mail .example.org/'],
     'a trailing dot' => ['https://mail.example.org./'],
+    'one number' => ['https://2130706433/'],
+    'a short address' => ['https://127.1/'],
+    'a hex part' => ['https://0x7f.1/'],
+    'octal parts' => ['https://0177.0.0.1/'],
+    'a hex last label' => ['https://mail.0x7f/'],
 ]);
 
 it('pins an international name in its xn-- form', function () {
@@ -248,6 +254,30 @@ it('sends no request when the name lookup used up the time of the search', funct
         Carbon::setTestNow();
     }
 });
+
+it('refuses the spellings curl reads as an IPv4 address, past the pin', function (string $host) {
+    $server = stream_socket_server('tcp://127.0.0.1:0');
+    $port = (int) substr((string) strrchr((string) stream_socket_get_name($server, false), ':'), 1);
+    $curl = curl_init("http://{$host}:{$port}/");
+    curl_setopt_array($curl, [
+        CURLOPT_RESOLVE => ["{$host}:{$port}:192.0.2.1"], CURLOPT_PROXY => '', CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT_MS => 500, CURLOPT_TIMEOUT_MS => 500,
+    ]);
+    curl_exec($curl);
+
+    // The kernel took a connection into the backlog: curl went to 127.0.0.1, not to the pinned address.
+    expect(@stream_socket_accept($server, 0))->not->toBeFalse()
+        ->and(PinnedHost::accepts($host))->toBeFalse();
+    fclose($server);
+})->with(['2130706433', '127.1', '0x7f.1', '0177.0.0.1', '0x7f000001', '017700000001']);
+
+it('takes a canonical address and names with digits in front of the last label', function (string $host) {
+    expect(PinnedHost::accepts($host))->toBeTrue();
+})->with(['127.0.0.1', '[2001:db8::1]', '1.example.org', 'mail.example.a1']);
+
+it('refuses a number as the last label in any writing', function (string $host) {
+    expect(PinnedHost::accepts($host))->toBeFalse();
+})->with(['0X7F000001', 'mail.example.7', 'mail.0x']);
 
 it('pins the request to the addresses it checked', function () {
     $options = (new HostGuard(new FakeDns(['mail.example.org' => ['93.184.216.20', '2606:2800:220:1::20']])))->check('https://mail.example.org/jmap/session');

@@ -193,11 +193,13 @@ abgelehnt, zuerst einen Schlüssel zu hinterlegen, wofür es einen Passkey oder 
 Hinweise an ein Konto (ein Wiederherstellungslink wurde ausgestellt, die Adresse ändert sich) werden nicht verschickt,
 und die Testmail wird abgelehnt.
 
-Es zählt, was beim **Versand** gilt, nicht nur, was beim Einreihen galt. Eine Mail, die noch unverschlüsselt wartet, wird
-nicht mehr verschickt, sobald **Nicht senden** gewählt ist; hat das Konto inzwischen einen Schlüssel, geht sie
-verschlüsselt an diesen hinaus, und sie wird verworfen, wenn der Schlüssel nicht verschlüsseln kann. Eine verworfene Mail
-steht im Log und im Protokoll (`mail.withheld_no_key`); für eine Einladung oder einen Wiederherstellungslink stellst du
-einen neuen aus.
+Es zählt, was beim **Versand** gilt, nicht nur, was beim Einreihen galt. Eine wartende Mail an ein Konto wird an den
+Schlüssel verschlüsselt, den das Konto in diesem Moment hat, auch wenn beim Einreihen ein anderer oder keiner
+hinterlegt war, und sie wird verworfen, wenn dieser Schlüssel nicht verschlüsseln kann. Eine Mail, die ohne
+Verschlüsselung hinausginge, weil es keinen Schlüssel (mehr) gibt, wird nicht verschickt, sobald **Nicht senden** gewählt
+ist. Ein Schlüssel, den du im Einladungsdialog einfügst, bleibt der dieser Mail. Eine verworfene Mail steht im Log und
+im Protokoll (`mail.withheld_no_key`, bei einer Einladung zusätzlich `invitation.mail_failed`); für eine Einladung oder
+einen Wiederherstellungslink stellst du einen neuen aus.
 
 Ein Konto, das eine Wiederherstellung zurückhält
 ([Sicherungen und Aktualisierungen](/tesserarr/de/admin/backups-and-upgrades/)), wird genauso behandelt, was auch immer

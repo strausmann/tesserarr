@@ -65,6 +65,10 @@ it('refuses addresses that are no plain https url', function (string $url, strin
     'an international name' => ["https://b\u{00FC}cher.example.org/", ProviderAddressRefused::MALFORMED],
     'a control character' => ["https://idp\x01.example.org/", ProviderAddressRefused::MALFORMED],
     'a space' => ['https://idp .example.org/', ProviderAddressRefused::MALFORMED],
+    'one number' => ['https://2130706433/', ProviderAddressRefused::MALFORMED],
+    'a short address' => ['https://127.1/', ProviderAddressRefused::MALFORMED],
+    'a hex part' => ['https://0x7f.1/', ProviderAddressRefused::MALFORMED],
+    'octal parts' => ['https://0177.0.0.1/', ProviderAddressRefused::MALFORMED],
 ]);
 
 it('takes an international name in its xn-- form', function () {

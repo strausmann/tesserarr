@@ -88,6 +88,9 @@ final class InvitationMailer
         if ($account !== null) {
             $mail->forAccount($account->id);
         }
+        if ($key !== null) {
+            $mail->withSuppliedKey();
+        }
         $mail->forInvitation((int) $invitation->getKey());
         $this->outgoing->queue($email, $locale, $mail);
 

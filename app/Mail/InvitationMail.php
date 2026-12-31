@@ -43,6 +43,11 @@ final class InvitationMail extends Mailable implements EncryptableMail, ShouldBe
         return new Content(text: 'mail.invitation');
     }
 
+    protected function dropped(string $reason): void
+    {
+        $this->recordUndelivered($reason);
+    }
+
     protected function recipientKey(): ?string
     {
         return $this->pgpKey;

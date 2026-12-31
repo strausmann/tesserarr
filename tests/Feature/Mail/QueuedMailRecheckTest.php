@@ -8,6 +8,10 @@ declare(strict_types=1);
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
+use App\Invitations\InvitationKind;
+use App\Invitations\InvitationService;
+use App\Mail\InvitationMail;
+use App\Mail\InvitationMailer;
 use App\Mail\RecipientKey;
 use App\Mail\RecoveryInvitationMail;
 use App\Mail\WithoutKeyPolicy;
@@ -26,11 +30,14 @@ beforeEach(function () {
     Mail::purge('array');
 });
 
-function queueRecovery(?User $account): void
+function queueRecovery(?User $account, ?string $key = null, bool $supplied = false): void
 {
-    $mail = new RecoveryInvitationMail('https://tesserarr.example.org/recover/token-of-the-test', 'soon', 'Test', 'sam');
+    $mail = new RecoveryInvitationMail('https://tesserarr.example.org/recover/token-of-the-test', 'soon', 'Test', 'sam', $key);
     if ($account !== null) {
         $mail->forAccount($account->id);
+    }
+    if ($supplied) {
+        $mail->withSuppliedKey();
     }
     Mail::to('sam@example.invalid')->queue($mail);
 }
@@ -94,4 +101,82 @@ it('drops a queued mail when the key stored since cannot encrypt', function () {
     $user->forceFill(['pgp_public_key' => trim($public)])->save();
 
     expect(sentBodies())->toBe([])->and(refusals())->toBe(1);
+});
+
+it('seals a queued mail with the key that replaced the one it was queued for', function () {
+    [$old] = TestKeys::pair();
+    [$new, $private] = TestKeys::pair('second');
+    $user = User::factory()->create();
+    storeKeyOf($user, $old);
+    queueRecovery($user, trim($old));
+    storeKeyOf($user, $new);
+
+    $sent = sentBodies();
+
+    expect($sent)->toHaveCount(1)->and(TestKeys::decrypt($private, $sent[0]))->toContain('token-of-the-test');
+});
+
+it('drops a queued mail when the key that replaced its own cannot encrypt', function () {
+    [$old] = TestKeys::pair();
+    [$expired] = TestKeys::pair('expired');
+    $user = User::factory()->create();
+    storeKeyOf($user, $old);
+    queueRecovery($user, trim($old));
+    $user->forceFill(['pgp_public_key' => trim($expired)])->save();
+
+    expect(sentBodies())->toBe([])->and(refusals())->toBe(1);
+});
+
+it('never seals a queued mail with a key the account has removed', function (bool $withheld) {
+    [$old] = TestKeys::pair();
+    $user = User::factory()->create();
+    storeKeyOf($user, $old);
+    queueRecovery($user, trim($old));
+    $user->forceFill(['pgp_public_key' => null, 'pgp_key_facts' => null])->save();
+    if ($withheld) {
+        withholdNow();
+    }
+
+    $sent = sentBodies();
+
+    if ($withheld) {
+        expect($sent)->toBe([])->and(refusals())->toBe(1);
+    } else {
+        expect($sent)->toHaveCount(1)->and($sent[0])->toContain('token-of-the-test')->not->toContain('BEGIN PGP MESSAGE');
+    }
+})->with(['sent without a key' => [false], 'withheld without one' => [true]]);
+
+it('keeps a key that was handed over for the mail', function () {
+    [$handed, $private] = TestKeys::pair();
+    [$stored] = TestKeys::pair('second');
+    $user = User::factory()->create();
+    storeKeyOf($user, $stored);
+    queueRecovery($user, trim($handed), supplied: true);
+
+    $sent = sentBodies();
+
+    expect($sent)->toHaveCount(1)->and(TestKeys::decrypt($private, $sent[0]))->toContain('token-of-the-test');
+});
+
+it('seals a recovery invitation to the key the operator hands over', function () {
+    [$handed, $private] = TestKeys::pair();
+    [$stored] = TestKeys::pair('second');
+    $user = User::factory()->create();
+    storeKeyOf($user, $stored);
+    $issued = app(InvitationService::class)->issue(Actor::cli('test'), InvitationKind::Recovery, $user);
+    app(InvitationMailer::class)->send($issued, 'sam@example.invalid', RecipientKey::fromArmored($handed), Actor::console());
+
+    $sent = sentBodies();
+
+    expect($sent)->toHaveCount(1)->and(TestKeys::decrypt($private, $sent[0]))->toContain('made a recovery link');
+});
+
+it('says which invitation did not arrive when its mail is dropped', function () {
+    $invitation = app(InvitationService::class)->issue(Actor::cli('test'))->invitation;
+    Mail::to('sam@example.invalid')->queue((new InvitationMail('https://tesserarr.example.org/invite#token', 'soon', 'Test'))->forInvitation($invitation->id));
+    withholdNow();
+
+    expect(sentBodies())->toBe([]);
+    $entry = AuditEntry::query()->where('action', AuditAction::InvitationMailFailed->value)->sole();
+    expect($entry->context)->toEqual(['invitation' => $invitation->id, 'reason' => 'withhold']);
 });

@@ -39,6 +39,10 @@ it('signs in with username and password without any email', function () {
     signIn('sam')->assertRedirect();
 
     $this->assertAuthenticatedAs($user);
+    // The session carries the account's sign-in number: it lasts past the next request.
+    auth()->forgetGuards();
+    $this->get('/account')->assertOk();
+    $this->assertAuthenticatedAs($user);
     expect($user->refresh()->email)->toBeNull();
 });
 

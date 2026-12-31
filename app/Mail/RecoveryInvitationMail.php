@@ -43,6 +43,11 @@ final class RecoveryInvitationMail extends Mailable implements EncryptableMail, 
         return new Content(text: 'mail.recovery-invitation');
     }
 
+    protected function dropped(string $reason): void
+    {
+        $this->recordUndelivered($reason);
+    }
+
     protected function recipientKey(): ?string
     {
         return $this->pgpKey;
