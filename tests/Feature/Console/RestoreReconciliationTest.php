@@ -321,6 +321,41 @@ it('says nothing contradictory when the only operator was locked', function () {
         ->not->toContain('Nothing was revoked');
 });
 
+// The choice is made on what the restored database holds after the switching off, not on what was read before it.
+it('leaves open an operator who still has a way after the switching off, not the one seen last', function (string $way) {
+    $second = account('second', operator: true);
+    if ($way === 'passkey') {
+        DB::table('users')->where('id', $this->operator->id)->update(['password' => null]);
+        passkeyOf($this->operator, 'b2xk');
+    }
+    $seen = fn (User $user, int $at) => DB::table('sessions')->insert(['id' => 's'.$user->id, 'user_id' => $user->id, 'payload' => 'x', 'last_activity' => $at]);
+    takeBackup($this->live, $this->snapshot);
+    $seen($this->operator, time());
+    $seen($second, time() - 500);
+    // A recovery after the backup switched off the way of the operator seen last; then both were locked.
+    DB::table('users')->where('id', $this->operator->id)->update(['sign_ins_disabled_at' => now()] + ($way === 'password' ? ['password_disabled_at' => now()] : []));
+    DB::table('passkeys')->update(['disabled_at' => now()]);
+    DB::table('users')->update(['locked_at' => now()]);
+
+    $output = restoreOutput();
+
+    expect(DB::table('users')->whereNull('locked_at')->pluck('username')->all())->toBe(['second'])
+        ->and($output)->toContain('#'.$second->id.' second was locked since the backup and stays open as the only operator')
+        ->not->toContain('tesserarr:invite:recovery');
+})->with(['password', 'passkey']);
+
+it('still leaves one operator open and names the way back when none of them can sign in any more', function () {
+    $second = account('second', operator: true);
+    DB::table('sessions')->insert(['id' => 's', 'user_id' => $second->id, 'payload' => 'x', 'last_activity' => time()]);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('users')->update(['sign_ins_disabled_at' => now(), 'password_disabled_at' => now(), 'locked_at' => now()]);
+
+    $output = restoreOutput();
+
+    expect(DB::table('users')->whereNull('locked_at')->count())->toBe(1)
+        ->and($output)->toContain('stays open as the only operator')->toContain('tesserarr:invite:recovery --id=');
+});
+
 it('locks an operator when another one stays', function () {
     $second = account('second', operator: true);
     takeBackup($this->live, $this->snapshot);

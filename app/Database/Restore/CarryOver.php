@@ -322,11 +322,13 @@ final class CarryOver
         $operators = array_keys(array_filter($backup->rights, static fn (array $rights): bool => in_array(Roles::OPERATOR, $rights['roles'], true)));
         $operators = array_values(array_filter($operators, static fn (int $id): bool => isset($backup->accounts[$id]) && ! $backup->accounts[$id]['locked']));
         if ($operators !== [] && array_diff($operators, array_keys($locked + $returned)) === []) {
+            // Read again: the switching off has run since $backup was read, and a way it took is no way in.
+            $restored = AccessRecords::read($new);
             $today = [];
             $atAll = [];
             foreach ($operators as $id) {
-                $today[$id] = $this->signIn->getsInToday($new, $backup, $now, $id);
-                $atAll[$id] = $this->signIn->getsInAsBackedUp($new, $backup, $id);
+                $today[$id] = $this->signIn->getsInToday($new, $restored, $now, $id);
+                $atAll[$id] = $this->signIn->getsInAsBackedUp($new, $restored, $id);
             }
             usort($operators, static function (int $a, int $b) use ($locked, $now, $backup, $today, $atAll): int {
                 $removed = static fn (int $id): int => isset($locked[$id]) ? 0 : 1;

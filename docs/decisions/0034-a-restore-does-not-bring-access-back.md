@@ -30,7 +30,8 @@ would return in the state of the backup, undoing every revocation made since.
    providers switched off or removed since, and providers whose issuer changed since, are switched off; the output says
    which of the three it was.
 5. When every active operator would be locked, exactly one stays open and is named: first one who can sign in with what
-   is on today, else one a way has to stay on for; then one that still exists, seen last. A method or provider stays on,
+   is on today, else one a way has to stay on for; then one that still exists, seen last. Who can sign in is judged on
+   the restored database after the ways a recovery switched off are off again (ADR-0037). A method or provider stays on,
    with a warning, only when switching off exactly that one would leave no operator who can sign in. Where no operator
    can sign in afterwards, the command that lets one in is named.
 6. A database that cannot be compared (no accounts, unreadable, another installation) is refused unless
