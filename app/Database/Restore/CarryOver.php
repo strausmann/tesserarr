@@ -101,14 +101,15 @@ final class CarryOver
     /** What was switched off stays off, also where nothing is left: the operator is told how to let them in. */
     private function reportNoWayIn(Connection $new, CarryOverResult $result): void
     {
-        if ($result->signInsOff === [] && $result->pendingLost === []) {
-            return;
-        }
         $state = AccessRecords::read($new);
-        foreach ([...$result->signInsOff, ...$result->pendingLost] as $row) {
-            $id = $row['id'];
-            if (! $state->accounts[$id]['locked'] && ! $this->signIn->getsInAsBackedUp($new, $state, $id)) {
-                $result->noWayIn[$id] = ['id' => $id, 'username' => $row['username'], 'command' => sprintf('tesserarr:invite:recovery --id=%d', $id)];
+        // Every account with something switched off, wherever that state comes from, and those whose new way is gone.
+        $ids = array_column(array_filter([...$state->passkeys, ...$state->identities], static fn (array $way): bool => $way['off']), 'user');
+        $ids = [...$ids, ...array_keys(array_filter($state->accounts, static fn (array $account): bool => $account['passwordOff'])), ...array_column($result->pendingLost, 'id')];
+        sort($ids);
+        foreach (array_unique($ids) as $id) {
+            $account = $state->accounts[$id] ?? null;
+            if ($account !== null && ! $account['locked'] && ! $this->signIn->getsInAsBackedUp($new, $state, $id)) {
+                $result->noWayIn[$id] = ['id' => $id, 'username' => $account['username'], 'command' => sprintf('tesserarr:invite:recovery --id=%d', $id)];
             }
         }
     }

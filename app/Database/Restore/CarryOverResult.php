@@ -74,6 +74,9 @@ final class CarryOverResult
     /** @var list<array{id: int, username: string, count: int}> ways to sign in of the backup that stay switched off (ADR-0037). worker-safe: one object per run, never shared. */
     public array $signInsOff = [];
 
+    /** @var list<array{id: int, username: string, count: int}> ways allowed again since the backup, switched off again. worker-safe: one object per run, never shared. */
+    public array $allowedSince = [];
+
     /** @var list<array{id: int, username: string}> accounts whose new way of a recovery is not in the backup. worker-safe: one object per run, never shared. */
     public array $pendingLost = [];
 
@@ -134,6 +137,7 @@ final class CarryOverResult
             'address_unconfirmed' => $this->addressIds('unconfirmed'),
             'mail_withheld_again' => $this->withheldAgain,
             'sign_ins_switched_off' => $ids($this->signInsOff),
+            'sign_ins_allowed_since' => $ids($this->allowedSince),
             'recovery_way_missing' => $ids($this->pendingLost),
             'no_way_in' => array_keys($this->noWayIn),
             'rules_loosened' => count($this->loosened),

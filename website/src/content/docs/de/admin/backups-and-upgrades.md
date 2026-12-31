@@ -244,8 +244,8 @@ weder ein Wiederherstellungslink noch eine automatische Zuordnung eine frühere 
 Konto, nie eine Adresse; diese Person bestätigt auf der Kontoseite erneut eine Adresse.
 
 **Nach einer Wiederherstellung stillgelegte Anmeldungen.** Was ein Wiederherstellungs-Link stillgelegt hat, wird nie wieder
-eingeschaltet: stillgelegt ist, was heute oder in der Sicherung stillgelegt ist. Wurde ein Konto nach der Sicherung
-wiederhergestellt, ist auch ein Passwort, Passkey oder eine verknüpfte Anmeldung der Sicherung stillgelegt, die das Konto
+eingeschaltet: stillgelegt ist, was heute oder in der Sicherung stillgelegt ist, auch wenn die Person es seitdem wieder
+erlaubt hat (der Befehl nennt diese Konten). Wurde erst nach der Sicherung stillgelegt, ist auch ein Passwort, Passkey oder eine verknüpfte Anmeldung der Sicherung stillgelegt, die das Konto
 heute nicht mehr hat. Ein Weg, der noch auf den zweiten Faktor wartet, wartet weiter, wenn die Sicherung ihn enthält.
 Bleibt einem Konto kein Weg, sagt der Befehl das und nennt den Befehl für einen Wiederherstellungs-Link; er schaltet
 nichts ein.

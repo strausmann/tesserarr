@@ -28,9 +28,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
    as it would to set up its first one.
 5. Switched-off ways, and those waiting to be switched off, are no way to sign in when the last one is protected.
 
-6. A restore never switches a way on again: switched off today or in the backup stays off; where the account was
-   recovered since the backup, a way it no longer has today is switched off too; a waiting note is taken over where the
-   backup holds its way. An account left without a way is reported, not opened (ADR-0034).
+6. A restore never switches a way on again: switched off today or in the backup stays off, also where it was allowed
+   again since (reported). Where ways were switched off after the backup was taken, a way of the backup the account no
+   longer has today is switched off too. A waiting note is taken over where the backup holds its way. An account left
+   without a way is reported, not opened (ADR-0034).
 
 ## Context
 

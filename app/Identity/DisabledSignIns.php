@@ -84,7 +84,6 @@ final class DisabledSignIns
         $this->enable($user, $way, $id);
         $user->forceFill([
             'recovery_review_at' => now(),
-            'recovered_at' => now(),
             'recovery_pending' => $proven ? null : ['way' => $way, 'id' => $id],
         ])->save();
         if ($proven) {
@@ -177,6 +176,8 @@ final class DisabledSignIns
     private function disableOthers(User $user, string $way, ?int $id): void
     {
         $now = now();
+        // Written by the switching off alone: a restore compares it (ADR-0037).
+        $user->forceFill(['sign_ins_disabled_at' => $now])->save();
         $count = 0;
         $count += $this->db->table('passkeys')->where('user_id', $user->getKey())->whereNull('disabled_at')
             ->when($way === self::PASSKEY, fn ($query) => $query->where('id', '!=', $id))->update(['disabled_at' => $now]);

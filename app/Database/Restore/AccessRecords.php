@@ -26,7 +26,7 @@ final readonly class AccessRecords
 {
     /**
      * @param  array<int, string>  $tokens  id => hash
-     * @param  array<int, array{created_at: string, locked: bool, username: string, password: ?string, totp: ?string, pgp: ?string, sealed: ?string, usable: bool, fingerprint: ?string, held: bool, address: ?string, addressSealed: ?string, confirmedAt: ?string, addressKnown: bool, passwordOff: bool, recoveredAt: ?string, pending: array{way: string, identity: ?string}|null}>  $accounts  pgp to held: see key(); address to addressKnown: see address(); the rest: ADR-0037
+     * @param  array<int, array{created_at: string, locked: bool, username: string, password: ?string, totp: ?string, pgp: ?string, sealed: ?string, usable: bool, fingerprint: ?string, held: bool, address: ?string, addressSealed: ?string, confirmedAt: ?string, addressKnown: bool, passwordOff: bool, disabledAt: ?string, pending: array{way: string, identity: ?string}|null}>  $accounts  pgp to held: see key(); address to addressKnown: see address(); the rest: ADR-0037
      * @param  array<int, string>  $satellites  id => created_at of those not revoked
      * @param  array<int, array{permissions: list<string>, roles: list<string>}>  $rights
      * @param  array<string, array{user: int, name: string, id: int, off: bool}>  $passkeys  by id and credential
@@ -90,7 +90,7 @@ final readonly class AccessRecords
                     'password' => isset($row['password']) ? (string) $row['password'] : null,
                     'totp' => isset($row['two_factor_confirmed_at']) ? (string) ($row['two_factor_secret'] ?? '') : null,
                     'passwordOff' => ($row['password_disabled_at'] ?? null) !== null,
-                    'recoveredAt' => isset($row['recovered_at']) ? (string) $row['recovered_at'] : null,
+                    'disabledAt' => isset($row['sign_ins_disabled_at']) ? (string) $row['sign_ins_disabled_at'] : null,
                     'pending' => null,
                 ] + self::key($row) + self::address($row);
                 $note = json_decode((string) ($row['recovery_pending'] ?? ''), true);

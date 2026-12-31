@@ -234,8 +234,9 @@ an automatic assignment never goes by a former address. The command names each s
 person confirms an address again on the Account page.
 
 **Sign-ins switched off after a recovery.** What a recovery link switched off is never switched on again: off is what is
-off today or in the backup. Where an account was recovered after the backup was taken, a password, passkey or linked
-sign-in of the backup that the account no longer has today is switched off too. A way still waiting for the second factor
+off today or in the backup, also where the person has allowed it again since (the command names these accounts). Where
+ways were switched off after the backup was taken, a password, passkey or linked sign-in of the backup that the account
+no longer has today is switched off too. A way still waiting for the second factor
 keeps waiting where the backup holds it. Where an account is left without a way, the command says so and names the
 command for a recovery link; it switches nothing on.
 

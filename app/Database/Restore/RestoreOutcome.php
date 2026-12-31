@@ -86,6 +86,9 @@ final readonly class RestoreOutcome
         foreach ($carried->signInsOff as $row) {
             $found[] = sprintf('  Sign-ins switched off again after a recovery: #%d %s (%d)', $row['id'], TerminalText::safe($row['username']), $row['count']);
         }
+        foreach ($carried->allowedSince as $row) {
+            $found[] = sprintf('  Sign-ins allowed again since the backup, switched off as the backup holds them: #%d %s (%d)', $row['id'], TerminalText::safe($row['username']), $row['count']);
+        }
         if ($carried->withheldAgain) {
             $found[] = '  Mail without a PGP key is withheld again';
         }

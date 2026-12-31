@@ -64,7 +64,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property Carbon|null $password_disabled_at
  * @property array{way: string, id: int|null}|null $recovery_pending (ADR-0037, App\Identity\DisabledSignIns)
  * @property Carbon|null $recovery_review_at
- * @property Carbon|null $recovered_at
+ * @property Carbon|null $sign_ins_disabled_at
  * @property string|null $remember_token
  * @property string|null $locale
  * @property array<string, bool>|null $ui_collapsed (null until the row is read back: the column default)
@@ -237,7 +237,7 @@ class User extends Authenticatable implements PasskeyUser, PermissionSubject
             'password_disabled_at' => 'datetime',
             'recovery_pending' => 'array',
             'recovery_review_at' => 'datetime',
-            'recovered_at' => 'datetime',
+            'sign_ins_disabled_at' => 'datetime',
             'locked_at' => 'datetime',
             'two_factor_confirmed_at' => 'datetime',
             'sign_in_epoch' => 'integer',
