@@ -234,8 +234,8 @@ hinterlegt hat**, egal was die Einstellung für Konten ohne Schlüssel sagt. Die
 hinterlegt der Inhaber einen Schlüssel; wo Mail ohne Schlüssel verschickt wird, kann er auch nach einer frischen
 Bestätigung ohne Schlüssel weitermachen. Wo sie nicht verschickt wird, hilft nur ein Schlüssel. Auch die Seite des Kontos
 unter Benutzer zeigt den Hinweis. Ein seit der
-Sicherung entfernter Schlüssel bleibt entfernt, ebenso der eines seitdem entfernten Kontos. Der Befehl nennt jedes
-betroffene Konto. Wird Post ohne Schlüssel heute zurückgehalten, bleibt es dabei, egal was die Sicherung sagt.
+Sicherung entfernter Schlüssel bleibt entfernt. Auch der Schlüssel eines seitdem entfernten Kontos kommt nicht zurück,
+und Post an dieses Konto wird genauso zurückgehalten. Der Befehl nennt jedes betroffene Konto. Wird Post ohne Schlüssel heute zurückgehalten, bleibt es dabei, egal was die Sicherung sagt.
 
 **Ein Betreiber ohne seinen zweiten Faktor.** Hat sich Passkey oder Authenticator-App eines Betreibers seit der
 Sicherung geändert oder kommt niemand hinein, löse einen Wiederherstellungslink mit einem **neuen Passkey ein, nicht

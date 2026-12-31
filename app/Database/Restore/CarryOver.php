@@ -95,9 +95,10 @@ final class CarryOver
      * up, so the one of the backup never stays when today's differs:
      *
      * - today's key is taken over, to be checked again;
-     * - when it cannot be taken over (unreadable, no longer encrypts), mail to
+     * - when it cannot be taken over (unreadable, no longer encrypts, or the
+     *   account was removed since, so there is none of today), mail to
      *   the account is held back until it stores a key;
-     * - removed by the owner, or the account removed since: no key.
+     * - removed by the owner: no key.
      */
     private function carryKeys(Connection $new, AccessRecords $backup, AccessRecords $now, CarryOverResult $result): void
     {
@@ -115,8 +116,9 @@ final class CarryOver
             $set = [];
             $why = null;
             if ($current === null) {
+                // Its owner did not give the key up, so it is held back like one that cannot be taken over.
                 if ($account['pgp'] !== null) {
-                    [$set, $why] = [['pgp_public_key' => null], 'account'];
+                    [$set, $why] = [['pgp_public_key' => null, 'mail_held_at' => now()], 'held'];
                 }
             } else {
                 $held = $current['pgp'] === null && $current['held'];
