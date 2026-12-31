@@ -201,8 +201,11 @@ Adresse) kommen zusammen mit der Änderung, um die es geht, in die Warteschlange
 der Web-Prozess gleich danach endet. Jede Mail an ein Konto endet mit einem Eintrag im Audit-Protokoll, mit ihrer Art:
 `mail.account_sent`, `mail.withheld_no_key` (kein Schlüssel und **Nicht senden**, ein zurückgehaltenes Konto oder ein
 Schlüssel, der nicht verschlüsseln kann, mit Grund) oder `mail.account_failed` (keine bestätigte Adresse, kein
-Mailkonto oder von der Warteschlange aufgegeben, mit Grund). Geht der Bestätigungslink nicht hinaus, sagen das die
-Kontoseite und die Benutzerseite eines Betreibers, mit Grund; sende ihn auf der Kontoseite erneut.
+Mailkonto oder von der Warteschlange aufgegeben, mit Grund). Eine wartende Mail, die aus der Warteschlange genommen
+wird (das Konto wird entfernt, oder ein Wiederherstellungslink endet mit dem Adresswechsel), bekommt
+`mail.account_withdrawn`. Geht der Bestätigungslink nicht hinaus, sagt das die Kontoseite mit Grund, ebenso die
+Benutzerseite für einen Betreiber, der das Konto verwalten darf; sende ihn auf der Kontoseite erneut. Ist nicht sicher,
+ob die Mail hinausgegangen ist, sagt die Seite genau das.
 
 Es zählt, was beim **Versand** gilt, nicht nur, was beim Einreihen galt. Eine wartende Mail an ein Konto wird an den
 Schlüssel verschlüsselt, den das Konto in diesem Moment hat, auch wenn beim Einreihen ein anderer oder keiner

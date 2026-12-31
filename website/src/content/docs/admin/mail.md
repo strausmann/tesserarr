@@ -182,9 +182,11 @@ sent, and the test mail is refused.
 the queue together with the change they are about, so they are not lost when the web process ends right afterwards.
 Every mail to an account ends with one entry in the audit log, with its kind: `mail.account_sent`,
 `mail.withheld_no_key` (no key and **Do not send**, a held account, or a key that cannot encrypt, with the reason) or
-`mail.account_failed` (no confirmed address, no mail account, or the queue gave it up, with the reason). When the
-confirmation link does not go out, the account page and the user page of an operator say so, with the reason; send it
-again from the account page.
+`mail.account_failed` (no confirmed address, no mail account, or the queue gave it up, with the reason). A waiting
+mail that is taken out of the queue (the account is removed, or a recovery link ends with an address change) gets
+`mail.account_withdrawn`. When the confirmation link does not go out, the account page says so with the reason, and so
+does the user page for an operator who may manage the account; send it again from the account page. Where it is not
+certain whether the mail went out, the page says that.
 
 What applies when a mail is **sent** counts, not only what applied when it was queued. A waiting mail to an account is
 encrypted to the key the account has at that moment, also when another key or none was stored when it was queued, and it

@@ -23,7 +23,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         pending: string | null;
         pending_until: string | null;
         /** Why the mail with the link did not go out, or null. */
-        undelivered?: 'check' | 'delivery' | 'key' | 'no_key' | null;
+        undelivered?:
+            'check' | 'delivery' | 'key' | 'no_key' | 'unknown' | null;
         entry: {
             allowed: boolean;
             reason: 'switched_off' | 'no_transport' | 'reauth_required' | null;
@@ -122,7 +123,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <dd class="tr-email-address">{email.pending}</dd>
                 {#if email.undelivered}
                     <dd class="tr-settings-locked" role="alert">
-                        {t(`account.email.undelivered.${email.undelivered}`)}
+                        {t(
+                            `${operator ? 'users.detail.email_undelivered' : 'account.email.undelivered'}.${email.undelivered}`,
+                        )}
                     </dd>
                 {/if}
                 <dd class="tr-sub">

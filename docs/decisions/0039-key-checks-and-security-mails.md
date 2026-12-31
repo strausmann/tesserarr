@@ -28,11 +28,12 @@ with a bound that also covers mail, a busy account would lose the mails that pro
    inside their own request.
 5. A security mail (recovery notice, confirmation link, notice to the old address) is written to the queue in the
    transaction of its cause and judged by the worker. It never fails because an account's place is taken.
-6. The queue is the database of the application. With another one the web container, `tesserarr:migrate`, the
-   scheduler and the worker stop at start.
+6. The queue is the database of the application. With another one the web container (also with the image's default
+   command), `tesserarr:migrate`, the scheduler and the worker stop at start.
 7. Every mail to an account ends with one entry in the audit log, written in one place for all mail classes: sent,
-   withheld with the reason, or given up with the reason. A confirmation link that does not go out is also said on the
-   account.
+   withheld with the reason, given up with the reason, or withdrawn from the queue. A recovery invitation that fails
+   has a second entry, about the invitation. A restore discards the waiting mail of the restored database as a whole
+   and only counts it. A confirmation link that does not go out is also said on the account.
 
 ## Rejected alternatives
 

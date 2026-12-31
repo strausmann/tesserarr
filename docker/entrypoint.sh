@@ -20,6 +20,14 @@ need() {
     fi
 }
 
+# The same start check as for the web process, without the rest of the start: exit code 78 is a configuration the
+# instance does not run with, and the container stops.
+check_configuration() {
+    php /app/artisan tesserarr:start --check || {
+        [ "$?" -ne 78 ] || exit 78
+    }
+}
+
 serve() {
     exec frankenphp run --config /etc/frankenphp/Caddyfile
 }
@@ -53,6 +61,7 @@ case "$command" in
         ;;
     worker)
         need worker central
+        check_configuration
         # Two queue workers, because a rescan of a folder (task 21) may run over an hour and must not hold back the
         # mail: one for the queue the application is configured with, one for the `rescans` connection (its own long
         # retry_after, see config/queue.php). Each is kept alive on its own: a worker that ends (--max-time, a crash)
@@ -89,6 +98,9 @@ case "$command" in
         ;;
     frankenphp)
         # The image's default CMD: serve in whichever role this instance has.
+        if [ "$role" = central ] && [ "${1:-}" = run ]; then
+            check_configuration
+        fi
         exec frankenphp "$@"
         ;;
     *)

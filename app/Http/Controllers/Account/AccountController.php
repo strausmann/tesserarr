@@ -75,7 +75,7 @@ final class AccountController extends Controller
     {
         $identities = $user->identities()->orderBy('id')->get();
         $providerNames = OidcProvider::namesByKey($identities->pluck('provider_key'));
-        $email = AccountEmailState::of($user, $this->policy);
+        $email = AccountEmailState::of($user, $this->policy, true);
 
         return Inertia::render('account/Index', [
             'account' => ['username' => $user->username, 'display_name' => $user->display_name],
@@ -205,7 +205,7 @@ final class AccountController extends Controller
     public function resendEmail(#[CurrentUser] User $user): RedirectResponse
     {
         // As stored now: an operator may have entered the address meanwhile.
-        $pending = AccountEmailState::of($user->refresh(), $this->policy)['pending'];
+        $pending = AccountEmailState::of($user->refresh(), $this->policy, false)['pending'];
         if ($pending === null) {
             return back()->withErrors(['email' => __('account.email.nothing_pending')]);
         }

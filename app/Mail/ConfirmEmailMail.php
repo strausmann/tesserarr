@@ -46,8 +46,18 @@ final class ConfirmEmailMail extends Mailable implements EncryptableMail, Should
 
     protected function dropped(string $reason): void
     {
+        $this->noteUndelivered(mb_substr($reason, 0, 64));
+    }
+
+    protected function delivered(): void
+    {
+        $this->noteUndelivered(null);
+    }
+
+    private function noteUndelivered(?string $reason): void
+    {
         if ($this->confirmationId !== null) {
-            DB::table('email_confirmations')->where('id', $this->confirmationId)->update(['undelivered' => mb_substr($reason, 0, 64)]);
+            DB::table('email_confirmations')->where('id', $this->confirmationId)->update(['undelivered' => $reason]);
         }
     }
 

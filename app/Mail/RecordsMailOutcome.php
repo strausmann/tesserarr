@@ -46,10 +46,20 @@ trait RecordsMailOutcome
         }
     }
 
-    /** It is out: a failure to write the entry must not send it again. */
+    /** Taken out of the queue while it waited (MailQueuePurge): it is not sent. */
+    public function withdrawn(string $reason): void
+    {
+        if ($this->accountId !== null) {
+            $this->recordOutcome(AuditAction::AccountMailWithdrawn, ['reason' => $reason]);
+        }
+    }
+
+    /** It is out: a failure to write anything about it must not send it again. */
     private function recordSent(): void
     {
         if ($this->accountId !== null) {
+            // Also after queue:retry: what an earlier attempt noted on the account no longer holds.
+            rescue(fn () => $this->delivered());
             rescue(fn () => $this->recordOutcome(AuditAction::AccountMailSent, [], AuditOutcome::Done));
         }
     }
@@ -62,11 +72,14 @@ trait RecordsMailOutcome
     /** @param  array<string, string>  $context */
     private function recordOutcome(AuditAction $action, array $context, AuditOutcome $outcome = AuditOutcome::Denied): void
     {
-        $account = $this->accountId === null ? null : User::query()->find($this->accountId);
+        // A removed account is still named by its number (its waiting mail is withdrawn with the removal).
+        $account = $this->accountId === null ? null : User::query()->find($this->accountId) ?? (new User)->forceFill(['id' => $this->accountId]);
         $kind = Str::snake(Str::beforeLast(class_basename($this), 'Mail'));
         app(AuditLogger::class)->record($action, Actor::console(), $account, ['kind' => $kind, ...$context], $outcome);
     }
 
     /** A mail that somebody waits for says more about not arriving (an invitation, the confirmation link). */
     protected function dropped(string $reason): void {}
+
+    protected function delivered(): void {}
 }

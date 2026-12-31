@@ -241,7 +241,7 @@ describe('My account', () => {
         expect(button('account.email.release')).toBeUndefined();
     });
 
-    it.each(['check', 'delivery', 'key', 'no_key'])(
+    it.each(['check', 'delivery', 'key', 'no_key', 'unknown'])(
         'says that the link could not be sent (%s) and offers to send it again',
         async (undelivered) => {
             await render(
@@ -509,6 +509,25 @@ describe('User detail', () => {
         expect(document.body.textContent).not.toContain(
             'account.email.pending_hint',
         );
+    });
+
+    it('speaks of the account, not of the reader, about a link that did not go out', async () => {
+        await render(
+            UserDetail,
+            props({
+                email: {
+                    ...noEmail,
+                    pending: 'new@example.org',
+                    pending_until: '2026-11-28T10:00:00+00:00',
+                    undelivered: 'key',
+                },
+            }),
+            { permissions: ['users.manage'] },
+        );
+
+        expect(
+            document.querySelector('[role="alert"]')?.textContent,
+        ).toContain('users.detail.email_undelivered.key');
     });
 
     it.each([

@@ -55,3 +55,14 @@ it('stops the start of the web process with the exit code the entrypoint ends on
     expect($process->getExitCode())->toBe(StartCommand::BAD_CONFIGURATION)
         ->and($process->getOutput().$process->getErrorOutput())->toContain('QUEUE_CONNECTION must be database');
 });
+
+it('only checks the configuration when asked to, without the rest of the start', function () {
+    $process = new Process([PHP_BINARY, 'artisan', 'tesserarr:start', '--check'], base_path(), [
+        'APP_ENV' => 'local',
+        'DB_HOST' => 'nowhere.invalid',
+        'QUEUE_CONNECTION' => 'database',
+    ], null, 30);
+    $process->run();
+
+    expect($process->getExitCode())->toBe(0);
+});

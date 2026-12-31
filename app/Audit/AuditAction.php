@@ -56,6 +56,7 @@ enum AuditAction: string
     /** The notice about a recovery link (ADR-0030): it went out, or it never will. Withheld for a key: MailWithheldNoKey. */
     case AccountMailSent = 'mail.account_sent';
     case AccountMailFailed = 'mail.account_failed';
+    case AccountMailWithdrawn = 'mail.account_withdrawn';
     case MailSettingsChanged = 'mail.update';
     case MailSignInStarted = 'mail.signin';
     case MailConnected = 'mail.connect';

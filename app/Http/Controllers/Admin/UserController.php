@@ -191,7 +191,8 @@ final class UserController extends Controller
             'links' => $actions !== null ? $this->linksAtStake($user, $actions['roles']) : null,
             // The roles the account can be given (role and lock are on this page, not on the list; issue #282).
             'roles' => $actions['roles'] ?? [],
-            'email' => AccountEmailState::of($user, $this->policy),
+            // Why a link did not go out only for who may act on the account's address.
+            'email' => AccountEmailState::of($user, $this->policy, $user->id === $actor->id || ($actions !== null && $actions['email'] === null)),
             // As the account sees it on its own page (ADR-0034).
             'mailHold' => WithoutKeyPolicy::holdOn(app(Settings::class), $user->id),
             // Whether the account's own ways work now; an identity carries its own answer.

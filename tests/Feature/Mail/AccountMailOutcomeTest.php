@@ -8,7 +8,11 @@ declare(strict_types=1);
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
+use App\Mail\ConfirmEmailMail;
+use App\Mail\EncryptableMail;
+use App\Mail\MailQueuePurge;
 use App\Mail\RecordsMailOutcome;
+use App\Mail\RecoveryInvitationMail;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Privacy\AccountEmailState;
@@ -48,7 +52,8 @@ it('ends every mail of the application in the one trace', function () {
     $trait = (new ReflectionClass(RecordsMailOutcome::class))->getFileName();
     foreach ($mailables as $class) {
         // failed() is the trait's, and send() the one of TranslatesDeliveryFailures, which records the sent mail.
-        expect((new ReflectionMethod($class, 'failed'))->getFileName())->toBe($trait, "$class::failed()")
+        expect(is_a($class, EncryptableMail::class, true))->toBeTrue($class)
+            ->and((new ReflectionMethod($class, 'failed'))->getFileName())->toBe($trait, "$class::failed()")
             ->and(basename((string) (new ReflectionMethod($class, 'send'))->getFileName()))->toBe('TranslatesDeliveryFailures.php', "$class::send()");
     }
 });
@@ -57,7 +62,7 @@ it('ends every mail of the application in the one trace', function () {
 function accountMailEntries(User $user): array
 {
     return AuditEntry::query()
-        ->whereIn('action', [AuditAction::AccountMailSent->value, AuditAction::AccountMailFailed->value, AuditAction::MailWithheldNoKey->value])
+        ->whereIn('action', [AuditAction::AccountMailSent->value, AuditAction::AccountMailFailed->value, AuditAction::AccountMailWithdrawn->value, AuditAction::MailWithheldNoKey->value])
         ->orderBy('id')->get()
         ->filter(fn (AuditEntry $entry) => (int) $entry->getRawOriginal('subject_id') === $user->id)
         ->map(fn (AuditEntry $entry) => [(string) $entry->getRawOriginal('action'), (string) $entry->context['kind'], $entry->context['reason'] ?? null])
@@ -74,7 +79,7 @@ function workMailQueue(): void
 
 function undeliveredOf(User $user): ?string
 {
-    return AccountEmailState::of($user->fresh() ?? $user, app(AccountEmailPolicy::class))['undelivered'];
+    return AccountEmailState::of($user->fresh() ?? $user, app(AccountEmailPolicy::class), true)['undelivered'];
 }
 
 /** An operator enters a new address for an account with the confirmed one old@example.invalid. */
@@ -141,4 +146,61 @@ it('records a notice that the policy withholds, at the worker and before the que
         ['mail.withheld_no_key', 'email_change_requested', 'withhold'],
         ['mail.withheld_no_key', 'confirm_email', 'withhold'],
     ])->and(undeliveredOf($target))->toBe('no_key');
+});
+
+it('forgets that the link did not go out once a retry delivers it', function () {
+    config(['mail.default' => 'tesserarr']);
+    readySmtpAccount(closedPort());
+    $target = User::factory()->withConfirmedEmail('old@example.invalid')->create();
+    enterNewAddress($target);
+    workMailQueue();
+    expect(undeliveredOf($target))->toBe('delivery');
+
+    // The mail server is back: the job keeps the mailer it was queued for.
+    config(['mail.mailers.tesserarr' => ['transport' => 'array']]);
+    Mail::purge('tesserarr');
+    $this->artisan('queue:retry', ['id' => ['all']])->assertExitCode(0);
+    workMailQueue();
+
+    expect(undeliveredOf($target))->toBeNull();
+});
+
+it('does not claim that a link with an unknown outcome was not sent', function (string $reason, string $state) {
+    $target = User::factory()->withConfirmedEmail('old@example.invalid')->create();
+    enterNewAddress($target);
+    DB::table('email_confirmations')->where('user_id', $target->id)->update(['undelivered' => $reason]);
+
+    expect(undeliveredOf($target))->toBe($state);
+})->with([
+    ['submission_unknown', 'unknown'],
+    ['draft_not_removed', 'unknown'],
+    ['max_attempts', 'unknown'],
+    ['http_502', 'delivery'],
+]);
+
+it('says why the link did not go out only to whom may act on the address', function (array $permissions, ?string $shown) {
+    $target = User::factory()->withConfirmedEmail('old@example.invalid')->create();
+    enterNewAddress($target);
+    DB::table('email_confirmations')->where('user_id', $target->id)->update(['undelivered' => 'key_expired']);
+
+    $this->actingAs(userWithPermissions($permissions))->get("/users/{$target->id}")
+        ->assertInertia(fn ($page) => $page->where('account.id', $target->id)->where('email.pending', 'new@example.invalid')->where('email.undelivered', $shown));
+})->with([
+    'view only' => [['users.view'], null],
+    'manage' => [['users.view', 'users.manage'], 'key'],
+]);
+
+it('records each waiting mail that is taken out of the queue', function () {
+    $target = User::factory()->withConfirmedEmail('old@example.invalid')->create();
+    Mail::mailer('array')->to('old@example.invalid')->queue((new RecoveryInvitationMail('https://example.invalid/r', 'tomorrow', 'Tesserarr', 'jane'))->forAccount($target->id));
+    Mail::mailer('array')->to('new@example.invalid')->queue((new ConfirmEmailMail('https://example.invalid/c', 60, 'jane'))->forAccount($target->id));
+
+    app(MailQueuePurge::class)->forgetRecoveryLinks($target->id);
+    expect(accountMailEntries($target))->toBe([['mail.account_withdrawn', 'recovery_invitation', 'email_changed']]);
+
+    app(MailQueuePurge::class)->forget($target->id, []);
+    expect(accountMailEntries($target))->toBe([
+        ['mail.account_withdrawn', 'recovery_invitation', 'email_changed'],
+        ['mail.account_withdrawn', 'confirm_email', 'account_removed'],
+    ])->and(DB::table('jobs')->count())->toBe(0);
 });

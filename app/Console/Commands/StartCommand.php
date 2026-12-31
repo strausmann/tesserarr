@@ -29,7 +29,7 @@ use Illuminate\Support\Facades\Log;
  */
 final class StartCommand extends Command
 {
-    protected $signature = 'tesserarr:start';
+    protected $signature = 'tesserarr:start {--check : Only check the configuration, for the worker and the default command of the image}';
 
     protected $description = 'Start of the web process: warm the sign-in, write the setup code of the first run to the log';
 
@@ -44,6 +44,9 @@ final class StartCommand extends Command
             $this->error($problem);
 
             return self::BAD_CONFIGURATION;
+        }
+        if ($this->option('check')) {
+            return self::SUCCESS;
         }
 
         // After a restart of the whole stack the database may still be starting.
