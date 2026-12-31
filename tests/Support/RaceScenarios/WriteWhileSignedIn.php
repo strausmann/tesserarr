@@ -35,10 +35,6 @@ final class WriteWhileSignedIn implements RaceScenario
     public function run(array $arguments): mixed
     {
         $user = User::query()->where('username', $arguments[0])->firstOrFail();
-        // The old request read the account while the hold of a restore stood.
-        if ($arguments[1] === 'release') {
-            $user->forceFill(['mail_held_at' => now()])->save();
-        }
         $session = app('session.store');
         request()->setLaravelSession($session);
         Auth::login($user);

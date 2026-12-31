@@ -48,6 +48,8 @@ final class SatelliteJobs
     public function enqueue(Satellite $satellite, JobType $type, array $payload): SatelliteJob
     {
         return $this->db->transaction(function () use ($satellite, $type, $payload): SatelliteJob {
+            // A job makes a satellite act for whoever asked: a probe of a typed address carries its own key there.
+            LiveSession::lockActor();
             $refusal = match (true) {
                 $satellite->isBlocked() => 'revoked',
                 ! in_array($type->value, $satellite->capabilities, true) => 'unsupported',
@@ -73,8 +75,9 @@ final class SatelliteJobs
 
     /**
      * The oldest queued job of this satellite, now claimed by it; null when
-     * there is none. FOR UPDATE SKIP LOCKED: two fetches at once never get the
-     * same job, and neither waits for the other.
+     * there is none. FOR UPDATE SKIP LOCKED: two fetches never get the same job.
+     * Fetches of one satellite wait for each other at its row (LiveSession),
+     * also behind a batch of a scan that is being stored.
      */
     public function claim(Satellite $satellite): ?SatelliteJob
     {

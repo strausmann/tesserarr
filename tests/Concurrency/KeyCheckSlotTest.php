@@ -45,7 +45,7 @@ it('keeps no slot of the key check while the request holds its transaction', fun
     $results = AdvisoryBarrier::race(2, [
         ['point' => 'email.claim', 'scenario' => 'ClaimEmail', 'args' => ['slot-alice', 'alice@example.org'], 'env' => $env],
         ['point' => 'email.claim', 'scenario' => 'ClaimEmail', 'args' => ['slot-bob', 'bob@example.org'], 'env' => $env],
-    ], skipWhenSlow: false);
+    ]);
 
     expect(array_column($results, 'ok'))->toBe([true, true], json_encode($results))
         ->and(array_column(array_column($results, 'result'), 'claimed'))->toBe([true, true]);

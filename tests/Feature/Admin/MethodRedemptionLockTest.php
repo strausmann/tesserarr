@@ -66,38 +66,45 @@ it('holds the lock of the guard exclusively while an operator switches Plex off'
     expect($seen)->toBe([true])->and(guardLockFree(exclusive: false))->toBeFalse();
 });
 
-it('takes the shared lock of the guard after the account rows of a redemption and keeps it', function () {
+/** The first sign-in with an invitation through `plex` or `header`, as its callback makes it. */
+function redeemThrough(string $method, string $token): void
+{
+    $method === 'plex'
+        ? app(PlexSignIn::class)->complete(new IdentityClaim(LoginMethod::Plex, 'plex', '4711'), PlexPinFlow::REDEEM, $token, '192.0.2.1')
+        : app(HeaderSignIn::class)->complete(new IdentityClaim(LoginMethod::Header, 'header:remote-user-id', 'subject-9'), $token, '192.0.2.1');
+}
+
+it('takes the shared lock of the guard after the account rows of a redemption and keeps it', function (string $method) {
     // An operator who switches the method off holds his own row and then waits for the guard exclusively; a redemption
     // of his own invitation that held the guard while it waited for that row would close a circle (ADR-0035).
-    app(Settings::class)->set('login.plex.enabled', true, Actor::cli('test'));
+    app(Settings::class)->set("login.{$method}.enabled", true, Actor::cli('test'));
     $issued = app(InvitationService::class)->issue(Actor::user($this->operator));
     $statements = [];
     DB::listen(function ($query) use (&$statements): void {
         $statements[] = $query->sql;
     });
 
-    app(PlexSignIn::class)->complete(new IdentityClaim(LoginMethod::Plex, 'plex', '4711'), PlexPinFlow::REDEEM, $issued->plainToken, '192.0.2.1');
+    redeemThrough($method, $issued->plainToken);
 
     $row = collect($statements)->search(fn (string $sql): bool => str_contains($sql, 'from "users"') && str_contains($sql, 'for share'));
     $guard = collect($statements)->search(fn (string $sql): bool => str_contains($sql, 'pg_advisory_xact_lock_shared'));
     expect($row)->not->toBeFalse()->and($guard)->not->toBeFalse()->and($row)->toBeLessThan($guard)
         // Others may share it, an operator (exclusive) has to wait.
         ->and(guardLockFree(exclusive: false))->toBeTrue()->and(guardLockFree(exclusive: true))->toBeFalse();
-});
+})->with(['plex', 'header']);
 
-it('rolls a redemption back when the method goes off while it runs', function () {
-    app(Settings::class)->set('login.plex.enabled', true, Actor::cli('test'));
+it('rolls a redemption back when the method goes off while it runs', function (string $method, string $failure) {
+    app(Settings::class)->set("login.{$method}.enabled", true, Actor::cli('test'));
     $issued = app(InvitationService::class)->issue(Actor::user($this->operator));
-    User::creating(function (): void {
-        app(Settings::class)->set('login.plex.enabled', false, Actor::cli('test'));
+    User::creating(function () use ($method): void {
+        app(Settings::class)->set("login.{$method}.enabled", false, Actor::cli('test'));
     });
 
-    expect(fn () => app(PlexSignIn::class)->complete(new IdentityClaim(LoginMethod::Plex, 'plex', '4711'), PlexPinFlow::REDEEM, $issued->plainToken, '192.0.2.1'))
-        ->toThrow(PlexSignInFailed::class);
+    expect(fn () => redeemThrough($method, $issued->plainToken))->toThrow($failure);
 
     expect(Invitation::query()->findOrFail($issued->invitation->getKey())->redeemed_at)->toBeNull()
         ->and(DB::table('identities')->count())->toBe(0);
-});
+})->with([['plex', PlexSignInFailed::class], ['header', HeaderSignInFailed::class]]);
 
 it('holds the shared lock of the guard while a self-service removal counts', function () {
     $user = User::factory()->withRole(Roles::USER)->create();

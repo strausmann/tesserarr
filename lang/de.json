@@ -1502,6 +1502,7 @@
     "redeem.password_again": "Passwort wiederholen",
     "redeem.username": "Benutzername",
     "redeem.username_hint": "Keine E-Mail-Adresse – der Benutzername ist für andere sichtbar. 3 bis 64 Zeichen: Buchstaben, Ziffern, Punkt, Bindestrich. Groß und klein zählt gleich.",
+    "request.busy": "Der Server ist gerade mit einer anderen Änderung beschäftigt. Es wurde nichts gespeichert. Versuche es gleich noch einmal.",
     "request.failed": "Der Server hat nicht oder mit einem Fehler geantwortet. Prüfe die Verbindung und versuche es erneut.",
     "request.throttled": "Zu viele Anfragen in kurzer Zeit. Warte einen Moment und versuche es dann erneut.",
     "request.throttled_hours": "Zu viele Anfragen in kurzer Zeit. Versuche es in etwa :hours Stunden erneut.",

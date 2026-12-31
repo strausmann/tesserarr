@@ -96,7 +96,9 @@ final class EnsureMfaSatisfied
             if ($context?->pendingIdentityId !== null) {
                 // The own factor followed the auto-link: later sign-ins through
                 // the identity count by the provider's trust setting again (task 13).
-                Identity::query()->whereKey($context->pendingIdentityId)->where('user_id', $user->getKey())->update(['requires_own_factor' => false]);
+                $pending = $context->pendingIdentityId;
+                // It loosens what a later sign-in asks for: only for a sign-in that still stands.
+                LiveSession::write(fn () => Identity::query()->whereKey($pending)->where('user_id', $user->getKey())->update(['requires_own_factor' => false]));
                 $context->withoutPendingIdentity()->store($request->session());
             }
 

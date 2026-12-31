@@ -180,13 +180,13 @@ const ACTOR_CHECK_EXEMPT = [
     'setup.store' => 'the setup code is the proof; no account exists yet',
     // Writes to the own session only, or ends it.
     'logout' => 'ends the own session',
-    'confirmation.passkey' => 'proves the identity; writes the own session only',
+    'confirmation.passkey' => 'proves the identity; writes the own session and the use counter of the passkey',
     'confirmation.totp' => 'proves the identity; writes the own session only',
     'confirmation.password' => 'proves the identity; writes the own session only',
-    'confirmation.upstream' => 'proves the identity; writes the own session only',
+    'confirmation.upstream' => 'proves the identity; writes the own session, an audit entry and a mail to the account',
     'password.confirm.store' => 'answers 404',
     'mfa.challenge.totp' => 'second factor of the own session',
-    'mfa.challenge.passkey' => 'second factor of the own session',
+    'mfa.challenge.passkey' => 'second factor of the own session; writes the use counter of the passkey',
     'account.identities.link' => 'starts a flow in the own session; the link itself is checked (IdentityLinker)',
     'app-api.connections.plex.pin' => 'keeps a PIN in the own session; storing the token is checked',
     // Changes no access, account or setting.
@@ -194,17 +194,25 @@ const ACTOR_CHECK_EXEMPT = [
     'settings' => 'redirect',
     'app-api.media-shares.plex.check' => 'reads only',
     'settings.mail.test' => 'sends a test mail to the actor\'s own confirmed address; changes no setting',
-    'app-api.connections.test' => 'stores only the outcome of a probe of what is stored',
-    'app-api.connections.test_draft' => 'writes only the audit entry of a probe',
-    'app-api.connections.test_all' => 'queues probes of what is stored',
+    'app-api.connections.test' => 'stores the outcome of a probe of what is stored (for Plex also the server identifier); a job for a satellite is queued under the row (SatelliteJobs::enqueue)',
+    'app-api.connections.test_draft' => 'writes the audit entry of a probe; a job for a satellite is queued under the row (SatelliteJobs::enqueue, ConnectionDraftSignInTest)',
+    'app-api.connections.test_all' => 'queues probes of what is stored; the run ends with a lock or recovery of who started it (TestNextConnection)',
     'app-api.shares.rescan' => 'queues a new reading of the folder index',
     'language.update' => 'own display preference',
     'app-api.me.ui.collapsed' => 'own display preference',
     'api.satellite.heartbeat' => 'presence signal of a satellite',
+    // Callbacks on GET that link a sign-in method to a signed-in account.
+    'oidc.callback' => 'linking checks the sign-in under the account row (IdentityLinker::link, LiveSessionUseTest)',
+    'plex.callback' => 'linking checks the sign-in under the account row (IdentityLinker::link, LiveSessionUseTest)',
+    'header.enter' => 'linking checks the sign-in under the account row (IdentityLinker::link, LiveSessionUseTest)',
 ];
 
-/** Routes that write on GET: they are checked like the mutating ones. */
-const WRITING_GET_ROUTES = ['settings.mail.callback'];
+/**
+ * Routes that write on GET: they are checked like the mutating ones, or listed
+ * above with a reason. Any request of a signed-in account may also clear
+ * `requires_own_factor` (EnsureMfaSatisfied), under the account row too.
+ */
+const WRITING_GET_ROUTES = ['settings.mail.callback', 'app-api.connections.folders', 'oidc.callback', 'plex.callback', 'header.enter'];
 
 /**
  * The routes that take a body of another size than the 64 KiB of the rest of

@@ -31,7 +31,8 @@ afterEach(function () {
 });
 
 it('stores nothing for a session whose account is taken back meanwhile', function (string $write, Closure $unchanged) {
-    User::factory()->operator()->create(['username' => 'taken-back']);
+    // With a hold of a restore on its mail, set here: the child that writes must not wait for the row before its barrier.
+    User::factory()->operator()->create(['username' => 'taken-back', 'mail_held_at' => now()]);
     app(OidcProviderLogos::class)->put(oidcProvider(), oidcLogoBytes(), 'image/png');
 
     $results = AdvisoryBarrier::race(2, [

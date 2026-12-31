@@ -15,6 +15,7 @@ use App\Connections\ConnectionKind;
 use App\Connections\ConnectionTester;
 use App\Connections\ConnectionTestRun;
 use App\Connections\TestNextConnection;
+use App\Mfa\SignInEpoch;
 use App\Models\User;
 use Illuminate\Broadcasting\BroadcastEvent;
 use Illuminate\Broadcasting\BroadcastManager;
@@ -73,6 +74,23 @@ it('starts one run at the click, shows it waiting at once, and queues its first 
     expect(ConnectionTestRun::progress())->toBe(['state' => 'waiting', 'total' => 2, 'done' => 0, 'current' => null, 'pending' => ['sonarr-a', 'radarr-a']])
         ->and(AuditEntry::query()->where('action', AuditAction::ConnectionsTestedAll->value)->count())->toBe(1);
 });
+
+it('ends before the next step when who started it is locked, or their sign-in was taken back', function ($end) {
+    Queue::fake();
+    Http::fake();
+    $operator = User::factory()->operator()->create();
+    [$run] = startedRun();
+    $end($operator);
+
+    runStep($run, $operator->id, 0);
+
+    Http::assertNothingSent();
+    Queue::assertNotPushed(TestNextConnection::class);
+    expect(AuditEntry::query()->where('action', AuditAction::ConnectionTested->value)->count())->toBe(0);
+})->with([
+    'locked' => [fn () => fn (User $user) => $user->forceFill(['locked_at' => now()])->save()],
+    'taken back' => [fn () => fn (User $user) => SignInEpoch::raise($user)],
+]);
 
 it('refuses a second run while one waits or runs, and starts nothing', function () {
     Queue::fake();

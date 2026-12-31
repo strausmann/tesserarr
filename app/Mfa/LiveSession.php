@@ -111,6 +111,14 @@ final class LiveSession
         }
     }
 
+    /** The account the request is signed in as, or null: to take its row together with others, in id order. */
+    public static function signedInAccount(): ?User
+    {
+        $actor = self::actor();
+
+        return $actor instanceof User ? $actor : null;
+    }
+
     /**
      * Who the request is signed in as, only when a guard has authenticated it already: asking for the user would
      * otherwise resolve a guard for nothing (a queue, the console, a route without a sign-in), and keep it.

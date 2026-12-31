@@ -525,8 +525,11 @@ final class InvitationService
         $target = User::query()->findOrFail($invitation->for_user_id);
         $issuer = $this->issuerOf($invitation);
 
-        // For update: the recovery changes the account, and what it issues meanwhile waits for it.
-        $this->guard->lockAccounts([$target], [$issuer]);
+        // For update: the recovery changes the account, and what it issues meanwhile waits for it. Whoever is signed in
+        // in this browser is taken with the others, in id order: ending the target's API accesses checks that sign-in
+        // (TokenRevoker), and its row taken later would be out of order.
+        $signedIn = LiveSession::signedInAccount();
+        $this->guard->lockAccounts($signedIn === null ? [$target] : [$target, $signedIn], [$issuer]);
         // Read again under the lock: a factor confirmed while this waited for it counts.
         $target->refresh();
         if ($target->isBlocked()) {

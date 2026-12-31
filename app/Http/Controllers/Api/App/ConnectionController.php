@@ -74,7 +74,7 @@ final class ConnectionController extends Controller
         }
 
         try {
-            dispatch(new TestNextConnection($run, (int) $user->id, 0));
+            dispatch(new TestNextConnection($run, (int) $user->id, 0, (int) $user->getAttribute('sign_in_epoch')));
         } catch (Throwable $notQueued) {
             // Nothing would ever end this run: do not keep the button shut until it is given up.
             ConnectionTestRun::abandon($run);

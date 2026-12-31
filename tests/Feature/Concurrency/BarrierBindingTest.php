@@ -105,7 +105,7 @@ it('reports children that are still on their way at the timeout as a slow machin
     $results = fn () => AdvisoryBarrier::race(3, [
         ['point' => 'invitation.consume', 'scenario' => 'ReachPoint', 'args' => ['invitation.consume']],
         ['point' => 'invitation.consume', 'scenario' => 'ReachPoint', 'args' => ['invitation.consume']],
-    ], timeout: 2.0, skipWhenSlow: false);
+    ], timeout: 2.0);
 
     expect($results)->toThrow(RaceTimedOut::class, 'machine under load');
     expect($results)->toThrow(RaceTimedOut::class, 'attempt 2: 2 of 3 at the barrier');
