@@ -344,6 +344,22 @@ it('leaves open an operator who still has a way after the switching off, not the
         ->not->toContain('tesserarr:invite:recovery');
 })->with(['password', 'passkey']);
 
+// Bound by auto-link, without a factor of its own: every sign-in through it is turned away.
+it('does not count an identity that waits for a factor the account does not hold', function () {
+    $second = account('second', operator: true);
+    DB::table('users')->where('id', $this->operator->id)->update(['password' => null]);
+    DB::table('identities')->insert(['user_id' => $this->operator->id, 'method' => 'oidc', 'provider_key' => 'oidc:'.provider($second), 'subject' => 'bound', 'requires_own_factor' => true]);
+    DB::table('identities')->where('user_id', $second->id)->delete();
+    DB::table('sessions')->insert(['id' => 's', 'user_id' => $this->operator->id, 'payload' => 'x', 'last_activity' => time()]);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('users')->update(['locked_at' => now()]);
+
+    $output = restoreOutput();
+
+    expect(DB::table('users')->whereNull('locked_at')->pluck('username')->all())->toBe(['second'])
+        ->and($output)->toContain('#'.$second->id.' second was locked since the backup and stays open as the only operator');
+});
+
 it('still leaves one operator open and names the way back when none of them can sign in any more', function () {
     $second = account('second', operator: true);
     DB::table('sessions')->insert(['id' => 's', 'user_id' => $second->id, 'payload' => 'x', 'last_activity' => time()]);
