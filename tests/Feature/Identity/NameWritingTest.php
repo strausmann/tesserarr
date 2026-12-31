@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 use App\Authorization\Roles;
 use App\Identity\Header\HeaderSignIn;
+use App\Identity\NameForm;
 use App\Identity\Rules\DisplayName;
 use App\Identity\Rules\Username;
 use App\Identity\UsernameDeriver;
@@ -89,4 +90,15 @@ it('lets an accent show in the display name, and lets accounts that have such us
 
     $this->actingAs($old)->patch('/settings/profile', ['username' => "jos\u{00E9}", 'display_name' => "Jos\u{00E9}"])->assertSessionHasNoErrors();
     $this->actingAs($mixed)->patch('/settings/profile', ['username' => "ali\u{0E34}ce", 'display_name' => 'A'])->assertSessionHasNoErrors();
+});
+
+it('takes foreign marks out of a very long name in one pass', function () {
+    $long = str_repeat("a\u{0E34}", 5_000);
+    $started = hrtime(true);
+
+    $left = NameForm::withoutForeignMarks($long);
+
+    // One pass takes some milliseconds; a pass per character takes far longer than the limit at this length.
+    expect($left)->toBe(str_repeat('a', 5_000))
+        ->and((hrtime(true) - $started) / 1e9)->toBeLessThan(3.0);
 });

@@ -171,32 +171,36 @@ final class NameForm
      */
     public static function hasForeignMark(string $name): bool
     {
-        $base = null;
-        foreach (mb_str_split($name) as $char) {
-            if (preg_match('/\A\p{M}\z/u', $char) !== 1) {
-                $base = preg_match('/\A\p{L}\z/u', $char) === 1 ? self::script($char) : null;
-
-                continue;
-            }
-            if ($base === null || ! self::belongsTo($char, $base)) {
-                return true;
-            }
-        }
-
-        return false;
+        return self::foreignMarks(mb_str_split($name)) !== [];
     }
 
     /** $name without the marks hasForeignMark() refuses. */
     public static function withoutForeignMarks(string $name): string
     {
-        $kept = '';
-        foreach (mb_str_split($name) as $char) {
-            if (! self::hasForeignMark($kept.$char)) {
-                $kept .= $char;
+        $chars = mb_str_split($name);
+
+        return implode('', array_diff_key($chars, self::foreignMarks($chars)));
+    }
+
+    /**
+     * The indexes of the marks of another writing, in one pass: a name of a provider can be long.
+     *
+     * @param  list<string>  $chars
+     * @return array<int, true>
+     */
+    private static function foreignMarks(array $chars): array
+    {
+        $foreign = [];
+        $base = null;
+        foreach ($chars as $i => $char) {
+            if (preg_match('/\A\p{M}\z/u', $char) !== 1) {
+                $base = preg_match('/\A\p{L}\z/u', $char) === 1 ? self::script($char) : null;
+            } elseif ($base === null || ! self::belongsTo($char, $base)) {
+                $foreign[$i] = true;
             }
         }
 
-        return $kept;
+        return $foreign;
     }
 
     /**
