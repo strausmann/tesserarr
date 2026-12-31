@@ -60,6 +60,7 @@ enum AuditAction: string
     case MailTested = 'mail.test';
     case PgpKeySet = 'user.pgp_key';
     case PgpKeyRemoved = 'user.pgp_key_remove';
+    case PgpHoldReleased = 'user.pgp_hold_release';
     // Task 11 (task review M6): the hourly limit of TOTP codes in the
     // confirmation dialog was reached; logged once an hour per account.
     case ConfirmationThrottled = 'user.confirmation_throttled';

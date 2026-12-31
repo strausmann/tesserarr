@@ -165,6 +165,26 @@ describe('the PGP key of an account', () => {
         expect(document.body.textContent).toContain('account.pgp.replace');
     });
 
+    it('keeps the focus on the question, the way back and the field after removing', async () => {
+        await render({ fingerprint: FINGERPRINT });
+        const focused = () => document.activeElement?.textContent?.trim();
+
+        button('account.pgp.remove').click();
+        await settle();
+        expect(focused()).toBe('account.pgp.remove_confirm');
+        button('account.pgp.cancel').click();
+        await settle();
+        expect(focused()).toBe('account.pgp.remove');
+
+        button('account.pgp.remove').click();
+        await settle();
+        button('account.pgp.remove_confirm').click();
+        await settle();
+        await inertia.router.delete.mock.calls[0][1].onSuccess();
+
+        expect(document.activeElement).toBe(field());
+    });
+
     it('removes the key only after the second click, which can be taken back', async () => {
         await render({ fingerprint: FINGERPRINT });
 

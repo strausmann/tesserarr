@@ -24,6 +24,9 @@ trait TranslatesDeliveryFailures
      */
     public function send($mailer): ?SentMessage
     {
+        if ($this->heldBack()) {
+            return null;
+        }
         try {
             return parent::send($mailer);
         } catch (TransportExceptionInterface $e) {

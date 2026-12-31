@@ -175,7 +175,8 @@ docker compose exec postgres dropdb -U tesserarr tesserarr_before_20261230120000
 If you rename the kept database back by hand instead of restoring a backup with the command, old sign-ins, links,
 tokens and locks come back as they were then, and nothing reconciles them. Before you start the application, run
 `docker compose run --rm --no-deps migrate artisan tesserarr:restore --after-manual-restore` to end sessions and open
-links, then revoke and lock again by hand what you had revoked or locked since.
+links, then revoke and lock again by hand what you had revoked or locked since. The PGP keys are those of the backup
+then: check them by hand too.
 
 ### What a restore ends and takes over
 
@@ -212,8 +213,23 @@ can sign in after the restore, the command says so and names the way back:
 docker compose run --rm --no-deps migrate artisan tesserarr:invite:recovery --id=3
 ```
 
-Add `--enable-password` when the command suggests it: a recovery link sets a password or a passkey, so one of the two
-has to be switched on. The password sign-in is switched on only when the link is issued.
+Add `--enable-password` or `--enable-passkey` when the command suggests it: a recovery link sets a password or a
+passkey, so one of the two has to be switched on, and an account with a second factor needs passkeys (see below). The
+sign-in method is switched on only when the link is issued.
+
+**PGP keys.** The key of the backup stays only when the account holds the same one today. Where it holds another one today,
+that one is taken over and checked again. Where today's key cannot be taken over (unreadable, expired, revoked), the
+restored account has no key and **nothing is mailed to it until it stores one**, whatever the setting for accounts
+without a key says. The account's Account page says so. There its owner stores a key; where mail without a key is sent,
+they can also go on without one after a fresh confirmation. Where it is not sent, only a key helps. The page of the
+account under Users shows the hold too. A key its owner removed since the backup stays removed,
+as does the key of an account removed since. The command names each such account. When mail without a key is withheld
+today, it stays withheld, whatever the backup says.
+
+**An operator who lost their second factor.** When the passkey or authenticator app of an operator changed since the
+backup, or nobody can sign in, redeem a recovery link with a **new passkey, not with a password**: a password does not
+stand in for a second factor. When passkey sign-in is off, the command names `--enable-passkey`, which switches it on
+with the link. Afterwards remove the old factor and set up a new one on the Account page.
 
 Some things come back and are **not** changed, because you may be restoring to undo exactly that. The command lists
 them per account, with the command or page to take them away:
@@ -242,7 +258,7 @@ docker compose run --rm --no-deps migrate artisan tesserarr:restore <file> --dry
 The result is also an entry in the [audit log](/tesserarr/admin/audit-log/) of the restored database.
 
 **Check by hand afterwards.** Share settings, connections and their keys, mail settings and general settings are not
-compared: what you changed since the backup is back as it was. What was created after the backup, such as accounts,
+compared (except for the setting on mail without a key, below): what you changed since the backup is back as it was. What was created after the backup, such as accounts,
 tokens or satellites, is gone and has to be created again.
 
 ### When the current database cannot be compared
@@ -259,7 +275,9 @@ up anew, say so:
 docker compose run --rm --no-deps migrate artisan tesserarr:restore <file> --without-comparison
 ```
 
-Nothing is taken over then: tokens, satellites and accounts revoked, locked or removed since the backup are back. Go
+Nothing is taken over then: tokens, satellites and accounts revoked, locked or removed since the backup are back, and
+the PGP keys of the backup apply, also one its owner replaced or removed since. The command marks each key as not checked
+and names how many accounts have one and what `mail.without_key` says. Go
 through them by hand.
 
 ### When the connection to the database server is lost

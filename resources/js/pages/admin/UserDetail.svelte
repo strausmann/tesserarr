@@ -61,6 +61,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         entries,
         shares,
         removal,
+        mailHold = null,
         links = null,
         confirm = ensureConfirmed,
         mfa,
@@ -83,6 +84,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         entries: ActivityEntry[] | null;
         shares: SharesView | null;
         removal: RemovalPreview | null;
+        mailHold?: { releasable: boolean } | null;
         // How many open invitation links a lock, a recovery or another role would end (ADR-0030).
         links?: {
             lock: number;
@@ -376,6 +378,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {t('users.detail.contact')}
         </h2>
         <p class="tr-sub">{t('users.detail.contact_lead')}</p>
+        {#if mailHold}
+            <p class="tr-note" role="note">
+                {t(
+                    mailHold.releasable
+                        ? 'users.detail.mail_held'
+                        : 'users.detail.mail_held_key_only',
+                    { name: shown },
+                )}
+            </p>
+        {/if}
         <AccountEmailForm
             {email}
             action="/users/{account.id}/email"

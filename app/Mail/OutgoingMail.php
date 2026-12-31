@@ -21,16 +21,16 @@ final class OutgoingMail
 {
     public function __construct(private readonly Settings $settings) {}
 
-    /** May a mail go to a recipient for whom there is no key? */
-    public function allowsPlainText(): bool
+    /** May a mail go to a recipient for whom there is no key: to this account, or to somebody without one? */
+    public function allowsPlainText(?int $account = null): bool
     {
-        return WithoutKeyPolicy::current($this->settings) === WithoutKeyPolicy::SendPlain;
+        return WithoutKeyPolicy::for($this->settings, $account) === WithoutKeyPolicy::SendPlain;
     }
 
-    /** Queues the mail after the transaction; false when the policy withholds it. */
+    /** Queues the mail after the transaction; false when the policy or a hold on the account withholds it. */
     public function queue(string $address, ?string $locale, Mailable&EncryptableMail $mail): bool
     {
-        if (! $mail->isEncrypted() && ! $this->allowsPlainText()) {
+        if (! $mail->isEncrypted() && ! $this->allowsPlainText($mail->recipientAccount())) {
             return false;
         }
         Mail::to($address)->locale((string) $locale)->queue($mail->afterCommit());

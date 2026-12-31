@@ -7,9 +7,13 @@ declare(strict_types=1);
 
 namespace App\Database\Restore;
 
+use App\Mail\KeyFacts;
+use App\Mail\WithoutKeyPolicy;
 use App\Mfa\MfaPolicy;
 use App\Mfa\UpstreamMfaTrust;
 use App\Models\User;
+use App\Privacy\PiiEncrypter;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Connection;
 
 /**
@@ -21,7 +25,7 @@ final readonly class AccessRecords
 {
     /**
      * @param  array<int, string>  $tokens  id => hash
-     * @param  array<int, array{created_at: string, locked: bool, username: string, password: ?string, totp: ?string}>  $accounts
+     * @param  array<int, array{created_at: string, locked: bool, username: string, password: ?string, totp: ?string, pgp: ?string, sealed: ?string, usable: bool, fingerprint: ?string, held: bool}>  $accounts  pgp to held: see key()
      * @param  array<int, string>  $satellites  id => created_at of those not revoked
      * @param  array<int, array{permissions: list<string>, roles: list<string>}>  $rights
      * @param  array<string, array{user: int, name: string}>  $passkeys  by id and credential
@@ -32,6 +36,7 @@ final readonly class AccessRecords
      * @param  array<string, mixed>  $settings  the sign-in and second factor switches, by key
      * @param  array<int, int>  $lastSeen  account => unix time of its latest session or passkey use
      * @param  int  $highestEpoch  the highest sign-in epoch any account has
+     * @param  bool  $withholds  whether mail without a PGP key is withheld (`mail.without_key`)
      */
     private function __construct(
         public ?string $instance,
@@ -47,11 +52,18 @@ final readonly class AccessRecords
         public array $providers,
         public array $settings,
         public int $highestEpoch,
+        public bool $withholds,
     ) {}
+
+    /** As MfaPolicy::hasSecondFactor, over what was read from one database. */
+    public function hasFactor(int $id): bool
+    {
+        return ($this->accounts[$id]['totp'] ?? null) !== null || in_array($id, array_column($this->passkeys, 'user'), true);
+    }
 
     public static function none(): self
     {
-        return new self(null, [], [], [], [], [], [], [], [], [], [], [], 0);
+        return new self(null, [], [], [], [], [], [], [], [], [], [], [], 0, false);
     }
 
     public static function read(Connection $db): self
@@ -75,7 +87,7 @@ final readonly class AccessRecords
                     'username' => (string) ($row['username'] ?? ''),
                     'password' => isset($row['password']) ? (string) $row['password'] : null,
                     'totp' => isset($row['two_factor_confirmed_at']) ? (string) ($row['two_factor_secret'] ?? '') : null,
-                ];
+                ] + self::key($row);
             }
         }
 
@@ -160,6 +172,11 @@ final readonly class AccessRecords
             }
         }
 
+        $withholds = $has('app_settings') && json_decode(
+            (string) $db->table('app_settings')->where('key', WithoutKeyPolicy::SETTING)->value('value'),
+            true,
+        ) === WithoutKeyPolicy::Withhold->value;
+
         return new self(
             $instance === null ? null : (string) $instance,
             $tokens,
@@ -174,7 +191,49 @@ final readonly class AccessRecords
             $providers,
             $settings,
             $highestEpoch,
+            $withholds,
         );
+    }
+
+    /**
+     * What is compared and taken over of the PGP key of one account. The column
+     * holds a ciphertext, which differs each time the same key is written, so
+     * the key itself is compared; one that cannot be read differs from any
+     * other. A key is usable when it can be read and nothing noted of it says
+     * it does not encrypt.
+     *
+     * @param  array<array-key, mixed>  $row
+     * @return array{pgp: ?string, sealed: ?string, usable: bool, fingerprint: ?string, held: bool}
+     */
+    private static function key(array $row): array
+    {
+        $key = ['pgp' => null, 'sealed' => null, 'usable' => false, 'fingerprint' => null, 'held' => ($row['mail_held_at'] ?? null) !== null];
+        if (! isset($row['pgp_public_key'])) {
+            return $key;
+        }
+        $encrypter = app(PiiEncrypter::class);
+        $key['sealed'] = (string) $row['pgp_public_key'];
+        try {
+            $key['pgp'] = hash('sha256', trim(str_replace("\r\n", "\n", $encrypter->decrypt($key['sealed']))));
+            $key['usable'] = true;
+        } catch (DecryptException) {
+            $key['pgp'] = 'unreadable:'.hash('sha256', $key['sealed']);
+        }
+        if (! isset($row['pgp_key_facts'])) {
+            return $key;
+        }
+        try {
+            $facts = KeyFacts::fromArray(json_decode($encrypter->decrypt((string) $row['pgp_key_facts']), true));
+        } catch (DecryptException) {
+            return $key;
+        }
+        if ($facts !== null) {
+            $key['usable'] = $key['usable'] && $facts->state() === 'usable';
+            // Anything but hexadecimal digits is not printed.
+            $key['fingerprint'] = preg_match('/^[0-9A-F]{16,64}$/', (string) $facts->fingerprint) === 1 ? $facts->fingerprint : null;
+        }
+
+        return $key;
     }
 
     /**

@@ -72,7 +72,7 @@ final class InvitationMailer
                 return MailDelivery::KeyInvalid;
             }
         }
-        if ($armored === null && ! $this->outgoing->allowsPlainText()) {
+        if ($armored === null && ! $this->outgoing->allowsPlainText($account?->id)) {
             $this->audit->record(AuditAction::MailWithheldNoKey, $by, $invitation, $context);
 
             return MailDelivery::Withheld;

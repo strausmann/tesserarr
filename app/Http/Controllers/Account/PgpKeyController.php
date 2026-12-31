@@ -20,6 +20,7 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
 
 /**
  * The own PGP public key (task 10a, Account.dc.html, "Encryption"): mail to
@@ -56,6 +57,18 @@ final class PgpKeyController extends Controller
             $user->forceFill(['pgp_public_key' => null, 'pgp_key_facts' => null])->save();
             $this->audit->record(AuditAction::PgpKeyRemoved, Actor::user($user), $user);
         });
+
+        return back();
+    }
+
+    /** The owner goes on without a key: the hold of a restore ends and the setting for accounts without one applies. */
+    public function release(#[CurrentUser] User $user): RedirectResponse
+    {
+        if ($user->mail_held_at !== null) {
+            $user->forceFill(['mail_held_at' => null])->save();
+            $this->audit->record(AuditAction::PgpHoldReleased, Actor::user($user), $user);
+            Inertia::flash('toast', ['type' => 'success', 'message' => __('account.pgp.hold.released')]);
+        }
 
         return back();
     }

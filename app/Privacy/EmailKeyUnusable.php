@@ -23,6 +23,7 @@ final class EmailKeyUnusable extends RuntimeException
     {
         parent::__construct(__(match (true) {
             $reason === 'changed' => 'account.email.key_changed',
+            $reason === 'held' => 'account.email.key_held',
             $own => 'account.email.key_unusable.own',
             default => 'account.email.key_unusable.other',
         }));

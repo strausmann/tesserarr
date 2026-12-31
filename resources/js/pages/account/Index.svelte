@@ -11,6 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import AccountEmailForm from '@/components/account/AccountEmailForm.svelte';
     import type { EmailState } from '@/components/account/AccountEmailForm.svelte';
     import ConnectedWays from '@/components/account/ConnectedWays.svelte';
+    import MailHeldNotice from '@/components/account/MailHeldNotice.svelte';
     import ActivityList from '@/components/account/ActivityList.svelte';
     import PgpKey from '@/components/account/PgpKey.svelte';
     import type { ActivityEntry } from '@/components/account/ActivityList.svelte';
@@ -43,6 +44,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         security,
         ways,
         pgp = { fingerprint: null, state: null },
+        mailHold = null,
         activity,
     }: {
         account: { username: string; display_name: string };
@@ -52,6 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         security: { passkeys: number; two_factor: boolean };
         ways: Ways;
         pgp?: { fingerprint: string | null; state?: string | null };
+        mailHold?: { releasable: boolean } | null;
         activity: ActivityEntry[];
     } = $props();
 
@@ -76,6 +79,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {t('account.edit_profile')}
         </Link>
     </header>
+
+    <MailHeldNotice hold={mailHold} />
 
     <div class="tr-settings-grid tr-settings-grid--two">
         <section aria-labelledby="h-email" class="tr-panel">
