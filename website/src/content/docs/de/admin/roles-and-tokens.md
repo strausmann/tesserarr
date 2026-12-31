@@ -39,7 +39,9 @@ beiden vorgegebenen Rollen lässt sich ändern oder löschen, auch nicht mit `ro
 Betreibers.
 
 Konto-IDs werden fortlaufend vergeben. Ohne `users.view` antwortet ein Konto, auf das man nicht zugreifen darf, deshalb
-wie eines, das es nicht gibt: Keine Antwort sagt, ob eine ID vergeben ist.
+wie eines, das es nicht gibt: Die Antwort verrät nicht, ob eine ID vergeben ist. Ausgenommen sind Rechte, deren Seiten
+die Konten ohnehin auflisten: `grants.manage` (die Regeln einer Freigabe) und `audit.view` (der Filter des
+Audit-Protokolls).
 
 ## Eigene Rollen
 

@@ -8,12 +8,14 @@ declare(strict_types=1);
 use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Audit\AuditOutcome;
+use App\Audit\AuditPresenter;
 use App\Authorization\Permission;
 use App\Models\User;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route as RouteFacade;
 use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia;
 
 /*
 | Account ids are sequential (ADR-0038). Who does not see the accounts
@@ -114,4 +116,73 @@ it('keeps the answers of who sees the accounts', function () {
 
     $this->actingAs($actor)->postJson("/users/{$this->other->id}/lock")->assertForbidden()->assertJsonPath('error', 'privilege_escalation');
     $this->actingAs($actor)->postJson("/users/{$this->unknown}/lock")->assertNotFound();
+});
+
+it('refuses a route with an account that nobody named', function () {
+    RouteFacade::middleware('web')->get('/_unnamed/{user}', fn () => 'open');
+
+    $this->actingAs(accountWithCustomRole(Permission::UsersManage))->getJson("/_unnamed/{$this->other->id}")->assertForbidden();
+    app('auth')->forgetGuards();
+    $this->actingAs(accountWithCustomRole(Permission::UsersView))->getJson("/_unnamed/{$this->other->id}")->assertOk();
+});
+
+it('names the asked account when read, only to who sees the accounts', function () {
+    $actor = accountWithCustomRole(Permission::UsersManage);
+    $route = collect(accountRoutes())->first(fn (Route $r) => $r->getName() === 'users.lock');
+    foreach ([$this->other->id, $this->unknown] as $id) {
+        askAbout($route, $actor, $id)[0]->assertForbidden();
+    }
+    $reader = accountWithCustomRole(Permission::AuditView, Permission::UsersView);
+    $blind = accountWithCustomRole(Permission::AuditView);
+    $entries = AuditEntry::query()->where('action', AuditAction::UserLocked->value)->orderBy('id')->get();
+    // A permission is only granted to the signed-in account, as on the pages.
+    $subjects = function (?User $for) use ($entries) {
+        if ($for !== null) {
+            $this->actingAs($for);
+        }
+
+        return array_column(app(AuditPresenter::class)->present($entries, $for), 'subject');
+    };
+
+    expect($subjects($reader))->toBe([$this->other->shownName(), "#{$this->unknown}"])
+        ->and($subjects($blind))->toBe(["#{$this->other->id}", "#{$this->unknown}"])
+        ->and($subjects(null))->toBe(["#{$this->other->id}", "#{$this->unknown}"]);
+
+    // The activity of the account holds the attempt on it, and only that one.
+    expect(AuditPresenter::involving($this->other)->pluck('id')->all())->toContain($entries[0]->id)->not->toContain($entries[1]->id)
+        ->and(AuditPresenter::involving($this->other->id)->pluck('id')->all())->toContain($entries[0]->id);
+
+    $page = function (User $for, string $url) {
+        app('auth')->forgetGuards();
+
+        return $this->actingAs($for)->get($url)->assertOk();
+    };
+    $filtered = "/audit?who=account:{$this->other->id}";
+    $page($reader, "/users/{$this->other->id}")
+        ->assertInertia(fn (AssertableInertia $p) => $p->where('entries.0.subject', $this->other->shownName()));
+    $page($reader, '/dashboard')
+        ->assertInertia(fn (AssertableInertia $p) => $p->where('audit.1.subject', $this->other->shownName()));
+    $page($this->other, '/account/activity')
+        ->assertInertia(fn (AssertableInertia $p) => $p->where('entries.0.subject', $this->other->shownName()));
+    $page($reader, $filtered)
+        ->assertInertia(fn (AssertableInertia $p) => $p->where('entries.0.subject', $this->other->shownName()));
+    $page($blind, $filtered)
+        ->assertInertia(fn (AssertableInertia $p) => $p->where('entries.0.subject', "#{$this->other->id}"));
+});
+
+it('does not give an earlier attempt to an account that took the number later', function () {
+    $actor = accountWithCustomRole(Permission::UsersManage);
+    $reader = accountWithCustomRole(Permission::AuditView, Permission::UsersView);
+    $route = collect(accountRoutes())->first(fn (Route $r) => $r->getName() === 'users.lock');
+    $next = (int) User::query()->max('id') + 1000;
+    askAbout($route, $actor, $next)[0]->assertForbidden();
+
+    $this->travel(1)->minutes();
+    $late = User::factory()->create(['id' => $next]);
+    $entries = AuditEntry::query()->where('action', AuditAction::UserLocked->value)->get();
+
+    $this->actingAs($reader);
+
+    expect(app(AuditPresenter::class)->present($entries, $reader)[0]['subject'])->toBe("#{$next}")
+        ->and(AuditPresenter::involving($late)->pluck('id')->all())->not->toContain($entries[0]->id);
 });

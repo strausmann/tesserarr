@@ -25,6 +25,10 @@ Account ids are sequential. Permissions other than `users.view` let an actor nam
 2. Both are found out with the same queries, and the refused attempt is logged the same way, with the id.
 3. Routes with `{user}` are covered in one place (`HideUnseenAccounts`), so a new route cannot forget it.
 4. An actor with `users.view` is answered as before.
+5. The refused attempt keeps the asked number in its context, without a lookup. It is named when the log is read, and
+   only to a reader with `users.view`.
+6. Exception: a permission whose pages list accounts by themselves (`grants.manage` with the rules of a share,
+   `audit.view` with the filter of the audit log) still tells which ids are taken.
 
 ## Rejected alternatives
 
@@ -34,8 +38,8 @@ Account ids are sequential. Permissions other than `users.view` let an actor nam
 
 ## Consequences
 
-The refused attempt of such an actor names the account in the context of the audit entry, not as its subject. A new
-route that changes an account has to be named in the middleware.
+The refused attempt has no subject; the log and the activity of the account find it by the number. A new route that
+changes an account has to be named in the middleware.
 
 ## Enforced by
 

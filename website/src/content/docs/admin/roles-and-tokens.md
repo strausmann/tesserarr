@@ -39,7 +39,8 @@ Neither built-in role can be changed or deleted, not even with `roles.manage`. E
 navigation.
 
 Account ids are numbered in order. Without `users.view`, an account one may not act on therefore answers like one that
-does not exist, so an answer never says whether an id is taken.
+does not exist, so an answer does not say whether an id is taken. The exception are permissions whose pages list the
+accounts themselves: `grants.manage` (the rules of a share) and `audit.view` (the filter of the audit log).
 
 ## Own roles
 

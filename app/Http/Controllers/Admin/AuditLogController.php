@@ -75,7 +75,7 @@ final class AuditLogController extends Controller
         $last = $page->last();
 
         return Inertia::render('admin/Audit', [
-            'entries' => $this->presenter->present($page),
+            'entries' => $this->presenter->present($page, $request->user()),
             'total' => $filtered()->count(),
             'newer' => $first !== null && $filtered()->where('id', '>', $first->id)->exists()
                 ? route('audit.index', [...$query, 'after' => $first->id]) : null,

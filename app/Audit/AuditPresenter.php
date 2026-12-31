@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Audit;
 
+use App\Authorization\Permission;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -17,7 +18,9 @@ use Illuminate\Support\Collection;
  * shown, from the accounts as they are now (display name, or username).
  * Addresses are never resolved: the log page shows names, never an address.
  * An account that was removed is named by the username its removal entry
- * carries, marked as removed (ADR-0025).
+ * carries, marked as removed (ADR-0025). An account that was only asked for
+ * by its id (a refused attempt, ADR-0038) is named to a reader who sees the
+ * accounts; everybody else gets the number.
  *
  * Used by the audit log page, the user detail page and "My account"
  * (the account's own activity).
@@ -26,17 +29,23 @@ final class AuditPresenter
 {
     /**
      * The entries an account took part in: it acted (in the interface or
-     * through one of its tokens) or it was the subject.
+     * through one of its tokens), it was the subject, or somebody was refused
+     * who asked for it by its id.
      *
      * @return Builder<AuditEntry>
      */
     public static function involving(User|int $user): Builder
     {
         $id = $user instanceof User ? $user->id : $user;
+        // Ids are handed out in order: what was asked before the account existed is not about it.
+        $since = $user instanceof User ? $user->created_at : User::query()->whereKey($id)->first(['created_at'])?->created_at;
 
-        return AuditEntry::query()->where(function (Builder $q) use ($id) {
+        return AuditEntry::query()->where(function (Builder $q) use ($id, $since) {
             $q->where(fn (Builder $acted) => $acted->whereIn('actor_type', [Actor::USER, Actor::TOKEN])->where('actor_id', $id))
-                ->orWhere(fn (Builder $subject) => $subject->where('subject_type', 'user')->where('subject_id', $id));
+                ->orWhere(fn (Builder $subject) => $subject->where('subject_type', 'user')->where('subject_id', $id))
+                ->orWhere(fn (Builder $asked) => $asked->whereNull('subject_type')
+                    ->where('outcome', AuditOutcome::Denied->value)->where('context->account', $id)
+                    ->when($since !== null, fn (Builder $b) => $b->where('occurred_at', '>=', $since)));
         });
     }
 
@@ -60,16 +69,19 @@ final class AuditPresenter
 
     /**
      * @param  Collection<int, AuditEntry>  $entries
+     * @param  User|null  $reader  who the entries are shown to
      * @return list<array{id: int, at: string, who: string, source: string, action: string, subject: string|null, outcome: string, context: array<string, mixed>}>
      */
-    public function present(Collection $entries): array
+    public function present(Collection $entries, ?User $reader = null): array
     {
+        $seesAccounts = $reader?->can(Permission::UsersView->value) === true;
         $ids = $entries->filter(fn (AuditEntry $e) => in_array($e->actor_type, [Actor::USER, Actor::TOKEN], true))->pluck('actor_id')
             ->merge($entries->where('subject_type', 'user')->pluck('subject_id'))
             ->merge($entries->map(fn (AuditEntry $e) => self::ruleAccount($e)))
+            ->merge($seesAccounts ? $entries->map(fn (AuditEntry $e) => self::askedAccount($e)) : [])
             ->filter()->unique()->values();
-        $names = User::query()->whereIn('id', $ids)->get(['id', 'username', 'display_name'])
-            ->mapWithKeys(fn (User $user) => [$user->id => $user->shownName()]);
+        $accounts = User::query()->whereIn('id', $ids)->get(['id', 'username', 'display_name', 'created_at'])->keyBy('id');
+        $names = $accounts->map(fn (User $user) => $user->shownName());
         $names = $names->union($this->removedNames($ids->reject(fn ($id) => $names->has($id))->all()));
 
         return array_values($entries->map(fn (AuditEntry $entry) => [
@@ -87,7 +99,7 @@ final class AuditPresenter
             'action' => $entry->action,
             'subject' => match ($entry->subject_type) {
                 'user' => (string) ($names[$entry->subject_id] ?? '#'.$entry->subject_id),
-                null => null,
+                null => self::asked($entry, $seesAccounts, $names, $accounts),
                 // A token is gone once revoked; its name stays in the entry.
                 'token' => is_string($entry->context['label'] ?? null) ? $entry->context['label'] : '#'.$entry->subject_id,
                 'satellite' => is_string($entry->context['satellite'] ?? null) ? $entry->context['satellite'] : '#'.$entry->subject_id,
@@ -101,6 +113,32 @@ final class AuditPresenter
                 ? $entry->context
                 : [...$entry->context, 'user' => (string) ($names[self::ruleAccount($entry)] ?? '#'.self::ruleAccount($entry))],
         ])->all());
+    }
+
+    /**
+     * The account a refused attempt asked for by its id, null for another entry.
+     *
+     * @param  Collection<int, string>  $names
+     * @param  Collection<int, User>  $accounts
+     */
+    private static function asked(AuditEntry $entry, bool $seesAccounts, Collection $names, Collection $accounts): ?string
+    {
+        $id = self::askedAccount($entry);
+        if ($id === null) {
+            return null;
+        }
+        // An account created after the attempt took a number that was free then.
+        $later = $accounts->get($id)?->created_at?->greaterThan($entry->occurred_at) === true;
+
+        return $seesAccounts && ! $later ? (string) ($names[$id] ?? '#'.$id) : '#'.$id;
+    }
+
+    private static function askedAccount(AuditEntry $entry): ?int
+    {
+        $asked = $entry->subject_type === null && $entry->outcome === AuditOutcome::Denied;
+        $id = $asked ? ($entry->context['account'] ?? null) : null;
+
+        return is_int($id) ? $id : null;
     }
 
     /**
