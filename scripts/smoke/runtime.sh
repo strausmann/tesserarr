@@ -95,6 +95,8 @@ done
 status="$(docker exec "$web" curl -s -o /dev/null -w '%{http_code}' --path-as-is 'http://127.0.0.1:8080/app/smoke-key?protocol=7')"
 [ "$status" = 502 ] || fail "/app/<key> answered $status, expected 502 (forwarded to Reverb, which does not run here)"
 echo "ok: /app/<key> is forwarded to Reverb"
+status="$(docker exec "$web" curl -s -o /dev/null -w '%{http_code}' --path-as-is 'http://127.0.0.1:8080/app/smoke+key=')"
+[ "$status" = 502 ] || fail "a key with + and = answered $status, expected 502"
 # Below /app as the server reads the path: refused by the proxy itself.
 for path in /app /app/ /app/key/extra /app//key /app/key%2e /%61pp/key /app/key%2F..%2Fapps /x/..%2Fapp%2Fkey; do
     status="$(docker exec "$web" curl -s -o /dev/null -w '%{http_code}' --path-as-is "http://127.0.0.1:8080$path")"

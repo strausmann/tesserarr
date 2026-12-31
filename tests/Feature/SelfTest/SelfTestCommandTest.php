@@ -274,6 +274,29 @@ it('reports Reverb as unreachable when nothing listens and as reachable when som
         ->and($down)->toMatchArray(['status' => 'fail', 'code' => 'unreachable']);
 });
 
+it('reports a Reverb key the web server would not forward', function (string $key, string $code) {
+    config([
+        'broadcasting.connections.reverb.key' => $key,
+        'broadcasting.connections.reverb.options.host' => '127.0.0.1',
+        'broadcasting.connections.reverb.options.port' => closedLocalPort(),
+    ]);
+
+    expect(checkOf(selftestReport(), 'reverb'))->toMatchArray(['status' => 'fail', 'code' => $code]);
+})->with([
+    'hex' => ['0123456789abcdef', 'unreachable'],
+    'plus and equals' => ['a+b=c', 'unreachable'],
+    'a slash' => ['ab/cd', 'key_characters'],
+    'a percent sign' => ['ab%2Fcd', 'key_characters'],
+    'a space' => ['ab cd', 'key_characters'],
+    'a dot first' => ['..', 'key_characters'],
+]);
+
+it('forwards in the web server exactly the keys the self-test accepts', function () {
+    $caddyfile = (string) file_get_contents(base_path('docker/Caddyfile'));
+
+    expect(substr_count($caddyfile, '^/app/'.ReverbCheck::KEY_PATTERN.'(\?.*)?$'))->toBe(2);
+});
+
 it('prints no address, path, key or driver message in any check', function () {
     config([
         'database.connections.pgsql.host' => '127.0.0.1',

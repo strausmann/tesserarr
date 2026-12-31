@@ -777,6 +777,7 @@
     "selftest.relying_party.origin_mismatch": "Ein erlaubter Ursprung liegt außerhalb des Passkey-Hosts :rp_id. Prüf TESSERARR_PASSKEY_ORIGINS.",
     "selftest.relying_party.title": "Passkey-Host",
     "selftest.result": "Ergebnis",
+    "selftest.reverb.key_characters": "REVERB_APP_KEY enthält ein Zeichen, das der Webserver nicht weiterleitet, deshalb bekommt keine Seite Live-Updates. Erlaubt sind Buchstaben, Ziffern, . _ ~ + = und - (kein . am Anfang), zum Beispiel aus openssl rand -hex 16.",
     "selftest.reverb.not_configured": "Reverb ist nicht eingerichtet (kein REVERB_APP_KEY oder REVERB_HOST). Die Seiten fragen alle 30 Sekunden nach.",
     "selftest.reverb.ok": "Der WebSocket-Server antwortet.",
     "selftest.reverb.title": "Live-Updates (Reverb)",

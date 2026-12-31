@@ -8,7 +8,7 @@ Traefik oder nginx.
 
 - Leite den ganzen Host auf Port `8080` des Containers `web` weiter, WebSocket-Upgrades eingeschlossen: die
   Live-Aktualisierung nutzt sie unter dem Pfad `/app`, den der Webserver an den Container `reverb` weiterleitet. Der
-  Proxy braucht dafür keine eigene Regel. Weitergeleitet wird genau `/app/<App-Schlüssel>`, so wie gesendet: Buchstaben, Ziffern, `.`, `_`, `~` und `-`; alles andere unter `/app`, auch mit kodierten Punkten und Schrägstrichen, antwortet 404.
+  Proxy braucht dafür keine eigene Regel. Weitergeleitet wird genau `/app/<App-Schlüssel>`, so wie gesendet: Buchstaben, Ziffern, `.`, `_`, `~`, `+`, `=` und `-`; alles andere unter `/app`, auch mit kodierten Punkten und Schrägstrichen, antwortet 404.
 - Reiche die Absenderadresse in `X-Forwarded-For` durch und trag den Proxy in `TESSERARR_TRUSTED_PROXIES` ein, damit das
   Zugriffsprotokoll und die Anmelde-Drosselung die echte Adresse sehen ([Konfiguration](/tesserarr/de/install/configuration/)).
 - Setze `APP_URL` auf die öffentliche `https://`-Adresse.

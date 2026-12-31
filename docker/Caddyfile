@@ -96,7 +96,7 @@
 	# https://caddyserver.com/docs/caddyfile/matchers#vars-regexp
 	@socket {
 		path /app/*
-		vars_regexp {http.request.orig_uri} ^/app/[A-Za-z0-9_~-][A-Za-z0-9._~-]*(\?.*)?$
+		vars_regexp {http.request.orig_uri} ^/app/[A-Za-z0-9_~+=-][A-Za-z0-9._~+=-]*(\?.*)?$
 	}
 	reverse_proxy @socket {$REVERB_UPSTREAM:reverb:8081} {
 		flush_interval -1
@@ -104,7 +104,7 @@
 
 	@app_other {
 		path /app /app/*
-		not vars_regexp {http.request.orig_uri} ^/app/[A-Za-z0-9_~-][A-Za-z0-9._~-]*(\?.*)?$
+		not vars_regexp {http.request.orig_uri} ^/app/[A-Za-z0-9_~+=-][A-Za-z0-9._~+=-]*(\?.*)?$
 	}
 	respond @app_other 404
 
