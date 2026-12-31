@@ -193,6 +193,12 @@ abgelehnt, zuerst einen Schlüssel zu hinterlegen, wofür es einen Passkey oder 
 Hinweise an ein Konto (ein Wiederherstellungslink wurde ausgestellt, die Adresse ändert sich) werden nicht verschickt,
 und die Testmail wird abgelehnt.
 
+Es zählt, was beim **Versand** gilt, nicht nur, was beim Einreihen galt. Eine Mail, die noch unverschlüsselt wartet, wird
+nicht mehr verschickt, sobald **Nicht senden** gewählt ist; hat das Konto inzwischen einen Schlüssel, geht sie
+verschlüsselt an diesen hinaus, und sie wird verworfen, wenn der Schlüssel nicht verschlüsseln kann. Eine verworfene Mail
+steht im Log und im Protokoll (`mail.withheld_no_key`); für eine Einladung oder einen Wiederherstellungslink stellst du
+einen neuen aus.
+
 Ein Konto, das eine Wiederherstellung zurückhält
 ([Sicherungen und Aktualisierungen](/tesserarr/de/admin/backups-and-upgrades/)), wird genauso behandelt, was auch immer
 die Einstellung sagt: An dieses geht nichts unverschlüsselt, bis es einen Schlüssel hinterlegt oder, wo Mail ohne

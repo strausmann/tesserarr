@@ -36,6 +36,9 @@ class UserFactory extends Factory
             // after its confirmation (withConfirmedEmail()).
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
+            // What a test signs in with actingAs() carries no number, which counts as 0 (SignInEpoch). Accounts
+            // the application creates get a random one (User::booted).
+            'sign_in_epoch' => 0,
             'two_factor_secret' => null,
             'two_factor_recovery_codes' => null,
             'two_factor_confirmed_at' => null,

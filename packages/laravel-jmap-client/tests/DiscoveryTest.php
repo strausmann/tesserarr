@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Strausmann\JmapClient\Discovery\Challenge;
 use Strausmann\JmapClient\Discovery\DiscoveredSession;
 use Strausmann\JmapClient\Discovery\HostGuard;
@@ -160,6 +161,66 @@ it('judges addresses as public or private', function (string $ip, bool $public) 
     ['::ffff:'.implode('.', [10, 0, 0, 1]), false],
     ['not-an-ip', false],
 ]);
+
+it('refuses a host name curl would rewrite, before it resolves it', function (string $url) {
+    // The DNS would answer for the name as written; curl would look up another one, past the pin.
+    $host = (string) parse_url($url, PHP_URL_HOST);
+    $guard = new HostGuard(new FakeDns([strtolower($host) => ['93.184.216.20']]));
+
+    expect(fn () => $guard->check($url))->toThrow(HostNotAllowed::class, 'bad_host');
+})->with([
+    'a percent escape' => ['https://%6dail.example.org/'],
+    'a fullwidth letter' => ["https://\u{FF4D}ail.example.org/"],
+    'an international name' => ["https://b\u{00FC}cher.example.org/"],
+    'a control character' => ["https://mail\x01.example.org/"],
+    'a space' => ['https://mail .example.org/'],
+    'a trailing dot' => ['https://mail.example.org./'],
+]);
+
+it('pins an international name in its xn-- form', function () {
+    $options = (new HostGuard(new FakeDns(['xn--bcher-kva.example.org' => ['93.184.216.20']])))->check('https://xn--bcher-kva.example.org/');
+
+    expect($options['curl'][CURLOPT_RESOLVE])->toBe(['xn--bcher-kva.example.org:443:93.184.216.20']);
+});
+
+it('asks at most ten targets of the SRV records', function () {
+    $records = [];
+    $addresses = [];
+    foreach (range(1, 50) as $i) {
+        $records[] = ['target' => "t{$i}.example.org", 'port' => 443, 'priority' => $i, 'weight' => 0];
+        $addresses["t{$i}.example.org"] = ['93.184.216.30'];
+    }
+    $http = Support::http(['*' => Factory::response('', 404)]);
+
+    expect(fn () => locatorFor($http, publicDns(['_jmap._tcp.example.org' => $records], $addresses))->locate('example.org'))
+        ->toThrow(DiscoveryFailed::class, 'not_found');
+    // Ten targets and the well-known address of the domain.
+    expect(count($http->recorded()))->toBe(11);
+});
+
+it('ends the whole search when its time is up, redirects and the last step included', function () {
+    $records = [];
+    $addresses = [];
+    foreach (range(1, 10) as $i) {
+        $records[] = ['target' => "t{$i}.example.org", 'port' => 443, 'priority' => $i, 'weight' => 0];
+        $addresses["t{$i}.example.org"] = ['93.184.216.30'];
+    }
+    Carbon::setTestNow('2026-01-01 00:00:00');
+    try {
+        // Every answer takes ten seconds.
+        $http = Support::http(['*' => function () {
+            Carbon::setTestNow(Carbon::now()->addSeconds(10));
+
+            return Factory::response('', 404);
+        }]);
+
+        expect(fn () => locatorFor($http, publicDns(['_jmap._tcp.example.org' => $records], $addresses))->locate('example.org'))
+            ->toThrow(DiscoveryFailed::class, 'not_found');
+        expect(count($http->recorded()))->toBe(3);
+    } finally {
+        Carbon::setTestNow();
+    }
+});
 
 it('pins the request to the addresses it checked', function () {
     $options = (new HostGuard(new FakeDns(['mail.example.org' => ['93.184.216.20', '2606:2800:220:1::20']])))->check('https://mail.example.org/jmap/session');

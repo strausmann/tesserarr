@@ -7,8 +7,14 @@ declare(strict_types=1);
 
 namespace App\Mail;
 
+use App\Audit\Actor;
+use App\Audit\AuditAction;
+use App\Audit\AuditLogger;
+use App\Models\User;
 use App\Settings\SettingKey;
+use App\Settings\Settings;
 use App\Settings\SettingsRegistry;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\Mime\Email;
 
@@ -39,6 +45,9 @@ trait ComposesAppMail
 
     /** The whole Message-ID without angle brackets; made each time the mail is queued, and the same on every attempt of that job. */
     public ?string $stableMessageId = null;
+
+    /** The key the account has stored since the mail was queued without one (withheldNow). */
+    private ?string $keyOfNow = null;
 
     /** The account this mail is for, or null (an invitee has none). A mail for a removed account is dropped. */
     public ?int $accountId = null;
@@ -97,16 +106,40 @@ trait ComposesAppMail
     }
 
     /**
-     * Whether this mail may not go out: it has no key and its account is held
-     * back (WithoutKeyPolicy). Asked where every mail goes out, queued or at
-     * once (TranslatesDeliveryFailures::send).
+     * Whether this mail may not go out any more, decided where every mail goes out, queued or at once
+     * (TranslatesDeliveryFailures::send). A mail queued without a key is judged by what applies now (ADR-0030):
+     * an account that has a key by now gets it encrypted to that one or not at all; without a key, `withhold` and a
+     * hold on the account (WithoutKeyPolicy) keep it back. A recipient without an account: the setting of now.
+     *
+     * @throws KeyCheckFailed when the key of now could not be checked: the mail is tried again
      */
-    private function heldBack(): bool
+    private function withheldNow(): bool
     {
-        if ($this->recipientKey() !== null || $this->accountId === null || ! WithoutKeyPolicy::heldBack($this->accountId)) {
+        $this->keyOfNow = null;
+        if ($this->recipientKey() !== null) {
             return false;
         }
-        Log::warning('A mail was held back: the account has to store a PGP key first.', ['account' => $this->accountId]);
+        $account = $this->accountId === null ? null : User::query()->find($this->accountId);
+        $reason = null;
+        try {
+            $key = $account?->pgp_public_key;
+            if ($key !== null) {
+                RecipientKey::assertUsable($key);
+                $this->keyOfNow = $key;
+
+                return false;
+            }
+        } catch (InvalidRecipientKey|DecryptException) { // @phpstan-ignore catch.neverThrown (the encrypted cast throws on read)
+            $reason = 'key_unusable';
+        }
+        if ($reason === null) {
+            if (WithoutKeyPolicy::for(app(Settings::class), $this->accountId) !== WithoutKeyPolicy::Withhold) {
+                return false;
+            }
+            $reason = 'withhold';
+        }
+        Log::warning('A mail queued without a PGP key was not sent.', ['account' => $this->accountId, 'reason' => $reason]);
+        app(AuditLogger::class)->record(AuditAction::MailWithheldNoKey, Actor::console(), $account, ['reason' => $reason, 'when' => 'sending']);
 
         return true;
     }
@@ -131,7 +164,7 @@ trait ComposesAppMail
             }
         }
 
-        $armored = $this->recipientKey();
+        $armored = $this->recipientKey() ?? $this->keyOfNow;
         if ($armored !== null) {
             $this->withSymfonyMessage(fn (Email $email) => app(PgpMimeEncrypter::class)->seal($email, $armored));
         }

@@ -24,10 +24,11 @@ trait TranslatesDeliveryFailures
      */
     public function send($mailer): ?SentMessage
     {
-        if ($this->heldBack()) {
-            return null;
-        }
         try {
+            if ($this->withheldNow()) {
+                return null;
+            }
+
             return parent::send($mailer);
         } catch (TransportExceptionInterface $e) {
             throw MailDeliveryFailed::from($e);

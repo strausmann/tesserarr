@@ -11,6 +11,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Carbon;
 use Strausmann\JmapClient\Exceptions\DiscoveryFailed;
 use Strausmann\JmapClient\Exceptions\HostNotAllowed;
 use Strausmann\JmapClient\Exceptions\JmapException;
@@ -40,6 +41,15 @@ final class SessionLocator
 {
     public const PACC_PATH = '/.well-known/user-agent-configuration.json';
 
+    /** How many targets of the SRV records are asked at most. */
+    public const SRV_RECORDS = 10;
+
+    /** One search, whatever it follows: no further request once this many seconds have passed. */
+    public const SEARCH_SECONDS = 30;
+
+    /** When the running search ends. */
+    private ?Carbon $deadline = null;
+
     public function __construct(
         private readonly Factory $http,
         private readonly DnsResolver $dns,
@@ -50,6 +60,7 @@ final class SessionLocator
     public function locate(string $emailOrDomain): DiscoveredSession
     {
         $domain = self::domainOf($emailOrDomain);
+        $this->deadline = Carbon::now()->addSeconds(self::SEARCH_SECONDS);
         $refusal = null;
 
         foreach ([fn () => $this->viaPacc($domain), fn () => $this->viaSrv($domain), fn () => $this->viaWellKnown($domain)] as $attempt) {
@@ -72,6 +83,8 @@ final class SessionLocator
     /** @throws DiscoveryFailed|HostNotAllowed */
     public function fromUrl(string $sessionUrl): DiscoveredSession
     {
+        $this->deadline = Carbon::now()->addSeconds(self::SEARCH_SECONDS);
+
         return $this->probe($sessionUrl, DiscoveredSession::MANUAL)
             ?? throw new DiscoveryFailed('no_session_at_url');
     }
@@ -118,7 +131,8 @@ final class SessionLocator
         $records = array_values(array_filter($this->dns->srv("_jmap._tcp.{$domain}"), fn (array $r) => $r['target'] !== '' && $r['target'] !== '.'));
         usort($records, fn (array $a, array $b) => [$a['priority'], -$a['weight']] <=> [$b['priority'], -$b['weight']]);
 
-        foreach ($records as $record) {
+        // Whoever answers for the domain chooses the records: not all of them are asked, and not for ever.
+        foreach (array_slice($records, 0, self::SRV_RECORDS) as $record) {
             $host = rtrim(strtolower($record['target']), '.');
             $port = $record['port'] === 443 ? '' : ':'.$record['port'];
             $found = $this->probe("https://{$host}{$port}/.well-known/jmap", DiscoveredSession::SRV);
@@ -182,6 +196,10 @@ final class SessionLocator
     private function get(string $url, int $redirects): ?array
     {
         for ($hop = 0; $hop <= $redirects; $hop++) {
+            $left = $this->deadline === null ? self::SEARCH_SECONDS : (int) ceil(Carbon::now()->diffInSeconds($this->deadline));
+            if ($left <= 0) {
+                return null;
+            }
             try {
                 $options = $this->guard->check($url);
             } catch (HostNotAllowed $refused) {
@@ -193,8 +211,8 @@ final class SessionLocator
             }
             try {
                 $response = ResponseGuard::send(
-                    $this->http->timeout(JmapClient::TIMEOUT)
-                        ->connectTimeout(JmapClient::CONNECT_TIMEOUT)
+                    $this->http->timeout(min(JmapClient::TIMEOUT, $left))
+                        ->connectTimeout(min(JmapClient::CONNECT_TIMEOUT, $left))
                         ->withoutRedirecting()
                         ->acceptJson()
                         ->withOptions($options),

@@ -124,7 +124,7 @@ final class ConnectionController extends Controller
             if (! $kind->viaSatellite() || ! Satellite::query()->whereKey($satellite)->whereNull('revoked_at')->exists()) {
                 throw ValidationException::withMessages(['via_satellite_id' => __('connections.satellite.invalid')]);
             }
-            $moved = $existing === null || (int) $satellite !== $existing->via_satellite_id || ! ConnectionAddress::sameOrigin($existing->base_url, $address);
+            $moved = $existing === null || (int) $satellite !== $existing->via_satellite_id || ! ConnectionAddress::sameAddress($existing->base_url, $address);
             // The satellite sends its own key to this address: where it goes is a security change, as when saving.
             if ($moved && $this->proofs->consume($request->session(), $user, SecurityAction::SatelliteConnection) === null) {
                 throw ValidationException::withMessages(['confirmation' => __('confirmation.required')]);

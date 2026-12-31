@@ -169,7 +169,7 @@ final class ConnectionController extends Controller
         $viaSatellite = $this->satelliteOf($valid, $model->kind);
         $given = $this->keyOf($valid);
 
-        $moved = $viaSatellite !== $model->via_satellite_id || ! ConnectionAddress::sameOrigin($model->base_url, $address);
+        $moved = $viaSatellite !== $model->via_satellite_id || ! ConnectionAddress::sameAddress($model->base_url, $address);
         // The satellite sends its own key to this address: where it goes is a security change.
         if ($viaSatellite !== null && $moved && $this->proofs->consume($request->session(), $actor, SecurityAction::SatelliteConnection) === null) {
             throw ValidationException::withMessages(['confirmation' => __('confirmation.required')]);
@@ -190,9 +190,9 @@ final class ConnectionController extends Controller
             $key = null;
         }
 
-        // A stored key or token is sent to this address: another origin is a security change (review I1).
+        // A stored key or token is sent to this address: another address, the path included, is a security change (review I1, ADR-0031).
         $hadKey = $model->getRawOriginal('api_key') !== null;
-        if ($viaSatellite === null && $hadKey && ! ConnectionAddress::sameOrigin($model->base_url, $address)
+        if ($viaSatellite === null && $hadKey && ! ConnectionAddress::sameAddress($model->base_url, $address)
             && $this->proofs->consume($request->session(), $actor, SecurityAction::ConnectionAddress) === null) {
             throw ValidationException::withMessages(['confirmation' => __('confirmation.required')]);
         }

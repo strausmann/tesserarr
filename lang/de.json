@@ -1141,6 +1141,7 @@
     "mail.confirm.subject": "Bestätige deine E-Mail-Adresse",
     "mail.error.access_denied": "Die Anmeldung wurde beim Mailserver abgelehnt.",
     "mail.error.account_gone": "Das Mailkonto wurde inzwischen getrennt. Richte es noch einmal ein.",
+    "mail.error.bad_host": "Der Hostname enthält Zeichen, die nicht erlaubt sind. Schreibe einen internationalen Namen in der xn--Form.",
     "mail.error.connection": "Der Server hat nicht rechtzeitig geantwortet.",
     "mail.error.credentials_in_url": "Die Adresse darf keinen Benutzernamen und kein Passwort enthalten.",
     "mail.error.cross_origin_redirect": "Die Session leitet auf einen anderen Server um; dorthin schickt Tesserarr keine Zugangsdaten.",

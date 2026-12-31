@@ -237,6 +237,12 @@ unter Benutzer zeigt den Hinweis. Ein seit der
 Sicherung entfernter Schlüssel bleibt entfernt. Auch der Schlüssel eines seitdem entfernten Kontos kommt nicht zurück,
 und Post an dieses Konto wird genauso zurückgehalten. Der Befehl nennt jedes betroffene Konto. Wird Post ohne Schlüssel heute zurückgehalten, bleibt es dabei, egal was die Sicherung sagt.
 
+**Konto-Adressen.** Die bestätigte Adresse der Sicherung bleibt nur, wenn das Konto heute dieselbe hat. Hat es heute eine
+andere, wird diese übernommen. Hat es heute keine (entfernt, freigegeben oder das Konto seitdem entfernt), hat auch das
+wiederhergestellte Konto keine. Eine Adresse, die nicht verglichen werden kann, gilt nicht mehr als bestätigt. So nutzt
+weder ein Wiederherstellungslink noch eine automatische Zuordnung eine frühere Adresse. Der Befehl nennt jedes betroffene
+Konto, nie eine Adresse; diese Person bestätigt auf der Kontoseite erneut eine Adresse.
+
 **Ein Betreiber ohne seinen zweiten Faktor.** Hat sich Passkey oder Authenticator-App eines Betreibers seit der
 Sicherung geändert oder kommt niemand hinein, löse einen Wiederherstellungslink mit einem **neuen Passkey ein, nicht
 mit einem Passwort**: Ein Passwort ersetzt keinen zweiten Faktor. Ist die Passkey-Anmeldung aus, nennt der Befehl
@@ -288,6 +294,9 @@ bringst, dann sag es:
 ```bash
 docker compose run --rm --no-deps migrate artisan tesserarr:restore <Datei> --without-comparison
 ```
+
+Keine Konto-Adresse bleibt dabei bestätigt, weil keine verglichen werden kann: Alle bestätigen ihre Adresse neu. Dasselbe
+gilt nach `--after-manual-restore`.
 
 Dann wird nichts übernommen: Seit der Sicherung widerrufene, gesperrte oder entfernte Token, Satelliten und Konten sind
 zurück, und es gelten die PGP-Schlüssel der Sicherung, auch ein seitdem ersetzter oder entfernter. Der Befehl markiert

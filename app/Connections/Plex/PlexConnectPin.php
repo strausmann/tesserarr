@@ -262,7 +262,7 @@ final class PlexConnectPin
     /** @param  array<string, mixed>  $entry */
     private function unchanged(array $entry, Connection $now): bool
     {
-        return is_string($entry['base_url'] ?? null) && ConnectionAddress::sameOrigin($entry['base_url'], $now->base_url)
+        return is_string($entry['base_url'] ?? null) && ConnectionAddress::sameAddress($entry['base_url'], $now->base_url)
             && ($entry['satellite'] ?? null) === $now->via_satellite_id
             && ($entry['key_set_at'] ?? null) === $this->stamp($now);
     }

@@ -172,6 +172,17 @@ it('shows what pg_restore said, the state of the system and what to do next', fu
     expect(implode("\n", $this->logged))->not->toContain('COPY failed');
 });
 
+// pg_restore can quote rows of the backup: nothing in them may steer the terminal.
+it('prints what pg_restore said without control characters', function () {
+    $this->restorer->restoreFails = 'pg_restore exited with code 1';
+    $this->restorer->errorLines = ["pg_restore: error: row \e[2J\e]0;title\x07\u{202E}here"];
+
+    expect(Artisan::call('tesserarr:restore', ['file' => DUMP_NAME]))->toBe(1);
+
+    expect(Artisan::output())->toContain('pg_restore: error: row')
+        ->not->toContain("\e")->not->toContain("\x07")->not->toContain("\u{202E}");
+});
+
 /** Whether the server accepts new sessions on the database. */
 function acceptsConnections(string $database): bool
 {
