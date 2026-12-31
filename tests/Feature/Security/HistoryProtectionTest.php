@@ -65,8 +65,7 @@ it('names the account in every answer, a partial one too', function () {
     expect($page['props']['accountId'])->toBe($user->id)
         ->and($partial->json('props.accountId'))->toBe($user->id)
         ->and($partial->json('props'))->not->toHaveKey('audience')
-        // When the server looked, and how long an idle sign-in lasts (lib/history-guard.ts).
-        ->and($partial->json('props.accountAt'))->toBeGreaterThan($page['props']['accountAt'])
+        // How long an idle sign-in lasts (lib/history-guard.ts).
         ->and($partial->json('props.sessionSeconds'))->toBe((int) config('session.lifetime') * 60);
 });
 

@@ -114,9 +114,7 @@ class HandleInertiaRequests extends Middleware
             'audience' => $audience->value,
             // In every answer, also a partial one: the client drops the history of another account.
             'accountId' => Inertia::always($user?->getKey()),
-            // When the server looked, so that a late answer about an earlier account is told apart, and how long an
-            // idle sign-in lasts: after that the tab drops its history key on its own.
-            'accountAt' => Inertia::always(microtime(true)),
+            // How long an idle sign-in lasts: after that the tab drops its history key on its own.
             'sessionSeconds' => Inertia::always($user === null ? null : (int) config('session.lifetime') * 60),
             // The name of the account's role, as the navigation shows it under the name.
             'role' => $user?->roles()->value('name'),

@@ -1,3 +1,4 @@
+import { interceptors } from '@inertiajs/core';
 import { createInertiaApp, http, router } from '@inertiajs/svelte';
 import AppLayout from '@/layouts/AppLayout.svelte';
 import AuthLayout from '@/layouts/AuthLayout.svelte';
@@ -6,7 +7,7 @@ import SettingsLayout from '@/layouts/settings/Layout.svelte';
 import { pageNonce } from '@/lib/csp';
 import { watchDoor } from '@/lib/door.svelte';
 import { initializeFlashToast } from '@/lib/flash-toast';
-import { guardHistory, noteAccount } from '@/lib/history-guard';
+import { guardHistory, noteAccount, timeRequests } from '@/lib/history-guard';
 import { applyDocumentLanguage } from '@/lib/i18n';
 import { initializeTheme, setDefaultAppearance } from '@/lib/theme.svelte';
 import { keepInertiaQuiet, watchThrottled } from '@/lib/throttled';
@@ -19,6 +20,7 @@ const appName = import.meta.env.VITE_APP_NAME || 'Tesserarr';
 // Before Inertia: a page it kept unencrypted is never shown from the history (lib/history-guard.ts).
 if (typeof window !== 'undefined') {
     guardHistory();
+    timeRequests(interceptors);
 }
 
 void createInertiaApp({
@@ -58,7 +60,10 @@ trackVisibleViewport();
 // The account the server answered for, on every page it sends (lib/history-guard.ts).
 // A late answer about an account that is not signed in any more is not left on the screen.
 router.on('beforeUpdate', (event) => {
-    if (!noteAccount(event.detail.page.props)) {
+    const { props, askedAt } = event.detail.page as typeof event.detail.page & {
+        askedAt?: number;
+    };
+    if (!noteAccount({ ...props, askedAt })) {
         window.location.reload();
     }
 });

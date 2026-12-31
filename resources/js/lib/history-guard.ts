@@ -11,6 +11,8 @@
 // and the browser notes the last one any tab heard of (localStorage). Before the history shows anything, a tab that is
 // behind drops its key, and Inertia has to ask the server.
 
+import type { interceptors } from '@inertiajs/core';
+
 /** Where Inertia keeps the key of the history (@inertiajs/core, history.ts). */
 const KEY_ITEMS = ['historyKey', 'historyIv'];
 const TAB_ACCOUNT = 'tesserarr.tab-account';
@@ -29,16 +31,41 @@ export function forgetHistory(win: Window = window): void {
 /** What an answer of the server says about the sign-in (shared props, HandleInertiaRequests). */
 export type Heard = {
     accountId?: number | string | null;
-    /** When the server looked, in seconds. */
-    accountAt?: number;
+    /** When this browser asked, in milliseconds (timeRequests); unset for the page of a document. */
+    askedAt?: number;
     /** How long an idle sign-in lasts, in seconds. */
     sessionSeconds?: number | null;
 };
 
-/** How much older than the newest one an answer may be and still count as late; more is a clock that was set back. */
-const LATE_SECONDS = 300;
+/** The account a tab of this browser last heard of, and since when, in milliseconds. */
+type Last = { account: string; heard: number };
 
-type Last = { account: string; at: number };
+/** On the visit itself, so that it goes along when Inertia copies the visit. */
+const ASKED = Symbol('askedAt');
+
+/** The part of Inertia's `interceptors` that sees a request and its answer. */
+export type Visits = Pick<
+    typeof interceptors,
+    'onVisitRequest' | 'onVisitResponse'
+>;
+
+/** Writes on every page Inertia is answered with when this browser asked for it. */
+export function timeRequests(visits: Visits): void {
+    visits.onVisitRequest((visit, config) => {
+        (visit as { [ASKED]?: number })[ASKED] = Date.now();
+
+        return config;
+    });
+    visits.onVisitResponse((visit, response) => {
+        if (typeof response.data === 'object' && response.data !== null) {
+            (response.data as Heard).askedAt = (visit as { [ASKED]?: number })[
+                ASKED
+            ];
+        }
+
+        return response;
+    });
+}
 
 /** Per document, gone with it, and kept with it when the browser keeps the whole document (bfcache). */
 const documents = new WeakMap<
@@ -55,7 +82,7 @@ function lastHeard(win: Window): Last | null | undefined {
         }
         const last = JSON.parse(stored) as Partial<Last> | null;
 
-        return typeof last?.account === 'string' && Number.isFinite(last.at)
+        return typeof last?.account === 'string' && Number.isFinite(last.heard)
             ? (last as Last)
             : undefined;
     } catch {
@@ -64,19 +91,19 @@ function lastHeard(win: Window): Last | null | undefined {
 }
 
 /**
- * Notes who an answer of the server was for: pages kept for another one are dropped. False for a late answer, one the
- * server gave about an account before it answered for another one (this tab or any other): it says nothing about who
- * is signed in now, and what it shows must not stay.
+ * Notes who an answer of the server was for: pages kept for another one are dropped. False for a late answer, one
+ * asked for before this browser heard of another account (this tab or any other): it says nothing about who is signed
+ * in now, and what it shows must not stay. Only times of this browser are compared, and the page of a document is
+ * never late: after its clock was set back, one reload notes the account again.
  */
 export function noteAccount(heard: Heard, win: Window = window): boolean {
     const account = String(heard.accountId ?? '');
-    const at = heard.accountAt ?? 0;
     const last = lastHeard(win);
     if (
         last &&
         last.account !== account &&
-        at < last.at &&
-        last.at - at < LATE_SECONDS
+        heard.askedAt !== undefined &&
+        heard.askedAt < last.heard
     ) {
         forgetHistory(win);
 
@@ -91,7 +118,15 @@ export function noteAccount(heard: Heard, win: Window = window): boolean {
             forgetHistory(win);
         }
         win.sessionStorage.setItem(TAB_ACCOUNT, account);
-        win.localStorage.setItem(LAST_ANSWER, JSON.stringify({ account, at }));
+        win.localStorage.setItem(
+            LAST_ANSWER,
+            // Since when: only a change of the account moves it, so that an answer asked for just before another
+            // one of the same account is not late.
+            JSON.stringify({
+                account,
+                heard: last?.account === account ? last.heard : Date.now(),
+            }),
+        );
     } catch {
         // Who the kept pages belong to cannot be noted: none is kept.
         forgetHistory(win);

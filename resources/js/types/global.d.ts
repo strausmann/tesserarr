@@ -26,8 +26,7 @@ declare module '@inertiajs/core' {
             audience: 'guest' | 'friend' | 'operator';
             /** The id of the signed-in account, sent with every answer. */
             accountId: number | null;
-            /** When the server looked, in seconds, and how long an idle sign-in lasts. */
-            accountAt: number;
+            /** How long an idle sign-in lasts, in seconds. */
             sessionSeconds: number | null;
             version: string;
             ui: { collapsed: Record<string, boolean>; themeDefault?: string };

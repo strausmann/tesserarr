@@ -16,6 +16,7 @@
         "e2e": "playwright test"
     },
     "dependencies": {
+        "@inertiajs/core": "^3.0.0",
         "@inertiajs/svelte": "^3.0.0",
         "@inertiajs/vite": "^3.0.0",
         "@laravel/echo-svelte": "^2.6.3",
