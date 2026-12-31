@@ -7,8 +7,8 @@ declare(strict_types=1);
 
 namespace App\Identity\Header;
 
-use App\Accounts\SignInReview;
 use App\Http\Controllers\Controller;
+use App\Identity\DisabledSignIns;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
 use App\Identity\LinkIntent;
@@ -158,10 +158,10 @@ final class HeaderLoginController extends Controller
         // After the Login event (which starts a password context): what this sign-in was.
         $identity = $this->identities->find($claim);
         SessionAuthContext::upstream($user, LoginMethod::Header, MfaEvidence::NotProven, 'header', identityId: $identity === null ? null : (int) $identity->getKey())->store($request->session());
-        app(SignInReview::class)->used($user, LoginMethod::Header);
         // After regenerate(): the marker is bound to the session id. It is only an offer for the first second
         // factor; the person presses the button of the dialog to use it (UpstreamBootstrap::rememberHeader).
         if ($identity !== null) {
+            app(DisabledSignIns::class)->used($identity);
             $this->bootstrap->rememberHeader($request->session(), $user, $identity);
         }
 
@@ -205,7 +205,11 @@ final class HeaderLoginController extends Controller
     public static function refused(Request $request, HeaderSignInFailed $failed, bool $redeeming = false): RedirectResponse
     {
         Log::info('Header sign-in refused', ['reason' => $failed->reason]);
-        $message = $failed->reason === HeaderSignInFailed::NO_ACCOUNT ? __('header.no_account') : __('header.failed');
+        $message = match ($failed->reason) {
+            HeaderSignInFailed::NO_ACCOUNT => __('header.no_account'),
+            HeaderSignInFailed::DISABLED => __('auth.way_disabled'),
+            default => __('header.failed'),
+        };
 
         if ($redeeming) {
             return redirect()->route('invite.show')->withErrors(['token' => $failed->reason === HeaderSignInFailed::INVITATION ? InvitationNotRedeemable::pageMessage($failed->getPrevious()) : $message]);

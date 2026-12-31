@@ -1,0 +1,64 @@
+<!--
+SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
+# ADR-0037: A recovery switches off the other ways to sign in
+
+- **Status:** proposed
+- **Date:** 2026-12-31
+- **Supersedes:** none
+- **Superseded by:** none
+- **Revises:** none
+- **Revised by:** none
+- **Related:** [ADR-0029](0029-an-own-second-factor-is-asked-for-at-every-sign-in.md),
+  [ADR-0030](0030-containing-an-account.md)
+
+## Decision
+
+1. A redeemed recovery link switches off every way to sign in except the one it set up or was used with: passkeys as a
+   sign-in of their own, linked sign-ins (OIDC, Plex, header) and the password. Nothing is deleted.
+2. It does so at once when the account has no second factor or the redemption proves it (ADR-0029). Otherwise the new
+   way is noted on the account, and the others are switched off the moment a session signed in with exactly that way
+   (never by "remember me") has proven the factor; every other session and API access ends then. A second redemption
+   replaces the note; it lapses only when the noted way is removed or replaced.
+3. Every sign-in asks one place (`App\Identity\DisabledSignIns`). A switched-off password counts as no password
+   everywhere. Second factors stay: a passkey still confirms and still is the second step.
+4. The holder allows a way again or removes it, with a fresh confirmation; an account without a second factor confirms
+   as it would to set up its first one.
+5. Switched-off ways, and those waiting to be switched off, are no way to sign in when the last one is protected.
+
+## Context
+
+A recovery takes an account back (ADR-0030), but it cannot tell a lost phone from a passkey somebody else added. A list
+of entries to review, answered only by "the right" sessions, had to judge every change any session makes and was not
+kept tight.
+
+## Rejected alternatives
+
+- Removing the other ways: the person loses working ways in without being asked.
+- Switching off at once in every case: a stolen link without the factor gets no session but locks the holder out.
+- Asking for the factor inside the redemption: new steps in every way of redeeming, including the returns from providers.
+- Leaving the ways on and listing them: see Context.
+
+## Consequences
+
+- **A stolen link plus a new passkey gives a full session and switches the holder's ways off**, also where the account
+  has an authenticator app, because a new passkey proves the factor (ADR-0029). Against it: the holder is mailed
+  when the link is issued (ADR-0030, where an address is confirmed; no mail follows its use), the link is valid for a
+  short time, and an operator can issue a new link.
+- A stolen link without the factor changes no sign-in of the holder.
+- Somebody whose only new way is switched off later by an operator needs a new recovery link.
+- A new way to sign in must ask `DisabledSignIns`.
+
+## Enforced by
+
+`tests/Feature/Accounts/DisabledSignInsTest.php`, `resources/js/components/account/RecoveryNotice.test.ts`.
+
+## Revisit when
+
+A sign-in method is added, or the invitation flow learns to ask for the second factor itself.
+
+## References
+
+- Issue [#34](https://github.com/strausmann/tesserarr/issues/34)

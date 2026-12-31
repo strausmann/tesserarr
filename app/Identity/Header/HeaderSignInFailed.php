@@ -39,6 +39,8 @@ final class HeaderSignInFailed extends RuntimeException
 
     public const NO_ACCOUNT = 'header_no_account';
 
+    public const DISABLED = 'header_way_disabled';
+
     public const LOCKED = 'header_locked';
 
     public const INVITATION = 'header_invitation';

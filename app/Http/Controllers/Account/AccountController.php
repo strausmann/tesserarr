@@ -7,11 +7,11 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Account;
 
-use App\Accounts\SignInReview;
 use App\Audit\Actor;
 use App\Audit\AuditPresenter;
 use App\Http\Controllers\Controller;
 use App\Http\SelfService;
+use App\Identity\DisabledSignIns;
 use App\Identity\Identity;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodGuard;
@@ -36,7 +36,6 @@ use App\Privacy\EmailKeyUnusable;
 use App\Privacy\EmailReservationBlocked;
 use App\Settings\Settings;
 use Illuminate\Container\Attributes\CurrentUser;
-use Illuminate\Contracts\Session\Session;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -73,11 +72,8 @@ final class AccountController extends Controller
         private readonly LoginMethodGuard $guard,
     ) {}
 
-    public function show(Request $request, #[CurrentUser] User $user): Response
+    public function show(#[CurrentUser] User $user): Response
     {
-        // A list that has run empty ends with the next look of the session that may answer it (ADR-0037).
-        app(SignInReview::class)->closeIfDone($user, $request->session());
-
         $identities = $user->identities()->orderBy('id')->get();
         $providerNames = OidcProvider::namesByKey($identities->pluck('provider_key'));
         $email = AccountEmailState::of($user, $this->policy);
@@ -85,10 +81,8 @@ final class AccountController extends Controller
         return Inertia::render('account/Index', [
             'account' => ['username' => $user->username, 'display_name' => $user->display_name],
             'email' => $email,
-            // What a recovery left in place and nobody has looked at yet (ADR-0037).
-            'review' => app(SignInReview::class)->entries($user),
-            // Whether this session may answer the review, and if not, what to sign in with (ADR-0037).
-            'reviewAnswer' => $this->reviewAnswer($request, $user),
+            // After a recovery (ADR-0037); null once the holder has looked through the account.
+            'recovery' => $this->recovery($user, $providerNames),
             'identities' => $identities->map(fn (Identity $identity) => [
                 'id' => $identity->id,
                 'method' => $identity->method,
@@ -136,19 +130,6 @@ final class AccountController extends Controller
         ]);
     }
 
-    /** @return array{state: 'ok'|'sign_in'|'factor', ways: list<string>} */
-    private function reviewAnswer(Request $request, User $user): array
-    {
-        $review = app(SignInReview::class);
-        $state = match (true) {
-            ! $review->mayAnswer($user, $request->session()) => 'sign_in',
-            $this->proofs->kindsFor($user, SecurityAction::SignInReview, $request->session()) === [] => 'factor',
-            default => 'ok',
-        };
-
-        return ['state' => $state, 'ways' => $review->ownWays($user)];
-    }
-
     /**
      * What the account signs in with and what it may still connect: the
      * identities (never the subject), whether a password is set and how many
@@ -189,7 +170,7 @@ final class AccountController extends Controller
         }
 
         return [
-            'password' => $user->password !== null,
+            'password' => $user->hasPassword(),
             'passkeys' => $passkeys,
             'identities' => $list,
             // The only way in: nothing may be disconnected or deleted (LoginMethodGuard says the last word).
@@ -212,6 +193,34 @@ final class AccountController extends Controller
      * fresh second factor for exactly that change (ConfirmationProof,
      * SecurityAction::ChangeEmail). The proof is used up only then.
      */
+    /**
+     * @param  array<int|string, string>  $providerNames
+     * @return array{switched_off: list<array<string, mixed>>, waiting: array{method: string, name: string|null}|null, app: bool, passkeys: int, email: string|null, pgp: string|null}|null
+     */
+    private function recovery(User $user, array $providerNames): ?array
+    {
+        $disabled = app(DisabledSignIns::class);
+        $entries = $disabled->entries($user);
+        $pending = $disabled->pending($user);
+        if ($user->recovery_review_at === null && $entries === [] && $pending === null) {
+            return null;
+        }
+        $waiting = null;
+        if ($pending !== null) {
+            $identity = $pending['id'] === null ? null : $user->identities()->whereKey($pending['id'])->first();
+            $waiting = ['method' => $identity === null ? $pending['way'] : $identity->method, 'name' => $identity === null ? null : ($providerNames[$identity->provider_key] ?? null)];
+        }
+
+        return [
+            'switched_off' => $entries,
+            'waiting' => $waiting,
+            'app' => $user->two_factor_confirmed_at !== null,
+            'passkeys' => $user->passkeys()->count(),
+            'email' => $user->confirmedEmail(),
+            'pgp' => $user->pgpKeyFacts()?->fingerprint,
+        ];
+    }
+
     public function updateEmail(Request $request, #[CurrentUser] User $user): RedirectResponse
     {
         $valid = $request->validate(['email' => ['required', 'string', 'max:254', 'email:rfc,strict']]);
@@ -219,7 +228,7 @@ final class AccountController extends Controller
             ? $this->proofs->consume($request->session(), $user, SecurityAction::ChangeEmail)
             : null;
 
-        return $this->request($user, (string) $valid['email'], $proof, $request->session());
+        return $this->request($user, (string) $valid['email'], $proof);
     }
 
     public function resendEmail(#[CurrentUser] User $user): RedirectResponse
@@ -233,7 +242,7 @@ final class AccountController extends Controller
         return $this->request($user, $pending);
     }
 
-    private function request(User $user, string $email, ?ConfirmationProof $proof = null, ?Session $typedBy = null): RedirectResponse
+    private function request(User $user, string $email, ?ConfirmationProof $proof = null): RedirectResponse
     {
         try {
             $this->confirmation->request($user, $email, Actor::user($user), proof: $proof);
@@ -246,10 +255,6 @@ final class AccountController extends Controller
             return back()->withErrors(['email' => $e->getMessage()]);
         }
 
-        // An address typed by a session that may answer is the account's own once it is confirmed (ADR-0037).
-        if ($typedBy !== null) {
-            app(SignInReview::class)->adopt($user, $typedBy, 'email', $email);
-        }
         Inertia::flash('toast', ['type' => 'success', 'message' => __('account.email.link_sent')]);
 
         return back();

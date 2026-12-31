@@ -9,7 +9,7 @@ use App\Http\Controllers\Account\LinkIdentityController;
 use App\Http\Controllers\Account\PasskeyController;
 use App\Http\Controllers\Account\PgpKeyController;
 use App\Http\Controllers\Account\RecoveryCodeController;
-use App\Http\Controllers\Account\SignInReviewController;
+use App\Http\Controllers\Account\SwitchedOffSignInController;
 use App\Http\Controllers\Account\UnlinkIdentityController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\ConnectionController;
@@ -128,7 +128,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // More ways to sign in (task 16; Account.dc.html, "Verbundene Anmeldewege"). Linking uses up a
     // fresh second factor itself (`link_identity`, ConfirmationProof) and sends the browser to the
     // provider; the callbacks bind. Letting one go needs the same proof and never removes the last way in.
-    Route::post('account/sign-in-review', [SignInReviewController::class, 'dismiss'])->middleware('confirmed:sign_in_review')->defaults('audited', true)->name('account.sign-in-review.dismiss');
+    // Ways to sign in a recovery switched off (ADR-0037).
+    Route::post('account/switched-off/{way}/{id?}', [SwitchedOffSignInController::class, 'allow'])->whereIn('way', ['password', 'passkey', 'identity'])->where('id', '[0-9]{1,18}')->middleware('confirmed:allow_sign_in')->defaults('audited', true)->name('account.switched-off.allow');
+    Route::delete('account/switched-off/{way}/{id?}', [SwitchedOffSignInController::class, 'destroy'])->whereIn('way', ['password', 'identity'])->where('id', '[0-9]{1,18}')->middleware('confirmed:allow_sign_in')->defaults('audited', true)->name('account.switched-off.destroy');
+    Route::post('account/recovery-reviewed', [SwitchedOffSignInController::class, 'reviewed'])->defaults('audited', true)->name('account.recovery-reviewed');
     Route::post('account/identities/link', [LinkIdentityController::class, 'store'])->middleware('throttle:10,1,account.identities.link')->name('account.identities.link');
     Route::delete('account/identities/{identity}', [UnlinkIdentityController::class, 'destroy'])->whereNumber('identity')->defaults('audited', true)->name('account.identities.destroy');
 

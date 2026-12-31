@@ -7,11 +7,11 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use App\Accounts\SignInReview;
 use App\Audit\Actor;
 use App\Console\Commands\Concerns\FindsAccounts;
 use App\Console\Commands\Concerns\MailsInvitations;
 use App\Console\Commands\Concerns\ReadsInvitationDays;
+use App\Identity\DisabledSignIns;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
 use App\Invitations\InvalidInvitationRequest;
@@ -43,7 +43,7 @@ final class InviteRecovery extends Command
 
     protected $description = 'Issue a recovery invitation: a link that adds a sign-in method to an existing account';
 
-    public function handle(InvitationService $invitations, InvitationMailer $mailer, Settings $settings, SignInReview $review): int
+    public function handle(InvitationService $invitations, InvitationMailer $mailer, Settings $settings, DisabledSignIns $disabled): int
     {
         $user = $this->findNamedAccount($this->argument('username'), $this->option('id'));
         [$valid, $ttl] = $this->invitationDays();
@@ -76,9 +76,9 @@ final class InviteRecovery extends Command
         }
         $this->info(sprintf('Recovery invitation %d for %s, valid until %s:', $issued->invitation->id, $this->describe($user), $issued->invitation->expires_at->toIso8601String()));
         $this->line($issued->url);
-        $kept = $review->count($user);
-        if ($kept > 0) {
-            $this->comment(sprintf('The account keeps what it signs in with and is reached at: passkeys, authenticator app, linked sign-ins, password, recovery codes, address, PGP key (%d). The link removes none of them; its owner is asked to check them.', $kept));
+        $ways = $disabled->count($user);
+        if ($ways > 0) {
+            $this->comment(sprintf('Using the link switches off the ways this account signs in with now (%d: password, passkeys, linked sign-ins). Nothing is deleted; its owner can allow each again.', $ways));
         }
         if ($this->option('mail') === true) {
             $this->reportDelivery($mailer->send($issued, null, null, Actor::console()), 'Whoever opens it gets into this account. Pass it on only to its owner.');

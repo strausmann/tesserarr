@@ -7,7 +7,6 @@ declare(strict_types=1);
 
 namespace App\Mfa;
 
-use App\Accounts\SignInReview;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Cache\Repository as Cache;
@@ -42,7 +41,6 @@ final class ConfirmationProofs
     public function __construct(
         private readonly Cache $cache,
         private readonly UpstreamBootstrap $upstream,
-        private readonly SignInReview $review,
     ) {}
 
     public function issue(Session $session, User $user, SecurityAction $action, ProofKind $kind): ConfirmationProof
@@ -148,19 +146,18 @@ final class ConfirmationProofs
         // The first PGP key of an account that has no factor and no confirmed address yet (ADR-0030): it needs
         // one before a first address where mail is only sent encrypted.
         $firstKey = $action === SecurityAction::PgpKey && $user->pgp_public_key === null && $user->confirmedEmail() === null;
-        if ($kinds === [] && ($action->setsUpAFirstFactor() || $firstKey) && $user->password !== null && ! $pending) {
+        if ($kinds === [] && ($action->setsUpAFirstFactor() || $firstKey) && $user->hasPassword() && ! $pending) {
             $kinds[] = ProofKind::PasswordBootstrap;
         }
         // Operator ruling 02.12.2026 (Spec 9.3 item 3): the same condition for
         // an account without a password, with a fresh upstream sign-in of this
         // session instead (UpstreamBootstrap, once).
-        if ($kinds === [] && $action->setsUpAFirstFactor() && $user->password === null && ! $pending
+        if ($kinds === [] && $action->setsUpAFirstFactor() && ! $user->hasPassword() && ! $pending
             && $session !== null && $this->upstream->usable($session, $user)) {
             $kinds[] = ProofKind::UpstreamBootstrap;
         }
 
-        // While a recovery is being looked at, what was there before cannot answer for it (ADR-0037).
-        return $this->review->guards($user, $action) ? $this->review->kinds($user, $action, $session, $kinds) : $kinds;
+        return $kinds;
     }
 
     private static function key(): string

@@ -7,8 +7,8 @@ declare(strict_types=1);
 
 namespace App\Identity\Plex;
 
-use App\Accounts\SignInReview;
 use App\Http\Controllers\Controller;
+use App\Identity\DisabledSignIns;
 use App\Identity\IdentityLinker;
 use App\Identity\LinkIntentService;
 use App\Identity\LinkRefused;
@@ -106,7 +106,9 @@ final class PlexLoginController extends Controller
         // After the Login event (which starts a password context): what this sign-in was.
         $identity = $this->identities->find($claim);
         SessionAuthContext::upstream($user, LoginMethod::Plex, MfaEvidence::NotProven, PlexPinFlow::PROVIDER_KEY, identityId: $identity === null ? null : (int) $identity->getKey())->store($request->session());
-        app(SignInReview::class)->used($user, LoginMethod::Plex);
+        if ($identity !== null) {
+            app(DisabledSignIns::class)->used($identity);
+        }
         // After regenerate(): the marker is bound to the session id (written
         // before, it would never verify). Only for a sign-in or a redemption,
         // never for the link intent (answered 501 above), and only through an
@@ -175,7 +177,11 @@ final class PlexLoginController extends Controller
     private function failed(Request $request, string $intent, PlexSignInFailed $failed): RedirectResponse
     {
         Log::info('Plex sign-in refused', ['reason' => $failed->reason]);
-        $message = $failed->reason === PlexSignInFailed::NO_ACCOUNT ? __('plex.no_account') : __('plex.failed');
+        $message = match ($failed->reason) {
+            PlexSignInFailed::NO_ACCOUNT => __('plex.no_account'),
+            PlexSignInFailed::DISABLED => __('auth.way_disabled'),
+            default => __('plex.failed'),
+        };
 
         if ($intent === PlexPinFlow::REDEEM) {
             return redirect()->route('invite.show')->withErrors(['token' => $failed->reason === PlexSignInFailed::INVITATION ? InvitationNotRedeemable::pageMessage($failed->getPrevious()) : $message]);

@@ -38,9 +38,10 @@ final class E2eLoginController extends Controller
      * The fixture accounts: the friend has the role "user", the operator "operator". The colleague is a second
      * "user" with something to show: an authenticator app, a passkey and a connected way, for the dialogs of the
      * keyboard cases that need them (the friend stays without any, other views count on that). The leaver is the
-     * account e2e/remove-account.spec.ts removes; it exists only while that spec runs.
+     * account e2e/remove-account.spec.ts removes; it exists only while that spec runs. The recovered one is as a
+     * recovery leaves an account (e2e/recovery-notice.spec.ts), again on every sign-in.
      */
-    public const ROLES = ['friend' => Roles::USER, 'operator' => Roles::OPERATOR, 'colleague' => Roles::USER, 'leaver' => Roles::USER];
+    public const ROLES = ['friend' => Roles::USER, 'operator' => Roles::OPERATOR, 'colleague' => Roles::USER, 'leaver' => Roles::USER, 'recovered' => Roles::USER];
 
     public function __invoke(Request $request, string $role): RedirectResponse
     {
@@ -70,6 +71,10 @@ final class E2eLoginController extends Controller
         // Each sign-in starts with the numeric counters of the person empty (App\Http\Throttle\RouteCounters, one per
         // route or named group; the named per-account limiters are not emptied). Only in the e2e image; production keeps its limits unchanged.
         RouteCounters::clearFor(app(RateLimiter::class), app(Router::class), $user);
+        if ($role === 'recovered') {
+            SessionAuthContext::proveSecondFactor($request->session(), $user);
+            app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::AllowSignIn, ProofKind::Totp);
+        }
         if ($role === 'operator' || $role === 'colleague') {
             SessionAuthContext::proveSecondFactor($request->session(), $user);
         }
@@ -119,6 +124,9 @@ final class E2eLoginController extends Controller
         if ($role === 'colleague') {
             $this->equipColleague($user);
         }
+        if ($role === 'recovered') {
+            $this->equipRecovered($user);
+        }
         if ($role === 'operator' && $user->two_factor_confirmed_at === null) {
             $user->forceFill([
                 'two_factor_secret' => encrypt(app(TwoFactorAuthenticationProvider::class)->generateSecretKey()),
@@ -126,6 +134,19 @@ final class E2eLoginController extends Controller
             ])->save();
             app(RecoveryCodes::class)->regenerate($user, 'totp', 'totp');
         }
+    }
+
+    /** An authenticator app nobody holds, the password and one linked sign-in switched off. */
+    private function equipRecovered(User $user): void
+    {
+        $user->forceFill([
+            'two_factor_secret' => $user->two_factor_secret ?? encrypt(app(TwoFactorAuthenticationProvider::class)->generateSecretKey()),
+            'two_factor_confirmed_at' => $user->two_factor_confirmed_at ?? now(),
+            'password_disabled_at' => now(),
+            'recovery_review_at' => now(),
+        ])->save();
+        $identity = $user->identities()->firstOrCreate(['method' => 'plex', 'provider_key' => 'plex'], ['subject' => 'e2e-recovered-plex', 'email' => null]);
+        $identity->forceFill(['disabled_at' => now()])->save();
     }
 
     /** An authenticator app nobody holds, one passkey and one connected way: set once, never doubled. */

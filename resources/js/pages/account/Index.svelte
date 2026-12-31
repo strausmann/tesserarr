@@ -12,11 +12,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import type { EmailState } from '@/components/account/AccountEmailForm.svelte';
     import ConnectedWays from '@/components/account/ConnectedWays.svelte';
     import MailHeldNotice from '@/components/account/MailHeldNotice.svelte';
-    import SignInReview from '@/components/account/SignInReview.svelte';
-    import type {
-        ReviewAnswer,
-        ReviewEntry,
-    } from '@/components/account/SignInReview.svelte';
+    import RecoveryNotice from '@/components/account/RecoveryNotice.svelte';
+    import type { Recovery } from '@/components/account/RecoveryNotice.svelte';
     import ActivityList from '@/components/account/ActivityList.svelte';
     import PgpKey from '@/components/account/PgpKey.svelte';
     import type { ActivityEntry } from '@/components/account/ActivityList.svelte';
@@ -50,8 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         ways,
         pgp = { fingerprint: null, state: null },
         mailHold = null,
-        review = [],
-        reviewAnswer,
+        recovery = null,
         activity,
     }: {
         account: { username: string; display_name: string };
@@ -62,8 +58,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         ways: Ways;
         pgp?: { fingerprint: string | null; state?: string | null };
         mailHold?: { releasable: boolean } | null;
-        review?: ReviewEntry[];
-        reviewAnswer?: ReviewAnswer;
+        recovery?: Recovery | null;
         activity: ActivityEntry[];
     } = $props();
 
@@ -89,7 +84,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         </Link>
     </header>
 
-    <SignInReview entries={review} answer={reviewAnswer} />
+    <RecoveryNotice {recovery} />
 
     <MailHeldNotice hold={mailHold} />
 

@@ -121,7 +121,8 @@ Your own factors you change on *My account*.
 
 **What a reset does not remove.** The password, the passkeys you did not select, the linked sign-in identities (OIDC,
 Plex, header), the API tokens, the stored PGP public key and the
-confirmed address of the account stay. API tokens stay only until the recovery invitation is used: redeeming it revokes
+confirmed address of the account stay. A used recovery link switches the password and those sign-ins off (see *What a
+recovery switches off*), but removes none of them. API tokens stay only until the recovery invitation is used: redeeming it revokes
 them. If the account was taken over and not just a device lost, a reset alone is not
 enough. Lock the account first (`tesserarr:user:lock`): that signs it out everywhere and revokes its open links. Then:
 
@@ -129,12 +130,18 @@ enough. Lock the account first (`tesserarr:user:lock`): that signs it out everyw
 2. Check the confirmed address and the PGP key: recovery mail goes to that address, encrypted to that key.
 3. Unlock the account and only then reset the factor, choosing all of them, so the recovery link is made after the
    cleanup.
-4. Once the person is back in: their *My account* lists what they did not set up during the recovery or since (passkeys, authenticator
-   app, linked sign-ins, password, recovery codes, confirmed address, PGP key). Have them remove or change what they do
-   not know; they can only do so signed in with exactly what they set up during the recovery.
+4. Once the person is back in: have them remove identities and passkeys they do not know, replace or remove the PGP
+   key under *Encryption*, and set a new password.
 
 The recovery invitation is valid for a limited time and can be revoked: until it is used, the account has no way
 back in other than the ones listed above.
+
+## What a recovery switches off
+
+A used recovery link switches off the account's other ways to sign in (ADR-0037): at once when the account has no second
+factor or the redemption proves it, otherwise once the new way has passed the factor. Lock a taken-over account first and
+remove the factors you do not trust: **a stolen link plus a new passkey gives a full session**, and the holder then needs
+a new link from you.
 
 ## Give every operator a passkey
 

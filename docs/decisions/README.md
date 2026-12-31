@@ -69,4 +69,4 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0034](0034-a-restore-does-not-bring-access-back.md) | A restore does not bring revoked access back | proposed | 2026-12-30 |
 | [0035](0035-every-signed-in-write-checks-the-sign-in-under-its-row.md) | Every signed-in write checks the sign-in under its row | proposed | 2026-12-31 |
 | [0036](0036-pages-are-isolated-from-other-origins-and-the-entry-asks.md) | Pages are isolated from other origins, and the header entry asks before it changes an account | proposed | 2026-12-31 |
-| [0037](0037-a-recovery-keeps-other-ways-in-and-asks-about-them.md) | A recovery keeps the other ways into an account and asks the account about them | proposed | 2026-12-31 |
+| [0037](0037-a-recovery-switches-off-the-other-ways-to-sign-in.md) | A recovery switches off the other ways to sign in | proposed | 2026-12-31 |

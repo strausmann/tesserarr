@@ -128,7 +128,7 @@ protokolliert und ändert nichts. Deine eigenen Faktoren änderst du unter *Mein
 
 **Was ein Zurücksetzen nicht entfernt.** Das Passwort, die nicht ausgewählten Passkeys, die verknüpften
 Anmelde-Identitäten (OIDC, Plex, Kopfzeile), die
-API-Token, der hinterlegte öffentliche PGP-Schlüssel und die bestätigte Adresse des Kontos bleiben. Die API-Token bleiben nur, bis die Wiederherstellungs-Einladung eingelöst wird: Das Einlösen widerruft sie. Wurde das Konto übernommen und nicht nur ein Gerät verloren,
+API-Token, der hinterlegte öffentliche PGP-Schlüssel und die bestätigte Adresse des Kontos bleiben. Ein eingelöster Wiederherstellungs-Link legt das Passwort und diese Anmeldungen still (siehe *Was eine Wiederherstellung stilllegt*), entfernt aber keine davon. Die API-Token bleiben nur, bis die Wiederherstellungs-Einladung eingelöst wird: Das Einlösen widerruft sie. Wurde das Konto übernommen und nicht nur ein Gerät verloren,
 genügt das Zurücksetzen allein nicht. Sperre das Konto zuerst (`tesserarr:user:lock`): Das meldet es überall ab und
 widerruft seine offenen Links. Dann:
 
@@ -137,18 +137,23 @@ widerruft seine offenen Links. Dann:
    mit diesem Schlüssel.
 3. Das Konto entsperren und erst dann den Faktor zurücksetzen, mit Auswahl „alle“, damit der Wiederherstellungslink
    nach dem Aufräumen entsteht.
-4. Ist die Person wieder drin: *Mein Konto* führt auf, was sie nicht bei der Wiederherstellung oder seither selbst angelegt hat (Passkeys,
-   Authenticator-App, verknüpfte Anmeldungen, Passwort, Wiederherstellungscodes, bestätigte Adresse, PGP-Schlüssel).
-   Unbekanntes entfernen oder ändern lassen; das geht nur, angemeldet mit genau dem, was bei der Wiederherstellung
-   eingerichtet wurde.
+4. Ist die Person wieder drin: unbekannte Identitäten und Passkeys entfernen lassen, den PGP-Schlüssel unter
+   *Verschlüsselung* ersetzen oder entfernen und ein neues Passwort setzen.
 
 Die Wiederherstellungs-Einladung gilt begrenzt und lässt sich widerrufen: Bis sie eingelöst ist, hat das Konto keinen
 anderen Weg zurück als die oben genannten.
 
+## Was eine Wiederherstellung stilllegt
+
+Ein eingelöster Wiederherstellungslink legt die übrigen Anmeldewege des Kontos still (ADR-0037): sofort, wenn das Konto
+keinen zweiten Faktor hat oder die Einlösung ihn nachweist, sonst sobald der neue Weg den Faktor bestanden hat. Sperre
+ein übernommenes Konto zuerst und entferne Faktoren, denen du nicht traust: **Ein gestohlener Link plus neuer Passkey
+ergibt eine volle Sitzung**, und wer das Konto besitzt, braucht dann einen neuen Link von dir.
+
 ## Jeder Betreiber braucht einen Passkey
 
-Nach 20 Fehlversuchen in einer Stunde pausiert die **Passwort**-Anmeldung eines Kontos bis zum Ablauf der Stunde, und
-auslösen kann das jeder, der den Benutzernamen kennt. Ein Passkey funktioniert während der Pause weiter. Deshalb sollte
+Nach 20 Fehlversuchen in einer Stunde pausiert die **Passwort**-Anmeldung eines Kontos bis zum Ende der Stunde, und das
+kann jeder auslösen, der den Benutzernamen kennt. Ein Passkey funktioniert während der Pause weiter, deshalb sollte
 jeder Betreiber einen haben (mit Nutzerprüfung zählt er zugleich als zweiter Faktor).
 
 ## Im Protokoll

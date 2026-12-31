@@ -7,7 +7,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Account;
 
-use App\Accounts\SignInReview;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
@@ -44,9 +43,8 @@ final class PgpKeyController extends Controller
         }
 
         // Under the account row: a recovery that lands now must not be followed by the key of who held the account.
-        LiveSession::write(function () use ($request, $user, $key): void {
+        LiveSession::write(function () use ($user, $key): void {
             $user->forceFill(['pgp_public_key' => $key->armored, 'pgp_key_facts' => json_encode($key->facts->toArray())])->save();
-            app(SignInReview::class)->adopt($user, $request->session(), 'pgp', $key->armored);
             $this->audit->record(AuditAction::PgpKeySet, Actor::user($user), $user);
         });
 

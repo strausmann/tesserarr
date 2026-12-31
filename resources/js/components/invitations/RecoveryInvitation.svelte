@@ -26,7 +26,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         hasAddress = false,
         openLinks = 0,
         issuedLinks = 0,
-        keptWays = 0,
+        switchedOff = 0,
         confirm = ensureConfirmed,
         copy = (text: string) => navigator.clipboard.writeText(text),
     }: {
@@ -37,8 +37,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         openLinks?: number;
         /** Open links the account issued itself: they end when the recovery link is used. */
         issuedLinks?: number;
-        /** Ways in the link leaves in place; the person is asked to check them (ADR-0037). */
-        keptWays?: number;
+        /** Ways to sign in the link switches off (ADR-0037). */
+        switchedOff?: number;
         confirm?: typeof ensureConfirmed;
         copy?: (text: string) => Promise<void>;
     } = $props();
@@ -97,9 +97,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {t('users.links.recovery', { count: openLinks })}
         </p>
     {/if}
-    {#if keptWays > 0}
+    {#if switchedOff > 0}
         <p class="tr-note" role="note">
-            {t('invitations.recovery.kept', { count: keptWays })}
+            {t('invitations.recovery.switched_off', { count: switchedOff })}
         </p>
     {/if}
     {#if issuedLinks > 0}
@@ -143,9 +143,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </button>
         </div>
         <p role="status">{t('invitations.recovery.once')}</p>
-        {#if keptWays > 0}
+        {#if switchedOff > 0}
             <p class="tr-sub">
-                {t('invitations.recovery.kept', { count: keptWays })}
+                {t('invitations.recovery.switched_off', { count: switchedOff })}
             </p>
         {/if}
         {#if mailNotice(mail)}

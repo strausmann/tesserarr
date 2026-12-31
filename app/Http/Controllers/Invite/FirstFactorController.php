@@ -7,7 +7,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Invite;
 
-use App\Accounts\SignInReview;
 use App\Http\Controllers\Controller;
 use App\Identity\IdentityClaim;
 use App\Identity\LoginMethod;
@@ -121,8 +120,6 @@ final class FirstFactorController extends Controller
         if (! $this->codes->exists($redeemed->user)) {
             $passkey = (string) $redeemed->user->passkeys()->orderByDesc('id')->value('id');
             RecoveryCodeView::offer($request->session(), $this->codes->regenerate($redeemed->user, 'passkey', $passkey));
-            // Made by the redemption itself (ADR-0037).
-            app(SignInReview::class)->claim($redeemed->user, 'codes');
 
             return response()->json(['redirect' => route('account.recovery-codes')]);
         }
@@ -155,7 +152,7 @@ final class FirstFactorController extends Controller
         $request->session()->regenerate();
         // A passkey just made with user verification is a second factor of this sign-in (task 12).
         if ($method === LoginMethod::Passkey) {
-            SessionAuthContext::passkey($redeemed->user, (int) $redeemed->user->passkeys()->max('id'))->store($request->session());
+            SessionAuthContext::passkey($redeemed->user)->store($request->session());
         }
 
         return $redeemed;

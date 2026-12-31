@@ -54,15 +54,17 @@ enum SecurityAction: string
     case ChangeRole = 'change_role';
     // Switching "second factor for everybody" off.
     case MfaPolicy = 'mfa_policy';
-    // ADR-0037: "I know all of them" after a recovery.
-    case SignInReview = 'sign_in_review';
+    // ADR-0037: allowing a sign-in a recovery switched off, or removing it.
+    case AllowSignIn = 'allow_sign_in';
 
     /**
-     * Setting up the first second factor: the one change an account without
-     * any second factor may confirm with its password (ProofKind::PasswordBootstrap).
+     * Setting up the first second factor: what an account without any second
+     * factor may confirm with its password (ProofKind::PasswordBootstrap) or a
+     * fresh upstream sign-in. Allowing a switched-off sign-in counts as one:
+     * nobody has to set up a factor first for it (ADR-0037).
      */
     public function setsUpAFirstFactor(): bool
     {
-        return in_array($this, [self::AddPasskey, self::SetupTotp], true);
+        return in_array($this, [self::AddPasskey, self::SetupTotp, self::AllowSignIn], true);
     }
 }

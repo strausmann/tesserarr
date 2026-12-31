@@ -205,8 +205,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     required
                 />
                 <p class="tr-sub">
-                    {pending?.action === 'sign_in_review'
-                        ? t('confirmation.password_new_only')
+                    {pending?.action === 'allow_sign_in'
+                        ? t('confirmation.password_allow')
                         : t('confirmation.password_only_first')}
                 </p>
                 <button

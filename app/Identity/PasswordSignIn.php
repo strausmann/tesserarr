@@ -10,6 +10,8 @@ namespace App\Identity;
 use App\Concurrency\ConcurrencyBarrier;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
+use Laravel\Fortify\Fortify;
 
 /**
  * One password attempt (task 11, Spec 16.16), without the timebox around it
@@ -27,6 +29,7 @@ final class PasswordSignIn
         private readonly PlaceholderHash $placeholder,
         private readonly ConcurrencyBarrier $barrier,
         private readonly SignInPausedNotice $notice,
+        private readonly DisabledSignIns $disabled,
     ) {}
 
     public function attempt(string $login, string $password, string $ip): ?User
@@ -39,6 +42,10 @@ final class PasswordSignIn
         $matches = Hash::check($password, $open ? (string) $user->password : $this->placeholder->value());
 
         if ($open && $matches && $user->locked_at === null) {
+            // Said only to whoever has the right password.
+            if ($this->disabled->password($user)) {
+                throw ValidationException::withMessages([Fortify::username() => __('auth.way_disabled')]);
+            }
             $this->throttle->succeeded($user, $login, $ip, $window);
 
             return $user;

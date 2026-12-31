@@ -23,7 +23,7 @@ use Spatie\Permission\Models\Role;
 | TEXT_PARAMETERS with the reason why its route copes with any text.
 */
 
-const NUMERIC_PARAMETERS = ['grant', 'identity', 'invitation', 'job', 'passkey', 'pin', 'prefix', 'provider', 'role', 'satellite', 'share', 'token', 'user'];
+const NUMERIC_PARAMETERS = ['grant', 'id', 'identity', 'invitation', 'job', 'passkey', 'pin', 'prefix', 'provider', 'role', 'satellite', 'share', 'token', 'user'];
 
 const TEXT_PARAMETERS = [
     'action' => 'an enum of the confirmable actions',
@@ -34,6 +34,7 @@ const TEXT_PARAMETERS = [
     'provider' => 'the slug of an OIDC provider at its start and callback, constrained',
     'slug' => 'a slug, constrained',
     'step' => 'an enum of the setup steps',
+    'way' => 'password, passkey or identity, constrained',
 ];
 
 /** Routes of development tools and the e2e image, which no production instance has. */

@@ -53,7 +53,7 @@ import { settingsGeneral } from './artboards/settings-general';
 import { tokens } from './artboards/tokens';
 import { users } from './artboards/users';
 
-export type Role = 'guest' | 'friend' | 'operator' | 'colleague';
+export type Role = 'guest' | 'friend' | 'operator' | 'colleague' | 'recovered';
 
 /** What the cards of an empty start page say (health, invitations, log). */
 export const emptyStartPage = [

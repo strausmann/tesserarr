@@ -27,6 +27,8 @@ final class OidcSignInFailed extends RuntimeException
 
     public const NO_ACCOUNT = 'no_account';
 
+    public const DISABLED = 'way_disabled';
+
     public const LOCKED = 'locked';
 
     public const CONFLICT = 'conflict';

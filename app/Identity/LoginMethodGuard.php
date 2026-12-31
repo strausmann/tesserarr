@@ -151,6 +151,10 @@ final class LoginMethodGuard
     private function usableKeys(string $method, ?string $providerKey): array
     {
         $login = LoginMethod::from($method);
+        // Password and passkey have no provider: they are usable while switched on.
+        if ($login === LoginMethod::Password || $login === LoginMethod::Passkey) {
+            return $this->settings->enabled($login) ? ['local'] : [];
+        }
         $key = match (true) {
             $providerKey !== null => $providerKey,
             $login === LoginMethod::Plex => 'plex',
@@ -181,12 +185,18 @@ final class LoginMethodGuard
         if ($keys === []) {
             return [];
         }
+        // Password and passkeys belong to the account itself; an identity to a provider key. A switched-off way is
+        // none, so its account has nothing to lose here.
+        $query = match (LoginMethod::from($method)) {
+            LoginMethod::Password => $this->db->table('users')->whereNotNull('password')->whereNull('password_disabled_at')->whereNull('locked_at')->select('users.id as user_id'),
+            LoginMethod::Passkey => $this->db->table('passkeys')->join('users', 'users.id', '=', 'passkeys.user_id')
+                ->whereNull('passkeys.disabled_at')->whereNull('users.locked_at')->select('passkeys.user_id'),
+            default => $this->db->table('identities')->join('users', 'users.id', '=', 'identities.user_id')
+                ->where('identities.method', $method)->whereIn('identities.provider_key', $keys)
+                ->whereNull('identities.disabled_at')->whereNull('users.locked_at')->select('identities.user_id'),
+        };
 
-        $ids = $this->db->table('identities')->join('users', 'users.id', '=', 'identities.user_id')
-            ->where('identities.method', $method)->whereIn('identities.provider_key', $keys)->whereNull('users.locked_at')
-            ->distinct()->pluck('identities.user_id')->map(fn ($id) => (int) $id)->all();
-
-        return array_values($ids);
+        return array_values(array_unique($query->pluck('user_id')->map(fn ($id) => (int) $id)->all()));
     }
 
     /**
@@ -204,24 +214,30 @@ final class LoginMethodGuard
         $password = $this->settings->enabled(LoginMethod::Password);
         $passkey = $this->settings->enabled(LoginMethod::Passkey);
 
+        // DisabledSignIns::pending() in SQL: a noted way the account no longer has is none.
+        $waiting = "(users.recovery_pending is not null and case users.recovery_pending->>'way' when 'password' then users.password is not null"
+            ." when 'identity' then exists (select 1 from identities noted where noted.user_id = users.id and noted.id = (users.recovery_pending->>'id')::bigint) else false end)";
         $lost = 0;
         foreach (array_chunk($ids, self::CHUNK) as $chunk) {
             $lost += $this->db->table('users')->whereIn('id', $chunk)
-                ->when($password, fn ($query) => $query->whereNull('password'))
-                ->when($passkey, fn ($query) => $query->whereNotExists(fn ($sub) => $sub->selectRaw('1')->from('passkeys')->whereColumn('passkeys.user_id', 'users.id')))
-                ->whereNotExists(function ($sub) use ($oidc, $plex, $header): void {
-                    $sub->selectRaw('1')->from('identities')->whereColumn('identities.user_id', 'users.id')->where(function ($any) use ($oidc, $plex, $header): void {
-                        $any->whereRaw('false');
-                        if ($oidc !== []) {
-                            $any->orWhere(fn ($q) => $q->where('identities.method', LoginMethod::Oidc->value)->whereIn('identities.provider_key', $oidc));
-                        }
-                        if ($plex) {
-                            $any->orWhere(fn ($q) => $q->where('identities.method', LoginMethod::Plex->value));
-                        }
-                        if ($header !== null) {
-                            $any->orWhere(fn ($q) => $q->where('identities.method', LoginMethod::Header->value)->where('identities.provider_key', $header));
-                        }
-                    });
+                ->when($password, fn ($query) => $query->where(fn ($none) => $none->whereNull('password')->orWhereNotNull('password_disabled_at')
+                    ->orWhereRaw("({$waiting} and users.recovery_pending->>'way' <> 'password')")))
+                ->when($passkey, fn ($query) => $query->where(fn ($none) => $none->whereRaw($waiting)
+                    ->orWhereNotExists(fn ($sub) => $sub->selectRaw('1')->from('passkeys')->whereColumn('passkeys.user_id', 'users.id')->whereNull('passkeys.disabled_at'))))
+                ->whereNotExists(function ($sub) use ($oidc, $plex, $header, $waiting): void {
+                    $sub->selectRaw('1')->from('identities')->whereColumn('identities.user_id', 'users.id')->whereNull('identities.disabled_at')
+                        ->whereRaw("(not {$waiting} or identities.id = (users.recovery_pending->>'id')::bigint)")->where(function ($any) use ($oidc, $plex, $header): void {
+                            $any->whereRaw('false');
+                            if ($oidc !== []) {
+                                $any->orWhere(fn ($q) => $q->where('identities.method', LoginMethod::Oidc->value)->whereIn('identities.provider_key', $oidc));
+                            }
+                            if ($plex) {
+                                $any->orWhere(fn ($q) => $q->where('identities.method', LoginMethod::Plex->value));
+                            }
+                            if ($header !== null) {
+                                $any->orWhere(fn ($q) => $q->where('identities.method', LoginMethod::Header->value)->where('identities.provider_key', $header));
+                            }
+                        });
                 })
                 ->count();
         }
@@ -248,14 +264,21 @@ final class LoginMethodGuard
 
     private function methodsOf(int $id): int
     {
+        // Ways a recovery switched off are none. While it waits for the new way to prove the second factor, only that
+        // one counts: the others are about to be switched off (ADR-0037).
+        $user = User::query()->find($id);
+        $pending = $user === null ? null : app(DisabledSignIns::class)->pending($user);
+        $only = $pending['way'] ?? null;
         $count = 0;
-        if ($this->settings->enabled(LoginMethod::Password) && $this->db->table('users')->where('id', $id)->whereNotNull('password')->exists()) {
+        if ($this->settings->enabled(LoginMethod::Password) && ($only === null || $only === DisabledSignIns::PASSWORD) && $user?->hasPassword() === true) {
             $count++;
         }
-        if ($this->settings->enabled(LoginMethod::Passkey)) {
-            $count += (int) $this->db->table('passkeys')->where('user_id', $id)->count();
+        if ($this->settings->enabled(LoginMethod::Passkey) && $only === null) {
+            $count += (int) $this->db->table('passkeys')->where('user_id', $id)->whereNull('disabled_at')->count();
         }
-        foreach ($this->db->table('identities')->where('user_id', $id)->get(['method', 'provider_key']) as $identity) {
+        $identities = $this->db->table('identities')->where('user_id', $id)->whereNull('disabled_at')
+            ->when($pending !== null, fn ($query) => $query->where('id', $pending['id'] ?? 0));
+        foreach ($identities->get(['method', 'provider_key']) as $identity) {
             if ($this->identityUsable((string) $identity->method, (string) $identity->provider_key)) {
                 $count++;
             }

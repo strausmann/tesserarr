@@ -28,10 +28,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware(['throttle:6,1,user-password.update', 'throttle:confirmation-guess'])
         ->defaults('audited', true)->name('user-password.update');
 
-    Route::delete('settings/password', [SecurityController::class, 'destroy'])
-        ->middleware('confirmed:change_password')
-        ->defaults('audited', true)->name('user-password.destroy');
-
     Route::get('settings/appearance', AppearanceController::class)->name('appearance.edit');
 });
 

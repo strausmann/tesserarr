@@ -43,34 +43,6 @@ der deinem Konto einen neuen Anmeldeweg hinzufügt. Freigaben und Verlauf bleibe
 - Eine Sperre meldet dich überall ab und verwirft einen Adresswechsel, der noch auf seinen Link wartet; Entsperren bringt
   nichts davon zurück.
 
-## Was nach einem Wiederherstellungslink bleibt
-
-Ein Wiederherstellungslink entfernt nichts, womit du dich anmeldest oder worüber du erreicht wirst:
-
-- deine Passkeys und die Authenticator-App,
-- deine Wiederherstellungscodes,
-- deine verknüpften Anmeldungen (OIDC, Plex, Portal),
-- dein Passwort, wenn du mit dem Link kein neues setzt,
-- deine bestätigte E-Mail-Adresse,
-- deinen hinterlegten PGP-Schlüssel,
-- deine Freigaben, deine Rolle und deinen Verlauf.
-
-Wer dein Konto hatte, kann eines davon hinzugefügt haben oder kennen. *Mein Konto* zeigt nach der Wiederherstellung den
-Hinweis **Das Konto wurde wiederhergestellt** mit allem, was dein Konto hat und was du nicht bei der Wiederherstellung
-oder seither aus einer Anmeldung mit dem neu Eingerichteten angelegt hast: seit wann und, wo erfasst, wann zuletzt
-benutzt. Dazu gehören auch danach erzeugte API-Token. Entferne oder ändere, was du nicht kennst (auch Passwort und
-Wiederherstellungscodes), oder wähle **Alle kenne ich**. Der Hinweis bleibt, bis eines von beidem geschehen ist. Der
-Betreiber sieht beim Erzeugen des Links, wie viele solche Einträge dein Konto hat.
-
-Antworten kannst nur du: Melde dich mit genau dem an, was du bei der Wiederherstellung eingerichtet hast (neues
-Passwort, Passkey oder verknüpfte Anmeldung), und bestätige mit einem Passkey oder einer Authenticator-App, die damals
-oder seither eingerichtet wurde. Ohne zweiten Faktor bestätigt das neue Passwort. Ein anderer Weg, auch ein anderes
-Konto beim selben Anbieter, oder „Angemeldet bleiben“ kann nicht antworten. Solange der Hinweis offen ist, kann eine
-solche Anmeldung nichts ersetzen oder entfernen (Anmeldewege, Wiederherstellungscodes, Adresse, PGP-Schlüssel,
-API-Token). Was dein Konto noch nicht hat, etwa einen verlangten zweiten Faktor, kann sie einrichten; das steht dann in
-der Liste. Ist das neu Eingerichtete weg, bitte den Betreiber um einen neuen Wiederherstellungslink. Dein altes Passwort
-kannst du entfernen, solange du einen anderen Anmeldeweg hast.
-
 Entfernt dein Link keinen Faktor und hat dein Konto noch einen, wähle beim Öffnen **einen neuen Passkey**. Nach einem
 Passwort, oder nach einem Anmeldeanbieter, der nicht als zweiter Faktor zählt, verlangt Tesserarr den vorhandenen
 Faktor oder einen Wiederherstellungscode. Dass du das weißt, bestätigst du mit einem Haken, bevor der Link verbraucht
@@ -78,3 +50,19 @@ wird.
 
 Bist du angemeldet, aber am zweiten Faktor hängengeblieben? Öffne den Link trotzdem: Du kannst den Faktor eingeben
 oder dich abmelden und die Einladung einlösen.
+
+## Was ein Wiederherstellungslink mit deinen übrigen Anmeldewegen macht
+
+Das Einlösen **legt jeden Anmeldeweg still**, den du nicht damit eingerichtet hast: deine übrigen Passkeys als
+Anmeldung, deine verknüpften Anmeldungen (OIDC, Plex, Portal) und dein altes Passwort. Nichts wird gelöscht.
+Authenticator-App, Wiederherstellungscodes, Passkeys als zweiter Schritt, bestätigte Adresse und PGP-Schlüssel bleiben,
+ebenso Freigaben, Rolle und Verlauf.
+
+Hat dein Konto einen zweiten Faktor und weist der Link ihn nicht selbst nach (ein Passwort, oder ein Anbieter, der nicht
+als Faktor zählt), bleiben die alten Wege, bis eine Anmeldung über den neuen Weg deinen Faktor bestanden hat. Ein
+gestohlener Link ohne deinen Faktor sperrt so niemanden aus.
+
+Unter *Mein Konto* führt **Das Konto wurde wiederhergestellt** auf, was stillgelegt ist. Wähle **Wieder erlauben** für
+Bekanntes und **Entfernen** für den Rest, beides mit frischer Bestätigung (ohne zweiten Faktor: das neue Passwort oder
+eine frische Anmeldung beim Anbieter). Prüfe dort auch Passkeys, App, Adresse und PGP-Schlüssel. **Durchgesehen**
+schließt den Hinweis, sobald nichts mehr stillgelegt ist.

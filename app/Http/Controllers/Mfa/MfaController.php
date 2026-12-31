@@ -67,7 +67,7 @@ final class MfaController extends Controller
         return Inertia::render('auth/MfaEnroll', [
             // Why: the switch for everybody, or the permissions of the account.
             'reason' => $this->policy->requiredForEverybody() ? 'everybody' : 'administrative',
-            'has_password' => $user->password !== null,
+            'has_password' => $user->hasPassword(),
             // Whether the set-up can be confirmed now: the password, or for an
             // account without one a fresh OIDC sign-in of this session (task 13).
             'can_confirm' => $this->proofs->kindsFor($user, SecurityAction::SetupTotp, $request->session()) !== [],

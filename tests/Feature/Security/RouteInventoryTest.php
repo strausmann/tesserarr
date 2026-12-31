@@ -404,20 +404,30 @@ function auditedRouteCalls(): array
             'call' => fn (array $c) => $confirmed($c['user'])->delete('/account/pgp-key/hold'),
             'expect' => $onUser(AuditAction::PgpHoldReleased),
         ],
-        'user-password.destroy' => [
+        'account.switched-off.allow' => [
             'setup' => function () use ($friend) {
                 $user = $friend();
-                $user->passkeys()->create(['name' => 'Phone', 'credential_id' => 'inventory-keeps', 'credential' => ['aaguid' => '00000000-0000-0000-0000-000000000000']]);
+                $user->forceFill(['password_disabled_at' => now()])->save();
 
                 return ['user' => $user];
             },
-            'call' => fn (array $c) => $confirmed($c['user'])->delete('/settings/password'),
+            'call' => fn (array $c) => $confirmed($c['user'])->post('/account/switched-off/password'),
+            'expect' => $onUser(AuditAction::SignInAllowed),
+        ],
+        'account.switched-off.destroy' => [
+            'setup' => function () use ($friend) {
+                $user = $friend();
+                $user->forceFill(['password_disabled_at' => now()])->save();
+
+                return ['user' => $user];
+            },
+            'call' => fn (array $c) => $confirmed($c['user'])->delete('/account/switched-off/password'),
             'expect' => $onUser(AuditAction::PasswordRemoved),
         ],
-        'account.sign-in-review.dismiss' => [
+        'account.recovery-reviewed' => [
             'setup' => fn () => ['user' => $friend()],
-            'call' => fn (array $c) => $confirmed($c['user'])->post('/account/sign-in-review'),
-            'expect' => $onUser(AuditAction::SignInReviewed),
+            'call' => fn (array $c) => $confirmed($c['user'])->post('/account/recovery-reviewed'),
+            'expect' => $onUser(AuditAction::RecoveryReviewed),
         ],
         'settings.mail.smtp' => [
             'setup' => fn () => ['operator' => $operator()],

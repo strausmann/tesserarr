@@ -31,6 +31,8 @@ final class PlexSignInFailed extends RuntimeException
 
     public const NO_ACCOUNT = 'no_account';
 
+    public const DISABLED = 'way_disabled';
+
     public const LOCKED = 'locked';
 
     public const INVITATION = 'invitation';

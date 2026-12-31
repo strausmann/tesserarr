@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Header;
 
+use App\Identity\DisabledSignIns;
 use App\Identity\Identity;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
@@ -45,6 +46,7 @@ final class HeaderSignIn
         private readonly InvitationService $invitations,
         private readonly ConnectionInterface $db,
         private readonly LoginMethodGuard $guard,
+        private readonly DisabledSignIns $disabled,
     ) {}
 
     /** @throws HeaderSignInFailed */
@@ -69,6 +71,9 @@ final class HeaderSignIn
             $identity = $this->linker->find($claim);
             if ($identity === null) {
                 throw new HeaderSignInFailed(HeaderSignInFailed::NO_ACCOUNT);
+            }
+            if ($this->disabled->identity($identity)) {
+                throw new HeaderSignInFailed(HeaderSignInFailed::DISABLED);
             }
             $user = $this->unlocked($identity->user);
         }

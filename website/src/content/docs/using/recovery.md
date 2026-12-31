@@ -38,36 +38,24 @@ method to your account. Your shares and history stay.
   change waiting for its link is dropped, and a sign-in elsewhere that still asks for the second factor starts over.
 - A lock signs you out everywhere and drops an address change waiting for its link; unlocking brings neither back.
 
-## What stays after a recovery link
-
-A recovery link removes nothing you signed in with or are reached at:
-
-- your passkeys and the authenticator app,
-- your recovery codes,
-- your linked sign-ins (OIDC, Plex, portal),
-- your password, unless you set a new one with the link,
-- your confirmed email address,
-- your stored PGP key,
-- your shares, your role and your history.
-
-Somebody who had your account may have added or may know one of these. After the recovery, *My account* shows the
-notice **This account was recovered** with everything your account has that you did not set up during the recovery or
-since, from a sign-in with what you set up: since when and, where recorded, when last used. That includes API tokens made
-afterwards. Remove or change what you do not know (your password and your recovery codes included), or choose **I know
-all of them**. The notice stays until you have done one of the two. The operator sees how many such entries your account
-has when they make the link.
-
-Only you can answer: sign in with exactly what you set up during the recovery (the new password, passkey or linked
-sign-in) and confirm with a passkey or authenticator app set up then or since. Without any second factor, the new
-password confirms. Another way, also another account at the same provider, or "remember me", cannot answer. While the
-notice is open, such a sign-in cannot replace or remove anything (sign-in methods, recovery codes, address, PGP key, API
-tokens). It can still set up what the account does not have yet, such as a required second factor; that is then listed.
-If what you set up is gone, ask the operator for a new recovery link. You can remove your old password as long as you
-have another way to sign in.
-
 If your link does not remove a factor and your account still has one, choose **a new passkey** when you open it. After a
 password, or a sign-in provider that does not count as a second factor, Tesserarr asks for the existing factor or a
 recovery code, and you tick that you know this before the link is used up.
 
 Are you signed in but stuck at the second factor? Open the link anyway: you can enter the factor, or sign out and
 redeem the invitation.
+
+## What a recovery link does to your other sign-ins
+
+Using the link **switches off** every way to sign in that you did not set up with it: your other passkeys as a sign-in,
+your linked sign-ins (OIDC, Plex, portal) and your old password. Nothing is deleted. Your authenticator app, recovery
+codes, passkeys as a second step, confirmed address and PGP key stay, and so do your shares, role and history.
+
+When your account has a second factor and the link alone does not prove it (a password, or a provider that does not
+count as a factor), the old ways stay on until a sign-in with the new way has passed your factor. So a stolen link
+without your factor locks nobody out.
+
+Under *My account*, **This account was recovered** lists what is switched off. Choose **Allow again** for what you know
+and **Remove** for the rest, both with a fresh confirmation (without a second factor: your new password or a fresh
+sign-in at your provider). Also check your passkeys, app, address and PGP key there. **Checked** closes the notice once
+nothing is switched off.

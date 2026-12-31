@@ -1,0 +1,205 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { flushSync, mount, tick, unmount } from 'svelte';
+import type { Component } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import de from '../../../../lang/de.json';
+import en from '../../../../lang/en.json';
+
+const inertia = vi.hoisted(() => ({
+    page: { props: {} as Record<string, unknown>, url: '/account' },
+    router: { delete: vi.fn(), post: vi.fn() },
+}));
+const confirmation = vi.hoisted(() => ({
+    ensureConfirmed: vi.fn(async () => true),
+}));
+
+vi.mock('@inertiajs/svelte', async (original) => ({
+    ...(await original<Record<string, unknown>>()),
+    page: inertia.page,
+    router: inertia.router,
+}));
+vi.mock('@/lib/confirmation.svelte', () => confirmation);
+
+const { default: RecoveryNotice } = await import('./RecoveryNotice.svelte');
+
+let app: ReturnType<typeof mount> | undefined;
+
+const entry = (way: string, id: number | null, name: string | null) => ({
+    way,
+    id,
+    method: way === 'identity' ? 'plex' : null,
+    name,
+    created_at: way === 'password' ? null : '2026-01-02T10:00:00+00:00',
+    last_used_at: way === 'passkey' ? '2026-01-03T10:00:00+00:00' : null,
+});
+const recovery = (more: Record<string, unknown> = {}) => ({
+    switched_off: [
+        entry('password', null, null),
+        entry('passkey', 4, 'Old phone'),
+        entry('identity', 9, null),
+    ],
+    waiting: null,
+    app: true,
+    passkeys: 1,
+    email: 'alice@example.org',
+    pgp: 'ABCD1234ABCD1234',
+    ...more,
+});
+
+const settle = async () => {
+    await new Promise((r) => setTimeout(r, 0));
+    await tick();
+    flushSync();
+};
+
+function render(value: unknown, translations: object = {}): void {
+    inertia.page.props = { translations, errors: {} };
+    app = mount(RecoveryNotice as Component<Record<string, unknown>>, {
+        target: document.body,
+        props: { recovery: value },
+    });
+    flushSync();
+}
+
+const named = (key: string) =>
+    [...document.querySelectorAll('button')].filter(
+        (b) => b.textContent?.trim() === key,
+    );
+const finish = (call: unknown[]) =>
+    (call[call.length - 1] as { onFinish: () => void }).onFinish();
+
+beforeEach(() => {
+    document.body.innerHTML = '';
+    vi.clearAllMocks();
+    confirmation.ensureConfirmed.mockResolvedValue(true);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+
+afterEach(() => {
+    if (app) {
+        void unmount(app);
+    }
+    app = undefined;
+});
+
+describe('the notice after a recovery', () => {
+    it('is not there without a recovery', () => {
+        render(null);
+
+        expect(document.querySelector('section')).toBeNull();
+    });
+
+    it('allows each way again after a fresh confirmation', async () => {
+        render(recovery());
+
+        const [password, passkey] = named('account.recovery.allow');
+        password.click();
+        await settle();
+        expect(confirmation.ensureConfirmed).toHaveBeenLastCalledWith(
+            'allow_sign_in',
+            'confirmation.action.allow_sign_in',
+        );
+        expect(inertia.router.post).toHaveBeenLastCalledWith(
+            '/account/switched-off/password',
+            {},
+            expect.anything(),
+        );
+        finish(inertia.router.post.mock.calls[0]);
+        flushSync();
+
+        passkey.click();
+        await settle();
+        expect(inertia.router.post).toHaveBeenLastCalledWith(
+            '/account/switched-off/passkey/4',
+            {},
+            expect.anything(),
+        );
+    });
+
+    it('removes a passkey like any passkey, and the others by their route', async () => {
+        render(recovery());
+        const [, passkey, identity] = named('account.recovery.remove');
+
+        passkey.click();
+        await settle();
+        expect(confirmation.ensureConfirmed).toHaveBeenLastCalledWith(
+            'remove_passkey',
+            'confirmation.action.remove_passkey',
+        );
+        expect(inertia.router.delete).toHaveBeenLastCalledWith(
+            '/user/passkeys/4',
+            expect.anything(),
+        );
+        finish(inertia.router.delete.mock.calls[0]);
+        flushSync();
+
+        identity.click();
+        await settle();
+        expect(inertia.router.delete).toHaveBeenLastCalledWith(
+            '/account/switched-off/identity/9',
+            expect.anything(),
+        );
+    });
+
+    it('sends nothing without the confirmation, and says when it fails', async () => {
+        render(recovery());
+        confirmation.ensureConfirmed.mockResolvedValueOnce(false);
+        named('account.recovery.allow')[0].click();
+        await settle();
+        expect(inertia.router.post).not.toHaveBeenCalled();
+
+        named('account.recovery.allow')[0].click();
+        await settle();
+        const options = inertia.router.post.mock.calls[0][2];
+        options.onError({});
+        options.onFinish();
+        flushSync();
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+            'account.recovery.failed',
+        );
+    });
+
+    it('cannot be closed while something is switched off or waits', () => {
+        render(recovery({ waiting: { method: 'password', name: null } }));
+
+        expect(named('account.recovery.reviewed')).toHaveLength(0);
+        expect(document.body.textContent).toContain('account.recovery.waiting');
+    });
+
+    it('is closed once nothing is switched off', async () => {
+        render(
+            recovery({
+                switched_off: [],
+                app: false,
+                email: null,
+                pgp: null,
+            }),
+        );
+
+        named('account.recovery.reviewed')[0].click();
+        await settle();
+
+        expect(inertia.router.post).toHaveBeenCalledWith(
+            '/account/recovery-reviewed',
+            {},
+            expect.anything(),
+        );
+    });
+
+    it.each([en, de])(
+        'fills every placeholder of the shipped texts',
+        (translations) => {
+            render(
+                recovery({ waiting: { method: 'oidc', name: 'Company' } }),
+                translations,
+            );
+
+            const text = document.querySelector('section')!.textContent!;
+            expect(text).not.toMatch(/[{}]|(?<=\s):[a-z]+\b/);
+            expect(text).toContain('Company');
+            expect(text).toContain('alice@example.org');
+        },
+    );
+});

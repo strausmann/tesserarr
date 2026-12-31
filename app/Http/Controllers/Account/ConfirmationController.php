@@ -7,7 +7,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Account;
 
-use App\Accounts\SignInReview;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
@@ -49,10 +48,7 @@ final class ConfirmationController extends Controller
 {
     private const PASSKEY_OPTIONS = 'confirmation.passkey_options.';
 
-    public function __construct(
-        private readonly ConfirmationProofs $proofs,
-        private readonly SignInReview $review,
-    ) {}
+    public function __construct(private readonly ConfirmationProofs $proofs) {}
 
     /** Which ways the account has to confirm $action, and whether a fresh proof for it is there already. */
     public function show(Request $request, string $action, #[CurrentUser] User $user): JsonResponse
@@ -88,15 +84,11 @@ final class ConfirmationController extends Controller
             $credential = WebAuthn::fromJson((string) json_encode($request->input('credential')), PublicKeyCredential::class);
             $options = WebAuthn::fromJson($serialized, PublicKeyCredentialRequestOptions::class);
             // The account as third argument: a passkey of another account is refused.
-            $passkey = $verify($credential, $options, $user);
+            $verify($credential, $options, $user);
         } catch (InvalidPasskeyException) {
             throw ValidationException::withMessages(['credential' => __('confirmation.passkey_failed')]);
         } catch (Throwable) {
             throw ValidationException::withMessages(['credential' => __('confirmation.passkey_failed')]);
-        }
-
-        if ($this->review->guards($user, $action) && ! $this->review->owns($user, (int) $passkey->getKey())) {
-            throw ValidationException::withMessages(['credential' => __('confirmation.passkey_not_new')]);
         }
 
         return $this->confirmed($request, $user, $action, ProofKind::Passkey);
