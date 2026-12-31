@@ -25,6 +25,9 @@ use Throwable;
  * Any other failure whose text names an address is replaced by one too:
  * failed_jobs.exception is stored in plain text.
  *
+ * A mail taken out of the queue while a worker held it (MailQueuePurge) is not tried again; what did not go out
+ * is written here.
+ *
  * A mail for an account that has been removed (ADR-0025) is dropped, also
  * when it fails after the removal: nothing of it is sent, retried or stored.
  */
@@ -32,7 +35,7 @@ final class FailWithoutRetry
 {
     public function handle(SendQueuedMailable $job, Closure $next): void
     {
-        if (app(MailQueuePurge::class)->discarded($job->job?->uuid()) || $this->accountGone($job)) {
+        if ($this->takenFromQueue($job) || $this->accountGone($job)) {
             return;
         }
 
@@ -45,7 +48,7 @@ final class FailWithoutRetry
                 throw EmailNormalizer::containsAddress((string) $e) ? MailDeliveryFailed::from($e) : $e;
             }
         } catch (MailDeliveryFailed $failed) {
-            if ($this->accountGone($job)) {
+            if ($this->takenFromQueue($job, $failed) || $this->accountGone($job)) {
                 return;
             }
             if ($failed->retry) {
@@ -54,12 +57,31 @@ final class FailWithoutRetry
 
             $job->fail($failed);
         } catch (Throwable $e) {
-            if ($this->accountGone($job)) {
+            if ($this->takenFromQueue($job, $e) || $this->accountGone($job)) {
                 return;
             }
 
             throw $e;
         }
+    }
+
+    /**
+     * Whether the job was taken out of the queue while this worker held it. The one entry of a mail that did not go
+     * out is written here: with the failure of the attempt, or with why it was taken out when none was made.
+     */
+    private function takenFromQueue(SendQueuedMailable $job, ?Throwable $failure = null): bool
+    {
+        $purge = app(MailQueuePurge::class);
+        $uuid = $job->job?->uuid();
+        if (! $purge->discarded($uuid)) {
+            return false;
+        }
+        $reason = $purge->claimOwedEntry($uuid);
+        if ($reason !== null && $job->mailable instanceof EncryptableMail) {
+            $failure === null ? $job->mailable->withdrawn($reason) : $job->mailable->failed($failure);
+        }
+
+        return true;
     }
 
     /**

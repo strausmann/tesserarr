@@ -1258,6 +1258,7 @@
     "mail.error.registration_rejected": "The mail server does not let Tesserarr register a client for the sign-in with a code. Enter a Client ID that its administrator registered for the device sign-in, or use a token or an app password below.",
     "mail.error.registration_unavailable": "The client registration of the mail server did not answer properly. Try again, enter a Client ID that its administrator registered for the device sign-in, or use a token or an app password below.",
     "mail.error.state_mismatch": "The answer of the mail server does not belong to this sign-in. Start again.",
+    "mail.error.smtp_answer_too_large": "The mail server answered with far more text than a mail server sends, so Tesserarr gave up. Check server and port. It may still have sent the mail.",
     "mail.error.smtp_timeout": "The mail server took too long to answer, so Tesserarr gave up. Check server, port and encryption. It may still have sent the mail.",
     "mail.error.submission_unknown": "The mail server did not confirm whether it sent the mail. Look in the Sent and the Drafts folder of the sending account before you send it again: delete a draft of it there, and revoke the invitation and issue a new one if the mail went out or you cannot tell.",
     "mail.error.too_many_redirects": "The server redirected more than three times.",
