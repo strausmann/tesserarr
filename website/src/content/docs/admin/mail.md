@@ -86,7 +86,8 @@ warns when there are any from the **last 7 days**: it names their number and the
 `draft_not_removed`, `key_expired` or `key_revoked` for a key that stopped encrypting after the mail was queued,
 `key_check` when the check of the recipient's key did not come to an end in any attempt, for example on an overloaded
 host,
-`max_attempts` for a job the queue ended for having been tried too often, `delivery`), never an address or a link.
+`smtp_timeout` for an SMTP delivery that was given up for time, `max_attempts` for a job the queue ended for having
+been tried too often, `delivery`), never an address or a link.
 The entry names the reason and nothing of the recipient. For an invitation the audit log also says that it was not
 delivered (`invitation.mail_failed`), with the reason. On the console:
 
@@ -142,7 +143,7 @@ delivered (`invitation.mail_failed`), with the reason. On the console:
 | `draft_not_removed:<refusal>` | The server refused the mail (`<refusal>`, for example `forbiddenToSend`) and the draft could not be destroyed. | Tries again, and the next attempt finds the draft, submits it again, and destroys it again if that is refused. | Delete the draft in the Drafts folder of the sending account when the retries are used up. |
 | `max_attempts` | The worker was stopped in the last attempt, after a refusal and before the draft was destroyed. No attempt is left to clean up. | Nothing. | Look in the Drafts folder of the sending account and delete a draft of the mail. |
 
-The test mail on the settings page shows `submission_unknown`, `draft_not_removed` and `key_check` as well.
+The test mail on the settings page shows `submission_unknown`, `draft_not_removed`, `key_check` and `smtp_timeout` as well.
 
 ### SMTP: the mail can arrive twice
 
@@ -152,8 +153,8 @@ next attempt **send the mail a second time**. There is no draft, and the failed 
 (`delivery`). Where the account keeps a Sent folder, look there before you queue it again; the log of the mail server
 tells the rest.
 
-A delivery takes at most 60 seconds, however the server answers. When it takes longer, the worker ends itself and is
-started again, and the mail is tried again like after any stopped delivery.
+One delivery has 45 seconds in all, the test mail of the settings page 15. An SMTP delivery that takes longer is given
+up, however the server answers (`smtp_timeout`). The mail of the queue is then tried again like after any stopped delivery.
 
 ## SMTP
 

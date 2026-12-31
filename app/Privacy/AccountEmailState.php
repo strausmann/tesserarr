@@ -49,7 +49,7 @@ final readonly class AccountEmailState
             str_starts_with($reason, 'key_') => 'key',
             $reason === 'withhold' || $reason === 'held' => 'no_key',
             // The mail may have gone out (ADR-0033): nothing here says that it did not.
-            in_array($reason, ['submission_unknown', 'draft_not_removed', 'max_attempts'], true) => 'unknown',
+            in_array($reason, ['submission_unknown', 'draft_not_removed', 'smtp_timeout', 'max_attempts'], true) => 'unknown',
             default => 'delivery',
         };
     }

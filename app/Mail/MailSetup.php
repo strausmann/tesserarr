@@ -66,7 +66,7 @@ final class MailSetup
      * What the test mail names beyond "it failed": a mail that may have gone out, a draft that stays, a key that could
      * not be checked just now.
      */
-    private const DELIVERY_OUTCOMES = ['submission_unknown', 'draft_not_removed', 'key_check'];
+    private const DELIVERY_OUTCOMES = ['submission_unknown', 'draft_not_removed', 'key_check', 'smtp_timeout'];
 
     public function __construct(
         private readonly AuditLogger $audit,

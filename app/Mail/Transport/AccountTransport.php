@@ -9,7 +9,6 @@ namespace App\Mail\Transport;
 
 use App\Mail\MailAccount;
 use App\Mail\MailAccountTokenStore;
-use Closure;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\Factory;
@@ -46,6 +45,12 @@ use Symfony\Component\Mime\RawMessage;
  */
 final class AccountTransport extends AbstractTransport
 {
+    /** What one SMTP delivery of the queue may take: clearly less than the 60 s of the job. */
+    public const SEND_BUDGET = JmapClient::SEND_BUDGET;
+
+    /** The same while a person waits for the page (the test mail). */
+    public const REQUEST_BUDGET = 15;
+
     public function __construct(
         private readonly Factory $http,
         private readonly MailAccountTokenStore $tokens,
@@ -68,7 +73,8 @@ final class AccountTransport extends AbstractTransport
             // The time of one send starts here: a token refresh and the wait for its lock count against it (JmapClient::SEND_BUDGET).
             // Making the client (it refreshes the token) and the send are one step: whatever a server said in either
             // leaves as the classified exception and nothing else.
-            $started = microtime(true);
+            // A person who waits for the page has REQUEST_BUDGET of it, as over SMTP.
+            $started = microtime(true) - ($this->aPersonWaits() ? self::SEND_BUDGET - self::REQUEST_BUDGET : 0);
             try {
                 $id = $this->jmapClient($account, $started)->sendMessage($message->toString(), $message->getEnvelope());
             } catch (JmapException $failed) {
@@ -88,6 +94,8 @@ final class AccountTransport extends AbstractTransport
 
         try {
             $sent = $this->overSmtp($account, $message->getOriginalMessage(), $message->getEnvelope());
+        } catch (SmtpTooSlow $slow) {
+            throw $slow;
         } catch (TransportExceptionInterface $failed) {
             // The SMTP answer may name the recipient: only the class and the code.
             throw new TransportException(sprintf('SMTP delivery failed (%s, code %d).', $failed::class, $failed->getCode()), (int) $failed->getCode());
@@ -97,53 +105,50 @@ final class AccountTransport extends AbstractTransport
         }
     }
 
-    /** The delivery over SMTP, within the time limit of the job that sends. */
-    public function overSmtp(MailAccount $account, RawMessage $message, ?Envelope $envelope = null): ?SentMessage
-    {
-        $smtp = $this->smtp($account);
-
-        return $this->endedByTheAlarm(fn (): ?SentMessage => $smtp->send($message, $envelope));
-    }
-
     /**
-     * Runs $send so that the time limit of the queue job holds. The SMTP client has a timeout per read only, and a
-     * server that answers byte by byte keeps PHP inside one read: a signal handler written in PHP, the one of the
-     * queue worker among them, does not run before that read returns. With the default action the alarm ends the
-     * process at once; the worker is started again, the job is tried again after `retry_after`, and when its
-     * attempts are used up the queue gives it up with its one entry. Without a handler there is no alarm to honour.
+     * The delivery over SMTP, given up after $budget seconds in all (DeadlineStream). Without one it is
+     * SEND_BUDGET for the queue, and REQUEST_BUDGET where a person waits for the answer of a request.
      *
-     * @template T
-     *
-     * @param  Closure(): T  $send
-     * @return T
+     * @throws SmtpTooSlow
+     * @throws TransportExceptionInterface
      */
-    private function endedByTheAlarm(Closure $send): mixed
+    public function overSmtp(MailAccount $account, RawMessage $message, ?Envelope $envelope = null, ?float $budget = null): ?SentMessage
     {
-        $handler = function_exists('pcntl_signal_get_handler') ? pcntl_signal_get_handler(SIGALRM) : null;
-        if (! is_callable($handler)) {
-            return $send();
-        }
-        pcntl_signal(SIGALRM, SIG_DFL);
+        $smtp = $this->smtp($account, $budget);
         try {
-            return $send();
-        } finally {
-            pcntl_signal(SIGALRM, $handler);
+            return $smtp->send($message, $envelope);
+        } catch (TransportExceptionInterface $failed) {
+            // Which command ran into the deadline does not matter, and the mailer wraps it in several ways.
+            $stream = $smtp->getStream();
+            if ($stream instanceof DeadlineStream && $stream->expired()) {
+                throw new SmtpTooSlow;
+            }
+
+            throw $failed;
         }
     }
 
-    public function smtp(MailAccount $account): EsmtpTransport
+    /** Whether this runs inside a web request: the queue and the console have no route. */
+    private function aPersonWaits(): bool
+    {
+        return $this->container->make('request')->route() !== null;
+    }
+
+    public function smtp(MailAccount $account, ?float $budget = null): EsmtpTransport
     {
         $implicit = $account->smtp_encryption === 'tls';
-        $smtp = new EsmtpTransport((string) $account->smtp_host, (int) ($account->smtp_port ?? ($implicit ? 465 : 587)), $implicit);
+        $budget ??= $this->aPersonWaits() ? self::REQUEST_BUDGET : self::SEND_BUDGET;
+        $smtp = new EsmtpTransport(
+            (string) $account->smtp_host,
+            (int) ($account->smtp_port ?? ($implicit ? 465 : 587)),
+            $implicit,
+            stream: new DeadlineStream($budget, JmapClient::TIMEOUT),
+        );
         $signsIn = $account->smtp_username !== null && $account->smtp_username !== '';
         // "If offered" may send a mail in plain text when the server has no
         // STARTTLS; the user name and the password never: with a sign-in,
         // STARTTLS is required.
         $smtp->setRequireTls($account->smtp_encryption === 'starttls' || ($account->smtp_encryption === 'auto' && $signsIn));
-        $stream = $smtp->getStream();
-        if (method_exists($stream, 'setTimeout')) {
-            $stream->setTimeout(JmapClient::TIMEOUT);
-        }
         if ($signsIn) {
             $smtp->setUsername($account->smtp_username);
             $smtp->setPassword((string) $account->smtp_password);

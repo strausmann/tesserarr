@@ -465,6 +465,35 @@ it('sends a test mail to the own address and reports a failure by its reason', f
     ($this->as)($friendless)->post('/settings/mail/test')->assertSessionHasErrors(['test' => __('mail.error.no_own_address')]);
 });
 
+it('gives the test mail up after its short budget and says so', function () {
+    [$server, $port] = Tests\Support\smtpServer('drip-ehlo');
+    readySmtpAccount($port);
+    $started = microtime(true);
+
+    ($this->as)()->post('/settings/mail/test')->assertSessionHasErrors(['test' => __('mail.error.smtp_timeout')]);
+    $server->stop(0);
+
+    expect(microtime(true) - $started)->toBeLessThan(AccountTransport::REQUEST_BUDGET + 8)
+        ->and(__('mail.error.smtp_timeout'))->not->toBe('mail.error.smtp_timeout');
+});
+
+it('gives the test mail over JMAP the short budget too', function () {
+    fakeMailDns();
+    readyJmapAccount();
+    fakeJmapServer();
+    $timeouts = new ArrayObject;
+    Http::globalMiddleware(fn (callable $next) => function ($request, array $options) use ($next, $timeouts) {
+        $timeouts->append($options['timeout']);
+
+        return $next($request, $options);
+    });
+
+    ($this->as)()->post('/settings/mail/test')->assertSessionHasNoErrors();
+
+    // Less than the 15 s of one request: what is left of REQUEST_BUDGET, not of the 45 s of the queue.
+    expect($timeouts->getArrayCopy())->not->toBeEmpty()->and(max($timeouts->getArrayCopy()))->toBeLessThan((float) AccountTransport::REQUEST_BUDGET);
+});
+
 it('sends no test mail while a check of the own key runs already', function () {
     $sink = new SmtpSink;
     readySmtpAccount($sink->port);

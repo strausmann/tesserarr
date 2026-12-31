@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Mail;
 
+use App\Mail\Transport\SmtpTooSlow;
 use RuntimeException;
 use Strausmann\JmapClient\JmapTransportException;
 use Throwable;
@@ -39,6 +40,6 @@ final class MailDeliveryFailed extends RuntimeException
             return new self($e::class.':'.$e->reason.($e->detail !== null ? ':'.$e->detail : ''), (int) $e->getCode(), $e->retry, $e->reason);
         }
 
-        return new self($e::class, (int) $e->getCode());
+        return new self($e::class, (int) $e->getCode(), reason: $e instanceof SmtpTooSlow ? 'smtp_timeout' : null);
     }
 }

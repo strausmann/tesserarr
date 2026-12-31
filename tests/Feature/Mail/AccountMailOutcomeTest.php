@@ -181,6 +181,7 @@ it('does not claim that a link with an unknown outcome was not sent', function (
 })->with([
     ['submission_unknown', 'unknown'],
     ['draft_not_removed', 'unknown'],
+    ['smtp_timeout', 'unknown'],
     ['max_attempts', 'unknown'],
     ['http_502', 'delivery'],
 ]);

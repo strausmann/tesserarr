@@ -87,7 +87,8 @@ davon ab, wie das Konto sendet.
 
 Eine Mail, die endgültig scheiterte, ist ein **fehlgeschlagener Auftrag**. Die Zeile **Queue-Worker** im
 [Selbsttest](/tesserarr/de/admin/status/#selbsttest) warnt, wenn es welche aus den **letzten 7 Tagen** gibt: Sie nennt ihre
-Zahl und die Gründe (`submission_unknown`, `draft_not_removed`, `max_attempts` für einen Auftrag, den die Warteschlange
+Zahl und die Gründe (`submission_unknown`, `draft_not_removed`, `smtp_timeout` für eine aus Zeitgründen
+abgebrochene SMTP-Zustellung, `max_attempts` für einen Auftrag, den die Warteschlange
 beendete, weil er zu oft versucht wurde, `delivery`), nie eine Adresse oder einen Link. Der Eintrag nennt den Grund und
 nichts vom Empfänger.
 
@@ -157,7 +158,7 @@ Auf der Konsole:
 | `draft_not_removed:<Ablehnung>` | Der Server lehnte die Mail ab (`<Ablehnung>`, zum Beispiel `forbiddenToSend`), und der Entwurf ließ sich nicht zerstören. | Versucht es erneut; der nächste Versuch findet den Entwurf, übermittelt ihn noch einmal und zerstört ihn wieder, wenn das abgelehnt wird. | Lösche den Entwurf im Ordner „Entwürfe“ des Sendekontos, wenn die Versuche aufgebraucht sind. |
 | `max_attempts` | Der Worker wurde im letzten Versuch beendet, nach einer Ablehnung und vor dem Zerstören des Entwurfs. Es bleibt kein Versuch, der aufräumt. | Nichts. | Sieh in den Ordner „Entwürfe“ des Sendekontos und lösche einen Entwurf der Mail. |
 
-Die Testmail auf der Einstellungsseite nennt `submission_unknown`, `draft_not_removed` und `key_check` ebenfalls.
+Die Testmail auf der Einstellungsseite nennt `submission_unknown`, `draft_not_removed`, `key_check` und `smtp_timeout` ebenfalls.
 
 ### SMTP: die Mail kann doppelt ankommen
 
@@ -167,8 +168,9 @@ Worker, der während der Zustellung endet, lässt den nächsten Versuch **die Ma
 Entwurf, und der gescheiterte Auftrag nennt nur die Klasse des Fehlers (`delivery`). Führt das Konto einen Ordner „Gesendet“,
 sieh dort nach, bevor du die Mail erneut einreihst; das Protokoll des Mailservers sagt den Rest.
 
-Eine Zustellung dauert höchstens 60 Sekunden, egal wie der Server antwortet. Dauert sie länger, beendet sich der Worker
-und wird neu gestartet, und die Mail wird wie nach jeder abgebrochenen Zustellung erneut versucht.
+Eine Zustellung hat insgesamt 45 Sekunden, die Testmail der Einstellungsseite 15. Eine SMTP-Zustellung, die länger
+braucht, wird abgebrochen, egal wie der Server antwortet (`smtp_timeout`). Die Mail der Warteschlange wird dann wie nach jeder abgebrochenen
+Zustellung erneut versucht.
 
 ## SMTP
 
