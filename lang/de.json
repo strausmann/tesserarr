@@ -1256,6 +1256,7 @@
     "mail.error.registration_rejected": "Der Mailserver lässt Tesserarr keinen Client für die Anmeldung per Code registrieren. Gib eine Client-ID ein, die sein Admin für die Anmeldung per Code registriert hat, oder nimm unten ein Token oder ein App-Passwort.",
     "mail.error.registration_unavailable": "Die Client-Registrierung des Mailservers hat nicht richtig geantwortet. Versuche es noch einmal, gib eine Client-ID ein, die sein Admin für die Anmeldung per Code registriert hat, oder nimm unten ein Token oder ein App-Passwort.",
     "mail.error.state_mismatch": "Die Antwort des Mailservers gehört nicht zu dieser Anmeldung. Starte neu.",
+    "mail.error.smtp_answer_too_large": "Der Mailserver hat weit mehr geantwortet, als ein Mailserver sendet, deshalb hat Tesserarr abgebrochen. Prüfe Server und Port. Die Mail kann trotzdem hinausgegangen sein.",
     "mail.error.smtp_timeout": "Der Mailserver hat zu lange gebraucht, deshalb hat Tesserarr abgebrochen. Prüfe Server, Port und Verschlüsselung. Die Mail kann trotzdem hinausgegangen sein.",
     "mail.error.submission_unknown": "Der Mailserver hat nicht bestätigt, ob er die Mail gesendet hat. Sieh in den Ordnern „Gesendet“ und „Entwürfe“ des Sendekontos nach, bevor du sie noch einmal sendest: Lösche dort einen Entwurf davon, und widerrufe die Einladung und stelle eine neue aus, wenn die Mail hinausging oder du es nicht erkennen kannst.",
     "mail.error.too_many_redirects": "Der Server hat mehr als dreimal weitergeleitet.",

@@ -8,7 +8,8 @@ declare(strict_types=1);
 // A small SMTP server for one connection, for SmtpDeadlineTest: `php smtp-server.php <port> <mode> [<file>]`.
 // Modes: ok (takes the mail and writes it to <file>), starttls (the same after STARTTLS, self-signed),
 // drip-ehlo, drip-handshake, drip-after-tls (byte by byte, never a whole answer), stall-data (stops reading),
-// mute-noop (takes a mail, then never answers NOOP).
+// mute-noop (takes a mail, then never answers NOOP), endless-line and endless-lines (more answer to EHLO than a
+// client should read, then silence), long-ehlo (a long but ordinary EHLO answer), wordy (long answers, many mails).
 
 [, $port, $mode] = $argv;
 $file = $argv[3] ?? null;
@@ -48,6 +49,17 @@ while (($line = fgets($c)) !== false) {
         if ($mode === 'drip-after-tls' && ($encrypted ?? false)) {
             $drip('2');
         }
+        if ($mode === 'endless-line' || $mode === 'endless-lines') {
+            // Past the limit of the client and no end: a client that reads on waits until its budget is used up.
+            @fwrite($c, $mode === 'endless-line' ? '250-'.str_repeat('a', 6_000) : str_repeat("250-more\r\n", 10_000));
+            sleep(30);
+            exit;
+        }
+        if ($mode === 'long-ehlo') {
+            for ($i = 0; $i < 60; $i++) {
+                $say('250-X-EXTENSION'.$i.' '.str_repeat('a', 480));
+            }
+        }
         if ($tls && ! ($encrypted ?? false)) {
             $say('250-relay.example.invalid');
             $say('250 STARTTLS');
@@ -81,6 +93,6 @@ while (($line = fgets($c)) !== false) {
         $say('221 bye');
         break;
     } else {
-        $say('250 ok');
+        $say($mode === 'wordy' ? '250 '.str_repeat('a', 4_000) : '250 ok');
     }
 }

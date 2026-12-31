@@ -8,8 +8,11 @@ declare(strict_types=1);
 use App\Audit\AuditEntry;
 use App\Mail\MailQueuePurge;
 use App\Mail\RecoveryRejectedMail;
+use App\Mail\Transport\SmtpAnswerTooLarge;
 use App\Mail\Transport\SmtpTooSlow;
 use App\Models\User;
+use App\Support\SelfTest\Checks\WorkerCheck;
+use App\Support\SelfTest\Heartbeat;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Symfony\Component\Mailer\SentMessage;
@@ -51,6 +54,30 @@ it('records a rejection notice that was given up for time, with that reason', fu
     $entry = AuditEntry::query()->where('action', 'mail.account_failed')->sole();
     expect($entry->context)->toEqual(['kind' => 'recovery_rejected', 'reason' => 'smtp_timeout'])
         ->and((string) DB::table('failed_jobs')->value('exception'))->toContain(':smtp_timeout')->not->toContain('sam@example.invalid');
+});
+
+it('records a delivery given up for the size of the answer, also for the self-test', function () {
+    Mail::extend('slow', fn () => new class extends AbstractTransport
+    {
+        protected function doSend(SentMessage $message): void
+        {
+            throw new SmtpAnswerTooLarge;
+        }
+
+        public function __toString(): string
+        {
+            return 'slow://';
+        }
+    });
+    $user = User::factory()->create();
+    queueRejectedNotice($user);
+
+    $this->artisan('queue:work', ['connection' => 'database', '--once' => true, '--tries' => 1]);
+    app(Heartbeat::class)->beat(Heartbeat::workerName('database'));
+
+    expect(AuditEntry::query()->where('action', 'mail.account_failed')->sole()->context)
+        ->toEqual(['kind' => 'recovery_rejected', 'reason' => 'smtp_answer_too_large'])
+        ->and(app(WorkerCheck::class)->run()->params)->toBe(['count' => 1, 'reasons' => 'smtp_answer_too_large']);
 });
 
 it('keeps no job of a rejection notice whose account is gone, or that was taken from a worker', function () {

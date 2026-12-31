@@ -72,3 +72,19 @@ it('writes that an invitation mail was not delivered when the queue gives it up'
         ->and($entry->context)->toEqual(['invitation' => (int) $issued->invitation->getKey(), 'reason' => 'submission_unknown'])
         ->and(json_encode($entry->toArray()))->not->toContain('sam@')->not->toContain('EXAMPLE');
 });
+
+it('does not send a waiting invitation mail after the invitation was revoked', function () {
+    readyJmapAccount();
+    $issued = app(InvitationService::class)->issue(Actor::console());
+    app(InvitationMailer::class)->send($issued, 'sam@example.invalid', RecipientKey::fromArmored(TestKeys::pair('normal')[0]), Actor::console());
+    app(InvitationService::class)->revoke((int) $issued->invitation->getKey(), Actor::console());
+
+    runWorkerOnce();
+
+    $entry = AuditEntry::query()->where('action', AuditAction::InvitationMailFailed->value)->sole();
+    expect(FlakyTransport::$seen)->toBeEmpty()
+        ->and(DB::table('jobs')->count())->toBe(0)
+        ->and(DB::table('failed_jobs')->count())->toBe(0)
+        ->and($entry->context)->toEqual(['invitation' => (int) $issued->invitation->getKey(), 'reason' => 'revoked'])
+        ->and(json_encode($entry->toArray()))->not->toContain('sam@')->not->toContain('EXAMPLE');
+});

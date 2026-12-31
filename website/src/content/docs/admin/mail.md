@@ -86,7 +86,7 @@ warns when there are any from the **last 7 days**: it names their number and the
 `draft_not_removed`, `key_expired` or `key_revoked` for a key that stopped encrypting after the mail was queued,
 `key_check` when the check of the recipient's key did not come to an end in any attempt, for example on an overloaded
 host,
-`smtp_timeout` for an SMTP delivery that was given up for time, `max_attempts` for a job the queue ended for having
+`smtp_timeout` for an SMTP delivery that was given up for time, `smtp_answer_too_large` for one whose server answered with far too much, `max_attempts` for a job the queue ended for having
 been tried too often, `delivery`), never an address or a link.
 The entry names the reason and nothing of the recipient. For an invitation the audit log also says that it was not
 delivered (`invitation.mail_failed`), with the reason. On the console:
@@ -143,7 +143,7 @@ delivered (`invitation.mail_failed`), with the reason. On the console:
 | `draft_not_removed:<refusal>` | The server refused the mail (`<refusal>`, for example `forbiddenToSend`) and the draft could not be destroyed. | Tries again, and the next attempt finds the draft, submits it again, and destroys it again if that is refused. | Delete the draft in the Drafts folder of the sending account when the retries are used up. |
 | `max_attempts` | The worker was stopped in the last attempt, after a refusal and before the draft was destroyed. No attempt is left to clean up. | Nothing. | Look in the Drafts folder of the sending account and delete a draft of the mail. |
 
-The test mail on the settings page shows `submission_unknown`, `draft_not_removed`, `key_check` and `smtp_timeout` as well.
+The test mail on the settings page shows `submission_unknown`, `draft_not_removed`, `key_check`, `smtp_timeout` and `smtp_answer_too_large` as well.
 
 ### SMTP: the mail can arrive twice
 
@@ -156,7 +156,8 @@ tells the rest.
 One delivery has 45 seconds in all, the test mail of the settings page 15, plus the lookup of the server's name, which
 the resolver of the host limits. An SMTP delivery that takes longer is given up, however the server answers
 (`smtp_timeout`), with the account of the settings page and with `MAIL_MAILER=smtp`. The mail of the queue is then tried
-again like after any stopped delivery. Encrypted connections need TLS 1.2 or newer.
+again like after any stopped delivery. The same holds for a server that answers with far too much
+(`smtp_answer_too_large`): a line of more than 4 KiB, or more than 64 KiB of answers in one delivery. Encrypted connections need TLS 1.2 or newer.
 
 ## SMTP
 
