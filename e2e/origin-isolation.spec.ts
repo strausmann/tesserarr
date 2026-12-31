@@ -131,6 +131,78 @@ test('another origin cannot load an answer of the application', async ({
     expect(await loads(`${local}/api/v1/app/version`)).toBe(false);
 });
 
+/** A page of another origin posts a form to the instance; the status of the answer. */
+async function foreignPost(
+    context: BrowserContext,
+    url: string,
+): Promise<number> {
+    const page = await elsewhere(context);
+    const answered = page.waitForResponse(url);
+    await page.evaluate((action) => {
+        const form = document.createElement('form');
+        form.method = 'post';
+        form.action = action;
+        document.body.append(form);
+        form.submit();
+    }, url);
+    const status = (await answered).status();
+    await page.close();
+
+    return status;
+}
+
+async function sessionCookie(context: BrowserContext): Promise<string> {
+    const cookies = await context.cookies(local);
+
+    return cookies.find((c) => c.name.endsWith('-session'))?.value ?? '';
+}
+
+test('a form of another origin does not sign anybody out', async ({
+    browser,
+}) => {
+    const context = await browser.newContext({
+        baseURL: local,
+        locale: 'de-DE',
+    });
+    const page = await context.newPage();
+    await signInAs(page, 'friend');
+    const before = await sessionCookie(context);
+    expect(before).not.toBe('');
+
+    expect(await foreignPost(context, `${local}/logout`)).toBe(419);
+
+    expect(await sessionCookie(context)).toBe(before);
+    await page.goto('/account');
+    await expect(page.getByText('e2e-friend').first()).toBeVisible();
+
+    // A link from there still arrives signed in: the browser sends the cookie with a navigation.
+    const from = await elsewhere(context);
+    await from.evaluate((target) => {
+        window.location.href = target;
+    }, `${local}/account`);
+    await expect(from.getByText('e2e-friend').first()).toBeVisible();
+    await context.close();
+});
+
+test('a form of another origin does not drop what a guest holds', async ({
+    browser,
+}) => {
+    const context = await browser.newContext({
+        baseURL: local,
+        locale: 'de-DE',
+    });
+    const page = await context.newPage();
+    await page.goto('/login');
+    const before = await sessionCookie(context);
+    expect(before).not.toBe('');
+
+    expect(await foreignPost(context, `${local}/login`)).toBe(419);
+
+    // The session a redemption is held in (App\Invitations\Reservation) is the same one.
+    expect(await sessionCookie(context)).toBe(before);
+    await context.close();
+});
+
 test.describe('the header entry and a signed-in account', () => {
     test.skip(
         pickPortal === '',
