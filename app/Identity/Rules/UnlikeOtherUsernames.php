@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Rules;
 
+use App\Identity\NameForm;
 use App\Identity\Usernames;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -22,11 +23,12 @@ final class UnlikeOtherUsernames implements ValidationRule
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        if (! is_string($value)) {
+        // What the format rule refuses is not compared: the comparison costs with the length of the name.
+        if (! is_string($value) || ! mb_check_encoding($value, 'UTF-8') || mb_strlen($value) > Username::MAX) {
             return;
         }
         $others = app(Usernames::class)->all($this->except);
-        if (! in_array($value, $others, true) && app(Usernames::class)->looksTaken($value, $this->except)) {
+        if (! in_array($value, $others, true) && NameForm::lookAlikeOf($value, $others) !== null) {
             $fail('validation.unique')->translate();
         }
     }

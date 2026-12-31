@@ -103,7 +103,7 @@ final class RoleController extends Controller
             $request->merge(['name' => NameForm::normalised($request->string('name')->toString())]);
         }
         $validated = $request->validate([
-            'name' => ['required', 'string', 'min:2', 'max:64', new DisplayName, $this->newRoleName()],
+            'name' => ['bail', 'required', 'string', 'min:2', 'max:64', new DisplayName, $this->newRoleName()],
             ...$this->permissionRules(),
         ]);
         $permissions = Permission::ordered(Permission::fromValues($validated['permissions'] ?? []));

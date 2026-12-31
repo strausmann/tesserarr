@@ -23,6 +23,14 @@ final class NameForm
      */
     private const INVISIBLE = '/[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]+/u';
 
+    /**
+     * The ASCII characters of an ordinary name. Between two such names ICU's confusables are exactly: 0 and O,
+     * 1, I and l, m and rn (NameFormTest compares this with ICU).
+     */
+    private const PLAIN = '/\A[A-Za-z0-9._ -]*\z/';
+
+    private const PLAIN_SKELETON = ['0' => 'O', '1' => 'l', 'I' => 'l', 'm' => 'rn'];
+
     /** Also true for text that is no UTF-8. */
     public static function hasInvisible(string $name): bool
     {
@@ -46,7 +54,21 @@ final class NameForm
     {
         $checker = new Spoofchecker;
         $writings = self::writingsOf($name);
+        // Two plain names are compared by their skeletons, without asking ICU for every pair: that takes about
+        // 0.1 ms a name, too slow for some thousand accounts, and ext-intl offers no skeleton to store.
+        $skeletons = preg_match(self::PLAIN, implode('', $writings)) === 1
+            ? array_flip(array_map(self::skeleton(...), $writings))
+            : null;
         foreach ($taken as $other) {
+            if ($skeletons !== null && preg_match(self::PLAIN, $other) === 1) {
+                foreach (self::writingsOf($other) as $theirs) {
+                    if (isset($skeletons[self::skeleton($theirs)])) {
+                        return $other;
+                    }
+                }
+
+                continue;
+            }
             foreach (self::writingsOf($other) as $theirs) {
                 foreach ($writings as $mine) {
                     if ($mine === $theirs || $checker->areConfusable($mine, $theirs)) {
@@ -57,6 +79,11 @@ final class NameForm
         }
 
         return null;
+    }
+
+    private static function skeleton(string $plain): string
+    {
+        return strtr($plain, self::PLAIN_SKELETON);
     }
 
     /** NFKC, every run of white space one space, none at the ends. Invisible characters stay, for a rule to refuse. */

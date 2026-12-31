@@ -34,6 +34,7 @@ trait ProfileValidationRules
     protected function usernameRules(?int $userId = null): array
     {
         return [
+            'bail',
             'required',
             new Username,
             $userId === null

@@ -10,13 +10,16 @@ use App\Authorization\Roles;
 use App\Identity\Header\HeaderSignIn;
 use App\Identity\IdentityClaim;
 use App\Identity\LoginMethod;
+use App\Identity\NameForm;
 use App\Identity\Rules\DisplayName;
+use App\Identity\Rules\UnlikeOtherUsernames;
 use App\Identity\Rules\Username;
 use App\Identity\UsernameDeriver;
 use App\Invitations\FirstFactor;
 use App\Invitations\InvitationService;
 use App\Invitations\UsernameTaken;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 // Names that look like other names: characters nobody sees (some of them count as letters), and confusables.
@@ -116,3 +119,39 @@ it('refuses such a name for a role', function () {
     $this->actingAs($operator)->post('/roles', ['name' => "Gue\u{3164}sts", 'permissions' => []])
         ->assertSessionHasErrors('name');
 });
+
+it('compares plain names as ICU does', function () {
+    $checker = new Spoofchecker;
+    $chars = str_split('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._- ');
+    $pairs = [];
+    foreach ($chars as $a) {
+        foreach ($chars as $b) {
+            $pairs[] = [$a, $b];
+            // Two characters that look like one ("rn" and "m", "vv" and "w" ...).
+            foreach (['m', 'w', 'd', 'l', 'O'] as $one) {
+                $pairs[] = [$a.$b, $one];
+            }
+        }
+    }
+    $skeleton = new ReflectionMethod(NameForm::class, 'skeleton');
+    $differ = [];
+    foreach ($pairs as [$a, $b]) {
+        if (($a === $b || $checker->areConfusable($a, $b)) !== ($skeleton->invoke(null, $a) === $skeleton->invoke(null, $b))) {
+            $differ[] = $a.' / '.$b;
+        }
+    }
+
+    expect($differ)->toBe([]);
+});
+
+it('compares nothing for a name the format refuses', function (string $name) {
+    User::factory()->create(['username' => 'alice']);
+    DB::enableQueryLog();
+
+    Validator::make(['username' => $name], ['username' => [new UnlikeOtherUsernames]])->passes();
+
+    expect(DB::getQueryLog())->toBe([]);
+})->with([
+    'too long' => [str_repeat('a', 100_000)],
+    'no UTF-8' => ["ali\xC3ce"],
+]);

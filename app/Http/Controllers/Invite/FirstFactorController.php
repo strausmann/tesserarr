@@ -170,7 +170,7 @@ final class FirstFactorController extends Controller
             $request->merge(['username' => Username::normalise($request->input('username'))]);
         }
 
-        return ['username' => ['required', 'string', new Username, Rule::unique('users', 'username'), new UnlikeOtherUsernames]];
+        return ['username' => ['bail', 'required', 'string', new Username, Rule::unique('users', 'username'), new UnlikeOtherUsernames]];
     }
 
     /**
