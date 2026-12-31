@@ -28,6 +28,7 @@ use App\Privacy\EmailEntryDisabled;
 use App\Privacy\InvalidConfirmationLink;
 use App\Privacy\PiiKeys;
 use App\Settings\Settings;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -35,6 +36,7 @@ use Illuminate\Testing\Fluent\AssertableJson;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
 use Tests\Support\EnvSnapshot;
+use Tests\Support\Mail\TestKeys;
 
 /*
 | The account address (task 8a, Spec 16.16): optional, unique across accounts,
@@ -590,6 +592,20 @@ it('refuses an operator who lacks a permission of the account', function () {
         ->assertForbidden()->assertJsonPath('error', 'privilege_escalation');
     expect($operator->refresh()->pending_email)->toBeNull()
         ->and(DB::table('account_email_claims')->count())->toBe(0);
+});
+
+it('refuses for the missing permission before it says that a key check is running', function () {
+    $manager = User::factory()->create();
+    $role = Role::query()->create(['name' => 'manager', 'guard_name' => Roles::GUARD]);
+    $role->givePermissionTo(['users.view', 'users.manage']);
+    $manager->syncRoles([$role]);
+    $operator = User::factory()->operator()->create();
+    $operator->forceFill(['pgp_public_key' => trim(TestKeys::pair()[0])])->save();
+    Cache::lock("pgp-key-check:account:{$manager->id}", 60)->get();
+
+    // Whether the account has a key is nothing to somebody who may not change it.
+    $this->actingAs($manager)->withSession(confirmedFor($manager, SecurityAction::AccountEmail))->putJson("/users/{$operator->id}/email", ['email' => 'hijack@example.org'])
+        ->assertForbidden()->assertJsonPath('error', 'privilege_escalation');
 });
 
 it('throttles the "address already in use" answer to 10 per user and hour and logs each rejection', function () {

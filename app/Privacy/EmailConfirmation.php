@@ -180,12 +180,16 @@ final class EmailConfirmation
      */
     private function reserve(User $user, string $email, string $bidx, CarbonInterface $now, Actor $by, ?callable $authorise, ?ConfirmationProof $proof): array|false|null
     {
-        [$checkedKey, $unusable] = $this->checkStoredKey($user->id);
+        [$checkedKey, $unusable, $running] = $this->checkStoredKey($user->id);
 
         try {
-            return $this->db->transaction(function () use ($user, $email, $bidx, $now, $by, $authorise, $proof, $checkedKey, $unusable): array|false|null {
+            return $this->db->transaction(function () use ($user, $email, $bidx, $now, $by, $authorise, $proof, $checkedKey, $unusable, $running): array|false|null {
                 if ($authorise !== null) {
                     $authorise();
+                }
+                // Said only to who may change the account: it tells that a key is stored there.
+                if ($running) {
+                    throw new EmailKeyCheckRunning;
                 }
 
                 LiveSession::lockAccount($by->user);
@@ -274,25 +278,27 @@ final class EmailConfirmation
      * would fail the mail in the worker, after the page said "link sent", so
      * request() refuses it before anything is reserved or queued. Returns the
      * column as stored (encrypted, or null without a key) and the reason of
-     * the key (InvalidRecipientKey::REASONS), or null while it encrypts.
+     * the key (InvalidRecipientKey::REASONS), or null while it encrypts, and
+     * whether a check of the signed-in account runs already, so that this key
+     * was not checked.
      *
-     * @return array{?string, ?string}
+     * @return array{?string, ?string, bool}
      */
     private function checkStoredKey(int $userId): array
     {
         $stored = $this->db->table('users')->where('id', $userId)->value('pgp_public_key');
         if (! is_string($stored)) {
-            return [null, WithoutKeyPolicy::heldBack($userId) ? 'held' : null];
+            return [null, WithoutKeyPolicy::heldBack($userId) ? 'held' : null, false];
         }
         try {
             RecipientKey::assertUsable(app(PiiEncrypter::class)->decrypt($stored), tellRunning: true);
         } catch (InvalidRecipientKey $invalid) {
-            return [$stored, $invalid->reason];
+            return [$stored, $invalid->reason, false];
         } catch (KeyCheckFailed) {
-            throw new EmailKeyCheckRunning;
+            return [$stored, null, true];
         }
 
-        return [$stored, null];
+        return [$stored, null, false];
     }
 
     /**
