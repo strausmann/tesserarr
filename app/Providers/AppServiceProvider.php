@@ -34,6 +34,7 @@ use App\Mail\MailQueuePurge;
 use App\Mail\MailSendLedger;
 use App\Mail\MailSetup;
 use App\Mail\Transport\AccountTransport;
+use App\Mail\Transport\DeadlineSmtpTransport;
 use App\Privacy\CleanedFailedJobs;
 use App\Privacy\PiiEncrypter;
 use App\Privacy\PiiKeys;
@@ -80,6 +81,7 @@ use Laravel\Reverb\Servers\Reverb\Console\Commands\StartServer;
 use Laravel\Sanctum\Contracts\HasAbilities;
 use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
+use ReflectionMethod;
 use RuntimeException;
 use Strausmann\JmapClient\Discovery\DnsResolver;
 use Strausmann\JmapClient\Discovery\HostGuard;
@@ -195,6 +197,12 @@ class AppServiceProvider extends ServiceProvider
         // The default mailer sends over the account of the settings page.
         $this->callAfterResolving('mail.manager', function (MailManager $mail): void {
             $mail->extend('tesserarr', fn () => $this->app->make(AccountTransport::class));
+            // The emergency mailer MAIL_MAILER=smtp: built as the framework builds it, with the time budget of the
+            // account mailer (DeadlineSmtpTransport). Failover uses this creator too.
+            $mail->extend('smtp', fn (array $config) => DeadlineSmtpTransport::replacing(
+                (new ReflectionMethod($mail, 'createSmtpTransport'))->invoke($mail, $config),
+                fn (): float => $this->app->make(AccountTransport::class)->budget(),
+            ));
         });
 
         // A queue worker that loops leaves its mark (task 23, WorkerCheck); the central instance only: a satellite has

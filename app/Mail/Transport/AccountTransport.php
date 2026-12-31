@@ -114,21 +114,18 @@ final class AccountTransport extends AbstractTransport
      */
     public function overSmtp(MailAccount $account, RawMessage $message, ?Envelope $envelope = null, ?float $budget = null): ?SentMessage
     {
-        $smtp = $this->smtp($account, $budget);
-        try {
-            return $smtp->send($message, $envelope);
-        } catch (TransportExceptionInterface $failed) {
-            // Which command ran into the deadline does not matter, and the mailer wraps it in several ways.
-            $stream = $smtp->getStream();
-            if ($stream instanceof DeadlineStream && $stream->expired()) {
-                throw new SmtpTooSlow;
-            }
+        $budget ??= $this->budget();
 
-            throw $failed;
-        }
+        return (new DeadlineSmtpTransport($this->smtp($account, $budget), fn (): float => $budget))->send($message, $envelope);
     }
 
-    /** Whether this runs inside a web request: the queue and the console have no route. */
+    /** The seconds one delivery may take here: the queue and the console have no route. */
+    public function budget(): int
+    {
+        return $this->aPersonWaits() ? self::REQUEST_BUDGET : self::SEND_BUDGET;
+    }
+
+    /** Whether this runs inside a web request. */
     private function aPersonWaits(): bool
     {
         return $this->container->make('request')->route() !== null;
@@ -137,7 +134,7 @@ final class AccountTransport extends AbstractTransport
     public function smtp(MailAccount $account, ?float $budget = null): EsmtpTransport
     {
         $implicit = $account->smtp_encryption === 'tls';
-        $budget ??= $this->aPersonWaits() ? self::REQUEST_BUDGET : self::SEND_BUDGET;
+        $budget ??= $this->budget();
         $smtp = new EsmtpTransport(
             (string) $account->smtp_host,
             (int) ($account->smtp_port ?? ($implicit ? 465 : 587)),

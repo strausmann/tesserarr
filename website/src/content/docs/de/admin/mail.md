@@ -165,12 +165,15 @@ Die Testmail auf der Einstellungsseite nennt `submission_unknown`, `draft_not_re
 Bei einem SMTP-Konto bekommt die Mail dieselbe Message-ID und dieselben Versuche, aber **nichts wird geprüft**: SMTP hat
 keinen Weg, den Server zu fragen. Eine Zeitüberschreitung, nachdem der Server die Nachricht angenommen hat, oder ein
 Worker, der während der Zustellung endet, lässt den nächsten Versuch **die Mail ein zweites Mal senden**. Es gibt keinen
-Entwurf, und der gescheiterte Auftrag nennt nur die Klasse des Fehlers (`delivery`). Führt das Konto einen Ordner „Gesendet“,
+Entwurf, und der gescheiterte Auftrag nennt nur die Klasse des Fehlers:
+`delivery`, oder `smtp_timeout`, wenn die Zustellung aus Zeitgründen abgebrochen wurde. Führt das Konto einen Ordner „Gesendet“,
 sieh dort nach, bevor du die Mail erneut einreihst; das Protokoll des Mailservers sagt den Rest.
 
-Eine Zustellung hat insgesamt 45 Sekunden, die Testmail der Einstellungsseite 15. Eine SMTP-Zustellung, die länger
-braucht, wird abgebrochen, egal wie der Server antwortet (`smtp_timeout`). Die Mail der Warteschlange wird dann wie nach jeder abgebrochenen
-Zustellung erneut versucht.
+Eine Zustellung hat insgesamt 45 Sekunden, die Testmail der Einstellungsseite 15, dazu kommt die Auflösung des
+Servernamens, die der Resolver des Hosts begrenzt. Eine SMTP-Zustellung, die länger braucht, wird abgebrochen, egal wie
+der Server antwortet (`smtp_timeout`), mit dem Konto der Einstellungsseite ebenso wie mit `MAIL_MAILER=smtp`. Die Mail der
+Warteschlange wird dann wie nach jeder abgebrochenen Zustellung erneut versucht. Verschlüsselte Verbindungen brauchen
+TLS 1.2 oder neuer.
 
 ## SMTP
 

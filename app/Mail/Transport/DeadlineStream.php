@@ -37,7 +37,15 @@ final class DeadlineStream extends AbstractStream
 
     private bool $expired = false;
 
-    public function __construct(private readonly float $budget, private readonly float $idle) {}
+    public function __construct(private float $budget, private readonly float $idle) {}
+
+    /** A new delivery, maybe over the connection the last one left open: $budget seconds from now. */
+    public function allow(float $budget): void
+    {
+        $this->budget = $budget;
+        $this->deadline = microtime(true) + $budget;
+        $this->expired = false;
+    }
 
     public function setHost(string $host): static
     {

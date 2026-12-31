@@ -6,11 +6,17 @@
 declare(strict_types=1);
 
 use App\Mail\MailAccount;
+use App\Mail\MailDeliveryFailed;
+use App\Mail\TestMail;
 use App\Mail\Transport\AccountTransport;
+use App\Mail\Transport\DeadlineSmtpTransport;
 use App\Mail\Transport\DeadlineStream;
 use App\Mail\Transport\SmtpTooSlow;
+use Illuminate\Mail\Mailer;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Symfony\Component\Mime\Email;
 
 use function Tests\Support\smtpServer;
@@ -118,4 +124,98 @@ it('gives the queue 45 seconds and a request that waits 15', function () {
 
     Route::get('/smtp-budget-probe', fn () => (string) $budget(smtpAccountOn(25, 'auto')));
     $this->get('/smtp-budget-probe')->assertSeeText('15');
+});
+
+/*
+| The emergency mailer MAIL_MAILER=smtp has the same budget (DeadlineSmtpTransport).
+*/
+
+/** @param array<string, mixed> $settings over mail.mailers.smtp of config/mail.php */
+function emergencyMailer(int $port, array $settings = []): Mailer
+{
+    config(['mail.mailers.smtp' => [...config('mail.mailers.smtp'), 'host' => '127.0.0.1', 'port' => $port, ...$settings]]);
+    Mail::purge('smtp');
+
+    return Mail::mailer('smtp');
+}
+
+it('gives a mail of the emergency mailer up and names the timeout', function () {
+    [$server, $port] = smtpServer('drip-ehlo');
+    Route::get('/emergency-mail-probe', function () use ($port) {
+        try {
+            emergencyMailer($port)->to('b@example.invalid')->sendNow(new TestMail('Tesserarr', 'smtp'));
+
+            return 'sent';
+        } catch (MailDeliveryFailed $e) {
+            return (string) $e->reason;
+        }
+    });
+    $started = microtime(true);
+
+    $this->get('/emergency-mail-probe')->assertContent('smtp_timeout');
+    $server->stop(0);
+
+    expect(microtime(true) - $started)->toBeLessThan(AccountTransport::REQUEST_BUDGET + 8);
+});
+
+it('delivers with the emergency mailer as before, in plain text and with STARTTLS', function (string $mode) {
+    $file = tempnam(sys_get_temp_dir(), 'tesserarr-mail');
+    [$server, $port] = smtpServer($mode, $file);
+
+    emergencyMailer($port, ['verify_peer' => false, 'require_tls' => $mode === 'starttls'])
+        ->raw('the body of the mail', fn ($message) => $message->to('b@example.invalid')->subject('s'));
+    $server->wait();
+
+    expect((string) file_get_contents($file))->toContain('the body of the mail')->toContain('b@example.invalid');
+    unlink($file);
+})->with(['ok', 'starttls']);
+
+it('sends nothing in plain text when the emergency mailer requires TLS and the server offers none', function () {
+    $file = tempnam(sys_get_temp_dir(), 'tesserarr-mail');
+    [$server, $port] = smtpServer('ok', $file);
+
+    expect(fn () => emergencyMailer($port, ['require_tls' => true])->raw('secret', fn ($message) => $message->to('b@example.invalid')->subject('s')))
+        ->toThrow(TransportException::class, 'TLS required')
+        ->and((string) file_get_contents($file))->toBe('');
+    $server->stop(0);
+    unlink($file);
+});
+
+it('keeps the settings of the emergency mailer', function () {
+    $transport = emergencyMailer(2525, [
+        'scheme' => 'smtps', 'username' => 'relay', 'password' => 'secret', 'local_domain' => 'app.example.invalid',
+        'timeout' => 7, 'verify_peer' => false, 'peer_fingerprint' => 'ab12', 'source_ip' => '127.0.0.1',
+    ])->getSymfonyTransport();
+    assert($transport instanceof DeadlineSmtpTransport);
+    $stream = $transport->stream();
+    $read = fn (string $property) => (new ReflectionProperty($stream, $property))->getValue($stream);
+
+    expect((string) $transport)->toBe('smtps://127.0.0.1:2525')
+        ->and($transport->smtp->getUsername())->toBe('relay')
+        ->and($transport->smtp->getPassword())->toBe('secret')
+        ->and($transport->smtp->getLocalDomain())->toBe('app.example.invalid')
+        ->and($read('idle'))->toBe(7.0)
+        ->and($read('options'))->toBe([
+            'ssl' => ['verify_peer' => false, 'verify_peer_name' => false, 'peer_fingerprint' => 'ab12'],
+            'socket' => ['bindto' => '127.0.0.1:0'],
+        ]);
+
+    $url = emergencyMailer(2525, ['scheme' => null, 'url' => 'smtp://someone:word@relay.example.invalid:587'])->getSymfonyTransport();
+    assert($url instanceof DeadlineSmtpTransport);
+    expect((string) $url)->toBe('smtp://relay.example.invalid:587')->and($url->smtp->getUsername())->toBe('someone');
+});
+
+it('gives each mail its own budget over a connection the worker keeps', function () {
+    $file = tempnam(sys_get_temp_dir(), 'tesserarr-mail');
+    [$server, $port] = smtpServer('ok', $file);
+    $transport = DeadlineSmtpTransport::replacing(new EsmtpTransport('127.0.0.1', $port), fn (): float => 1.0);
+
+    $transport->send(testMail('first'));
+    usleep(1_500_000);
+    $transport->send(testMail('second'));
+    $transport->smtp->stop();
+    $server->wait();
+
+    expect((string) file_get_contents($file))->toContain('second');
+    unlink($file);
 });

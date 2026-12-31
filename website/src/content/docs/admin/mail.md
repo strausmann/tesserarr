@@ -149,12 +149,14 @@ The test mail on the settings page shows `submission_unknown`, `draft_not_remove
 
 For an SMTP account the mail gets the same Message-ID and the same attempts, but **nothing is checked**: SMTP has no
 way to ask the server. A timeout after the server took the message, or a worker that stops during the delivery, makes the
-next attempt **send the mail a second time**. There is no draft, and the failed job names the class of the failure only
-(`delivery`). Where the account keeps a Sent folder, look there before you queue it again; the log of the mail server
+next attempt **send the mail a second time**. There is no draft, and the failed job names the class of the failure only:
+`delivery`, or `smtp_timeout` when the delivery was given up for time. Where the account keeps a Sent folder, look there before you queue it again; the log of the mail server
 tells the rest.
 
-One delivery has 45 seconds in all, the test mail of the settings page 15. An SMTP delivery that takes longer is given
-up, however the server answers (`smtp_timeout`). The mail of the queue is then tried again like after any stopped delivery.
+One delivery has 45 seconds in all, the test mail of the settings page 15, plus the lookup of the server's name, which
+the resolver of the host limits. An SMTP delivery that takes longer is given up, however the server answers
+(`smtp_timeout`), with the account of the settings page and with `MAIL_MAILER=smtp`. The mail of the queue is then tried
+again like after any stopped delivery. Encrypted connections need TLS 1.2 or newer.
 
 ## SMTP
 
