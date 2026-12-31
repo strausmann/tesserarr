@@ -557,6 +557,7 @@
     "connections.folders.state.unknown": "Unknown",
     "connections.folders.state.waiting": "Waiting",
     "connections.folders.title": "Folders on this instance",
+    "connections.folders.skipped": "Folders left out because their ID is longer than 200 characters: :count.",
     "connections.folders.truncated": "Only the first 200 folders are listed.",
     "connections.folders.type.receiveencrypted": "Receive encrypted",
     "connections.folders.type.receiveonly": "Receive only",

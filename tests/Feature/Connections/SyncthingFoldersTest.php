@@ -317,6 +317,42 @@ it('cleans the texts a satellite sends and lists an ID once', function () {
     expect($folders)->toHaveCount(1)->and($folders[0]['label'])->toBe('Photos');
 });
 
+// Cut to the length that is kept, two long IDs would be one: such a folder is left out and counted instead.
+it('leaves out a folder whose ID is too long to keep, and lists an ID once', function () {
+    $long = str_repeat('a', 200);
+    Http::fake([
+        FOLDERS_URL.'/rest/config/folders' => Http::response([
+            ['id' => $long.'-one', 'label' => 'One'],
+            ['id' => $long.'-two', 'label' => 'Two'],
+            ['id' => $long, 'label' => 'Fits'],
+            ['id' => 'twice', 'label' => 'First'],
+            ['id' => "twice\x07", 'label' => 'Second'],
+        ]),
+        FOLDERS_URL.'/rest/db/status*' => Http::response(['state' => 'idle']),
+    ]);
+
+    $answer = $this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->assertOk()->json();
+
+    expect(array_column($answer['folders'], 'label'))->toBe(['Fits', 'First'])
+        ->and($answer['skipped'])->toBe(2);
+});
+
+it('applies the same rule to what a satellite sends and keeps its count', function () {
+    $satellite = foldersSatellite();
+    $jobs = app(SatelliteJobs::class);
+    $this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->assertOk();
+    $answer = foldersAnswer();
+    $answer['folders'] = [
+        ['id' => str_repeat('b', 201), 'label' => 'Long', 'state' => 'idle'],
+        ['id' => 'b', 'label' => 'Kept', 'state' => 'idle'],
+    ];
+    $answer['skipped'] = 3;
+    $jobs->finish($satellite, $jobs->claim($satellite)->id, JobStatus::Done, $answer);
+
+    $this->actingAs($this->operator)->getJson('/api/v1/app/connections/st/folders')->assertOk()
+        ->assertJsonPath('folders.0.label', 'Kept')->assertJsonCount(1, 'folders')->assertJsonPath('skipped', 4);
+});
+
 it('runs the job on the satellite with its own key against its own Syncthing only', function () {
     syncthingFake();
     $runner = new JobRunner(LocalRoots::of([]), '0.1.0', syncthingKey: 'satellite-marker', syncthingUrl: FOLDERS_URL);

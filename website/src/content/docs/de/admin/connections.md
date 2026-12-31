@@ -103,6 +103,8 @@ Ordnertyp und Zustand je Ordner (aktuell, wird durchsucht, gleicht ab, wartet, p
   ab dieser Version. Wer Verbindungen sehen darf, kann die Abfrage auslösen.
 - Eine Instanz, die nicht antwortet, wird mit den festen Worten der Fehlerliste benannt (nicht erreichbar, Schlüssel
   abgelehnt, ...), nie mit den Worten der Instanz. Auf der Instanz wird nichts verändert.
+- Eine doppelt gelieferte Ordner-ID erscheint einmal. Ein Ordner mit einer ID über 200 Zeichen wird ausgelassen, und
+  die Seite nennt die Anzahl.
 - Es werden höchstens 200 Ordner aufgeführt. Der Pfad eines Ordners auf der Instanz und der Schlüssel stehen nie in der
   Antwort.
 - Nur Konten mit `connections.view` dürfen fragen (`GET /api/v1/app/connections/{slug}/folders`, 20 Anfragen je Minute).

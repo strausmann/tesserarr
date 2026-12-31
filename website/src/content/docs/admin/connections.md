@@ -103,6 +103,8 @@ keeps the folders in an error state or with items that failed to sync.
   the job `syncthing_folders` needs the satellite from this version. Whoever may see connections can start the query.
 - An instance that does not answer is said as such in the fixed words of the failures (not reachable, key refused, ...),
   never in the words of the instance. Nothing on the instance is changed.
+- A folder ID listed twice appears once. A folder whose ID is longer than 200 characters is left out, and the page says
+  how many.
 - At most 200 folders are listed. The path of a folder on the instance and the key are never in the answer.
 - Only accounts with `connections.view` can ask (`GET /api/v1/app/connections/{slug}/folders`, 20 requests a minute).
 
