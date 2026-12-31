@@ -30,14 +30,17 @@ use App\Identity\Oidc\DnsHostResolver;
 use App\Identity\Oidc\GuardedOidcClient;
 use App\Identity\Oidc\HostResolver;
 use App\Identity\Oidc\OidcHttpClient;
+use App\Mail\MailQueuePurge;
 use App\Mail\MailSendLedger;
 use App\Mail\MailSetup;
 use App\Mail\Transport\AccountTransport;
+use App\Mail\Transport\DeadlineSmtpTransport;
 use App\Privacy\CleanedFailedJobs;
 use App\Privacy\PiiEncrypter;
 use App\Privacy\PiiKeys;
 use App\Privacy\RedactingLogManager;
 use App\Runtime\InstanceRole;
+use App\Runtime\RequiredMailer;
 use App\Runtime\RequiredQueue;
 use App\Runtime\RequiredSecrets;
 use App\Runtime\RoleBoot;
@@ -79,6 +82,7 @@ use Laravel\Reverb\Servers\Reverb\Console\Commands\StartServer;
 use Laravel\Sanctum\Contracts\HasAbilities;
 use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
+use ReflectionMethod;
 use RuntimeException;
 use Strausmann\JmapClient\Discovery\DnsResolver;
 use Strausmann\JmapClient\Discovery\HostGuard;
@@ -93,6 +97,13 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         RoleBoot::apply($this->app, InstanceRole::fromEnv());
+
+        // The framework adds its own mailers to those of config/mail.php; only the supported ones exist.
+        // @phpstan-ignore disallowed.method (the same for every request: this runs once while the providers register)
+        $this->app->make('config')->set('mail.mailers', array_intersect_key(
+            (array) $this->app->make('config')->get('mail.mailers'),
+            array_flip(RequiredMailer::supported($this->app->environment())),
+        ));
 
         // Reverb's origin check compares the scheme and the port too (AllowedOrigins).
         $this->app->bind(PusherServer::class, OriginCheckingServer::class);
@@ -120,7 +131,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(MigrationLockGuard::class);
 
         // A failed job is stored with its exception cleaned as in the log.
-        $this->app->extend('queue.failer', fn (FailedJobProviderInterface $store) => new CleanedFailedJobs($store));
+        $this->app->extend('queue.failer', fn (FailedJobProviderInterface $store) => new CleanedFailedJobs(
+            $store,
+            fn (string $payload): bool => app(MailQueuePurge::class)->mayBeStored($payload),
+        ));
 
         // Stateless: it reads request and guard on every call. A binding, not
         // a class name in the gates, so a test can decorate it.
@@ -191,6 +205,12 @@ class AppServiceProvider extends ServiceProvider
         // The default mailer sends over the account of the settings page.
         $this->callAfterResolving('mail.manager', function (MailManager $mail): void {
             $mail->extend('tesserarr', fn () => $this->app->make(AccountTransport::class));
+            // The emergency mailer MAIL_MAILER=smtp: built as the framework builds it, with the time budget of the
+            // account mailer (DeadlineSmtpTransport). Failover uses this creator too.
+            $mail->extend('smtp', fn (array $config) => DeadlineSmtpTransport::replacing(
+                (new ReflectionMethod($mail, 'createSmtpTransport'))->invoke($mail, $config),
+                fn (): float => $this->app->make(AccountTransport::class)->budget(),
+            ));
         });
 
         // A queue worker that loops leaves its mark (task 23, WorkerCheck); the central instance only: a satellite has
@@ -261,15 +281,20 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * The same processes do not start with another queue than the database of the application (RequiredQueue).
+     * The same processes do not start with another queue than the database of the application (RequiredQueue)
+     * or with a mailer that is not supported (RequiredMailer).
      * The test environment is excepted: it runs jobs at once (`sync`).
      */
     private function refuseAnotherQueue(): void
     {
-        if (app(InstanceRole::class) !== InstanceRole::Central || $this->app->environment('testing') || ! $this->servesOrMigrates()) {
+        // `tesserarr:migrate` checks itself, to end with the exit code and the message of the other roles
+        // (MigrateCommand); the scheduler and the worker of the image ask `tesserarr:start --check` first.
+        if (app(InstanceRole::class) !== InstanceRole::Central || $this->app->environment('testing') || ! $this->servesOrMigrates()
+            || $this->app->runningConsoleCommand('tesserarr:migrate')) {
             return;
         }
-        $problem = RequiredQueue::problem($this->app->make('config'));
+        $config = $this->app->make('config');
+        $problem = RequiredQueue::problem($config) ?? RequiredMailer::problem($config, $this->app->environment());
         if ($problem !== null) {
             throw new RuntimeException($problem);
         }

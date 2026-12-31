@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Mail;
 
+use App\Mail\Transport\SmtpTooSlow;
 use RuntimeException;
 use Strausmann\JmapClient\JmapTransportException;
 use Throwable;
@@ -37,6 +38,11 @@ final class MailDeliveryFailed extends RuntimeException
         if ($e instanceof JmapTransportException) {
             // The reason of a refusal that left its draft behind is part of it: the operator sees both.
             return new self($e::class.':'.$e->reason.($e->detail !== null ? ':'.$e->detail : ''), (int) $e->getCode(), $e->retry, $e->reason);
+        }
+
+        if ($e instanceof SmtpTooSlow) {
+            // In the message too: failed_jobs keeps text, and the self-test reads the reason from it.
+            return new self($e::class.':smtp_timeout', (int) $e->getCode(), reason: 'smtp_timeout');
         }
 
         return new self($e::class, (int) $e->getCode());

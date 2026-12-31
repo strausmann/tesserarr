@@ -72,3 +72,5 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0037](0037-a-recovery-switches-off-the-other-ways-to-sign-in.md) | A recovery switches off the other ways to sign in | proposed | 2026-12-31 |
 | [0038](0038-without-users-view-no-answer-says-whether-an-account-exists.md) | Without `users.view`, no answer says whether an account id exists | proposed | 2026-12-31 |
 | [0039](0039-key-checks-and-security-mails.md) | One key check per account, and no security mail lost to it | proposed | 2026-12-31 |
+| [0040](0040-only-the-tesserarr-jmap-and-smtp-mailers.md) | Only the tesserarr, JMAP and SMTP mailers are supported | proposed | 2026-12-31 |
+| [0041](0041-one-time-budget-per-smtp-delivery.md) | One time budget for each SMTP delivery | proposed | 2026-12-31 |

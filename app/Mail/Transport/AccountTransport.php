@@ -22,11 +22,13 @@ use Strausmann\JmapClient\Exceptions\JmapException;
 use Strausmann\JmapClient\JmapClient;
 use Strausmann\JmapClient\JmapTransportException;
 use Strausmann\JmapClient\SendLedger;
+use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
+use Symfony\Component\Mime\RawMessage;
 
 /**
  * The mail transport `tesserarr` (config/mail.php, the default mailer): sends
@@ -43,6 +45,12 @@ use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
  */
 final class AccountTransport extends AbstractTransport
 {
+    /** What one SMTP delivery of the queue may take: clearly less than the 60 s of the job. */
+    public const SEND_BUDGET = JmapClient::SEND_BUDGET;
+
+    /** The same while a person waits for the page (the test mail). */
+    public const REQUEST_BUDGET = 15;
+
     public function __construct(
         private readonly Factory $http,
         private readonly MailAccountTokenStore $tokens,
@@ -65,7 +73,8 @@ final class AccountTransport extends AbstractTransport
             // The time of one send starts here: a token refresh and the wait for its lock count against it (JmapClient::SEND_BUDGET).
             // Making the client (it refreshes the token) and the send are one step: whatever a server said in either
             // leaves as the classified exception and nothing else.
-            $started = microtime(true);
+            // A person who waits for the page has REQUEST_BUDGET of it, as over SMTP.
+            $started = microtime(true) - ($this->aPersonWaits() ? self::SEND_BUDGET - self::REQUEST_BUDGET : 0);
             try {
                 $id = $this->jmapClient($account, $started)->sendMessage($message->toString(), $message->getEnvelope());
             } catch (JmapException $failed) {
@@ -84,7 +93,9 @@ final class AccountTransport extends AbstractTransport
         }
 
         try {
-            $sent = $this->smtp($account)->send($message->getOriginalMessage(), $message->getEnvelope());
+            $sent = $this->overSmtp($account, $message->getOriginalMessage(), $message->getEnvelope());
+        } catch (SmtpTooSlow $slow) {
+            throw $slow;
         } catch (TransportExceptionInterface $failed) {
             // The SMTP answer may name the recipient: only the class and the code.
             throw new TransportException(sprintf('SMTP delivery failed (%s, code %d).', $failed::class, $failed->getCode()), (int) $failed->getCode());
@@ -94,19 +105,47 @@ final class AccountTransport extends AbstractTransport
         }
     }
 
-    public function smtp(MailAccount $account): EsmtpTransport
+    /**
+     * The delivery over SMTP, given up after $budget seconds in all (DeadlineStream). Without one it is
+     * SEND_BUDGET for the queue, and REQUEST_BUDGET where a person waits for the answer of a request.
+     *
+     * @throws SmtpTooSlow
+     * @throws TransportExceptionInterface
+     */
+    public function overSmtp(MailAccount $account, RawMessage $message, ?Envelope $envelope = null, ?float $budget = null): ?SentMessage
+    {
+        $budget ??= $this->budget();
+
+        return (new DeadlineSmtpTransport($this->smtp($account, $budget), fn (): float => $budget))->send($message, $envelope);
+    }
+
+    /** The seconds one delivery may take here: the queue and the console have no route. */
+    public function budget(): int
+    {
+        return $this->aPersonWaits() ? self::REQUEST_BUDGET : self::SEND_BUDGET;
+    }
+
+    /** Whether this runs inside a web request. */
+    private function aPersonWaits(): bool
+    {
+        return $this->container->make('request')->route() !== null;
+    }
+
+    public function smtp(MailAccount $account, ?float $budget = null): EsmtpTransport
     {
         $implicit = $account->smtp_encryption === 'tls';
-        $smtp = new EsmtpTransport((string) $account->smtp_host, (int) ($account->smtp_port ?? ($implicit ? 465 : 587)), $implicit);
+        $budget ??= $this->budget();
+        $smtp = new EsmtpTransport(
+            (string) $account->smtp_host,
+            (int) ($account->smtp_port ?? ($implicit ? 465 : 587)),
+            $implicit,
+            stream: new DeadlineStream($budget, JmapClient::TIMEOUT),
+        );
         $signsIn = $account->smtp_username !== null && $account->smtp_username !== '';
         // "If offered" may send a mail in plain text when the server has no
         // STARTTLS; the user name and the password never: with a sign-in,
         // STARTTLS is required.
         $smtp->setRequireTls($account->smtp_encryption === 'starttls' || ($account->smtp_encryption === 'auto' && $signsIn));
-        $stream = $smtp->getStream();
-        if (method_exists($stream, 'setTimeout')) {
-            $stream->setTimeout(JmapClient::TIMEOUT);
-        }
         if ($signsIn) {
             $smtp->setUsername($account->smtp_username);
             $smtp->setPassword((string) $account->smtp_password);

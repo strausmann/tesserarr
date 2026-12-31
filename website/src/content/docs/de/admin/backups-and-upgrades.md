@@ -213,7 +213,9 @@ in der aktuellen Datenbank fehlt, gilt als widerrufen oder entfernt, auch wenn d
 Sicherung eingespielt hast. Er lässt die Instanz nie ohne Betreiber. Würden alle aktiven Betreiber gesperrt, bleibt genau
 einer offen, und der Befehl nennt ihn: Prüf sofort sein Passwort, seine zweiten Faktoren und Identitäten. Er nimmt
 einen, der sich mit dem anmelden kann, was heute eingeschaltet ist; nur wenn es keinen gibt, einen, für den ein Weg
-anbleiben muss. Darunter bevorzugt er ein Konto, das es noch gibt, dann das zuletzt gesehene.
+anbleiben muss. Beides wird beurteilt, nachdem die Wege, die eine Wiederherstellung abgeschaltet hat, wieder aus sind:
+Ein Weg, mit dem sich niemand mehr anmelden kann, zählt nicht. Darunter bevorzugt er ein Konto, das es noch gibt, dann
+das zuletzt gesehene.
 
 Eine Methode oder ein Anbieter bleibt nur dann an, mit Warnung, wenn es der letzte Weg ist, auf dem sich ein Betreiber
 anmelden kann. Kann sich nach der Wiederherstellung kein Betreiber anmelden, sagt der Befehl das und nennt den Weg

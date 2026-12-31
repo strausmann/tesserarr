@@ -323,6 +323,10 @@ final class SignInCarryOver
             if (($identity->disabled_at ?? null) !== null) {
                 continue;
             }
+            // Bound by auto-link: every sign-in through it needs a factor the account holds itself.
+            if (($identity->requires_own_factor ?? false) && ! $records->hasFactor($id)) {
+                continue;
+            }
             if ($this->identityWorks((string) $identity->method, (string) $identity->provider_key, $methods, $providers)) {
                 return true;
             }

@@ -26,6 +26,12 @@ trait RecordsMailOutcome
     /** Called by the queue when it gives the mail up (SendQueuedMailable::failed). */
     public function failed(Throwable $failure): void
     {
+        // Given up after its account was removed: the mail was for nobody any more.
+        if ($this->accountRemoved()) {
+            $this->withdrawn('account_removed');
+
+            return;
+        }
         $reason = MailFailureReason::of($failure);
         if ($this->accountId !== null) {
             // `key_check` is a check that never ended: it says nothing about the key.
@@ -46,7 +52,17 @@ trait RecordsMailOutcome
         }
     }
 
-    /** Taken out of the queue while it waited (MailQueuePurge): it is not sent. */
+    /**
+     * Whether the account this mail is for is gone. The shared lock waits for a removal that is being committed.
+     *
+     * @phpstan-impure the account may be removed while the mail is being worked on
+     */
+    protected function accountRemoved(): bool
+    {
+        return $this->accountId !== null && User::query()->whereKey($this->accountId)->sharedLock()->value('id') === null;
+    }
+
+    /** It is not sent: taken out of the queue while it waited (MailQueuePurge), or stopped by the worker. */
     public function withdrawn(string $reason): void
     {
         if ($this->accountId !== null) {

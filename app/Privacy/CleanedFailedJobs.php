@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Privacy;
 
+use Closure;
 use DateTimeInterface;
 use Illuminate\Queue\Failed\CountableFailedJobProvider;
 use Illuminate\Queue\Failed\FailedJobProviderInterface;
@@ -17,11 +18,14 @@ use Throwable;
  * The store of failed jobs, whichever driver is configured, with the exception
  * cleaned as in the log before it is kept (RedactEmailsProcessor::describe): the
  * message of a database error carries the statement with its values, and the
- * store is plain text. Everything else goes to the driver unchanged.
+ * store is plain text. A job that must not be kept ($mayBeStored: a mail for
+ * nobody any more, MailQueuePurge) is not stored at all. Everything else goes
+ * to the driver unchanged.
  */
 final class CleanedFailedJobs implements CountableFailedJobProvider, FailedJobProviderInterface, PrunableFailedJobProvider
 {
-    public function __construct(private readonly FailedJobProviderInterface $store) {}
+    /** @param  Closure(string): bool  $mayBeStored  takes the payload */
+    public function __construct(private readonly FailedJobProviderInterface $store, private readonly Closure $mayBeStored) {}
 
     /**
      * @param  string  $connection
@@ -32,6 +36,11 @@ final class CleanedFailedJobs implements CountableFailedJobProvider, FailedJobPr
      */
     public function log($connection, $queue, $payload, $exception)
     {
+        // In doubt it is stored: the store is what an operator has to look into a failure.
+        if (rescue(fn () => ($this->mayBeStored)($payload), true) === false) {
+            return null;
+        }
+
         // The drivers only turn what they get into a string.
         // @phpstan-ignore argument.type (every driver casts it to a string)
         return $this->store->log($connection, $queue, $payload, RedactEmailsProcessor::describe($exception));

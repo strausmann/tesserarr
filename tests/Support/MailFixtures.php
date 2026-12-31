@@ -13,6 +13,7 @@ use Strausmann\JmapClient\Auth\AuthorizationServer;
 use Strausmann\JmapClient\Discovery\DnsResolver;
 use Strausmann\JmapClient\Tests\FakeDns;
 use Strausmann\JmapClient\Tests\Support as Jmap;
+use Symfony\Component\Process\Process;
 
 /*
 | Mail fixtures (task 10a): the recorded JMAP and OAuth answers of the package
@@ -120,4 +121,15 @@ function closedPort(): int
     fclose($socket);
 
     return (int) substr($name, (int) strrpos($name, ':') + 1);
+}
+
+/** @return array{Process, int} the server of tests/Support/Mail/smtp-server.php and its port */
+function smtpServer(string $mode, ?string $file = null): array
+{
+    $port = closedPort();
+    $server = new Process([PHP_BINARY, base_path('tests/Support/Mail/smtp-server.php'), (string) $port, $mode, (string) $file]);
+    $server->start();
+    $server->waitUntil(fn (string $type, string $output) => str_contains($output, 'ready'));
+
+    return [$server, $port];
 }

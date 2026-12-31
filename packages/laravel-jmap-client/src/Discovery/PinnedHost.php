@@ -18,9 +18,10 @@ use InvalidArgumentException;
  * asks DNS for the result, past the pin, and an entry that starts with a
  * hyphen or a plus is an instruction to curl, not a pin. So only two forms are
  * taken: a canonical address literal, which the address rules then judge, or a
- * host name as DNS writes it: labels of 1 to 63 ASCII letters, digits and
- * hyphens, none at the start or end of a label, at most 253 characters, without
- * a trailing dot; an international name is written in its xn-- form. A name
+ * host name: labels of 1 to 63 ASCII letters, digits, hyphens and underscores
+ * (container names carry underscores; curl hands them on unchanged), no hyphen
+ * at the start or end of a label, at most 253 characters, without a trailing
+ * dot; an international name is written in its xn-- form. A name
  * whose last label is a number (decimal, octal or 0x…) is not one: curl reads
  * it as an IPv4 address and connects there, past the pin.
  */
@@ -41,7 +42,7 @@ final class PinnedHost
         }
 
         return strlen($host) <= 253
-            && preg_match('/\A(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))*\z/i', $host) === 1
+            && preg_match('/\A(?!-)[a-z0-9_-]{1,63}(?<!-)(\.(?!-)[a-z0-9_-]{1,63}(?<!-))*\z/i', $host) === 1
             && preg_match('/(\A|\.)([0-9]+|0[xX][0-9A-Fa-f]*)\z/', $host) !== 1;
     }
 

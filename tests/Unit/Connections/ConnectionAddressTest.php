@@ -22,6 +22,7 @@ it('keeps one form of an address', function (string $given, string $stored) {
     'surrounding blanks' => ["  http://sonarr.example.invalid:8989 \n", 'http://sonarr.example.invalid:8989'],
     'an IPv6 address' => ['http://[2001:db8::1]:8989', 'http://[2001:db8::1]:8989'],
     'a documented port' => ['http://192.0.2.5:80', 'http://192.0.2.5:80'],
+    'a container name with underscores (Syncthing, Plex)' => ['http://My_Sync_Thing:8384', 'http://my_sync_thing:8384'],
 ]);
 
 it('refuses what the key must not be sent to', function (string $given, string $reason) {

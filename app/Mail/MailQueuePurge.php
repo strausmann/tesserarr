@@ -8,11 +8,13 @@ declare(strict_types=1);
 namespace App\Mail;
 
 use App\Privacy\EmailNormalizer;
+use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\Encryption\Encrypter;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionResolverInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\SendQueuedMailable;
 use Illuminate\Notifications\SendQueuedNotifications;
@@ -31,7 +33,30 @@ final class MailQueuePurge
         private readonly ConnectionResolverInterface $databases,
         private readonly Repository $config,
         private readonly Encrypter $encrypter,
+        private readonly Cache $cache,
     ) {}
+
+    /**
+     * Whether a job that the queue gives up may be stored in failed_jobs with its payload, which holds the address
+     * and the link. Not the mail of a removed account (ADR-0025), not a recovery link that was taken back, and not
+     * a job that was taken out of the queue while a worker held it.
+     */
+    public function mayBeStored(string $payload): bool
+    {
+        $data = json_decode($payload, true);
+        if (is_array($data) && $this->discarded($data['uuid'] ?? null)) {
+            return false;
+        }
+        $mailable = $this->mailable($payload);
+
+        return ! $mailable instanceof EncryptableMail || $mailable->noLongerHolds() === null;
+    }
+
+    /** Whether the job was taken out of the queue while a worker held it: the worker may still release it. */
+    public function discarded(mixed $uuid): bool
+    {
+        return is_string($uuid) && $this->cache->has('mail.discarded.'.$uuid);
+    }
 
     /** @param list<string> $addresses the account's addresses, as stored */
     public function forget(int $accountId, array $addresses): void
@@ -63,18 +88,39 @@ final class MailQueuePurge
     /**
      * A waiting mail that is taken out says so in the audit log; a failed job has its entry already.
      *
+     * A mail to an account that a worker holds right now is neither deleted nor reported: it may be on its way out.
+     * The worker judges it before it sends and writes the one entry (ComposesAppMail, FailWithoutRetry). A
+     * reservation older than `retry_after` belongs to nobody any more and counts as waiting.
+     *
      * @param  callable(\stdClass, bool): bool  $concerns  the row of the queue, and whether it is a failed job
      */
     private function drop(string $reason, callable $concerns): void
     {
-        foreach ($this->tables() as [$connection, $table, $failed]) {
+        foreach ($this->tables() as [$connection, $table, $failed, $retryAfter]) {
             $db = $this->databases->connection($connection);
             foreach ($db->table($table)->orderBy('id')->cursor() as $row) {
-                if ($concerns($row, $failed)) {
-                    $mailable = $failed ? null : $this->mailable((string) $row->payload);
-                    if ($db->table($table)->where('id', $row->id)->delete() > 0 && $mailable instanceof EncryptableMail) {
-                        $mailable->withdrawn($reason);
+                if (! $concerns($row, $failed)) {
+                    continue;
+                }
+                $mailable = $failed ? null : $this->mailable((string) $row->payload);
+                $delete = $db->table($table)->where('id', $row->id);
+                if (($mailable->accountId ?? null) !== null) {
+                    // In the statement that deletes: a worker may take the job between the read and here.
+                    $stale = now()->getTimestamp() - $retryAfter;
+                    $delete->where(fn (Builder $job) => $job->whereNull('reserved_at')->orWhere('reserved_at', '<=', $stale));
+                }
+                if ($delete->delete() === 0) {
+                    continue;
+                }
+                if (! $failed && ($row->reserved_at ?? null) !== null) {
+                    // A worker that still holds the job puts it back when the attempt fails: it stays discarded.
+                    $uuid = json_decode((string) $row->payload, true)['uuid'] ?? null;
+                    if (is_string($uuid)) {
+                        $this->cache->put('mail.discarded.'.$uuid, true, now()->addDay());
                     }
+                }
+                if ($mailable instanceof EncryptableMail) {
+                    $mailable->withdrawn($reason);
                 }
             }
         }
@@ -108,7 +154,7 @@ final class MailQueuePurge
      * Where the queue keeps its jobs, as configured (DB_QUEUE_CONNECTION, DB_QUEUE_TABLE, the store of failed jobs);
      * a null connection is the default one.
      *
-     * @return list<array{?string, string, bool}> connection, table, whether it holds failed jobs
+     * @return list<array{?string, string, bool, int}> connection, table, whether it holds failed jobs, retry_after
      */
     private function tables(): array
     {
@@ -117,12 +163,14 @@ final class MailQueuePurge
             if (is_array($queue) && ($queue['driver'] ?? null) === 'database') {
                 $connection = is_string($queue['connection'] ?? null) && $queue['connection'] !== '' ? $queue['connection'] : null;
                 $table = (string) ($queue['table'] ?? 'jobs');
-                $tables[$connection.'|'.$table] = [$connection, $table, false];
+                // Connections may share a table (the rescans): the shortest reservation is the one of the mail.
+                $retryAfter = min((int) ($queue['retry_after'] ?? 90), $tables[$connection.'|'.$table][3] ?? PHP_INT_MAX);
+                $tables[$connection.'|'.$table] = [$connection, $table, false, $retryAfter];
             }
         }
         if (str_starts_with((string) $this->config->get('queue.failed.driver'), 'database')) {
             $connection = $this->config->get('queue.failed.database');
-            $tables['failed'] = [is_string($connection) && $connection !== '' ? $connection : null, (string) $this->config->get('queue.failed.table'), true];
+            $tables['failed'] = [is_string($connection) && $connection !== '' ? $connection : null, (string) $this->config->get('queue.failed.table'), true, 0];
         }
 
         return array_values($tables);

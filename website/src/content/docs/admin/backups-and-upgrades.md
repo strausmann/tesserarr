@@ -203,7 +203,8 @@ The comparison errs on the side of less access: a token, satellite or account th
 database does not is treated as revoked or removed, even when that is because you restored an older backup before.
 It never leaves the instance without an operator. When every active operator would be locked, exactly one stays open
 and the command names it: check its password, second factors and identities at once. It takes one who can sign in with
-what is switched on today; only when there is none, one for whom a way has to stay on. Among those it prefers an account
+what is switched on today; only when there is none, one for whom a way has to stay on. Both are judged after the ways a
+recovery switched off are off again, so a way that no longer signs anybody in does not count. Among those it prefers an account
 that still exists, then the one seen last.
 
 A method or provider stays on, with a warning, only when it is the last way an operator has to sign in. When no operator

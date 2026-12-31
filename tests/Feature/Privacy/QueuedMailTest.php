@@ -80,6 +80,7 @@ it('requires ShouldBeEncrypted on every mailable and notification', function () 
         'App\\Mail\\MailSendLedger',
         'App\\Mail\\MailSetup',
         'App\\Mail\\MailSetupFailed',
+        'App\\Mail\\MailWithdrawn',
         'App\\Mail\\MessageIds',
         'App\\Mail\\OutgoingMail',
         'App\\Mail\\PgpMimeEncrypter',
@@ -91,6 +92,9 @@ it('requires ShouldBeEncrypted on every mailable and notification', function () 
         'App\\Mail\\SendAttempt',
         'App\\Mail\\TranslatesDeliveryFailures',
         'App\\Mail\\Transport\\AccountTransport',
+        'App\\Mail\\Transport\\DeadlineSmtpTransport',
+        'App\\Mail\\Transport\\DeadlineStream',
+        'App\\Mail\\Transport\\SmtpTooSlow',
         'App\\Mail\\UncheckedKeys',
         'App\\Mail\\WithoutKeyPolicy',
     ]);

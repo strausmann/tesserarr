@@ -12,7 +12,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 - **Revises:** none
 - **Revised by:** none
 - **Related:** [ADR-0028](0028-migrate-waits-and-starts-over-before-the-first-migration.md),
-  [ADR-0030](0030-containing-an-account.md)
+  [ADR-0030](0030-containing-an-account.md), [ADR-0040](0040-only-the-tesserarr-jmap-and-smtp-mailers.md),
+  [ADR-0041](0041-one-time-budget-per-smtp-delivery.md)
 
 ## Context
 
@@ -34,6 +35,10 @@ with a bound that also covers mail, a busy account would lose the mails that pro
    withheld with the reason, given up with the reason, or withdrawn from the queue. A recovery invitation that fails
    has a second entry, about the invitation. A restore discards the waiting mail of the restored database as a whole
    and only counts it. A confirmation link that does not go out is also said on the account.
+8. A mail to an account that a worker holds is not withdrawn from outside. The worker decides immediately before the
+   handover to the transport whether it still holds (the account exists, a recovery link is not revoked) and writes the
+   entry. A mail without an account of its own (an invitation) is taken out of the queue at once and is never tried
+   again. No mail that no longer holds is stored among the failed jobs.
 
 ## Rejected alternatives
 

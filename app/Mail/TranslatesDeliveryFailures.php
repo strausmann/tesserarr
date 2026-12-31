@@ -35,6 +35,10 @@ trait TranslatesDeliveryFailures
             }
 
             return $sent;
+        } catch (MailWithdrawn $withdrawn) { // @phpstan-ignore catch.neverThrown (thrown by the callback build() registers)
+            $this->withdrawn($withdrawn->reason);
+
+            return null;
         } catch (TransportExceptionInterface $e) {
             throw MailDeliveryFailed::from($e);
         } catch (KeyCheckFailed) {

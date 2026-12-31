@@ -87,7 +87,8 @@ davon ab, wie das Konto sendet.
 
 Eine Mail, die endgültig scheiterte, ist ein **fehlgeschlagener Auftrag**. Die Zeile **Queue-Worker** im
 [Selbsttest](/tesserarr/de/admin/status/#selbsttest) warnt, wenn es welche aus den **letzten 7 Tagen** gibt: Sie nennt ihre
-Zahl und die Gründe (`submission_unknown`, `draft_not_removed`, `max_attempts` für einen Auftrag, den die Warteschlange
+Zahl und die Gründe (`submission_unknown`, `draft_not_removed`, `smtp_timeout` für eine aus Zeitgründen
+abgebrochene SMTP-Zustellung, `max_attempts` für einen Auftrag, den die Warteschlange
 beendete, weil er zu oft versucht wurde, `delivery`), nie eine Adresse oder einen Link. Der Eintrag nennt den Grund und
 nichts vom Empfänger.
 
@@ -157,15 +158,22 @@ Auf der Konsole:
 | `draft_not_removed:<Ablehnung>` | Der Server lehnte die Mail ab (`<Ablehnung>`, zum Beispiel `forbiddenToSend`), und der Entwurf ließ sich nicht zerstören. | Versucht es erneut; der nächste Versuch findet den Entwurf, übermittelt ihn noch einmal und zerstört ihn wieder, wenn das abgelehnt wird. | Lösche den Entwurf im Ordner „Entwürfe“ des Sendekontos, wenn die Versuche aufgebraucht sind. |
 | `max_attempts` | Der Worker wurde im letzten Versuch beendet, nach einer Ablehnung und vor dem Zerstören des Entwurfs. Es bleibt kein Versuch, der aufräumt. | Nichts. | Sieh in den Ordner „Entwürfe“ des Sendekontos und lösche einen Entwurf der Mail. |
 
-Die Testmail auf der Einstellungsseite nennt `submission_unknown`, `draft_not_removed` und `key_check` ebenfalls.
+Die Testmail auf der Einstellungsseite nennt `submission_unknown`, `draft_not_removed`, `key_check` und `smtp_timeout` ebenfalls.
 
 ### SMTP: die Mail kann doppelt ankommen
 
 Bei einem SMTP-Konto bekommt die Mail dieselbe Message-ID und dieselben Versuche, aber **nichts wird geprüft**: SMTP hat
 keinen Weg, den Server zu fragen. Eine Zeitüberschreitung, nachdem der Server die Nachricht angenommen hat, oder ein
 Worker, der während der Zustellung endet, lässt den nächsten Versuch **die Mail ein zweites Mal senden**. Es gibt keinen
-Entwurf, und der gescheiterte Auftrag nennt nur die Klasse des Fehlers (`delivery`). Führt das Konto einen Ordner „Gesendet“,
+Entwurf, und der gescheiterte Auftrag nennt nur die Klasse des Fehlers:
+`delivery`, oder `smtp_timeout`, wenn die Zustellung aus Zeitgründen abgebrochen wurde. Führt das Konto einen Ordner „Gesendet“,
 sieh dort nach, bevor du die Mail erneut einreihst; das Protokoll des Mailservers sagt den Rest.
+
+Eine Zustellung hat insgesamt 45 Sekunden, die Testmail der Einstellungsseite 15, dazu kommt die Auflösung des
+Servernamens, die der Resolver des Hosts begrenzt. Eine SMTP-Zustellung, die länger braucht, wird abgebrochen, egal wie
+der Server antwortet (`smtp_timeout`), mit dem Konto der Einstellungsseite ebenso wie mit `MAIL_MAILER=smtp`. Die Mail der
+Warteschlange wird dann wie nach jeder abgebrochenen Zustellung erneut versucht. Verschlüsselte Verbindungen brauchen
+TLS 1.2 oder neuer.
 
 ## SMTP
 
@@ -203,7 +211,10 @@ der Web-Prozess gleich danach endet. Jede Mail an ein Konto endet mit einem Eint
 Schlüssel, der nicht verschlüsseln kann, mit Grund) oder `mail.account_failed` (keine bestätigte Adresse, kein
 Mailkonto oder von der Warteschlange aufgegeben, mit Grund). Eine wartende Mail, die aus der Warteschlange genommen
 wird (das Konto wird entfernt, oder ein Wiederherstellungslink endet mit dem Adresswechsel), bekommt
-`mail.account_withdrawn`. Geht der Bestätigungslink nicht hinaus, sagt das die Kontoseite mit Grund, ebenso die
+`mail.account_withdrawn`. Eine Mail an ein Konto, an der der Worker gerade arbeitet, bleibt bei ihm: Unmittelbar bevor er sie an den
+Mailserver übergibt, prüft er, ob es das Konto noch gibt und, bei einem Wiederherstellungslink, ob der Link nicht
+widerrufen wurde, und schreibt dann diesen einen Eintrag, statt zu senden. Eine bereits übergebene Mail lässt sich nicht
+zurückholen. Geht der Bestätigungslink nicht hinaus, sagt das die Kontoseite mit Grund, ebenso die
 Benutzerseite für einen Betreiber, der das Konto verwalten darf; sende ihn auf der Kontoseite erneut. Ist nicht sicher,
 ob die Mail hinausgegangen ist, sagt die Seite genau das.
 

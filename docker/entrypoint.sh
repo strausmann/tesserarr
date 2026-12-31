@@ -87,6 +87,7 @@ case "$command" in
         ;;
     scheduler)
         need scheduler central
+        check_configuration
         exec php /app/artisan schedule:work
         ;;
     reverb)

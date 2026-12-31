@@ -44,6 +44,20 @@ it('does not start a worker of the central instance with another queue', functio
     'the database' => ['database', false],
 ]);
 
+it('ends the migration with the same exit code, saying why, without a trace and before the database', function () {
+    $process = new Process([PHP_BINARY, 'artisan', 'tesserarr:migrate'], base_path(), [
+        'APP_ENV' => 'local',
+        'DB_HOST' => 'nowhere.invalid',
+        'QUEUE_CONNECTION' => 'redis',
+    ], null, 30);
+    $process->run();
+    $output = $process->getOutput().$process->getErrorOutput();
+
+    expect($process->getExitCode())->toBe(StartCommand::BAD_CONFIGURATION)
+        ->and($output)->toContain('QUEUE_CONNECTION must be database')
+        ->not->toContain('#0 ')->not->toContain('Exception')->not->toContain('.php:');
+});
+
 it('stops the start of the web process with the exit code the entrypoint ends on', function () {
     $process = new Process([PHP_BINARY, 'artisan', 'tesserarr:start'], base_path(), [
         'APP_ENV' => 'local',

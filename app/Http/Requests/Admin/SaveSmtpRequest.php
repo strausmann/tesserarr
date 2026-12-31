@@ -17,7 +17,7 @@ final class SaveSmtpRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'host' => ['required', 'string', 'max:255', 'regex:/\A[A-Za-z0-9.\-:\[\]]+\z/'],
+            'host' => ['required', 'string', 'max:255', 'regex:/\A[A-Za-z0-9_.\-:\[\]]+\z/'],
             'port' => ['required', 'integer', 'between:1,65535'],
             'encryption' => ['required', Rule::in(['tls', 'starttls', 'auto'])],
             // Not `username`: that name is flashed after a failed validation

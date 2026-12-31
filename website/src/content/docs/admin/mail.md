@@ -86,7 +86,8 @@ warns when there are any from the **last 7 days**: it names their number and the
 `draft_not_removed`, `key_expired` or `key_revoked` for a key that stopped encrypting after the mail was queued,
 `key_check` when the check of the recipient's key did not come to an end in any attempt, for example on an overloaded
 host,
-`max_attempts` for a job the queue ended for having been tried too often, `delivery`), never an address or a link.
+`smtp_timeout` for an SMTP delivery that was given up for time, `max_attempts` for a job the queue ended for having
+been tried too often, `delivery`), never an address or a link.
 The entry names the reason and nothing of the recipient. For an invitation the audit log also says that it was not
 delivered (`invitation.mail_failed`), with the reason. On the console:
 
@@ -142,15 +143,20 @@ delivered (`invitation.mail_failed`), with the reason. On the console:
 | `draft_not_removed:<refusal>` | The server refused the mail (`<refusal>`, for example `forbiddenToSend`) and the draft could not be destroyed. | Tries again, and the next attempt finds the draft, submits it again, and destroys it again if that is refused. | Delete the draft in the Drafts folder of the sending account when the retries are used up. |
 | `max_attempts` | The worker was stopped in the last attempt, after a refusal and before the draft was destroyed. No attempt is left to clean up. | Nothing. | Look in the Drafts folder of the sending account and delete a draft of the mail. |
 
-The test mail on the settings page shows `submission_unknown`, `draft_not_removed` and `key_check` as well.
+The test mail on the settings page shows `submission_unknown`, `draft_not_removed`, `key_check` and `smtp_timeout` as well.
 
 ### SMTP: the mail can arrive twice
 
 For an SMTP account the mail gets the same Message-ID and the same attempts, but **nothing is checked**: SMTP has no
 way to ask the server. A timeout after the server took the message, or a worker that stops during the delivery, makes the
-next attempt **send the mail a second time**. There is no draft, and the failed job names the class of the failure only
-(`delivery`). Where the account keeps a Sent folder, look there before you queue it again; the log of the mail server
+next attempt **send the mail a second time**. There is no draft, and the failed job names the class of the failure only:
+`delivery`, or `smtp_timeout` when the delivery was given up for time. Where the account keeps a Sent folder, look there before you queue it again; the log of the mail server
 tells the rest.
+
+One delivery has 45 seconds in all, the test mail of the settings page 15, plus the lookup of the server's name, which
+the resolver of the host limits. An SMTP delivery that takes longer is given up, however the server answers
+(`smtp_timeout`), with the account of the settings page and with `MAIL_MAILER=smtp`. The mail of the queue is then tried
+again like after any stopped delivery. Encrypted connections need TLS 1.2 or newer.
 
 ## SMTP
 
@@ -184,7 +190,9 @@ Every mail to an account ends with one entry in the audit log, with its kind: `m
 `mail.withheld_no_key` (no key and **Do not send**, a held account, or a key that cannot encrypt, with the reason) or
 `mail.account_failed` (no confirmed address, no mail account, or the queue gave it up, with the reason). A waiting
 mail that is taken out of the queue (the account is removed, or a recovery link ends with an address change) gets
-`mail.account_withdrawn`. When the confirmation link does not go out, the account page says so with the reason, and so
+`mail.account_withdrawn`. A mail to an account that the worker is already working on is left to it: right before it hands the mail to
+the mail server it checks that the account still exists and, for a recovery link, that the link was not revoked, and
+writes that one entry instead of sending. A mail it has handed over cannot be called back. When the confirmation link does not go out, the account page says so with the reason, and so
 does the user page for an operator who may manage the account; send it again from the account page. Where it is not
 certain whether the mail went out, the page says that.
 

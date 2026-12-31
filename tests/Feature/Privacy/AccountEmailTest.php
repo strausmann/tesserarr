@@ -361,7 +361,6 @@ it('defines no log mailer outside the local environment', function () {
     };
 
     expect($config('production')['mailers'])->not->toHaveKey('log')
-        ->and($config('production')['mailers']['failover']['mailers'])->not->toContain('log')
         ->and($config('local')['mailers'])->toHaveKey('log');
 });
 
