@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <script lang="ts">
     import { page, router } from '@inertiajs/svelte';
     import { tick } from 'svelte';
+    import { toast } from 'svelte-sonner';
     import Dialog from '@/components/ui/Dialog.svelte';
     import Field from '@/components/ui/Field.svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
@@ -51,7 +52,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // The state of the provider the form was filled from: the server refuses the save when it is no longer stored.
     let formVersion = $state<string | null>(null);
     // Counts each new filling of the form: an answer that comes later must not touch another filling.
-    let filled = 0;
+    let filled = $state(0);
+    // The filling whose change was refused: only its fields show the errors. The errors of the page before
+    // anything was sent belong to the first filling.
+    let refusedFilling = $state(0);
+    const fieldErrors: Record<string, string> = $derived(
+        refusedFilling === filled ? errors : {},
+    );
     // Where the last change came from: its refusal is shown there.
     let fromForm = $state(false);
     let slugTouched = $state(false);
@@ -106,72 +113,242 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         );
     }
 
-    async function save(event: SubmitEvent): Promise<void> {
-        event.preventDefault();
-        if (!(await confirmed(form, current))) {
+    /*
+     * The changes of the providers go out one after the other. Inertia runs one visit at a time and drops the
+     * running one for a new one, after the server may have saved it already; and a change sent before the answer
+     * would name a state that is no longer stored, so the person's own change would count as somebody else's.
+     */
+    type Outcome = 'saved' | 'unsaved' | 'skipped';
+    type Draft = { form: OidcProviderForm; version: string | null };
+    type Write = {
+        id: number | null;
+        name: string;
+        draft?: Draft;
+        run: () => Promise<Outcome>;
+        dropped?: () => void;
+    };
+    let queued: Write[] = [];
+    let writing = false;
+
+    function write(job: Write): void {
+        queued.push(job);
+        void next();
+    }
+
+    async function next(): Promise<void> {
+        const job = writing ? undefined : queued.shift();
+        if (!job) {
             return;
         }
-        busy = true;
-        const filling = filled;
-        fromForm = true;
-        switched = null;
-        const options = {
-            preserveScroll: true,
-            errorBag: 'oidc',
-            onFinish: () => (busy = false),
-        };
-        if (current) {
-            router.put(
-                `/settings/sign-in/oidc/${current.id}`,
-                { ...payload(form), version: formVersion },
-                {
-                    ...options,
-                    onSuccess: () => {
-                        if (filled === filling) {
-                            formVersion = current?.version ?? null;
-                        }
-                    },
-                },
-            );
-        } else {
-            router.post('/settings/sign-in/oidc', payload(form), options);
+        writing = true;
+        const outcome = await job.run();
+        // What waited for a change that was not saved is not sent after it blindly.
+        const behind =
+            outcome === 'unsaved' && job.id !== null
+                ? queued.filter((other) => other.id === job.id)
+                : [];
+        if (behind.length > 0) {
+            queued = queued.filter((other) => !behind.includes(other));
+            behind.forEach((other) => other.dropped?.());
+            toast.error(t('oidc.not_sent', { name: job.name }));
         }
+        writing = false;
+        if (job.id !== null && !queued.some((other) => other.id === job.id)) {
+            await showStored(job.id);
+        }
+        void next();
+    }
+
+    type Options = {
+        preserveScroll: boolean;
+        errorBag: string;
+        onSuccess: () => void;
+        onError: (refused?: Record<string, string>) => void;
+        onFinish: () => void;
+    };
+
+    /** One visit; also answered when Inertia dropped it or it got no answer. */
+    function visit(
+        send: (options: Options) => void,
+        refused: (errors: Record<string, string>) => void = () => {},
+    ): Promise<Outcome> {
+        return new Promise((resolve) => {
+            let outcome: Outcome = 'unsaved';
+            send({
+                preserveScroll: true,
+                errorBag: 'oidc',
+                onSuccess: () => (outcome = 'saved'),
+                onError: (errors) => refused(errors ?? {}),
+                onFinish: () => resolve(outcome),
+            });
+        });
+    }
+
+    /** A refusal at the fields of the filling it came for; another filling gets it by the provider's name. */
+    function refuse(
+        filling: number,
+        name: string,
+        refused: Record<string, string>,
+    ): void {
+        if (filled === filling) {
+            refusedFilling = filling;
+
+            return;
+        }
+        toast.error(
+            t('oidc.refused_for', {
+                name,
+                reason: Object.values(refused)[0] ?? '',
+            }),
+        );
+    }
+
+    /**
+     * After an own change of the provider was saved, the form and the changes waiting behind it that showed
+     * the state before it now stand on the new state. One that somebody else's change had overtaken before
+     * keeps its old state, and the server refuses it.
+     */
+    function follow(
+        before: OidcProviderRow,
+        patched: ('enabled' | 'mfa_trust')[],
+        saved?: OidcProviderForm,
+    ): void {
+        const after = providers.find((p) => p.id === before.id);
+        if (!after) {
+            return;
+        }
+        const move = (draft: Draft): void => {
+            // After a save only the form that was saved: one filled again meanwhile shows the values from before.
+            if (
+                draft.version !== before.version ||
+                (saved && draft.form !== saved)
+            ) {
+                return;
+            }
+            draft.version = after.version;
+            // A setting the person changed in the form meanwhile stays theirs.
+            if (
+                patched.includes('enabled') &&
+                draft.form.enabled === before.enabled
+            ) {
+                draft.form.enabled = after.enabled;
+            }
+            if (
+                patched.includes('mfa_trust') &&
+                draft.form.mfa_trust === before.mfa_trust
+            ) {
+                draft.form.mfa_trust = after.mfa_trust;
+            }
+        };
+        if (picked === before.id) {
+            const shown = { form, version: formVersion };
+            move(shown);
+            formVersion = shown.version;
+        }
+        queued.forEach((job) => {
+            if (job.id === before.id && job.draft) {
+                move(job.draft);
+            }
+        });
+    }
+
+    // One save of the form at a time, also while it waits its turn.
+    let saving = false;
+
+    function save(event: SubmitEvent): void {
+        event.preventDefault();
+        if (saving) {
+            return;
+        }
+        saving = true;
+        const id = picked;
+        const filling = filled;
+        const draft: Draft = { form, version: formVersion };
+        const name = current?.display_name ?? form.display_name;
+        const done = (): void => {
+            saving = false;
+            busy = false;
+        };
+        write({
+            id,
+            name,
+            draft,
+            dropped: done,
+            run: async () => {
+                const row = providers.find((p) => p.id === id) ?? null;
+                if (!(await confirmed(draft.form, row))) {
+                    done();
+
+                    return 'skipped';
+                }
+                // Only now: the dialog returns the focus to the button, which has to take it.
+                busy = true;
+                fromForm = true;
+                switched = null;
+                refusedFilling = -1;
+                const sent = draft.version;
+                const outcome = await visit(
+                    (options) =>
+                        id === null
+                            ? router.post(
+                                  '/settings/sign-in/oidc',
+                                  payload(draft.form),
+                                  options,
+                              )
+                            : router.put(
+                                  `/settings/sign-in/oidc/${id}`,
+                                  { ...payload(draft.form), version: sent },
+                                  options,
+                              ),
+                    (refused) => refuse(filling, name, refused),
+                );
+                if (outcome === 'saved' && row && sent === row.version) {
+                    follow(row, [], draft.form);
+                }
+                done();
+
+                return outcome;
+            },
+        });
     }
 
     /** The switch and the trust of one provider: saved at once, the secret kept. */
-    async function change(
+    function change(
         row: OidcProviderRow,
         patch: { enabled?: boolean; mfa_trust?: MfaTrust },
-    ): Promise<void> {
-        if (patch.enabled !== undefined) {
-            switched = row.id;
-        }
-        const next = { ...formOf(row), ...patch };
-        if (!(await confirmed(next, row))) {
-            await showStored(row.id);
+    ): void {
+        const id = row.id;
+        write({
+            id,
+            name: row.display_name,
+            run: async () => {
+                const before = providers.find((p) => p.id === id) ?? row;
+                const next = { ...formOf(before), ...patch };
+                if (!(await confirmed(next, before))) {
+                    return 'skipped';
+                }
+                if (patch.enabled !== undefined) {
+                    switched = id;
+                }
+                fromForm = false;
+                refusedFilling = -1;
+                const outcome = await visit((options) =>
+                    router.put(
+                        `/settings/sign-in/oidc/${id}`,
+                        { ...payload(next), version: before.version },
+                        options,
+                    ),
+                );
+                if (outcome === 'saved') {
+                    follow(
+                        before,
+                        Object.keys(patch) as ('enabled' | 'mfa_trust')[],
+                    );
+                }
 
-            return;
-        }
-        fromForm = false;
-        // Only a form that is still current follows the own switch; one already behind stays refused.
-        const followed = picked === row.id && formVersion === row.version;
-        const filling = filled;
-        router.put(
-            `/settings/sign-in/oidc/${row.id}`,
-            { ...payload(next), version: row.version },
-            {
-                preserveScroll: true,
-                errorBag: 'oidc',
-                onSuccess: () => {
-                    if (followed && filled === filling && current) {
-                        form.enabled = current.enabled;
-                        form.mfa_trust = current.mfa_trust;
-                        formVersion = current.version;
-                    }
-                },
-                onFinish: () => showStored(row.id),
+                return outcome;
             },
-        );
+        });
     }
 
     /**
@@ -205,25 +382,42 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         if (!current || !file) {
             return;
         }
-        router.post(
-            `/settings/sign-in/oidc/${current.id}/logo`,
-            { logo: file },
-            {
-                preserveScroll: true,
-                errorBag: 'oidc',
-                forceFormData: true,
-                onFinish: () => (field.value = ''),
+        const { id, display_name: name } = current;
+        const filling = filled;
+        write({
+            id,
+            name,
+            run: async () => {
+                refusedFilling = -1;
+                const outcome = await visit(
+                    (options) =>
+                        router.post(
+                            `/settings/sign-in/oidc/${id}/logo`,
+                            { logo: file },
+                            { ...options, forceFormData: true },
+                        ),
+                    (refused) => refuse(filling, name, refused),
+                );
+                field.value = '';
+
+                return outcome;
             },
-        );
+        });
     }
 
     function removeLogo(): void {
-        if (current) {
-            router.delete(`/settings/sign-in/oidc/${current.id}/logo`, {
-                preserveScroll: true,
-                errorBag: 'oidc',
-            });
+        if (!current) {
+            return;
         }
+        const { id, display_name: name } = current;
+        write({
+            id,
+            name,
+            run: () =>
+                visit((options) =>
+                    router.delete(`/settings/sign-in/oidc/${id}/logo`, options),
+                ),
+        });
     }
 
     /** Removing takes every account's way in through the provider: a fresh second factor first. */
@@ -231,7 +425,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         if (!current) {
             return;
         }
-        const id = current.id;
+        const { id, display_name: name } = current;
         if (
             !(await ensureConfirmed(
                 'oidc_provider',
@@ -240,12 +434,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         ) {
             return;
         }
-        router.delete(`/settings/sign-in/oidc/${id}`, {
-            preserveScroll: true,
-            errorBag: 'oidc',
-            onSuccess: () => {
-                removing = false;
-                addNew();
+        write({
+            id,
+            name,
+            run: async () => {
+                const outcome = await visit((options) =>
+                    router.delete(`/settings/sign-in/oidc/${id}`, options),
+                );
+                if (outcome === 'saved') {
+                    removing = false;
+                    addNew();
+                }
+
+                return outcome;
             },
         });
     }
@@ -382,14 +583,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     bind:input={nameInput}
                     oninput={nameChanged}
                     required
-                    error={errors.display_name ?? null}
+                    error={fieldErrors.display_name ?? null}
                 />
                 <Field
                     purpose="url"
                     label={t('oidc.field.issuer')}
                     bind:value={form.issuer}
                     required
-                    error={errors.issuer ?? null}
+                    error={fieldErrors.issuer ?? null}
                     hint={t('oidc.field.issuer_hint')}
                 />
                 <Field
@@ -398,7 +599,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     bind:value={form.slug}
                     oninput={() => (slugTouched = true)}
                     required
-                    error={errors.slug ?? null}
+                    error={fieldErrors.slug ?? null}
                     hint={t('oidc.field.slug_hint')}
                 />
                 <Field
@@ -406,14 +607,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     label={t('oidc.field.client_id')}
                     bind:value={form.client_id}
                     required
-                    error={errors.client_id ?? null}
+                    error={fieldErrors.client_id ?? null}
                 />
                 <Field
                     purpose="api-key"
                     label={t('oidc.field.client_secret')}
                     bind:value={form.client_secret}
                     required={secretNeeded(form, current)}
-                    error={errors.client_secret ?? null}
+                    error={fieldErrors.client_secret ?? null}
                     hint={
                         !current?.has_secret
                             ? ''
@@ -426,14 +627,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     purpose="identifier"
                     label={t('oidc.field.scopes')}
                     bind:value={form.scopes}
-                    error={errors.scopes ?? null}
+                    error={fieldErrors.scopes ?? null}
                 />
                 <Field
                     purpose="number"
                     label={t('oidc.field.max_age')}
                     bind:value={form.max_age}
                     required
-                    error={errors.max_age ?? null}
+                    error={fieldErrors.max_age ?? null}
                     hint={t('oidc.field.max_age_hint')}
                 />
                 <Field
@@ -441,7 +642,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     label={t('oidc.field.sort_order')}
                     bind:value={form.sort_order}
                     required
-                    error={errors.sort_order ?? null}
+                    error={fieldErrors.sort_order ?? null}
                 />
             </div>
             {#if current}
@@ -472,9 +673,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             >
                 {t('oidc.field.auto_link_warning')}
             </p>
-            {#if errors.enabled && fromForm}
+            {#if fieldErrors.enabled && fromForm}
                 <p id="oidc-enabled-error" class="tr-field-error" role="alert">
-                    {errors.enabled}
+                    {fieldErrors.enabled}
                 </p>
             {/if}
             <div class="flex flex-wrap items-center gap-3">
@@ -513,7 +714,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             class="sr-only"
                             type="file"
                             accept={LOGO_TYPES}
-                            aria-describedby="oidc-logo-hint{errors.logo
+                            aria-describedby="oidc-logo-hint{fieldErrors.logo
                                 ? ' oidc-logo-error'
                                 : ''}"
                             onchange={uploadLogo}
@@ -530,9 +731,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     {/if}
                 </div>
                 <p id="oidc-logo-hint" class="tr-sub">{t('oidc.logo.hint')}</p>
-                {#if errors.logo}
+                {#if fieldErrors.logo}
                     <p id="oidc-logo-error" class="tr-field-error" role="alert">
-                        {errors.logo}
+                        {fieldErrors.logo}
                     </p>
                 {/if}
             {:else}

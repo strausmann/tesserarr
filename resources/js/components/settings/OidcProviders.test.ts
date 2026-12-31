@@ -17,6 +17,8 @@ const confirmation = vi.hoisted(() => ({
     ensureConfirmed: vi.fn(async () => true),
 }));
 vi.mock('@/lib/confirmation.svelte', () => confirmation);
+const toasted = vi.hoisted(() => vi.fn());
+vi.mock('svelte-sonner', () => ({ toast: { error: toasted } }));
 vi.mock('@inertiajs/svelte', async (original) => ({
     ...(await original<Record<string, unknown>>()),
     page: inertia.page,
@@ -25,6 +27,13 @@ vi.mock('@inertiajs/svelte', async (original) => ({
 
 const { default: OidcProviders } = await import('./OidcProviders.svelte');
 const { listed } = await import('./oidc-providers.test-support.svelte');
+// The errors of the page are reactive, as they are in the app.
+Object.defineProperty(inertia.page.props, 'errors', {
+    get: () => listed.errors,
+    set: (errors: Record<string, unknown>) => {
+        listed.errors = errors;
+    },
+});
 
 const home: OidcProviderRow = {
     id: 7,
@@ -86,6 +95,7 @@ function buttonNamed(name: string): HTMLButtonElement {
 
 beforeEach(() => {
     document.body.innerHTML = '';
+    toasted.mockClear();
     inertia.router.put.mockClear();
     inertia.router.post.mockClear();
     inertia.router.delete.mockClear();
@@ -184,6 +194,8 @@ describe('OIDC providers of the sign-in settings', () => {
             errorBag: 'oidc',
         });
 
+        await finish(0, 'onSuccess');
+
         document
             .querySelector<HTMLInputElement>('input[value="trust_if_proven"]')!
             .click();
@@ -232,8 +244,15 @@ describe('OIDC providers of the sign-in settings', () => {
             'confirmation.action.oidc_provider',
         );
         (
-            inertia.router.delete.mock.calls[0][1] as { onSuccess: () => void }
+            inertia.router.delete.mock.calls[0][1] as {
+                onSuccess: () => void;
+                onFinish: () => void;
+            }
         ).onSuccess();
+        (
+            inertia.router.delete.mock.calls[0][1] as { onFinish: () => void }
+        ).onFinish();
+        await new Promise((r) => setTimeout(r, 0));
         flushSync();
         await tick();
         expect(document.body.textContent).toContain('oidc.edit.new');
@@ -287,6 +306,11 @@ describe('OIDC providers of the sign-in settings', () => {
             expect.objectContaining({ forceFormData: true }),
         );
 
+        (
+            inertia.router.post.mock.calls[0][2] as { onFinish: () => void }
+        ).onFinish();
+        await new Promise((r) => setTimeout(r, 0));
+        await tick();
         buttonNamed('oidc.logo.remove').click();
         expect(inertia.router.delete).toHaveBeenCalledWith(
             '/settings/sign-in/oidc/7/logo',
@@ -349,7 +373,7 @@ describe('OIDC providers of the sign-in settings', () => {
         (
             inertia.router.put.mock.calls[0][2] as { onFinish: () => void }
         ).onFinish();
-        await tick();
+        await new Promise((r) => setTimeout(r, 0));
         await tick();
 
         expect(toggle.checked).toBe(true);
@@ -364,12 +388,14 @@ describe('OIDC providers of the sign-in settings', () => {
 
     const finish = async (nth: number, result: 'onSuccess' | 'onError') => {
         const options = inertia.router.put.mock.calls[nth][2] as Partial<
-            Record<'onSuccess' | 'onError' | 'onFinish', () => void>
+            Record<'onSuccess' | 'onError' | 'onFinish', (e?: unknown) => void>
         >;
-        options[result]?.();
+        options[result]?.(
+            (inertia.page.props.errors as { oidc?: unknown }).oidc ?? {},
+        );
         options.onFinish?.();
         flushSync();
-        await tick();
+        await new Promise((r) => setTimeout(r, 0));
         await tick();
     };
     const switchOf = () =>
@@ -412,7 +438,7 @@ describe('OIDC providers of the sign-in settings', () => {
         (
             inertia.router.put.mock.calls[0][2] as { onFinish: () => void }
         ).onFinish();
-        await tick();
+        await new Promise((r) => setTimeout(r, 0));
         await tick();
 
         expect(switchOf().checked).toBe(true);
@@ -426,20 +452,15 @@ describe('OIDC providers of the sign-in settings', () => {
         ];
         flushSync();
 
-        await saveForm();
-        expect(sent(0).version).toBe('state-1');
-
         switchOf().click();
-        await vi.waitFor(() =>
-            expect(inertia.router.put).toHaveBeenCalledTimes(2),
-        );
-        expect(sent(1).version).toBe('state-2');
+        await vi.waitFor(() => expect(inertia.router.put).toHaveBeenCalled());
+        expect(sent(0).version).toBe('state-2');
         // The form was behind already: the own switch does not make it current.
         listed.providers = [{ ...home, enabled: false, version: 'state-3' }];
         flushSync();
-        await finish(1, 'onSuccess');
+        await finish(0, 'onSuccess');
         await saveForm();
-        expect(sent(2).version).toBe('state-1');
+        expect(sent(1).version).toBe('state-1');
     });
 
     it('follows its own changes: a second save and a save after the own switch name the new state', async () => {
@@ -519,4 +540,201 @@ describe('OIDC providers of the sign-in settings', () => {
             });
         },
     );
+
+    const puts = (n: number) =>
+        vi.waitFor(() => expect(inertia.router.put).toHaveBeenCalledTimes(n));
+    const settle = async () => {
+        await new Promise((r) => setTimeout(r, 0));
+        flushSync();
+        await tick();
+    };
+    const answer = async (nth: number, row: Partial<OidcProviderRow>) => {
+        listed.providers = [{ ...home, ...row }];
+        flushSync();
+        await finish(nth, 'onSuccess');
+    };
+
+    it('holds the second switch back until the first is answered, and sends it with the new state', async () => {
+        await render([home]);
+        switchOf().click();
+        await puts(1);
+        switchOf().click();
+        await settle();
+        expect(inertia.router.put).toHaveBeenCalledTimes(1);
+        // The person's choice stays on screen while it waits.
+        expect(switchOf().checked).toBe(true);
+
+        await answer(0, { enabled: false, version: 'state-2' });
+        await puts(2);
+        expect(sent(1)).toMatchObject({ enabled: true, version: 'state-2' });
+        await answer(1, { enabled: true, version: 'state-3' });
+        expect(switchOf().checked).toBe(true);
+        expect(toasted).not.toHaveBeenCalled();
+    });
+
+    it('saves the form after the switch without taking the switch back', async () => {
+        await render([home]);
+        await pickHome();
+        switchOf().click();
+        await puts(1);
+        type(input('oidc.field.display_name'), 'Renamed');
+        buttonNamed('oidc.save').form!.requestSubmit();
+        await settle();
+        expect(inertia.router.put).toHaveBeenCalledTimes(1);
+
+        await answer(0, { enabled: false, version: 'state-2' });
+        await puts(2);
+        expect(sent(1)).toMatchObject({
+            display_name: 'Renamed',
+            enabled: false,
+            version: 'state-2',
+        });
+    });
+
+    it('switches after the form save with what was just saved', async () => {
+        await render([home]);
+        await pickHome();
+        type(input('oidc.field.display_name'), 'Renamed');
+        await saveForm();
+        switchOf().click();
+        await settle();
+        expect(inertia.router.put).toHaveBeenCalledTimes(1);
+
+        await answer(0, { display_name: 'Renamed', version: 'state-2' });
+        await puts(2);
+        expect(sent(1)).toMatchObject({
+            display_name: 'Renamed',
+            enabled: false,
+            version: 'state-2',
+        });
+    });
+
+    it('still sends the old state for a form that somebody else changed before', async () => {
+        await render([home]);
+        await pickHome();
+        listed.providers = [
+            { ...home, display_name: 'Theirs', version: 'state-2' },
+        ];
+        flushSync();
+        switchOf().click();
+        await puts(1);
+        buttonNamed('oidc.save').form!.requestSubmit();
+        await answer(0, {
+            display_name: 'Theirs',
+            enabled: false,
+            version: 'state-3',
+        });
+        await puts(2);
+
+        // The server refuses it.
+        expect(sent(1).version).toBe('state-1');
+    });
+
+    it.each(['onError', 'no answer'])(
+        'does not send what waited when the change before it was not saved (%s)',
+        async (how) => {
+            await render([home]);
+            await pickHome();
+            switchOf().click();
+            await puts(1);
+            switchOf().click();
+            buttonNamed('oidc.save').form!.requestSubmit();
+            await settle();
+            if (how === 'onError') {
+                await finish(0, 'onError');
+            } else {
+                (
+                    inertia.router.put.mock.calls[0][2] as {
+                        onFinish: () => void;
+                    }
+                ).onFinish();
+            }
+            await settle();
+
+            expect(inertia.router.put).toHaveBeenCalledTimes(1);
+            expect(switchOf().checked).toBe(true);
+            expect(toasted).toHaveBeenCalledExactlyOnceWith('oidc.not_sent');
+            expect(buttonNamed('oidc.save').disabled).toBe(false);
+        },
+    );
+
+    const office = {
+        ...home,
+        id: 8,
+        slug: 'office',
+        display_name: 'Office',
+        version: 'office-1',
+    };
+    const pickOffice = async () => {
+        (document.getElementById('oidc-8') as HTMLAnchorElement).click();
+        flushSync();
+        await tick();
+    };
+    const scopesError = () => document.body.textContent?.includes('bad scopes');
+
+    it('reports a refusal that arrives for another provider by name, not at its fields', async () => {
+        await render([home, office]);
+        await pickHome();
+        await saveForm();
+        await pickOffice();
+        inertia.page.props.errors = { oidc: { scopes: 'bad scopes' } };
+        await finish(0, 'onError');
+
+        expect(scopesError()).toBe(false);
+        expect(toasted).toHaveBeenCalledExactlyOnceWith('oidc.refused_for');
+    });
+
+    it('takes a refusal away when another provider is picked', async () => {
+        await render([home, office]);
+        await pickHome();
+        await saveForm();
+        inertia.page.props.errors = { oidc: { scopes: 'bad scopes' } };
+        await finish(0, 'onError');
+        await pickOffice();
+
+        expect(scopesError()).toBe(false);
+        expect(toasted).not.toHaveBeenCalled();
+    });
+
+    it('keeps the old state for the same provider picked again while its save was running', async () => {
+        await render([home, office]);
+        await pickHome();
+        type(input('oidc.field.display_name'), 'Renamed');
+        await saveForm();
+        await pickOffice();
+        await pickHome();
+        listed.providers = [
+            { ...home, display_name: 'Renamed', version: 'state-2' },
+            office,
+        ];
+        flushSync();
+        await finish(0, 'onSuccess');
+        await saveForm();
+
+        // It shows the old name: saving it must not quietly take the change back.
+        expect(sent(1)).toMatchObject({
+            display_name: 'Home',
+            version: 'state-1',
+        });
+    });
+
+    it('leaves the save button usable while the confirmation is asked, and saves once', async () => {
+        let confirm = (_done: boolean): void => {};
+        confirmation.ensureConfirmed.mockImplementationOnce(
+            () => new Promise<boolean>((resolve) => (confirm = resolve)),
+        );
+        await render([home]);
+        await pickHome();
+        type(input('oidc.field.client_id'), 'other-client');
+        buttonNamed('oidc.save').form!.requestSubmit();
+        await settle();
+
+        // The dialog returns the focus to the button, which has to take it.
+        expect(buttonNamed('oidc.save').disabled).toBe(false);
+        buttonNamed('oidc.save').form!.requestSubmit();
+        confirm(true);
+        await settle();
+        expect(inertia.router.put).toHaveBeenCalledTimes(1);
+        expect(buttonNamed('oidc.save').disabled).toBe(true);
+    });
 });

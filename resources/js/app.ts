@@ -7,6 +7,7 @@ import SettingsLayout from '@/layouts/settings/Layout.svelte';
 import { pageNonce } from '@/lib/csp';
 import { watchDoor } from '@/lib/door.svelte';
 import { initializeFlashToast } from '@/lib/flash-toast';
+import { keepFocus } from '@/lib/keep-focus';
 import { guardHistory, noteAccount, timeRequests } from '@/lib/history-guard';
 import { applyDocumentLanguage } from '@/lib/i18n';
 import { initializeTheme, setDefaultAppearance } from '@/lib/theme.svelte';
@@ -52,6 +53,9 @@ initializeTheme();
 
 // This will listen for flash toast data from the server...
 initializeFlashToast();
+
+// A form's button keeps the focus over the request that disables it.
+keepFocus(document);
 
 // The visible area as --vvh and --vv-top, for everything fixed or sized to the
 // screen (lib/viewport.ts), on every page, including the sign-in.
