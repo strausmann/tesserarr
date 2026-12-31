@@ -113,7 +113,8 @@ A database without such a record, one from an earlier preview, is taken as compl
 ## Roll back
 
 Migrations only go forward. To go back after an upgrade that migrated, restore a backup from before the migration and
-start the **previous** image. Everything entered after the backup was taken is lost.
+start the **previous** image. Everything entered after the backup was taken is lost. What was taken away since is not
+simply given back, see [what a restore ends and takes over](#what-a-restore-ends-and-takes-over).
 
 Stop the application and list the backups while `TESSERARR_IMAGE_TAG` still names the new version:
 
@@ -139,6 +140,12 @@ docker compose run --rm --no-deps migrate artisan tesserarr:restore pre-migrate-
 ```text
 Restoring pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.82.dump into a new database …
 Restored pre-migrate-20261229T221507.454927Z-b808d6cf-0.1.0-rc.82.dump. The database as it was is kept as tesserarr_before_20261230120000.
+Once everything is fine you can remove it: docker compose exec postgres dropdb -U tesserarr tesserarr_before_20261230120000
+Ended in the restored database: 3 session(s), 1 open invitation(s), 0 confirmation link(s), 0 pending request(s), 0 waiting mail(s).
+Everybody has to sign in again.
+Taken over from the current database:
+  API token revoked again: #12 "old laptop" (account #3)
+  Satellite revoked again: #2 "cellar"
 ```
 
 The command reads the file first and writes into a new database. Only when that worked it renames the database in use
@@ -164,6 +171,96 @@ Once everything is fine, remove the kept database with the name from the output:
 ```bash
 docker compose exec postgres dropdb -U tesserarr tesserarr_before_20261230120000
 ```
+
+If you rename the kept database back by hand instead of restoring a backup with the command, old sign-ins, links,
+tokens and locks come back as they were then, and nothing reconciles them. Before you start the application, run
+`docker compose run --rm --no-deps migrate artisan tesserarr:restore --after-manual-restore` to end sessions and open
+links, then revoke and lock again by hand what you had revoked or locked since.
+
+### What a restore ends and takes over
+
+A backup holds the state of one moment. Without more, restoring it would bring back every token revoked since and every
+account locked since. So the command reconciles the new database before it puts it in use.
+
+It always ends, in the restored database:
+
+- every session and every "remember me", wherever sessions are kept: everybody signs in again,
+- open invitations, recovery links and setup links,
+- links to confirm an address, the address changes waiting for them, requests to link an identity, and mails that
+  still wait to be sent.
+
+It then compares with the database that was in use, which it only reads and reads in full before the backup is loaded,
+and takes over:
+
+- API tokens and satellites revoked since the backup,
+- accounts locked since the backup,
+- accounts removed since the backup: they come back, locked,
+- sign-in methods and sign-in providers switched off or removed since the backup, and providers whose issuer was
+  changed since: they are switched off.
+
+The comparison errs on the side of less access: a token, satellite or account that the backup holds and the current
+database does not is treated as revoked or removed, even when that is because you restored an older backup before.
+It never leaves the instance without an operator. When every active operator would be locked, exactly one stays open
+and the command names it: check its password, second factors and identities at once. It takes one who can sign in with
+what is switched on today; only when there is none, one for whom a way has to stay on. Among those it prefers an account
+that still exists, then the one seen last.
+
+A method or provider stays on, with a warning, only when it is the last way an operator has to sign in. When no operator
+can sign in after the restore, the command says so and names the way back:
+
+```bash
+docker compose run --rm --no-deps migrate artisan tesserarr:invite:recovery --id=3
+```
+
+Add `--enable-password` when the command suggests it: a recovery link sets a password or a passkey, so one of the two
+has to be switched on. The password sign-in is switched on only when the link is issued.
+
+Some things come back and are **not** changed, because you may be restoring to undo exactly that. The command lists
+them per account, with the command or page to take them away:
+
+- passkeys, authenticator apps and sign-in identities removed or replaced since the backup,
+- passwords changed and recovery codes used since the backup,
+- a second factor set up since the backup, which is gone: the account signs in without one again,
+- access rules removed since the backup, or switched off since because their folder was gone,
+- roles and rights taken since the backup,
+- second factor rules that were stricter: the second factor for everybody, how far a sign-in method or provider is
+  trusted, linking accounts by e-mail address.
+
+Suggested commands name accounts and rules by their number only, so that they can be copied as they are:
+
+```bash
+docker compose run --rm --no-deps migrate artisan tesserarr:user:lock --id=3
+docker compose run --rm --no-deps migrate artisan tesserarr:grant:set --rule=7 --remove
+```
+
+To see the same list beforehand, without changing anything and while the application runs:
+
+```bash
+docker compose run --rm --no-deps migrate artisan tesserarr:restore <file> --dry-run
+```
+
+The result is also an entry in the [audit log](/tesserarr/admin/audit-log/) of the restored database.
+
+**Check by hand afterwards.** Share settings, connections and their keys, mail settings and general settings are not
+compared: what you changed since the backup is back as it was. What was created after the backup, such as accounts,
+tokens or satellites, is gone and has to be created again.
+
+### When the current database cannot be compared
+
+The command refuses and changes nothing when the database in use holds no accounts, cannot be read, or belongs to
+another installation (every installation has its own number, which travels with its backups). It also stops when the
+connection is lost while the database is being read; run it again then. A backup made before installations had a number
+is refused too when it shares no account, token or satellite with the database in use, as after a move.
+
+When that is expected, for example because the database is damaged or you move a backup to an installation that was set
+up anew, say so:
+
+```bash
+docker compose run --rm --no-deps migrate artisan tesserarr:restore <file> --without-comparison
+```
+
+Nothing is taken over then: tokens, satellites and accounts revoked, locked or removed since the backup are back. Go
+through them by hand.
 
 ### When the connection to the database server is lost
 
@@ -218,13 +315,18 @@ version that last ran (or a newer one), then:
 ```bash
 docker compose up -d --wait postgres
 docker compose exec -T postgres pg_restore --exit-on-error --no-owner -U tesserarr -d tesserarr < tesserarr.dump
+docker compose run --rm --no-deps migrate artisan tesserarr:restore --after-manual-restore
 docker compose up -d --wait
 ```
 
+`pg_restore` puts everything back as it was, sessions and open links included. The third command ends those, before the
+application starts. It has nothing to compare with: revoke by hand what you had revoked, locked or removed after the dump
+was taken, see the list [above](#what-a-restore-ends-and-takes-over).
+
 Then [check that the keys fit the data](#check-the-keys).
 
-Satellites and API tokens keep working: the database holds their hashes. Passkeys work as long as `APP_URL` has the same
-host name.
+Satellites and API tokens that existed when the dump was taken work again, also ones revoked later: the database holds
+their hashes. Passkeys work as long as `APP_URL` has the same host name.
 
 ## Check the keys
 

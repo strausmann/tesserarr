@@ -11,9 +11,11 @@ use App\Privacy\EmailNormalizer;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\Encryption\Encrypter;
+use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionResolverInterface;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\SendQueuedMailable;
+use Illuminate\Notifications\SendQueuedNotifications;
 
 /**
  * Takes the mail of a removed account out of the queue (ADR-0025): every
@@ -69,6 +71,30 @@ final class MailQueuePurge
                 }
             }
         }
+    }
+
+    /**
+     * Drops every queued or failed mail and notification of $db, the database a
+     * restore brought back (ADR-0034): their links are void there, and a failed
+     * one could be retried. The tables are those of the configuration, the
+     * database is the given one. Returns how many.
+     */
+    public function discardAll(Connection $db): int
+    {
+        $count = 0;
+        foreach ($this->tables() as [, $table, $failed]) {
+            if (! $db->getSchemaBuilder()->hasTable($table)) {
+                continue;
+            }
+            foreach ($db->table($table)->orderBy('id')->cursor() as $row) {
+                $data = json_decode((string) $row->payload, true);
+                if (in_array(is_array($data) ? ($data['data']['commandName'] ?? null) : null, [SendQueuedMailable::class, SendQueuedNotifications::class], true)) {
+                    $count += $db->table($table)->where('id', $row->id)->delete();
+                }
+            }
+        }
+
+        return $count;
     }
 
     /**

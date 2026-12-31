@@ -65,3 +65,4 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0030](0030-containing-an-account.md) | What ends when an account is contained, and what needs a fresh confirmation | proposed | 2026-12-30 |
 | [0031](0031-stored-secrets-stay-with-their-target.md) | A stored secret stays with its target, and every answer from outside is limited | proposed | 2026-12-30 |
 | [0033](0033-each-process-gets-only-the-secrets-it-needs.md) | Each process gets only the secrets it needs, and production does not start without them | proposed | 2026-12-30 |
+| [0034](0034-a-restore-does-not-bring-access-back.md) | A restore does not bring revoked access back | proposed | 2026-12-30 |

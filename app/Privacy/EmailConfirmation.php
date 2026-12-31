@@ -25,6 +25,7 @@ use App\Mfa\SecurityAction;
 use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Cache\RateLimiter;
+use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Date;
@@ -608,6 +609,24 @@ final class EmailConfirmation
                 $this->dropReservationOf((int) $userId);
             }
         }
+    }
+
+    /**
+     * Drops every address change still waiting in $db, the database a restore
+     * brought back (ADR-0034), as containing an account drops its own
+     * (ADR-0030); confirmed addresses stay. The caller voids the links.
+     * Returns the number of claims dropped.
+     */
+    public static function dropAllPendingIn(Connection $db): int
+    {
+        if (! $db->getSchemaBuilder()->hasTable('account_email_claims')) {
+            return 0;
+        }
+        $dropped = $db->table('account_email_claims')->where('kind', 'pending')->delete();
+        $db->table('users')->whereNotNull('pending_email_reserved_until')
+            ->update(['pending_email' => null, 'pending_email_bidx' => null, 'pending_email_reserved_until' => null]);
+
+        return $dropped;
     }
 
     /** Frees the reservation of an account and voids its open links. Returns the number of claims freed. */

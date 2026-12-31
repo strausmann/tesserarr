@@ -79,7 +79,7 @@ Give or take away the grant on one folder of a media share, for one account or f
 ### Usage
 
 ```text
-tesserarr:grant:set [--share [SHARE]] [--share-id [SHARE-ID]] [--whole-share] [--user [USER]] [--remove] [--] [<path>]
+tesserarr:grant:set [--share [SHARE]] [--share-id [SHARE-ID]] [--whole-share] [--user [USER]] [--remove] [--rule [RULE]] [--] [<path>]
 ```
 
 ### Arguments
@@ -97,6 +97,7 @@ tesserarr:grant:set [--share [SHARE]] [--share-id [SHARE-ID]] [--whole-share] [-
 | `--whole-share` | the rule is for the whole share, not for a folder (an empty path is refused) |  |
 | `--user` | the account, by username; leave it out for the default grant (everybody) |  |
 | `--remove` | take the rule away instead of giving it |  |
+| `--rule` | with --remove, the number of the rule, instead of folder, share and account |  |
 
 ## `tesserarr:health`
 
@@ -163,19 +164,21 @@ Issue a recovery invitation: a link that adds a sign-in method to an existing ac
 ### Usage
 
 ```text
-tesserarr:invite:recovery [--days [DAYS]] [--mail] [--] <username>
+tesserarr:invite:recovery [--id [ID]] [--enable-password] [--days [DAYS]] [--mail] [--] [<username>]
 ```
 
 ### Arguments
 
 | Argument | Required | Description |
 | --- | --- | --- |
-| `username` | yes | the account that gets a new way in |
+| `username` | no | the account that gets a new way in |
 
 ### Options
 
 | Option | Description | Default |
 | --- | --- | --- |
+| `--id` | the account by its number, instead of the username |  |
+| `--enable-password` | switch the sign-in with a password on with the invitation, when a link could not be used without it |  |
 | `--days` | how many days the link stays valid, 1 to 3 (default: one day) |  |
 | `--mail` | also send the link to the confirmed address of the account, encrypted to its PGP key when it has one |  |
 
@@ -255,7 +258,7 @@ Restore a backup into the database; the current database is kept under another n
 ### Usage
 
 ```text
-tesserarr:restore [--remove-leftovers] [--database-timeout [DATABASE-TIMEOUT]] [--] [<file>]
+tesserarr:restore [--remove-leftovers] [--dry-run] [--without-comparison] [--after-manual-restore] [--database-timeout [DATABASE-TIMEOUT]] [--] [<file>]
 ```
 
 ### Arguments
@@ -269,6 +272,9 @@ tesserarr:restore [--remove-leftovers] [--database-timeout [DATABASE-TIMEOUT]] [
 | Option | Description | Default |
 | --- | --- | --- |
 | `--remove-leftovers` | drop the databases an interrupted restore left behind |  |
+| `--dry-run` | show what a restore of the file would end and take over, without changing anything |  |
+| `--without-comparison` | restore although the current database cannot be compared (empty, unreadable or of another installation) |  |
+| `--after-manual-restore` | after a restore with pg_restore, end sessions, open invitations and links in the database |  |
 | `--database-timeout` | seconds to wait for the database server to answer | `60` |
 
 ## `tesserarr:role:assign`
@@ -476,14 +482,20 @@ Lock an account: it is signed out and cannot sign in or use its tokens; keeps at
 ### Usage
 
 ```text
-tesserarr:user:lock <username>
+tesserarr:user:lock [--id [ID]] [--] [<username>]
 ```
 
 ### Arguments
 
 | Argument | Required | Description |
 | --- | --- | --- |
-| `username` | yes | the account, by username (never an e-mail address) |
+| `username` | no | the account, by username (never an e-mail address) |
+
+### Options
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--id` | the account by its number, instead of the username |  |
 
 ## `tesserarr:user:unlock`
 
@@ -492,11 +504,17 @@ Unlock a locked account
 ### Usage
 
 ```text
-tesserarr:user:unlock <username>
+tesserarr:user:unlock [--id [ID]] [--] [<username>]
 ```
 
 ### Arguments
 
 | Argument | Required | Description |
 | --- | --- | --- |
-| `username` | yes | the account, by username (never an e-mail address) |
+| `username` | no | the account, by username (never an e-mail address) |
+
+### Options
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--id` | the account by its number, instead of the username |  |

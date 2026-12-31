@@ -11,11 +11,16 @@ use App\Audit\Actor;
 use App\Console\Commands\Concerns\FindsAccounts;
 use App\Console\Commands\Concerns\MailsInvitations;
 use App\Console\Commands\Concerns\ReadsInvitationDays;
+use App\Identity\LoginMethod;
+use App\Identity\LoginMethodSettings;
 use App\Invitations\InvalidInvitationRequest;
 use App\Invitations\InvitationKind;
 use App\Invitations\InvitationService;
+use App\Invitations\IssuedInvitation;
 use App\Mail\InvitationMailer;
+use App\Settings\Settings;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Issues a recovery invitation (Spec 9.3, last resort): the link binds a new
@@ -28,28 +33,42 @@ final class InviteRecovery extends Command
     use FindsAccounts, MailsInvitations, ReadsInvitationDays;
 
     protected $signature = 'tesserarr:invite:recovery
-        {username : the account that gets a new way in}
+        {username? : the account that gets a new way in}
+        {--id= : the account by its number, instead of the username}
+        {--enable-password : switch the sign-in with a password on with the invitation, when a link could not be used without it}
         {--days= : how many days the link stays valid, 1 to 3 (default: one day)}
         {--mail : also send the link to the confirmed address of the account, encrypted to its PGP key when it has one}';
 
     protected $description = 'Issue a recovery invitation: a link that adds a sign-in method to an existing account';
 
-    public function handle(InvitationService $invitations, InvitationMailer $mailer): int
+    public function handle(InvitationService $invitations, InvitationMailer $mailer, Settings $settings): int
     {
-        $user = $this->findAccount((string) $this->argument('username'));
+        $user = $this->findNamedAccount($this->argument('username'), $this->option('id'));
         [$valid, $ttl] = $this->invitationDays();
         if ($user === null || ! $valid) {
             return self::FAILURE;
         }
+        $enable = $this->option('enable-password') === true;
 
         try {
-            $issued = $invitations->issue(Actor::console(), InvitationKind::Recovery, $user, $ttl);
+            // One transaction: no invitation, no change to the sign-in methods.
+            $issued = DB::transaction(function () use ($invitations, $settings, $user, $ttl, $enable): IssuedInvitation {
+                $issued = $invitations->issue(Actor::console(), InvitationKind::Recovery, $user, $ttl);
+                if ($enable) {
+                    $settings->set(LoginMethodSettings::key(LoginMethod::Password), true, Actor::console());
+                }
+
+                return $issued;
+            });
         } catch (InvalidInvitationRequest) {
             $this->error(sprintf('A recovery invitation is valid for at most %d days.', intdiv(InvitationService::RECOVERY_MAX_HOURS, 24)));
 
             return self::FAILURE;
         }
 
+        if ($enable) {
+            $this->info('The sign-in with a password is switched on.');
+        }
         $this->info(sprintf('Recovery invitation %d for %s, valid until %s:', $issued->invitation->id, $this->describe($user), $issued->invitation->expires_at->toIso8601String()));
         $this->line($issued->url);
         if ($this->option('mail') === true) {
