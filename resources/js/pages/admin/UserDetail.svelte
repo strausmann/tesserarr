@@ -60,7 +60,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         entries,
         shares,
         removal,
-        mailHeld = false,
+        mailHold = null,
         mfa,
     }: {
         account: {
@@ -81,7 +81,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         entries: ActivityEntry[] | null;
         shares: SharesView | null;
         removal: RemovalPreview | null;
-        mailHeld?: boolean;
+        mailHold?: { kept: 'nothing' | 'links' | 'everything' } | null;
         mfa: Mfa;
     } = $props();
 
@@ -347,9 +347,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {t('users.detail.contact')}
         </h2>
         <p class="tr-sub">{t('users.detail.contact_lead')}</p>
-        {#if mailHeld}
+        {#if mailHold}
             <p class="tr-note" role="note">
-                {t('users.detail.mail_held', { name: shown })}
+                {t(
+                    mailHold.kept === 'everything'
+                        ? 'users.detail.mail_held_key_only'
+                        : 'users.detail.mail_held',
+                    { name: shown },
+                )}
+                {#if mailHold.kept === 'links'}
+                    {t('users.detail.mail_held_links')}
+                {/if}
             </p>
         {/if}
         <AccountEmailForm

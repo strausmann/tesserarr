@@ -426,9 +426,9 @@ final class MailSetup
             throw new MailSetupFailed($account->state === MailAccount::REAUTH_REQUIRED ? 'reauth_required' : 'mail_not_configured');
         }
         if (WithoutKeyPolicy::heldBack($operator->id)) {
-            $this->audit->record(AuditAction::MailTested, $by, $account, ['transport' => $account->transport, 'reason' => 'key_invalid', 'key' => 'held'], AuditOutcome::Denied);
+            $this->audit->record(AuditAction::MailTested, $by, $account, ['transport' => $account->transport, 'reason' => 'held'], AuditOutcome::Denied);
 
-            throw new MailSetupFailed('key_invalid');
+            throw new MailSetupFailed('held');
         }
         // A stored key that expired or was revoked since fails the mail when
         // it is built: checked first, so the page names the reason.

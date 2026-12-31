@@ -18,6 +18,7 @@ final readonly class RestoreOutcome
     public function __construct(
         public EndedAccess $ended,
         public ?CarryOverResult $carried,
+        public ?UncomparedKeys $keys = null,
     ) {}
 
     /** @return list<array{0: 'line'|'warn', 1: string}> */
@@ -26,6 +27,9 @@ final readonly class RestoreOutcome
         $lines = [['line', ($preview ? 'A restore would end: ' : 'Ended in the restored database: ').$this->ended->summary()]];
         $lines[] = ['line', $preview ? 'Everybody would have to sign in again.' : 'Everybody has to sign in again.'];
         $carried = $this->carried;
+        foreach ($this->keys?->lines($preview) ?? [] as $line) {
+            $lines[] = ['warn', $line];
+        }
         if ($carried === null) {
             return $lines;
         }
@@ -65,7 +69,7 @@ final readonly class RestoreOutcome
                     'account' => '  PGP key taken out, account removed since the backup: #%d %s%s',
                     'replaced' => '  PGP key of today taken over, replaced since the backup: #%d %s%s',
                     'added' => '  PGP key of today taken over, set up since the backup: #%d %s%s',
-                    'held' => '  Mail held back until a PGP key is stored: #%d %s%s. The account stores one on its Account page.',
+                    'held' => '  Unencrypted mail held back: #%d %s%s. The Account page of the account says how to end that.',
                 },
                 $row['id'],
                 TerminalText::safe($row['username']),

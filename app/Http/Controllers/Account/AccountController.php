@@ -117,8 +117,8 @@ final class AccountController extends Controller
             // The key holds the address and stays on the server; the page shows
             // its fingerprint and whether it still encrypts (expired, revoked …).
             'pgp' => self::pgpKey($user),
-            // A restore held mail without a key back (ADR-0034); null without a hold.
-            'mailHold' => $user->mail_held_at === null ? null : ['withheld' => WithoutKeyPolicy::current(app(Settings::class)) === WithoutKeyPolicy::Withhold],
+            // A restore held unencrypted mail back (ADR-0034); null without a hold.
+            'mailHold' => WithoutKeyPolicy::holdOn(app(Settings::class), $user->id),
             'activity' => $this->presenter->present(
                 AuditPresenter::involving($user)->orderByDesc('id')->limit(self::RECENT_ACTIVITY)->get(),
             ),

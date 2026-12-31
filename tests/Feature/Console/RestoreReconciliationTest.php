@@ -1187,7 +1187,7 @@ it('holds mail back when today\'s key cannot be taken over, until a key is store
     $output = restoreOutput();
 
     foreach ([$preview, $output] as $text) {
-        expect($text)->toContain('Mail held back until a PGP key is stored: #'.$user->id.' private')->toContain('Account page');
+        expect($text)->toContain('Unencrypted mail held back: #'.$user->id.' private')->toContain('Account page');
     }
     DB::purge('rec');
     $restored = User::query()->findOrFail($user->id);
@@ -1218,7 +1218,7 @@ it('holds mail back where the backup is from before PGP keys could be stored', f
 
     $output = restoreOutput();
 
-    expect($output)->toContain('Mail held back until a PGP key is stored: #'.$this->operator->id)
+    expect($output)->toContain('Unencrypted mail held back: #'.$this->operator->id)
         ->and(DB::table('users')->value('mail_held_at'))->not->toBeNull()
         // The migrations that bring the columns still run afterwards.
         ->and(Artisan::call('migrate', ['--database' => 'rec', '--force' => true]))->toBe(0);
@@ -1268,3 +1268,32 @@ it('names the recovery with a passkey for an operator whose factor changed since
         ->toContain('with a new passkey, not with a password')
         ->not->toContain('tesserarr:invite:recovery --id='.$plain->id);
 });
+
+it('says that the PGP keys of the backup apply where nothing was compared', function (string $way, bool $withhold) {
+    $with = account('keyed');
+    storeKey($with, 'armored-old', 'ABAB000000000000000000000000000000000009');
+    account('keyless');
+    if ($withhold) {
+        switched(WithoutKeyPolicy::SETTING, 'withhold');
+    }
+    takeBackup($this->live, $this->snapshot);
+    // Another installation today, so there is nothing to compare with.
+    DB::table('instance_identity')->update(['instance_uuid' => (string) Str::uuid()]);
+
+    if ($way === 'by hand') {
+        expect(Artisan::call('tesserarr:restore', ['--after-manual-restore' => true]))->toBe(0);
+        $output = Artisan::output();
+    } else {
+        $output = restoreOutput(['--without-comparison' => true]);
+    }
+
+    expect($output)->toContain('PGP keys were not compared')
+        ->toContain('with a key: 1, without: 2')
+        ->toContain('mail.without_key: '.($withhold ? 'withhold' : 'send_plain'))
+        ->not->toContain('armored-old');
+    DB::purge('rec');
+    $row = DB::table('users')->where('id', $with->id)->first();
+    expect($row->pgp_public_key)->not->toBeNull()
+        ->and($row->pgp_key_facts)->toBeNull()
+        ->and(AuditEntry::query()->where('action', 'database.restore')->sole()->context['pgp_unchecked'])->toBe(1);
+})->with(['without comparison', 'by hand'])->with([false, true]);

@@ -54,7 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         security: { passkeys: number; two_factor: boolean };
         ways: Ways;
         pgp?: { fingerprint: string | null; state?: string | null };
-        mailHold?: { withheld: boolean } | null;
+        mailHold?: { kept: 'nothing' | 'links' | 'everything' } | null;
         activity: ActivityEntry[];
     } = $props();
 
@@ -80,9 +80,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         </Link>
     </header>
 
-    {#if mailHold}
-        <MailHeldNotice withheld={mailHold.withheld} />
-    {/if}
+    <MailHeldNotice hold={mailHold} />
 
     <div class="tr-settings-grid tr-settings-grid--two">
         <section aria-labelledby="h-email" class="tr-panel">

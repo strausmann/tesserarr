@@ -175,7 +175,8 @@ docker compose exec postgres dropdb -U tesserarr tesserarr_before_20261230120000
 If you rename the kept database back by hand instead of restoring a backup with the command, old sign-ins, links,
 tokens and locks come back as they were then, and nothing reconciles them. Before you start the application, run
 `docker compose run --rm --no-deps migrate artisan tesserarr:restore --after-manual-restore` to end sessions and open
-links, then revoke and lock again by hand what you had revoked or locked since.
+links, then revoke and lock again by hand what you had revoked or locked since. The PGP keys are those of the backup
+then: check them by hand too.
 
 ### What a restore ends and takes over
 
@@ -273,7 +274,9 @@ up anew, say so:
 docker compose run --rm --no-deps migrate artisan tesserarr:restore <file> --without-comparison
 ```
 
-Nothing is taken over then: tokens, satellites and accounts revoked, locked or removed since the backup are back. Go
+Nothing is taken over then: tokens, satellites and accounts revoked, locked or removed since the backup are back, and
+the PGP keys of the backup apply, also one its owner replaced or removed since. The command marks each key as not checked
+and names how many accounts have one and what `mail.without_key` says. Go
 through them by hand.
 
 ### When the connection to the database server is lost

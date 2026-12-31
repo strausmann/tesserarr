@@ -168,8 +168,10 @@ subject stays readable, the text and the link exist only encrypted.
   the key are used for this one mail and are not stored with the invitation.
 
 **Recipients without a PGP key:** choose whether invitation and recovery mail to them goes out **unencrypted** (the default) or **not at all**.
-The setting covers only these two: the link that confirms an address and the notices to an account are always sent,
-unencrypted when the account has no key.
+The setting covers only these two: the link that confirms an address and the notices to an account are sent,
+unencrypted when the account has no key. The exception is an account that a restore holds back
+([Backups and upgrades](/tesserarr/admin/backups-and-upgrades/)): nothing is mailed to it unencrypted until it stores
+a key or its owner goes on without one.
 With **Do not send**, the invitation is still made, the dialog and the command line show the link to pass on, and the
 audit log records `mail.withheld_no_key`.
 

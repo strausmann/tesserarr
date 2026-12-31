@@ -4,6 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script lang="ts">
     import { page, router } from '@inertiajs/svelte';
+    import { tick } from 'svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
     import { fingerprintGroups, looksLikePublicKey } from '@/lib/pgp';
@@ -41,6 +42,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let armored = $state('');
     let busy = $state(false);
     let confirmRemove = $state(false);
+    let confirmButton = $state<HTMLButtonElement>();
+    let removeButton = $state<HTMLButtonElement>();
+
+    /** The focus follows the question and comes back when it is taken back. */
+    async function ask(value: boolean): Promise<void> {
+        confirmRemove = value;
+        await tick();
+        (value ? confirmButton : removeButton)?.focus();
+    }
     const plausible = $derived(looksLikePublicKey(armored));
 
     // The key decides whether mail to the account is encrypted: a fresh
@@ -78,6 +88,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         busy = true;
         router.delete('/account/pgp-key', {
             preserveScroll: true,
+            // The stored key and its buttons are gone; the field for the next one takes the focus.
+            onSuccess: async () => {
+                await tick();
+                document.getElementById('pgp-key')?.focus();
+            },
             onFinish: () => {
                 busy = false;
                 confirmRemove = false;
@@ -118,6 +133,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     type="button"
                     class="tr-button tr-button--danger"
                     disabled={busy}
+                    bind:this={confirmButton}
                     onclick={remove}
                 >
                     {t('account.pgp.remove_confirm')}
@@ -125,7 +141,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <button
                     type="button"
                     class="tr-button"
-                    onclick={() => (confirmRemove = false)}
+                    onclick={() => ask(false)}
                 >
                     {t('account.pgp.cancel')}
                 </button>
@@ -133,7 +149,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <button
                     type="button"
                     class="tr-button"
-                    onclick={() => (confirmRemove = true)}
+                    bind:this={removeButton}
+                    onclick={() => ask(true)}
                 >
                     {t('account.pgp.remove')}
                 </button>

@@ -185,7 +185,9 @@ Empfänger einen Schlüssel hat: Der Betreff bleibt lesbar, Text und Link gibt e
   ein. Adresse und Schlüssel werden nur für diese eine Mail verwendet und nicht mit der Einladung gespeichert.
 
 **Empfänger ohne PGP-Schlüssel:** Die Einstellung gilt nur für Einladungs- und Wiederherstellungsmails; der Link zum
-Bestätigen einer Adresse und die Hinweise an ein Konto gehen immer hinaus, ohne Schlüssel unverschlüsselt.
+Bestätigen einer Adresse und die Hinweise an ein Konto gehen hinaus, ohne Schlüssel unverschlüsselt. Ausgenommen ist ein
+Konto, das eine Wiederherstellung zurückhält ([Sicherungen und Aktualisierungen](/tesserarr/de/admin/backups-and-upgrades/)):
+An dieses geht nichts unverschlüsselt, bis es einen Schlüssel hinterlegt oder der Inhaber ohne Schlüssel weitermacht.
 Du legst fest, ob solche Einladungen **unverschlüsselt** hinausgehen (Standard) oder
 **gar nicht**. Mit **Nicht senden** wird die Einladung trotzdem erstellt, Dialog und Kommandozeile zeigen den Link zum
 Weitergeben, und das Protokoll vermerkt `mail.withheld_no_key`.

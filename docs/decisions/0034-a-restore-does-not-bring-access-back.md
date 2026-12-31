@@ -48,6 +48,8 @@ would return in the state of the backup, undoing every revocation made since.
     it stores a key, whatever `mail.without_key` says, or until its owner goes on without one (a fresh confirmation,
     logged; then `mail.without_key` applies). The owner and the Users page see the hold. A key the owner removed stays
     removed, as does the key of an account removed since. When mail without a key is withheld today, it stays withheld.
+11. Without a comparison (`--without-comparison`, `--after-manual-restore`) the keys of the backup apply. Each is marked
+    as not checked, and the output counts the accounts with and without a key and names `mail.without_key`.
 
 ## Rejected alternatives
 

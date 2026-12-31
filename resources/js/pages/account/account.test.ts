@@ -113,7 +113,7 @@ describe('My account', () => {
 
         void unmount(app!);
         document.body.innerHTML = '';
-        await render(Index, indexProps({ mailHold: { withheld: false } }));
+        await render(Index, indexProps({ mailHold: { kept: 'nothing' } }));
         expect(document.getElementById('h-mail-hold')).not.toBeNull();
     });
 
@@ -421,10 +421,28 @@ describe('User detail', () => {
 
         void unmount(app!);
         document.body.innerHTML = '';
-        await render(UserDetail, props({ mailHeld: true }), {
+        await render(UserDetail, props({ mailHold: { kept: 'nothing' } }), {
             permissions: ['users.view'],
         });
         expect(document.body.textContent).toContain('users.detail.mail_held');
+
+        void unmount(app!);
+        document.body.innerHTML = '';
+        await render(UserDetail, props({ mailHold: { kept: 'everything' } }), {
+            permissions: ['users.view'],
+        });
+        expect(document.body.textContent).toContain(
+            'users.detail.mail_held_key_only',
+        );
+
+        void unmount(app!);
+        document.body.innerHTML = '';
+        await render(UserDetail, props({ mailHold: { kept: 'links' } }), {
+            permissions: ['users.view'],
+        });
+        expect(document.body.textContent).toContain(
+            'users.detail.mail_held_links',
+        );
     });
 
     it.each(['switched_off', 'no_transport', 'reauth_required'])(

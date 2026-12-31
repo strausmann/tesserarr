@@ -30,11 +30,13 @@ const settle = async () => {
     flushSync();
 };
 
-async function render(withheld: boolean): Promise<void> {
+async function render(
+    hold: { kept: 'nothing' | 'links' | 'everything' } | null,
+): Promise<void> {
     inertia.page.props = { translations: {}, errors: {} };
     app = mount(MailHeldNotice as Component<Record<string, unknown>>, {
         target: document.body,
-        props: { withheld },
+        props: { hold },
     });
     flushSync();
     await tick();
@@ -64,7 +66,7 @@ describe('mail held back', () => {
     it('leads to the key field', async () => {
         const field = document.createElement('textarea');
         field.id = 'pgp-key';
-        await render(false);
+        await render({ kept: 'nothing' });
         document.body.append(field);
 
         button('account.pgp.hold.store')!.click();
@@ -73,7 +75,7 @@ describe('mail held back', () => {
     });
 
     it('goes on without a key only after a second click and a fresh confirmation', async () => {
-        await render(false);
+        await render({ kept: 'nothing' });
 
         button('account.pgp.hold.release')!.click();
         flushSync();
@@ -100,13 +102,73 @@ describe('mail held back', () => {
         );
     });
 
-    it('offers only a key where mail without one is withheld anyway', async () => {
-        await render(true);
+    it('keeps the focus on the question, the way back and then the answer', async () => {
+        await render({ kept: 'nothing' });
+        const focused = () => document.activeElement?.textContent?.trim();
 
-        expect(button('account.pgp.hold.release')).toBeUndefined();
-        expect(button('account.pgp.hold.store')).toBeDefined();
-        expect(document.body.textContent).toContain(
-            'account.pgp.hold.withheld',
+        button('account.pgp.hold.release')!.click();
+        await settle();
+        expect(focused()).toBe('account.pgp.hold.release_confirm');
+        button('account.pgp.cancel')!.click();
+        await settle();
+        expect(focused()).toBe('account.pgp.hold.release');
+
+        button('account.pgp.hold.release')!.click();
+        await settle();
+        button('account.pgp.hold.release_confirm')!.click();
+        await settle();
+        await inertia.router.delete.mock.calls[0][1].onSuccess();
+        await unmount(app!);
+        app = undefined;
+    });
+
+    it('moves the focus to the message once the hold is gone', async () => {
+        const { default: Harness } =
+            await import('./MailHeldNotice.test-support.svelte');
+        inertia.page.props = { translations: {}, errors: {} };
+        app = mount(Harness as Component<Record<string, unknown>>, {
+            target: document.body,
+        });
+        flushSync();
+
+        button('account.pgp.hold.release')!.click();
+        await settle();
+        button('account.pgp.hold.release_confirm')!.click();
+        await settle();
+        const options = inertia.router.delete.mock.calls[0][1];
+        // The server answers: the hold is gone from the page, then the visit succeeds.
+        button('drop-hold')!.click();
+        flushSync();
+        await options.onSuccess();
+        await settle();
+
+        expect(document.activeElement?.getAttribute('role')).toBe('status');
+        expect(document.activeElement?.textContent?.trim()).toBe(
+            'account.pgp.hold.released',
         );
     });
+
+    it.each([
+        ['nothing', true, null],
+        ['links', true, 'account.pgp.hold.links'],
+        ['everything', false, 'account.pgp.hold.withheld'],
+    ] as const)(
+        'says what the instance keeps back anyway (%s)',
+        async (kept, offers, sentence) => {
+            await render({ kept });
+
+            expect(button('account.pgp.hold.release') !== undefined).toBe(
+                offers,
+            );
+            expect(button('account.pgp.hold.store')).toBeDefined();
+            for (const key of [
+                'account.pgp.hold.links',
+                'account.pgp.hold.withheld',
+            ]) {
+                expect(document.body.textContent?.includes(key)).toBe(
+                    key === sentence,
+                );
+            }
+        },
+    );
 });

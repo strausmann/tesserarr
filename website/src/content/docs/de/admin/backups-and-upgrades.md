@@ -184,7 +184,7 @@ Benennst du die aufgehobene Datenbank von Hand zurück, statt mit dem Befehl ein
 Anmeldungen, Links, Token und Sperren so zurück, wie sie damals waren, und nichts gleicht sie ab. Führ dann vor dem
 Start der Anwendung `docker compose run --rm --no-deps migrate artisan tesserarr:restore --after-manual-restore` aus, um
 Sitzungen und offene Links zu beenden, und widerrufe und sperre danach von Hand, was du seitdem widerrufen oder gesperrt
-hattest.
+hattest. Auch die PGP-Schlüssel sind dann die der Sicherung: Prüf sie von Hand.
 
 ### Was eine Wiederherstellung beendet und übernimmt
 
@@ -288,7 +288,9 @@ docker compose run --rm --no-deps migrate artisan tesserarr:restore <Datei> --wi
 ```
 
 Dann wird nichts übernommen: Seit der Sicherung widerrufene, gesperrte oder entfernte Token, Satelliten und Konten sind
-zurück. Geh sie von Hand durch.
+zurück, und es gelten die PGP-Schlüssel der Sicherung, auch ein seitdem ersetzter oder entfernter. Der Befehl markiert
+jeden Schlüssel als ungeprüft und nennt, wie viele Konten einen haben und was `mail.without_key` sagt.
+Geh all das von Hand durch.
 
 ### Wenn die Verbindung zum Datenbankserver abreißt
 

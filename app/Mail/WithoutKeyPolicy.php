@@ -38,6 +38,28 @@ enum WithoutKeyPolicy: string
         return $account !== null && self::heldBack($account) ? self::Withhold : self::current($settings);
     }
 
+    /**
+     * What this instance keeps back from an account without a key, a hold aside: what a page says may follow
+     * going on without one. `withhold` is asked for invitation and recovery links only (InvitationMailer);
+     * a mail code that asks it for more has to say `everything` here (MailHoldTest ties the two).
+     *
+     * @return 'nothing'|'links'|'everything'
+     */
+    public static function keptBack(Settings $settings): string
+    {
+        return self::current($settings) === self::Withhold ? 'links' : 'nothing';
+    }
+
+    /**
+     * The hold of an account as its owner and the operator see it, or null without one.
+     *
+     * @return array{kept: string}|null
+     */
+    public static function holdOn(Settings $settings, int $account): ?array
+    {
+        return self::heldBack($account) ? ['kept' => self::keptBack($settings)] : null;
+    }
+
     public static function current(Settings $settings): self
     {
         $value = $settings->get(self::SETTING);

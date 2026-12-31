@@ -4,22 +4,37 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script lang="ts">
     import { router } from '@inertiajs/svelte';
+    import { tick } from 'svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
 
     /**
-     * Mail to the account is held back after a restore (ADR-0034). The way out
-     * is a PGP key in the section below, or going on without one, which lets
-     * mail go out unencrypted and is confirmed like removing a key. Where the
-     * instance mails no account without a key (`withheld`), only a key helps.
+     * Unencrypted mail to the account is held back after a restore (ADR-0034).
+     * The way out is a PGP key in the section below, or going on without one,
+     * confirmed like removing a key. `kept` is what the instance keeps back
+     * from an account without a key even then (WithoutKeyPolicy): nothing,
+     * invitation and recovery links, or everything, and then only a key helps.
+     * Always mounted, so that the answer to going on has a place for the focus.
      */
-    let { withheld }: { withheld: boolean } = $props();
+    let {
+        hold,
+    }: { hold: { kept: 'nothing' | 'links' | 'everything' } | null } = $props();
 
     let asking = $state(false);
     let busy = $state(false);
+    let released = $state(false);
+    let confirmButton = $state<HTMLButtonElement>();
+    let releaseButton = $state<HTMLButtonElement>();
+    let message = $state<HTMLParagraphElement>();
 
     function toKeyField(): void {
         document.getElementById('pgp-key')?.focus();
+    }
+
+    async function ask(value: boolean): Promise<void> {
+        asking = value;
+        await tick();
+        (value ? confirmButton : releaseButton)?.focus();
     }
 
     async function release(): Promise<void> {
@@ -34,6 +49,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         busy = true;
         router.delete('/account/pgp-key/hold', {
             preserveScroll: true,
+            onSuccess: async () => {
+                released = true;
+                await tick();
+                message?.focus();
+            },
             onFinish: () => {
                 busy = false;
                 asking = false;
@@ -42,48 +62,58 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 </script>
 
-<section aria-labelledby="h-mail-hold" class="tr-note flex flex-col gap-3">
-    <h2 id="h-mail-hold" class="m-0 font-bold">
-        {t('account.pgp.hold.title')}
-    </h2>
-    <p class="m-0">{t('account.pgp.hold.reason')}</p>
-    {#if withheld}
-        <p class="m-0">{t('account.pgp.hold.withheld')}</p>
-    {/if}
-    <div class="tr-actions">
-        <button
-            type="button"
-            class="tr-button tr-button--primary"
-            onclick={toKeyField}
-        >
-            {t('account.pgp.hold.store')}
-        </button>
-        {#if !withheld}
-            {#if asking}
-                <button
-                    type="button"
-                    class="tr-button tr-button--danger"
-                    disabled={busy}
-                    onclick={release}
-                >
-                    {t('account.pgp.hold.release_confirm')}
-                </button>
-                <button
-                    type="button"
-                    class="tr-button"
-                    onclick={() => (asking = false)}
-                >
-                    {t('account.pgp.cancel')}
-                </button>
-            {:else}
-                <button
-                    type="button"
-                    class="tr-button"
-                    onclick={() => (asking = true)}
-                >
-                    {t('account.pgp.hold.release')}
-                </button>
-            {/if}
+{#if hold}
+    <section aria-labelledby="h-mail-hold" class="tr-note flex flex-col gap-3">
+        <h2 id="h-mail-hold" class="m-0 font-bold">
+            {t('account.pgp.hold.title')}
+        </h2>
+        <p class="m-0">{t('account.pgp.hold.reason')}</p>
+        {#if hold.kept === 'everything'}
+            <p class="m-0">{t('account.pgp.hold.withheld')}</p>
+        {:else if hold.kept === 'links'}
+            <p class="m-0">{t('account.pgp.hold.links')}</p>
         {/if}
-    </div>
-</section>
+        <div class="tr-actions">
+            <button
+                type="button"
+                class="tr-button tr-button--primary"
+                onclick={toKeyField}
+            >
+                {t('account.pgp.hold.store')}
+            </button>
+            {#if hold.kept !== 'everything'}
+                {#if asking}
+                    <button
+                        type="button"
+                        class="tr-button tr-button--danger"
+                        disabled={busy}
+                        bind:this={confirmButton}
+                        onclick={release}
+                    >
+                        {t('account.pgp.hold.release_confirm')}
+                    </button>
+                    <button
+                        type="button"
+                        class="tr-button"
+                        onclick={() => ask(false)}
+                    >
+                        {t('account.pgp.cancel')}
+                    </button>
+                {:else}
+                    <button
+                        type="button"
+                        class="tr-button"
+                        bind:this={releaseButton}
+                        onclick={() => ask(true)}
+                    >
+                        {t('account.pgp.hold.release')}
+                    </button>
+                {/if}
+            {/if}
+        </div>
+    </section>
+{:else if released}
+    <p class="tr-note" role="status" tabindex="-1" bind:this={message}>
+        {t('account.pgp.hold.released')}
+    </p>
+{/if}
