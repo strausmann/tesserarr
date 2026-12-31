@@ -1486,3 +1486,136 @@ it('takes the address out of a backup from before addresses were confirmed', fun
     expect($output)->toContain('#'.$user->id.' early')->not->toContain('@example')
         ->and(DB::table('users')->where('id', $user->id)->value('email'))->toBeNull();
 });
+
+// Ways to sign in a recovery switched off (ADR-0037): never on again through a restore.
+
+/** A linked sign-in of $user, written as the application would. */
+function linked(User $user, string $subject, array $with = []): int
+{
+    return (int) DB::table('identities')->insertGetId($with + [
+        'user_id' => $user->id, 'method' => 'plex', 'provider_key' => 'plex', 'subject' => $subject, 'created_at' => now(), 'updated_at' => now(),
+    ]);
+}
+
+function passkeyOf(User $user, string $credential, array $with = []): int
+{
+    return (int) DB::table('passkeys')->insertGetId($with + [
+        'user_id' => $user->id, 'name' => $credential, 'credential_id' => $credential, 'credential' => '{}', 'created_at' => now(), 'updated_at' => now(),
+    ]);
+}
+
+function userRow(User $user): object
+{
+    DB::purge('rec');
+
+    return DB::table('users')->where('id', $user->id)->first();
+}
+
+it('keeps switched off what is switched off today or in the backup', function () {
+    $user = account('kim');
+    $today = linked($user, 'today');
+    $then = linked($user, 'then', ['disabled_at' => now()]);
+    $fine = linked($user, 'fine');
+    $key = passkeyOf($user, 'a2V5');
+    // The one way left on is one the instance lets people use.
+    DB::table('app_settings')->insert(['key' => 'login.plex.enabled', 'value' => 'true', 'updated_at' => now()]);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('users')->where('id', $user->id)->update(['password_disabled_at' => now()]);
+    DB::table('identities')->where('id', $today)->update(['disabled_at' => now()]);
+    DB::table('identities')->where('id', $then)->update(['disabled_at' => null]);
+    DB::table('passkeys')->where('id', $key)->update(['disabled_at' => now()]);
+
+    $output = restoreOutput();
+
+    expect(userRow($user)->password_disabled_at)->not->toBeNull()
+        ->and(DB::table('identities')->whereNotNull('disabled_at')->orderBy('id')->pluck('id')->all())->toBe([$today, $then])
+        ->and(DB::table('identities')->where('id', $fine)->value('disabled_at'))->toBeNull()
+        ->and(DB::table('passkeys')->value('disabled_at'))->not->toBeNull()
+        ->and(userRow($user)->recovery_review_at)->not->toBeNull()
+        ->and($output)->toContain('Sign-ins switched off again after a recovery: #'.$user->id.' kim (3)')
+        ->not->toContain('no way to sign in left');
+});
+
+it('switches off what the account lost in a recovery after the backup, and says so where no way is left', function () {
+    $user = account('kim');
+    passkeyOf($user, 'aW50cnVkZXI');
+    linked($user, 'old');
+    takeBackup($this->live, $this->snapshot);
+    // A recovery after the backup: a new password; what it switched off was removed since.
+    DB::table('passkeys')->delete();
+    DB::table('identities')->delete();
+    DB::table('users')->where('id', $user->id)->update(['password' => 'the-new-hash', 'recovered_at' => now()]);
+
+    $output = restoreOutput();
+
+    expect(userRow($user)->password_disabled_at)->not->toBeNull()
+        ->and(DB::table('passkeys')->value('disabled_at'))->not->toBeNull()
+        ->and(DB::table('identities')->value('disabled_at'))->not->toBeNull()
+        ->and(userRow($user)->recovered_at)->not->toBeNull()
+        ->and($output)->toContain('#'.$user->id.' kim has no way to sign in left')
+        ->toContain('tesserarr:invite:recovery --id='.$user->id);
+});
+
+it('leaves a way that was only removed since the backup, without a recovery', function () {
+    $user = account('kim');
+    linked($user, 'old');
+    takeBackup($this->live, $this->snapshot);
+    DB::table('identities')->delete();
+
+    $output = restoreOutput();
+
+    expect(DB::table('identities')->value('disabled_at'))->toBeNull()
+        ->and($output)->toContain('unlinked since the backup')->not->toContain('switched off again after a recovery');
+});
+
+it('takes over a new way that still waits for the second factor', function () {
+    $user = account('kim');
+    $new = linked($user, 'new');
+    takeBackup($this->live, $this->snapshot);
+    DB::table('users')->where('id', $user->id)->update(['recovery_pending' => json_encode(['way' => 'identity', 'id' => $new]), 'recovered_at' => now()]);
+
+    restoreOutput();
+
+    expect(json_decode((string) userRow($user)->recovery_pending, true))->toBe(['way' => 'identity', 'id' => $new])
+        ->and(userRow($user)->password_disabled_at)->toBeNull();
+});
+
+it('says so where the backup does not hold the way that waits', function () {
+    $user = account('kim');
+    takeBackup($this->live, $this->snapshot);
+    $new = linked($user, 'new');
+    DB::table('users')->where('id', $user->id)->update(['recovery_pending' => json_encode(['way' => 'identity', 'id' => $new]), 'recovered_at' => now()]);
+
+    $output = restoreOutput();
+
+    expect(userRow($user)->recovery_pending)->toBeNull()
+        ->and($output)->toContain('#'.$user->id.' kim was recovered after the backup was taken');
+});
+
+it('does not count a switched-off way as the way in of the last operator', function () {
+    takeBackup($this->live, $this->snapshot);
+    DB::table('users')->where('id', $this->operator->id)->update(['password_disabled_at' => now()]);
+
+    $output = restoreOutput();
+
+    expect(userRow($this->operator)->password_disabled_at)->not->toBeNull()
+        ->and($output)->toContain('no active operator can sign in')->toContain('tesserarr:invite:recovery --id='.$this->operator->id);
+});
+
+it('adds the columns to a backup from before ways could be switched off', function () {
+    $user = account('kim');
+    olderBackup($this->snapshot, '2026_12_31_200000');
+    $columns = array_flip(['id', 'username', 'display_name', 'password', 'created_at', 'updated_at']);
+    foreach (DB::table('users')->get() as $row) {
+        DB::connection('rec_old')->table('users')->insert(array_intersect_key((array) $row, $columns));
+    }
+    DB::connection('rec_old')->table('instance_identity')->update(['instance_uuid' => DB::table('instance_identity')->value('instance_uuid')]);
+    DB::purge('rec_old');
+    waitUntilUnused($this->snapshot);
+    DB::table('users')->where('id', $user->id)->update(['password_disabled_at' => now(), 'recovered_at' => now()]);
+
+    restoreOutput();
+
+    expect(userRow($user)->password_disabled_at)->not->toBeNull()
+        ->and(Artisan::call('migrate', ['--database' => 'rec', '--force' => true]))->toBe(0);
+});

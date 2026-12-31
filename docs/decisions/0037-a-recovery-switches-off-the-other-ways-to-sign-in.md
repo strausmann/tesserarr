@@ -28,6 +28,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
    as it would to set up its first one.
 5. Switched-off ways, and those waiting to be switched off, are no way to sign in when the last one is protected.
 
+6. A restore never switches a way on again: switched off today or in the backup stays off; where the account was
+   recovered since the backup, a way it no longer has today is switched off too; a waiting note is taken over where the
+   backup holds its way. An account left without a way is reported, not opened (ADR-0034).
+
 ## Context
 
 A recovery takes an account back (ADR-0030), but it cannot tell a lost phone from a passkey somebody else added. A list
@@ -47,7 +51,8 @@ kept tight.
   has an authenticator app, because a new passkey proves the factor (ADR-0029). Against it: the holder is mailed
   when the link is issued (ADR-0030, where an address is confirmed; no mail follows its use), the link is valid for a
   short time, and an operator can issue a new link.
-- A stolen link without the factor changes no sign-in of the holder.
+- A stolen link without the factor switches nothing off. A password it sets still replaces the old one, as before
+  (ADR-0030); the holder's passkeys and linked sign-ins keep working.
 - Somebody whose only new way is switched off later by an operator needs a new recovery link.
 - A new way to sign in must ask `DisabledSignIns`.
 

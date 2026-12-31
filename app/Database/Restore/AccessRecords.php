@@ -26,11 +26,11 @@ final readonly class AccessRecords
 {
     /**
      * @param  array<int, string>  $tokens  id => hash
-     * @param  array<int, array{created_at: string, locked: bool, username: string, password: ?string, totp: ?string, pgp: ?string, sealed: ?string, usable: bool, fingerprint: ?string, held: bool, address: ?string, addressSealed: ?string, confirmedAt: ?string, addressKnown: bool}>  $accounts  pgp to held: see key(); the rest: see address()
+     * @param  array<int, array{created_at: string, locked: bool, username: string, password: ?string, totp: ?string, pgp: ?string, sealed: ?string, usable: bool, fingerprint: ?string, held: bool, address: ?string, addressSealed: ?string, confirmedAt: ?string, addressKnown: bool, passwordOff: bool, recoveredAt: ?string, pending: array{way: string, identity: ?string}|null}>  $accounts  pgp to held: see key(); address to addressKnown: see address(); the rest: ADR-0037
      * @param  array<int, string>  $satellites  id => created_at of those not revoked
      * @param  array<int, array{permissions: list<string>, roles: list<string>}>  $rights
-     * @param  array<string, array{user: int, name: string}>  $passkeys  by id and credential
-     * @param  array<string, array{user: int, name: string}>  $identities  by account and subject
+     * @param  array<string, array{user: int, name: string, id: int, off: bool}>  $passkeys  by id and credential
+     * @param  array<string, array{user: int, name: string, id: int, off: bool}>  $identities  by account and subject
      * @param  array<int, list<string>>  $unusedCodes  account => hashes of unused recovery codes
      * @param  array<string, array{id: int, user: ?int, share: string, path: string, orphaned: bool}>  $grants
      * @param  array<int, array{created_at: string, issuer: string, name: string, enabled: bool, trust: string, autoLink: bool}>  $providers
@@ -77,6 +77,7 @@ final readonly class AccessRecords
         $tokens = $has('personal_access_tokens') ? $db->table('personal_access_tokens')->pluck('token', 'id')->all() : [];
 
         $accounts = [];
+        $noted = [];
         $highestEpoch = 0;
         if ($has('users')) {
             foreach ($db->table('users')->orderBy('id')->get() as $row) {
@@ -88,7 +89,14 @@ final readonly class AccessRecords
                     'username' => (string) ($row['username'] ?? ''),
                     'password' => isset($row['password']) ? (string) $row['password'] : null,
                     'totp' => isset($row['two_factor_confirmed_at']) ? (string) ($row['two_factor_secret'] ?? '') : null,
+                    'passwordOff' => ($row['password_disabled_at'] ?? null) !== null,
+                    'recoveredAt' => isset($row['recovered_at']) ? (string) $row['recovered_at'] : null,
+                    'pending' => null,
                 ] + self::key($row) + self::address($row);
+                $note = json_decode((string) ($row['recovery_pending'] ?? ''), true);
+                if (is_array($note) && is_string($note['way'] ?? null)) {
+                    $noted[(int) $row['id']] = ['way' => $note['way'], 'id' => (int) ($note['id'] ?? 0)];
+                }
             }
         }
 
@@ -105,8 +113,9 @@ final readonly class AccessRecords
             $lastSeen[$user] = max($time, $lastSeen[$user] ?? 0);
         };
         if ($has('passkeys')) {
-            foreach ($db->table('passkeys')->get(['id', 'user_id', 'name', 'credential_id', 'last_used_at']) as $row) {
-                $passkeys[$row->id.'|'.$row->credential_id] = ['user' => (int) $row->user_id, 'name' => (string) $row->name];
+            // Columns a backup of an older version does not have read as not set, hence every column.
+            foreach ($db->table('passkeys')->get() as $row) {
+                $passkeys[$row->id.'|'.$row->credential_id] = ['user' => (int) $row->user_id, 'name' => (string) $row->name, 'id' => (int) $row->id, 'off' => ($row->disabled_at ?? null) !== null];
                 if ($row->last_used_at !== null) {
                     $seen((int) $row->user_id, (int) strtotime((string) $row->last_used_at));
                 }
@@ -120,10 +129,25 @@ final readonly class AccessRecords
         }
 
         $identities = [];
+        $waiting = [];
         if ($has('identities')) {
-            foreach ($db->table('identities')->get(['user_id', 'method', 'provider_key', 'subject']) as $row) {
-                $identities[$row->user_id.'|'.$row->method.'|'.$row->provider_key.'|'.$row->subject] = ['user' => (int) $row->user_id, 'name' => $row->method.'/'.$row->provider_key];
+            foreach ($db->table('identities')->get() as $row) {
+                $key = $row->user_id.'|'.$row->method.'|'.$row->provider_key.'|'.$row->subject;
+                $identities[$key] = ['user' => (int) $row->user_id, 'name' => $row->method.'/'.$row->provider_key, 'id' => (int) $row->id, 'off' => ($row->disabled_at ?? null) !== null];
+                // The noted way by what it is: ids are given out again after a restore.
+                $note = $noted[(int) $row->user_id] ?? null;
+                if ($note !== null && $note['way'] === 'identity' && $note['id'] === (int) $row->id) {
+                    $waiting[(int) $row->user_id] = ['way' => 'identity', 'identity' => $key];
+                }
             }
+        }
+        foreach ($noted as $id => $note) {
+            if ($note['way'] === 'password') {
+                $waiting[$id] = ['way' => 'password', 'identity' => null];
+            }
+        }
+        foreach ($accounts as $id => $account) {
+            $accounts[$id]['pending'] = $waiting[$id] ?? null;
         }
 
         $unusedCodes = [];

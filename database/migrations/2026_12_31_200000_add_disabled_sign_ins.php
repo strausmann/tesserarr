@@ -14,12 +14,13 @@ use Illuminate\Support\Facades\Schema;
  * password, passkey and linked identity. users.recovery_pending: the new way
  * that still has to prove the second factor before the others are switched
  * off. users.recovery_review_at: a recovery the account has not looked through
- * yet. identities.last_used_at: when the linked sign-in last let somebody in.
+ * yet. users.recovered_at: the latest recovery, never cleared (a restore asks
+ * it). identities.last_used_at: when the linked sign-in last let somebody in.
  */
 return new class extends Migration
 {
     private const COLUMNS = [
-        'users' => ['password_disabled_at' => 'timestamp', 'recovery_pending' => 'json', 'recovery_review_at' => 'timestamp'],
+        'users' => ['password_disabled_at' => 'timestamp', 'recovery_pending' => 'json', 'recovery_review_at' => 'timestamp', 'recovered_at' => 'timestamp'],
         'passkeys' => ['disabled_at' => 'timestamp'],
         'identities' => ['disabled_at' => 'timestamp', 'last_used_at' => 'timestamp'],
     ];

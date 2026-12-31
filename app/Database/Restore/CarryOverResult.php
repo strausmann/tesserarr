@@ -71,6 +71,15 @@ final class CarryOverResult
      */
     public array $addresses = [];
 
+    /** @var list<array{id: int, username: string, count: int}> ways to sign in of the backup that stay switched off (ADR-0037). worker-safe: one object per run, never shared. */
+    public array $signInsOff = [];
+
+    /** @var list<array{id: int, username: string}> accounts whose new way of a recovery is not in the backup. worker-safe: one object per run, never shared. */
+    public array $pendingLost = [];
+
+    /** @var array<int, array{id: int, username: string, command: string}> accounts left without a way to sign in. worker-safe: one object per run, never shared. */
+    public array $noWayIn = [];
+
     /** Mail without a PGP key is withheld again. worker-safe: one object per run, never shared. */
     public bool $withheldAgain = false;
 
@@ -124,6 +133,9 @@ final class CarryOverResult
             'address_removed' => $this->addressIds('removed'),
             'address_unconfirmed' => $this->addressIds('unconfirmed'),
             'mail_withheld_again' => $this->withheldAgain,
+            'sign_ins_switched_off' => $ids($this->signInsOff),
+            'recovery_way_missing' => $ids($this->pendingLost),
+            'no_way_in' => array_keys($this->noWayIn),
             'rules_loosened' => count($this->loosened),
             'rights_regained' => $ids($this->rights),
             'accounts_to_check' => array_values(array_unique(array_filter(array_column($this->returning, 'id'), static fn (?int $id): bool => $id !== null))),

@@ -41,7 +41,10 @@ use Laravel\Sanctum\PersonalAccessToken;
  */
 final class CarryOver
 {
-    public function __construct(private readonly SignInCarryOver $signIn) {}
+    public function __construct(
+        private readonly SignInCarryOver $signIn,
+        private readonly SwitchedOffCarryOver $switchedOff,
+    ) {}
 
     /**
      * Writes to $new inside the caller's transaction; the audit entries go to
@@ -79,6 +82,8 @@ final class CarryOver
             if (! $new->getSchemaBuilder()->hasTable('app_settings')) {
                 (require database_path('migrations/2026_11_26_100400_create_app_settings_table.php'))->up();
             }
+            // Before anything asks which ways an operator has.
+            $this->switchedOff->apply($new, $backup, $now, $result, fn (int $id): bool => $this->stillThere($id, $backup, $now));
             $this->revokeTokens($new, $backup, $now, $result);
             $this->lockAccounts($new, $backup, $now, $result);
         });
@@ -88,8 +93,24 @@ final class CarryOver
         $this->carryKeys($new, $backup, $now, $result);
         $this->carryAddresses($new, $backup, $now, $result);
         $this->withholdAgain($new, $backup, $now, $result);
+        $this->reportNoWayIn($new, $result);
 
         return $result;
+    }
+
+    /** What was switched off stays off, also where nothing is left: the operator is told how to let them in. */
+    private function reportNoWayIn(Connection $new, CarryOverResult $result): void
+    {
+        if ($result->signInsOff === [] && $result->pendingLost === []) {
+            return;
+        }
+        $state = AccessRecords::read($new);
+        foreach ([...$result->signInsOff, ...$result->pendingLost] as $row) {
+            $id = $row['id'];
+            if (! $state->accounts[$id]['locked'] && ! $this->signIn->getsInAsBackedUp($new, $state, $id)) {
+                $result->noWayIn[$id] = ['id' => $id, 'username' => $row['username'], 'command' => sprintf('tesserarr:invite:recovery --id=%d', $id)];
+            }
+        }
     }
 
     /**

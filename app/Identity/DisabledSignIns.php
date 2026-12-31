@@ -84,6 +84,7 @@ final class DisabledSignIns
         $this->enable($user, $way, $id);
         $user->forceFill([
             'recovery_review_at' => now(),
+            'recovered_at' => now(),
             'recovery_pending' => $proven ? null : ['way' => $way, 'id' => $id],
         ])->save();
         if ($proven) {

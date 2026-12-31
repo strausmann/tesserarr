@@ -53,7 +53,7 @@ codes, passkeys as a second step, confirmed address and PGP key stay, and so do 
 
 When your account has a second factor and the link alone does not prove it (a password, or a provider that does not
 count as a factor), the old ways stay on until a sign-in with the new way has passed your factor. So a stolen link
-without your factor locks nobody out.
+without your factor switches nothing off. A password set through the link replaces your old one all the same.
 
 Under *My account*, **This account was recovered** lists what is switched off. Choose **Allow again** for what you know
 and **Remove** for the rest, both with a fresh confirmation (without a second factor: your new password or a fresh

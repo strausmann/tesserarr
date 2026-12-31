@@ -60,7 +60,7 @@ ebenso Freigaben, Rolle und Verlauf.
 
 Hat dein Konto einen zweiten Faktor und weist der Link ihn nicht selbst nach (ein Passwort, oder ein Anbieter, der nicht
 als Faktor zählt), bleiben die alten Wege, bis eine Anmeldung über den neuen Weg deinen Faktor bestanden hat. Ein
-gestohlener Link ohne deinen Faktor sperrt so niemanden aus.
+gestohlener Link ohne deinen Faktor legt so nichts still. Ein über den Link gesetztes Passwort ersetzt dein altes trotzdem.
 
 Unter *Mein Konto* führt **Das Konto wurde wiederhergestellt** auf, was stillgelegt ist. Wähle **Wieder erlauben** für
 Bekanntes und **Entfernen** für den Rest, beides mit frischer Bestätigung (ohne zweiten Faktor: das neue Passwort oder
