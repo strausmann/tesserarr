@@ -21,7 +21,7 @@
 set -euo pipefail
 
 image="${1:-tesserarr:dev}"
-postgres_image='postgres:18.7-trixie@sha256:c699303802144847d238196173655dbbecf7a96aeca1565f2b02eb671a1f0b6b'
+postgres_image='postgres:18.7-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc'
 run_id="tesserarr-smoke-migrate-$$"
 network="$run_id"
 backups="$(mktemp -d)"
