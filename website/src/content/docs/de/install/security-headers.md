@@ -15,6 +15,8 @@ Jede Antwort der Instanz trägt Sicherheits-Header. Die Entscheidung und ihre Gr
 | `X-Content-Type-Options` | `nosniff` | der Browser rät nie einen Typ, auch bei Dateien nicht |
 | `X-Frame-Options` | `DENY` | dasselbe wie `frame-ancestors 'none'`, für alte Browser |
 | `Referrer-Policy` | `same-origin` | ein Link auf eine andere Seite trägt keinen `Referer`, so verlässt kein Einladungs- oder Wiederherstellungslink die Instanz |
+| `Cross-Origin-Resource-Policy` | `same-origin` | keine Seite anderer Herkunft lädt eine Antwort der Anwendung (ein Bild, ein Skript, ein `fetch` ohne CORS) |
+| `Cross-Origin-Opener-Policy` | `same-origin`, auf Seiten; nur über https (laut `APP_URL` oder Anfrage) und auf `localhost`, sonst ignoriert ein Browser sie | eine Seite anderer Herkunft, die eine unserer Seiten geöffnet hat, behält keinen Zugriff auf das Fenster |
 | `Permissions-Policy` | Sensoren, Kamera, Mikrofon, Standort und Ähnliches aus; Passkeys und Zwischenablage an für diese Herkunft | die Oberfläche fragt nach nichts anderem |
 | `Strict-Transport-Security` | nur auf Wunsch, siehe unten | ab Werk aus |
 
