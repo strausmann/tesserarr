@@ -284,6 +284,11 @@ is never read.** Roles stay with Tesserarr.
 Tesserarr in the body of a request (never in an address) and sends the browser to `/auth/header`; the token is held in
 the session for ten minutes and used once.
 
+**Already signed in.** Any page can send a browser to `/auth/header`, so opening it never changes the account that is
+signed in. When the guard names another account, or an invitation is waiting that would make one, Tesserarr asks first
+("Switch account?"). "Switch account" ends the session of the first account and signs in the other one; "Stay with this
+account" changes nothing. The same account, or no signed-in account, goes on without a question.
+
 **Second factor.** As with Plex there are two settings: ask for Tesserarr's own second factor (the default) or trust the
 guard. "Trust if proven" is not offered, a header proves nothing. An account with administrative rights always needs its
 own second factor, whatever you choose. With the default, an ordinary account that has a factor is asked for it too.

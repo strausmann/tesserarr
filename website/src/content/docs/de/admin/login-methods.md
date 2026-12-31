@@ -302,6 +302,11 @@ Anmeldung. Ein Anzeigename, der mit Komma ankommt, wird so übernommen, wie er g
 im Rumpf einer Anfrage an Tesserarr (nie in einer Adresse) und schickt den Browser an `/auth/header`; das Token wird zehn
 Minuten in der Sitzung gehalten und einmal verwendet.
 
+**Schon angemeldet.** Jede Seite kann einen Browser nach `/auth/header` schicken, deshalb wechselt das Öffnen allein nie
+das angemeldete Konto. Nennt der Wächter ein anderes Konto oder wartet eine Einladung, aus der eines würde, fragt
+Tesserarr zuerst („Konto wechseln?“). „Konto wechseln“ beendet die Sitzung des ersten Kontos und meldet das andere an;
+„Bei diesem Konto bleiben“ ändert nichts. Dasselbe Konto oder kein angemeldetes geht ohne Rückfrage weiter.
+
 **Zweiter Faktor.** Wie bei Plex gibt es zwei Einstellungen: den eigenen zweiten Faktor von Tesserarr verlangen
 (Vorgabe) oder dem Wächter vertrauen. „Vertrauen, wenn belegt“ wird nicht angeboten, eine Kopfzeile belegt nichts. Ein
 Konto mit Verwaltungsrechten braucht immer einen eigenen zweiten Faktor, was du auch wählst. Mit der Vorgabe wird auch ein

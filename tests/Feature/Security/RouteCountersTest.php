@@ -45,6 +45,7 @@ const LIMITS = [
     'plex.callback' => ['plex-callback'],
     'header.enter' => ['header-entry'],
     'header.invitation' => ['header-invitation'],
+    'header.switch' => ['header-entry'],
     'invite.reserve' => ['invite-reserve'],
     'invite.password' => ['10,1,invite-redeem'],
     'invite.passkey-options' => ['10,1,invite-redeem'],
