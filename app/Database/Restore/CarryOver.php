@@ -12,6 +12,7 @@ use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Authorization\Roles;
 use App\Database\InstanceIdentity;
+use App\Mail\WithoutKeyPolicy;
 use App\Models\User;
 use App\Satellites\JobStatus;
 use App\Satellites\Satellite;
@@ -77,8 +78,63 @@ final class CarryOver
         $this->reportRights($backup, $now, $result);
         $this->reportWaysIn($backup, $now, $result);
         $this->signIn->apply($new, $backup, $now, $result);
+        $this->takeKeysOut($new, $backup, $now, $result);
+        $this->withholdAgain($new, $backup, $now, $result);
 
         return $result;
+    }
+
+    /**
+     * A PGP key removed or replaced since the backup may be one its owner gave
+     * up: it is taken out, so that nothing is encrypted to it, until the
+     * account stores one again. The same for an account removed since.
+     */
+    private function takeKeysOut(Connection $new, AccessRecords $backup, AccessRecords $now, CarryOverResult $result): void
+    {
+        foreach ($backup->accounts as $id => $account) {
+            $there = $this->stillThere($id, $backup, $now);
+            $current = $there ? $now->accounts[$id]['pgp'] : null;
+            if ($account['pgp'] === null) {
+                if ($current !== null) {
+                    $result->returning[] = [
+                        'id' => $id,
+                        'username' => $account['username'],
+                        'what' => 'PGP key set up since the backup is gone',
+                        'remedy' => 'have the account add it again on its Account page; until then mail to it follows the setting for accounts without a key',
+                        'command' => null,
+                    ];
+                }
+
+                continue;
+            }
+            if ($there && $current === $account['pgp']) {
+                continue;
+            }
+            $values = ['pgp_public_key' => null];
+            if ($new->getSchemaBuilder()->hasColumn('users', 'pgp_key_facts')) {
+                $values['pgp_key_facts'] = null;
+            }
+            $new->table('users')->where('id', $id)->update($values);
+            $result->keysRemoved[] = [
+                'id' => $id,
+                'username' => $account['username'],
+                'fingerprint' => $account['fingerprint'],
+                'why' => match (true) {
+                    ! $there => 'account',
+                    $current === null => 'removed',
+                    default => 'replaced',
+                },
+            ];
+        }
+    }
+
+    /** Without a key, `mail.without_key` decides: the stricter of the two stays. */
+    private function withholdAgain(Connection $new, AccessRecords $backup, AccessRecords $now, CarryOverResult $result): void
+    {
+        if ($now->withholds && ! $backup->withholds) {
+            $new->table('app_settings')->updateOrInsert(['key' => WithoutKeyPolicy::SETTING], ['value' => json_encode(WithoutKeyPolicy::Withhold->value)]);
+            $result->withheldAgain = true;
+        }
     }
 
     /** As MfaPolicy::hasSecondFactor, over what was read from one database. */
@@ -252,13 +308,20 @@ final class CarryOver
             if ($this->hasFactor($now, $id) && ! $this->hasFactor($backup, $id)) {
                 $add('second factor set up since the backup is gone: signing in works without one again', 'have the account set it up again on its Account page; until then lock it', $lock);
             }
+            $changed = false;
             foreach ($backup->passkeys as $key => $passkey) {
                 if ($passkey['user'] === $id && ! isset($now->passkeys[$key])) {
                     $add(sprintf('passkey "%s" removed since the backup', $passkey['name']), ...$resetFactor);
+                    $changed = true;
                 }
             }
             if ($account['totp'] !== null && $account['totp'] !== $current['totp']) {
                 $add('authenticator app removed or replaced since the backup', ...$resetFactor);
+                $changed = true;
+            }
+            // Such an operator may hold nothing that the restored database asks for.
+            if ($changed && in_array(Roles::OPERATOR, $backup->rights[$id]['roles'] ?? [], true)) {
+                $result->factorChanged[] = ['id' => $id, 'username' => $name];
             }
             foreach ($backup->identities as $key => $identity) {
                 if ($identity['user'] === $id && ! isset($now->identities[$key])) {

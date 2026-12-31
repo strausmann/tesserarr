@@ -214,12 +214,23 @@ docker compose run --rm --no-deps migrate artisan tesserarr:invite:recovery --id
 Add `--enable-password` when the command suggests it: a recovery link sets a password or a passkey, so one of the two
 has to be switched on. The password sign-in is switched on only when the link is issued.
 
+**PGP keys.** A key removed or replaced since the backup is taken out of the restored database, also the key of an
+account removed since: its owner may have given it up. The command names the account and, when known, the fingerprint.
+Until the account stores a key again, mail to it follows the setting for accounts without one. When that setting is
+"withhold" today, it stays so, whatever the backup says.
+
+**An operator who lost their second factor.** When the passkey or authenticator app of an operator changed since the
+backup, or nobody can sign in, redeem a recovery link with a **new passkey, not with a password**: a password does not
+stand in for a second factor. Passkey sign-in has to be on. Afterwards remove the old factor and set up a new one on
+the Account page.
+
 Some things come back and are **not** changed, because you may be restoring to undo exactly that. The command lists
 them per account, with the command or page to take them away:
 
 - passkeys, authenticator apps and sign-in identities removed or replaced since the backup,
 - passwords changed and recovery codes used since the backup,
 - a second factor set up since the backup, which is gone: the account signs in without one again,
+- a PGP key set up since the backup, which is gone: the account stores it again,
 - access rules removed since the backup, or switched off since because their folder was gone,
 - roles and rights taken since the backup,
 - second factor rules that were stricter: the second factor for everybody, how far a sign-in method or provider is
@@ -241,7 +252,7 @@ docker compose run --rm --no-deps migrate artisan tesserarr:restore <file> --dry
 The result is also an entry in the [audit log](/tesserarr/admin/audit-log/) of the restored database.
 
 **Check by hand afterwards.** Share settings, connections and their keys, mail settings and general settings are not
-compared: what you changed since the backup is back as it was. What was created after the backup, such as accounts,
+compared (except for the setting on mail without a key, below): what you changed since the backup is back as it was. What was created after the backup, such as accounts,
 tokens or satellites, is gone and has to be created again.
 
 ### When the current database cannot be compared

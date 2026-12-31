@@ -55,6 +55,15 @@ final class CarryOverResult
     /** Set when no active operator can sign in: the command that changes that. worker-safe: one object per run, never shared. */
     public ?string $wayBack = null;
 
+    /** @var list<array{id: int, username: string, fingerprint: ?string, why: 'removed'|'replaced'|'account'}> PGP keys taken out. worker-safe: one object per run, never shared. */
+    public array $keysRemoved = [];
+
+    /** Mail without a PGP key is withheld again. worker-safe: one object per run, never shared. */
+    public bool $withheldAgain = false;
+
+    /** @var list<array{id: int, username: string}> operators whose passkey or app of the backup is no longer the current one. worker-safe: one object per run, never shared. */
+    public array $factorChanged = [];
+
     /** @var list<string> second factor rules the backup loosens, not changed. worker-safe: one object per run, never shared. */
     public array $loosened = [];
 
@@ -83,6 +92,8 @@ final class CarryOverResult
             'providers_kept' => $this->providersKept,
             'methods_kept' => $this->methodsKept,
             'no_operator_gets_in' => $this->wayBack !== null,
+            'pgp_removed' => $ids($this->keysRemoved),
+            'mail_withheld_again' => $this->withheldAgain,
             'rules_loosened' => count($this->loosened),
             'rights_regained' => $ids($this->rights),
             'accounts_to_check' => array_values(array_unique(array_filter(array_column($this->returning, 'id'), static fn (?int $id): bool => $id !== null))),

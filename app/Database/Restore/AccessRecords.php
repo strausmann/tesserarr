@@ -7,9 +7,13 @@ declare(strict_types=1);
 
 namespace App\Database\Restore;
 
+use App\Mail\KeyFacts;
+use App\Mail\WithoutKeyPolicy;
 use App\Mfa\MfaPolicy;
 use App\Mfa\UpstreamMfaTrust;
 use App\Models\User;
+use App\Privacy\PiiEncrypter;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Connection;
 
 /**
@@ -21,7 +25,7 @@ final readonly class AccessRecords
 {
     /**
      * @param  array<int, string>  $tokens  id => hash
-     * @param  array<int, array{created_at: string, locked: bool, username: string, password: ?string, totp: ?string}>  $accounts
+     * @param  array<int, array{created_at: string, locked: bool, username: string, password: ?string, totp: ?string, pgp: ?string, fingerprint: ?string}>  $accounts  pgp: a hash of the stored key, to compare; fingerprint: of it, when noted
      * @param  array<int, string>  $satellites  id => created_at of those not revoked
      * @param  array<int, array{permissions: list<string>, roles: list<string>}>  $rights
      * @param  array<string, array{user: int, name: string}>  $passkeys  by id and credential
@@ -32,6 +36,7 @@ final readonly class AccessRecords
      * @param  array<string, mixed>  $settings  the sign-in and second factor switches, by key
      * @param  array<int, int>  $lastSeen  account => unix time of its latest session or passkey use
      * @param  int  $highestEpoch  the highest sign-in epoch any account has
+     * @param  bool  $withholds  whether mail without a PGP key is withheld (`mail.without_key`)
      */
     private function __construct(
         public ?string $instance,
@@ -47,11 +52,12 @@ final readonly class AccessRecords
         public array $providers,
         public array $settings,
         public int $highestEpoch,
+        public bool $withholds,
     ) {}
 
     public static function none(): self
     {
-        return new self(null, [], [], [], [], [], [], [], [], [], [], [], 0);
+        return new self(null, [], [], [], [], [], [], [], [], [], [], [], 0, false);
     }
 
     public static function read(Connection $db): self
@@ -75,6 +81,8 @@ final readonly class AccessRecords
                     'username' => (string) ($row['username'] ?? ''),
                     'password' => isset($row['password']) ? (string) $row['password'] : null,
                     'totp' => isset($row['two_factor_confirmed_at']) ? (string) ($row['two_factor_secret'] ?? '') : null,
+                    'pgp' => isset($row['pgp_public_key']) ? self::keyHash((string) $row['pgp_public_key']) : null,
+                    'fingerprint' => isset($row['pgp_key_facts']) ? self::fingerprint((string) $row['pgp_key_facts']) : null,
                 ];
             }
         }
@@ -160,6 +168,11 @@ final readonly class AccessRecords
             }
         }
 
+        $withholds = $has('app_settings') && json_decode(
+            (string) $db->table('app_settings')->where('key', WithoutKeyPolicy::SETTING)->value('value'),
+            true,
+        ) === WithoutKeyPolicy::Withhold->value;
+
         return new self(
             $instance === null ? null : (string) $instance,
             $tokens,
@@ -174,7 +187,34 @@ final readonly class AccessRecords
             $providers,
             $settings,
             $highestEpoch,
+            $withholds,
         );
+    }
+
+    /**
+     * The column holds a ciphertext, which differs each time the same key is
+     * written, so the key itself is compared. One that cannot be read compares
+     * as different from any other.
+     */
+    private static function keyHash(string $stored): string
+    {
+        try {
+            return hash('sha256', trim(str_replace("\r\n", "\n", app(PiiEncrypter::class)->decrypt($stored))));
+        } catch (DecryptException) {
+            return 'unreadable:'.hash('sha256', $stored);
+        }
+    }
+
+    /** The fingerprint noted for a key, or null; anything but hexadecimal digits is not printed. */
+    private static function fingerprint(string $stored): ?string
+    {
+        try {
+            $facts = KeyFacts::fromArray(json_decode(app(PiiEncrypter::class)->decrypt($stored), true));
+        } catch (DecryptException) {
+            return null;
+        }
+
+        return $facts?->fingerprint !== null && preg_match('/^[0-9A-F]{16,64}$/', $facts->fingerprint) === 1 ? $facts->fingerprint : null;
     }
 
     /**

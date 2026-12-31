@@ -10,9 +10,11 @@ use App\Database\Backup\DatabaseRestorer;
 use App\Database\Backup\DatabaseSwap;
 use App\Database\Backup\RestoreFailed;
 use App\Database\InstanceIdentity;
+use App\Mail\WithoutKeyPolicy;
 use App\Mfa\SignInEpoch;
 use App\Models\User;
 use App\Satellites\Satellite;
+use App\Settings\Settings;
 use Illuminate\Database\Connection;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Mail\SendQueuedMailable;
@@ -1084,4 +1086,91 @@ it('ends the sessions of a backup from before the sign-in epoch', function () {
     expect(SignInEpoch::outdated($session, User::query()->findOrFail($this->operator->id)))->toBeTrue();
     $session->put(SignInEpoch::SESSION_KEY, 0);
     expect(SignInEpoch::outdated($session, User::query()->findOrFail($this->operator->id)))->toBeTrue();
+});
+
+/** Stores a PGP key the way the account page does; the restore compares the armored text. */
+function storeKey(User $user, ?string $armored, ?string $fingerprint = null): void
+{
+    $user->forceFill([
+        'pgp_public_key' => $armored,
+        'pgp_key_facts' => $fingerprint === null ? null : json_encode(['reason' => null, 'fingerprint' => $fingerprint, 'expires_at' => null, 'encryption_key_id' => null]),
+    ])->save();
+}
+
+it('takes a PGP key out that was removed or replaced since the backup', function () {
+    $gone = account('gone');
+    $swapped = account('swapped');
+    $same = account('same');
+    $unchecked = account('unchecked');
+    storeKey($gone, 'armored-gone', 'AAAA000000000000000000000000000000000001');
+    storeKey($swapped, 'armored-old', 'BBBB000000000000000000000000000000000002');
+    storeKey($same, 'armored-same', 'CCCC000000000000000000000000000000000003');
+    storeKey($unchecked, 'armored-unchecked');
+    takeBackup($this->live, $this->snapshot);
+    storeKey($gone, null);
+    storeKey($swapped, 'armored-new', 'DDDD000000000000000000000000000000000004');
+    // Written anew, the same key: another ciphertext, the same content.
+    storeKey($same, 'armored-same', 'CCCC000000000000000000000000000000000003');
+    storeKey($unchecked, null);
+
+    $preview = restoreOutput(['--dry-run' => true]);
+    $output = restoreOutput();
+
+    foreach ([$preview, $output] as $text) {
+        expect($text)->toContain('removed since the backup: #'.$gone->id.' gone (fingerprint AAAA000000000000000000000000000000000001)')
+            ->toContain('replaced since the backup: #'.$swapped->id.' swapped (fingerprint BBBB000000000000000000000000000000000002)')
+            ->toContain('removed since the backup: #'.$unchecked->id.' unchecked'."\n")
+            ->not->toContain('same (fingerprint')->not->toContain('armored')->not->toContain('DDDD0000');
+    }
+    $keys = DB::table('users')->whereIn('id', [$gone->id, $swapped->id, $unchecked->id])->get(['pgp_public_key', 'pgp_key_facts']);
+    expect($keys->pluck('pgp_public_key')->filter()->all())->toBe([])
+        ->and($keys->pluck('pgp_key_facts')->filter()->all())->toBe([])
+        ->and(User::query()->findOrFail($same->id)->pgp_public_key)->toBe('armored-same')
+        ->and(AuditEntry::query()->where('action', 'database.restore')->sole()->context['pgp_removed'])->toBe([$gone->id, $swapped->id, $unchecked->id]);
+});
+
+it('takes the PGP key of an account removed since the backup out, and reports a key that is gone', function () {
+    $removed = account('removed');
+    $late = account('late');
+    storeKey($removed, 'armored-removed', 'EEEE000000000000000000000000000000000005');
+    takeBackup($this->live, $this->snapshot);
+    DB::table('users')->where('id', $removed->id)->delete();
+    storeKey($late, 'armored-late', 'FFFF000000000000000000000000000000000006');
+
+    $output = restoreOutput();
+
+    expect($output)->toContain('account removed since the backup: #'.$removed->id.' removed (fingerprint EEEE000000000000000000000000000000000005)')
+        ->toContain('#'.$late->id.' late: PGP key set up since the backup is gone')
+        ->not->toContain('FFFF0000')->not->toContain('Nothing was revoked')
+        ->and(DB::table('users')->where('id', $removed->id)->value('pgp_public_key'))->toBeNull();
+});
+
+it('withholds mail without a key again when it does so today', function (bool $today) {
+    $user = account('private');
+    storeKey($user, 'armored-private', 'ABAB000000000000000000000000000000000007');
+    takeBackup($this->live, $this->snapshot);
+    storeKey($user, null);
+    if ($today) {
+        switched(WithoutKeyPolicy::SETTING, 'withhold');
+    }
+
+    $output = restoreOutput();
+
+    DB::purge('rec');
+    expect(WithoutKeyPolicy::current(app(Settings::class)))->toBe($today ? WithoutKeyPolicy::Withhold : WithoutKeyPolicy::SendPlain)
+        ->and(str_contains($output, 'Mail without a PGP key is withheld again'))->toBe($today);
+})->with(['withheld today' => [true], 'sent today' => [false]]);
+
+it('names the recovery with a passkey for an operator whose factor changed since the backup', function () {
+    $second = account('second', operator: true);
+    $plain = account('plain');
+    DB::table('users')->whereIn('id', [$second->id, $plain->id])->update(['two_factor_secret' => 'sealed-old', 'two_factor_confirmed_at' => now()]);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('users')->whereIn('id', [$second->id, $plain->id])->update(['two_factor_secret' => 'sealed-new']);
+
+    $output = restoreOutput();
+
+    expect($output)->toContain('tesserarr:invite:recovery --id='.$second->id)
+        ->toContain('with a new passkey, not with a password')
+        ->not->toContain('tesserarr:invite:recovery --id='.$plain->id);
 });

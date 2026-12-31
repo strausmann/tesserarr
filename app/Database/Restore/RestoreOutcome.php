@@ -12,6 +12,9 @@ use App\Console\Support\TerminalText;
 /** What a reconciliation did, and the lines the operator reads. */
 final readonly class RestoreOutcome
 {
+    /** A password does not stand in for a second factor (ADR-0029). */
+    private const WITH_PASSKEY = 'Redeem the link with a new passkey, not with a password; passkey sign-in has to be on.';
+
     public function __construct(
         public EndedAccess $ended,
         public ?CarryOverResult $carried,
@@ -54,6 +57,21 @@ final readonly class RestoreOutcome
                 'removed' => '  Switched off, removed since the backup: %s',
                 'issuer' => '  Switched off, its issuer changed since the backup: %s',
             }, TerminalText::safe($row['what']));
+        }
+        foreach ($carried->keysRemoved as $row) {
+            $found[] = sprintf(
+                match ($row['why']) {
+                    'removed' => '  PGP key taken out, removed since the backup: #%d %s%s',
+                    'replaced' => '  PGP key taken out, replaced since the backup: #%d %s%s',
+                    'account' => '  PGP key taken out, account removed since the backup: #%d %s%s',
+                },
+                $row['id'],
+                TerminalText::safe($row['username']),
+                $row['fingerprint'] === null ? '' : ' (fingerprint '.$row['fingerprint'].')',
+            );
+        }
+        if ($carried->withheldAgain) {
+            $found[] = '  Mail without a PGP key is withheld again';
         }
         if ($found !== []) {
             $lines[] = ['line', $preview ? 'Would be taken over from the current database:' : 'Taken over from the current database:'];
@@ -116,6 +134,12 @@ final readonly class RestoreOutcome
                 $preview ? 'would be able to' : 'can',
             )];
             $lines[] = ['line', '      '.$carried->wayBack];
+            $lines[] = ['warn', self::WITH_PASSKEY];
+        }
+        foreach ($carried->factorChanged as $row) {
+            $lines[] = ['warn', sprintf('If #%d %s cannot pass the second factor:', $row['id'], TerminalText::safe($row['username']))];
+            $lines[] = ['line', sprintf('      tesserarr:invite:recovery --id=%d', $row['id'])];
+            $lines[] = ['warn', self::WITH_PASSKEY];
         }
         foreach ($carried->loosened as $what) {
             $lines[] = ['warn', sprintf('Check by hand, not changed: %s.', TerminalText::safe($what))];
