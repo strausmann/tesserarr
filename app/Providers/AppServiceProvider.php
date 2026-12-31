@@ -9,6 +9,7 @@ use App\Authorization\Permission;
 use App\Authorization\PermissionSubject;
 use App\Broadcasting\CheckedSubscriptions;
 use App\Broadcasting\LiveStamp;
+use App\Broadcasting\OriginCheckingServer;
 use App\Broadcasting\StartLiveServer;
 use App\Concurrency\AdvisoryConcurrencyBarrier;
 use App\Concurrency\ConcurrencyBarrier;
@@ -24,6 +25,7 @@ use App\Database\PostgresMigrationLock;
 use App\Http\Security\HstsMaxAge;
 use App\Http\Throttle\AddressKey;
 use App\Identity\Header\HeaderAuthConfig;
+use App\Identity\HostSessionGuard;
 use App\Identity\Oidc\DnsHostResolver;
 use App\Identity\Oidc\GuardedOidcClient;
 use App\Identity\Oidc\HostResolver;
@@ -45,6 +47,7 @@ use App\Validation\QuietPwnedVerifier;
 use App\Validation\TypeStrictValidator;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\Response;
+use Illuminate\Auth\AuthManager;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\ScheduledTaskStarting;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -70,6 +73,7 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Factory as ValidationFactory;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Reverb\Protocols\Pusher\EventHandler;
+use Laravel\Reverb\Protocols\Pusher\Server as PusherServer;
 use Laravel\Reverb\Servers\Reverb\Console\Commands\StartServer;
 use Laravel\Sanctum\Contracts\HasAbilities;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -88,6 +92,9 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         RoleBoot::apply($this->app, InstanceRole::fromEnv());
+
+        // Reverb's origin check compares the scheme and the port too (AllowedOrigins).
+        $this->app->bind(PusherServer::class, OriginCheckingServer::class);
 
         // What the mail sender remembers of the sends it began (issue 202): the first attempt sends at once, later ones look first.
         $this->app->singleton(SendLedger::class, MailSendLedger::class);
@@ -162,6 +169,9 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
         $this->stopAfterAFailedType();
+
+        $auth = $this->app->make(AuthManager::class);
+        $auth->extend(HostSessionGuard::DRIVER, fn (Application $app, string $name) => HostSessionGuard::make($app, $app->make(AuthManager::class), $name));
 
         $this->refuseToStartWithPlaceholderSecrets();
         $this->refuseToServeWithoutPiiKeys();

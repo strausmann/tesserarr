@@ -4,6 +4,15 @@ declare(strict_types=1);
 
 use Illuminate\Support\Str;
 
+// The scheme of APP_URL decides, not the one a request arrives with: behind a proxy that
+// TESSERARR_TRUSTED_PROXIES does not name, every request looks like plain http. With https the cookie is always
+// Secure (SESSION_SECURE_COOKIE still overrides) and its name carries __Host-, which a browser accepts only for a
+// Secure cookie of this very host for the whole site. An installation served over http keeps the plain name.
+$https = str_starts_with(strtolower((string) env('APP_URL', '')), 'https://');
+$secure = env('SESSION_SECURE_COOKIE');
+$secure = $secure === null || $secure === '' ? ($https ?: null) : (bool) $secure;
+$hostPrefix = $https && $secure === true && env('SESSION_DOMAIN') === null && env('SESSION_PATH', '/') === '/' ? '__Host-' : '';
+
 return [
 
     /*
@@ -133,7 +142,7 @@ return [
 
     'cookie' => env(
         'SESSION_COOKIE',
-        Str::slug((string) env('APP_NAME', 'laravel')).'-session',
+        $hostPrefix.Str::slug((string) env('APP_NAME', 'laravel')).'-session',
     ),
 
     /*
@@ -173,7 +182,7 @@ return [
     |
     */
 
-    'secure' => env('SESSION_SECURE_COOKIE'),
+    'secure' => $secure,
 
     /*
     |--------------------------------------------------------------------------

@@ -48,13 +48,11 @@ final class AddSecurityHeaders
             }
         }
 
-        // A page names a nonce, so a copy must never be handed to somebody else: private, and revalidated.
+        // A page names a nonce and may go on to show the pages of an account without another load, so no copy of it is
+        // kept: not by a cache, and not by the browser for Back.
         if (SecurityHeaders::isPage($response)) {
             $response->setPrivate();
-            // `no-store` already forbids any copy; a page that set it keeps exactly what it set.
-            if (! $response->headers->hasCacheControlDirective('no-store')) {
-                $response->headers->addCacheControlDirective('no-cache');
-            }
+            $response->headers->addCacheControlDirective('no-store');
         }
 
         return $response;

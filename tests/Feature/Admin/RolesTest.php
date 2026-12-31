@@ -85,6 +85,59 @@ it('refuses a role name of a built-in role', function () {
         ->assertJsonValidationErrors('name');
 });
 
+it('refuses a role name that looks like the name of an existing role', function (string $name) {
+    $operator = User::factory()->operator()->create();
+    customRole('family', [Permission::CatalogBrowse]);
+
+    $this->actingAs($operator)
+        ->postJson('/roles', ['name' => $name, 'permissions' => []])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('name');
+})->with([
+    'a Cyrillic e in the built-in name' => "op\u{0435}rator",
+    'a Cyrillic e in the other built-in name' => "us\u{0435}r",
+    'Cyrillic o and a in capitals' => "\u{041E}per\u{0410}tor",
+    'a zero for the capital O' => '0perator',
+    'a capital I for an l' => 'FamiIy',
+    'rn for m in an own name' => 'farnily',
+    'the same with a capital' => 'Farnily',
+    'the German label of the operator' => 'Betreiber',
+    'the German label in capitals' => 'BETREIBER',
+    'the German label with a Cyrillic e' => "B\u{0435}treiber",
+    'the German label of the other built-in role' => 'nutzer',
+]);
+
+it('stores a role name in one form and refuses one that only differs in what cannot be seen', function (string $name) {
+    $operator = User::factory()->operator()->create();
+    $this->actingAs($operator)->postJson('/roles', ['name' => " Film \u{00A0} Club ", 'permissions' => []])->assertRedirect();
+    expect(Role::query()->where('name', 'Film Club')->exists())->toBeTrue();
+
+    $this->postJson('/roles', ['name' => $name, 'permissions' => []])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('name');
+})->with([
+    'two spaces' => 'Film  Club',
+    'an ideographic space' => "Film\u{3000}Club",
+    'an em space and a space' => "Film\u{2003} Club",
+    'fullwidth letters' => "\u{FF26}ilm Club",
+]);
+
+it('sees an own role stored with two spaces as the same name', function () {
+    $operator = User::factory()->operator()->create();
+    customRole('Movie  Night', [Permission::CatalogBrowse]);
+
+    $this->actingAs($operator)->postJson('/roles', ['name' => 'Movie Night', 'permissions' => []])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('name');
+});
+
+it('takes a role name that only resembles one', function (string $name) {
+    $operator = User::factory()->operator()->create();
+    customRole('family', [Permission::CatalogBrowse]);
+
+    $this->actingAs($operator)->postJson('/roles', ['name' => $name, 'permissions' => []])->assertRedirect();
+})->with(['families', 'Family friends', 'Familie 2', 'Family 2', 'users of the house', 'Betreiber Stellvertretung', 'Nutzer 2', "G\u{00E4}ste", 'Kids', 'Cellar']);
+
 it('refuses to grant a permission the actor lacks through a custom role', function () {
     $actor = coMaintainer();
     $role = customRole('helper', [Permission::CatalogBrowse]);

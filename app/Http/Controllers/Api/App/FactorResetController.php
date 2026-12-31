@@ -36,8 +36,11 @@ final class FactorResetController extends Controller
         private readonly InvitationMailer $mailer,
     ) {}
 
-    public function store(Request $request, User $user, #[CurrentUser] User $actor): JsonResponse
+    public function store(Request $request, int $user, #[CurrentUser] User $actor): JsonResponse
     {
+        // Looked up here, after `can:`: a missing row answers like an existing one to who may not (RouteModelAnswersTest).
+        $user = User::query()->findOrFail($user);
+
         $valid = $request->validate([
             'factor' => ['required', 'string', Rule::in(FactorReset::FACTORS)],
             'passkey' => ['nullable', 'integer', 'required_if:factor,passkey', 'prohibited_unless:factor,passkey'],

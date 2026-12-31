@@ -12,10 +12,12 @@ use App\Models\User;
 use App\Settings\SettingKey;
 use App\Settings\SettingsRegistry;
 use App\Updates\ReleaseCheck;
+use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
 use Inertia\Inertia;
 use Inertia\Middleware;
+use Symfony\Component\HttpFoundation\Response;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -43,6 +45,41 @@ class HandleInertiaRequests extends Middleware
     }
 
     /**
+     * No copy of a page of an account is kept, by a cache or by the browser for Back (`no-store`).
+     */
+    public function handle(Request $request, Closure $next): Response
+    {
+        $response = parent::handle($request, $next);
+        if ($request->user() instanceof User) {
+            $response->headers->addCacheControlDirective('no-store');
+            $response->headers->addCacheControlDirective('private');
+        }
+
+        return $response;
+    }
+
+    /**
+     * Inertia keeps every page in the browser history and shows it again on Back, without asking the server. So a
+     * page of an account is encrypted there, and the key is dropped on every page without an account (after any
+     * sign-out, also a forced one). Another account or another tab: the client compares the shared prop `accountId`
+     * (resources/js/lib/history-guard.ts).
+     *
+     * Encrypting needs a secure context in the browser; asked for over plain http, Inertia stops at the first visit.
+     * There the client shows no kept page at all. An installation whose APP_URL is https counts as secure also behind
+     * a proxy that hides it: its session cookie travels over https only.
+     */
+    private function protectHistory(Request $request, ?User $user): void
+    {
+        Inertia::encryptHistory($user !== null && ($request->isSecure()
+            || config('session.secure') === true
+            || in_array($request->getHost(), ['localhost', '127.0.0.1', '[::1]'], true)));
+
+        if ($user === null && $request->hasSession()) {
+            Inertia::clearHistory();
+        }
+    }
+
+    /**
      * Define the props that are shared by default.
      *
      * @see https://inertiajs.com/shared-data
@@ -53,6 +90,7 @@ class HandleInertiaRequests extends Middleware
     {
         $user = $request->user();
         $user = $user instanceof User ? $user : null;
+        $this->protectHistory($request, $user);
         $locale = App::getLocale();
         // Asked once per request through the gate (the Authorizer); the
         // navigation shows only what the account may open.
@@ -74,6 +112,10 @@ class HandleInertiaRequests extends Middleware
             'locale' => $locale,
             'translations' => $this->translations($locale),
             'audience' => $audience->value,
+            // In every answer, also a partial one: the client drops the history of another account.
+            'accountId' => Inertia::always($user?->getKey()),
+            // How long an idle sign-in lasts: after that the tab drops its history key on its own.
+            'sessionSeconds' => Inertia::always($user === null ? null : (int) config('session.lifetime') * 60),
             // The name of the account's role, as the navigation shows it under the name.
             'role' => $user?->roles()->value('name'),
             'permissions' => Permission::values($granted),

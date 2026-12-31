@@ -229,10 +229,11 @@ it('starts the authorization code sign-in and completes it on the callback', fun
         ->and($query['redirect_uri'])->toBe(url('admin/mail/oauth/callback'))
         ->and($query['code_challenge_method'])->toBe('S256');
 
-    ($this->as)()->get('/admin/mail/oauth/callback?state=forged&code=x')->assertRedirect('/settings/mail')->assertSessionHasErrors('code');
-    pendingDiscovery();
-    $location = ($this->as)()->post('/settings/mail/code', ['discovery' => MAIL_DISCOVERY, 'client_id' => 'tesserarr'], ['X-Inertia' => 'true'])->headers->get('X-Inertia-Location');
-    parse_str((string) parse_url((string) $location, PHP_URL_QUERY), $query);
+    // A callback that is not ours (another state, or none) is refused and leaves the sign-in in progress.
+    foreach (['state=forged&code=x', 'code=x', 'state[]=forged&code=x'] as $foreign) {
+        ($this->as)()->get('/admin/mail/oauth/callback?'.$foreign)->assertRedirect('/settings/mail')->assertSessionHasErrors('code');
+    }
+    Http::assertNotSent(fn (Request $r) => $r->url() === 'https://mail.example.org/auth/token');
     ($this->as)()->get('/admin/mail/oauth/callback?'.http_build_query(['state' => $query['state'], 'code' => 'EXAMPLE_code']))->assertRedirect('/settings/mail')->assertSessionHasNoErrors();
 
     expect(MailAccount::current()->isReady())->toBeTrue();

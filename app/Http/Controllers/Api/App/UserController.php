@@ -20,8 +20,11 @@ use Illuminate\Http\JsonResponse;
  */
 final class UserController extends Controller
 {
-    public function show(User $user): JsonResponse
+    public function show(int $user): JsonResponse
     {
+        // Looked up here, after `can:`: a missing row answers like an existing one to who may not (RouteModelAnswersTest).
+        $user = User::query()->findOrFail($user);
+
         return response()->json([
             'id' => $user->id,
             'username' => $user->username,

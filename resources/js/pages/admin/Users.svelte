@@ -16,6 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import type { DataColumn } from '@/lib/data-list';
     import type { InvitationRow } from '@/lib/invitations';
     import { t } from '@/lib/i18n';
+    import { roleName } from '@/lib/roles';
     import { identityLabel } from '@/lib/ways';
 
     // The accounts (Users.dc.html): who is who, with which role, how they sign in, and whether the account is locked
@@ -87,14 +88,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                   .map((identity) => identityLabel(identity, t))
                   .join(', ');
     }
-
-    function roleLabel(role: string | null): string {
-        if (role === 'operator' || role === 'user') {
-            return t(`roles.name.${role}`);
-        }
-
-        return role ?? t('users.no_role');
-    }
 </script>
 
 <AppHead title={t('users.title')} />
@@ -165,7 +158,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         <span class="tr-tag">
                             <span class="sr-only">
                                 {t('users.col.role')}:
-                            </span>{roleLabel(account.role)}
+                            </span>{roleName(account.role, t)}
                         </span>
                         {#if account.locked_at}
                             <span class="tr-tag tr-tag--bad">
@@ -176,7 +169,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {/snippet}
                 {#snippet cell(account, column)}
                     {#if column.key === 'role'}
-                        <span class="tr-tag">{roleLabel(account.role)}</span>
+                        <span class="tr-tag">{roleName(account.role, t)}</span>
                     {:else if account.identities.length === 0}
                         <span class="tr-sub">{t('users.local_only')}</span>
                     {:else}
