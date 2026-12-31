@@ -1,5 +1,6 @@
 <script lang="ts">
     import { Form, page } from '@inertiajs/svelte';
+    import { untrack } from 'svelte';
     import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
     import AppHead from '@/components/AppHead.svelte';
     import Heading from '@/components/Heading.svelte';
@@ -10,6 +11,18 @@
     import { t } from '@/lib/i18n';
 
     const user = $derived(page.props.auth.user);
+
+    // What is in the fields is the person's until it is saved: a refusal or a
+    // failed request brings the account again from the server, and that must
+    // not put the old values back over what was typed.
+    let username = $state(untrack(() => user.username));
+    let displayName = $state(untrack(() => user.display_name ?? ''));
+
+    /** Saved: the fields show what the server made of the input. */
+    function saved(): void {
+        username = user.username;
+        displayName = user.display_name ?? '';
+    }
 </script>
 
 <AppHead title={t('preferences.profile_title')} />
@@ -27,6 +40,7 @@
         {...ProfileController.update.form()}
         class="space-y-6"
         options={{ preserveScroll: true }}
+        onSuccess={saved}
     >
         {#snippet children({ errors, processing })}
             <div class="grid gap-2">
@@ -35,7 +49,7 @@
                     id="username"
                     name="username"
                     class="mt-1 block w-full"
-                    value={user.username}
+                    bind:value={username}
                     required
                     autocomplete="username"
                     autocapitalize="none"
@@ -51,7 +65,7 @@
                     id="display_name"
                     name="display_name"
                     class="mt-1 block w-full"
-                    value={user.display_name}
+                    bind:value={displayName}
                     autocomplete="name"
                 />
                 <InputError class="mt-2" message={errors.display_name} />

@@ -158,7 +158,8 @@ final class AccountController extends Controller
                 'name' => $providerNames[$identity->provider_key] ?? null,
                 'linked_at' => $identity->created_at?->toIso8601String(),
                 // Can it sign in now? Only a usable identity may be the one that cannot be disconnected.
-                'usable' => $identity->disabled_at === null && $this->guard->identityUsable($identity->method, $identity->provider_key),
+                'usable' => $identity->disabled_at === null && $this->guard->identityUsable($identity->method, $identity->provider_key)
+                    && (! $identity->requires_own_factor || $this->mfa->hasSecondFactor($user)),
                 'off' => $identity->disabled_at !== null,
             ])->values()->all();
 
@@ -203,7 +204,7 @@ final class AccountController extends Controller
      */
     /**
      * @param  array<int|string, string>  $providerNames
-     * @return array{switched_off: list<array<string, mixed>>, waiting: array{method: string, name: string|null}|null, app: bool, passkeys: int, email: string|null, pgp: string|null}|null
+     * @return array{switched_off: list<array<string, mixed>>, waiting: array{method: string, name: string|null}|null, app: bool, factor: bool, passkeys: int, email: string|null, pgp: string|null}|null
      */
     private function recovery(User $user, array $providerNames): ?array
     {
@@ -223,6 +224,8 @@ final class AccountController extends Controller
             'switched_off' => $entries,
             'waiting' => $waiting,
             'app' => $user->two_factor_confirmed_at !== null,
+            // Only a factor the account has can answer for a waiting way.
+            'factor' => $this->mfa->hasSecondFactor($user),
             'passkeys' => $user->passkeys()->count(),
             'email' => $user->confirmedEmail(),
             'pgp' => $user->pgpKeyFacts()?->fingerprint,

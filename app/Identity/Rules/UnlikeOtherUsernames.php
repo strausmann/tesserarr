@@ -28,7 +28,7 @@ final class UnlikeOtherUsernames implements ValidationRule
             return;
         }
         $others = app(Usernames::class)->all($this->except);
-        if (! in_array($value, $others, true) && NameForm::lookAlikeOf($value, $others) !== null) {
+        if (! in_array($value, $others, true) && NameForm::lookAlikeOf($value, $others, ignoreAccents: true) !== null) {
             $fail('validation.unique')->translate();
         }
     }

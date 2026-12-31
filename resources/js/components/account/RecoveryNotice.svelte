@@ -18,6 +18,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         /** The new way that has not yet proven the second factor. */
         waiting: { method: string; name: string | null } | null;
         app: boolean;
+        /** Has the account a second factor that can answer for the waiting way? */
+        factor: boolean;
         passkeys: number;
         email: string | null;
         pgp: string | null;
@@ -40,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const day = (iso: string): string =>
         new Date(iso).toLocaleDateString(locale, { dateStyle: 'medium' });
     let busy = $state(false);
-    let failed = $state(false);
+    let failed = $state('');
     let heading = $state<HTMLHeadingElement>();
 
     function way(method: string, name: string | null): string {
@@ -63,20 +65,29 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const callbacks = {
         preserveScroll: true,
         onSuccess: () => heading?.focus(),
-        onError: () => (failed = true),
+        onError: (errors: Record<string, string>) =>
+            (failed = errors.recovery ?? t('account.recovery.failed')),
         onFinish: () => (busy = false),
+    };
+
+    /** After an action that closes what was pressed: the heading of the page. */
+    const toPageHeading = {
+        ...callbacks,
+        onSuccess: () =>
+            document.querySelector<HTMLElement>('.tr-page-title')?.focus(),
     };
 
     async function act(
         action: SecurityAction,
+        label: string,
         send: () => void,
     ): Promise<void> {
         if (busy) {
             return;
         }
         busy = true;
-        failed = false;
-        if (!(await ensureConfirmed(action, `confirmation.action.${action}`))) {
+        failed = '';
+        if (!(await ensureConfirmed(action, label))) {
             busy = false;
 
             return;
@@ -85,21 +96,36 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 
     const allow = (entry: SwitchedOffEntry) =>
-        act('allow_sign_in', () => router.post(address(entry), {}, callbacks));
+        act('allow_sign_in', t('confirmation.action.allow_sign_in'), () =>
+            router.post(address(entry), {}, callbacks),
+        );
 
     const remove = (entry: SwitchedOffEntry) =>
         entry.way === 'passkey'
-            ? act('remove_passkey', () =>
-                  router.delete(`/user/passkeys/${entry.id}`, callbacks),
+            ? act(
+                  'remove_passkey',
+                  t('confirmation.action.remove_passkey', {
+                      name: entry.name ?? '',
+                  }),
+                  () => router.delete(`/user/passkeys/${entry.id}`, callbacks),
               )
-            : act('allow_sign_in', () =>
+            : act('allow_sign_in', t('confirmation.action.allow_sign_in'), () =>
                   router.delete(address(entry), callbacks),
               );
 
+    const answer = (what: 'accept' | 'reject') =>
+        act('answer_recovery', t('confirmation.action.answer_recovery'), () =>
+            router.post(
+                `/account/recovery/${what}`,
+                {},
+                what === 'reject' ? toPageHeading : callbacks,
+            ),
+        );
+
     function reviewed(): void {
         busy = true;
-        failed = false;
-        router.post('/account/recovery-reviewed', {}, callbacks);
+        failed = '';
+        router.post('/account/recovery-reviewed', {}, toPageHeading);
     }
 </script>
 
@@ -119,6 +145,37 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     way: way(recovery.waiting.method, recovery.waiting.name),
                 })}
             </p>
+            {#if recovery.factor}
+                <p class="tr-sub" id="h-recovery-reject">
+                    {t('account.recovery.reject_hint', {
+                        way: way(
+                            recovery.waiting.method,
+                            recovery.waiting.name,
+                        ),
+                    })}
+                </p>
+                <div class="flex flex-wrap gap-2">
+                    <button
+                        type="button"
+                        class="tr-button"
+                        disabled={busy}
+                        onclick={() => answer('accept')}
+                    >
+                        {t('account.recovery.accept')}
+                    </button>
+                    <button
+                        type="button"
+                        class="tr-button tr-button--danger"
+                        disabled={busy}
+                        aria-describedby="h-recovery-reject"
+                        onclick={() => answer('reject')}
+                    >
+                        {t('account.recovery.reject')}
+                    </button>
+                </div>
+            {:else}
+                <p class="tr-sub">{t('account.recovery.no_factor')}</p>
+            {/if}
         {/if}
         {#if recovery.switched_off.length > 0}
             <p class="tr-sub">{t('account.recovery.lead')}</p>
@@ -208,9 +265,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </li>
         </ul>
         {#if failed}
-            <p class="tr-field-error" role="alert">
-                {t('account.recovery.failed')}
-            </p>
+            <p class="tr-field-error" role="alert">{failed}</p>
         {/if}
         {#if recovery.switched_off.length === 0 && recovery.waiting === null}
             <button

@@ -6,6 +6,7 @@
 declare(strict_types=1);
 
 use App\Audit\Actor;
+use App\Authorization\Permission;
 use App\Authorization\Roles;
 use App\Identity\DisabledSignIns;
 use App\Identity\IdentityClaim;
@@ -21,6 +22,7 @@ use App\Invitations\InvitationService;
 use App\Mail\SignInPausedMail;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\MfaEvidence;
+use App\Mfa\MfaPolicy;
 use App\Mfa\ProofKind;
 use App\Mfa\SecurityAction;
 use App\Mfa\SessionAuthContext;
@@ -28,10 +30,13 @@ use App\Mfa\SignInEpoch;
 use App\Mfa\UpstreamBootstrap;
 use App\Models\User;
 use App\Settings\Settings;
+use App\Tokens\TokenIssuer;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\TransactionCommitted;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Tests\Support\Passkeys\VirtualAuthenticator;
 
@@ -499,6 +504,227 @@ it('ends the session that proved the new way when the account changes right afte
 
     expect($changed)->toBeTrue()
         ->and(SignInEpoch::outdated(session()->driver(), $user))->toBeTrue();
+});
+
+/** An account with an authenticator app and a Plex link whose password a recovery set, waiting for the factor. */
+function accountWaitingForThePassword(): array
+{
+    app(Settings::class)->set('login.plex.enabled', true, Actor::cli('test'));
+    $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim']);
+    $user->identities()->create(['method' => 'plex', 'provider_key' => 'plex', 'subject' => '4711', 'email' => null]);
+    $secret = withConfirmedTotp($user);
+    recoverByPassword($user);
+
+    return [$user->fresh(), $secret];
+}
+
+/** A signed-in request of $user that passed the door with its factor, with a fresh confirmation for the answer. */
+function answering(User $user, string $answer)
+{
+    signedInAnotherWay($user);
+
+    return test()->withSession(confirmedFor($user, SecurityAction::AnswerRecovery))->post("/account/recovery/{$answer}");
+}
+
+/** A signed-in session that did not use the password, its second factor proven. */
+function signedInAnotherWay(User $user): void
+{
+    test()->actingAs($user->fresh());
+    SessionAuthContext::upstream($user, LoginMethod::Plex, MfaEvidence::Proven, 'plex', identityId: 0)->withSecondFactor()->store(session()->driver());
+}
+
+describe('the holder answers for a waiting way', function () {
+    it('removes the new password with "that was not me", and ends everything else but this session', function () {
+        [$user] = accountWaitingForThePassword();
+        app(TokenIssuer::class)->issue($user, Actor::user($user), 'script', [Permission::CatalogBrowse]);
+        $epoch = $user->fresh()?->sign_in_epoch;
+
+        answering($user, 'reject')->assertSessionHasNoErrors();
+
+        $after = $user->fresh();
+        expect($after?->password)->toBeNull()
+            ->and($after?->recovery_pending)->toBeNull()
+            ->and(switchedOff($user))->toBe([])
+            ->and($user->identities()->where('method', 'plex')->exists())->toBeTrue()
+            ->and($user->tokens()->count())->toBe(0)
+            ->and($after?->sign_in_epoch)->toBeGreaterThan($epoch)
+            ->and(DB::table('audit_entries')->where('action', 'user.recovery_rejected')->count())->toBe(1);
+        $this->get('/account')->assertOk();
+    });
+
+    it('removes a new linked sign-in the same way', function () {
+        $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim']);
+        withConfirmedTotp($user);
+        recoverByUpstream($user, LoginMethod::Plex, 'plex-new', 'new');
+
+        answering($user, 'reject')->assertSessionHasNoErrors();
+
+        expect($user->identities()->where('provider_key', 'plex-new')->exists())->toBeFalse()
+            ->and($user->fresh()?->hasPassword())->toBeTrue()
+            ->and($user->fresh()?->recovery_pending)->toBeNull();
+    });
+
+    it('keeps the new way where nothing else would be left', function () {
+        $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim']);
+        withConfirmedTotp($user);
+        recoverByPassword($user);
+        $epoch = $user->fresh()?->sign_in_epoch;
+
+        answering($user, 'reject')->assertSessionHasErrors(['recovery' => __('account.recovery.reject_last')]);
+
+        expect($user->fresh()?->password)->not->toBeNull()
+            ->and($user->fresh()?->recovery_pending)->not->toBeNull()
+            ->and($user->fresh()?->sign_in_epoch)->toBe($epoch)
+            ->and(DB::table('audit_entries')->where('action', 'user.recovery_rejected')->count())->toBe(0);
+    });
+
+    it('needs a fresh confirmation by a factor the account has', function () {
+        [$user] = accountWaitingForThePassword();
+
+        $this->actingAs($user)->post('/account/recovery/reject')->assertSessionHasErrors('confirmation');
+        expect($user->fresh()?->password)->not->toBeNull()
+            ->and(app(ConfirmationProofs::class)->kindsFor($user, SecurityAction::AnswerRecovery))->toBe([ProofKind::Totp]);
+        $user->forceFill(['two_factor_secret' => null, 'two_factor_confirmed_at' => null])->save();
+        expect(app(ConfirmationProofs::class)->kindsFor($user, SecurityAction::AnswerRecovery))->toBe([]);
+    });
+
+    it('takes "that was me" from no other way, and keeps the confirmation for it', function () {
+        [$user] = accountWaitingForThePassword();
+        $plex = (int) $user->identities()->where('method', 'plex')->value('id');
+
+        $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::AnswerRecovery));
+        SessionAuthContext::upstream($user, LoginMethod::Plex, MfaEvidence::Proven, 'plex', identityId: $plex)->withSecondFactor()->store(session()->driver());
+        $this->post('/account/recovery/accept')->assertSessionHasErrors(['recovery' => __('account.recovery.accept_other_way')]);
+
+        expect(switchedOff($user))->toBe([])
+            ->and(app(ConfirmationProofs::class)->has(session()->driver(), $user, SecurityAction::AnswerRecovery))->toBeTrue();
+    });
+
+    it('has "that was me" done for a session that signed in with the new way', function () {
+        [$user] = accountWaitingForThePassword();
+
+        $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::AnswerRecovery))->post('/account/recovery/accept')->assertSessionHasNoErrors();
+
+        expect($user->fresh()?->recovery_pending)->toBeNull()
+            ->and(switchedOff($user))->toBe(['identity']);
+    });
+
+    it('answers nothing where nothing waits', function () {
+        $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim']);
+        withConfirmedTotp($user);
+
+        answering($user, 'reject')->assertSessionHasErrors(['recovery' => __('account.recovery.nothing_waits')]);
+    });
+
+    it('does not let the last factor go while a way waits, whatever the account needs', function (string $factor) {
+        $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim']);
+        $user->identities()->create(['method' => 'plex', 'provider_key' => 'plex', 'subject' => '4711', 'email' => null]);
+        if ($factor === 'passkey') {
+            registerPasskeyFor($user);
+        } else {
+            withConfirmedTotp($user);
+        }
+        recoverByPassword($user);
+        $remove = function () use ($user, $factor) {
+            $action = $factor === 'passkey' ? SecurityAction::RemovePasskey : SecurityAction::RemoveTotp;
+            $uri = $factor === 'passkey' ? '/user/passkeys/'.$user->passkeys()->value('id') : '/user/two-factor-authentication';
+
+            signedInAnotherWay($user);
+
+            return $this->withSession(confirmedFor($user, $action))->deleteJson($uri);
+        };
+
+        $remove()->assertStatus(422)->assertJson(['error' => 'recovery_waiting']);
+        expect(app(MfaPolicy::class)->hasSecondFactor($user->fresh()))->toBeTrue();
+
+        // Answered, the factor may go like any factor nobody needs.
+        app(DisabledSignIns::class)->forgetPending($user->fresh());
+        $remove()->assertSuccessful();
+        expect(app(MfaPolicy::class)->hasSecondFactor($user->fresh()))->toBeFalse();
+    })->with(['totp', 'passkey']);
+
+    it('keeps "remember me" for the session that proved the new way, only where it was chosen', function (bool $remember) {
+        [$user, $secret] = accountWaitingForThePassword();
+        $name = Auth::guard('web')->getRecallerName();
+
+        $this->post(route('login.store'), ['login' => 'kim', 'password' => NEW_PASSWORD, 'remember' => $remember]);
+        $signedIn = $this->post(route('two-factor.login.store'), ['code' => totpCode($secret)]);
+        $chosen = $signedIn->getCookie($name)?->getValue();
+        expect($chosen !== null)->toBe($remember);
+        $response = ($chosen === null ? $this : $this->withCookie($name, $chosen))->get('/account')->assertOk();
+
+        $token = $user->fresh()?->getRememberToken();
+        expect($user->fresh()?->recovery_pending)->toBeNull()
+            ->and($token !== null && $token !== '')->toBe($remember)
+            ->and(explode('|', (string) $response->getCookie($name)?->getValue())[1] ?? null)->toBe($remember ? $token : null);
+    })->with([true, false]);
+});
+
+describe('a redemption the sign-in would refuse', function () {
+    /** An account with a password, and an identity bound by auto-link whose own factor is gone. */
+    function accountWithAnUnprovenLink(): array
+    {
+        $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim']);
+        $identity = $user->identities()->create(['method' => 'oidc', 'provider_key' => oidcProvider()->key(), 'subject' => 'linked', 'email' => null]);
+        $identity->forceFill(['requires_own_factor' => true])->save();
+
+        return [$user, $identity];
+    }
+
+    it('uses nothing up and changes nothing', function () {
+        [$user, $linked] = accountWithAnUnprovenLink();
+        $issued = app(InvitationService::class)->issue(Actor::console(), InvitationKind::Recovery, $user);
+        $claim = new IdentityClaim(LoginMethod::Oidc, $linked->provider_key, 'linked');
+        $epoch = $user->fresh()?->sign_in_epoch;
+
+        expect(fn () => app(InvitationService::class)->redeem($issued->plainToken, $claim, '192.0.2.2'))
+            ->toThrow(fn (InvitationNotRedeemable $refused) => expect($refused->reason)->toBe(InvitationNotRedeemable::OWN_FACTOR_MISSING));
+
+        expect(app(InvitationService::class)->find($issued->plainToken))->not->toBeNull()
+            ->and(switchedOff($user))->toBe([])
+            ->and($user->fresh()?->sign_in_epoch)->toBe($epoch)
+            ->and($user->fresh()?->recovery_review_at)->toBeNull();
+    });
+
+    it('refuses a password for a sign-in method that is switched off by now', function () {
+        $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim']);
+        $invitations = app(InvitationService::class);
+        $issued = $invitations->issue(Actor::console(), InvitationKind::Recovery, $user);
+        $reservation = $invitations->reserve($issued->plainToken, '192.0.2.2');
+        app(Settings::class)->set(LoginMethodSettings::key(LoginMethod::Password), false, Actor::cli('test'));
+
+        expect(fn () => $invitations->complete($reservation, new IdentityClaim(LoginMethod::Password, 'local', (string) $user->id), FirstFactor::password(NEW_PASSWORD), '192.0.2.2'))
+            ->toThrow(fn (InvitationNotRedeemable $refused) => expect($refused->reason)->toBe(InvitationNotRedeemable::METHOD_OFF));
+        expect($invitations->find($issued->plainToken))->not->toBeNull()
+            ->and(Hash::check('password', (string) $user->fresh()?->password))->toBeTrue();
+    });
+
+    it('counts a link that waits for a factor the account lacks as no way in', function () {
+        [$user] = accountWithAnUnprovenLink();
+        $guard = app(LoginMethodGuard::class);
+
+        expect($guard->methods($user))->toBe(1)
+            // The password is the only way: switching it off is refused.
+            ->and(fn () => $guard->assertNoneLockedOut('password', null, fn () => app(Settings::class)->set(LoginMethodSettings::key(LoginMethod::Password), false, Actor::cli('test'))))
+            ->toThrow(SignInMethodsInUse::class);
+        withConfirmedTotp($user);
+        expect($guard->methods($user))->toBe(2);
+    });
+
+    it('lets a method be switched off although an account had no way in before', function () {
+        config(['app.url' => 'https://tesserarr.example.org']);
+        fakePlex();
+        enablePlex();
+        $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim', 'password' => null]);
+        $identity = $user->identities()->create(['method' => 'plex', 'provider_key' => 'plex', 'subject' => '4711', 'email' => null]);
+        $identity->forceFill(['requires_own_factor' => true])->save();
+        $guard = app(LoginMethodGuard::class);
+        expect($guard->methods($user))->toBe(0);
+
+        $guard->assertNoneLockedOut('plex', null, fn () => app(Settings::class)->set(LoginMethodSettings::key(LoginMethod::Plex), false, Actor::cli('test')));
+
+        expect(app(LoginMethodSettings::class)->enabled(LoginMethod::Plex))->toBeFalse();
+    });
 });
 
 // Every way of signing in asks the one place.

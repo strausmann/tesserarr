@@ -190,6 +190,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     >
         {method === 'passkey'
             ? t('redeem.create_passkey')
-            : t('redeem.create_account')}
+            : needsUsername
+              ? t('redeem.create_account')
+              : t('invitations.redeem.restore')}
     </button>
 </form>

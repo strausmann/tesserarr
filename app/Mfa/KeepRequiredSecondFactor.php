@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Mfa;
 
+use App\Identity\DisabledSignIns;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
@@ -15,11 +16,16 @@ use Laravel\Passkeys\Passkey;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * An account that needs a second factor (MfaPolicy) does not remove its last
- * one itself (task 12): removing the authenticator app or a passkey is
- * refused (422 `last_second_factor`) when nothing else would be left. Set up
- * the other first. The way out for a lost device is the operator's reset
- * with a recovery invitation (FactorReset).
+ * An account does not remove its last second factor itself
+ *
+ * - where it needs one (MfaPolicy, task 12), and
+ * - while a recovery waits for that factor (ADR-0037): without it, whoever
+ *   holds the noted way would need nothing else to take the account.
+ *
+ * Removing the authenticator app or a passkey is then refused (422
+ * `last_second_factor`) when nothing else would be left. The way out for a
+ * lost device is the operator's reset with a recovery invitation
+ * (FactorReset).
  *
  * In the `web` group, for the Fortify routes in ROUTES (by name).
  */
@@ -27,13 +33,13 @@ final class KeepRequiredSecondFactor
 {
     public const ROUTES = ['two-factor.disable', 'passkey.destroy'];
 
-    public function __construct(private readonly MfaPolicy $policy) {}
+    public function __construct(private readonly MfaPolicy $policy, private readonly DisabledSignIns $disabled) {}
 
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
         $route = $request->route();
-        if (! $user instanceof User || ! in_array((string) $route?->getName(), self::ROUTES, true) || ! $this->policy->requiredFor($user)) {
+        if (! $user instanceof User || ! in_array((string) $route?->getName(), self::ROUTES, true)) {
             return $next($request);
         }
 
@@ -42,19 +48,22 @@ final class KeepRequiredSecondFactor
         return DB::transaction(function () use ($request, $next, $user, $route): Response {
             // The account row, and the sign-in of this request still standing (ADR-0030).
             LiveSession::lockAccount($user);
-            if ($this->leftAfter($user, (string) $route?->getName(), $route?->parameter('passkey')) > 0) {
+            $left = $this->leftAfter($user, (string) $route?->getName(), $route?->parameter('passkey'));
+            if ($left > 0) {
                 return $next($request);
             }
+            if ($this->disabled->pending($user) !== null) {
+                return $this->refuse($request, 'recovery_waiting', __('mfa.last_factor_recovery'));
+            }
 
-            return $this->refuse($request);
+            return $this->policy->requiredFor($user) ? $this->refuse($request, 'last_second_factor', __('mfa.last_factor')) : $next($request);
         });
     }
 
-    private function refuse(Request $request): Response
+    private function refuse(Request $request, string $error, string $message): Response
     {
-        $message = __('mfa.last_factor');
         if ($request->expectsJson() && ! $request->header('X-Inertia')) {
-            return response()->json(['error' => 'last_second_factor', 'message' => $message], 422);
+            return response()->json(['error' => $error, 'message' => $message], 422);
         }
 
         return back()->withErrors(['second_factor' => $message]);

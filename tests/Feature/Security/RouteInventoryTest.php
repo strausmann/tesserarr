@@ -429,6 +429,32 @@ function auditedRouteCalls(): array
             'call' => fn (array $c) => $confirmed($c['user'])->post('/account/recovery-reviewed'),
             'expect' => $onUser(AuditAction::RecoveryReviewed),
         ],
+        'account.recovery.accept' => [
+            'setup' => function () use ($friend) {
+                $user = $friend();
+                $provider = oidcProvider('inventory-accept');
+                app(IdentityLinker::class)->attach($user, new IdentityClaim(LoginMethod::Oidc, $provider->key(), 'inventory-accept-sub'), AttachReason::Invited);
+                $user->forceFill(['recovery_review_at' => now(), 'recovery_pending' => ['way' => 'password', 'id' => null]])->save();
+
+                return ['user' => $user];
+            },
+            'call' => fn (array $c) => $confirmed($c['user'])->post('/account/recovery/accept'),
+            'expect' => $onUser(AuditAction::SignInsDisabled),
+        ],
+        'account.recovery.reject' => [
+            // The noted way is another one than the session's: the door leaves the note to the holder.
+            'setup' => function () use ($friend) {
+                $user = $friend();
+                $provider = oidcProvider('inventory-reject');
+                app(IdentityLinker::class)->attach($user, new IdentityClaim(LoginMethod::Oidc, $provider->key(), 'inventory-reject-sub'), AttachReason::Invited);
+                $identity = $user->identities()->where('method', 'oidc')->sole();
+                $user->forceFill(['recovery_review_at' => now(), 'recovery_pending' => ['way' => 'identity', 'id' => $identity->id]])->save();
+
+                return ['user' => $user];
+            },
+            'call' => fn (array $c) => $confirmed($c['user'])->post('/account/recovery/reject'),
+            'expect' => $onUser(AuditAction::RecoveryRejected),
+        ],
         'settings.mail.smtp' => [
             'setup' => fn () => ['operator' => $operator()],
             'call' => fn (array $c) => $confirmed($c['operator'])->put('/settings/mail/smtp', ['host' => 'smtp.example.org', 'port' => 587, 'encryption' => 'starttls', 'from_address' => 'tesserarr@example.org']),

@@ -129,6 +129,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // fresh second factor itself (`link_identity`, ConfirmationProof) and sends the browser to the
     // provider; the callbacks bind. Letting one go needs the same proof and never removes the last way in.
     // Ways to sign in a recovery switched off (ADR-0037).
+    Route::post('account/recovery/accept', [SwitchedOffSignInController::class, 'accept'])->middleware('confirmed:answer_recovery')->defaults('audited', true)->name('account.recovery.accept');
+    Route::post('account/recovery/reject', [SwitchedOffSignInController::class, 'reject'])->middleware('confirmed:answer_recovery')->defaults('audited', true)->name('account.recovery.reject');
     Route::post('account/switched-off/{way}/{id?}', [SwitchedOffSignInController::class, 'allow'])->whereIn('way', ['password', 'passkey', 'identity'])->where('id', '[0-9]{1,18}')->middleware('confirmed:allow_sign_in')->defaults('audited', true)->name('account.switched-off.allow');
     Route::delete('account/switched-off/{way}/{id?}', [SwitchedOffSignInController::class, 'destroy'])->whereIn('way', ['password', 'identity'])->where('id', '[0-9]{1,18}')->middleware('confirmed:allow_sign_in')->defaults('audited', true)->name('account.switched-off.destroy');
     Route::post('account/recovery-reviewed', [SwitchedOffSignInController::class, 'reviewed'])->defaults('audited', true)->name('account.recovery-reviewed');

@@ -11,6 +11,7 @@ use App\Accounts\AccountContainment;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
+use App\Concurrency\ConcurrencyBarrier;
 use App\Identity\Oidc\OidcProvider;
 use App\Mfa\LiveSession;
 use App\Mfa\SessionAuthContext;
@@ -22,6 +23,7 @@ use Illuminate\Contracts\Session\Session;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\Auth;
 use Laravel\Passkeys\Passkey;
 
 /**
@@ -54,6 +56,8 @@ final class DisabledSignIns
         private readonly AccountContainment $containment,
         private readonly TokenRevoker $tokens,
         private readonly AuditLogger $audit,
+        private readonly LoginMethodGuard $guard,
+        private readonly ConcurrencyBarrier $barrier,
     ) {}
 
     /** Is the password switched off? A switched-off password counts as none, everywhere (User::hasPassword()). */
@@ -119,17 +123,26 @@ final class DisabledSignIns
         }
     }
 
+    /** Did this session sign in with the noted way, so that proving the factor makes it the only one? */
+    public function signedInWithNoted(User $user, ?SessionAuthContext $context): bool
+    {
+        return $context !== null && self::signedInWith($context, $this->pending($user));
+    }
+
     /**
      * Called for a signed-in request whose second factor is settled: where this session signed in with the noted way,
      * the others are switched off now, and every session and API access that is not this one ends.
+     *
+     * The session keeps its id: a request of the same session that runs beside this one would otherwise be signed out,
+     * or hand the browser the old id back (SignInEpoch::keep).
      */
-    public function proved(User $user, ?SessionAuthContext $context, Session $session): void
+    public function proved(User $user, ?SessionAuthContext $context, Session $session): bool
     {
-        if ($user->recovery_pending === null || $context === null || ! self::signedInWith($context, $this->pending($user))) {
-            return;
+        if ($user->recovery_pending === null || $context === null || ! $this->signedInWithNoted($user, $context)) {
+            return false;
         }
-        $by = Actor::user($user);
-        $switched = $this->db->transaction(function () use ($user, $context, $by): bool {
+
+        return $this->db->transaction(function () use ($user, $context, $session): bool {
             // Links before accounts (ADR-0025).
             $this->containment->hold($user);
             LiveSession::lockAccount($user);
@@ -138,24 +151,76 @@ final class DisabledSignIns
             if (! self::signedInWith($context, $pending)) {
                 return false;
             }
+            $this->barrier->reached('recovery.switching');
             $this->disableOthers($user, $pending['way'], $pending['id']);
             $user->forceFill(['recovery_pending' => null])->save();
-            // Whatever an older way issued since the recovery ends with it.
-            foreach ($user->tokens()->orderBy('id')->get() as $token) {
-                try {
-                    $this->tokens->revoke($token, $by);
-                } catch (ModelNotFoundException) {
-                    // Revoked by somebody else since it was read.
-                }
-            }
-            $this->containment->contain($user, $by, AccountContainment::RECOVERED);
+            $this->endEverythingElse($user, AccountContainment::RECOVERED, $session);
 
             return true;
         });
-        if ($switched) {
-            $session->migrate(true);
-            // The number contain() raised, never a fresh read: a change that committed since ends this session too.
-            SignInEpoch::remember($session, $user);
+    }
+
+    /**
+     * "That was not me": the noted way is removed with its note, and every other session and every API access ends.
+     * False where nothing waits.
+     *
+     * @throws LastLoginMethodProtected when the account would be left without a way to sign in; nothing changes then
+     */
+    public function reject(User $user, Session $session): bool
+    {
+        return $this->db->transaction(function () use ($user, $session): bool {
+            $this->containment->hold($user);
+            LiveSession::lockAccount($user);
+            $user->refresh();
+            $pending = $this->pending($user);
+            if ($pending === null) {
+                return false;
+            }
+            $by = Actor::user($user);
+            if ($pending['way'] === self::PASSWORD) {
+                $user->forceFill(['password' => null, 'password_disabled_at' => null])->save();
+                $this->audit->record(AuditAction::PasswordRemoved, $by, $user);
+            } else {
+                $identity = Identity::query()->whereKey($pending['id'])->where('user_id', $user->getKey())->firstOrFail();
+                $identity->delete();
+                $this->audit->record(AuditAction::IdentityUnlinked, $by, $user, ['method' => $identity->method, 'identity' => $pending['id']]);
+            }
+            $user->forceFill(['recovery_pending' => null])->save();
+            $this->barrier->reached('recovery.rejecting');
+            // After the change, then the guard's lock (LoginMethodGuard); no leniency: one way has to stay.
+            $this->guard->lockAll();
+            if ($this->guard->methods($user) < 1) {
+                throw new LastLoginMethodProtected;
+            }
+            $this->audit->record(AuditAction::RecoveryRejected, $by, $user, ['way' => $pending['way']]);
+            $this->endEverythingElse($user, AccountContainment::RECOVERY_REJECTED, $session);
+
+            return true;
+        });
+    }
+
+    /**
+     * Every session, "remember me", API access and open link of the account ends, but this session, and its
+     * "remember me" where this browser holds one. Inside the transaction of the change.
+     */
+    private function endEverythingElse(User $user, string $reason, Session $session): void
+    {
+        $by = Actor::user($user);
+        foreach ($user->tokens()->orderBy('id')->get() as $token) {
+            try {
+                $this->tokens->revoke($token, $by);
+            } catch (ModelNotFoundException) {
+                // Revoked by somebody else since it was read.
+            }
+        }
+        $guard = Auth::guard('web');
+        // Read before contain() takes the token.
+        $remembered = $guard instanceof HostSessionGuard && $guard->remembers($user);
+        $this->containment->contain($user, $by, $reason);
+        // Before the commit: whoever sees the new number also finds this session kept.
+        SignInEpoch::keep($session, $user);
+        if ($remembered) {
+            $guard->renewRemember($user);
         }
     }
 

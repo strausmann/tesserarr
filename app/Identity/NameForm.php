@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Identity;
 
+use IntlChar;
 use Normalizer;
 use Spoofchecker;
 
@@ -25,6 +26,9 @@ final class NameForm
      */
     private const INVISIBLE = '/[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\x{2800}\x{13441}\x{13442}\x{16FE4}\x{1D159}]+/u';
 
+    /** The marks of no writing of their own: the combining diacritics and the Japanese voicing marks. */
+    private const SHARED_MARKS = '/\A[\x{0300}-\x{036F}\x{1AB0}-\x{1AFF}\x{1DC0}-\x{1DFF}\x{20D0}-\x{20FF}\x{FE20}-\x{FE2F}\x{3099}\x{309A}]\z/u';
+
     /**
      * The ASCII characters of an ordinary name. Between two such names ICU's confusables are exactly: 0 and O,
      * 1, I and l, m and rn (NameFormTest compares this with ICU).
@@ -32,6 +36,201 @@ final class NameForm
     private const PLAIN = '/\A[A-Za-z0-9._ -]*\z/';
 
     private const PLAIN_SKELETON = ['0' => 'O', '1' => 'l', 'I' => 'l', 'm' => 'rn'];
+
+    private const ZWNJ = "\u{200C}";
+
+    private const ZWJ = "\u{200D}";
+
+    private const EMOJI_SELECTOR = "\u{FE0F}";
+
+    private const KEYCAP = "\u{20E3}";
+
+    private const PICTOGRAPH = '/\A\p{Extended_Pictographic}\z/u';
+
+    private const SKIN_TONE = '/\A[\x{1F3FB}-\x{1F3FF}]\z/u';
+
+    /** Canonical_Combining_Class of a virama (RFC 5892, appendix A). */
+    private const VIRAMA = 9;
+
+    /**
+     * Does a display name carry a character nobody sees that its writing does not need? Emoji sequences
+     * (U+FE0F, the zero-width joiner inside them, keycaps) and the joiners where RFC 5892 allows them are
+     * needed; anything alone or piled up is not. Usernames stay strict: hasInvisible(). Also true for text
+     * that is no UTF-8.
+     */
+    public static function hasHidden(string $name): bool
+    {
+        if (! mb_check_encoding($name, 'UTF-8')) {
+            return true;
+        }
+
+        return self::hidden(mb_str_split($name)) !== [];
+    }
+
+    /** $name without what hasHidden() refuses, in NFC again. */
+    public static function withoutHidden(string $name): string
+    {
+        $chars = mb_str_split($name);
+        $left = implode('', array_diff_key($chars, self::hidden($chars)));
+        $composed = Normalizer::normalize($left, Normalizer::FORM_C);
+
+        return $composed === false ? $left : $composed;
+    }
+
+    /**
+     * The indexes of the invisible characters the writing does not need.
+     *
+     * @param  list<string>  $chars
+     * @return array<int, true>
+     */
+    private static function hidden(array $chars): array
+    {
+        $hidden = [];
+        foreach ($chars as $i => $char) {
+            if (preg_match(self::INVISIBLE, $char) === 0) {
+                continue;
+            }
+            $needed = match ($char) {
+                self::EMOJI_SELECTOR => self::selects($chars, $i),
+                self::ZWJ => self::afterVirama($chars, $i) || self::joinsEmoji($chars, $i),
+                self::ZWNJ => self::afterVirama($chars, $i) || self::breaksCursive($chars, $i),
+                default => false,
+            };
+            if (! $needed) {
+                $hidden[$i] = true;
+            }
+        }
+
+        return $hidden;
+    }
+
+    /**
+     * U+FE0F after a pictograph, or in a keycap.
+     *
+     * @param  list<string>  $chars
+     */
+    private static function selects(array $chars, int $i): bool
+    {
+        $before = $chars[$i - 1] ?? '';
+
+        return preg_match(self::PICTOGRAPH, $before) === 1
+            || (preg_match('/\A[0-9#*]\z/', $before) === 1 && ($chars[$i + 1] ?? '') === self::KEYCAP);
+    }
+
+    /**
+     * The zero-width joiner between two pictographs, the first one with its selector or skin tone.
+     *
+     * @param  list<string>  $chars
+     */
+    private static function joinsEmoji(array $chars, int $i): bool
+    {
+        $at = $i - 1;
+        if (($chars[$at] ?? '') === self::EMOJI_SELECTOR || preg_match(self::SKIN_TONE, $chars[$at] ?? '') === 1) {
+            $at--;
+        }
+
+        return preg_match(self::PICTOGRAPH, $chars[$at] ?? '') === 1 && preg_match(self::PICTOGRAPH, $chars[$i + 1] ?? '') === 1;
+    }
+
+    /** @param  list<string>  $chars */
+    private static function afterVirama(array $chars, int $i): bool
+    {
+        return $i > 0 && IntlChar::getIntPropertyValue($chars[$i - 1], IntlChar::PROPERTY_CANONICAL_COMBINING_CLASS) === self::VIRAMA;
+    }
+
+    /**
+     * RFC 5892 A.1: the non-joiner between two letters that would join (Joining_Type L or D before, R or D
+     * after), marks between them skipped.
+     *
+     * @param  list<string>  $chars
+     */
+    private static function breaksCursive(array $chars, int $i): bool
+    {
+        $type = fn (int $from, int $step): ?int => self::joiningType($chars, $from, $step);
+
+        return in_array($type($i - 1, -1), [IntlChar::JT_LEFT_JOINING, IntlChar::JT_DUAL_JOINING], true)
+            && in_array($type($i + 1, 1), [IntlChar::JT_RIGHT_JOINING, IntlChar::JT_DUAL_JOINING], true);
+    }
+
+    /** @param  list<string>  $chars */
+    private static function joiningType(array $chars, int $from, int $step): ?int
+    {
+        for ($at = $from; isset($chars[$at]); $at += $step) {
+            $type = IntlChar::getIntPropertyValue($chars[$at], IntlChar::PROPERTY_JOINING_TYPE);
+            if ($type !== IntlChar::JT_TRANSPARENT) {
+                return $type;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Is there a combining mark of another writing than the letter it sits on (a Thai vowel on a Latin "e")?
+     * Marks every writing shares (the accents of the block U+0300, the Japanese voicing marks) are none.
+     */
+    public static function hasForeignMark(string $name): bool
+    {
+        $base = null;
+        foreach (mb_str_split($name) as $char) {
+            if (preg_match('/\A\p{M}\z/u', $char) !== 1) {
+                $base = preg_match('/\A\p{L}\z/u', $char) === 1 ? self::script($char) : null;
+
+                continue;
+            }
+            if ($base === null || ! self::belongsTo($char, $base)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** $name without the marks hasForeignMark() refuses. */
+    public static function withoutForeignMarks(string $name): string
+    {
+        $kept = '';
+        foreach (mb_str_split($name) as $char) {
+            if (! self::hasForeignMark($kept.$char)) {
+                $kept .= $char;
+            }
+        }
+
+        return $kept;
+    }
+
+    /**
+     * Is the mark one of the writing $script, or one that every writing uses? The script property alone does not
+     * tell: the Arabic vowel signs are "inherited", as the accents are. PCRE reads a script name by the script
+     * extensions, which list the writings a shared mark belongs to.
+     */
+    private static function belongsTo(string $mark, int $script): bool
+    {
+        if (preg_match(self::SHARED_MARKS, $mark) === 1) {
+            return true;
+        }
+        $name = IntlChar::getPropertyValueName(IntlChar::PROPERTY_SCRIPT, $script, IntlChar::LONG_PROPERTY_NAME);
+
+        return preg_match('/\A\p{'.$name.'}\z/u', $mark) === 1;
+    }
+
+    private static function script(string $char): int
+    {
+        return (int) IntlChar::getIntPropertyValue($char, IntlChar::PROPERTY_SCRIPT);
+    }
+
+    /** $name without the accents of Latin, Greek and Cyrillic letters: "josé" becomes "jose". */
+    private static function withoutAccents(string $name): string
+    {
+        $decomposed = Normalizer::normalize($name, Normalizer::FORM_D);
+        if ($decomposed === false) {
+            return $name;
+        }
+        $plain = (string) preg_replace('/([\p{Latin}\p{Greek}\p{Cyrillic}])[\x{0300}-\x{036F}\x{1AB0}-\x{1AFF}\x{1DC0}-\x{1DFF}]+/u', '$1', $decomposed);
+        $composed = Normalizer::normalize($plain, Normalizer::FORM_C);
+
+        return $composed === false ? $plain : $composed;
+    }
 
     /** Also true for text that is no UTF-8. */
     public static function hasInvisible(string $name): bool
@@ -54,22 +253,26 @@ final class NameForm
      * folding and ext-intl offers no skeleton to fold, so both names are compared in every usual writing: as
      * given, lower, upper, a capital first letter and capitals on every word.
      *
+     * With $ignoreAccents (usernames) a name that differs by accents alone is one too.
+     *
      * @param  iterable<string>  $taken
      */
-    public static function lookAlikeOf(string $name, iterable $taken): ?string
+    public static function lookAlikeOf(string $name, iterable $taken, bool $ignoreAccents = false): ?string
     {
+        $fold = fn (string $written): string => $ignoreAccents ? self::withoutAccents($written) : $written;
         $checker = new Spoofchecker;
-        $writings = self::writingsOf($name);
+        $writings = self::writingsOf($fold($name));
         // Two plain names are compared by their skeletons, without asking ICU for every pair: that takes about
         // 0.1 ms a name, too slow for some thousand accounts, and ext-intl offers no skeleton to store.
         $skeletons = preg_match(self::PLAIN, implode('', $writings)) === 1
             ? array_flip(array_map(self::skeleton(...), $writings))
             : null;
-        foreach ($taken as $other) {
+        foreach ($taken as $found) {
+            $other = $fold($found);
             if ($skeletons !== null && preg_match(self::PLAIN, $other) === 1) {
                 foreach (self::writingsOf($other) as $theirs) {
                     if (isset($skeletons[self::skeleton($theirs)])) {
-                        return $other;
+                        return $found;
                     }
                 }
 
@@ -78,7 +281,7 @@ final class NameForm
             foreach (self::writingsOf($other) as $theirs) {
                 foreach ($writings as $mine) {
                     if ($mine === $theirs || $checker->areConfusable($mine, $theirs)) {
-                        return $other;
+                        return $found;
                     }
                 }
             }

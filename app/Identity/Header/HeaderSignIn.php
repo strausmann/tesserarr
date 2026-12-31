@@ -116,12 +116,13 @@ final class HeaderSignIn
     public static function usableName(string $value): ?string
     {
         $value = trim($value);
-        if ($value === '' || ! mb_check_encoding($value, 'UTF-8') || preg_match('/\p{C}/u', $value) === 1) {
+        if ($value === '' || ! mb_check_encoding($value, 'UTF-8') || preg_match('/\p{C}/u', str_replace(["\u{200C}", "\u{200D}"], '', $value)) === 1) {
             return null;
         }
-        $value = trim(NameForm::withoutInvisible($value));
+        // Cut first: a cut through an emoji sequence leaves a joiner that nothing needs.
+        $value = trim(NameForm::withoutHidden(mb_substr(trim(NameForm::withoutHidden($value)), 0, self::NAME_MAX)));
 
-        return $value === '' ? null : mb_substr($value, 0, self::NAME_MAX);
+        return $value === '' ? null : $value;
     }
 
     /** An address from a header: one plausible address, at most 320 characters. */

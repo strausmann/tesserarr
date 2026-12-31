@@ -29,6 +29,7 @@ final class UsernameDeriver
     {
         $local = explode('@', $preferred, 2)[0];
         $base = (string) preg_replace('/[^\p{Ll}\p{Lo}\p{Lm}\p{Mn}\p{Nd}._-]+/u', '', NameForm::withoutInvisible(Username::normalise($local)));
+        $base = NameForm::withoutForeignMarks($base);
         $base = trim($base, '.-_');
 
         if ($base === '') {
@@ -43,7 +44,7 @@ final class UsernameDeriver
         $exact = array_flip($taken);
         $candidate = $base;
         // Numbered on while the name is used, or could be taken for one that is.
-        for ($n = 2; isset($exact[$candidate]) || NameForm::lookAlikeOf($candidate, $taken) !== null; $n++) {
+        for ($n = 2; isset($exact[$candidate]) || NameForm::lookAlikeOf($candidate, $taken, ignoreAccents: true) !== null; $n++) {
             $candidate = $base.$n;
         }
 

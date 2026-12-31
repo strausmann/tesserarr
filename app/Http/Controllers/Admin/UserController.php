@@ -109,7 +109,7 @@ final class UserController extends Controller
         // A page number nobody can have is the first page, one behind the end the last (App\Support\PageParameter).
         $page = PageParameter::page($request->query('page'), User::query()->count(), self::PER_PAGE);
         $users = User::query()
-            ->with(['roles:id,name', 'identities'])
+            ->with(['roles:id,name', 'identities', 'passkeys:id,user_id,disabled_at'])
             ->orderBy('username')
             ->paginate(self::PER_PAGE, page: $page)
             ->withQueryString();
@@ -122,12 +122,7 @@ final class UserController extends Controller
                 'display_name' => $user->display_name,
                 'locked_at' => $user->locked_at?->toIso8601String(),
                 'role' => $user->roles->first()?->getAttribute('name'),
-                'identities' => $user->identities->map(fn (Identity $identity) => [
-                    'method' => $identity->method,
-                    'provider_key' => $identity->provider_key,
-                    'name' => $providerNames[$identity->provider_key] ?? null,
-                    'off' => $identity->disabled_at !== null,
-                ])->values()->all(),
+                'identities' => $this->waysOf($user, $providerNames),
                 'self' => $user->id === $actor->id,
             ])->values()->all(),
             // The pager of the list: the page links as the audit log has them (newer, older) and the count.
@@ -147,6 +142,39 @@ final class UserController extends Controller
         }
 
         return Inertia::render('admin/Users', $props);
+    }
+
+    /**
+     * The ways an account signs in, as its own page has them: the password and the passkeys from where they are
+     * kept (never from the identity row that only records how the account began, so a removed password is gone),
+     * the linked sign-ins from their identities, each saying whether a recovery switched it off (ADR-0037).
+     * The relations are loaded with the list: no query per row.
+     *
+     * @param  array<int|string, string>  $providerNames
+     * @return list<array{method: string, provider_key: string, name: string|null, off: bool}>
+     */
+    private function waysOf(User $user, array $providerNames): array
+    {
+        $way = fn (string $method, string $key, ?string $name, bool $off): array => ['method' => $method, 'provider_key' => $key, 'name' => $name, 'off' => $off];
+        $ways = [];
+        foreach ($user->identities as $identity) {
+            if (! in_array($identity->method, [LoginMethod::Password->value, LoginMethod::Passkey->value], true)) {
+                $ways[] = $way($identity->method, $identity->provider_key, $providerNames[$identity->provider_key] ?? null, $identity->disabled_at !== null);
+            }
+        }
+
+        if ($user->password !== null) {
+            $ways[] = $way(LoginMethod::Password->value, 'local', null, $user->password_disabled_at !== null);
+        }
+        [$off, $on] = $user->getRelation('passkeys')->partition(fn ($passkey) => $passkey->getAttribute('disabled_at') !== null);
+        if ($on->isNotEmpty()) {
+            $ways[] = $way(LoginMethod::Passkey->value, 'local', null, false);
+        }
+        if ($off->isNotEmpty()) {
+            $ways[] = $way(LoginMethod::Passkey->value, 'local-off', null, true);
+        }
+
+        return $ways;
     }
 
     private function seesInvitations(User $actor): bool

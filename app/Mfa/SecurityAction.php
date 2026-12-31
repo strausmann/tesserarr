@@ -58,6 +58,8 @@ enum SecurityAction: string
     case MfaPolicy = 'mfa_policy';
     // ADR-0037: allowing a sign-in a recovery switched off, or removing it.
     case AllowSignIn = 'allow_sign_in';
+    // ADR-0037: accepting or rejecting the new way a recovery noted. Only a factor the account has confirms it.
+    case AnswerRecovery = 'answer_recovery';
 
     /**
      * Setting up the first second factor: what an account without any second

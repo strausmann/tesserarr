@@ -28,7 +28,8 @@ Account ids are sequential. Permissions other than `users.view` let an actor nam
 5. The refused attempt keeps the asked number in its context, without a lookup. It is named when the log is read, and
    only to a reader with `users.view`.
 6. Exception: a permission whose pages list accounts by themselves (`grants.manage` with the rules of a share,
-   `audit.view` with the filter of the audit log) still tells which ids are taken.
+   `audit.view` with the filter of the audit log, `tokens.manage_all` with the owners of the tokens) still tells which
+   ids are taken.
 
 ## Rejected alternatives
 

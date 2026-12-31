@@ -49,7 +49,7 @@ it('keeps the addresses off the list and shows them, as separate labelled fields
     $erin = User::factory()->withRole(Roles::USER)->create(['username' => 'erin']);
     Identity::create(['user_id' => $erin->id, 'method' => 'oidc', 'provider_key' => $home->key(), 'subject' => 's-2']);
     Identity::create(['user_id' => $erin->id, 'method' => 'oidc', 'provider_key' => 'oidc:999999', 'subject' => 's-3']);
-    $named = fn ($list) => collect($list)->pluck('name')->all() === ['Home', null];
+    $named = fn ($list) => collect($list)->where('method', 'oidc')->pluck('name')->values()->all() === ['Home', null];
     $this->actingAs($operator)->get('/users')->assertInertia(fn (Assert $page) => $page->where('users.2.identities', $named));
     $this->actingAs($operator)->get("/users/{$erin->id}")->assertInertia(fn (Assert $page) => $page->where('identities', $named));
 
@@ -282,3 +282,38 @@ it('greets an account that may open nothing with a page instead of a 403', funct
     $this->actingAs($user)->get('/dashboard')->assertRedirect('/');
     $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page->component('NoAccess')->where('audience', 'friend'));
 })->with(['no role' => [null], 'own role without the catalogue' => ['empty']]);
+
+it('lists the ways of an account as its own page has them: switched off ones say so, a removed password is gone', function () {
+    $operator = User::factory()->operator()->create(['username' => 'alice']);
+    $off = User::factory()->withRole(Roles::USER)->create(['username' => 'bob', 'password_disabled_at' => now()]);
+    Identity::create(['user_id' => $off->id, 'method' => 'password', 'provider_key' => 'local', 'subject' => (string) $off->id]);
+    $off->passkeys()->create(['name' => 'Key', 'credential_id' => 'b2Zm', 'credential' => []])->forceFill(['disabled_at' => now()])->save();
+    $removed = User::factory()->withRole(Roles::USER)->create(['username' => 'carol', 'password' => null]);
+    Identity::create(['user_id' => $removed->id, 'method' => 'password', 'provider_key' => 'local', 'subject' => (string) $removed->id]);
+    $removed->passkeys()->create(['name' => 'Key', 'credential_id' => 'cmVtb3ZlZA', 'credential' => []]);
+
+    $ways = fn (array $list) => fn ($found) => collect($found)->map(fn ($way) => [$way['method'], $way['off']])->values()->all() === $list;
+
+    $this->actingAs($operator)->get('/users')->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('users.1.identities', $ways([['password', true], ['passkey', true]]))
+        ->where('users.2.identities', $ways([['passkey', false]])));
+});
+
+it('asks the database nothing per row for the ways', function () {
+    $operator = User::factory()->operator()->create(['username' => 'alice']);
+    $count = function () use ($operator): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->actingAs($operator)->get('/users')->assertOk();
+        DB::disableQueryLog();
+
+        return count(array_filter(DB::getQueryLog(), fn (array $query): bool => str_contains($query['query'], 'from "passkeys"') || str_contains($query['query'], 'from "identities"')));
+    };
+    User::factory()->withRole(Roles::USER)->create(['username' => 'person-1']);
+    $one = $count();
+    foreach (range(2, 6) as $n) {
+        User::factory()->withRole(Roles::USER)->create(['username' => "person-{$n}"]);
+    }
+
+    expect($count())->toBe($one);
+});

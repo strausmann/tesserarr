@@ -21,8 +21,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 2. It does so at once when the account has no second factor or the redemption proves it (ADR-0029). Otherwise the new
    way is noted on the account, and the others are switched off the moment a session signed in with exactly that way
    (never by "remember me") has proven the factor; where the account has no factor left by then (an operator reset
-   it), the next sign-in with that way does it without one. Every other session and API access ends then. A second
-   redemption replaces the note; it lapses only when the noted way is removed or replaced.
+   it), the next sign-in with that way does it without one. Every other session and API access ends then; the session
+   that proved it keeps its id and, where the person chose it, its "remember me". A second redemption replaces the
+   note; it lapses when the noted way is removed or replaced, or when the holder answers for it (8).
 3. Every sign-in asks one place (`App\Identity\DisabledSignIns`), and every session is made in one place
    (`App\Identity\SignInGate`), under the lock of the account: a way switched off, sign-ins ended, a new password or
    a lock that happened since the way was checked refuse it. The one exception is "remember me", which the guard
@@ -45,6 +46,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
    transaction of the redemption (ADR-0039) and no change of the address withdraws it. The account page of the
    operator says when a link was used, for as long as the audit log keeps the entry (ADR-0021).
 
+8. While a note waits, the holder answers for it, each time with a fresh confirmation by a passkey or the
+   authenticator app. "That was not me" removes the noted way and the note, ends every other session, API access and
+   open link, and is logged; it is refused where the account would be left without a way to sign in. "That was me"
+   settles the note only for a session that signed in with the noted way. An account without a factor has no answer
+   here; it signs in with the new way or asks the operator.
+9. While a note waits, the holder cannot remove the last second factor. An operator's reset stays as in 2.
+10. A redemption is taken only where the sign-in that follows it would be: an identity that needs an own factor the
+    account does not have, or a sign-in method switched off by then, uses nothing up and changes nothing. Such an
+    identity is no way in where the last one is protected. An account that had no way in before a sign-in method is
+    switched off does not stop the switching off.
+
 ## Context
 
 A recovery takes an account back (ADR-0030), but it cannot tell a lost phone from a passkey somebody else added. A list
@@ -66,13 +78,17 @@ kept tight.
   for a short time, and an operator can issue a new link.
 - A stolen link without the factor switches nothing off. A password it sets still replaces the old one, as before
   (ADR-0030); the holder's passkeys and linked sign-ins keep working.
+- A factor that somebody else added before the recovery can answer "That was not me" against the new way. The answer
+  is logged, and a new recovery link brings the holder back.
+- Because the session keeps its id, a copy of that one session cookie stays signed in through the switching off.
 - Somebody whose only new way is switched off later by an operator needs a new recovery link.
 - A new way to sign in must ask `DisabledSignIns` and start its session through `SignInGate`.
 
 ## Enforced by
 
 `tests/Feature/Accounts/DisabledSignInsTest.php`, `tests/Feature/Security/SignInGateTest.php`,
-`tests/Concurrency/SignInGateLockTest.php`, `tests/Feature/Invitations/RecoveryUsedMailTest.php`,
+`tests/Concurrency/SignInGateLockTest.php`, `tests/Concurrency/RecoveryAnswerRaceTest.php`,
+`tests/Feature/Invitations/RecoveryUsedMailTest.php`,
 `resources/js/components/account/RecoveryNotice.test.ts`.
 
 ## Revisit when

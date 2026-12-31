@@ -9,6 +9,7 @@ namespace App\Mfa;
 
 use App\Models\User;
 use Illuminate\Contracts\Session\Session;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -25,6 +26,9 @@ use Illuminate\Support\Facades\DB;
 final class SignInEpoch
 {
     public const SESSION_KEY = 'auth.sign_in_epoch';
+
+    /** How long a kept session is noted: longer than any request that ran beside the change. */
+    private const KEPT_SECONDS = 300;
 
     public static function remember(Session $session, User $user): void
     {
@@ -51,11 +55,37 @@ final class SignInEpoch
             ->update(['remember_token' => null]);
     }
 
+    /**
+     * This session goes on after its own change raised the number, under the same id. A request of the session that
+     * runs beside the change still holds the old number, and saves it over the new one when it ends: for a short while
+     * the number is also noted under the session id, and outdated() takes it from there.
+     */
+    public static function keep(Session $session, User $user): void
+    {
+        self::remember($session, $user);
+        Cache::put(self::keptKey($session), (int) ($user->getAttributes()['sign_in_epoch'] ?? 0), self::KEPT_SECONDS);
+    }
+
     public static function outdated(Session $session, User $user): bool
     {
         $stored = $session->get(self::SESSION_KEY, 0);
+        $current = self::current($user);
+        if ((is_int($stored) ? $stored : 0) === $current) {
+            return false;
+        }
+        // Kept for exactly this number: any change after it ends the session as usual.
+        if (Cache::get(self::keptKey($session)) !== $current) {
+            return true;
+        }
+        $session->put(self::SESSION_KEY, $current);
 
-        return (is_int($stored) ? $stored : 0) !== self::current($user);
+        return false;
+    }
+
+    /** The id is the secret of the session: only its hash is used as a key. */
+    private static function keptKey(Session $session): string
+    {
+        return 'auth.kept_session.'.hash('sha256', $session->getId());
     }
 
     /** Read from the database, not from the account the guard holds. */

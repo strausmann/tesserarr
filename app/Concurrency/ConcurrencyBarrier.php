@@ -43,6 +43,11 @@ interface ConcurrencyBarrier
         'invitation.issue',
         // ADR-0030: an account is taken back, the redemption not committed (reached by InvitationService).
         'recovery.taken',
+        // ADR-0037: the holder accepts or rejects the noted way; the account is locked, nothing is committed.
+        'recovery.switching',
+        'recovery.rejecting',
+        // ADR-0037: a signed-in request has read its session and passed the sign-out check, the answer is not made.
+        'mfa.door',
         // ADR-0030: the accounts of a grant are locked, the grant not written yet (reached by BulkGrantAction).
         'grants.locked',
         // ADR-0035: a Plex redemption holds the shared lock of the sign-in method and has checked the switch, not committed.
