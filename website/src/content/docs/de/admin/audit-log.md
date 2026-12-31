@@ -8,6 +8,9 @@ Wiederherstellungen, egal wer sie auslöst und wie (Weboberfläche, API oder `ar
 nie geändert (bis auf das Aufräumen nach Aufbewahrungsfrist, unten), und nennt Menschen über ihre Nutzer-ID, nicht über ihre E-Mail-Adresse. Eine Ausnahme: Der Eintrag über das Entfernen
 eines Kontos behält dessen Benutzernamen, damit das Protokoll es weiter benennen kann. Satelliten schreiben kein eigenes
 Protokoll: Sie melden Ergebnisse, und die Zentrale protokolliert sie (Entscheidung 0009).
+Ein Eintrag zu einer Freigabe-Regel speichert die Kennung des Kontos und zeigt dessen aktuellen Namen; ein Eintrag zu
+einer Umbenennung sagt, dass sich der Benutzername geändert hat, nicht von welchem. Einträge, die eine Vorschauversion
+dafür geschrieben hat, enthalten weiter Benutzernamen, weil das Protokoll nie umgeschrieben wird.
 
 ## Was ein Eintrag enthält
 

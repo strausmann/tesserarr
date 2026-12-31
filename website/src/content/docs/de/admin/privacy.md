@@ -47,7 +47,7 @@ nie in der Datenbank, in einem Protokoll oder im Browser. Die Zentrale startet o
 - Die Adresse, die ein Anbieter meldet, bleibt bei diesem Anmeldeweg. Sie ist nicht eindeutig, und keine Anmeldung
   ändert je die Konto-Adresse. Hat ein Konto keine Adresse, bietet *Mein Konto* die Adresse des Anbieters zur Übernahme an.
 - Die eigene bestätigte Adresse zu ändern braucht eine Bestätigung mit dem zweiten Faktor, auf jedem Weg (auch ein
-  Betreiber auf seiner eigenen Nutzerseite); das kommt mit einer späteren Version.
+  Betreiber auf seiner eigenen Nutzerseite).
 - Ein Betreiber trägt auf der Seite eines Nutzers eine Adresse für ihn ein; sie gilt, sobald ihr Inhaber sie bestätigt.
   Dort lässt sich eine Reservierung auch sofort freigeben.
 
@@ -57,6 +57,9 @@ nie in der Datenbank, in einem Protokoll oder im Browser. Die Zentrale startet o
 - Die Konto-Adressen anderer sehen nur Inhaber von `users.view`.
 - Das Protokoll speichert Kennungen, nie Adressen; die Namen werden beim Anzeigen nachgeschlagen. Eine Ausnahme: Der
   Eintrag über das Entfernen eines Kontos behält dessen Benutzernamen, damit das Protokoll es weiter benennen kann.
+  Einträge, die eine Vorschauversion zu Freigabe-Regeln und Umbenennungen geschrieben hat, enthalten ebenfalls
+  Benutzernamen: Das Protokoll wird nie umgeschrieben, sie gehen mit der
+  [Aufbewahrungsfrist](/tesserarr/de/admin/audit-log/).
 - Jeder Protokollkanal ersetzt Adressen durch `[email]`, auch in den Meldungen und Aufrufketten von Fehlern. Das
   Zugriffsprotokoll schreibt das Token eines Bestätigungslinks als `[redacted]`.
 

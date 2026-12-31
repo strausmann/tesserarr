@@ -73,7 +73,7 @@ the API, and the central instance announces the result.
 | The `web` container reaches `reverb:8081`, or `REVERB_UPSTREAM` names the address | The web server forwards `/app` there. |
 | `REVERB_HOST`, `REVERB_PORT` and `REVERB_SCHEME` in the `web` and `worker` containers name the `reverb` container | The application announces to Reverb over the network of the stack. |
 | A `worker` container runs | The announcements are queued; the worker sends them on. |
-| `APP_URL` (or `REVERB_ALLOWED_ORIGINS`) names the address the page is opened at | Reverb accepts a socket only from these hosts. |
+| `APP_URL` (or `REVERB_ALLOWED_ORIGINS`) names the address the page is opened at | Reverb accepts a socket only from this origin: scheme, host and port. |
 
 The page keeps working without the socket; only the delay grows.
 
@@ -110,6 +110,7 @@ found. **Check again** asks the server once more. Looking changes nothing.
 | Personal data keys | `TESSERARR_PII_KEY` opens every stored address, PGP key, note and mail account value, and the blind index key finds the stored addresses; with nothing stored it says so | a value cannot be decrypted or an address is not found (fails, and names the column), or the keys are refused |
 | Passkey host | the relying-party id is the host of `APP_URL` or a parent domain of it, and so is the host of every allowed origin | it is not: passkeys then do not work (fails); `APP_URL` is not https (warns) |
 | Reverse proxy | no sign of a proxy that is not trusted | requests keep arriving with `X-Forwarded-For` from a private address that `TESSERARR_TRUSTED_PROXIES` does not name (warns): see [reverse proxy](/tesserarr/install/reverse-proxy/#when-the-proxy-is-not-trusted) |
+| HTTPS | no request for the host of an https `APP_URL` arrived as http in the last 15 minutes | one did (warns): the proxy does not say that the visitor uses https and is not trusted to, or somebody opens the page over http, see [the session cookie](/tesserarr/install/configuration/#the-session-cookie) |
 | HSTS | `TESSERARR_HSTS_MAX_AGE` is not set, empty, or a whole number of seconds | it is something else (`300s`, `-5`, a word): then no `Strict-Transport-Security` is sent, although a value is set (warns), see [Security headers](/tesserarr/install/security-headers/) |
 | Sign-in timebox | `TESSERARR_SIGN_IN_TIMEBOX_MS` is longer than one password hash on this machine plus 50 ms | it is not: a failed sign-in can then be told from a wrong password by its time (warns) |
 

@@ -9,6 +9,7 @@ import {
     useEcho,
 } from '@laravel/echo-svelte';
 import { APP_HEADER, xsrfToken } from './app-api';
+import { forgetHistory } from './history-guard';
 import { appFetch } from './updates.svelte';
 
 /**
@@ -88,6 +89,11 @@ export function authorizeChannel(
         }).toString(),
     })
         .then((response) => {
+            // Signed out, locked or a right taken away: the server closed the socket, and now refuses the channel.
+            // Kept pages may not be shown from the history any more.
+            if ([401, 403, 419].includes(response.status)) {
+                forgetHistory();
+            }
             if (!response.ok) {
                 throw new Error(`authorisation refused (${response.status})`);
             }

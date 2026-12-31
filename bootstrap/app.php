@@ -6,11 +6,13 @@ use App\Http\Middleware\AccessLog;
 use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Middleware\AddVersionHeader;
 use App\Http\Middleware\EnsureLoginMethodEnabled;
+use App\Http\Middleware\ForgetPlainRememberCookie;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LimitRequestBody;
 use App\Http\Middleware\LimitSatelliteAuthFailures;
 use App\Http\Middleware\LimitTokenPathByAddress;
+use App\Http\Middleware\NoteInsecureRequest;
 use App\Http\Middleware\NoteUntrustedProxy;
 use App\Http\Middleware\RejectInvalidUtf8;
 use App\Http\Middleware\RequireAppHeader;
@@ -83,6 +85,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(RejectInvalidUtf8::class);
         // Counts the requests of a reverse proxy that TESSERARR_TRUSTED_PROXIES does not name (self-test check "proxy").
         $middleware->append(NoteUntrustedProxy::class);
+        // Notes requests that arrive as http although APP_URL is https (self-test check "https").
+        $middleware->append(NoteInsecureRequest::class);
 
         $middleware->alias([
             // The framework's throttle, keyed by an HMAC of the address for a guest (ADR-0024, point 4).
@@ -137,6 +141,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'throttle:'.AppServiceProvider::TOKEN_API_TOKEN_LIMITER,
             SubstituteBindings::class,
         ]);
+
+        // Ahead of the sign-in check, which answers a visitor without a session before the rest of the group runs.
+        $middleware->web(prepend: [ForgetPlainRememberCookie::class]);
 
         $middleware->web(append: [
             // Before anything reads the account: a locked one is signed out.

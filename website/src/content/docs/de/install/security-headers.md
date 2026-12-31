@@ -18,7 +18,27 @@ Jede Antwort der Instanz trägt Sicherheits-Header. Die Entscheidung und ihre Gr
 | `Permissions-Policy` | Sensoren, Kamera, Mikrofon, Standort und Ähnliches aus; Passkeys und Zwischenablage an für diese Herkunft | die Oberfläche fragt nach nichts anderem |
 | `Strict-Transport-Security` | nur auf Wunsch, siehe unten | ab Werk aus |
 
-Seiten gehen außerdem mit `Cache-Control: private, no-cache` hinaus, weil die Nonce darin zu genau einer Antwort gehört.
+Seiten gehen außerdem mit `Cache-Control: private, no-store` hinaus: Die Nonce darin gehört zu genau einer Antwort, und
+eine Seite kann ohne erneutes Laden die Seiten eines Kontos zeigen, deshalb wird keine Kopie aufbewahrt.
+
+## Zurück nach dem Abmelden
+
+Die Oberfläche behält die gesehenen Seiten im Verlauf des Browsers, damit „Zurück“ sofort da ist.
+
+- Über https (und auf `localhost`) sind diese Einträge verschlüsselt. Ein Tab verwirft seinen Schlüssel, sodass „Zurück“
+  wieder den Server fragt, sobald er von einer Änderung erfährt: auf einer Seite ohne Konto, bei einer Antwort für ein
+  anderes Konto, wenn die Live-Verbindung einer Seite (Status, Satelliten) nach Sperre oder Abmeldung abgewiesen wird,
+  und wenn die Ruhezeit der Anmeldung (`SESSION_LIFETIME`) ohne Antwort verstrichen ist.
+- Über reines http kann ein Browser nicht verschlüsseln. Die Oberfläche zeigt dann keine aufbewahrte Seite: „Zurück“
+  lädt die Seite vom Server.
+
+Andere Tabs desselben Browsers ziehen mit: Bevor „Zurück“ etwas zeigt, verwirft ein Tab seinen Schlüssel, wenn ein
+anderer Tab von einem anderen Konto oder von keinem erfahren hat.
+
+Wovon ein Tab nicht erfährt, darauf kann er nicht reagieren. Wird eine Anmeldung auf dem Server beendet (Sperre,
+Zurücksetzen, Abmelden an anderer Stelle) und kein Tab des Browsers stellt eine Anfrage, behält eine Seite ohne
+Live-Verbindung ihren Schlüssel, bis die Ruhezeit verstrichen ist: Bis dahin zeigt „Zurück“ weiter die gesehenen Seiten.
+Was auf dem Bildschirm steht, bleibt bis zur nächsten Anfrage.
 
 ### HSTS: aus, bis du es einschaltest
 

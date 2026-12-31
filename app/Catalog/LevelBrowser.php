@@ -12,6 +12,7 @@ use App\Indexing\FolderIndexEntry;
 use App\Indexing\InvalidIndexEntry;
 use App\MediaShares\MediaShare;
 use App\Models\User;
+use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 
@@ -49,6 +50,23 @@ final class LevelBrowser
     public function __construct(private readonly GrantGate $gate, private readonly GrantRules $rules) {}
 
     /**
+     * What a level is asked with, checked before anything is looked up: the path and, for the sort order, the
+     * cursor. A controller asks this before it finds the share, so that bad input answers the same whether the
+     * share exists, is granted or not.
+     *
+     * @throws InvalidCursor
+     * @throws InvalidIndexEntry when $path is not a clean path
+     */
+    public static function assertInput(string $path, ?string $cursor, string $sort): void
+    {
+        FolderIndexEntry::assertCleanPath($path);
+        $order = self::ORDER[$sort] ?? throw new InvalidCursor;
+        if ($cursor !== null) {
+            self::decode($cursor, $sort, $order);
+        }
+    }
+
+    /**
      * @throws FolderNotVisible
      * @throws InvalidCursor
      * @throws InvalidIndexEntry when $path is not a clean path
@@ -67,7 +85,7 @@ final class LevelBrowser
         FolderIndexEntry::assertCleanPath($path);
         $perPage = max(1, min(self::MAX_PER_PAGE, $perPage));
         $order = self::ORDER[$sort] ?? throw new InvalidCursor;
-        $position = $cursor === null ? null : $this->decode($cursor, $sort, $order);
+        $position = $cursor === null ? null : self::decode($cursor, $sort, $order);
 
         // The one entry into the gate of this call.
         $scoped = $this->gate->scopeVisible(FolderIndex::query(), $user, $share);
@@ -272,7 +290,7 @@ final class LevelBrowser
      *
      * @throws InvalidCursor
      */
-    private function decode(string $cursor, string $sort, array $order): array
+    private static function decode(string $cursor, string $sort, array $order): array
     {
         $json = base64_decode(strtr($cursor, '-_', '+/'), true);
         $data = $json === false ? null : json_decode($json, true);
@@ -285,8 +303,9 @@ final class LevelBrowser
             $kind = $order[$i][2];
             $valid = match ($kind) {
                 'int' => is_int($value) && $value >= 0,
-                'time' => is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/', $value) === 1 && Carbon::hasFormat($value, 'Y-m-d H:i:sP'),
-                default => is_string($value) && strlen($value) <= 4096,
+                'time' => is_string($value) && self::isTime($value),
+                // PostgreSQL holds no NUL byte: a value with one is no value of this cursor.
+                default => is_string($value) && strlen($value) <= 4096 && ! str_contains($value, "\0"),
             };
             if (! $valid) {
                 throw new InvalidCursor;
@@ -295,5 +314,20 @@ final class LevelBrowser
         }
 
         return ['d' => $data['d'], 'k' => $values];
+    }
+
+    /**
+     * A time as this class writes them: one that exists, in a year from 1 (PostgreSQL has no year 0), with an
+     * offset of at most 15:59 (beyond that PostgreSQL refuses it).
+     */
+    private static function isTime(string $value): bool
+    {
+        if (preg_match('/^(?!0000)\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}[+-](0\d|1[0-5]):[0-5]\d\z/', $value) !== 1) {
+            return false;
+        }
+        $time = DateTimeImmutable::createFromFormat('Y-m-d H:i:sP', $value);
+
+        // A day or an hour that does not exist rolls over into another one: the text then differs.
+        return $time !== false && $time->format('Y-m-d H:i:sP') === $value;
     }
 }

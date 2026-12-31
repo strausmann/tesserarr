@@ -42,7 +42,8 @@ return [
 
     'guards' => [
         'web' => [
-            'driver' => 'session',
+            // The framework's session guard with __Host- on "remember me" over https (App\Identity\HostSessionGuard).
+            'driver' => 'host-session',
             'provider' => 'users',
         ],
     ],

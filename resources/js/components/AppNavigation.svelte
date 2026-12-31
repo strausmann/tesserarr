@@ -6,6 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { Link, page, router } from '@inertiajs/svelte';
     import AppLogo from '@/components/AppLogo.svelte';
     import { t } from '@/lib/i18n';
+    import { roleName } from '@/lib/roles';
     import type { Audience } from '@/lib/navigation';
     import { homeFor, isCurrent, navigationFor } from '@/lib/navigation';
     import { logout } from '@/routes';
@@ -34,11 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const role = $derived(
         (page.props as { role?: string | null }).role ?? null,
     );
-    const roleLabel = $derived(
-        role === 'operator' || role === 'user'
-            ? t(`roles.name.${role}`)
-            : (role ?? t('users.no_role')),
-    );
+    const roleLabel = $derived(roleName(role, t));
     const groups = $derived(
         navigationFor(
             audience,
