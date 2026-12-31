@@ -32,7 +32,7 @@ final class FailWithoutRetry
 {
     public function handle(SendQueuedMailable $job, Closure $next): void
     {
-        if ($this->accountGone($job)) {
+        if (app(MailQueuePurge::class)->discarded($job->job?->uuid()) || $this->accountGone($job)) {
             return;
         }
 

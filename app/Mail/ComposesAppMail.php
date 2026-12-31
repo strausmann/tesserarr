@@ -193,11 +193,16 @@ trait ComposesAppMail
         // The last step, after the sealing and before the transport: a mail that was taken back while it was being
         // worked on does not go out. MailQueuePurge leaves such a job to this check.
         $this->withSymfonyMessage(function (): void {
-            $reason = $this->accountRemoved() ? 'account_removed' : $this->takenBack();
+            $reason = $this->noLongerHolds();
             if ($reason !== null) {
                 throw new MailWithdrawn($reason);
             }
         });
+    }
+
+    public function noLongerHolds(): ?string
+    {
+        return $this->accountRemoved() ? 'account_removed' : $this->takenBack();
     }
 
     /** Why the link this mail carries was taken back since it was queued, or null. */

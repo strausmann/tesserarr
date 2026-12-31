@@ -18,6 +18,9 @@ interface EncryptableMail
     /** The entry for a waiting mail that is taken out of the queue (RecordsMailOutcome). */
     public function withdrawn(string $reason): void;
 
+    /** Why the mail is for nobody any more (account removed, link taken back), or null while it holds. */
+    public function noLongerHolds(): ?string;
+
     /** The account the mail is for, or null (an invitee has none). */
     public function recipientAccount(): ?int;
 

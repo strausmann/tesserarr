@@ -30,6 +30,7 @@ use App\Identity\Oidc\DnsHostResolver;
 use App\Identity\Oidc\GuardedOidcClient;
 use App\Identity\Oidc\HostResolver;
 use App\Identity\Oidc\OidcHttpClient;
+use App\Mail\MailQueuePurge;
 use App\Mail\MailSendLedger;
 use App\Mail\MailSetup;
 use App\Mail\Transport\AccountTransport;
@@ -120,7 +121,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(MigrationLockGuard::class);
 
         // A failed job is stored with its exception cleaned as in the log.
-        $this->app->extend('queue.failer', fn (FailedJobProviderInterface $store) => new CleanedFailedJobs($store));
+        $this->app->extend('queue.failer', fn (FailedJobProviderInterface $store) => new CleanedFailedJobs(
+            $store,
+            fn (string $payload): bool => app(MailQueuePurge::class)->mayBeStored($payload),
+        ));
 
         // Stateless: it reads request and guard on every call. A binding, not
         // a class name in the gates, so a test can decorate it.

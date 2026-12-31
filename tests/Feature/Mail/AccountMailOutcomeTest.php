@@ -14,6 +14,7 @@ use App\Invitations\InvitationService;
 use App\Invitations\OpenLinks;
 use App\Mail\ConfirmEmailMail;
 use App\Mail\EncryptableMail;
+use App\Mail\InvitationMail;
 use App\Mail\InvitationMailer;
 use App\Mail\MailQueuePurge;
 use App\Mail\RecordsMailOutcome;
@@ -302,3 +303,53 @@ it('records each waiting mail that is taken out of the queue', function () {
         ['mail.account_withdrawn', 'confirm_email', 'account_removed'],
     ])->and(DB::table('jobs')->count())->toBe(0);
 });
+
+// The queue gives a job up before its middleware runs when the attempts are used up: the store of failed jobs would
+// keep the address and the link (ADR-0025).
+it('keeps no failed job of a mail that no longer holds, whose attempts are used up', function (string $change) {
+    $target = User::factory()->withConfirmedEmail('old@example.invalid')->create();
+    recoveryLinkFor($target);
+    reserveJobs();
+
+    if ($change === 'account removed') {
+        DB::table('users')->where('id', $target->id)->delete();
+        app(MailQueuePurge::class)->forget($target->id, ['old@example.invalid']);
+    } else {
+        app(OpenLinks::class)->revoke(app(OpenLinks::class)->recoveryFor($target->id), Actor::cli('test'), 'email_changed');
+        app(MailQueuePurge::class)->forgetRecoveryLinks($target->id);
+    }
+    DB::table('jobs')->update(['attempts' => 3, 'reserved_at' => now()->timestamp - 3600]);
+    workMailQueue();
+
+    expect(DB::table('jobs')->count())->toBe(0)
+        ->and(DB::table('failed_jobs')->count())->toBe(0)
+        ->and(sentAddresses())->toBe([]);
+})->with(['account removed', 'link revoked']);
+
+it('keeps the failed job of a mail that still holds', function () {
+    $target = User::factory()->withConfirmedEmail('old@example.invalid')->create();
+    recoveryLinkFor($target);
+    DB::table('jobs')->update(['attempts' => 3]);
+    workMailQueue();
+
+    expect(DB::table('failed_jobs')->count())->toBe(1);
+});
+
+// A mail without an account (an invitation) has nobody the worker could ask for: it stays discarded.
+it('neither sends nor stores again a mail that was taken out while a worker held it', function (int $attempts) {
+    $target = User::factory()->create();
+    Mail::to('old@example.invalid')->queue(new InvitationMail('https://example.invalid/i', 'tomorrow', 'Tesserarr'));
+    reserveJobs();
+    $held = (array) DB::table('jobs')->first();
+
+    app(MailQueuePurge::class)->forget($target->id, ['old@example.invalid']);
+    expect(DB::table('jobs')->count())->toBe(0);
+
+    // What releasing the job does: the worker puts it back.
+    DB::table('jobs')->insert(array_merge($held, ['id' => $held['id'] + 1, 'reserved_at' => null, 'attempts' => $attempts, 'available_at' => now()->timestamp]));
+    workMailQueue();
+
+    expect(DB::table('jobs')->count())->toBe(0)
+        ->and(DB::table('failed_jobs')->count())->toBe(0)
+        ->and(sentAddresses())->toBe([]);
+})->with(['another attempt' => 1, 'attempts used up' => 3]);
