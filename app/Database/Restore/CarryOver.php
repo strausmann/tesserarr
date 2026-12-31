@@ -41,7 +41,10 @@ use Laravel\Sanctum\PersonalAccessToken;
  */
 final class CarryOver
 {
-    public function __construct(private readonly SignInCarryOver $signIn) {}
+    public function __construct(
+        private readonly SignInCarryOver $signIn,
+        private readonly SwitchedOffCarryOver $switchedOff,
+    ) {}
 
     /**
      * Writes to $new inside the caller's transaction; the audit entries go to
@@ -79,17 +82,36 @@ final class CarryOver
             if (! $new->getSchemaBuilder()->hasTable('app_settings')) {
                 (require database_path('migrations/2026_11_26_100400_create_app_settings_table.php'))->up();
             }
+            // Before anything asks which ways an operator has.
+            $this->switchedOff->apply($new, $backup, $now, $result, fn (int $id): bool => $this->stillThere($id, $backup, $now));
             $this->revokeTokens($new, $backup, $now, $result);
             $this->lockAccounts($new, $backup, $now, $result);
         });
         $this->reportRights($backup, $now, $result);
-        $this->reportWaysIn($backup, $now, $result);
+        $this->reportWaysIn($backup, $now, AccessRecords::read($new), $result);
         $this->signIn->apply($new, $backup, $now, $result);
         $this->carryKeys($new, $backup, $now, $result);
         $this->carryAddresses($new, $backup, $now, $result);
         $this->withholdAgain($new, $backup, $now, $result);
+        $this->reportNoWayIn($new, $result);
 
         return $result;
+    }
+
+    /** What was switched off stays off, also where nothing is left: the operator is told how to let them in. */
+    private function reportNoWayIn(Connection $new, CarryOverResult $result): void
+    {
+        $state = AccessRecords::read($new);
+        // Every account with something switched off, wherever that state comes from, and those whose new way is gone.
+        $ids = array_column(array_filter([...$state->passkeys, ...$state->identities], static fn (array $way): bool => $way['off']), 'user');
+        $ids = [...$ids, ...array_keys(array_filter($state->accounts, static fn (array $account): bool => $account['passwordOff'])), ...array_column($result->pendingLost, 'id')];
+        sort($ids);
+        foreach (array_unique($ids) as $id) {
+            $account = $state->accounts[$id] ?? null;
+            if ($account !== null && ! $account['locked'] && ! $this->signIn->getsInAsBackedUp($new, $state, $id)) {
+                $result->noWayIn[$id] = ['id' => $id, 'username' => $account['username'], 'command' => sprintf('tesserarr:invite:recovery --id=%d', $id)];
+            }
+        }
     }
 
     /**
@@ -353,9 +375,10 @@ final class CarryOver
 
     /**
      * What an account that is still there can sign in with again, and rules
-     * that are back. Accounts removed since the backup are locked anyway.
+     * that are back. Accounts removed since the backup are locked anyway, and a way that $restored holds as switched
+     * off (ADR-0037) signs nobody in again.
      */
-    private function reportWaysIn(AccessRecords $backup, AccessRecords $now, CarryOverResult $result): void
+    private function reportWaysIn(AccessRecords $backup, AccessRecords $now, AccessRecords $restored, CarryOverResult $result): void
     {
         foreach ($backup->accounts as $id => $account) {
             if (! $this->stillThere($id, $backup, $now)) {
@@ -375,7 +398,8 @@ final class CarryOver
             $changed = false;
             foreach ($backup->passkeys as $key => $passkey) {
                 if ($passkey['user'] === $id && ! isset($now->passkeys[$key])) {
-                    $add(sprintf('passkey "%s" removed since the backup', $passkey['name']), ...$resetFactor);
+                    $off = ($restored->passkeys[$key]['off'] ?? false) ? ': switched off for signing in, it counts as a second factor again' : '';
+                    $add(sprintf('passkey "%s" removed since the backup%s', $passkey['name'], $off), ...$resetFactor);
                     $changed = true;
                 }
             }
@@ -388,7 +412,7 @@ final class CarryOver
                 $result->factorChanged[] = ['id' => $id, 'username' => $name, 'command' => sprintf('tesserarr:invite:recovery --id=%d', $id)];
             }
             foreach ($backup->identities as $key => $identity) {
-                if ($identity['user'] === $id && ! isset($now->identities[$key])) {
+                if ($identity['user'] === $id && ! isset($now->identities[$key]) && ! ($restored->identities[$key]['off'] ?? false)) {
                     $add(
                         sprintf('sign-in identity %s unlinked since the backup', $identity['name']),
                         'the account removes it under Account > sign-in identities; until then lock it',
@@ -396,7 +420,7 @@ final class CarryOver
                     );
                 }
             }
-            if ($account['password'] !== null && $account['password'] !== $current['password']) {
+            if ($account['password'] !== null && $account['password'] !== $current['password'] && ! ($restored->accounts[$id]['passwordOff'] ?? false)) {
                 $add('password changed since the backup: the old one works again', 'have the account change it on its Account page; until then lock it', $lock);
             }
             $gone = count(array_diff($backup->unusedCodes[$id] ?? [], $now->unusedCodes[$id] ?? []));

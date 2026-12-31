@@ -121,7 +121,8 @@ Your own factors you change on *My account*.
 
 **What a reset does not remove.** The password, the passkeys you did not select, the linked sign-in identities (OIDC,
 Plex, header), the API tokens, the stored PGP public key and the
-confirmed address of the account stay. API tokens stay only until the recovery invitation is used: redeeming it revokes
+confirmed address of the account stay. A used recovery link switches the password and those sign-ins off (see *What a
+recovery switches off*), but removes none of them. API tokens stay only until the recovery invitation is used: redeeming it revokes
 them. If the account was taken over and not just a device lost, a reset alone is not
 enough. Lock the account first (`tesserarr:user:lock`): that signs it out everywhere and revokes its open links. Then:
 
@@ -134,6 +135,27 @@ enough. Lock the account first (`tesserarr:user:lock`): that signs it out everyw
 
 The recovery invitation is valid for a limited time and can be revoked: until it is used, the account has no way
 back in other than the ones listed above.
+
+## What a recovery switches off
+
+A used recovery link switches off the account's other ways to sign in (ADR-0037): at once when the account has no second
+factor or the redemption proves it, otherwise once the new way has passed the factor. Lock a taken-over account first and
+remove the factors you do not trust: **a stolen link plus a new passkey gives a full session**, and the holder then needs
+a new link from you.
+
+When the link is used, the address confirmed before gets a mail about it, and the account's detail page shows the date for as long
+as the log keeps the entry.
+The log has the redemption (`invitation.redeem`) and how the mail ended.
+
+While such a recovery waits, a reset of the factors changes what it waits for: once no factor is left, the next sign-in
+with the new way switches the others off without one. The reset dialog says when a recovery waits. Reset then only if
+you know the recovery is the holder's.
+
+## Give every operator a passkey
+
+After 20 failed attempts in an hour an account's **password** sign-in pauses until the hour is over, and anybody who
+knows the user name can cause that. A passkey keeps working during the pause, so every operator should have one (with
+user verification it also counts as the second factor).
 
 ## In the log
 

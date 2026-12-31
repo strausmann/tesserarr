@@ -404,6 +404,31 @@ function auditedRouteCalls(): array
             'call' => fn (array $c) => $confirmed($c['user'])->delete('/account/pgp-key/hold'),
             'expect' => $onUser(AuditAction::PgpHoldReleased),
         ],
+        'account.switched-off.allow' => [
+            'setup' => function () use ($friend) {
+                $user = $friend();
+                $user->forceFill(['password_disabled_at' => now()])->save();
+
+                return ['user' => $user];
+            },
+            'call' => fn (array $c) => $confirmed($c['user'])->post('/account/switched-off/password'),
+            'expect' => $onUser(AuditAction::SignInAllowed),
+        ],
+        'account.switched-off.destroy' => [
+            'setup' => function () use ($friend) {
+                $user = $friend();
+                $user->forceFill(['password_disabled_at' => now()])->save();
+
+                return ['user' => $user];
+            },
+            'call' => fn (array $c) => $confirmed($c['user'])->delete('/account/switched-off/password'),
+            'expect' => $onUser(AuditAction::PasswordRemoved),
+        ],
+        'account.recovery-reviewed' => [
+            'setup' => fn () => ['user' => $friend()],
+            'call' => fn (array $c) => $confirmed($c['user'])->post('/account/recovery-reviewed'),
+            'expect' => $onUser(AuditAction::RecoveryReviewed),
+        ],
         'settings.mail.smtp' => [
             'setup' => fn () => ['operator' => $operator()],
             'call' => fn (array $c) => $confirmed($c['operator'])->put('/settings/mail/smtp', ['host' => 'smtp.example.org', 'port' => 587, 'encryption' => 'starttls', 'from_address' => 'tesserarr@example.org']),

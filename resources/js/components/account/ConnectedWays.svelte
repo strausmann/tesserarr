@@ -102,11 +102,28 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <span class="tr-sub">{t('account.ways.password_meta')}</span>
             </li>
         {/if}
+        {#if ways.password_off}
+            <li class="tr-card-choice">
+                <span class="font-bold">{t('account.ways.password')}</span>
+                <span class="tr-tag">{t('users.ways.switched_off')}</span>
+            </li>
+        {/if}
         {#if ways.passkeys > 0}
             <li class="tr-card-choice">
                 <span class="font-bold">{t('account.ways.passkeys')}</span>
                 <span class="tr-sub">
                     {t('account.ways.passkeys_meta', { count: ways.passkeys })}
+                </span>
+            </li>
+        {/if}
+        {#if (ways.passkeys_off ?? 0) > 0}
+            <li class="tr-card-choice">
+                <span class="font-bold">{t('account.ways.passkeys')}</span>
+                <span class="tr-tag">{t('users.ways.switched_off')}</span>
+                <span class="tr-sub">
+                    {t('account.ways.passkeys_off_meta', {
+                        count: ways.passkeys_off ?? 0,
+                    })}
                 </span>
             </li>
         {/if}
@@ -122,6 +139,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     onclick={() => edit(identity)}
                 >
                     <span class="font-bold">{identityLabel(identity, t)}</span>
+                    {#if identity.off}
+                        <span class="tr-tag">
+                            {t('users.ways.switched_off')}
+                        </span>
+                    {/if}
                     <span class="tr-sub">
                         {t('account.ways.connected', {
                             date: when(identity.linked_at),

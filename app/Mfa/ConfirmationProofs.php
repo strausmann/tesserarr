@@ -146,13 +146,13 @@ final class ConfirmationProofs
         // The first PGP key of an account that has no factor and no confirmed address yet (ADR-0030): it needs
         // one before a first address where mail is only sent encrypted.
         $firstKey = $action === SecurityAction::PgpKey && $user->pgp_public_key === null && $user->confirmedEmail() === null;
-        if ($kinds === [] && ($action->setsUpAFirstFactor() || $firstKey) && $user->password !== null && ! $pending) {
+        if ($kinds === [] && ($action->setsUpAFirstFactor() || $firstKey) && $user->hasPassword() && ! $pending) {
             $kinds[] = ProofKind::PasswordBootstrap;
         }
         // Operator ruling 02.12.2026 (Spec 9.3 item 3): the same condition for
         // an account without a password, with a fresh upstream sign-in of this
         // session instead (UpstreamBootstrap, once).
-        if ($kinds === [] && $action->setsUpAFirstFactor() && $user->password === null && ! $pending
+        if ($kinds === [] && $action->setsUpAFirstFactor() && ! $user->hasPassword() && ! $pending
             && $session !== null && $this->upstream->usable($session, $user)) {
             $kinds[] = ProofKind::UpstreamBootstrap;
         }

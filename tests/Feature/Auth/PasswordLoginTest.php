@@ -184,6 +184,9 @@ it('throttles per login and address, per login across addresses and per address 
 });
 
 it('counts attempts by username and by confirmed address against one limit of the account', function () {
+    // The minute limit counts per calendar minute: pinned, so that the attempts cannot straddle two.
+    $this->travelTo(now()->startOfMinute());
+
     // Security review of task 11: the two names of an account must not double
     // its attempts. Past the limit the account answers like a wrong password,
     // even to the right one (task review I1: no 429 that names the owner).

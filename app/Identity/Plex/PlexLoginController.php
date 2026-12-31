@@ -8,11 +8,15 @@ declare(strict_types=1);
 namespace App\Identity\Plex;
 
 use App\Http\Controllers\Controller;
+use App\Identity\DisabledSignIns;
 use App\Identity\IdentityLinker;
 use App\Identity\LinkIntentService;
 use App\Identity\LinkRefused;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
+use App\Identity\SignInGate;
+use App\Identity\SignInRefused;
+use App\Identity\SignInWay;
 use App\Invitations\InvitationNotRedeemable;
 use App\Mfa\MfaEvidence;
 use App\Mfa\SessionAuthContext;
@@ -20,7 +24,6 @@ use App\Mfa\UpstreamBootstrap;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
@@ -52,6 +55,7 @@ final class PlexLoginController extends Controller
         private readonly IdentityLinker $identities,
         private readonly UpstreamBootstrap $bootstrap,
         private readonly LinkIntentService $intents,
+        private readonly SignInGate $gate,
     ) {}
 
     public function start(Request $request): Response
@@ -100,15 +104,26 @@ final class PlexLoginController extends Controller
             return $this->failed($request, $purpose['intent'], $failed);
         }
 
-        Auth::guard('web')->login($user);
+        $identity = $this->identities->find($claim);
+        try {
+            $this->gate->enter($user, SignInWay::identity($user, (int) $identity?->getKey()));
+        } catch (SignInRefused $refused) {
+            return $this->failed($request, $purpose['intent'], new PlexSignInFailed(match ($refused->reason) {
+                SignInRefused::DISABLED => PlexSignInFailed::DISABLED,
+                SignInRefused::LOCKED => PlexSignInFailed::LOCKED,
+                default => PlexSignInFailed::CHANGED,
+            }));
+        }
         $request->session()->regenerate();
         // After the Login event (which starts a password context): what this sign-in was.
-        SessionAuthContext::upstream($user, LoginMethod::Plex, MfaEvidence::NotProven, PlexPinFlow::PROVIDER_KEY)->store($request->session());
+        SessionAuthContext::upstream($user, LoginMethod::Plex, MfaEvidence::NotProven, PlexPinFlow::PROVIDER_KEY, identityId: $identity === null ? null : (int) $identity->getKey())->store($request->session());
+        if ($identity !== null) {
+            app(DisabledSignIns::class)->used($identity);
+        }
         // After regenerate(): the marker is bound to the session id (written
         // before, it would never verify). Only for a sign-in or a redemption,
         // never for the link intent (answered 501 above), and only through an
         // identity that waits for no own factor (UpstreamBootstrap checks).
-        $identity = $this->identities->find($claim);
         if ($approval !== null && $identity !== null) {
             $this->bootstrap->rememberPlex($request->session(), $user, $identity, $approval['started'], $approval['observed']);
         }
@@ -173,7 +188,11 @@ final class PlexLoginController extends Controller
     private function failed(Request $request, string $intent, PlexSignInFailed $failed): RedirectResponse
     {
         Log::info('Plex sign-in refused', ['reason' => $failed->reason]);
-        $message = $failed->reason === PlexSignInFailed::NO_ACCOUNT ? __('plex.no_account') : __('plex.failed');
+        $message = match ($failed->reason) {
+            PlexSignInFailed::NO_ACCOUNT => __('plex.no_account'),
+            PlexSignInFailed::DISABLED => __('auth.way_disabled'),
+            default => __('plex.failed'),
+        };
 
         if ($intent === PlexPinFlow::REDEEM) {
             return redirect()->route('invite.show')->withErrors(['token' => $failed->reason === PlexSignInFailed::INVITATION ? InvitationNotRedeemable::pageMessage($failed->getPrevious()) : $message]);

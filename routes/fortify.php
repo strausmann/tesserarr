@@ -8,12 +8,12 @@ declare(strict_types=1);
 use App\Http\Controllers\Account\PasskeyDeleteController;
 use App\Http\Controllers\Account\TotpSetupController;
 use App\Http\Controllers\Auth\TwoFactorChallengeController;
+use App\Identity\PasskeyLoginController;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Http\Controllers\AuthenticatedSessionController;
 use Laravel\Fortify\Http\Controllers\ConfirmedTwoFactorAuthenticationController;
 use Laravel\Fortify\Http\Controllers\TwoFactorAuthenticatedSessionController;
 use Laravel\Fortify\Http\Controllers\TwoFactorAuthenticationController;
-use Laravel\Passkeys\Http\Controllers\PasskeyLoginController;
 use Laravel\Passkeys\Http\Controllers\PasskeyRegistrationController;
 
 /*

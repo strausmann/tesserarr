@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace App\Identity\Header;
 
 use App\Http\Controllers\Controller;
+use App\Identity\DisabledSignIns;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
 use App\Identity\LinkIntent;
@@ -15,6 +16,9 @@ use App\Identity\LinkIntentService;
 use App\Identity\LinkRefused;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
+use App\Identity\SignInGate;
+use App\Identity\SignInRefused;
+use App\Identity\SignInWay;
 use App\Invitations\InvitationNotRedeemable;
 use App\Invitations\InvitationService;
 use App\Mfa\MfaEvidence;
@@ -76,6 +80,7 @@ final class HeaderLoginController extends Controller
         private readonly IdentityLinker $identities,
         private readonly UpstreamBootstrap $bootstrap,
         private readonly LinkIntentService $intents,
+        private readonly SignInGate $gate,
     ) {}
 
     public function enter(Request $request): Response
@@ -136,7 +141,22 @@ final class HeaderLoginController extends Controller
         $invitation = $held['token'] ?? null;
         try {
             $user = $this->signIn->complete($claim, $invitation, (string) $request->ip(), $held['acknowledged'] ?? false);
-        } catch (HeaderSignInFailed $failed) {
+            $identity = $this->identities->find($claim);
+            $this->gate->enter($user, SignInWay::identity($user, (int) $identity?->getKey()), before: function () use ($request, $current, $user): void {
+                if ($current instanceof User && ! $current->is($user)) {
+                    // Nothing of the first account goes on: not its session, not its "remember me" on this browser,
+                    // not the pages the history of this browser holds.
+                    Auth::guard('web')->logoutCurrentDevice();
+                    $request->session()->invalidate();
+                    Inertia::clearHistory();
+                }
+            });
+        } catch (HeaderSignInFailed|SignInRefused $refused) {
+            $failed = $refused instanceof HeaderSignInFailed ? $refused : new HeaderSignInFailed(match ($refused->reason) {
+                SignInRefused::DISABLED => HeaderSignInFailed::DISABLED,
+                SignInRefused::LOCKED => HeaderSignInFailed::LOCKED,
+                default => HeaderSignInFailed::CHANGED,
+            });
             // A refused switch leaves the first account signed in, and the sign-in page is for guests: said here.
             if ($current instanceof User && $request->isMethod('POST')) {
                 Inertia::flash('toast', ['type' => 'error', 'message' => __('header.failed')]);
@@ -144,22 +164,13 @@ final class HeaderLoginController extends Controller
 
             return self::refused($request, $failed, $invitation !== null);
         }
-
-        if ($current instanceof User && ! $current->is($user)) {
-            // Nothing of the first account goes on: not its session, not its "remember me" on this browser, not the
-            // pages the history of this browser holds.
-            Auth::guard('web')->logoutCurrentDevice();
-            $request->session()->invalidate();
-            Inertia::clearHistory();
-        }
-        Auth::guard('web')->login($user);
         $request->session()->regenerate();
         // After the Login event (which starts a password context): what this sign-in was.
-        SessionAuthContext::upstream($user, LoginMethod::Header, MfaEvidence::NotProven, 'header')->store($request->session());
+        SessionAuthContext::upstream($user, LoginMethod::Header, MfaEvidence::NotProven, 'header', identityId: $identity === null ? null : (int) $identity->getKey())->store($request->session());
         // After regenerate(): the marker is bound to the session id. It is only an offer for the first second
         // factor; the person presses the button of the dialog to use it (UpstreamBootstrap::rememberHeader).
-        $identity = $this->identities->find($claim);
         if ($identity !== null) {
+            app(DisabledSignIns::class)->used($identity);
             $this->bootstrap->rememberHeader($request->session(), $user, $identity);
         }
 
@@ -203,7 +214,11 @@ final class HeaderLoginController extends Controller
     public static function refused(Request $request, HeaderSignInFailed $failed, bool $redeeming = false): RedirectResponse
     {
         Log::info('Header sign-in refused', ['reason' => $failed->reason]);
-        $message = $failed->reason === HeaderSignInFailed::NO_ACCOUNT ? __('header.no_account') : __('header.failed');
+        $message = match ($failed->reason) {
+            HeaderSignInFailed::NO_ACCOUNT => __('header.no_account'),
+            HeaderSignInFailed::DISABLED => __('auth.way_disabled'),
+            default => __('header.failed'),
+        };
 
         if ($redeeming) {
             return redirect()->route('invite.show')->withErrors(['token' => $failed->reason === HeaderSignInFailed::INVITATION ? InvitationNotRedeemable::pageMessage($failed->getPrevious()) : $message]);

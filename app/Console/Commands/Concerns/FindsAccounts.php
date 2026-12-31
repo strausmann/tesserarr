@@ -22,20 +22,17 @@ trait FindsAccounts
     private function findAccount(string $username): ?User
     {
         $username = Username::normalise($username);
+        // Looked up before the rule: an account keeps a name that a new one could not have.
+        $user = mb_check_encoding($username, 'UTF-8') ? User::query()->where('username', $username)->first() : null;
+        if ($user !== null) {
+            return $user;
+        }
         $validator = Validator::make(['username' => $username], ['username' => [new Username]]);
+        $this->error($validator->fails()
+            ? (string) $validator->errors()->first('username')
+            : sprintf('No account with the username "%s".', TerminalText::safe($username)));
 
-        if ($validator->fails()) {
-            $this->error((string) $validator->errors()->first('username'));
-
-            return null;
-        }
-
-        $user = User::query()->where('username', $username)->first();
-        if ($user === null) {
-            $this->error(sprintf('No account with the username "%s".', TerminalText::safe($username)));
-        }
-
-        return $user;
+        return null;
     }
 
     /** The account of a command that takes `username` or `--id`, one of the two. */

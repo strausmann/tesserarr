@@ -27,6 +27,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         method: string;
         provider_key: string;
         name: string | null;
+        /** Switched off by a recovery (ADR-0037). */
+        off?: boolean;
     };
     type Account = {
         id: number;
@@ -84,9 +86,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     function signIn(account: Account): string {
         return account.identities.length === 0
             ? t('users.local_only')
-            : account.identities
-                  .map((identity) => identityLabel(identity, t))
-                  .join(', ');
+            : account.identities.map(wayName).join(', ');
+    }
+
+    /** The name of a way, saying so where a recovery switched it off. */
+    function wayName(identity: Identity): string {
+        const name = identityLabel(identity, t);
+
+        return identity.off
+            ? `${name} (${t('users.ways.switched_off')})`
+            : name;
     }
 </script>
 
@@ -180,7 +189,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             }
                                 <li>
                                     <span class="tr-tag">
-                                        {identityLabel(identity, t)}
+                                        {wayName(identity)}
                                     </span>
                                 </li>
                             {/each}

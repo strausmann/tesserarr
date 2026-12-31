@@ -38,18 +38,21 @@ final readonly class SessionAuthContext
         // Task 13: an identity bound by auto-link whose account has not yet
         // proven its own second factor. While set, only that factor counts.
         public ?int $pendingIdentityId = null,
+        // Which linked identity signed in, and whether "remember me" did: a way noted by a recovery asks (ADR-0037).
+        public ?int $identityId = null,
+        public bool $recalled = false,
     ) {}
 
     /** A sign-in through an upstream method (OIDC, Plex, header) and what it reported. */
-    public static function upstream(User $user, LoginMethod $method, MfaEvidence $evidence, ?string $providerKey, ?int $pendingIdentityId = null): self
+    public static function upstream(User $user, LoginMethod $method, MfaEvidence $evidence, ?string $providerKey, ?int $pendingIdentityId = null, ?int $identityId = null): self
     {
-        return new self((int) $user->getKey(), $method, null, false, $evidence, $providerKey, $pendingIdentityId);
+        return new self((int) $user->getKey(), $method, null, false, $evidence, $providerKey, $pendingIdentityId, $identityId);
     }
 
     /** A sign-in with the password and nothing else (yet). */
-    public static function password(User $user): self
+    public static function password(User $user, bool $recalled = false): self
     {
-        return new self((int) $user->getKey(), LoginMethod::Password);
+        return new self((int) $user->getKey(), LoginMethod::Password, recalled: $recalled);
     }
 
     /** A sign-in with a passkey; laravel/passkeys requires user verification (UV=required). */
@@ -61,13 +64,13 @@ final readonly class SessionAuthContext
     /** The same sign-in, with a second factor proven now. */
     public function withSecondFactor(?CarbonImmutable $at = null): self
     {
-        return new self($this->userId, $this->method, $at ?? CarbonImmutable::now(), $this->passkeyUserVerified, $this->upstreamEvidence, $this->providerKey, $this->pendingIdentityId);
+        return new self($this->userId, $this->method, $at ?? CarbonImmutable::now(), $this->passkeyUserVerified, $this->upstreamEvidence, $this->providerKey, $this->pendingIdentityId, $this->identityId, $this->recalled);
     }
 
     /** The same sign-in, its pending identity settled (the own factor was proven). */
     public function withoutPendingIdentity(): self
     {
-        return new self($this->userId, $this->method, $this->secondFactorAt, $this->passkeyUserVerified, $this->upstreamEvidence, $this->providerKey);
+        return new self($this->userId, $this->method, $this->secondFactorAt, $this->passkeyUserVerified, $this->upstreamEvidence, $this->providerKey, null, $this->identityId, $this->recalled);
     }
 
     public function store(Session $session): void
@@ -80,6 +83,8 @@ final readonly class SessionAuthContext
             'upstream' => $this->upstreamEvidence->name,
             'provider' => $this->providerKey,
             'pending_identity' => $this->pendingIdentityId,
+            'identity' => $this->identityId,
+            'recalled' => $this->recalled,
         ]);
     }
 
@@ -110,6 +115,8 @@ final readonly class SessionAuthContext
             $evidence,
             is_string($entry['provider'] ?? null) ? $entry['provider'] : null,
             is_int($entry['pending_identity'] ?? null) ? $entry['pending_identity'] : null,
+            is_int($entry['identity'] ?? null) ? $entry['identity'] : null,
+            ($entry['recalled'] ?? false) === true,
         );
     }
 

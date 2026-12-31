@@ -9,10 +9,12 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Identity\LoginMethod;
+use App\Identity\SignInGate;
+use App\Identity\SignInRefused;
+use App\Identity\SignInWay;
 use App\Mfa\RecoveryCodes;
 use App\Mfa\SessionAuthContext;
 use App\Models\User;
-use Illuminate\Contracts\Auth\StatefulGuard;
 use Laravel\Fortify\Contracts\FailedTwoFactorLoginResponse;
 use Laravel\Fortify\Contracts\TwoFactorLoginResponse;
 use Laravel\Fortify\Events\TwoFactorAuthenticationFailed;
@@ -31,7 +33,7 @@ use Laravel\Fortify\Http\Requests\TwoFactorLoginRequest;
 final class TwoFactorChallengeController extends Controller
 {
     public function __construct(
-        private readonly StatefulGuard $guard,
+        private readonly SignInGate $gate,
         private readonly RecoveryCodes $codes,
     ) {}
 
@@ -43,7 +45,8 @@ final class TwoFactorChallengeController extends Controller
         }
 
         // A new password, a lock or a recovery since the password was checked: start again.
-        if ($request->session()->get('login.epoch') !== (int) ($user->getAttributes()['sign_in_epoch'] ?? 0)) {
+        $epoch = $request->session()->get('login.epoch');
+        if ($epoch !== (int) ($user->getAttributes()['sign_in_epoch'] ?? 0)) {
             $request->session()->forget(['login.id', 'login.remember', 'login.epoch']);
 
             return app(FailedTwoFactorLoginResponse::class)->toResponse($request);
@@ -61,7 +64,13 @@ final class TwoFactorChallengeController extends Controller
         $request->session()->forget(['login.id', 'login.epoch']);
 
         event(new ValidTwoFactorAuthenticationCodeProvided($user));
-        $this->guard->login($user, $request->remember());
+        try {
+            $this->gate->enter($user, SignInWay::password($user, $epoch), $request->remember());
+        } catch (SignInRefused) {
+            $request->session()->forget('login.remember');
+
+            return app(FailedTwoFactorLoginResponse::class)->toResponse($request);
+        }
         $request->session()->regenerate();
         SessionAuthContext::proveSecondFactor($request->session(), $user, LoginMethod::Password);
 

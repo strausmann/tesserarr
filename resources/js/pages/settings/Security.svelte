@@ -1,16 +1,3 @@
-<script module lang="ts">
-    import { edit } from '@/routes/security';
-
-    export const layout = {
-        breadcrumbs: [
-            {
-                title: 'Security settings',
-                href: edit(),
-            },
-        ],
-    };
-</script>
-
 <script lang="ts">
     import { Form } from '@inertiajs/svelte';
     import SecurityController from '@/actions/App/Http/Controllers/Settings/SecurityController';
@@ -36,15 +23,15 @@
     }: { passwordRules: string; hasPassword?: boolean } = $props();
 </script>
 
-<AppHead title="Security settings" />
+<AppHead title={t('preferences.security_title')} />
 
-<h1 class="sr-only">Security settings</h1>
+<h1 class="sr-only">{t('preferences.security_title')}</h1>
 
 <div class="space-y-6">
     <Heading
         variant="small"
-        title="Update password"
-        description="Ensure your account is using a long, random password to stay secure"
+        title={t('preferences.password_title')}
+        description={t('preferences.password_description')}
     />
 
     <Form
@@ -57,39 +44,43 @@
         {#snippet children({ errors, processing })}
             {#if hasPassword}
                 <div class="grid gap-2">
-                    <Label for="current_password">Current password</Label>
+                    <Label for="current_password">
+                        {t('preferences.current_password')}
+                    </Label>
                     <PasswordInput
                         id="current_password"
                         name="current_password"
                         class="mt-1 block w-full"
                         autocomplete="current-password"
-                        placeholder="Current password"
+                        placeholder={t('preferences.current_password')}
                     />
                     <InputError message={errors.current_password} />
                 </div>
             {/if}
 
             <div class="grid gap-2">
-                <Label for="password">New password</Label>
+                <Label for="password">{t('preferences.new_password')}</Label>
                 <PasswordInput
                     id="password"
                     name="password"
                     class="mt-1 block w-full"
                     autocomplete="new-password"
-                    placeholder="New password"
+                    placeholder={t('preferences.new_password')}
                     passwordrules={passwordRules}
                 />
                 <InputError message={errors.password} />
             </div>
 
             <div class="grid gap-2">
-                <Label for="password_confirmation">Confirm password</Label>
+                <Label for="password_confirmation">
+                    {t('preferences.confirm_password')}
+                </Label>
                 <PasswordInput
                     id="password_confirmation"
                     name="password_confirmation"
                     class="mt-1 block w-full"
                     autocomplete="new-password"
-                    placeholder="Confirm password"
+                    placeholder={t('preferences.confirm_password')}
                     passwordrules={passwordRules}
                 />
                 <InputError message={errors.password_confirmation} />
@@ -102,7 +93,7 @@
                     data-test="update-password-button"
                     onclick={confirmPassword}
                 >
-                    Save
+                    {t('common.save')}
                 </Button>
             </div>
         {/snippet}

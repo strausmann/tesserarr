@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Mfa;
 
+use App\Identity\DisabledSignIns;
 use App\Identity\Identity;
 use App\Models\User;
 use Closure;
@@ -80,7 +81,10 @@ final class EnsureMfaSatisfied
         'language.update',
     ];
 
-    public function __construct(private readonly MfaPolicy $policy) {}
+    public function __construct(
+        private readonly MfaPolicy $policy,
+        private readonly DisabledSignIns $disabled,
+    ) {}
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -90,6 +94,8 @@ final class EnsureMfaSatisfied
         }
         $context = SessionAuthContext::of($request->session(), $user);
         if (! $this->policy->requiredInSession($user, $context)) {
+            $this->disabled->proved($user, $context, $request->session());
+
             return $next($request);
         }
         if ($this->policy->isSatisfied($user, $context)) {
@@ -101,11 +107,17 @@ final class EnsureMfaSatisfied
                 LiveSession::write(fn () => Identity::query()->whereKey($pending)->where('user_id', $user->getKey())->update(['requires_own_factor' => false]));
                 $context->withoutPendingIdentity()->store($request->session());
             }
+            // A new way that had to prove the factor has done so: the older ones are switched off now (ADR-0037).
+            $this->disabled->proved($user, $context, $request->session());
 
             return $next($request);
         }
 
         $enrol = ! $this->policy->hasSecondFactor($user);
+        if ($enrol && $context?->pendingIdentityId === null) {
+            // No factor is left to prove: the new way of a waiting recovery takes over at once (ADR-0037).
+            $this->disabled->proved($user, $context, $request->session());
+        }
         if ($enrol && $context?->pendingIdentityId !== null) {
             // Signed in through an auto-linked identity that waits for the own
             // factor, and the account lost it meanwhile (task review I1): the

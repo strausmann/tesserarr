@@ -69,6 +69,7 @@ it('uses the plex account id as subject, not the username', function () {
     $this->assertAuthenticatedAs($owner);
     $context = SessionAuthContext::of(session()->driver(), $owner);
     expect($context?->method)->toBe(LoginMethod::Plex)->and($context?->providerKey)->toBe('plex');
+    expect($context?->identityId)->toBe((int) $owner->identities()->where('method', 'plex')->value('id'));
     auth()->logout();
 
     // Another Plex account that took the old name: no account here.

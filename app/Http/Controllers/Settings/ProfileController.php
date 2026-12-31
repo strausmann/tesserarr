@@ -10,6 +10,7 @@ use App\Audit\AuditLogger;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
 use App\Http\SelfService;
+use App\Identity\Usernames;
 use App\Mfa\LiveSession;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -47,6 +48,15 @@ class ProfileController extends Controller
         try {
             DB::transaction(function () use ($request, $user, $before, $beforeName): void {
                 LiveSession::lockActor();
+                $new = (string) $request->validated('username');
+                if ($new !== $before) {
+                    // Checked again under the lock: two names that look alike both pass the unique index.
+                    $names = app(Usernames::class);
+                    $names->lock();
+                    if ($names->looksTaken($new, $user->id)) {
+                        throw ValidationException::withMessages(['username' => __('validation.unique', ['attribute' => 'username'])]);
+                    }
+                }
                 $user->fill([
                     'username' => $request->validated('username'),
                     'display_name' => (string) $request->validated('display_name'),
@@ -69,7 +79,7 @@ class ProfileController extends Controller
             throw ValidationException::withMessages(['username' => __('validation.unique', ['attribute' => 'username'])]);
         }
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Profile updated.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('profile.updated')]);
 
         return to_route('profile.edit');
     }

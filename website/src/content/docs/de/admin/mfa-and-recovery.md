@@ -128,7 +128,7 @@ protokolliert und ändert nichts. Deine eigenen Faktoren änderst du unter *Mein
 
 **Was ein Zurücksetzen nicht entfernt.** Das Passwort, die nicht ausgewählten Passkeys, die verknüpften
 Anmelde-Identitäten (OIDC, Plex, Kopfzeile), die
-API-Token, der hinterlegte öffentliche PGP-Schlüssel und die bestätigte Adresse des Kontos bleiben. Die API-Token bleiben nur, bis die Wiederherstellungs-Einladung eingelöst wird: Das Einlösen widerruft sie. Wurde das Konto übernommen und nicht nur ein Gerät verloren,
+API-Token, der hinterlegte öffentliche PGP-Schlüssel und die bestätigte Adresse des Kontos bleiben. Ein eingelöster Wiederherstellungs-Link legt das Passwort und diese Anmeldungen still (siehe *Was eine Wiederherstellung stilllegt*), entfernt aber keine davon. Die API-Token bleiben nur, bis die Wiederherstellungs-Einladung eingelöst wird: Das Einlösen widerruft sie. Wurde das Konto übernommen und nicht nur ein Gerät verloren,
 genügt das Zurücksetzen allein nicht. Sperre das Konto zuerst (`tesserarr:user:lock`): Das meldet es überall ab und
 widerruft seine offenen Links. Dann:
 
@@ -142,6 +142,26 @@ widerruft seine offenen Links. Dann:
 
 Die Wiederherstellungs-Einladung gilt begrenzt und lässt sich widerrufen: Bis sie eingelöst ist, hat das Konto keinen
 anderen Weg zurück als die oben genannten.
+
+## Was eine Wiederherstellung stilllegt
+
+Ein eingelöster Wiederherstellungslink legt die übrigen Anmeldewege des Kontos still (ADR-0037): sofort, wenn das Konto
+keinen zweiten Faktor hat oder die Einlösung ihn nachweist, sonst sobald der neue Weg den Faktor bestanden hat. Sperre
+ein übernommenes Konto zuerst und entferne Faktoren, denen du nicht traust: **Ein gestohlener Link plus neuer Passkey
+ergibt eine volle Sitzung**, und wer das Konto besitzt, braucht dann einen neuen Link von dir.
+
+Wird der Link eingelöst, bekommt die vorher bestätigte Adresse eine Mail darüber, und die Detailseite des Kontos zeigt
+das Datum, solange das Protokoll den Eintrag hält. Das Protokoll enthält die Einlösung (`invitation.redeem`) und wie die Mail geendet hat.
+
+Solange eine solche Wiederherstellung wartet, ändert ein Zurücksetzen der Faktoren, worauf sie wartet: Ist kein Faktor
+mehr da, legt die nächste Anmeldung über den neuen Weg die anderen ohne Faktor still. Der Dialog zum Zurücksetzen sagt,
+wenn eine Wiederherstellung wartet. Setze dann nur zurück, wenn du weißt, dass die Wiederherstellung vom Inhaber stammt.
+
+## Jeder Betreiber braucht einen Passkey
+
+Nach 20 Fehlversuchen in einer Stunde pausiert die **Passwort**-Anmeldung eines Kontos bis zum Ende der Stunde, und das
+kann jeder auslösen, der den Benutzernamen kennt. Ein Passkey funktioniert während der Pause weiter, deshalb sollte
+jeder Betreiber einen haben (mit Nutzerprüfung zählt er zugleich als zweiter Faktor).
 
 ## Im Protokoll
 

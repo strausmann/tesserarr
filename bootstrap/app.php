@@ -16,6 +16,7 @@ use App\Http\Middleware\LimitTokenPathByAddress;
 use App\Http\Middleware\NoteInsecureRequest;
 use App\Http\Middleware\NoteUntrustedProxy;
 use App\Http\Middleware\OwnOriginReferer;
+use App\Http\Middleware\RefuseForeignRequestWithoutSession;
 use App\Http\Middleware\RejectInvalidUtf8;
 use App\Http\Middleware\RequireAppHeader;
 use App\Http\Middleware\RequireConfirmation;
@@ -108,6 +109,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // here), then the app's own header (403 missing_app_header) and the
         // CSRF token on top of SameSite.
         $middleware->group('session-api', [
+            // Before a session starts: another site's request without one gets none (see the class).
+            RefuseForeignRequestWithoutSession::class,
             EncryptCookies::class,
             AddQueuedCookiesToResponse::class,
             StartSession::class,
@@ -150,8 +153,9 @@ return Application::configure(basePath: dirname(__DIR__))
             SubstituteBindings::class,
         ]);
 
+        // The first refuses another site's request without a session before anything sets a cookie.
         // Ahead of the sign-in check, which answers a visitor without a session before the rest of the group runs.
-        $middleware->web(prepend: [ForgetPlainRememberCookie::class]);
+        $middleware->web(prepend: [RefuseForeignRequestWithoutSession::class, ForgetPlainRememberCookie::class]);
 
         $middleware->web(append: [
             // Before anything reads the account: a locked one is signed out.

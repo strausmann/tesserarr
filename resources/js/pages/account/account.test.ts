@@ -204,7 +204,7 @@ describe('My account', () => {
         );
     });
 
-    it('locks a confirmed address until the change with a second factor exists', async () => {
+    it('lets a confirmed address be changed', async () => {
         await render(
             Index,
             indexProps({
@@ -212,10 +212,8 @@ describe('My account', () => {
             }),
         );
 
-        expect(field().disabled).toBe(true);
-        expect(document.getElementById('email-locked')?.textContent).toBe(
-            'account.email.disabled.confirmed_exists',
-        );
+        expect(field().disabled).toBe(false);
+        expect(document.getElementById('email-locked')).toBeNull();
         expect(document.body.textContent).toContain('alice@example.org');
     });
 

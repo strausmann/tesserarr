@@ -12,6 +12,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import type { EmailState } from '@/components/account/AccountEmailForm.svelte';
     import ConnectedWays from '@/components/account/ConnectedWays.svelte';
     import MailHeldNotice from '@/components/account/MailHeldNotice.svelte';
+    import RecoveryNotice from '@/components/account/RecoveryNotice.svelte';
+    import type { Recovery } from '@/components/account/RecoveryNotice.svelte';
     import ActivityList from '@/components/account/ActivityList.svelte';
     import PgpKey from '@/components/account/PgpKey.svelte';
     import type { ActivityEntry } from '@/components/account/ActivityList.svelte';
@@ -34,6 +36,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         provider_key: string;
         name: string | null;
         email: string | null;
+        /** Switched off by a recovery (ADR-0037). */
+        off?: boolean;
     };
 
     let {
@@ -45,6 +49,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         ways,
         pgp = { fingerprint: null, state: null },
         mailHold = null,
+        recovery = null,
         activity,
     }: {
         account: { username: string; display_name: string };
@@ -55,6 +60,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         ways: Ways;
         pgp?: { fingerprint: string | null; state?: string | null };
         mailHold?: { releasable: boolean } | null;
+        recovery?: Recovery | null;
         activity: ActivityEntry[];
     } = $props();
 
@@ -80,6 +86,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         </Link>
     </header>
 
+    <RecoveryNotice {recovery} />
+
     <MailHeldNotice hold={mailHold} />
 
     <div class="tr-settings-grid tr-settings-grid--two">
@@ -95,11 +103,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 label={t('account.email.field')}
                 submit={t('account.email.save')}
                 {suggestion}
-                locked={
-                    email.confirmed !== null
-                        ? t('account.email.disabled.confirmed_exists')
-                        : null
-                }
             />
         </section>
 
@@ -124,6 +127,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {#each identities as identity (identity.id)}
                     <li class="tr-activity-row">
                         <span class="tr-tag">{identityLabel(identity, t)}</span>
+                        {#if identity.off}
+                            <span class="tr-tag">
+                                {t('users.ways.switched_off')}
+                            </span>
+                        {/if}
                         <span class="tr-sub">
                             {t('users.provider_email')}:
                             <span class="tr-email-address">

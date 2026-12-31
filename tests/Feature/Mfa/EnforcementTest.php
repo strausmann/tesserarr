@@ -64,6 +64,8 @@ function signedInSessionRoutes(User $user): array
         'step' => 'mail',
         'slug' => 'plex-main',
         'prefix' => '1',
+        'way' => 'password',
+        'id' => '1',
     ];
     $routes = [];
     foreach (RouteFacade::getRoutes()->getRoutes() as $route) {

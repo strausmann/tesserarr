@@ -14,6 +14,7 @@ use App\Accounts\CannotRemoveSelf;
 use App\Accounts\VisibleGrants;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
+use App\Audit\AuditEntry;
 use App\Audit\AuditLogger;
 use App\Audit\AuditOutcome;
 use App\Audit\AuditPresenter;
@@ -27,12 +28,14 @@ use App\Broadcasting\LiveConnections;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UpdateAccountEmailRequest;
 use App\Http\Requests\Admin\UpdateUserRoleRequest;
+use App\Identity\DisabledSignIns;
 use App\Identity\Identity;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodGuard;
 use App\Identity\LoginMethodSettings;
 use App\Identity\Oidc\OidcProvider;
 use App\Invitations\Invitation;
+use App\Invitations\InvitationKind;
 use App\Invitations\InvitationService;
 use App\Invitations\InvitationView;
 use App\Invitations\OpenLinks;
@@ -123,6 +126,7 @@ final class UserController extends Controller
                     'method' => $identity->method,
                     'provider_key' => $identity->provider_key,
                     'name' => $providerNames[$identity->provider_key] ?? null,
+                    'off' => $identity->disabled_at !== null,
                 ])->values()->all(),
                 'self' => $user->id === $actor->id,
             ])->values()->all(),
@@ -181,14 +185,19 @@ final class UserController extends Controller
                 'role' => $user->roles->first()?->getAttribute('name'),
                 'locked_at' => $user->locked_at?->toIso8601String(),
                 'self' => $user->id === $actor->id,
-                'password' => $user->password !== null,
+                'password' => $user->hasPassword(),
+                'password_off' => $user->password !== null && $user->password_disabled_at !== null,
                 'invited_at' => $this->invitedAt($user),
+                // Also after the holder has closed its own notice: whoever issued the link sees that it was used.
+                'recovered_at' => $this->recoveredAt($user),
             ],
             'actions' => $actions,
             // What the removal takes with it; nothing where the account may not be removed.
             'removal' => $actions !== null && $actions['remove'] === null ? $this->removal->preview($user) : null,
             // How many open invitation links a lock, a recovery or another role would end (ADR-0030).
             'links' => $actions !== null ? $this->linksAtStake($user, $actions['roles']) : null,
+            // The ways to sign in a recovery link switches off (ADR-0037).
+            'switchedOff' => $actions !== null ? app(DisabledSignIns::class)->count($user) : 0,
             // The roles the account can be given (role and lock are on this page, not on the list; issue #282).
             'roles' => $actions['roles'] ?? [],
             // Why a link did not go out only for who may act on the account's address.
@@ -206,7 +215,9 @@ final class UserController extends Controller
                 'provider_key' => $identity->provider_key,
                 'name' => $providerNames[$identity->provider_key] ?? null,
                 'provider_email' => $identity->email,
-                'usable' => $this->loginMethods->identityUsable($identity->method, $identity->provider_key),
+                // Switched off by a recovery it signs nobody in (ADR-0037).
+                'usable' => $identity->disabled_at === null && $this->loginMethods->identityUsable($identity->method, $identity->provider_key),
+                'off' => $identity->disabled_at !== null,
             ])->values()->all(),
             // The log only for who may read it (issue #284), the folders only for who keeps the rules.
             'entries' => $this->may($actor, Permission::AuditView) ? $this->presenter->present(
@@ -220,12 +231,15 @@ final class UserController extends Controller
                 'required' => $this->mfa->requiredFor($user),
                 'everybody' => $this->mfa->requiredForEverybody(),
                 'totp_at' => $user->two_factor_secret !== null ? $user->two_factor_confirmed_at?->toIso8601String() : null,
-                'passkeys' => $user->passkeys()->orderBy('id')->get(['id', 'name', 'created_at'])->map(fn ($passkey) => [
+                'passkeys' => $user->passkeys()->orderBy('id')->get(['id', 'name', 'created_at', 'disabled_at'])->map(fn ($passkey) => [
                     'id' => (int) $passkey->id,
                     'name' => (string) $passkey->name,
+                    'off' => $passkey->getAttribute('disabled_at') !== null,
                     'created_at' => $passkey->created_at?->toIso8601String(),
                 ])->values()->all(),
                 'recovery' => ['remaining' => $this->codes->remaining($user), 'exists' => $this->codes->exists($user), 'total' => RecoveryCodes::COUNT],
+                // Resetting the factor now lets the next sign-in with the new way switch the others off (ADR-0037).
+                'waiting' => app(DisabledSignIns::class)->pending($user) !== null,
             ],
         ]);
     }
@@ -259,6 +273,15 @@ final class UserController extends Controller
     {
         return Invitation::query()->where('redeemed_by_user_id', $user->id)->whereNotNull('redeemed_at')->orderBy('id')->first()
             ?->redeemed_at?->toIso8601String();
+    }
+
+    private function recoveredAt(User $user): ?string
+    {
+        // From the log, not from the invitation: a link used with a way the account already had is not marked as
+        // redeemed, it is revoked (InvitationService::adopt).
+        return AuditEntry::query()->where('subject_type', 'user')->where('subject_id', $user->id)
+            ->where('action', AuditAction::InvitationRedeemed->value)->where('context->kind', InvitationKind::Recovery->value)
+            ->orderByDesc('id')->first()?->occurred_at->toIso8601String();
     }
 
     /**

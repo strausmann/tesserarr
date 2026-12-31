@@ -14,6 +14,7 @@ use App\Audit\AuditOutcome;
 use App\Authorization\Permission;
 use App\Concurrency\ConcurrencyBarrier;
 use App\Identity\AttachReason;
+use App\Identity\DisabledSignIns;
 use App\Identity\Identity;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
@@ -78,6 +79,7 @@ final class OidcSignIn
         private readonly AuditLogger $audit,
         private readonly ConcurrencyBarrier $barrier,
         private readonly ConnectionInterface $db,
+        private readonly DisabledSignIns $disabled,
     ) {}
 
     /** @param  array<string, mixed>  $claims  the verified ID token */
@@ -113,10 +115,20 @@ final class OidcSignIn
 
         $identity = $this->linker->find($claim);
         if ($identity !== null) {
-            return $this->result($provider, $this->unlocked($identity->user), $claim, $claims, false, $identity);
+            return $this->result($provider, $this->unlocked($this->allowed($identity)->user), $claim, $claims, false, $identity);
         }
 
         return $this->autoLink($provider, $claim, $claims);
+    }
+
+    /** The identity, unless a recovery switched it off. */
+    private function allowed(Identity $identity): Identity
+    {
+        if ($this->disabled->identity($identity)) {
+            throw new OidcSignInFailed(OidcSignInFailed::DISABLED);
+        }
+
+        return $identity;
     }
 
     /**
@@ -204,7 +216,7 @@ final class OidcSignIn
                 $existing = $this->linker->find($claim);
                 if ($existing !== null) {
                     // Made by a parallel first sign-in of the same identity.
-                    return [$existing->user, $existing, false];
+                    return [$this->allowed($existing)->user, $existing, false];
                 }
                 // The eligibility again, under the lock: address, roles, lock
                 // and factors may have changed since the candidate was chosen.
@@ -223,7 +235,7 @@ final class OidcSignIn
                 throw new OidcSignInFailed(OidcSignInFailed::NO_ACCOUNT);
             }
 
-            return $this->result($provider, $this->unlocked($existing->user), $claim, $claims, false, $existing);
+            return $this->result($provider, $this->unlocked($this->allowed($existing)->user), $claim, $claims, false, $existing);
         }
 
         if ($linked === null) {
@@ -318,6 +330,10 @@ final class OidcSignIn
             throw new OidcSignInFailed(OidcSignInFailed::OWN_FACTOR_MISSING);
         }
 
-        return new OidcSignInResult($user, $autoLinked, is_int($authTime) ? $authTime : null, $claim->mfaEvidence, $pending);
+        if ($identity !== null) {
+            $this->disabled->used($identity);
+        }
+
+        return new OidcSignInResult($user, $autoLinked, is_int($authTime) ? $authTime : null, $claim->mfaEvidence, $pending, $identity === null ? null : (int) $identity->getKey());
     }
 }

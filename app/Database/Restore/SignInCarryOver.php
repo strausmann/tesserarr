@@ -307,17 +307,22 @@ final class SignInCarryOver
      */
     private function hasAWay(Connection $new, AccessRecords $records, int $id, array $methods, array $providers): bool
     {
-        if (in_array(LoginMethod::Password, $methods, true) && ($records->accounts[$id]['password'] ?? null) !== null) {
+        if (in_array(LoginMethod::Password, $methods, true) && ($records->accounts[$id]['password'] ?? null) !== null && ! $records->accounts[$id]['passwordOff']) {
             return true;
         }
         $schema = $new->getSchemaBuilder();
-        if (in_array(LoginMethod::Passkey, $methods, true) && $schema->hasTable('passkeys') && $new->table('passkeys')->where('user_id', $id)->exists()) {
+        // A way a recovery switched off is none (ADR-0037); SwitchedOffCarryOver has added the column.
+        if (in_array(LoginMethod::Passkey, $methods, true) && $schema->hasTable('passkeys')
+            && array_filter($records->passkeys, static fn (array $passkey): bool => $passkey['user'] === $id && ! $passkey['off']) !== []) {
             return true;
         }
         if (! $schema->hasTable('identities')) {
             return false;
         }
-        foreach ($new->table('identities')->where('user_id', $id)->get(['method', 'provider_key']) as $identity) {
+        foreach ($new->table('identities')->where('user_id', $id)->get() as $identity) {
+            if (($identity->disabled_at ?? null) !== null) {
+                continue;
+            }
             if ($this->identityWorks((string) $identity->method, (string) $identity->provider_key, $methods, $providers)) {
                 return true;
             }

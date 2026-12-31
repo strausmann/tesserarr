@@ -61,6 +61,10 @@ use Spatie\Permission\Traits\HasRoles;
  * @property string|null $two_factor_pending_secret
  * @property int $sign_in_epoch
  * @property Carbon|null $two_factor_confirmed_at
+ * @property Carbon|null $password_disabled_at
+ * @property array{way: string, id: int|null}|null $recovery_pending (ADR-0037, App\Identity\DisabledSignIns)
+ * @property Carbon|null $recovery_review_at
+ * @property Carbon|null $sign_ins_disabled_at
  * @property string|null $remember_token
  * @property string|null $locale
  * @property array<string, bool>|null $ui_collapsed (null until the row is read back: the column default)
@@ -69,7 +73,7 @@ use Spatie\Permission\Traits\HasRoles;
  */
 #[Fillable(['username', 'display_name', 'password'])]
 #[Guarded(self::ACCOUNT_EMAIL_FIELDS)]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_pending_secret', 'two_factor_recovery_codes', 'remember_token', ...self::ACCOUNT_EMAIL_FIELDS, 'pgp_public_key', 'pgp_key_facts'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_pending_secret', 'two_factor_recovery_codes', 'remember_token', ...self::ACCOUNT_EMAIL_FIELDS, 'pgp_public_key', 'pgp_key_facts', 'recovery_pending'])]
 class User extends Authenticatable implements PasskeyUser, PermissionSubject
 {
     /** @use HasFactory<UserFactory> */
@@ -230,10 +234,20 @@ class User extends Authenticatable implements PasskeyUser, PermissionSubject
             'pgp_key_facts' => EncryptedPii::class,
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'password_disabled_at' => 'datetime',
+            'recovery_pending' => 'array',
+            'recovery_review_at' => 'datetime',
+            'sign_ins_disabled_at' => 'datetime',
             'locked_at' => 'datetime',
             'two_factor_confirmed_at' => 'datetime',
             'sign_in_epoch' => 'integer',
             'ui_collapsed' => 'array',
         ];
+    }
+
+    /** A password that can be signed in with: one a recovery switched off counts as none (ADR-0037). */
+    public function hasPassword(): bool
+    {
+        return $this->password !== null && $this->password_disabled_at === null;
     }
 }

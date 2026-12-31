@@ -44,3 +44,22 @@ recovery code, and you tick that you know this before the link is used up.
 
 Are you signed in but stuck at the second factor? Open the link anyway: you can enter the factor, or sign out and
 redeem the invitation.
+
+## What a recovery link does to your other sign-ins
+
+Using the link **switches off** every way to sign in that you did not set up with it: your other passkeys as a sign-in,
+your linked sign-ins (OIDC, Plex, portal) and your old password. Nothing is deleted. Your authenticator app, recovery
+codes, passkeys as a second step, confirmed address and PGP key stay, and so do your shares, role and history.
+
+When your account has a second factor and the link alone does not prove it (a password, or a provider that does not
+count as a factor), the old ways stay on until a sign-in with the new way has passed your factor. So a stolen link
+without your factor switches nothing off. A password set through the link replaces your old one all the same.
+
+When a recovery link is used, your confirmed address gets a mail: when, which new way to sign in, and what to do if it
+was not you (tell your operator at once). It goes to the address and PGP key you had before.
+
+Under *My account*, **This account was recovered** lists what is switched off. Choose **Allow again** for what you know
+and **Remove** for the rest, both with a fresh confirmation (without a second factor: your new password or a fresh
+sign-in at your provider). Removing deletes the block: where automatic linking is on, the same provider account can be
+linked again. Leaving it switched off prevents that. Also check your passkeys, app, address and PGP key there. **Checked** closes the notice once
+nothing is switched off.

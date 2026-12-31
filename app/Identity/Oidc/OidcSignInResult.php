@@ -26,5 +26,7 @@ final readonly class OidcSignInResult
         // An auto-linked identity whose account has not proven its own second
         // factor since: this session must, whatever the trust setting.
         public ?int $pendingIdentityId = null,
+        // The identity that signed in (ADR-0037).
+        public ?int $identityId = null,
     ) {}
 }

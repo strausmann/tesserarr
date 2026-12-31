@@ -50,3 +50,24 @@ wird.
 
 Bist du angemeldet, aber am zweiten Faktor hängengeblieben? Öffne den Link trotzdem: Du kannst den Faktor eingeben
 oder dich abmelden und die Einladung einlösen.
+
+## Was ein Wiederherstellungslink mit deinen übrigen Anmeldewegen macht
+
+Das Einlösen **legt jeden Anmeldeweg still**, den du nicht damit eingerichtet hast: deine übrigen Passkeys als
+Anmeldung, deine verknüpften Anmeldungen (OIDC, Plex, Portal) und dein altes Passwort. Nichts wird gelöscht.
+Authenticator-App, Wiederherstellungscodes, Passkeys als zweiter Schritt, bestätigte Adresse und PGP-Schlüssel bleiben,
+ebenso Freigaben, Rolle und Verlauf.
+
+Hat dein Konto einen zweiten Faktor und weist der Link ihn nicht selbst nach (ein Passwort, oder ein Anbieter, der nicht
+als Faktor zählt), bleiben die alten Wege, bis eine Anmeldung über den neuen Weg deinen Faktor bestanden hat. Ein
+gestohlener Link ohne deinen Faktor legt so nichts still. Ein über den Link gesetztes Passwort ersetzt dein altes trotzdem.
+
+Wird ein Wiederherstellungslink eingelöst, bekommt deine bestätigte Adresse eine Mail: wann, welcher neue Anmeldeweg,
+und was zu tun ist, wenn du es nicht warst (sofort dem Betreiber Bescheid sagen). Sie geht an die Adresse und den
+PGP-Schlüssel, die du vorher hattest.
+
+Unter *Mein Konto* führt **Das Konto wurde wiederhergestellt** auf, was stillgelegt ist. Wähle **Wieder erlauben** für
+Bekanntes und **Entfernen** für den Rest, beides mit frischer Bestätigung (ohne zweiten Faktor: das neue Passwort oder
+eine frische Anmeldung beim Anbieter). Entfernen löscht auch die Sperre: Ist das automatische Verknüpfen an, kann
+dasselbe Konto beim Anbieter wieder verknüpft werden. Stillgelegt lassen verhindert das. Prüfe dort auch Passkeys, App, Adresse und PGP-Schlüssel. **Durchgesehen**
+schließt den Hinweis, sobald nichts mehr stillgelegt ist.

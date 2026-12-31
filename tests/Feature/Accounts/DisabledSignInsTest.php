@@ -1,0 +1,514 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+use App\Audit\Actor;
+use App\Authorization\Roles;
+use App\Identity\DisabledSignIns;
+use App\Identity\IdentityClaim;
+use App\Identity\LoginMethod;
+use App\Identity\LoginMethodGuard;
+use App\Identity\LoginMethodSettings;
+use App\Identity\SignInMethodsInUse;
+use App\Identity\SignInPausedNotice;
+use App\Invitations\FirstFactor;
+use App\Invitations\InvitationKind;
+use App\Invitations\InvitationNotRedeemable;
+use App\Invitations\InvitationService;
+use App\Mail\SignInPausedMail;
+use App\Mfa\ConfirmationProofs;
+use App\Mfa\MfaEvidence;
+use App\Mfa\ProofKind;
+use App\Mfa\SecurityAction;
+use App\Mfa\SessionAuthContext;
+use App\Mfa\SignInEpoch;
+use App\Mfa\UpstreamBootstrap;
+use App\Models\User;
+use App\Settings\Settings;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\TransactionCommitted;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Mail;
+use Tests\Support\Passkeys\VirtualAuthenticator;
+
+/*
+| What a recovery switches off (ADR-0037): every way to sign in but the one it set up or was used with, at once or,
+| where the account has a second factor the redemption did not prove, once the new way has proven it.
+*/
+
+const NEW_PASSWORD = 'a-long-new-password-1';
+
+/** An account with a password, a passkey and a Plex link. */
+function accountWithWays(): array
+{
+    $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim']);
+    $passkey = registerPasskeyFor($user);
+    $user->identities()->create(['method' => 'plex', 'provider_key' => 'plex', 'subject' => '4711', 'email' => null]);
+    auth()->logout();
+    session()->flush();
+
+    return [$user->fresh(), $passkey];
+}
+
+/** Redeems a recovery link of $user with a new password, the second factor acknowledged. */
+function recoverByPassword(User $user): void
+{
+    $invitations = app(InvitationService::class);
+    $issued = $invitations->issue(Actor::console(), InvitationKind::Recovery, $user);
+    $reservation = $invitations->reserve($issued->plainToken, '192.0.2.2');
+    $claim = new IdentityClaim(LoginMethod::Password, 'local', (string) $user->id);
+    $invitations->complete($reservation, $claim, FirstFactor::password(NEW_PASSWORD), '192.0.2.2', factorAcknowledged: true);
+}
+
+/** Redeems a recovery link of $user with a sign-in at a provider the account did not have. */
+function recoverByUpstream(User $user, LoginMethod $method = LoginMethod::Oidc, string $key = 'oidc:999', string $subject = 'new-subject'): void
+{
+    $issued = app(InvitationService::class)->issue(Actor::console(), InvitationKind::Recovery, $user);
+    app(InvitationService::class)->redeem($issued->plainToken, new IdentityClaim($method, $key, $subject), '192.0.2.2', factorAcknowledged: true);
+}
+
+/** @return list<string> */
+function switchedOff(User $user): array
+{
+    return array_column(app(DisabledSignIns::class)->entries($user->fresh()), 'way');
+}
+
+function passwordLogin(string $password = 'password', string $login = 'kim')
+{
+    return test()->post(route('login.store'), ['login' => $login, 'password' => $password]);
+}
+
+function passkeyLogin(VirtualAuthenticator $authenticator)
+{
+    $options = test()->getJson(route('passkey.login-options'))->assertOk()->json('options');
+
+    return test()->postJson(route('passkey.login'), ['credential' => $authenticator->assert($options)]);
+}
+
+function leave(): void
+{
+    auth()->logout();
+    session()->flush();
+}
+
+describe('at once, on an account without a second factor', function () {
+    it('switches off every other way and deletes nothing', function () {
+        $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim']);
+        $user->identities()->create(['method' => 'plex', 'provider_key' => 'plex', 'subject' => '4711', 'email' => null]);
+
+        recoverByUpstream($user);
+
+        expect(switchedOff($user))->toBe(['password', 'identity'])
+            ->and($user->fresh()?->password)->not->toBeNull()
+            ->and($user->fresh()?->hasPassword())->toBeFalse()
+            ->and(DB::table('identities')->where('user_id', $user->id)->where('method', 'plex')->exists())->toBeTrue()
+            ->and(DB::table('audit_entries')->where('action', 'user.sign_ins_disabled')->count())->toBe(1);
+    });
+
+    it('keeps the identity the redemption was used with', function () {
+        $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim']);
+        $user->identities()->create(['method' => 'plex', 'provider_key' => 'plex', 'subject' => '4711', 'email' => null]);
+
+        recoverByUpstream($user, LoginMethod::Plex, 'plex', '4711');
+
+        expect(switchedOff($user))->toBe(['password']);
+    });
+
+    it('switches off again what a second recovery did not set up', function () {
+        $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim']);
+        recoverByUpstream($user);
+        app(DisabledSignIns::class)->enable($user->fresh(), 'password', null);
+
+        recoverByUpstream($user, LoginMethod::Plex, 'plex', '4712');
+
+        expect(switchedOff($user))->toBe(['password', 'identity']);
+    });
+});
+
+describe('each way, switched off and allowed again', function () {
+    it('refuses the old password with the reason, and takes it once allowed', function () {
+        $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim']);
+        recoverByUpstream($user);
+
+        passwordLogin()->assertSessionHasErrors(['login' => __('auth.way_disabled')]);
+        $this->assertGuest();
+        // Whoever has the wrong password learns nothing.
+        passwordLogin('wrong')->assertSessionHasErrors('login');
+        expect(session('errors')->first('login'))->not->toBe(__('auth.way_disabled'));
+
+        app(DisabledSignIns::class)->enable($user->fresh(), 'password', null);
+        passwordLogin()->assertSessionHasNoErrors();
+        $this->assertAuthenticated();
+    });
+
+    it('refuses an old passkey as a sign-in, takes it as the second step, and as a sign-in once allowed', function () {
+        [$user, $passkey] = accountWithWays();
+        recoverByPassword($user);
+        passwordLogin(NEW_PASSWORD);
+        // The second factor of the account is the passkey: it still counts, and proves the new way.
+        $options = $this->getJson(route('mfa.challenge.passkey-options'))->assertOk()->json('options');
+        $this->postJson(route('mfa.challenge.passkey'), ['credential' => $passkey->assert($options)])->assertSuccessful();
+        $this->get('/account')->assertOk();
+        expect(switchedOff($user))->toBe(['passkey', 'identity']);
+        leave();
+
+        passkeyLogin($passkey)->assertUnprocessable()->assertJsonValidationErrors(['credential' => __('auth.way_disabled')]);
+        $this->assertGuest();
+
+        app(DisabledSignIns::class)->enable($user->fresh(), 'passkey', (int) $user->passkeys()->value('id'));
+        passkeyLogin($passkey)->assertSuccessful();
+        $this->assertAuthenticated();
+    });
+
+    it('refuses a switched-off OIDC link, and takes it once allowed', function () {
+        $provider = oidcProvider();
+        $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim']);
+        $identity = $user->identities()->create(['method' => 'oidc', 'provider_key' => $provider->key(), 'subject' => 'subject-1', 'email' => null]);
+        recoverByUpstream($user, LoginMethod::Plex, 'plex', '4711');
+
+        oidcSignIn($provider, ['sub' => 'subject-1'])->assertSessionHasErrors(['oidc' => __('auth.way_disabled')]);
+        $this->assertGuest();
+
+        app(DisabledSignIns::class)->enable($user->fresh(), 'identity', (int) $identity->id);
+        oidcSignIn($provider, ['sub' => 'subject-1']);
+        $this->assertAuthenticatedAs($user);
+    });
+
+    it('refuses a switched-off Plex link, and takes it once allowed', function () {
+        config(['app.url' => 'https://tesserarr.example.org']);
+        fakePlex();
+        enablePlex();
+        $user = plexAccount(4711);
+        recoverByUpstream($user);
+
+        plexSignIn()->assertSessionHasErrors(['plex' => __('auth.way_disabled')]);
+        $this->assertGuest();
+
+        app(DisabledSignIns::class)->enable($user->fresh(), 'identity', (int) $user->identities()->where('method', 'plex')->value('id'));
+        plexSignIn();
+        $this->assertAuthenticatedAs($user);
+    });
+
+    it('shows why a switched-off header sign-in is refused, and takes it once allowed', function () {
+        config(['app.url' => 'https://tesserarr.example.org']);
+        enableHeaderAuth();
+        $user = headerAccount('portal-user-1');
+        recoverByUpstream($user);
+
+        headerEntry()->assertRedirect(route('login'))->assertSessionHasErrors(['header' => __('auth.way_disabled')]);
+        $this->assertGuest();
+
+        app(DisabledSignIns::class)->enable($user->fresh(), 'identity', (int) $user->identities()->where('method', 'header')->value('id'));
+        headerEntry();
+        $this->assertAuthenticatedAs($user);
+    });
+
+    it('takes no switched-off link through an invitation for somebody else either', function () {
+        $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim']);
+        $user->identities()->create(['method' => 'plex', 'provider_key' => 'plex', 'subject' => '4711', 'email' => null]);
+        recoverByUpstream($user);
+        $issued = app(InvitationService::class)->issue(Actor::console(), InvitationKind::Access);
+
+        expect(fn () => app(InvitationService::class)->redeem($issued->plainToken, new IdentityClaim(LoginMethod::Plex, 'plex', '4711'), '192.0.2.3'))
+            ->toThrow(InvitationNotRedeemable::class);
+    });
+});
+
+describe('with a second factor the redemption does not prove', function () {
+    it('changes nothing until the new way has proven it', function () {
+        [$user, $passkey] = accountWithWays();
+        $secret = withConfirmedTotp($user);
+
+        recoverByPassword($user);
+
+        // A stolen link without the factor locks nobody out.
+        expect(switchedOff($user))->toBe([])
+            ->and($user->fresh()?->recovery_pending)->toBe(['way' => 'password', 'id' => null]);
+        passkeyLogin($passkey)->assertSuccessful();
+        $this->get('/account')->assertOk();
+        expect(switchedOff($user))->toBe([]);
+        leave();
+
+        passwordLogin(NEW_PASSWORD)->assertRedirect();
+        expect(switchedOff($user))->toBe([]);
+        $this->post(route('two-factor.login.store'), ['code' => totpCode($secret)]);
+        $epoch = $user->fresh()?->sign_in_epoch;
+        $this->get('/account')->assertOk();
+
+        expect(switchedOff($user))->toBe(['passkey', 'identity'])
+            ->and($user->fresh()?->recovery_pending)->toBeNull()
+            // Sessions of the older ways end; this one goes on.
+            ->and($user->fresh()?->sign_in_epoch)->toBeGreaterThan($epoch);
+        $this->get('/account')->assertOk();
+    });
+
+    it('is not moved by another way or by "remember me" proving the factor', function () {
+        [$user] = accountWithWays();
+        recoverByPassword($user);
+        $user = $user->fresh();
+        $disabled = app(DisabledSignIns::class);
+
+        $plex = (int) $user->identities()->where('method', 'plex')->value('id');
+        $disabled->proved($user, SessionAuthContext::upstream($user, LoginMethod::Plex, MfaEvidence::Proven, 'plex', identityId: $plex)->withSecondFactor(), session()->driver());
+        $disabled->proved($user, SessionAuthContext::password($user, recalled: true)->withSecondFactor(), session()->driver());
+
+        expect(switchedOff($user))->toBe([]);
+    });
+
+    it('waits for exactly the identity that was noted', function () {
+        [$user] = accountWithWays();
+        recoverByUpstream($user, LoginMethod::Plex, 'plex-new', 'new');
+        $user = $user->fresh();
+        $new = (int) $user->identities()->where('provider_key', 'plex-new')->value('id');
+        $old = (int) $user->identities()->where('provider_key', 'plex')->value('id');
+        $disabled = app(DisabledSignIns::class);
+        $context = fn (int $id) => SessionAuthContext::upstream($user, LoginMethod::Plex, MfaEvidence::Proven, 'plex', identityId: $id)->withSecondFactor();
+
+        $disabled->proved($user, $context($old), session()->driver());
+        expect(switchedOff($user))->toBe([]);
+        $disabled->proved($user, $context($new), session()->driver());
+        expect(switchedOff($user))->toBe(['password', 'passkey', 'identity']);
+    });
+
+    it('lets the note lapse when the noted way is removed or replaced', function () {
+        [$user] = accountWithWays();
+        recoverByUpstream($user, LoginMethod::Plex, 'plex-new', 'new');
+        expect(app(DisabledSignIns::class)->pending($user->fresh()))->not->toBeNull();
+        $user->identities()->where('provider_key', 'plex-new')->delete();
+        expect(app(DisabledSignIns::class)->pending($user->fresh()))->toBeNull();
+    });
+});
+
+it('lets a forgotten password count as none, so a required factor can still be set up', function () {
+    $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim']);
+    everybodyNeedsMfa(true);
+    recoverByUpstream($user, LoginMethod::Plex, 'plex', '4711');
+    $user = $user->fresh();
+    $identity = $user->identities()->where('method', 'plex')->sole();
+    $this->actingAs($user);
+    SessionAuthContext::upstream($user, LoginMethod::Plex, MfaEvidence::NotProven, 'plex', identityId: (int) $identity->id)->store(session()->driver());
+    app(UpstreamBootstrap::class)->rememberPlex(session()->driver(), $user, $identity, now()->toImmutable(), now()->toImmutable());
+
+    expect(app(ConfirmationProofs::class)->kindsFor($user, SecurityAction::SetupTotp, session()->driver()))->toBe([ProofKind::UpstreamBootstrap]);
+});
+
+describe('the last way in', function () {
+    it('counts neither a switched-off way nor the unproven new one while there are others', function () {
+        [$user] = accountWithWays();
+        $guard = app(LoginMethodGuard::class);
+        app(Settings::class)->set('login.plex.enabled', true, Actor::cli('test'));
+        expect($guard->methods($user))->toBe(3);
+
+        recoverByPassword($user);
+        // Noted and not yet proven: the new password does not count beside the passkey and the link.
+        withConfirmedTotp($user->fresh());
+        $user->fresh()?->forceFill(['recovery_pending' => ['way' => 'password', 'id' => null]])->save();
+        expect($guard->methods($user))->toBe(2);
+        // Switched off, a passkey is none either.
+        DB::table('passkeys')->where('user_id', $user->id)->update(['disabled_at' => now()]);
+        $user->fresh()?->forceFill(['recovery_pending' => null])->save();
+        DB::table('identities')->where('user_id', $user->id)->delete();
+        expect($guard->methods($user))->toBe(1);
+    });
+
+    it('lets a method be switched off under a waiting note, and keeps the older ways of the holder protected', function () {
+        config(['app.url' => 'https://tesserarr.example.org']);
+        enableHeaderAuth();
+        $guard = app(LoginMethodGuard::class);
+        $operator = User::factory()->withRole(Roles::OPERATOR)->create(['username' => 'op']);
+        headerAccount('portal-op', $operator);
+        $identity = (int) $operator->identities()->where('method', 'header')->value('id');
+        $operator->forceFill(['recovery_pending' => ['way' => 'identity', 'id' => $identity]])->save();
+        $off = fn (LoginMethod $method) => fn () => app(Settings::class)->set(LoginMethodSettings::key($method), false, Actor::cli('test'));
+
+        // The only older way is the password: switching that off is refused, although the new way could sign in.
+        expect(fn () => $guard->assertNoneLockedOut('password', null, $off(LoginMethod::Password)))->toThrow(SignInMethodsInUse::class)
+            ->and($guard->methods($operator))->toBe(1);
+        // The waiting way itself can go: the older one stays.
+        $guard->assertNoneLockedOut('header', null, $off(LoginMethod::Header));
+
+        expect(app(LoginMethodSettings::class)->enabled(LoginMethod::Header))->toBeFalse()
+            ->and($guard->methods($operator))->toBe(1);
+    });
+
+    it('does not treat a note about a way the account no longer has as anything', function () {
+        $operator = User::factory()->withRole(Roles::OPERATOR)->create(['username' => 'op']);
+        $operator->forceFill(['recovery_pending' => ['way' => 'identity', 'id' => 999999]])->save();
+        // A holder of the method that gets switched off, so the guard looks at this account.
+        $operator->identities()->create(['method' => 'plex', 'provider_key' => 'plex', 'subject' => '1', 'email' => null]);
+        $guard = app(LoginMethodGuard::class);
+        app(Settings::class)->set('login.plex.enabled', true, Actor::cli('test'));
+
+        // The password still works: switching another method off is not refused.
+        $guard->assertNoneLockedOut('plex', null, fn () => app(Settings::class)->set('login.plex.enabled', false, Actor::cli('test')));
+
+        expect($guard->methods($operator))->toBe(1)
+            ->and(app(LoginMethodSettings::class)->enabled(LoginMethod::Plex))->toBeFalse();
+    });
+
+    it('does not let password or passkey sign-in be switched off while it is the last way of an operator', function (LoginMethod $method) {
+        $operator = User::factory()->withRole(Roles::OPERATOR)->create(['username' => 'op', 'password' => $method === LoginMethod::Password ? 'password' : null]);
+        $operator->identities()->create(['method' => 'plex', 'provider_key' => 'plex', 'subject' => '1', 'email' => null, 'disabled_at' => now()]);
+        DB::table('identities')->where('user_id', $operator->id)->update(['disabled_at' => now()]);
+        app(Settings::class)->set('login.plex.enabled', true, Actor::cli('test'));
+        if ($method === LoginMethod::Passkey) {
+            $operator->passkeys()->create(['name' => 'Key', 'credential_id' => 'b3BlcmF0b3I', 'credential' => ['aaguid' => '00000000-0000-0000-0000-000000000000']]);
+        }
+
+        expect(fn () => app(LoginMethodGuard::class)->assertNoneLockedOut($method->value, null, fn () => app(Settings::class)->set(LoginMethodSettings::key($method), false, Actor::cli('test'))))
+            ->toThrow(SignInMethodsInUse::class)
+            ->and(app(LoginMethodSettings::class)->enabled($method))->toBeTrue();
+    })->with([LoginMethod::Password, LoginMethod::Passkey]);
+});
+
+describe('the holder', function () {
+    function confirmedPost(User $user, string $method, string $uri)
+    {
+        return test()->actingAs($user->fresh())->withSession([
+            SignInEpoch::SESSION_KEY => (int) $user->fresh()?->sign_in_epoch,
+            ...confirmedFor($user, SecurityAction::AllowSignIn),
+        ])->{$method}($uri);
+    }
+
+    it('allows one way again, removes the others, and then closes the notice', function () {
+        $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim']);
+        $user->identities()->create(['method' => 'plex', 'provider_key' => 'plex', 'subject' => '4711', 'email' => null]);
+        recoverByUpstream($user);
+        $plex = (int) $user->identities()->where('method', 'plex')->value('id');
+
+        $this->actingAs($user->fresh())->withSession([SignInEpoch::SESSION_KEY => (int) $user->fresh()?->sign_in_epoch])
+            ->post("/account/switched-off/identity/{$plex}")->assertSessionHasErrors('confirmation');
+        confirmedPost($user, 'post', "/account/switched-off/identity/{$plex}")->assertSessionHasNoErrors();
+        expect(switchedOff($user))->toBe(['password']);
+        // What is not switched off is not removed here.
+        confirmedPost($user, 'delete', "/account/switched-off/identity/{$plex}")->assertNotFound();
+        $this->actingAs($user->fresh())->post('/account/recovery-reviewed')->assertStatus(409);
+
+        confirmedPost($user, 'delete', '/account/switched-off/password')->assertSessionHasNoErrors();
+        expect($user->fresh()?->password)->toBeNull();
+        $this->actingAs($user->fresh())->get('/account')->assertOk();
+        $this->actingAs($user->fresh())->post('/account/recovery-reviewed')->assertRedirect();
+        expect($user->fresh()?->recovery_review_at)->toBeNull();
+    });
+
+    it('offers an account without a second factor the confirmation it would set one up with', function () {
+        $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim']);
+
+        expect(app(ConfirmationProofs::class)->kindsFor($user, SecurityAction::AllowSignIn))->toBe([ProofKind::PasswordBootstrap])
+            ->and(app(ConfirmationProofs::class)->kindsFor($user, SecurityAction::LinkIdentity))->toBe([]);
+        withConfirmedTotp($user);
+        expect(app(ConfirmationProofs::class)->kindsFor($user->fresh(), SecurityAction::AllowSignIn))->toBe([ProofKind::Totp]);
+    });
+
+    it('tells the operator how many ways a recovery link switches off', function () {
+        [$user] = accountWithWays();
+
+        expect(app(DisabledSignIns::class)->count($user))->toBe(3);
+        $this->artisan('tesserarr:invite:recovery', ['username' => 'kim'])->expectsOutputToContain('(3:')->assertSuccessful();
+    });
+
+    it('notes when a linked sign-in was last used', function () {
+        config(['app.url' => 'https://tesserarr.example.org']);
+        fakePlex();
+        enablePlex();
+        $user = plexAccount(4711);
+
+        plexSignIn();
+
+        expect(DB::table('identities')->where('user_id', $user->id)->value('last_used_at'))->not->toBeNull();
+    });
+});
+
+describe('shown as what it is', function () {
+    it('counts and shows a switched-off way as switched off, on the own page and the operator pages', function () {
+        [$user] = accountWithWays();
+        app(Settings::class)->set('login.plex.enabled', true, Actor::cli('test'));
+        DB::table('passkeys')->where('user_id', $user->id)->update(['disabled_at' => now()]);
+        DB::table('identities')->where('user_id', $user->id)->update(['disabled_at' => now()]);
+        $user->forceFill(['password_disabled_at' => now()])->save();
+        $this->actingAs($user->fresh());
+
+        $this->get('/account')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('ways.password', false)->where('ways.password_off', true)
+            ->where('ways.passkeys', 0)->where('ways.passkeys_off', 1)
+            ->where('ways.identities.0.off', true)->where('ways.identities.0.usable', false)
+            ->where('identities.0.off', true)
+            ->where('security.passkey_list.0.off', true)
+            // As a second factor the passkey counts on.
+            ->where('security.passkeys', 1));
+        $this->actingAs(User::factory()->withRole(Roles::OPERATOR)->create(['username' => 'zz-operator']));
+        $this->get('/users')->assertOk()->assertInertia(fn ($page) => $page->where('users.0.identities.0.off', true));
+        $this->get("/users/{$user->id}")->assertOk()->assertInertia(fn ($page) => $page
+            ->where('account.password', false)->where('account.password_off', true)
+            ->where('identities.0.off', true)->where('identities.0.usable', false)
+            ->where('mfa.passkeys.0.off', true)
+            ->where('mfa.waiting', false));
+    });
+
+    it('does not point a paused sign-in to a switched-off passkey', function () {
+        Mail::fake();
+        $user = User::factory()->withConfirmedEmail('kim@example.org')->create(['username' => 'kim']);
+        registerPasskeyFor($user);
+        DB::table('passkeys')->where('user_id', $user->id)->update(['disabled_at' => now()]);
+
+        app(SignInPausedNotice::class)->send($user->fresh(), CarbonImmutable::now()->addHour());
+
+        Mail::assertQueued(SignInPausedMail::class, fn (SignInPausedMail $mail) => $mail->hasPasskey === false);
+    });
+});
+
+it('switches the others off as soon as the new way signs in, where no factor is left to prove', function (bool $required) {
+    [$user] = accountWithWays();
+    withConfirmedTotp($user);
+    if ($required) {
+        everybodyNeedsMfa(true);
+    }
+    recoverByPassword($user);
+    expect(switchedOff($user))->toBe([]);
+    // The operator resets the factors while the recovery waits.
+    $user->passkeys()->delete();
+    $user->fresh()?->forceFill(['two_factor_secret' => null, 'two_factor_confirmed_at' => null])->save();
+    DB::table('identities')->where('user_id', $user->id)->where('method', 'plex')->update(['disabled_at' => null]);
+
+    passwordLogin(NEW_PASSWORD);
+    $this->get('/account');
+
+    expect($user->fresh()?->recovery_pending)->toBeNull()
+        ->and(switchedOff($user))->toBe(['identity']);
+})->with([false, true]);
+
+it('ends the session that proved the new way when the account changes right after the switching off', function () {
+    [$user] = accountWithWays();
+    recoverByUpstream($user, LoginMethod::Plex, 'plex-new', 'new');
+    $user = $user->fresh();
+    $new = (int) $user->identities()->where('provider_key', 'plex-new')->value('id');
+    $level = DB::transactionLevel();
+    $changed = false;
+    Event::listen(TransactionCommitted::class, function () use ($user, $level, &$changed): void {
+        if (! $changed && DB::transactionLevel() === $level) {
+            $changed = true;
+            DB::table('users')->where('id', $user->id)->increment('sign_in_epoch');
+        }
+    });
+
+    app(DisabledSignIns::class)->proved($user, SessionAuthContext::upstream($user, LoginMethod::Plex, MfaEvidence::Proven, 'plex', identityId: $new)->withSecondFactor(), session()->driver());
+
+    expect($changed)->toBeTrue()
+        ->and(SignInEpoch::outdated(session()->driver(), $user))->toBeTrue();
+});
+
+// Every way of signing in asks the one place.
+it('has every sign-in ask DisabledSignIns', function (string $file, string $check) {
+    expect((string) file_get_contents(base_path($file)))->toContain($check);
+})->with([
+    ['app/Identity/PasswordSignIn.php', '->disabled->password('],
+    ['app/Providers/FortifyServiceProvider.php', 'DisabledSignIns::class)->passkey('],
+    ['app/Identity/Oidc/OidcSignIn.php', '->disabled->identity('],
+    ['app/Identity/Plex/PlexSignIn.php', '->disabled->identity('],
+    ['app/Identity/Header/HeaderSignIn.php', '->disabled->identity('],
+    ['app/Invitations/InvitationService.php', 'DisabledSignIns::class)->identity('],
+]);

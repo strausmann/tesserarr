@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace App\Identity\Plex;
 
 use App\Concurrency\ConcurrencyBarrier;
+use App\Identity\DisabledSignIns;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
 use App\Identity\LoginMethod;
@@ -43,6 +44,7 @@ final class PlexSignIn
         private readonly ConnectionInterface $db,
         private readonly LoginMethodGuard $guard,
         private readonly ConcurrencyBarrier $barrier,
+        private readonly DisabledSignIns $disabled,
     ) {}
 
     /** @throws PlexSignInFailed */
@@ -69,6 +71,9 @@ final class PlexSignIn
         $identity = $this->linker->find($claim);
         if ($identity === null) {
             throw new PlexSignInFailed(PlexSignInFailed::NO_ACCOUNT);
+        }
+        if ($this->disabled->identity($identity)) {
+            throw new PlexSignInFailed(PlexSignInFailed::DISABLED);
         }
 
         return $this->unlocked($identity->user);

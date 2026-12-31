@@ -14,6 +14,7 @@ use App\Identity\LoginMethod;
 use App\Models\User;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Laravel\Fortify\Events\TwoFactorAuthenticationChallenged;
 use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
 use Laravel\Fortify\Events\TwoFactorAuthenticationDisabled;
@@ -63,7 +64,8 @@ final class SecondFactorEvents
             return;
         }
         $passkey = $this->request->attributes->get(self::PASSKEY_VERIFIED) === $user->getKey();
-        ($passkey ? SessionAuthContext::passkey($user) : SessionAuthContext::password($user))->store($this->request->session());
+        ($passkey ? SessionAuthContext::passkey($user) // "Remember me" signs in with nothing the person has at hand.
+            : SessionAuthContext::password($user, Auth::guard('web')->viaRemember()))->store($this->request->session());
         // The session belongs to the account's current sign-in epoch (operator reset ends older ones).
         SignInEpoch::remember($this->request->session(), $user);
         if ($event->remember) {

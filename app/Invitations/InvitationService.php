@@ -18,12 +18,15 @@ use App\Authorization\RoleGuard;
 use App\Authorization\Roles;
 use App\Concurrency\ConcurrencyBarrier;
 use App\Identity\AttachReason;
+use App\Identity\DisabledSignIns;
 use App\Identity\Identity;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
 use App\Identity\LoginMethod;
+use App\Identity\NameForm;
 use App\Identity\Rules\Username;
 use App\Identity\UsernameDeriver;
+use App\Identity\Usernames;
 use App\Mfa\LiveSession;
 use App\Mfa\MfaPolicy;
 use App\Models\User;
@@ -90,6 +93,7 @@ final class InvitationService
         private readonly SettingsRegistry $settings,
         private readonly OpenLinks $links,
         private readonly RecoveryNotice $notice,
+        private readonly RecoveryUsedNotice $usedNotice,
         private readonly TokenRevoker $tokens,
         private readonly AccountContainment $containment,
         private readonly ConcurrencyBarrier $barrier,
@@ -273,9 +277,10 @@ final class InvitationService
     /**
      * A redeemed recovery link takes the account back (ADR-0030): every
      * session and "remember me" from before ends, its API accesses are revoked
-     * and it is contained like a locked one (AccountContainment). Runs inside the redemption.
+     * and it is contained like a locked one (AccountContainment). The ways to sign in it did not set up are switched
+     * off (DisabledSignIns, ADR-0037). Runs inside the redemption.
      */
-    private function takeBack(User $user): void
+    private function takeBack(User $user, IdentityClaim $claim, Identity $identity): void
     {
         $by = Actor::user($user);
         foreach ($user->tokens()->orderBy('id')->get() as $token) {
@@ -286,6 +291,14 @@ final class InvitationService
             }
         }
         $this->containment->contain($user, $by, AccountContainment::RECOVERED);
+        [$way, $id] = match ($claim->method) {
+            LoginMethod::Password => [DisabledSignIns::PASSWORD, null],
+            LoginMethod::Passkey => [DisabledSignIns::PASSKEY, (int) $user->passkeys()->max('id')],
+            default => [DisabledSignIns::IDENTITY, (int) $identity->getKey()],
+        };
+        $proven = ! $this->mfa->hasSecondFactor($user)
+            || (! $identity->requires_own_factor && $this->mfa->redemptionProves($user, $claim->method, $claim->providerKey, $claim->mfaEvidence));
+        app(DisabledSignIns::class)->recovered($user, $way, $id, $proven);
     }
 
     /**
@@ -411,6 +424,9 @@ final class InvitationService
                         throw new RedemptionRefused(InvitationNotRedeemable::FACTOR_UNACKNOWLEDGED);
                     }
 
+                    // Read before the redemption changes anything: the holder is told at what was theirs (ADR-0037).
+                    $holder = $invitation->kind === InvitationKind::Recovery ? RecoveryHolder::of($user) : null;
+
                     // Password and passkey belong to the account itself: a
                     // recovery may bring one the account had before.
                     $identity = in_array($claim->method, [LoginMethod::Password, LoginMethod::Passkey], true)
@@ -428,8 +444,9 @@ final class InvitationService
                             ->whereNull('redeemed_at')->whereNull('revoked_at')->update(['revoked_at' => now(), 'updated_at' => now()]);
                     }
                     $this->recordRedemption($user, $invitation, $identity, $claim, $ip, consumed: true);
-                    if ($invitation->kind === InvitationKind::Recovery) {
-                        $this->takeBack($user);
+                    if ($holder !== null) {
+                        $this->takeBack($user, $claim, $identity);
+                        $this->usedNotice->send($user, $holder, $identity);
                         $this->barrier->reached('recovery.taken');
                     }
 
@@ -488,10 +505,17 @@ final class InvitationService
             }
         }
 
+        // Any other invitation would sign the account in: not through a way that is switched off (ADR-0037).
+        if ($invitation->kind !== InvitationKind::Recovery && app(DisabledSignIns::class)->identity($identity)) {
+            return InvitationNotRedeemable::IDENTITY_TAKEN;
+        }
+
         $user = $identity->user;
+        $holder = $invitation->kind === InvitationKind::Recovery ? RecoveryHolder::of($user) : null;
         $this->recordRedemption($user, $invitation, $identity, $claim, $ip, consumed: false);
-        if ($invitation->kind === InvitationKind::Recovery) {
-            $this->takeBack($user);
+        if ($holder !== null) {
+            $this->takeBack($user, $claim, $identity);
+            $this->usedNotice->send($user, $holder, $identity);
         }
 
         return new RedeemedInvitation($user, $invitation->kind, consumed: false);
@@ -637,9 +661,16 @@ final class InvitationService
         // (Codex review: deriving would strip ".sam" or cut a 64-character
         // name, and the account could not sign in with the accepted name);
         // a name from a provider is derived to a free, valid one.
+        $names = app(Usernames::class);
+        $names->lock();
         $username = $claim->usernameChosen && $claim->username !== null
             ? Username::normalise($claim->username)
             : $this->usernames->derive($claim->username ?? $claim->displayName ?? $claim->email ?? '');
+        // Checked again under the lock: a name that only looks like another passes the unique index.
+        if ($claim->usernameChosen && $names->looksTaken($username)) {
+            throw new UsernameTaken;
+        }
+        $this->barrier->reached('username.checked');
 
         $user = new User;
         $user->forceFill(array_filter([
@@ -866,7 +897,7 @@ final class InvitationService
         if ($name === null) {
             return null;
         }
-        $name = trim((string) preg_replace('/\p{C}+/u', '', $name));
+        $name = trim(NameForm::withoutInvisible($name));
 
         return $name === '' ? null : mb_substr($name, 0, 100);
     }

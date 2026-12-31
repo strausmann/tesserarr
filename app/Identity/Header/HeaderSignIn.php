@@ -7,11 +7,13 @@ declare(strict_types=1);
 
 namespace App\Identity\Header;
 
+use App\Identity\DisabledSignIns;
 use App\Identity\Identity;
 use App\Identity\IdentityClaim;
 use App\Identity\IdentityLinker;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodGuard;
+use App\Identity\NameForm;
 use App\Invitations\InvitationNotRedeemable;
 use App\Invitations\InvitationService;
 use App\Models\User;
@@ -44,6 +46,7 @@ final class HeaderSignIn
         private readonly InvitationService $invitations,
         private readonly ConnectionInterface $db,
         private readonly LoginMethodGuard $guard,
+        private readonly DisabledSignIns $disabled,
     ) {}
 
     /** @throws HeaderSignInFailed */
@@ -68,6 +71,9 @@ final class HeaderSignIn
             $identity = $this->linker->find($claim);
             if ($identity === null) {
                 throw new HeaderSignInFailed(HeaderSignInFailed::NO_ACCOUNT);
+            }
+            if ($this->disabled->identity($identity)) {
+                throw new HeaderSignInFailed(HeaderSignInFailed::DISABLED);
             }
             $user = $this->unlocked($identity->user);
         }
@@ -106,15 +112,16 @@ final class HeaderSignIn
     /** The longest name taken over: what InvitationService gives a new account. */
     public const NAME_MAX = 100;
 
-    /** A display name from a header: UTF-8 text without control or formatting characters, cut to NAME_MAX. */
+    /** A display name from a header: UTF-8 text without control or formatting characters, nothing invisible, cut to NAME_MAX. */
     public static function usableName(string $value): ?string
     {
         $value = trim($value);
         if ($value === '' || ! mb_check_encoding($value, 'UTF-8') || preg_match('/\p{C}/u', $value) === 1) {
             return null;
         }
+        $value = trim(NameForm::withoutInvisible($value));
 
-        return mb_substr($value, 0, self::NAME_MAX);
+        return $value === '' ? null : mb_substr($value, 0, self::NAME_MAX);
     }
 
     /** An address from a header: one plausible address, at most 320 characters. */

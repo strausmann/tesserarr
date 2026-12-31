@@ -1,16 +1,3 @@
-<script module lang="ts">
-    import { edit } from '@/routes/profile';
-
-    export const layout = {
-        breadcrumbs: [
-            {
-                title: 'Profile settings',
-                href: edit(),
-            },
-        ],
-    };
-</script>
-
 <script lang="ts">
     import { Form, page } from '@inertiajs/svelte';
     import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
@@ -25,14 +12,14 @@
     const user = $derived(page.props.auth.user);
 </script>
 
-<AppHead title="Profile settings" />
+<AppHead title={t('preferences.profile_title')} />
 
-<h1 class="sr-only">Profile settings</h1>
+<h1 class="sr-only">{t('preferences.profile_title')}</h1>
 
 <div class="flex flex-col space-y-6">
     <Heading
         variant="small"
-        title="Profile"
+        title={t('preferences.profile')}
         description={t('profile.description')}
     />
 
@@ -76,7 +63,7 @@
                     disabled={processing}
                     data-test="update-profile-button"
                 >
-                    Save
+                    {t('common.save')}
                 </Button>
             </div>
         {/snippet}

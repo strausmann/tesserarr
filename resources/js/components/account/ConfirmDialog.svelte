@@ -204,7 +204,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     bind:value={password}
                     required
                 />
-                <p class="tr-sub">{t('confirmation.password_only_first')}</p>
+                <p class="tr-sub">
+                    {pending?.action === 'allow_sign_in'
+                        ? t('confirmation.password_allow')
+                        : t('confirmation.password_only_first')}
+                </p>
                 <button
                     type="submit"
                     class="tr-button tr-button--primary tr-confirm-main"

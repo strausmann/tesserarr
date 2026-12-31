@@ -39,7 +39,12 @@ final class HeaderSignInFailed extends RuntimeException
 
     public const NO_ACCOUNT = 'header_no_account';
 
+    public const DISABLED = 'header_way_disabled';
+
     public const LOCKED = 'header_locked';
+
+    /** A lock, a reset or a new password came between the check and the session (SignInGate). */
+    public const CHANGED = 'header_account_changed';
 
     public const INVITATION = 'header_invitation';
 

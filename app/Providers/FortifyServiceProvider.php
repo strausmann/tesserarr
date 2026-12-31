@@ -8,6 +8,8 @@ use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Http\Throttle\AddressKey;
+use App\Identity\AttemptToAuthenticateThroughGate;
+use App\Identity\DisabledSignIns;
 use App\Identity\HashedLoginRateLimiter;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
@@ -29,7 +31,9 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Timebox;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Laravel\Fortify\Actions\AttemptToAuthenticate;
 use Laravel\Fortify\Actions\ConfirmTwoFactorAuthentication;
 use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
 use Laravel\Fortify\Actions\EnableTwoFactorAuthentication;
@@ -70,6 +74,8 @@ class FortifyServiceProvider extends ServiceProvider
         $this->app->bind(DisableTwoFactorAuthentication::class, DisableTwoFactorWithPendingSecret::class);
         // A passkey is written under the account row and only for a session no reset has ended (I3).
         $this->app->bind(StorePasskey::class, StorePasskeyForLiveSession::class);
+        // Every session starts in SignInGate (ADR-0037).
+        $this->app->bind(AttemptToAuthenticate::class, AttemptToAuthenticateThroughGate::class);
     }
 
     /**
@@ -143,7 +149,17 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         Passkeys::authorizeLoginUsing(
-            fn (Request $request, PasskeyUser $user, Passkey $passkey): bool => $user instanceof User && $user->locked_at === null,
+            function (Request $request, PasskeyUser $user, Passkey $passkey): bool {
+                if (! $user instanceof User || $user->locked_at !== null) {
+                    return false;
+                }
+                // Switched off as a way to sign in; as a second step it still counts (ADR-0037).
+                if (app(DisabledSignIns::class)->passkey($passkey)) {
+                    throw ValidationException::withMessages(['credential' => __('auth.way_disabled')]);
+                }
+
+                return true;
+            },
         );
     }
 

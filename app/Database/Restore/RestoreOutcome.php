@@ -83,6 +83,12 @@ final readonly class RestoreOutcome
                 'unconfirmed' => '  Account address not confirmed any more, it could not be compared: #%d %s',
             }, $row['id'], TerminalText::safe($row['username']));
         }
+        foreach ($carried->signInsOff as $row) {
+            $found[] = sprintf('  Sign-ins switched off again after a recovery: #%d %s (%d)', $row['id'], TerminalText::safe($row['username']), $row['count']);
+        }
+        foreach ($carried->allowedSince as $row) {
+            $found[] = sprintf('  Sign-ins allowed again since the backup, switched off as the backup holds them: #%d %s (%d)', $row['id'], TerminalText::safe($row['username']), $row['count']);
+        }
         if ($carried->withheldAgain) {
             $found[] = '  Mail without a PGP key is withheld again';
         }
@@ -91,7 +97,7 @@ final readonly class RestoreOutcome
             foreach ($found as $line) {
                 $lines[] = ['line', $line];
             }
-        } elseif ([$carried->leftOpen, $carried->rights, $carried->returning, $carried->keptOn, $carried->loosened] === [[], [], [], [], []] && $carried->wayBack === null) {
+        } elseif ([$carried->leftOpen, $carried->rights, $carried->returning, $carried->keptOn, $carried->loosened, $carried->pendingLost, $carried->noWayIn] === [[], [], [], [], [], [], []] && $carried->wayBack === null) {
             $lines[] = ['line', 'Nothing was revoked, locked or removed since the backup.'];
         }
         foreach ($carried->leftOpen as $row) {
@@ -102,6 +108,22 @@ final readonly class RestoreOutcome
                 $row['removed'] ? 'removed' : 'locked',
                 $preview ? 'would stay' : 'stays',
             )];
+        }
+        foreach ($carried->pendingLost as $row) {
+            $lines[] = ['warn', sprintf(
+                'Check by hand: #%d %s was recovered after the backup was taken, and the new way of that recovery is not in the backup.',
+                $row['id'],
+                TerminalText::safe($row['username']),
+            )];
+        }
+        foreach ($carried->noWayIn as $row) {
+            $lines[] = ['warn', sprintf(
+                'WARNING: #%d %s %s no way to sign in left; what a recovery switched off stays off. A recovery link lets them in:',
+                $row['id'],
+                TerminalText::safe($row['username']),
+                $preview ? 'would have' : 'has',
+            )];
+            $lines[] = ['line', '      '.$row['command']];
         }
         foreach ($carried->rights as $row) {
             $lines[] = ['warn', sprintf(

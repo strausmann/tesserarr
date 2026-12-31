@@ -34,6 +34,7 @@ use Illuminate\Support\Carbon;
  * @property string $subject
  * @property string|null $email the provider address (decrypted)
  * @property string|null $email_bidx
+ * @property Carbon|null $disabled_at switched off by a recovery (ADR-0037)
  * @property bool $requires_own_factor bound by auto-link, the account's own second factor not yet proven since (task 13)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -59,7 +60,7 @@ final class Identity extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['email' => EncryptedPii::class, 'requires_own_factor' => 'boolean'];
+        return ['email' => EncryptedPii::class, 'requires_own_factor' => 'boolean', 'disabled_at' => 'datetime'];
     }
 
     /** @return BelongsTo<User, $this> */
