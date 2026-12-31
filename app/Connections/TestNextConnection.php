@@ -8,6 +8,8 @@ declare(strict_types=1);
 namespace App\Connections;
 
 use App\Audit\Actor;
+use App\Authorization\Authorizer;
+use App\Authorization\Permission;
 use App\Models\User;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -46,9 +48,9 @@ final class TestNextConnection implements ShouldQueue
         }
 
         // The run belongs to who started it: it ends with their account, a lock or a recovery of it, and does not go on
-        // as the console. Asked before every step.
+        // as the console; nor once it lost the right to manage connections. Asked before every step.
         $user = User::query()->find($this->userId);
-        if ($user === null || $user->isBlocked() || (int) $user->getAttribute('sign_in_epoch') !== $this->epoch) {
+        if ($user === null || $user->isBlocked() || (int) $user->getAttribute('sign_in_epoch') !== $this->epoch || ! app(Authorizer::class)->holds($user, Permission::ConnectionsManage)) {
             ConnectionTestRun::finish($this->runId, 'cancelled');
             ConnectionTestRun::announce(0, 0);
 

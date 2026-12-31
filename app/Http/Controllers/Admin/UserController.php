@@ -42,6 +42,7 @@ use App\Privacy\AccountEmailPolicy;
 use App\Privacy\AccountEmailState;
 use App\Privacy\EmailAlreadyClaimed;
 use App\Privacy\EmailClaimThrottled;
+use App\Privacy\EmailKeyCheckRunning;
 use App\Privacy\EmailConfirmation;
 use App\Privacy\EmailEntryDisabled;
 use App\Privacy\EmailKeyRequired;
@@ -318,6 +319,8 @@ final class UserController extends Controller
             return $this->refuse($request, $error, 409, 'email', $e->getMessage());
         } catch (EmailAlreadyClaimed $e) {
             return $this->refuse($request, 'email_taken', 409, 'email', $e->getMessage());
+        } catch (EmailKeyCheckRunning $e) {
+            return $this->refuse($request, 'key_check_running', 409, 'email', $e->getMessage());
         } catch (EmailClaimThrottled $e) {
             return $this->refuse($request, 'email_throttled', 429, 'email', $e->getMessage());
         } catch (EmailKeyRequired $e) {

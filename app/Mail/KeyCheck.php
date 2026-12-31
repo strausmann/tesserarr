@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Mail;
 
+use App\Mfa\LiveSession;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -25,7 +26,7 @@ use Symfony\Component\Process\Process;
  * The process gets an empty environment but for KEPT: it reads input from
  * outside and needs none of the secrets of this one. No more than SLOTS run at
  * once for the web requests, and as many for the console and the queue, so
- * that requests cannot take the worker's turn.
+ * that requests cannot take the worker's turn, and one of them per signed-in account.
  */
 final class KeyCheck
 {
@@ -84,6 +85,22 @@ final class KeyCheck
      */
     private function work(#[SensitiveParameter] string $armored, #[SensitiveParameter] string $message): array
     {
+        $turn = $this->turn();
+
+        try {
+            return $this->inSlot($armored, $message);
+        } finally {
+            $turn?->release();
+        }
+    }
+
+    /**
+     * @return array{KeyFacts, ?string}
+     *
+     * @throws KeyCheckFailed
+     */
+    private function inSlot(#[SensitiveParameter] string $armored, #[SensitiveParameter] string $message): array
+    {
         $slot = $this->slot();
 
         try {
@@ -112,6 +129,26 @@ final class KeyCheck
         $sealed = $answer['sealed'] ?? null;
 
         return [$facts, is_string($sealed) ? $sealed : null];
+    }
+
+    /**
+     * A signed-in account has one check at a time: however many requests it sends at once, the other slots stay free
+     * for others. Refused at once, without waiting. Nobody is signed in on the console and in the queue.
+     *
+     * @throws KeyCheckFailed when a check of this account runs already
+     */
+    private function turn(): ?Lock
+    {
+        $account = LiveSession::signedInAccount();
+        if ($account === null) {
+            return null;
+        }
+        $lock = Cache::lock("pgp-key-check:account:{$account->id}", (int) ceil($this->seconds + $this->wait) + 5);
+        if (! $lock->get()) {
+            throw new KeyCheckFailed(busy: true, running: true);
+        }
+
+        return $lock;
     }
 
     /**

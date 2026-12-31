@@ -28,6 +28,7 @@ use App\Privacy\AccountEmailPolicy;
 use App\Privacy\AccountEmailState;
 use App\Privacy\EmailAlreadyClaimed;
 use App\Privacy\EmailClaimThrottled;
+use App\Privacy\EmailKeyCheckRunning;
 use App\Privacy\EmailConfirmation;
 use App\Privacy\EmailEntryDisabled;
 use App\Privacy\EmailKeyRequired;
@@ -220,7 +221,7 @@ final class AccountController extends Controller
             return back()->withErrors($e->reason === 'confirmed_exists'
                 ? ['confirmation' => __('confirmation.required'), 'email' => __('confirmation.required')]
                 : ['email' => $e->getMessage()]);
-        } catch (EmailAlreadyClaimed|EmailClaimThrottled|EmailKeyUnusable|EmailKeyRequired|EmailReservationBlocked $e) {
+        } catch (EmailAlreadyClaimed|EmailClaimThrottled|EmailKeyCheckRunning|EmailKeyUnusable|EmailKeyRequired|EmailReservationBlocked $e) {
             return back()->withErrors(['email' => $e->getMessage()]);
         }
 

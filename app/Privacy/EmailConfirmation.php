@@ -16,6 +16,7 @@ use App\Invitations\OpenLinks;
 use App\Mail\ConfirmEmailMail;
 use App\Mail\EmailChangeRequestedMail;
 use App\Mail\InvalidRecipientKey;
+use App\Mail\KeyCheckFailed;
 use App\Mail\MailQueuePurge;
 use App\Mail\OutgoingMail;
 use App\Mail\RecipientKey;
@@ -102,6 +103,7 @@ final class EmailConfirmation
      *
      * @throws EmailEntryDisabled when the operator switch is off or no transport exists
      * @throws EmailClaimThrottled after CHECKS_PER_HOUR checks of the actor within the hour
+     * @throws EmailKeyCheckRunning while a key check of the signed-in account runs already
      * @throws EmailAlreadyClaimed when another account holds the address
      * @throws EmailKeyUnusable when the account's stored PGP key no longer encrypts
      */
@@ -283,9 +285,11 @@ final class EmailConfirmation
             return [null, WithoutKeyPolicy::heldBack($userId) ? 'held' : null];
         }
         try {
-            RecipientKey::assertUsable(app(PiiEncrypter::class)->decrypt($stored));
+            RecipientKey::assertUsable(app(PiiEncrypter::class)->decrypt($stored), tellRunning: true);
         } catch (InvalidRecipientKey $invalid) {
             return [$stored, $invalid->reason];
+        } catch (KeyCheckFailed) {
+            throw new EmailKeyCheckRunning;
         }
 
         return [$stored, null];
