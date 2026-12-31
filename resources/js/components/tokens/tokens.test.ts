@@ -426,6 +426,30 @@ describe('the token page', () => {
         });
     });
 
+    it('offers to revoke the open invitations of the token as well', async () => {
+        const send = vi.fn(async () => new Response(null, { status: 204 }));
+        await render(TokenManager, {
+            scope: 'all',
+            ...base({ tokens: [token({ open_invitations: 2 })] }),
+            send,
+        });
+
+        byText('button', 'tokens.revoke')!.click();
+        flushSync();
+        document
+            .querySelector<HTMLInputElement>(
+                '[role="dialog"] input[type="checkbox"]',
+            )!
+            .click();
+        flushSync();
+        byText('button', 'tokens.revoke_now')!.click();
+        await settle();
+
+        expect((send.mock.calls[0] as unknown as [string])[0]).toBe(
+            '/api/v1/app/admin/tokens/3?revoke_invitations=1',
+        );
+    });
+
     it('keeps the dialog open with a message when revoking fails', async () => {
         const send = vi.fn(async () => new Response('{}', { status: 500 }));
         await render(TokenManager, {

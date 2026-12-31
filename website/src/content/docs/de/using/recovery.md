@@ -28,8 +28,20 @@ die Codes ausgehen**.
 ## Einen Faktor oder alles verloren?
 
 Frag einen Betreiber. Er entfernt den verlorenen Faktor und gibt dir eine **Wiederherstellungs-Einladung**: einen Link,
-der deinem Konto einen neuen Anmeldeweg hinzufügt. Freigaben, Token und Verlauf bleiben. Solange der Link offen ist, bist
-du überall abgemeldet.
+der deinem Konto einen neuen Anmeldeweg hinzufügt. Freigaben und Verlauf bleiben.
+
+## Was wann endet
+
+- Entfernt der Betreiber einen Faktor, bist du sofort überall abgemeldet. Ein Wiederherstellungslink ohne entfernten
+  Faktor ändert nichts, bis er eingelöst wird.
+- Wird der Wiederherstellungslink eingelöst, bist du überall abgemeldet, „Angemeldet bleiben“ endet und deine
+  API-Token sowie die von dir ausgestellten Einladungen sind widerrufen, und ein Adresswechsel, der noch auf seinen Link
+  wartet, verfällt.
+- Ein neues Passwort meldet deine anderen Sitzungen ab; die, in der du es änderst, bleibt, deine API-Token auch. Ein
+  Adresswechsel, der noch auf seinen Link wartet, verfällt, und eine Anmeldung anderswo, die noch nach dem zweiten
+  Faktor fragt, beginnt von vorn.
+- Eine Sperre meldet dich überall ab und verwirft einen Adresswechsel, der noch auf seinen Link wartet; Entsperren bringt
+  nichts davon zurück.
 
 Entfernt dein Link keinen Faktor und hat dein Konto noch einen, wähle beim Öffnen **einen neuen Passkey**. Nach einem
 Passwort, oder nach einem Anmeldeanbieter, der nicht als zweiter Faktor zählt, verlangt Tesserarr den vorhandenen

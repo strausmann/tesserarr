@@ -17,6 +17,12 @@ const inertia = vi.hoisted(() => ({
     },
 }));
 
+// A fresh confirmation is given at once here; the dialog has its own tests.
+vi.mock('@/lib/confirmation.svelte', async (original) => ({
+    ...(await original()),
+    ensureConfirmed: vi.fn(() => Promise.resolve(true)),
+}));
+
 vi.mock('@inertiajs/svelte', async (original) => ({
     ...(await original<Record<string, unknown>>()),
     page: inertia.page,
@@ -443,6 +449,28 @@ describe('RecoveryInvitation', () => {
         button('invitations.done.close').click();
         await settle();
         expect(document.body.textContent).not.toContain(TOKEN);
+    });
+
+    it('makes no link without a fresh confirmation and says what a new one ends', async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+        const confirm = vi.fn(() => Promise.resolve(false));
+        await render(RecoveryInvitation, {
+            userId: 42,
+            name: 'Sam',
+            openLinks: 2,
+            confirm,
+        });
+
+        button('invitations.recovery.issue').click();
+        await settle();
+
+        expect(confirm).toHaveBeenCalledWith(
+            'recovery_link',
+            'confirmation.action.recovery_link',
+        );
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(document.body.textContent).toContain('users.links.recovery');
     });
 
     it('shows a refusal instead of a link', async () => {

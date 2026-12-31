@@ -196,7 +196,8 @@ In der wiederhergestellten Datenbank beendet er immer:
 
 - jede Sitzung und jedes "Angemeldet bleiben", egal wo Sitzungen gespeichert sind: Alle melden sich neu an,
 - offene Einladungen, Wiederherstellungs- und Einrichtungslinks,
-- Links zum Bestätigen einer Adresse, Anfragen zum Verknüpfen einer Identität und noch wartende Mails.
+- Links zum Bestätigen einer Adresse, die darauf wartenden Adresswechsel, Anfragen zum Verknüpfen einer Identität
+  und noch wartende Mails.
 
 Danach vergleicht er mit der bisher benutzten Datenbank, die er nur liest und vollständig liest, bevor die Sicherung
 geladen wird, und übernimmt:
@@ -229,9 +230,10 @@ Passkeys (siehe unten). Die Anmeldemethode wird nur eingeschaltet, wenn der Link
 **PGP-Schlüssel.** Der Schlüssel aus der Sicherung bleibt nur, wenn das Konto heute denselben hat. Hat es heute einen
 anderen, wird dieser übernommen und erneut geprüft. Lässt sich der heutige Schlüssel nicht übernehmen (nicht lesbar,
 abgelaufen, widerrufen), hat das wiederhergestellte Konto keinen Schlüssel und **bekommt keine Post, bis es wieder einen
-hinterlegt hat**, egal was die Einstellung für Konten ohne Schlüssel sagt. Die Kontoseite weist darauf hin: Dort
-hinterlegt der Inhaber einen Schlüssel oder macht nach einer frischen Bestätigung ohne Schlüssel weiter, dann gilt wieder
-die Einstellung für Konten ohne Schlüssel. Auch die Seite des Kontos unter Benutzer zeigt den Hinweis. Ein seit der
+hinterlegt hat**, egal was die Einstellung für Konten ohne Schlüssel sagt. Die Kontoseite weist darauf hin. Dort
+hinterlegt der Inhaber einen Schlüssel; wo Mail ohne Schlüssel verschickt wird, kann er auch nach einer frischen
+Bestätigung ohne Schlüssel weitermachen. Wo sie nicht verschickt wird, hilft nur ein Schlüssel. Auch die Seite des Kontos
+unter Benutzer zeigt den Hinweis. Ein seit der
 Sicherung entfernter Schlüssel bleibt entfernt, ebenso der eines seitdem entfernten Kontos. Der Befehl nennt jedes
 betroffene Konto. Wird Post ohne Schlüssel heute zurückgehalten, bleibt es dabei, egal was die Sicherung sagt.
 

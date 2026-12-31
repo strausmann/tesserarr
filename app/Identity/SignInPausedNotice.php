@@ -10,12 +10,12 @@ namespace App\Identity;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
+use App\Mail\OutgoingMail;
 use App\Mail\SignInPausedMail;
 use App\Models\User;
 use App\Settings\SettingKey;
 use App\Settings\SettingsRegistry;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Mail;
 
 /**
  * Tells the holder of an account that its password sign-in is paused until
@@ -44,7 +44,7 @@ final class SignInPausedNotice
             return;
         }
         $zone = (string) $this->settings->resolveMany([SettingKey::TimeZone])[SettingKey::TimeZone->value]->value;
-        Mail::to($address)->locale($user->locale)->queue((new SignInPausedMail(
+        app(OutgoingMail::class)->queue($address, $user->locale, (new SignInPausedMail(
             $user->username,
             $until->setTimezone($zone !== '' ? $zone : 'UTC')->format('H:i'),
             $user->pgp_public_key,

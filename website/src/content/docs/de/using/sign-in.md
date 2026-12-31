@@ -73,7 +73,7 @@ Einen Passkey hinzufügen oder entfernen, das Passwort, die bestätigte E-Mail-A
 Authenticator-App einrichten oder entfernen und ein API-Token ausstellen fragen jeweils nach einer frischen Bestätigung:
 **Mit Passkey bestätigen** oder ein Code aus der Authenticator-App. Sie gilt für diese eine Änderung und fünf Minuten.
 Nur ein Konto, das weder Passkey noch Authenticator-App hat, bestätigt mit dem Passwort, und nur, um das erste davon
-einzurichten.
+einzurichten. Solange es auch keine bestätigte Adresse hat, hinterlegt es so außerdem seinen ersten PGP-Schlüssel.
 
 Wird eine Passkey-Registrierung im letzten Schritt abgelehnt (etwa wegen eines zu langen Namens), endet die bestätigte
 Änderung: Für den nächsten Versuch bestätigst du erneut.

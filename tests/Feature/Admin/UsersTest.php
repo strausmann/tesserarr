@@ -8,12 +8,16 @@ declare(strict_types=1);
 use App\Audit\AuditEntry;
 use App\Authorization\Permission;
 use App\Authorization\Roles;
+use App\Http\Middleware\RequireConfirmation;
 use App\Identity\Identity;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
+
+// The fresh confirmation of a role change has its own tests (ContainmentTest).
+beforeEach(fn () => $this->withoutMiddleware(RequireConfirmation::class));
 
 it('keeps the addresses off the list and shows them, as separate labelled fields, on the page of the account', function () {
     $operator = User::factory()->operator()->create(['username' => 'alice']);

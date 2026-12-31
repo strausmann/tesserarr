@@ -430,6 +430,12 @@ final class MailSetup
 
             throw new MailSetupFailed('held');
         }
+        // `mail.without_key` holds for the test mail too (ADR-0030).
+        if ($operator->pgp_public_key === null && ! app(OutgoingMail::class)->allowsPlainText()) {
+            $this->audit->record(AuditAction::MailTested, $by, $account, ['transport' => $account->transport, 'reason' => 'withheld_no_key'], AuditOutcome::Denied);
+
+            throw new MailSetupFailed('withheld_no_key');
+        }
         // A stored key that expired or was revoked since fails the mail when
         // it is built: checked first, so the page names the reason.
         if ($operator->pgp_public_key !== null) {

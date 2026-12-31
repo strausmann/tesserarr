@@ -461,7 +461,7 @@ Revoke an API token: it stops working at once
 ### Aufruf
 
 ```text
-tesserarr:token:revoke <id>
+tesserarr:token:revoke [--revoke-invitations] [--] <id>
 ```
 
 ### Argumente
@@ -469,6 +469,12 @@ tesserarr:token:revoke <id>
 | Argument | Pflicht | Beschreibung |
 | --- | --- | --- |
 | `id` | ja | the id of the token of an account (the number before the bar, shown in the token list); a satellite is revoked with tesserarr:satellite:revoke |
+
+### Optionen
+
+| Option | Beschreibung | Standard |
+| --- | --- | --- |
+| `--revoke-invitations` | also revoke the open invitation links issued with it |  |
 
 ## `tesserarr:user:lock`
 

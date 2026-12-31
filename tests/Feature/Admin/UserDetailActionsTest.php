@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 use App\Authorization\Permission;
 use App\Authorization\Roles;
+use App\Http\Middleware\RequireConfirmation;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -16,6 +18,9 @@ use Spatie\Permission\Models\Role;
 | The page of an account offers only what the server would do (issue #284). Every answer it gets is held against the
 | action itself: what it calls refused is refused, and the check on the server stays.
 */
+
+// The fresh confirmation of a role change has its own tests (ContainmentTest).
+beforeEach(fn () => $this->withoutMiddleware(RequireConfirmation::class));
 
 function deputy(Permission ...$permissions): User
 {
@@ -75,6 +80,7 @@ it('offers everything on an account the actor reaches, and only the roles the ac
         ->where('roles', fn ($roles) => collect($roles)->contains('user') && ! collect($roles)->contains('operator')));
 
     send($actor, 'PUT', "/users/{$target->id}/role", ['role' => 'operator'])->assertForbidden();
+    test()->withSession(confirmedFor($actor, SecurityAction::RecoveryLink));
     send($actor, 'POST', '/api/v1/app/invitations', ['user' => $target->id])->assertCreated();
 });
 

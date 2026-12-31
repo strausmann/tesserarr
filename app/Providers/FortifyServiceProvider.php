@@ -33,6 +33,7 @@ use Inertia\Inertia;
 use Laravel\Fortify\Actions\ConfirmTwoFactorAuthentication;
 use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
 use Laravel\Fortify\Actions\EnableTwoFactorAuthentication;
+use Laravel\Fortify\Events\TwoFactorAuthenticationChallenged;
 use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
 use Laravel\Fortify\Events\TwoFactorAuthenticationDisabled;
 use Laravel\Fortify\Events\TwoFactorAuthenticationEnabled;
@@ -85,6 +86,7 @@ class FortifyServiceProvider extends ServiceProvider
         // first factor, deleting them with the last one, the log.
         Event::listen(PasskeyVerified::class, [SecondFactorEvents::class, 'passkeyVerified']);
         Event::listen(Login::class, [SecondFactorEvents::class, 'signedIn']);
+        Event::listen(TwoFactorAuthenticationChallenged::class, [SecondFactorEvents::class, 'challenged']);
         Event::listen(TwoFactorAuthenticationEnabled::class, [SecondFactorEvents::class, 'totpSetupStarted']);
         Event::listen(TwoFactorAuthenticationConfirmed::class, [SecondFactorEvents::class, 'totpConfirmed']);
         Event::listen(TwoFactorAuthenticationDisabled::class, [SecondFactorEvents::class, 'totpRemoved']);
@@ -237,11 +239,12 @@ class FortifyServiceProvider extends ServiceProvider
         // hour per address (besides the 5 an invitation allows).
         RateLimiter::for('invite-reserve', fn (Request $request) => Limit::perHour(5)->by('address:'.AddressKey::of((string) $request->ip())));
 
-        // The setup code of the first run: 5 attempts a minute per address and
-        // 20 an hour in total (a code is 32 random bytes; this keeps the log quiet).
+        // The setup code of the first run: 5 attempts a minute and 20 an hour per address. The limit on refused codes
+        // in total is in SetupController: it comes after the code is checked, so strangers cannot use it up for the
+        // operator (ADR-0030).
         RateLimiter::for('setup', fn (Request $request) => [
             Limit::perMinute(5)->by('address:'.AddressKey::of((string) $request->ip())),
-            Limit::perHour(20)->by('all'),
+            Limit::perHour(20)->by('address-hour:'.AddressKey::of((string) $request->ip())),
         ]);
 
         // OIDC (task 13, Go audit #5.1): starting a sign-in costs a request to

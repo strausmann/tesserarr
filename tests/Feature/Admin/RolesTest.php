@@ -8,11 +8,16 @@ declare(strict_types=1);
 use App\Audit\AuditEntry;
 use App\Authorization\Permission;
 use App\Authorization\Roles;
+use App\Http\Middleware\RequireConfirmation;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
 
 /** A custom role whose permissions the operator can change. */
+// The fresh confirmation of a role change has its own tests (ContainmentTest).
+beforeEach(fn () => $this->withoutMiddleware(RequireConfirmation::class));
+
 function customRole(string $name, array $permissions): Role
 {
     $role = Role::create(['name' => $name, 'guard_name' => 'web']);
@@ -69,6 +74,7 @@ it('creates a custom role with permissions the actor holds and logs it', functio
     $operator = User::factory()->operator()->create();
 
     $this->actingAs($operator)
+        ->withSession(confirmedFor($operator, SecurityAction::ChangeRole))
         ->post('/roles', ['name' => 'co-maintainer', 'permissions' => ['audit.view', 'catalog.browse']])
         ->assertRedirect('/roles');
 
@@ -179,7 +185,7 @@ it('moves the members of a deleted custom role to the user role', function () {
     $role = customRole('helper', [Permission::AuditView]);
     $member = User::factory()->withRole('helper')->create();
 
-    $this->actingAs($operator)->delete('/roles/'.$role->id)->assertRedirect('/roles');
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::ChangeRole))->delete('/roles/'.$role->id)->assertRedirect('/roles');
 
     expect(Role::query()->where('name', 'helper')->exists())->toBeFalse()
         ->and($member->fresh()?->getRoleNames()->all())->toBe([Roles::USER])
@@ -224,7 +230,7 @@ it('lets the actor delete an own role without members even when lacking the user
     $actor = coMaintainer();
     $empty = customRole('empty', [Permission::AuditView]);
 
-    $this->actingAs($actor)->delete('/roles/'.$empty->id)->assertRedirect('/roles');
+    $this->actingAs($actor)->withSession(confirmedFor($actor, SecurityAction::ChangeRole))->delete('/roles/'.$empty->id)->assertRedirect('/roles');
 
     expect(Role::query()->where('name', 'empty')->exists())->toBeFalse();
 });

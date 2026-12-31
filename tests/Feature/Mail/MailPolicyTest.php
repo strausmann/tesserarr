@@ -87,16 +87,17 @@ it('reports a withheld mail to the dialog', function () {
 it('mails a recovery invitation from the user detail only when asked to', function () {
     $owner = User::factory()->withConfirmedEmail('owner@example.invalid')->create();
 
-    ($this->client)($this->operator)->postJson('/api/v1/app/invitations', ['user' => $owner->id, 'days' => 1])
+    ($this->client)($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::RecoveryLink))->postJson('/api/v1/app/invitations', ['user' => $owner->id, 'days' => 1])
         ->assertCreated()->assertJsonPath('mail', 'none');
-    Mail::assertNothingQueued();
+    // The owner is told that a link exists (ADR-0030); the link itself is not mailed.
+    Mail::assertNotQueued(RecoveryInvitationMail::class);
 
-    ($this->client)($this->operator)->postJson('/api/v1/app/invitations', ['user' => $owner->id, 'days' => 1, 'send_mail' => true])
+    ($this->client)($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::RecoveryLink))->postJson('/api/v1/app/invitations', ['user' => $owner->id, 'days' => 1, 'send_mail' => true])
         ->assertCreated()->assertJsonPath('mail', 'plain');
     Mail::assertQueued(RecoveryInvitationMail::class, fn (RecoveryInvitationMail $mail) => $mail->hasTo('owner@example.invalid'));
 
     $without = User::factory()->create();
-    ($this->client)($this->operator)->postJson('/api/v1/app/invitations', ['user' => $without->id, 'days' => 1, 'send_mail' => true])
+    ($this->client)($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::RecoveryLink))->postJson('/api/v1/app/invitations', ['user' => $without->id, 'days' => 1, 'send_mail' => true])
         ->assertCreated()->assertJsonPath('mail', 'no_address');
 });
 
@@ -105,7 +106,7 @@ it('keeps the recovery link when the account key expired since it was stored', f
     $owner = User::factory()->withConfirmedEmail('owner@example.invalid')->create();
     $owner->forceFill(['pgp_public_key' => $expired])->save();
 
-    ($this->client)($this->operator)->postJson('/api/v1/app/invitations', ['user' => $owner->id, 'days' => 1, 'send_mail' => true])
+    ($this->client)($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::RecoveryLink))->postJson('/api/v1/app/invitations', ['user' => $owner->id, 'days' => 1, 'send_mail' => true])
         ->assertCreated()->assertJsonPath('mail', 'key_invalid')->assertJsonStructure(['url']);
     Mail::assertNothingQueued();
     expect(AuditEntry::query()->where('action', AuditAction::MailWithheldNoKey->value)->latest('id')->first()?->context)->toMatchArray(['reason' => 'expired']);
@@ -145,7 +146,7 @@ it('sends nothing unencrypted to an account that is held back, although mail wit
     DB::table('users')->where('id', $owner->id)->update(['mail_held_at' => now()]);
     app(Settings::class)->set(AccountEmailPolicy::SETTING, true, Actor::cli('test'));
 
-    ($this->client)($this->operator)->postJson('/api/v1/app/invitations', ['user' => $owner->id, 'days' => 1, 'send_mail' => true])
+    ($this->client)($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::RecoveryLink))->postJson('/api/v1/app/invitations', ['user' => $owner->id, 'days' => 1, 'send_mail' => true])
         ->assertCreated()->assertJsonPath('mail', 'withheld');
     Mail::assertNothingQueued();
 

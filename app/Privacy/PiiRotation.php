@@ -143,6 +143,10 @@ final class PiiRotation
         }
 
         $this->db->table('account_email_claims')->where('bidx', $old)->update(['bidx' => $new]);
+        // So does when an account first reserved it (ADR-0030); a row already under the new index is newer and stays.
+        $this->db->table('email_reservation_history')->where('bidx', $old)
+            ->whereNotIn('user_id', fn ($query) => $query->select('user_id')->from('email_reservation_history')->where('bidx', $new))
+            ->update(['bidx' => $new]);
         $this->db->table('email_confirmations')->where('email_bidx', $old)->update(['email_bidx' => $new]);
     }
 }

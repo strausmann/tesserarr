@@ -32,7 +32,9 @@ and refuses a `TESSERARR_PII_KEY`, or a previous key, that equals `APP_KEY`.
 
 - An account needs no address; it signs in with its username.
 - An address counts only after its owner opened the link sent to it. The link works once and for 60 minutes. Until
-  then the address is reserved for 24 hours; after that anybody may claim it again.
+  then the address is reserved for 24 hours; after that another account may claim it, and the account that held it waits
+  another 24 hours for it. The table `email_reservation_history` remembers this with the blind index of the address, not
+  the address itself.
 - One address belongs to one account. Entering an address that another account holds or reserves is refused with
   "This address is already the address of another account", without naming that account. A user can check ten
   addresses an hour; each refusal is in the audit log.

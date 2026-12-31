@@ -21,7 +21,7 @@ use SensitiveParameter;
  * for it (task 8a). The old address stays valid until the new one is
  * confirmed; the mail names neither address. Queued encrypted.
  */
-final class EmailChangeRequestedMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
+final class EmailChangeRequestedMail extends Mailable implements EncryptableMail, ShouldBeEncrypted, ShouldQueue
 {
     use ComposesAppMail, Queueable, SerializesModels, TranslatesDeliveryFailures;
 

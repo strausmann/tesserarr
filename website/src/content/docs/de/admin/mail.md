@@ -3,8 +3,9 @@ title: Mail
 description: Einladungen und Wiederherstellungslinks per SMTP oder JMAP verschicken, mit PGP/MIME verschlüsselt, wenn der Empfänger einen Schlüssel hat.
 ---
 
-Tesserarr verschickt drei Arten von Mails: Einladungen, Wiederherstellungs-Einladungen und die Links, die eine
-Konto-Adresse bestätigen. Alle gehen von **einem Absenderkonto** hinaus, das du auf der Seite **Mail-Einstellungen**
+Tesserarr verschickt Einladungen, Wiederherstellungs-Einladungen, die Links, die eine Konto-Adresse bestätigen, und kurze
+Hinweise an ein Konto (ein Wiederherstellungslink wurde ausgestellt, die Adresse ändert sich). Alle gehen von
+**einem Absenderkonto** hinaus, das du auf der Seite **Mail-Einstellungen**
 einrichtest (`/settings/mail`, **Mail & PGP** unter „Verwaltung“ in der Navigation, außerdem verlinkt im Einladungsdialog; eine Änderung fragt vor dem Speichern nach einem frischen Passkey oder Authenticator-Code). Mail ist freiwillig: Ohne sie gibst du Links selbst weiter, und Konten melden sich ohne Adresse an.
 
 Jede Mail läuft über die Warteschlange, verschlüsselt (der Auftrag enthält Empfänger und Link). Weder Adresse noch Link
@@ -184,13 +185,18 @@ Empfänger einen Schlüssel hat: Der Betreff bleibt lesbar, Text und Link gibt e
 - Für eine Einladung an jemand Neuen fügst du dessen öffentlichen Schlüssel neben der Adresse in den Einladungsdialog
   ein. Adresse und Schlüssel werden nur für diese eine Mail verwendet und nicht mit der Einladung gespeichert.
 
-**Empfänger ohne PGP-Schlüssel:** Die Einstellung gilt nur für Einladungs- und Wiederherstellungsmails; der Link zum
-Bestätigen einer Adresse und die Hinweise an ein Konto gehen hinaus, ohne Schlüssel unverschlüsselt. Ausgenommen ist ein
-Konto, das eine Wiederherstellung zurückhält ([Sicherungen und Aktualisierungen](/tesserarr/de/admin/backups-and-upgrades/)):
-An dieses geht nichts unverschlüsselt, bis es einen Schlüssel hinterlegt oder der Inhaber ohne Schlüssel weitermacht.
-Du legst fest, ob solche Einladungen **unverschlüsselt** hinausgehen (Standard) oder
+**Empfänger ohne PGP-Schlüssel:** Du legst fest, ob Mail an sie **unverschlüsselt** hinausgeht (Standard) oder
 **gar nicht**. Mit **Nicht senden** wird die Einladung trotzdem erstellt, Dialog und Kommandozeile zeigen den Link zum
-Weitergeben, und das Protokoll vermerkt `mail.withheld_no_key`.
+Weitergeben, und das Protokoll vermerkt `mail.withheld_no_key`. **Nicht senden** gilt für jede Mail, ohne Ausnahme: Ein
+Konto ohne Schlüssel kann die Mail, die eine Adresse bestätigt, nicht anfordern (die Anfrage wird mit dem Hinweis
+abgelehnt, zuerst einen Schlüssel zu hinterlegen, wofür es einen Passkey oder eine Authenticator-App braucht), die
+Hinweise an ein Konto (ein Wiederherstellungslink wurde ausgestellt, die Adresse ändert sich) werden nicht verschickt,
+und die Testmail wird abgelehnt.
+
+Ein Konto, das eine Wiederherstellung zurückhält
+([Sicherungen und Aktualisierungen](/tesserarr/de/admin/backups-and-upgrades/)), wird genauso behandelt, was auch immer
+die Einstellung sagt: An dieses geht nichts unverschlüsselt, bis es einen Schlüssel hinterlegt oder, wo Mail ohne
+Schlüssel überhaupt verschickt wird, der Inhaber ohne Schlüssel weitermacht.
 
 Schlüssel, die nicht verschlüsseln können, werden abgelehnt: ohne Verschlüsselungs-Unterschlüssel, abgelaufen,
 widerrufen, ein privater Schlüssel oder mehr als ein Schlüssel im Block. Läuft ein Schlüssel ab, nachdem eine Einladung

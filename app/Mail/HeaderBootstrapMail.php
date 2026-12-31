@@ -23,7 +23,7 @@ use SensitiveParameter;
  * have done it. Names no address and no header data. Queued encrypted, PGP
  * when the account has a key.
  */
-final class HeaderBootstrapMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
+final class HeaderBootstrapMail extends Mailable implements EncryptableMail, ShouldBeEncrypted, ShouldQueue
 {
     use ComposesAppMail, Queueable, SerializesModels, TranslatesDeliveryFailures;
 

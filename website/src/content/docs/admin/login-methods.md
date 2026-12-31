@@ -332,7 +332,8 @@ new recovery codes, changing the confirmed account address, the own PGP key, iss
 the mail settings (the sending account, its credentials and the rule for recipients without a key, and whether people may store an email address), adding an OIDC provider and changing its security settings. The mail settings
 page itself, the server lookup, the test mail and the steps that finish a sign-in already started need none.
 
-A passkey or a TOTP code confirms; the password only for an account that has neither, and only to set up the first one.
+A passkey or a TOTP code confirms; the password only for an account that has neither, and only to set up the first one
+or, while it also has no confirmed address, to add the first PGP key.
 There is no session-wide "confirm password" any more.
 
 ## First run

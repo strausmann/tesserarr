@@ -135,15 +135,15 @@ it('writes the setup code to the log only while no operator exists', function ()
     expect(Invitation::query()->where('kind', 'setup')->whereNull('revoked_at')->count())->toBe(0);
 });
 
-it('throttles setup attempts per address and in total', function () {
+it('throttles setup attempts per address and, over all addresses, refused codes', function () {
     setupCode();
     foreach (range(1, 5) as $i) {
         $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.40'])->post('/setup', ['code' => str_repeat('B', 43)])->assertStatus(302);
     }
     $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.40'])->post('/setup', ['code' => str_repeat('B', 43)])->assertTooManyRequests();
 
-    foreach (range(1, 15) as $i) {
-        $this->withServerVariables(['REMOTE_ADDR' => "198.51.100.{$i}"])->post('/setup', ['code' => str_repeat('B', 43)])->assertStatus(302);
+    foreach (range(1, 295) as $i) {
+        $this->withServerVariables(['REMOTE_ADDR' => "2001:db8:{$i}::1"])->post('/setup', ['code' => str_repeat('B', 43)])->assertStatus(302);
     }
     $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.1'])->post('/setup', ['code' => str_repeat('B', 43)])->assertTooManyRequests();
 });

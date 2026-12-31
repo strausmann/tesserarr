@@ -21,6 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import type { Mfa } from '@/components/users/SecondFactors.svelte';
     import SharesSeen from '@/components/users/SharesSeen.svelte';
     import type { SharesView } from '@/components/users/SharesSeen.svelte';
+    import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { locale, t } from '@/lib/i18n';
     import { isBuiltInRole, roleName } from '@/lib/roles';
     import { identityLabel } from '@/lib/ways';
@@ -61,6 +62,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         shares,
         removal,
         mailHold = null,
+        links = null,
+        confirm = ensureConfirmed,
         mfa,
     }: {
         account: {
@@ -81,7 +84,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         entries: ActivityEntry[] | null;
         shares: SharesView | null;
         removal: RemovalPreview | null;
-        mailHold?: { kept: 'nothing' | 'links' | 'everything' } | null;
+        mailHold?: { releasable: boolean } | null;
+        // How many open invitation links a lock, a recovery or another role would end (ADR-0030).
+        links?: {
+            lock: number;
+            recovery: number;
+            issued?: number;
+            roles: Record<string, number>;
+        } | null;
+        confirm?: typeof ensureConfirmed;
         mfa: Mfa;
     } = $props();
 
@@ -197,9 +208,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let roleMessageSeen = $state(false);
     let lockMessageSeen = $state(false);
 
-    function saveRole(): void {
+    async function saveRole(): Promise<void> {
         if (chosen) {
             roleMessageSeen = false;
+            if (
+                !(await confirm(
+                    'change_role',
+                    t('confirmation.action.change_role'),
+                ))
+            ) {
+                return;
+            }
             router.put(
                 `/users/${account.id}/role`,
                 { role: chosen },
@@ -301,6 +320,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         {t('users.save_role')}
                     </button>
                 </div>
+                {#if
+                    chosen !== (account.role ?? '') &&
+                    (links?.roles[chosen] ?? 0) > 0
+                }
+                    <p class="tr-note" role="status">
+                        {t('users.links.role', {
+                            count: links?.roles[chosen] ?? 0,
+                        })}
+                    </p>
+                {/if}
             {/if}
         </section>
     {/if}
@@ -339,7 +368,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {mfa}
         canReset={actions?.reset === null}
         blocked={why(actions?.reset)}
-        onreset={() => router.reload({ only: ['mfa', 'entries'] })}
+        openLinks={links?.recovery ?? 0}
+        issuedLinks={links?.issued ?? 0}
+        onreset={() => router.reload({ only: ['mfa', 'entries', 'links'] })}
     />
 
     <section aria-labelledby="h-contact" class="tr-panel">
@@ -350,14 +381,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {#if mailHold}
             <p class="tr-note" role="note">
                 {t(
-                    mailHold.kept === 'everything'
-                        ? 'users.detail.mail_held_key_only'
-                        : 'users.detail.mail_held',
+                    mailHold.releasable
+                        ? 'users.detail.mail_held'
+                        : 'users.detail.mail_held_key_only',
                     { name: shown },
                 )}
-                {#if mailHold.kept === 'links'}
-                    {t('users.detail.mail_held_links')}
-                {/if}
             </p>
         {/if}
         <AccountEmailForm
@@ -459,6 +487,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     {:else if asking}
                         <div role="alert" class="flex flex-col gap-3">
                             <p>{t('users.detail.lock_ask', { name: shown })}</p>
+                            {#if (links?.lock ?? 0) > 0}
+                                <p>
+                                    {t('users.links.lock', {
+                                        count: links?.lock ?? 0,
+                                    })}
+                                </p>
+                            {/if}
                             <div class="flex flex-wrap gap-2">
                                 <button
                                     type="button"
@@ -505,6 +540,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         userId={account.id}
                         name={shown}
                         hasAddress={email.confirmed !== null}
+                        openLinks={links?.recovery ?? 0}
+                        issuedLinks={links?.issued ?? 0}
                     />
                 </div>
             {:else if actions?.recover === 'invitations'}

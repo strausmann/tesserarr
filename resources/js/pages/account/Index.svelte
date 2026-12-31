@@ -54,7 +54,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         security: { passkeys: number; two_factor: boolean };
         ways: Ways;
         pgp?: { fingerprint: string | null; state?: string | null };
-        mailHold?: { kept: 'nothing' | 'links' | 'everything' } | null;
+        mailHold?: { releasable: boolean } | null;
         activity: ActivityEntry[];
     } = $props();
 

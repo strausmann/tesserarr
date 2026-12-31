@@ -15,6 +15,12 @@ const passkeys = vi.hoisted(() => ({
     register: vi.fn(async (_options?: unknown): Promise<unknown> => ({})),
 }));
 
+// A fresh confirmation is given at once here; the dialog has its own tests.
+vi.mock('@/lib/confirmation.svelte', async (original) => ({
+    ...(await original()),
+    ensureConfirmed: vi.fn(() => Promise.resolve(true)),
+}));
+
 vi.mock('@inertiajs/svelte', async (original) => ({
     ...(await original<Record<string, unknown>>()),
     page: inertia.page,

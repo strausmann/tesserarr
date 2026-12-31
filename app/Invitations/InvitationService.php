@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Invitations;
 
+use App\Accounts\AccountContainment;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
@@ -15,6 +16,7 @@ use App\Authorization\Permission;
 use App\Authorization\PrivilegeEscalation;
 use App\Authorization\RoleGuard;
 use App\Authorization\Roles;
+use App\Concurrency\ConcurrencyBarrier;
 use App\Identity\AttachReason;
 use App\Identity\Identity;
 use App\Identity\IdentityClaim;
@@ -22,14 +24,18 @@ use App\Identity\IdentityLinker;
 use App\Identity\LoginMethod;
 use App\Identity\Rules\Username;
 use App\Identity\UsernameDeriver;
+use App\Mfa\LiveSession;
 use App\Mfa\MfaPolicy;
 use App\Models\User;
 use App\Settings\SettingKey;
 use App\Settings\SettingsRegistry;
+use App\Tokens\TokenRevoker;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Spatie\Permission\Models\Role;
 
 /**
  * Invitations (Spec 9.1, 9.3): issue, revoke, show, redeem.
@@ -82,6 +88,11 @@ final class InvitationService
         private readonly IdentityLinker $linker,
         private readonly UsernameDeriver $usernames,
         private readonly SettingsRegistry $settings,
+        private readonly OpenLinks $links,
+        private readonly RecoveryNotice $notice,
+        private readonly TokenRevoker $tokens,
+        private readonly AccountContainment $containment,
+        private readonly ConcurrencyBarrier $barrier,
         private readonly MfaPolicy $mfa,
     ) {}
 
@@ -110,12 +121,36 @@ final class InvitationService
         $plain = self::newToken();
         $context = ['kind' => $kind->value, 'expires_at' => null];
 
+        // No recovery link for the own account (that is the own account page, with a fresh second factor), and none
+        // through an API access, which can give no second factor at all (ADR-0030).
+        if ($forUser !== null && ($by->type === Actor::TOKEN || ($by->type === Actor::USER && $by->id === (int) $forUser->getKey()))) {
+            $this->audit->record(AuditAction::InvitationIssued, $by, $forUser, $context, AuditOutcome::Denied);
+
+            throw new InvalidInvitationRequest(InvalidInvitationRequest::USER);
+        }
+
         try {
             $invitation = $this->db->transaction(function () use ($by, $kind, $forUser, $ttl, $note, $plain, &$context): Invitation {
-                $this->guard->lockAccounts([], [$by->user, $forUser]);
-                $this->assertMay($by, $kind === InvitationKind::Recovery
+                if ($forUser !== null) {
+                    // One recovery link for an account at a time: with none open there is no row to lock.
+                    $this->db->select('select pg_advisory_xact_lock(hashtext(?))', ['recovery-link:'.$forUser->getKey()]);
+                    // The links before the accounts (ADR-0025): the older ones end with the new one.
+                    $this->links->hold($this->links->recoveryFor((int) $forUser->getKey()));
+                }
+                // The issuer for update at once: a lock or a recovery of it either finished, and is seen below, or waits
+                // and then revokes this link (ADR-0030).
+                $this->guard->lockAccounts($by->user === null ? [] : [$by->user], [$forUser]);
+                LiveSession::lockAccount($by->user);
+                if ($by->type === Actor::TOKEN && ! $this->db->table('personal_access_tokens')->where('id', (int) $by->label)->sharedLock()->exists()) {
+                    // Revoked while this request waited. Held until the link is committed, so that revoking the
+                    // access with its invitations waits for this one (ADR-0030).
+                    throw new PrivilegeEscalation([Permission::InvitationsCreate]);
+                }
+                $needed = $kind === InvitationKind::Recovery
                     ? [Permission::InvitationsCreate, Permission::UsersManage]
-                    : [Permission::InvitationsCreate]);
+                    : [Permission::InvitationsCreate];
+                $this->assertIssuerStands($by, $needed);
+                $this->assertMay($by, $needed);
                 if ($forUser !== null && ! $this->db->table('users')->where('id', $forUser->getKey())->exists()) {
                     // Removed while this request waited for its lock (ADR-0025): there is nothing to recover.
                     throw new InvalidInvitationRequest(InvalidInvitationRequest::KIND);
@@ -142,6 +177,16 @@ final class InvitationService
                 $context['expires_at'] = $invitation->expires_at->toIso8601String();
                 $context['invitation'] = (int) $invitation->getKey();
                 $this->audit->record(AuditAction::InvitationIssued, $by, $forUser ?? $invitation, $context);
+                if ($forUser !== null) {
+                    $this->links->revoke(
+                        $this->links->recoveryFor((int) $forUser->getKey())->where('id', '!=', $invitation->getKey()),
+                        $by,
+                        'newer_recovery_link',
+                    );
+                    // Queued after the outermost transaction: a factor reset that fails sends nothing.
+                    $this->notice->send((int) $forUser->getKey());
+                }
+                $this->barrier->reached('invitation.issue');
 
                 return $invitation;
             }, 3);
@@ -223,6 +268,24 @@ final class InvitationService
         }
 
         return $result;
+    }
+
+    /**
+     * A redeemed recovery link takes the account back (ADR-0030): every
+     * session and "remember me" from before ends, its API accesses are revoked
+     * and it is contained like a locked one (AccountContainment). Runs inside the redemption.
+     */
+    private function takeBack(User $user): void
+    {
+        $by = Actor::user($user);
+        foreach ($user->tokens()->orderBy('id')->get() as $token) {
+            try {
+                $this->tokens->revoke($token, $by);
+            } catch (ModelNotFoundException) {
+                // Revoked by somebody else since it was read: nothing left to take.
+            }
+        }
+        $this->containment->contain($user, $by, AccountContainment::RECOVERED);
     }
 
     /**
@@ -323,6 +386,11 @@ final class InvitationService
         for ($attempt = 1; ; $attempt++) {
             try {
                 return $this->db->transaction(function () use ($tokenHash, $reservationHash, $claim, $ip, $factor, $factorAcknowledged): RedeemedInvitation|string {
+                    // The links a recovery ends are locked with this one, in id order, before any account (ADR-0025).
+                    $recovers = Invitation::query()->where('token_hash', $tokenHash)->value('for_user_id');
+                    if ($recovers !== null) {
+                        $this->links->hold($this->links->endedByLock((int) $recovers));
+                    }
                     $id = $this->store->consume($tokenHash, $reservationHash);
                     if ($id === null) {
                         return $this->whyNot($tokenHash);
@@ -360,6 +428,10 @@ final class InvitationService
                             ->whereNull('redeemed_at')->whereNull('revoked_at')->update(['revoked_at' => now(), 'updated_at' => now()]);
                     }
                     $this->recordRedemption($user, $invitation, $identity, $claim, $ip, consumed: true);
+                    if ($invitation->kind === InvitationKind::Recovery) {
+                        $this->takeBack($user);
+                        $this->barrier->reached('recovery.taken');
+                    }
 
                     return new RedeemedInvitation($user, $invitation->kind);
                 });
@@ -394,6 +466,11 @@ final class InvitationService
     /** The identity already belongs to an account: sign that one in, leave the invitation unused. */
     private function adopt(Identity $identity, string $tokenHash, IdentityClaim $claim, string $ip): RedeemedInvitation|string
     {
+        // The rollback before let go of the links: they are locked again, before any account (ADR-0025).
+        $recovers = Invitation::query()->where('token_hash', $tokenHash)->value('for_user_id');
+        if ($recovers !== null) {
+            $this->links->hold($this->links->endedByLock((int) $recovers));
+        }
         $invitation = Invitation::query()->where('token_hash', $tokenHash)->first();
         if ($invitation === null) {
             return InvitationNotRedeemable::UNKNOWN;
@@ -413,6 +490,9 @@ final class InvitationService
 
         $user = $identity->user;
         $this->recordRedemption($user, $invitation, $identity, $claim, $ip, consumed: false);
+        if ($invitation->kind === InvitationKind::Recovery) {
+            $this->takeBack($user);
+        }
 
         return new RedeemedInvitation($user, $invitation->kind, consumed: false);
     }
@@ -445,7 +525,8 @@ final class InvitationService
         $target = User::query()->findOrFail($invitation->for_user_id);
         $issuer = $this->issuerOf($invitation);
 
-        $this->guard->lockAccounts([], [$issuer, $target]);
+        // For update: the recovery changes the account, and what it issues meanwhile waits for it.
+        $this->guard->lockAccounts([$target], [$issuer]);
         // Read again under the lock: a factor confirmed while this waited for it counts.
         $target->refresh();
         if ($target->isBlocked()) {
@@ -453,6 +534,10 @@ final class InvitationService
         }
         if ($issuer === null) {
             return $target;
+        }
+        // Never one's own, never one of an API access (issue() makes neither since ADR-0030).
+        if ($invitation->created_by_actor['type'] === Actor::TOKEN || $issuer->is($target)) {
+            throw new RedemptionRefused(InvitationNotRedeemable::ISSUER_LACKS_PERMISSION);
         }
 
         try {
@@ -618,10 +703,123 @@ final class InvitationService
     }
 
     /**
+     * The members of $role with open invitation links, their links held
+     * (OpenLinks::hold): for a change of the role, before the accounts.
+     *
+     * @return list<User>
+     */
+    public function holdLinksOfRole(Role $role): array
+    {
+        $issuers = [];
+        foreach (User::role($role)->orderBy('id')->get() as $member) {
+            $links = $this->links->issuedBy((int) $member->getKey());
+            if ($links->exists()) {
+                $this->links->hold($links);
+                $issuers[] = $member;
+            }
+        }
+
+        return $issuers;
+    }
+
+    /**
+     * revokeNoLongerAllowed() for every member of $role, after the role changed:
+     * the members are read again under the role lock, so a link issued since
+     * holdLinksOfRole() is judged too.
+     *
+     * @return int how many were revoked
+     */
+    public function revokeNoLongerAllowedOfRole(Role $role, Actor $by): int
+    {
+        $revoked = 0;
+        foreach (User::role($role)->orderBy('id')->get() as $member) {
+            if ($this->links->issuedBy((int) $member->getKey())->exists()) {
+                $revoked += $this->revokeNoLongerAllowed($member, $by);
+            }
+        }
+
+        return $revoked;
+    }
+
+    /** Open invitation links the members of $role issued, for the question before a change of it. */
+    public function countLinksOfRole(Role $role): int
+    {
+        return (int) User::role($role)->get()->sum(fn (User $member) => $this->links->issuedBy((int) $member->getKey())->count());
+    }
+
+    /**
+     * After a role change that takes permissions from $issuer: the open links
+     * the account could not issue any more are revoked for good, so a later
+     * promotion does not revive them (ADR-0030). Inside the transaction of the
+     * change, after it; hold the links (OpenLinks::issuedBy) before the
+     * accounts.
+     *
+     * @return int how many were revoked
+     */
+    public function revokeNoLongerAllowed(User $issuer, Actor $by): int
+    {
+        $fresh = User::query()->find((int) $issuer->getKey());
+        if ($fresh === null) {
+            return 0;
+        }
+        $held = $this->guard->grantableBy(Actor::user($fresh));
+        $revoked = 0;
+        foreach ($this->links->issuedBy((int) $fresh->getKey())->orderBy('id')->lockForUpdate()->get() as $invitation) {
+            if (! $this->covers($held, $invitation)) {
+                $this->links->revokeOne($invitation, $by, 'issuer_lost_permission');
+                $revoked++;
+            }
+        }
+
+        return $revoked;
+    }
+
+    /**
+     * How many open links of $issuer a role with $permissions would end, for
+     * the question before the change.
+     *
+     * @param  list<Permission>  $permissions
+     */
+    public function countNoLongerAllowed(User $issuer, array $permissions): int
+    {
+        return $this->links->issuedBy((int) $issuer->getKey())->get()
+            ->filter(fn (Invitation $invitation) => ! $this->covers($permissions, $invitation))->count();
+    }
+
+    /**
+     * Could an account holding $held issue this link now?
+     *
+     * @param  list<Permission>  $held
+     */
+    private function covers(array $held, Invitation $invitation): bool
+    {
+        $target = $invitation->kind === InvitationKind::Recovery ? $invitation->forUser : null;
+        $needed = [Permission::InvitationsCreate, ...($target === null
+            ? Roles::permissionsOf(Roles::USER)
+            : [Permission::UsersManage, ...$target->grantedPermissions()])];
+
+        return array_filter($needed, fn (Permission $p) => ! in_array($p, $held, true)) === [];
+    }
+
+    /**
      * @param  list<Permission>  $permissions
      *
      * @throws PrivilegeEscalation
      */
+    private function assertIssuerStands(Actor $by, array $permissions): void
+    {
+        if ($by->user === null) {
+            return;
+        }
+        // Read now, not from the account the request holds: locked, or signed in before a new password or recovery.
+        $now = $this->db->table('users')->where('id', $by->user->getKey())->first(['locked_at', 'sign_in_epoch']);
+        $ended = $by->type === Actor::USER && (int) ($now->sign_in_epoch ?? 0) !== (int) ($by->user->getAttributes()['sign_in_epoch'] ?? 0);
+        if ($now === null || $now->locked_at !== null || $ended) {
+            throw new PrivilegeEscalation($permissions);
+        }
+    }
+
+    /** @param list<Permission> $permissions */
     private function assertMay(Actor $by, array $permissions): void
     {
         $held = $this->guard->grantableBy($by);

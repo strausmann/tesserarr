@@ -12,9 +12,12 @@ use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Audit\AuditOutcome;
 use App\Concurrency\ConcurrencyBarrier;
+use App\Invitations\OpenLinks;
 use App\Mail\ConfirmEmailMail;
 use App\Mail\EmailChangeRequestedMail;
 use App\Mail\InvalidRecipientKey;
+use App\Mail\MailQueuePurge;
+use App\Mail\OutgoingMail;
 use App\Mail\RecipientKey;
 use App\Mail\WithoutKeyPolicy;
 use App\Mfa\ConfirmationProof;
@@ -23,10 +26,10 @@ use App\Mfa\SecurityAction;
 use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Cache\RateLimiter;
+use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Date;
-use Illuminate\Support\Facades\Mail;
 
 /**
  * The account address and its confirmation (task 8a, Spec 16.16). The one
@@ -85,6 +88,9 @@ final class EmailConfirmation
         private readonly AuditLogger $audit,
         private readonly AccountEmailPolicy $policy,
         private readonly RateLimiter $limiter,
+        private readonly OutgoingMail $mail,
+        private readonly OpenLinks $links,
+        private readonly MailQueuePurge $queue,
     ) {}
 
     /**
@@ -130,6 +136,11 @@ final class EmailConfirmation
         if ($sent === null) {
             return;
         }
+        if (isset($sent['key_missing'])) {
+            $this->audit->record(AuditAction::EmailRequested, $by, $user, ['reason' => 'key_missing'], AuditOutcome::Denied);
+
+            throw new EmailKeyRequired($by->type === Actor::USER && $by->id === $user->id);
+        }
         if (isset($sent['key_invalid'])) {
             $this->audit->record(AuditAction::EmailRequested, $by, $user, ['reason' => 'key_invalid', 'key' => $sent['key_invalid']], AuditOutcome::Denied);
 
@@ -137,16 +148,16 @@ final class EmailConfirmation
         }
 
         $fresh = $user->fresh() ?? $user;
-        Mail::to($email)->locale($fresh->locale)->queue((new ConfirmEmailMail(
+        $this->mail->queue($email, $fresh->locale, (new ConfirmEmailMail(
             self::link($sent['token']),
             self::LINK_MINUTES,
             $fresh->username,
             $fresh->pgp_public_key,
-        ))->forAccount($fresh->id)->afterCommit());
+        ))->forAccount($fresh->id));
 
         $old = $fresh->confirmedEmail();
         if ($sent['old'] && $old !== null) {
-            Mail::to($old)->locale($fresh->locale)->queue((new EmailChangeRequestedMail($fresh->username, $fresh->pgp_public_key))->forAccount($fresh->id)->afterCommit());
+            $this->mail->queue($old, $fresh->locale, (new EmailChangeRequestedMail($fresh->username, $fresh->pgp_public_key))->forAccount($fresh->id));
         }
     }
 
@@ -160,7 +171,7 @@ final class EmailConfirmation
      * authorisation: what a caller learns about the key needs the right to change the account.
      *
      * @param  (callable(): void)|null  $authorise
-     * @return array{key_invalid: string}|array{token: string, old: bool}|false|null
+     * @return array{key_invalid: string}|array{key_missing: true}|array{token: string, old: bool}|false|null
      *
      * @throws EmailAlreadyClaimed
      * @throws EmailEntryDisabled
@@ -187,6 +198,9 @@ final class EmailConfirmation
                 }
                 if ($unusable !== null) {
                     return ['key_invalid' => $unusable];
+                }
+                if ($row->pgp_public_key === null && ! $this->mail->allowsPlainText()) {
+                    return ['key_missing' => true];
                 }
 
                 // Already the confirmed address of this account, also while
@@ -219,7 +233,7 @@ final class EmailConfirmation
                 $this->barrier->reached('email.claim');
 
                 if (! $ownReservation) {
-                    $until = $now->addHours(self::RESERVATION_HOURS);
+                    $until = $this->reservationEnd($user->id, $email, $bidx, $now);
                     $this->db->table('account_email_claims')->insert([
                         'bidx' => $bidx, 'user_id' => $user->id, 'kind' => 'pending', 'reserved_until' => $until,
                     ]);
@@ -297,8 +311,10 @@ final class EmailConfirmation
                 throw new InvalidConfirmationLink;
             }
 
+            // The links before the account (ADR-0025): a new address may end them (below).
+            $this->links->hold($this->links->recoveryFor((int) $owner));
             $user = $this->db->table('users')->where('id', $owner)->lockForUpdate()
-                ->first(['pending_email_bidx', 'pending_email_reserved_until']);
+                ->first(['pending_email_bidx', 'pending_email_reserved_until', 'email_confirmed_at', 'locked_at']);
 
             $link = $this->db->selectOne(
                 'update email_confirmations set used_at = ? where token_hash = ? and used_at is null and expires_at > ? returning user_id, email_bidx',
@@ -309,7 +325,9 @@ final class EmailConfirmation
             }
             $claim = $this->db->table('account_email_claims')->where('bidx', $link->email_bidx)->lockForUpdate()->first(['user_id', 'kind']);
 
+            // A locked account changes nothing; its link is used up.
             $valid = $user !== null
+                && $user->locked_at === null
                 && $user->pending_email_bidx === $link->email_bidx
                 && $user->pending_email_reserved_until !== null
                 && Date::parse((string) $user->pending_email_reserved_until)->isAfter($now)
@@ -329,6 +347,14 @@ final class EmailConfirmation
                 .'pending_email = null, pending_email_bidx = null, pending_email_reserved_until = null where id = ?',
                 [$now, $link->user_id],
             );
+            $this->db->table('email_reservation_history')->where('user_id', $link->user_id)->where('bidx', $link->email_bidx)->delete();
+
+            // The address was replaced (ADR-0030): recovery links sent to the old one, or waiting to be, end with it.
+            if ($user->email_confirmed_at !== null) {
+                $account = User::query()->findOrFail((int) $link->user_id);
+                $this->links->revoke($this->links->recoveryFor($account->id), Actor::user($account), 'email_changed');
+                $this->queue->forgetRecoveryLinks($account->id);
+            }
 
             return (int) $link->user_id;
         }, self::ATTEMPTS);
@@ -347,14 +373,21 @@ final class EmailConfirmation
      * An operator frees the reservation of $user at once (logged).
      *
      * @param  (callable(): void)|null  $authorise  as in request()
+     * @param  bool  $block  whether the account has to wait before it may ask for the released address again (ADR-0030)
      */
-    public function release(User $user, Actor $by, ?callable $authorise = null): void
+    public function release(User $user, Actor $by, ?callable $authorise = null, bool $block = true): void
     {
-        $this->db->transaction(function () use ($user, $by, $authorise): void {
+        $this->db->transaction(function () use ($user, $by, $authorise, $block): void {
             if ($authorise !== null) {
                 $authorise();
             }
             $this->db->table('users')->where('id', $user->id)->lockForUpdate()->first(['id']);
+            if ($block) {
+                $this->db->table('email_reservation_history')
+                    ->where('user_id', $user->id)
+                    ->whereIn('bidx', $this->db->table('account_email_claims')->where('user_id', $user->id)->where('kind', 'pending')->select('bidx'))
+                    ->update(['blocked_until' => Date::now()->addHours(self::RESERVATION_HOURS)]);
+            }
             if ($this->dropReservationOf($user->id) > 0) {
                 $this->audit->record(AuditAction::EmailReservationReleased, $by, $user);
             }
@@ -396,6 +429,12 @@ final class EmailConfirmation
                 return $freed;
             }, self::ATTEMPTS);
         }
+
+        // Past their two days (reservationEnd) and no longer blocked.
+        $this->db->table('email_reservation_history')
+            ->where('first_reserved_at', '<=', $now->subHours(2 * self::RESERVATION_HOURS))
+            ->where(fn ($q) => $q->whereNull('blocked_until')->orWhere('blocked_until', '<=', $now))
+            ->delete();
 
         // Pending fields without a claim (none are written so, but cleared all the same).
         $this->db->table('users')->whereNotNull('pending_email_reserved_until')->where('pending_email_reserved_until', '<=', $now)
@@ -500,6 +539,56 @@ final class EmailConfirmation
         }
     }
 
+    /**
+     * Until when a new reservation of $email by the account holds: 24 hours
+     * from the first one, however often the account switched addresses in
+     * between (ADR-0030). Once those are over, or after an operator released
+     * it, the account waits a day before it can ask for the address again.
+     * Called under the account's row lock.
+     *
+     * @throws EmailReservationBlocked while the account has to wait
+     */
+    private function reservationEnd(int $userId, string $email, string $bidx, CarbonInterface $now): CarbonInterface
+    {
+        $row = $this->db->table('email_reservation_history')
+            ->where('user_id', $userId)->whereIn('bidx', BlindIndex::candidates($email))
+            ->orderByDesc('first_reserved_at')->first(['first_reserved_at', 'blocked_until']);
+
+        // After a release, its wait alone counts: once over, the address is asked for anew.
+        if ($row !== null && $row->blocked_until !== null) {
+            $blocked = Date::parse((string) $row->blocked_until);
+            if ($blocked->isAfter($now)) {
+                throw new EmailReservationBlocked((int) ceil($now->diffInSeconds($blocked) / 3600));
+            }
+        } elseif ($row !== null) {
+            $first = Date::parse((string) $row->first_reserved_at);
+            $end = $first->addHours(self::RESERVATION_HOURS);
+            if ($end->isAfter($now)) {
+                // Kept under the index the claim is written with, which a change of the key has moved since (and
+                // release() looks it up by).
+                $this->db->table('email_reservation_history')
+                    ->where('user_id', $userId)->whereIn('bidx', BlindIndex::candidates($email))->delete();
+                $this->db->table('email_reservation_history')->insert(
+                    ['user_id' => $userId, 'bidx' => $bidx, 'first_reserved_at' => $row->first_reserved_at, 'blocked_until' => null],
+                );
+
+                return $end;
+            }
+            $free = $end->addHours(self::RESERVATION_HOURS);
+            if ($free->isAfter($now)) {
+                throw new EmailReservationBlocked((int) ceil($now->diffInSeconds($free) / 3600));
+            }
+        }
+
+        $this->db->table('email_reservation_history')->upsert(
+            [['user_id' => $userId, 'bidx' => $bidx, 'first_reserved_at' => $now, 'blocked_until' => null]],
+            ['user_id', 'bidx'],
+            ['first_reserved_at', 'blocked_until'],
+        );
+
+        return $now->addHours(self::RESERVATION_HOURS);
+    }
+
     /** A reservation of the address that ran out no longer holds it. */
     private function dropExpiredReservation(string $email, \DateTimeInterface $now): void
     {
@@ -521,6 +610,24 @@ final class EmailConfirmation
                 $this->dropReservationOf((int) $userId);
             }
         }
+    }
+
+    /**
+     * Drops every address change still waiting in $db, the database a restore
+     * brought back (ADR-0034), as containing an account drops its own
+     * (ADR-0030); confirmed addresses stay. The caller voids the links.
+     * Returns the number of claims dropped.
+     */
+    public static function dropAllPendingIn(Connection $db): int
+    {
+        if (! $db->getSchemaBuilder()->hasTable('account_email_claims')) {
+            return 0;
+        }
+        $dropped = $db->table('account_email_claims')->where('kind', 'pending')->delete();
+        $db->table('users')->whereNotNull('pending_email_reserved_until')
+            ->update(['pending_email' => null, 'pending_email_bidx' => null, 'pending_email_reserved_until' => null]);
+
+        return $dropped;
     }
 
     /** Frees the reservation of an account and voids its open links. Returns the number of claims freed. */

@@ -11,7 +11,7 @@ use App\Settings\Settings;
 use Illuminate\Support\Facades\DB;
 
 /**
- * What happens to an invitation or recovery mail for a recipient without a
+ * What happens to a mail for a recipient without a
  * PGP key (Spec 16.10): send it unencrypted (the default) or withhold it,
  * so the link is passed on another way. Stored as the setting
  * `mail.without_key` (pre-flight K28).
@@ -39,25 +39,22 @@ enum WithoutKeyPolicy: string
     }
 
     /**
-     * What this instance keeps back from an account without a key, a hold aside: what a page says may follow
-     * going on without one. `withhold` is asked for invitation and recovery links only (InvitationMailer);
-     * a mail code that asks it for more has to say `everything` here (MailHoldTest ties the two).
-     *
-     * @return 'nothing'|'links'|'everything'
+     * Whether going on without a key would let any mail out: what a page offers only then. `withhold` holds for
+     * every mail (OutgoingMail, ADR-0030), so there only a key helps. MailHoldTest ties this to the mail code.
      */
-    public static function keptBack(Settings $settings): string
+    public static function releaseHelps(Settings $settings): bool
     {
-        return self::current($settings) === self::Withhold ? 'links' : 'nothing';
+        return self::current($settings) === self::SendPlain;
     }
 
     /**
      * The hold of an account as its owner and the operator see it, or null without one.
      *
-     * @return array{kept: string}|null
+     * @return array{releasable: bool}|null
      */
     public static function holdOn(Settings $settings, int $account): ?array
     {
-        return self::heldBack($account) ? ['kept' => self::keptBack($settings)] : null;
+        return self::heldBack($account) ? ['releasable' => self::releaseHelps($settings)] : null;
     }
 
     public static function current(Settings $settings): self

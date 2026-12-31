@@ -9,6 +9,7 @@ use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Mfa\ConfirmTwoFactorWithPendingSecret;
 use App\Mfa\DisableTwoFactorWithPendingSecret;
+use App\Mfa\EnableTwoFactorWithoutFortifyCodes;
 use App\Mfa\RecoveryCodes;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -54,7 +55,9 @@ it('raises no event and writes no entry when the row has nothing although the lo
 it('does not bring back an app that a reset removed after the account was loaded with its setup secret', function () {
     $sam = User::factory()->create();
     $plain = app(Google2FA::class)->generateSecretKey();
-    DB::table('users')->where('id', $sam->id)->update(['two_factor_pending_secret' => encrypt($plain)]);
+    $pending = encrypt($plain);
+    DB::table('users')->where('id', $sam->id)->update(['two_factor_pending_secret' => $pending]);
+    session()->put(EnableTwoFactorWithoutFortifyCodes::BEGUN, hash('sha256', $pending));
     $stale = User::query()->findOrFail($sam->id);
     // A reset cleared the row after the load.
     DB::table('users')->where('id', $sam->id)->update(['two_factor_pending_secret' => null]);
@@ -73,6 +76,7 @@ it('encrypts the secret again with the current key when the app is confirmed', f
     $plain = app(Google2FA::class)->generateSecretKey();
     $pending = encrypt($plain);
     DB::table('users')->where('id', $sam->id)->update(['two_factor_pending_secret' => $pending]);
+    session()->put(EnableTwoFactorWithoutFortifyCodes::BEGUN, hash('sha256', $pending));
 
     app(ConfirmTwoFactorWithPendingSecret::class)(User::query()->findOrFail($sam->id), app(Google2FA::class)->getCurrentOtp($plain));
 

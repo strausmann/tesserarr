@@ -11,14 +11,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     /**
      * Unencrypted mail to the account is held back after a restore (ADR-0034).
      * The way out is a PGP key in the section below, or going on without one,
-     * confirmed like removing a key. `kept` is what the instance keeps back
-     * from an account without a key even then (WithoutKeyPolicy): nothing,
-     * invitation and recovery links, or everything, and then only a key helps.
+     * confirmed like removing a key. That is offered only where it lets mail out
+     * (`releasable`, WithoutKeyPolicy); else only a key helps.
      * Always mounted, so that the answer to going on has a place for the focus.
      */
-    let {
-        hold,
-    }: { hold: { kept: 'nothing' | 'links' | 'everything' } | null } = $props();
+    let { hold }: { hold: { releasable: boolean } | null } = $props();
 
     let asking = $state(false);
     let busy = $state(false);
@@ -68,10 +65,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {t('account.pgp.hold.title')}
         </h2>
         <p class="m-0">{t('account.pgp.hold.reason')}</p>
-        {#if hold.kept === 'everything'}
+        {#if !hold.releasable}
             <p class="m-0">{t('account.pgp.hold.withheld')}</p>
-        {:else if hold.kept === 'links'}
-            <p class="m-0">{t('account.pgp.hold.links')}</p>
         {/if}
         <div class="tr-actions">
             <button
@@ -81,7 +76,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             >
                 {t('account.pgp.hold.store')}
             </button>
-            {#if hold.kept !== 'everything'}
+            {#if hold.releasable}
                 {#if asking}
                     <button
                         type="button"

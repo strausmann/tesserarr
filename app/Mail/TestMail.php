@@ -21,7 +21,7 @@ use SensitiveParameter;
  * operator's own confirmed address, so the page can say whether it went out.
  * Encrypted to the operator's key when there is one.
  */
-final class TestMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
+final class TestMail extends Mailable implements EncryptableMail, ShouldBeEncrypted, ShouldQueue
 {
     use ComposesAppMail, Queueable, SerializesModels, TranslatesDeliveryFailures;
 

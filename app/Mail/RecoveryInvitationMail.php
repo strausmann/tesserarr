@@ -21,7 +21,7 @@ use SensitiveParameter;
  * account it opens, encrypted to the account's key when it has one. Queued
  * encrypted.
  */
-final class RecoveryInvitationMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
+final class RecoveryInvitationMail extends Mailable implements EncryptableMail, ShouldBeEncrypted, ShouldQueue
 {
     use ComposesAppMail, Queueable, RecordsUndeliveredInvitation, SerializesModels, TranslatesDeliveryFailures;
 

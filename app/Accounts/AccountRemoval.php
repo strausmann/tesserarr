@@ -129,11 +129,11 @@ final class AccountRemoval
                 ]);
             }, 3);
         } catch (PrivilegeEscalation $e) {
-            $this->audit->record(AuditAction::UserRemoved, $by, $target, ['user' => $target->username, 'refused' => Permission::values($e->permissions)], AuditOutcome::Denied);
+            $this->audit->record(AuditAction::UserRemoved, $by, $target, ['refused' => Permission::values($e->permissions)], AuditOutcome::Denied);
 
             throw $e;
         } catch (LastOperatorProtected $e) {
-            $this->audit->record(AuditAction::UserRemoved, $by, $target, ['user' => $target->username], AuditOutcome::Denied);
+            $this->audit->record(AuditAction::UserRemoved, $by, $target, [], AuditOutcome::Denied);
 
             throw $e;
         }

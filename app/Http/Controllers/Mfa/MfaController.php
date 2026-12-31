@@ -147,7 +147,7 @@ final class MfaController extends Controller
     private function proved(Request $request, User $user): void
     {
         // A new session id for the session that now has its second factor.
-        $request->session()->regenerate();
+        $request->session()->regenerate(true);
         SessionAuthContext::proveSecondFactor($request->session(), $user, LoginMethod::Password);
     }
 

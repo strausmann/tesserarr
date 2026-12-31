@@ -1,0 +1,24 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+namespace App\Mail;
+
+/** A mail of the application: it knows whether it goes out encrypted (ComposesAppMail). */
+interface EncryptableMail
+{
+    public function isEncrypted(): bool;
+
+    /** The account the mail is for, or null (an invitee has none). */
+    public function recipientAccount(): ?int;
+
+    /**
+     * Queued after the transaction (Queueable).
+     *
+     * @return $this
+     */
+    public function afterCommit();
+}

@@ -42,7 +42,9 @@ Betreibers.
 
 Unter *Rollen und Rechte* legst du eine Rolle an, kreuzt ihre Rechte an und speicherst. Ankreuzen kannst du nur Rechte,
 die du selbst hast, und ändern oder löschen kannst du eine Rolle nur, wenn du alle ihre Rechte hast. Löschst du eine
-Rolle, bekommen ihre Konten die Rolle *Nutzer*. Jede Änderung wird mit den hinzugefügten und entfernten Rechten
+Rolle, bekommen ihre Konten die Rolle *Nutzer*. Eine Rolle zu ändern, einem Konto eine Rolle zu geben und eine Rolle
+mit Verwaltungsrechten anzulegen verlangt einen frischen Passkey oder Code der Authenticator-App. Eine offene Einladung,
+die die Rolle des ausstellenden Kontos nicht mehr erlaubt, wird widerrufen. Jede Änderung wird mit den hinzugefügten und entfernten Rechten
 protokolliert.
 
 Ein neuer Name darf nicht aussehen wie der einer vorhandenen Rolle, damit niemand die falsche vergibt: nicht derselbe
@@ -80,7 +82,7 @@ Antwort 429.
 
 Ein Token funktioniert nicht mehr, wenn es widerrufen ist, wenn es abgelaufen ist und solange sein Besitzer gesperrt ist.
 Erzeugen, abgelehntes Erzeugen und Widerrufen stehen im Protokoll, mit Kennung, Name und Rechten des Tokens, nie mit dem
-Token selbst.
+Token selbst. Wird ein Token widerrufen, mit dem offene Einladungen erzeugt wurden, lassen sie sich mit widerrufen.
 
 ### Auf der Kommandozeile
 

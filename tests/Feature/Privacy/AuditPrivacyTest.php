@@ -12,6 +12,8 @@ use App\Audit\AuditLogger;
 use App\Audit\PiiInAuditContext;
 use App\Audit\SecretInAuditContext;
 use App\Authorization\Roles;
+use App\Http\Middleware\RequireConfirmation;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
@@ -20,6 +22,9 @@ use Spatie\Permission\Models\Role;
 | The audit log names people by id (task 8a): an address in the context is
 | refused, and names are looked up when the log is shown.
 */
+
+// The fresh confirmation of these changes has its own tests (ContainmentTest).
+beforeEach(fn () => $this->withoutMiddleware(RequireConfirmation::class));
 
 it('refuses an email address in audit context', function (array $context, string $path) {
     expect(fn () => app(AuditLogger::class)->record(AuditAction::UserLocked, Actor::cli('ops'), null, $context))
@@ -67,12 +72,12 @@ it('keeps a role whose name looks like an address manageable and writes the name
     $member = User::factory()->withRole(Roles::USER)->create();
     $name = 'ops@example.org';
 
-    $this->actingAs($operator)->post('/roles', ['name' => $name, 'permissions' => ['audit.view']])->assertRedirect();
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::ChangeRole))->post('/roles', ['name' => $name, 'permissions' => ['audit.view']])->assertRedirect();
     $role = Role::findByName($name, Roles::GUARD);
     $this->actingAs($operator)->put('/roles/'.$role->id, ['permissions' => ['audit.view', 'catalog.browse']])->assertRedirect();
     $this->actingAs($operator)->put("/users/{$member->id}/role", ['role' => $name])->assertRedirect();
     $this->actingAs($operator)->put("/users/{$member->id}/role", ['role' => Roles::USER])->assertRedirect();
-    $this->actingAs($operator)->delete('/roles/'.$role->id)->assertRedirect('/roles');
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::ChangeRole))->delete('/roles/'.$role->id)->assertRedirect('/roles');
 
     $contexts = AuditEntry::query()->whereIn('action', [
         AuditAction::RoleCreated->value, AuditAction::RoleChanged->value, AuditAction::RoleAssigned->value, AuditAction::RoleDeleted->value,

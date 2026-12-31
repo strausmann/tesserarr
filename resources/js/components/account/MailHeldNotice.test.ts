@@ -30,9 +30,7 @@ const settle = async () => {
     flushSync();
 };
 
-async function render(
-    hold: { kept: 'nothing' | 'links' | 'everything' } | null,
-): Promise<void> {
+async function render(hold: { releasable: boolean } | null): Promise<void> {
     inertia.page.props = { translations: {}, errors: {} };
     app = mount(MailHeldNotice as Component<Record<string, unknown>>, {
         target: document.body,
@@ -66,7 +64,7 @@ describe('mail held back', () => {
     it('leads to the key field', async () => {
         const field = document.createElement('textarea');
         field.id = 'pgp-key';
-        await render({ kept: 'nothing' });
+        await render({ releasable: true });
         document.body.append(field);
 
         button('account.pgp.hold.store')!.click();
@@ -75,7 +73,7 @@ describe('mail held back', () => {
     });
 
     it('goes on without a key only after a second click and a fresh confirmation', async () => {
-        await render({ kept: 'nothing' });
+        await render({ releasable: true });
 
         button('account.pgp.hold.release')!.click();
         flushSync();
@@ -103,7 +101,7 @@ describe('mail held back', () => {
     });
 
     it('keeps the focus on the question, the way back and then the answer', async () => {
-        await render({ kept: 'nothing' });
+        await render({ releasable: true });
         const focused = () => document.activeElement?.textContent?.trim();
 
         button('account.pgp.hold.release')!.click();
@@ -149,26 +147,22 @@ describe('mail held back', () => {
     });
 
     it.each([
-        ['nothing', true, null],
-        ['links', true, 'account.pgp.hold.links'],
-        ['everything', false, 'account.pgp.hold.withheld'],
-    ] as const)(
-        'says what the instance keeps back anyway (%s)',
-        async (kept, offers, sentence) => {
-            await render({ kept });
+        [true, true],
+        [false, false],
+    ])(
+        'offers going on without a key only where it lets mail out (%s)',
+        async (releasable, offers) => {
+            await render({ releasable });
 
             expect(button('account.pgp.hold.release') !== undefined).toBe(
                 offers,
             );
             expect(button('account.pgp.hold.store')).toBeDefined();
-            for (const key of [
-                'account.pgp.hold.links',
-                'account.pgp.hold.withheld',
-            ]) {
-                expect(document.body.textContent?.includes(key)).toBe(
-                    key === sentence,
-                );
-            }
+            expect(
+                document.body.textContent?.includes(
+                    'account.pgp.hold.withheld',
+                ),
+            ).toBe(!offers);
         },
     );
 });

@@ -8,7 +8,8 @@ description: Require a second factor, and get someone back in who lost theirs.
 - **Every account with an administrative permission, always.** That is every permission except browsing the catalogue
   (`catalog.browse`) and the own API tokens (`tokens.manage_own`). The built-in role *operator* holds all of them; a
   custom role with a single one of them, say `audit.view`, counts the same. The rule cannot be switched off.
-- **Everybody**, when you switch on *Second factor required for everybody* under *Settings → Sign-in*. The change is
+- **Everybody**, when you switch on *Second factor required for everybody* under *Settings → Sign-in*. Switching it off
+  asks for a fresh passkey or authenticator code. The change is
   written to the [audit log](/tesserarr/admin/audit-log/).
 
 **A factor an account has is always asked for.** An account with a confirmed authenticator app or a passkey has to
@@ -101,11 +102,13 @@ All of them must be 0. OIDC client secrets have no such date: save each provider
 
 ## When someone lost their device
 
-On the user's detail page, under *Second factor (MFA)*: **Remove factor and issue recovery invitation**. You choose the
+On the user's detail page, under *Second factor (MFA)*: **Remove factor and issue recovery invitation**. It asks for a
+fresh passkey or authenticator code. You choose the
 authenticator app, one passkey or all of them. In one step:
 
 1. the factor is removed,
-2. a [recovery invitation](/tesserarr/admin/invitations/) for the account is issued (shown once, mailed on request),
+2. a [recovery invitation](/tesserarr/admin/invitations/) for the account is issued (shown once, mailed on request);
+   older open recovery links of the account are revoked, and a confirmed address is told that a link was issued,
 3. the account is signed out everywhere, its "remember me" sign-ins end,
 4. its recovery codes go with its last second factor,
 5. what the person had begun and not finished goes too: a set-up of the authenticator app waiting for its first code, an open
@@ -116,16 +119,18 @@ Never one without the other: a factor is only removed together with a recovery i
 `invitations.create` and every permission the account holds; a refused reset is logged as denied and changes nothing.
 Your own factors you change on *My account*.
 
-**What a reset does not remove.** The password, the linked sign-in identities (OIDC, Plex, header), the API tokens and the
-confirmed address of the account stay. If the account was taken over and not just a device lost, a reset alone is not
-enough. After it:
+**What a reset does not remove.** The password, the passkeys you did not select, the linked sign-in identities (OIDC,
+Plex, header), the API tokens, the stored PGP public key and the
+confirmed address of the account stay. API tokens stay only until the recovery invitation is used: redeeming it revokes
+them. If the account was taken over and not just a device lost, a reset alone is not
+enough. Lock the account first (`tesserarr:user:lock`): that signs it out everywhere and revokes its open links. Then:
 
-1. Revoke the account's API tokens (the *API tokens* page lists every account's tokens with `tokens.manage_all`; they
-   stop working while the account is locked, see step 4).
-2. Remove the identities you do not trust and, if the person agrees, have them set a new password (the recovery
-   invitation lets them choose new ways to sign in).
-3. Check the confirmed address and change it if it is not theirs.
-4. Lock the account while you do this (`tesserarr:user:lock`) and unlock it when it is done.
+1. Revoke the account's API tokens (the *API tokens* page lists every account's tokens with `tokens.manage_all`).
+2. Check the confirmed address and the PGP key: recovery mail goes to that address, encrypted to that key.
+3. Unlock the account and only then reset the factor, choosing all of them, so the recovery link is made after the
+   cleanup.
+4. Once the person is back in: have them remove identities and passkeys they do not know, replace or remove the PGP
+   key under *Encryption*, and set a new password.
 
 The recovery invitation is valid for a limited time and can be revoked: until it is used, the account has no way
 back in other than the ones listed above.

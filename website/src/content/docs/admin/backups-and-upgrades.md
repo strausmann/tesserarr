@@ -187,7 +187,8 @@ It always ends, in the restored database:
 
 - every session and every "remember me", wherever sessions are kept: everybody signs in again,
 - open invitations, recovery links and setup links,
-- links to confirm an address, requests to link an identity, and mails that still wait to be sent.
+- links to confirm an address, the address changes waiting for them, requests to link an identity, and mails that
+  still wait to be sent.
 
 It then compares with the database that was in use, which it only reads and reads in full before the backup is loaded,
 and takes over:
@@ -219,9 +220,9 @@ sign-in method is switched on only when the link is issued.
 **PGP keys.** The key of the backup stays only when the account holds the same one today. Where it holds another one today,
 that one is taken over and checked again. Where today's key cannot be taken over (unreadable, expired, revoked), the
 restored account has no key and **nothing is mailed to it until it stores one**, whatever the setting for accounts
-without a key says. The account's Account page says so: there its owner stores a key, or goes on without one after a
-fresh confirmation, and then the setting for accounts without a key applies again. The page of the account under Users
-shows the hold too. A key its owner removed since the backup stays removed,
+without a key says. The account's Account page says so. There its owner stores a key; where mail without a key is sent,
+they can also go on without one after a fresh confirmation. Where it is not sent, only a key helps. The page of the
+account under Users shows the hold too. A key its owner removed since the backup stays removed,
 as does the key of an account removed since. The command names each such account. When mail without a key is withheld
 today, it stays withheld, whatever the backup says.
 

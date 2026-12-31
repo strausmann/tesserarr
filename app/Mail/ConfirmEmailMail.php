@@ -22,7 +22,7 @@ use SensitiveParameter;
  * recipient and the link. Encrypted to the account's key when it has one
  * (task 10a).
  */
-final class ConfirmEmailMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
+final class ConfirmEmailMail extends Mailable implements EncryptableMail, ShouldBeEncrypted, ShouldQueue
 {
     use ComposesAppMail, Queueable, SerializesModels, TranslatesDeliveryFailures;
 

@@ -22,9 +22,11 @@ use App\Identity\Oidc\OidcProviderLogos;
 use App\Invitations\InvitationService;
 use App\Invitations\Reservation;
 use App\Mail\ConfirmEmailMail;
+use App\Mail\WithoutKeyPolicy;
 use App\MediaShares\MediaShare;
 use App\MediaShares\Plex\PlexImportPrefix;
 use App\Mfa\ConfirmationProofs;
+use App\Mfa\EnableTwoFactorWithoutFortifyCodes;
 use App\Mfa\ProofKind;
 use App\Mfa\RecoveryCodes;
 use App\Mfa\SecurityAction;
@@ -189,7 +191,7 @@ function auditedRouteCalls(): array
         ],
         'users.role' => [
             'setup' => fn () => ['user' => $friend(), 'operator' => $operator()],
-            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->put("/users/{$c['user']->id}/role", ['role' => Roles::OPERATOR]),
+            'call' => fn (array $c) => $confirmed($c['operator'])->put("/users/{$c['user']->id}/role", ['role' => Roles::OPERATOR]),
             'expect' => $onUser(AuditAction::RoleAssigned),
         ],
         'users.destroy' => [
@@ -214,12 +216,12 @@ function auditedRouteCalls(): array
         ],
         'roles.update' => [
             'setup' => fn () => ['role' => Role::create(['name' => 'editors', 'guard_name' => Roles::GUARD]), 'operator' => $operator()],
-            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->put("/roles/{$c['role']->id}", ['permissions' => ['audit.view']]),
+            'call' => fn (array $c) => $confirmed($c['operator'])->put("/roles/{$c['role']->id}", ['permissions' => ['audit.view']]),
             'expect' => $onRole(AuditAction::RoleChanged),
         ],
         'roles.destroy' => [
             'setup' => fn () => ['role' => Role::create(['name' => 'leavers', 'guard_name' => Roles::GUARD]), 'operator' => $operator()],
-            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->delete("/roles/{$c['role']->id}"),
+            'call' => fn (array $c) => $confirmed($c['operator'])->delete("/roles/{$c['role']->id}"),
             'expect' => $onRole(AuditAction::RoleDeleted),
         ],
         'setup.skip' => [
@@ -452,6 +454,8 @@ function auditedRouteCalls(): array
         'settings.mail.test' => [
             'setup' => function () {
                 readySmtpAccount(closedPort());
+                // The policy call above may have switched plain mail off (ADR-0030).
+                app(Settings::class)->set(WithoutKeyPolicy::SETTING, WithoutKeyPolicy::SendPlain->value, Actor::cli('test'));
 
                 return ['operator' => User::factory()->operator()->withConfirmedEmail()->create()];
             },
@@ -477,12 +481,16 @@ function auditedRouteCalls(): array
             'setup' => function () use ($friend) {
                 $user = $friend();
                 $secret = (new Google2FA)->generateSecretKey();
-                $user->forceFill(['two_factor_secret' => encrypt($secret)])->save();
+                $stored = encrypt($secret);
+                $user->forceFill(['two_factor_secret' => $stored])->save();
 
-                return ['user' => $user, 'secret' => $secret];
+                return ['user' => $user, 'secret' => $secret, 'begun' => hash('sha256', $stored)];
             },
             'call' => fn (array $c) => test()->actingAs($c['user'], 'web')
-                ->withSession(['confirmation.flows' => ['setup_totp' => confirmedFor($c['user'], SecurityAction::SetupTotp)['confirmation.proofs']['setup_totp']]])
+                ->withSession([
+                    EnableTwoFactorWithoutFortifyCodes::BEGUN => $c['begun'],
+                    'confirmation.flows' => ['setup_totp' => confirmedFor($c['user'], SecurityAction::SetupTotp)['confirmation.proofs']['setup_totp']],
+                ])
                 ->postJson('/user/confirmed-two-factor-authentication', ['code' => (new Google2FA)->getCurrentOtp($c['secret'])]),
             'expect' => $onUser(AuditAction::TotpEnabled),
         ],

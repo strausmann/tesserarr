@@ -16,6 +16,12 @@ const inertia = vi.hoisted(() => ({
     },
 }));
 
+// A fresh confirmation is given at once here; the dialog has its own tests.
+vi.mock('@/lib/confirmation.svelte', async (original) => ({
+    ...(await original()),
+    ensureConfirmed: vi.fn(() => Promise.resolve(true)),
+}));
+
 vi.mock('@inertiajs/svelte', async (original) => ({
     ...(await original<Record<string, unknown>>()),
     page: inertia.page,
@@ -113,7 +119,7 @@ describe('My account', () => {
 
         void unmount(app!);
         document.body.innerHTML = '';
-        await render(Index, indexProps({ mailHold: { kept: 'nothing' } }));
+        await render(Index, indexProps({ mailHold: { releasable: true } }));
         expect(document.getElementById('h-mail-hold')).not.toBeNull();
     });
 
@@ -421,27 +427,18 @@ describe('User detail', () => {
 
         void unmount(app!);
         document.body.innerHTML = '';
-        await render(UserDetail, props({ mailHold: { kept: 'nothing' } }), {
+        await render(UserDetail, props({ mailHold: { releasable: true } }), {
             permissions: ['users.view'],
         });
         expect(document.body.textContent).toContain('users.detail.mail_held');
 
         void unmount(app!);
         document.body.innerHTML = '';
-        await render(UserDetail, props({ mailHold: { kept: 'everything' } }), {
+        await render(UserDetail, props({ mailHold: { releasable: false } }), {
             permissions: ['users.view'],
         });
         expect(document.body.textContent).toContain(
             'users.detail.mail_held_key_only',
-        );
-
-        void unmount(app!);
-        document.body.innerHTML = '';
-        await render(UserDetail, props({ mailHold: { kept: 'links' } }), {
-            permissions: ['users.view'],
-        });
-        expect(document.body.textContent).toContain(
-            'users.detail.mail_held_links',
         );
     });
 
@@ -583,12 +580,35 @@ describe('User detail', () => {
         select.dispatchEvent(new Event('change', { bubbles: true }));
         flushSync();
         save.click();
+        await new Promise((resolve) => setTimeout(resolve));
 
         expect(inertia.router.put).toHaveBeenCalledWith(
             '/users/7/role',
             { role: 'operator' },
             expect.anything(),
         );
+    });
+
+    it('changes no role when the confirmation is cancelled', async () => {
+        const confirm = vi.fn(() => Promise.resolve(false));
+        await render(
+            UserDetail,
+            props({ roles: ['operator', 'user'], confirm }),
+            { permissions: ['users.manage'] },
+        );
+        const select =
+            document.querySelector<HTMLSelectElement>('#role-select')!;
+        select.value = 'operator';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        flushSync();
+        button('users.save_role')!.click();
+        await new Promise((resolve) => setTimeout(resolve));
+
+        expect(confirm).toHaveBeenCalledWith(
+            'change_role',
+            'confirmation.action.change_role',
+        );
+        expect(inertia.router.put).not.toHaveBeenCalled();
     });
 
     it('locks only after a question in the danger zone, and can be cancelled', async () => {

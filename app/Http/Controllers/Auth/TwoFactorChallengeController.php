@@ -42,6 +42,13 @@ final class TwoFactorChallengeController extends Controller
             return app(FailedTwoFactorLoginResponse::class)->toResponse($request);
         }
 
+        // A new password, a lock or a recovery since the password was checked: start again.
+        if ($request->session()->get('login.epoch') !== (int) ($user->getAttributes()['sign_in_epoch'] ?? 0)) {
+            $request->session()->forget(['login.id', 'login.remember', 'login.epoch']);
+
+            return app(FailedTwoFactorLoginResponse::class)->toResponse($request);
+        }
+
         $recovery = (string) $request->input('recovery_code', '');
         $passed = $recovery !== ''
             ? $this->codes->consume($user, $recovery)
@@ -51,7 +58,7 @@ final class TwoFactorChallengeController extends Controller
 
             return app(FailedTwoFactorLoginResponse::class)->toResponse($request);
         }
-        $request->session()->forget('login.id');
+        $request->session()->forget(['login.id', 'login.epoch']);
 
         event(new ValidTwoFactorAuthenticationCodeProvided($user));
         $this->guard->login($user, $request->remember());

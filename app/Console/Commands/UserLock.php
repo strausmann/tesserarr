@@ -7,13 +7,13 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Accounts\AccountContainment;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Audit\AuditOutcome;
 use App\Authorization\LastOperatorProtected;
 use App\Authorization\RoleGuard;
-use App\Broadcasting\LiveConnections;
 use App\Console\Commands\Concerns\FindsAccounts;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -28,7 +28,7 @@ final class UserLock extends Command
 
     protected $description = 'Lock an account: it is signed out and cannot sign in or use its tokens; keeps at least one active operator';
 
-    public function handle(RoleGuard $guard, AuditLogger $audit, LiveConnections $live): int
+    public function handle(RoleGuard $guard, AuditLogger $audit, AccountContainment $containment): int
     {
         $user = $this->findNamedAccount($this->argument('username'), $this->option('id'));
         if ($user === null) {
@@ -38,13 +38,17 @@ final class UserLock extends Command
         $actor = Actor::console();
 
         try {
-            DB::transaction(function () use ($guard, $audit, $actor, $user): void {
+            $ended = DB::transaction(function () use ($guard, $audit, $actor, $user, $containment): int {
+                // The links before the accounts (ADR-0025).
+                $containment->hold($user);
                 // The account first, as on every path: the operator guard
                 // counts after this lock, so a concurrent role change of this
                 // account is finished (and counted) or waits.
                 $guard->lockAccounts([$user]);
                 $guard->assertKeepsAnOperator(fn () => $user->forceFill(['locked_at' => now()])->save());
                 $audit->record(AuditAction::UserLocked, $actor, $user);
+
+                return $containment->contain($user, $actor);
             }, 3);
         } catch (LastOperatorProtected) {
             $audit->record(AuditAction::UserLocked, $actor, $user, [], AuditOutcome::Denied);
@@ -53,8 +57,8 @@ final class UserLock extends Command
             return self::FAILURE;
         }
 
-        $live->close((int) $user->getKey());
         $this->info(sprintf('Account %s locked.', $this->describe($user)));
+        $this->info(sprintf('Open invitation links revoked: %d.', $ended));
 
         return self::SUCCESS;
     }

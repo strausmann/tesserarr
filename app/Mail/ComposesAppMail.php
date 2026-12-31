@@ -50,8 +50,18 @@ trait ComposesAppMail
         return $this;
     }
 
+    public function recipientAccount(): ?int
+    {
+        return $this->accountId;
+    }
+
     /** The armored public key of the recipient, or null. */
     abstract protected function recipientKey(): ?string;
+
+    public function isEncrypted(): bool
+    {
+        return $this->recipientKey() !== null;
+    }
 
     /** @return list<FailWithoutRetry> */
     public function middleware(): array

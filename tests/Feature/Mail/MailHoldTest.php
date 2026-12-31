@@ -11,6 +11,8 @@ use App\Audit\AuditEntry;
 use App\Mail\ConfirmEmailMail;
 use App\Mail\MailSetup;
 use App\Mail\MailSetupFailed;
+use App\Mail\OutgoingMail;
+use App\Mail\SignInPausedMail;
 use App\Mail\WithoutKeyPolicy;
 use App\Mfa\SecurityAction;
 use App\Models\User;
@@ -41,35 +43,35 @@ function releases(): int
     return AuditEntry::query()->where('action', AuditAction::PgpHoldReleased->value)->count();
 }
 
-it('tells owner and operator the same about what the instance keeps back anyway', function (WithoutKeyPolicy $policy, string $kept) {
+it('tells owner and operator the same about whether going on without a key helps', function (WithoutKeyPolicy $policy, bool $releasable) {
     app(Settings::class)->set(WithoutKeyPolicy::SETTING, $policy->value, Actor::console());
     $operator = User::factory()->operator()->create();
 
     $this->actingAs($this->user)->get('/account')->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->where('mailHold.kept', $kept));
+        ->assertInertia(fn (Assert $page) => $page->where('mailHold.releasable', $releasable));
     $this->actingAs($operator)->get('/users/'.$this->user->id)->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->where('mailHold.kept', $kept));
+        ->assertInertia(fn (Assert $page) => $page->where('mailHold.releasable', $releasable));
 
     DB::table('users')->where('id', $this->user->id)->update(['mail_held_at' => null]);
     $this->actingAs($this->user->refresh())->get('/account')->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('mailHold', null));
     $this->actingAs($operator)->get('/users/'.$this->user->id)->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('mailHold', null));
-})->with([[WithoutKeyPolicy::SendPlain, 'nothing'], [WithoutKeyPolicy::Withhold, 'links']]);
+})->with([[WithoutKeyPolicy::SendPlain, true], [WithoutKeyPolicy::Withhold, false]]);
 
-it('says "everything is kept back" exactly when going on without a key would let no mail out', function (WithoutKeyPolicy $policy) {
-    // Ties what the pages say to what the mail code does: a rule that widens `withhold` turns this red.
+it('offers going on without a key exactly when that lets a mail out', function (WithoutKeyPolicy $policy) {
+    // Ties what the pages say to what the mail code does.
     config(['mail.default' => 'tesserarr']);
     readySmtpAccount(closedPort());
     Mail::fake();
     app(Settings::class)->set(WithoutKeyPolicy::SETTING, $policy->value, Actor::console());
     app(Settings::class)->set(AccountEmailPolicy::SETTING, true, Actor::console());
-    $kept = WithoutKeyPolicy::keptBack(app(Settings::class));
+    $releasable = WithoutKeyPolicy::releaseHelps(app(Settings::class));
     DB::table('users')->where('id', $this->user->id)->update(['mail_held_at' => null]);
 
     rescue(fn () => app(EmailConfirmation::class)->request($this->user->refresh(), 'sam@example.invalid', Actor::user($this->user)), report: false);
 
-    expect(Mail::queued(ConfirmEmailMail::class)->isEmpty())->toBe($kept === 'everything');
+    expect(Mail::queued(ConfirmEmailMail::class)->isNotEmpty())->toBe($releasable);
 })->with([WithoutKeyPolicy::SendPlain, WithoutKeyPolicy::Withhold]);
 
 it('lets the owner go on without a key, after a fresh confirmation', function () {
@@ -87,7 +89,8 @@ it('lets the owner go on without a key, after a fresh confirmation', function ()
     expect(releases())->toBe(1);
 });
 
-it('names the hold, not a broken key, when the test mail is refused', function () {
+it('names the hold, not a broken key or the setting, when the test mail is refused', function (WithoutKeyPolicy $policy) {
+    app(Settings::class)->set(WithoutKeyPolicy::SETTING, $policy->value, Actor::console());
     config(['mail.default' => 'tesserarr']);
     readySmtpAccount(closedPort());
     Mail::fake();
@@ -99,7 +102,7 @@ it('names the hold, not a broken key, when the test mail is refused', function (
     expect(trans('mail.error.held'))->not->toBe('mail.error.held')
         ->and(trans('mail.error.held', locale: 'de'))->not->toBe('mail.error.held');
     Mail::assertNothingSent();
-});
+})->with([WithoutKeyPolicy::SendPlain, WithoutKeyPolicy::Withhold]);
 
 it('does not tell the console that a mail was sent when it is held back', function () {
     config(['mail.default' => 'tesserarr']);
@@ -113,4 +116,18 @@ it('does not tell the console that a mail was sent when it is held back', functi
         ->doesntExpectOutputToContain('queued for mail')
         ->assertSuccessful();
     Mail::assertNothingQueued();
+});
+
+it('does not queue a mail for a held account, and says so', function () {
+    config(['mail.default' => 'tesserarr']);
+    readySmtpAccount(closedPort());
+    Mail::fake();
+    $mail = fn () => (new SignInPausedMail($this->user->username, '12:00', null, false))->forAccount($this->user->id);
+
+    expect(app(OutgoingMail::class)->queue('sam@example.invalid', 'en', $mail()))->toBeFalse();
+    Mail::assertNothingQueued();
+
+    DB::table('users')->where('id', $this->user->id)->update(['mail_held_at' => null]);
+    expect(app(OutgoingMail::class)->queue('sam@example.invalid', 'en', $mail()))->toBeTrue();
+    Mail::assertQueued(SignInPausedMail::class, 1);
 });
