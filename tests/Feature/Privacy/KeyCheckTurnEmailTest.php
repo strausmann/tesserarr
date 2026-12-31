@@ -6,21 +6,15 @@
 declare(strict_types=1);
 
 use App\Audit\Actor;
-use App\Audit\AuditAction;
-use App\Audit\AuditEntry;
-use App\Invitations\InvitationKind;
-use App\Invitations\InvitationService;
 use App\Mail\ConfirmEmailMail;
 use App\Mail\KeyCheck;
-use App\Mail\RecoveryLinkIssuedMail;
+use App\Mail\KeyCheckFailed;
 use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Privacy\EmailConfirmation;
 use App\Settings\Settings;
-use Database\Seeders\RolesSeeder;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Tests\Support\Mail\TestKeys;
 
@@ -98,72 +92,15 @@ it('lets the next request through once the check of the account has ended, and n
     }
 });
 
-/** A recovery link issued by a signed-in operator for an account with a confirmed address and the stored $key. */
-function recoveryLinkWithKey(string $key, ?Closure $before = null): void
-{
-    (new RolesSeeder)->run();
-    $operator = User::factory()->operator()->create();
-    $target = User::factory()->withConfirmedEmail('sam@example.invalid')->create();
-    $target->forceFill(['pgp_public_key' => trim($key)])->save();
-    test()->actingAs($operator);
-    $before?->__invoke($operator);
-    app(InvitationService::class)->issue(Actor::user($operator), InvitationKind::Recovery, $target);
-}
-
-it('announces a recovery link also when the key could not be checked just now: the worker checks again', function (Closure $busy) {
-    recoveryLinkWithKey($this->public, $busy);
-
-    Mail::assertQueued(RecoveryLinkIssuedMail::class, fn (RecoveryLinkIssuedMail $mail) => $mail->hasTo('sam@example.invalid') && $mail->isEncrypted());
-    expect(AuditEntry::query()->where('action', AuditAction::MailWithheldNoKey->value)->count())->toBe(0);
-})->with([
-    'a check of the issuer runs already' => [function (User $operator): void {
-        countedChecks();
-        Cache::lock("pgp-key-check:account:{$operator->id}", 60)->get();
-    }],
-    'the check comes to no end' => [function (): void {
-        app()->instance(KeyCheck::class, new KeyCheck(script: '/nonexistent'));
-    }],
-]);
-
-it('withholds the announcement only for a key that certainly cannot be used, and says so in the audit log', function () {
-    recoveryLinkWithKey(TestKeys::pair('expired')[0]);
-
-    Mail::assertNotQueued(RecoveryLinkIssuedMail::class);
-    $entry = AuditEntry::query()->where('action', AuditAction::MailWithheldNoKey->value)->sole();
-    expect(json_encode($entry->toArray()))->toContain('recovery_notice')->toContain('expired');
-});
-
-it('refuses to check or to seal inside a transaction', function () {
-    foreach ([fn (KeyCheck $check) => $check->facts(trim($this->public)), fn (KeyCheck $check) => $check->seal(trim($this->public), 'hello')] as $call) {
-        expect(fn () => DB::transaction(fn () => $call(app(KeyCheck::class))))->toThrow(LogicException::class);
-    }
-});
-
-it('checks the key for the announcement only after the outermost transaction, and announces nothing for one that fails', function () {
-    $checks = countedChecks();
-    $inside = null;
-    try {
-        DB::transaction(function () use ($checks, &$inside) {
-            recoveryLinkWithKey($this->public);
-            $inside = $checks();
-            throw new RuntimeException('the change around the link fails');
-        });
-    } catch (RuntimeException) {
-    }
-    expect($inside)->toBe(0)->and($checks())->toBe(0);
-    Mail::assertNothingQueued();
-
-    DB::transaction(function () use (&$inside, $checks) {
-        recoveryLinkWithKey($this->public);
-        $inside = $checks();
-    });
-    expect($inside)->toBe(0)->and($checks())->toBe(1);
-    Mail::assertQueued(RecoveryLinkIssuedMail::class);
-});
-
-it('does not count the sealing of a mail as a check of the account', function () {
+it('counts the sealing of a mail as the check of the account', function () {
     $this->actingAs($this->user);
-    Cache::lock("pgp-key-check:account:{$this->user->id}", 60)->get();
+    $lock = Cache::lock("pgp-key-check:account:{$this->user->id}", 60);
+    $lock->get();
 
-    expect(app(KeyCheck::class)->seal(trim($this->public), 'hello'))->toContain('BEGIN PGP MESSAGE');
+    expect(fn () => app(KeyCheck::class)->seal(trim($this->public), 'hello'))->toThrow(fn (KeyCheckFailed $e) => expect($e->running)->toBeTrue());
+
+    $lock->release();
+    expect(app(KeyCheck::class)->seal(trim($this->public), 'hello'))->toContain('BEGIN PGP MESSAGE')
+        // Given back after the seal.
+        ->and(Cache::lock("pgp-key-check:account:{$this->user->id}", 60)->get())->toBeTrue();
 });

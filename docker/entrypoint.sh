@@ -48,7 +48,7 @@ case "$command" in
         ;;
     worker)
         need worker central
-        # Two queue workers, because a rescan of a folder (task 21) may run over an hour and must not hold back the
+        # Two queue workers (three with another queue, below), because a rescan of a folder (task 21) may run over an hour and must not hold back the
         # mail: one for the queue the application is configured with, one for the `rescans` connection (its own long
         # retry_after, see config/queue.php). Each is kept alive on its own: a worker that ends (--max-time, a crash)
         # starts again after a second, without waiting for the other one to finish a job.
@@ -64,10 +64,17 @@ case "$command" in
         }
         keep_alive php /app/artisan queue:work --sleep=3 --tries=3 --max-time=3600 &
         mail_pid=$!
+        # A mail that is written in the transaction of its cause goes to the `notices` connection when the configured
+        # queue is not a table of the application's database (App\Mail\OutgoingMail::queueWithin): its own worker then.
+        notices_pid=
+        if [ "${QUEUE_CONNECTION:-database}" != database ] || [ -n "${DB_QUEUE_CONNECTION:-}" ]; then
+            keep_alive php /app/artisan queue:work notices --sleep=3 --tries=3 --max-time=3600 --queue=notices &
+            notices_pid=$!
+        fi
         keep_alive php /app/artisan queue:work rescans --sleep=3 --tries=1 --max-time=3600 --queue=rescans &
         rescan_pid=$!
-        # The container ends only after both workers have: a stop does not cut a mail or a rescan in half.
-        trap 'kill "$mail_pid" "$rescan_pid" 2>/dev/null; wait "$mail_pid" "$rescan_pid" 2>/dev/null; exit 0' TERM INT
+        # The container ends only after every worker has: a stop does not cut a mail or a rescan in half.
+        trap 'kill "$mail_pid" "$rescan_pid" $notices_pid 2>/dev/null; wait "$mail_pid" "$rescan_pid" $notices_pid 2>/dev/null; exit 0' TERM INT
         wait
         exit 0
         ;;

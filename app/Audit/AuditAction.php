@@ -53,6 +53,9 @@ enum AuditAction: string
     // The queue gave that mail up (context: the reason word).
     case InvitationMailFailed = 'invitation.mail_failed';
     case MailWithheldNoKey = 'mail.withheld_no_key';
+    /** The notice about a recovery link (ADR-0030): it went out, or it never will. Withheld for a key: MailWithheldNoKey. */
+    case RecoveryNoticeSent = 'mail.recovery_notice_sent';
+    case RecoveryNoticeFailed = 'mail.recovery_notice_failed';
     case MailSettingsChanged = 'mail.update';
     case MailSignInStarted = 'mail.signin';
     case MailConnected = 'mail.connect';

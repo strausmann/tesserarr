@@ -26,6 +26,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -455,6 +456,19 @@ it('sends a test mail to the own address and reports a failure by its reason', f
 
     $friendless = User::factory()->operator()->create();
     ($this->as)($friendless)->post('/settings/mail/test')->assertSessionHasErrors(['test' => __('mail.error.no_own_address')]);
+});
+
+it('sends no test mail while a check of the own key runs already', function () {
+    $sink = new SmtpSink;
+    readySmtpAccount($sink->port);
+    [$public] = TestKeys::pair();
+    $this->operator->forceFill(['pgp_public_key' => trim($public)])->save();
+    Cache::lock("pgp-key-check:account:{$this->operator->id}", 60)->get();
+
+    ($this->as)()->post('/settings/mail/test')->assertRedirect()->assertSessionHasErrors(['test' => __('mail.error.key_running')]);
+    $sink->stop();
+
+    expect($sink->received())->toBeNull();
 });
 
 it('reports an own key that no longer encrypts instead of failing', function (string $kind) {

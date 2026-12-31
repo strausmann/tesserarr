@@ -175,6 +175,13 @@ key cannot ask for the mail that confirms an address (the request is refused wit
 a passkey or an authenticator app), the notices to an account (a recovery link was issued, the address changes) are not
 sent, and the test mail is refused.
 
+**The notice about a recovery link** goes into the queue together with the link, so it is not lost when the web process
+ends right afterwards. The queue worker checks the key and sends it, and the audit log says how it ended:
+`mail.recovery_notice_sent`, `mail.withheld_no_key` (no key and **Do not send**, a held account, or a key that no longer
+encrypts, with the reason) or `mail.recovery_notice_failed` (no confirmed address, no mail account, or the queue gave
+it up, with the reason). With another `QUEUE_CONNECTION` than `database`, or with `DB_QUEUE_CONNECTION` set, this notice
+still uses the application's database, and the worker container starts one more process for it.
+
 An account that a restore holds back ([Backups and upgrades](/tesserarr/admin/backups-and-upgrades/)) is treated the
 same way, whatever the setting says: nothing is mailed to it unencrypted until it stores a key or, where mail without a
 key is sent at all, its owner goes on without one.

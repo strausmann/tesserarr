@@ -446,11 +446,16 @@ final class MailSetup
         // it is built: checked first, so the page names the reason.
         if ($operator->pgp_public_key !== null) {
             try {
-                RecipientKey::assertUsable($operator->pgp_public_key);
+                RecipientKey::assertUsable($operator->pgp_public_key, tellRunning: true);
             } catch (InvalidRecipientKey $invalid) {
                 $this->audit->record(AuditAction::MailTested, $by, $account, ['transport' => $account->transport, 'reason' => 'key_invalid', 'key' => $invalid->reason], AuditOutcome::Denied);
 
                 throw new MailSetupFailed('key_invalid');
+            } catch (KeyCheckFailed) {
+                // A check of this account runs already: the mail would be sealed beside it (KeyCheck).
+                $this->audit->record(AuditAction::MailTested, $by, $account, ['transport' => $account->transport, 'reason' => 'key_running'], AuditOutcome::Denied);
+
+                throw new MailSetupFailed('key_running');
             }
         }
 

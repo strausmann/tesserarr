@@ -193,6 +193,14 @@ abgelehnt, zuerst einen Schlüssel zu hinterlegen, wofür es einen Passkey oder 
 Hinweise an ein Konto (ein Wiederherstellungslink wurde ausgestellt, die Adresse ändert sich) werden nicht verschickt,
 und die Testmail wird abgelehnt.
 
+**Der Hinweis auf einen Wiederherstellungslink** kommt zusammen mit dem Link in die Warteschlange und geht deshalb nicht
+verloren, wenn der Web-Prozess gleich danach endet. Der Warteschlangen-Worker prüft den Schlüssel und sendet ihn, und
+das Audit-Protokoll nennt den Ausgang: `mail.recovery_notice_sent`, `mail.withheld_no_key` (kein Schlüssel und **Nicht
+senden**, ein zurückgehaltenes Konto oder ein Schlüssel, der nicht mehr verschlüsselt, mit Grund) oder
+`mail.recovery_notice_failed` (keine bestätigte Adresse, kein Mailkonto oder von der Warteschlange aufgegeben, mit
+Grund). Mit einer anderen `QUEUE_CONNECTION` als `database` oder mit gesetzter `DB_QUEUE_CONNECTION` nutzt dieser
+Hinweis weiterhin die Datenbank der Anwendung, und der Worker-Container startet dafür einen weiteren Prozess.
+
 Ein Konto, das eine Wiederherstellung zurückhält
 ([Sicherungen und Aktualisierungen](/tesserarr/de/admin/backups-and-upgrades/)), wird genauso behandelt, was auch immer
 die Einstellung sagt: An dieses geht nichts unverschlüsselt, bis es einen Schlüssel hinterlegt oder, wo Mail ohne

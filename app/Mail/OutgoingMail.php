@@ -19,6 +19,9 @@ use Illuminate\Support\Facades\Mail;
  */
 final class OutgoingMail
 {
+    /** The queue connection (and queue) for queueWithin() where the configured queue is not in this database. */
+    public const OUTBOX = 'notices';
+
     public function __construct(private readonly Settings $settings) {}
 
     /** May a mail go to a recipient for whom there is no key: to this account, or to somebody without one? */
@@ -36,5 +39,33 @@ final class OutgoingMail
         Mail::to($address)->locale((string) $locale)->queue($mail->afterCommit());
 
         return true;
+    }
+
+    /**
+     * Writes the job in the caller's transaction, so that the mail and what it
+     * is about are stored together or not at all: nothing that happens after
+     * the commit can lose it. Nothing is judged here (no key check inside a
+     * transaction); the mail applies `mail.without_key` itself when the worker
+     * sends it (JudgedWhenSent).
+     */
+    public function queueWithin(string $address, ?string $locale, Mailable&JudgedWhenSent $mail): void
+    {
+        $mail->beforeCommit();
+        if (! self::queueIsInThisDatabase()) {
+            $mail->onConnection(self::OUTBOX)->onQueue(self::OUTBOX);
+        }
+        Mail::to($address)->locale((string) $locale)->queue($mail);
+    }
+
+    /** Whether the configured queue is a table of the application's own database, so that a job joins its transaction. */
+    private static function queueIsInThisDatabase(): bool
+    {
+        $queue = config('queue.connections.'.config('queue.default'));
+        if (! is_array($queue) || ($queue['driver'] ?? null) !== 'database') {
+            return false;
+        }
+        $database = $queue['connection'] ?? null;
+
+        return $database === null || $database === '' || $database === config('database.default');
     }
 }
