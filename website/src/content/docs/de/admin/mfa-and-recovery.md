@@ -128,7 +128,7 @@ protokolliert und ändert nichts. Deine eigenen Faktoren änderst du unter *Mein
 
 **Was ein Zurücksetzen nicht entfernt.** Das Passwort, die nicht ausgewählten Passkeys, die verknüpften
 Anmelde-Identitäten (OIDC, Plex, Kopfzeile), die
-API-Token, der hinterlegte öffentliche PGP-Schlüssel und die bestätigte Adresse des Kontos bleiben. Wurde das Konto übernommen und nicht nur ein Gerät verloren,
+API-Token, der hinterlegte öffentliche PGP-Schlüssel und die bestätigte Adresse des Kontos bleiben. Die API-Token bleiben nur, bis die Wiederherstellungs-Einladung eingelöst wird: Das Einlösen widerruft sie. Wurde das Konto übernommen und nicht nur ein Gerät verloren,
 genügt das Zurücksetzen allein nicht. Sperre das Konto zuerst (`tesserarr:user:lock`): Das meldet es überall ab und
 widerruft seine offenen Links. Dann:
 

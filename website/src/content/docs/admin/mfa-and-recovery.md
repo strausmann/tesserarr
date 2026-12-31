@@ -121,7 +121,8 @@ Your own factors you change on *My account*.
 
 **What a reset does not remove.** The password, the passkeys you did not select, the linked sign-in identities (OIDC,
 Plex, header), the API tokens, the stored PGP public key and the
-confirmed address of the account stay. If the account was taken over and not just a device lost, a reset alone is not
+confirmed address of the account stay. API tokens stay only until the recovery invitation is used: redeeming it revokes
+them. If the account was taken over and not just a device lost, a reset alone is not
 enough. Lock the account first (`tesserarr:user:lock`): that signs it out everywhere and revokes its open links. Then:
 
 1. Revoke the account's API tokens (the *API tokens* page lists every account's tokens with `tokens.manage_all`).

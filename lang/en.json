@@ -1869,7 +1869,7 @@
     "users.mfa.required_role": "Yes, its role has administrative permissions",
     "users.mfa.reset": "Remove factor and issue recovery invitation",
     "users.mfa.reset_confirm": "Remove and issue invitation",
-    "users.mfa.reset_effect": "The factor is gone at once, :name is signed out everywhere, and the recovery invitation binds a new sign-in method to the account. Shares, tokens and the log stay.",
+    "users.mfa.reset_effect": "The factor is gone at once, :name is signed out everywhere, and the recovery invitation binds a new sign-in method to the account. Shares and the log stay; API tokens are revoked when the invitation is used.",
     "users.mfa.reset_error.failed": "That did not work. Reload the page and try again.",
     "users.mfa.reset_error.not_there": "This factor is no longer there.",
     "users.mfa.reset_error.own_account": "Your own factors are changed on My account.",

@@ -1869,7 +1869,7 @@
     "users.mfa.required_role": "Ja, die Rolle hat Verwaltungsrechte",
     "users.mfa.reset": "Faktor entfernen und Wiederherstellungs-Einladung ausstellen",
     "users.mfa.reset_confirm": "Entfernen und Einladung ausstellen",
-    "users.mfa.reset_effect": "Der Faktor ist sofort weg, :name wird überall abgemeldet, und die Wiederherstellungs-Einladung bindet einen neuen Anmeldeweg an das Konto. Freigaben, Token und Protokoll bleiben.",
+    "users.mfa.reset_effect": "Der Faktor ist sofort weg, :name wird überall abgemeldet, und die Wiederherstellungs-Einladung bindet einen neuen Anmeldeweg an das Konto. Freigaben und Protokoll bleiben; API-Token werden beim Einlösen der Einladung widerrufen.",
     "users.mfa.reset_error.failed": "Das hat nicht geklappt. Lade die Seite neu und versuche es erneut.",
     "users.mfa.reset_error.not_there": "Diesen Faktor gibt es nicht mehr.",
     "users.mfa.reset_error.own_account": "Deine eigenen Faktoren änderst du unter Mein Konto.",
