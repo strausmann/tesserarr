@@ -24,7 +24,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         pending_until: string | null;
         /** Why the mail with the link did not go out, or null. */
         undelivered?:
-            'check' | 'delivery' | 'key' | 'no_key' | 'unknown' | null;
+            | 'check'
+            | 'delivery'
+            | 'key'
+            | 'no_key'
+            | 'unknown'
+            | null;
         entry: {
             allowed: boolean;
             reason: 'switched_off' | 'no_transport' | 'reauth_required' | null;

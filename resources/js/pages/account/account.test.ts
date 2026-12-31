@@ -525,9 +525,9 @@ describe('User detail', () => {
             { permissions: ['users.manage'] },
         );
 
-        expect(
-            document.querySelector('[role="alert"]')?.textContent,
-        ).toContain('users.detail.email_undelivered.key');
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+            'users.detail.email_undelivered.key',
+        );
     });
 
     it.each([
