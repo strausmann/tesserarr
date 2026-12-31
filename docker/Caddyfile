@@ -83,17 +83,30 @@
 
 	encode zstd br gzip
 
-	# The live interface (task 22): the WebSocket of Reverb under /app, forwarded
-	# to the Reverb process (docker/entrypoint.sh, role "reverb"), so that one
-	# public address, and in the tunnel one target, serves the page and its live
-	# updates. Only /app: Reverb's own HTTP API (/apps/...), where the
-	# application announces events with the app secret, is not reachable from
-	# outside. Without a Reverb process the upgrade fails with 502 and the page
-	# falls back to polling. Flushed at once, because a socket is not a download.
-	# https://caddyserver.com/docs/caddyfile/directives/reverse_proxy
-	reverse_proxy /app/* {$REVERB_UPSTREAM:reverb:8081} {
+	# The live interface (task 22): the WebSocket of Reverb, forwarded to the Reverb
+	# process (docker/entrypoint.sh, role "reverb"), so that one public address, and in
+	# the tunnel one target, serves the page and its live updates. Exactly one path,
+	# /app/<app key>: Reverb's own HTTP API (/apps/...), where the application
+	# announces events with the app secret, is not reachable from outside.
+	# The test is on the request line as it was sent (orig_uri): a path matcher reads the
+	# decoded and cleaned path and then forwards the raw one, so /apps/..%2F..%2Fapp/x
+	# would reach Reverb as it stands. Everything else under /app answers 404 here.
+	# Without a Reverb process the upgrade fails with 502 and the page falls back to
+	# polling. Flushed at once, because a socket is not a download.
+	# https://caddyserver.com/docs/caddyfile/matchers#vars-regexp
+	@socket {
+		path /app/*
+		vars_regexp {http.request.orig_uri} ^/app/[A-Za-z0-9_~-][A-Za-z0-9._~-]*(\?.*)?$
+	}
+	reverse_proxy @socket {$REVERB_UPSTREAM:reverb:8081} {
 		flush_interval -1
 	}
+
+	@app_other {
+		path /app /app/*
+		not vars_regexp {http.request.orig_uri} ^/app/[A-Za-z0-9_~-][A-Za-z0-9._~-]*(\?.*)?$
+	}
+	respond @app_other 404
 
 	{$CADDY_SERVER_EXTRA_DIRECTIVES}
 
