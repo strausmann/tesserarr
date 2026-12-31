@@ -170,8 +170,8 @@ it('asks for the key again when the address leads to another place', function ()
     $this->actingAs($this->operator)->put('/admin/connections/move', ['name' => 'Move', 'slug' => 'move', 'base_url' => 'https://a.example.invalid:8989'])->assertSessionHasErrors('api_key');
     $this->actingAs($this->operator)->put('/admin/connections/move', ['name' => 'Move', 'slug' => 'move', 'base_url' => 'http://a.example.invalid:9000'])->assertSessionHasErrors('api_key');
 
-    // The same place with another path keeps the key; with a new key, any place is fine.
-    $this->actingAs($this->operator)->put('/admin/connections/move', ['name' => 'Move', 'slug' => 'move', 'base_url' => 'http://a.example.invalid:8989/sonarr'])->assertSessionDoesntHaveErrors();
+    // Another path is another place as well (ADR-0031); with a new key, any place is fine.
+    $this->actingAs($this->operator)->put('/admin/connections/move', ['name' => 'Move', 'slug' => 'move', 'base_url' => 'http://a.example.invalid:8989/sonarr'])->assertSessionHasErrors('api_key');
     $this->actingAs($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::ConnectionAddress))->put('/admin/connections/move', ['name' => 'Move', 'slug' => 'move', 'base_url' => 'http://new.example.invalid:8989', 'api_key' => 'fresh-key'])->assertSessionDoesntHaveErrors();
 
     expect($c->fresh()->base_url)->toBe('http://new.example.invalid:8989')->and($c->fresh()->api_key)->toBe('fresh-key');
@@ -348,9 +348,9 @@ it('needs a fresh confirmation to change the origin of a connection that holds a
     $this->actingAs($this->operator)->put('/admin/connections/held', [...$form, 'base_url' => 'https://again.example.invalid:8989'])->assertSessionHasErrors('confirmation');
 })->with([ConnectionKind::Sonarr, ConnectionKind::Plex]);
 
-it('needs no confirmation for a rename, a path change or a connection that holds no key', function () {
+it('needs no confirmation for a rename, a trailing slash or a connection that holds no key', function () {
     $c = connectionOf(ConnectionKind::Sonarr, ['slug' => 'calm', 'name' => 'Calm', 'base_url' => 'https://a.example.invalid:8989']);
-    $this->actingAs($this->operator)->put('/admin/connections/calm', ['name' => 'Calmer', 'slug' => 'calm', 'base_url' => 'https://a.example.invalid:8989/sonarr'])->assertSessionDoesntHaveErrors();
+    $this->actingAs($this->operator)->put('/admin/connections/calm', ['name' => 'Calmer', 'slug' => 'calm', 'base_url' => 'https://a.example.invalid:8989/'])->assertSessionDoesntHaveErrors();
 
     $plex = connectionOf(ConnectionKind::Plex, ['slug' => 'bare', 'name' => 'Bare', 'api_key' => null, 'base_url' => 'https://a.example.invalid:32400']);
     $this->actingAs($this->operator)->put('/admin/connections/bare', ['name' => 'Bare', 'slug' => 'bare', 'base_url' => 'https://b.example.invalid:32400'])->assertSessionDoesntHaveErrors();

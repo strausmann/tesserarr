@@ -53,9 +53,11 @@ function startedRun(int $count = 2): array
     return [ConnectionTestRun::begin($ids), $ids];
 }
 
-function runStep(string $run, int $user, int $index): void
+/** $epoch: the sign-in number the account had at the start of the run, by default the one it has now. */
+function runStep(string $run, int $user, int $index, ?int $epoch = null): void
 {
-    (new TestNextConnection($run, $user, $index))->handle(app(ConnectionTester::class));
+    $epoch ??= (int) User::query()->whereKey($user)->value('sign_in_epoch');
+    (new TestNextConnection($run, $user, $index, $epoch))->handle(app(ConnectionTester::class));
 }
 
 beforeEach(function () {
@@ -80,9 +82,10 @@ it('ends before the next step when who started it is locked, or their sign-in wa
     Http::fake();
     $operator = User::factory()->operator()->create();
     [$run] = startedRun();
+    $epoch = $operator->sign_in_epoch;
     $end($operator);
 
-    runStep($run, $operator->id, 0);
+    runStep($run, $operator->id, 0, $epoch);
 
     Http::assertNothingSent();
     Queue::assertNotPushed(TestNextConnection::class);
@@ -315,7 +318,7 @@ it('announces the beginning of a step from the step, while the row is still bein
     Http::fake(['*' => Http::response(versionBody(ConnectionKind::Sonarr, '4.0.11'), 200)]);
     $operator = User::factory()->operator()->create();
     [$run] = startedRun(2);
-    dispatch(new TestNextConnection($run, $operator->id, 0));
+    dispatch(new TestNextConnection($run, $operator->id, 0, $operator->sign_in_epoch));
 
     $this->artisan('queue:work', ['--once' => true, '--tries' => 1])->assertSuccessful();
 

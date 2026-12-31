@@ -9,6 +9,7 @@ use App\Http\Middleware\EnsureLoginMethodEnabled;
 use App\Http\Middleware\ForgetPlainRememberCookie;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\HideUnseenAccounts;
 use App\Http\Middleware\LimitRequestBody;
 use App\Http\Middleware\LimitSatelliteAuthFailures;
 use App\Http\Middleware\LimitTokenPathByAddress;
@@ -121,6 +122,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ValidateCsrfToken::class,
             SubstituteBindings::class,
             SetLocale::class,
+            // Every route with `{user}` (ADR-0038).
+            HideUnseenAccounts::class,
         ]);
 
         // The token path (/api/v1/*) for other systems: a bearer token and
@@ -172,6 +175,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ReturnToSetup::class,
             // After the session (the user's profile), before the page props.
             SetLocale::class,
+            // Every route with `{user}` (ADR-0038).
+            HideUnseenAccounts::class,
             HandleInertiaRequests::class,
             // No `AddLinkHeadersForPreloadedAssets` here: it printed one `Link` entry per script, style and font,
             // each with the nonce of the answer, about 4 KiB. With the policy and the cookies that is more than

@@ -12,6 +12,7 @@ use App\Mail\WithoutKeyPolicy;
 use App\Mfa\MfaPolicy;
 use App\Mfa\UpstreamMfaTrust;
 use App\Models\User;
+use App\Privacy\BlindIndex;
 use App\Privacy\PiiEncrypter;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Connection;
@@ -25,7 +26,7 @@ final readonly class AccessRecords
 {
     /**
      * @param  array<int, string>  $tokens  id => hash
-     * @param  array<int, array{created_at: string, locked: bool, username: string, password: ?string, totp: ?string, pgp: ?string, sealed: ?string, usable: bool, fingerprint: ?string, held: bool}>  $accounts  pgp to held: see key()
+     * @param  array<int, array{created_at: string, locked: bool, username: string, password: ?string, totp: ?string, pgp: ?string, sealed: ?string, usable: bool, fingerprint: ?string, held: bool, address: ?string, addressSealed: ?string, confirmedAt: ?string, addressKnown: bool}>  $accounts  pgp to held: see key(); the rest: see address()
      * @param  array<int, string>  $satellites  id => created_at of those not revoked
      * @param  array<int, array{permissions: list<string>, roles: list<string>}>  $rights
      * @param  array<string, array{user: int, name: string}>  $passkeys  by id and credential
@@ -87,7 +88,7 @@ final readonly class AccessRecords
                     'username' => (string) ($row['username'] ?? ''),
                     'password' => isset($row['password']) ? (string) $row['password'] : null,
                     'totp' => isset($row['two_factor_confirmed_at']) ? (string) ($row['two_factor_secret'] ?? '') : null,
-                ] + self::key($row);
+                ] + self::key($row) + self::address($row);
             }
         }
 
@@ -193,6 +194,38 @@ final readonly class AccessRecords
             $highestEpoch,
             $withholds,
         );
+    }
+
+    /**
+     * The confirmed account address of one account: `address` is what is compared (the address itself, hashed; one
+     * that cannot be read differs from any other), null without a confirmed one. Without the column that says whether
+     * an address is confirmed, nothing can be compared (`addressKnown` false), and `address` is then only set where
+     * the database holds one at all.
+     *
+     * @param  array<array-key, mixed>  $row
+     * @return array{address: ?string, addressSealed: ?string, confirmedAt: ?string, addressKnown: bool}
+     */
+    private static function address(array $row): array
+    {
+        $known = array_key_exists('email_confirmed_at', $row);
+        $address = ['address' => null, 'addressSealed' => null, 'confirmedAt' => null, 'addressKnown' => $known];
+        if (! isset($row['email']) || ($known && $row['email_confirmed_at'] === null)) {
+            return $address;
+        }
+        $address['addressSealed'] = (string) $row['email'];
+        if (! $known) {
+            $address['address'] = 'unknown';
+
+            return $address;
+        }
+        $address['confirmedAt'] = (string) $row['email_confirmed_at'];
+        try {
+            $address['address'] = BlindIndex::of(app(PiiEncrypter::class)->decrypt($address['addressSealed']));
+        } catch (DecryptException) {
+            $address['address'] = 'unreadable';
+        }
+
+        return $address;
     }
 
     /**

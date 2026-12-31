@@ -126,9 +126,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     });
 
     const viaSatellite = $derived(where !== '');
-    const originChanged = $derived(
+    const targetChanged = $derived(
         connection !== null &&
-            originOf(address) !== originOf(connection.base_url),
+            targetOf(address) !== targetOf(connection.base_url),
     );
     const dirty = $derived(
         connection !== null &&
@@ -145,12 +145,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const keyField = $derived(!viaSatellite);
     // Plex has no key to type: another address drops the stored token, and the person signs in again or pastes one.
     const needsKeyAgain = $derived(
-        keyField && kind !== 'plex' && !isNew && originChanged && key === '',
+        keyField && kind !== 'plex' && !isNew && targetChanged && key === '',
     );
     const dropsPlexToken = $derived(
         kind === 'plex' &&
             !isNew &&
-            originChanged &&
+            targetChanged &&
             key === '' &&
             (connection?.has_key ?? false),
     );
@@ -161,9 +161,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             !connection.base_url.toLowerCase().startsWith('https://'),
     );
 
-    function originOf(value: string): string {
+    function targetOf(value: string): string {
         try {
-            return new URL(value).origin;
+            // As the server compares (ConnectionAddress::sameAddress): origin and path, a trailing slash does not count.
+            const url = new URL(value);
+
+            return url.origin + url.pathname.replace(/\/+$/, '');
         } catch {
             return value;
         }
@@ -192,7 +195,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         const satelliteChanged =
             viaSatellite &&
             (connection === null ||
-                originChanged ||
+                targetChanged ||
                 where !== String(connection.via_satellite_id ?? ''));
         if (
             satelliteChanged &&
@@ -207,7 +210,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         if (
             !viaSatellite &&
             !isNew &&
-            originChanged &&
+            targetChanged &&
             (connection?.has_key ?? false) &&
             !(await ensureConfirmed(
                 'connection_address',
@@ -257,7 +260,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         const satelliteMoved =
             viaSatellite &&
             (connection === null ||
-                originChanged ||
+                targetChanged ||
                 where !== String(connection.via_satellite_id ?? ''));
         if (
             satelliteMoved &&
@@ -634,7 +637,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         </button>
                     {/if}
                 </div>
-                {#if originChanged}
+                {#if targetChanged}
                     <p class="tr-error" role="alert">
                         {t('connections.key_new_address')}
                     </p>

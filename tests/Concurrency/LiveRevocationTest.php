@@ -177,7 +177,7 @@ it('keeps a socket with the account of its first subscription', function () {
     [$watcher, $client, $subscription] = heldSignature($this->port);
     expect(subscribeAndListen($client, $subscription))->toBe(['pusher_internal:subscription_succeeded', true]);
     $other = User::factory()->operator()->create(['username' => 'op-one']);
-    $data = (string) json_encode(['user_id' => (string) $other->id, 'epoch' => 0]);
+    $data = (string) json_encode(['user_id' => (string) $other->id, 'epoch' => (int) $other->sign_in_epoch]);
 
     // A signature the application really gave the other account for this very socket.
     $client->send('pusher:subscribe', ['channel' => 'private-satellites', 'auth' => signedByApp($client, 'private-satellites', $data), 'channel_data' => $data]);

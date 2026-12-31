@@ -59,7 +59,22 @@ it('refuses addresses that are no plain https url', function (string $url, strin
     ['https://idp.example.org\\@evil.example.net/', ProviderAddressRefused::MALFORMED],
     // A trailing dot: curl would connect to another name than the pinned one (Codex review).
     ['https://idp.example.org./token', ProviderAddressRefused::MALFORMED],
+    // curl rewrites these and asks DNS for the result, past the pin: refused here, not only by Guzzle.
+    'a percent escape' => ['https://%69dp.example.org/', ProviderAddressRefused::MALFORMED],
+    'a fullwidth letter' => ["https://\u{FF49}dp.example.org/", ProviderAddressRefused::MALFORMED],
+    'an international name' => ["https://b\u{00FC}cher.example.org/", ProviderAddressRefused::MALFORMED],
+    'a control character' => ["https://idp\x01.example.org/", ProviderAddressRefused::MALFORMED],
+    'a space' => ['https://idp .example.org/', ProviderAddressRefused::MALFORMED],
+    'one number' => ['https://2130706433/', ProviderAddressRefused::MALFORMED],
+    'a short address' => ['https://127.1/', ProviderAddressRefused::MALFORMED],
+    'a hex part' => ['https://0x7f.1/', ProviderAddressRefused::MALFORMED],
+    'octal parts' => ['https://0177.0.0.1/', ProviderAddressRefused::MALFORMED],
+    'a leading hyphen' => ['https://-idp.example.org/', ProviderAddressRefused::MALFORMED],
 ]);
+
+it('takes an international name in its xn-- form', function () {
+    expect(policyWith([])->checkSyntax('https://xn--bcher-kva.example.org/')['host'])->toBe('xn--bcher-kva.example.org');
+});
 
 it('refuses an issuer that is an address of the own network', function (string $url) {
     expect(refusal(fn () => policyWith([])->checkSyntax($url)))->toBe(ProviderAddressRefused::PRIVATE_ADDRESS);

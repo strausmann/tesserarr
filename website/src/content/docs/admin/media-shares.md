@@ -27,7 +27,10 @@ overlapping a share, forbidden, outside the allowed folders, or twice in the lis
 - A server that does not answer shows its own error and a retry; the other servers stay usable, and **Create by hand**
   is always one click away.
 - One folder is the root of **one** share. A second share on the same real folder is refused; a share inside or above
-  another one is allowed and marked.
+  another one is allowed and marked. It then holds the folders of the other share as well, so a grant on the outer share
+  reaches them too. The import marks such a row as **Overlaps**; the form by hand says it under the folder field and
+  again after creating. Under the field only the typed text is compared: a path through a symbolic link is named after
+  creating only.
 - System folders (`/etc`, `/usr`, `/proc` and others) and the folders of Tesserarr itself (application, storage,
   database, backups) are closed for shares, including everything above or below them, in the import and in the form by
   hand. `TESSERARR_SHARE_ROOTS` limits shares to the folders you list ([Configuration](/tesserarr/install/configuration/)).

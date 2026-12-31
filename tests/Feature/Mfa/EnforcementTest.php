@@ -507,13 +507,14 @@ it('signs the account out everywhere when an operator resets a factor, whatever 
     withConfirmedTotp($sam);
 
     $this->actingAs($sam)->get('/account')->assertOk();
+    $epoch = $sam->refresh()->sign_in_epoch;
     app(FactorReset::class)->reset($operator, $sam, 'all');
 
     // Sam's open session is gone on its next request, and "remember me" with it.
     $this->get('/account')->assertRedirect(route('login'));
     $this->assertGuest('web');
     expect($sam->refresh()->remember_token)->toBeNull()
-        ->and($sam->sign_in_epoch)->toBe(1);
+        ->and($sam->sign_in_epoch)->toBe($epoch + 1);
 
     // A new sign-in belongs to the new epoch and stays.
     auth()->forgetGuards();

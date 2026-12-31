@@ -34,6 +34,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -48,6 +49,8 @@ use Spatie\Permission\Models\Role;
 final class RoleController extends Controller
 {
     use RefusesGuardedChanges;
+
+    private const NAMES_LOCK = 'roles.name';
 
     /** The catalogue as the page groups it (the groups of the artboard). */
     private const GROUPS = [
@@ -117,6 +120,11 @@ final class RoleController extends Controller
 
         try {
             $role = DB::transaction(function () use ($by, $actor, $name, $permissions): Role {
+                // Two creations at once would each pass the check of the name above before either role exists,
+                // and the unique index knows no look-alike: checked again under one lock, held until the commit.
+                DB::select('select pg_advisory_xact_lock(hashtext(?))', [self::NAMES_LOCK]);
+                Validator::make(['name' => $name], ['name' => [$this->newRoleName()]])->validate();
+
                 // The check after the locks on the actor's permissions (RoleGuard).
                 $this->guard->lockAccounts([], [$actor]);
                 $this->guard->assertCanGrant($by, $permissions);

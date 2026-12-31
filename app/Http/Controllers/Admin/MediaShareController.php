@@ -101,6 +101,9 @@ final class MediaShareController extends Controller
                 ->map(fn (Connection $connection) => ['id' => $connection->id, 'slug' => $connection->slug, 'name' => $connection->name])->all(),
             'return' => ReturnPath::parse($request->query('return')),
             'roots_limited' => $this->allowed->configured(),
+            // For the note under the folder field while it is typed; the list of the shares shows the same.
+            'shares' => MediaShare::query()->where('site_type', SiteType::Central->value)->orderByRaw('lower(name)')->get()
+                ->map(fn (MediaShare $share) => ['name' => $share->name, 'root_path' => $share->root_path])->all(),
         ]);
     }
 
@@ -117,6 +120,8 @@ final class MediaShareController extends Controller
         // The folder itself, not a path that leads to it: a root given through a symlink must
         // not move the share when the link is retargeted later (the root never changes).
         $root = (string) $this->rules->resolve(AbsolutePath::clean($valid['root_path']));
+        // A folder in or above another share is allowed, and said (by real path, so through a link too).
+        $overlapping = $this->rules->relate($this->rules->index(), $root)['overlapping'];
 
         try {
             $share = $this->writer->createCentral(Actor::user($actor), (string) $valid['name'], $root, (string) ($valid['content_kind'] ?? ContentKind::Other->value));
@@ -124,7 +129,9 @@ final class MediaShareController extends Controller
             throw ValidationException::withMessages(['name' => __('media_shares.name.taken')]);
         }
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('media_shares.created', ['name' => $share->name])]);
+        Inertia::flash('toast', $overlapping === null
+            ? ['type' => 'success', 'message' => __('media_shares.created', ['name' => $share->name])]
+            : ['type' => 'warning', 'message' => __('media_shares.created_overlapping', ['name' => $share->name, 'other' => $overlapping->name])]);
 
         // Back to the guided setup when it opened this page (a path of this application only), as the import does.
         $back = ReturnPath::parse($valid['return'] ?? null);

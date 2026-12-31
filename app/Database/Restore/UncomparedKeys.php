@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace App\Database\Restore;
 
 use App\Mail\WithoutKeyPolicy;
+use App\Privacy\EmailConfirmation;
 use Illuminate\Database\Connection;
 
 /**
@@ -21,6 +22,7 @@ final readonly class UncomparedKeys
         public int $with,
         public int $without,
         private WithoutKeyPolicy $withoutKey,
+        public int $addresses,
     ) {}
 
     /** Runs inside the caller's transaction; null where the database holds no accounts. */
@@ -44,13 +46,14 @@ final readonly class UncomparedKeys
             $with,
             $db->table('users')->count() - $with,
             (is_string($value) ? WithoutKeyPolicy::tryFrom($value) : null) ?? WithoutKeyPolicy::SendPlain,
+            EmailConfirmation::unconfirmAllIn($db),
         );
     }
 
     /** @return list<string> */
     public function lines(bool $preview): array
     {
-        return [
+        $lines = [
             sprintf(
                 'PGP keys were not compared: those of the backup %s, also one its owner replaced or removed since. Accounts with a key: %d, without: %d. Check them by hand.',
                 $preview ? 'would apply' : 'apply',
@@ -59,5 +62,14 @@ final readonly class UncomparedKeys
             ),
             sprintf('Keys %s marked as not checked. Mail without a key follows mail.without_key: %s.', $preview ? 'would be' : 'are', $this->withoutKey->value),
         ];
+        if ($this->addresses > 0) {
+            $lines[] = sprintf(
+                'Account addresses were not compared: %d %s confirmed any more. Their owners have to confirm an address again.',
+                $this->addresses,
+                $preview ? 'would not be' : 'are not',
+            );
+        }
+
+        return $lines;
     }
 }

@@ -49,9 +49,10 @@ use Inertia\Response;
  * - Any number of connections per kind. Name unique within the kind, slug
  *   unique everywhere; no default instance.
  * - The key is written, never read back. An update without a key keeps the
- *   stored one, but only while the address leads to the same scheme, host and
- *   port: otherwise a manager could point the stored key at a host of their
- *   own and read it off there. A new address needs the key again.
+ *   stored one, but only while the address keeps scheme, host, port and path:
+ *   otherwise a manager could point the stored key at a host of their own, or
+ *   at another application of the same host, and read it off there. A new
+ *   address needs the key again.
  * - Only Syncthing may be reached through a satellite; its key then stays with
  *   the satellite and none is stored here.
  * - A change of key, address or satellite clears the last test result: it
@@ -169,7 +170,7 @@ final class ConnectionController extends Controller
         $viaSatellite = $this->satelliteOf($valid, $model->kind);
         $given = $this->keyOf($valid);
 
-        $moved = $viaSatellite !== $model->via_satellite_id || ! ConnectionAddress::sameOrigin($model->base_url, $address);
+        $moved = $viaSatellite !== $model->via_satellite_id || ! ConnectionAddress::sameAddress($model->base_url, $address);
         // The satellite sends its own key to this address: where it goes is a security change.
         if ($viaSatellite !== null && $moved && $this->proofs->consume($request->session(), $actor, SecurityAction::SatelliteConnection) === null) {
             throw ValidationException::withMessages(['confirmation' => __('confirmation.required')]);
@@ -190,9 +191,9 @@ final class ConnectionController extends Controller
             $key = null;
         }
 
-        // A stored key or token is sent to this address: another origin is a security change (review I1).
+        // A stored key or token is sent to this address: another address, the path included, is a security change (review I1, ADR-0031).
         $hadKey = $model->getRawOriginal('api_key') !== null;
-        if ($viaSatellite === null && $hadKey && ! ConnectionAddress::sameOrigin($model->base_url, $address)
+        if ($viaSatellite === null && $hadKey && ! ConnectionAddress::sameAddress($model->base_url, $address)
             && $this->proofs->consume($request->session(), $actor, SecurityAction::ConnectionAddress) === null) {
             throw ValidationException::withMessages(['confirmation' => __('confirmation.required')]);
         }

@@ -8,6 +8,7 @@ declare(strict_types=1);
 use App\Audit\AuditEntry;
 use App\Connections\Connection;
 use App\Connections\ConnectionKind;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Satellites\Satellite;
 use Illuminate\Http\Client\ConnectionException;
@@ -166,6 +167,32 @@ it('never sends the stored key to another origin', function () {
 
     expect($answer->json('state'))->toBe('unauthorized')->and($answer->json('error_class'))->toBe('no_key');
     Http::assertNothingSent();
+});
+
+// ADR-0031: behind one reverse proxy, another path is another service.
+it('never sends the stored key to another path of the same origin', function () {
+    serviceAnswers();
+    connectionOf(ConnectionKind::Sonarr, ['slug' => 'held', 'base_url' => 'https://media.example.invalid/sonarr']);
+
+    $answer = draftTest(['kind' => 'sonarr', 'slug' => 'held', 'base_url' => 'https://media.example.invalid/other'])->assertOk();
+
+    expect($answer->json('error_class'))->toBe('no_key');
+    Http::assertNothingSent();
+});
+
+it('asks for the key and a confirmation again when the path of a connection changes', function () {
+    serviceAnswers();
+    $c = connectionOf(ConnectionKind::Sonarr, ['slug' => 'held', 'name' => 'Held', 'base_url' => 'https://media.example.invalid/sonarr']);
+    $form = ['name' => 'Held', 'slug' => 'held', 'base_url' => 'https://media.example.invalid/other'];
+
+    $this->actingAs($this->operator)->put('/admin/connections/held', $form)->assertSessionHasErrors('api_key');
+    $this->actingAs($this->operator)->put('/admin/connections/held', [...$form, 'api_key' => 'typed-fixture-key'])->assertSessionHasErrors('confirmation');
+    expect($c->fresh()->base_url)->toBe('https://media.example.invalid/sonarr');
+    Http::assertNothingSent();
+
+    $this->actingAs($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::ConnectionAddress))
+        ->put('/admin/connections/held', [...$form, 'api_key' => 'typed-fixture-key'])->assertSessionDoesntHaveErrors();
+    expect($c->fresh()->base_url)->toBe('https://media.example.invalid/other');
 });
 
 it('answers with the class of the failure and without the key', function () {

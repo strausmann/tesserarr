@@ -175,6 +175,13 @@ key cannot ask for the mail that confirms an address (the request is refused wit
 a passkey or an authenticator app), the notices to an account (a recovery link was issued, the address changes) are not
 sent, and the test mail is refused.
 
+What applies when a mail is **sent** counts, not only what applied when it was queued. A waiting mail to an account is
+encrypted to the key the account has at that moment, also when another key or none was stored when it was queued, and it
+is dropped when that key cannot encrypt. A mail that would go out without encryption, because there is no key (any
+more), is not sent once **Do not send** is chosen. A key you paste into the invitation dialog stays the one of that
+mail. A dropped mail is in the log and in the audit log (`mail.withheld_no_key`, for an invitation also
+`invitation.mail_failed`); for an invitation or recovery link, issue a new one.
+
 An account that a restore holds back ([Backups and upgrades](/tesserarr/admin/backups-and-upgrades/)) is treated the
 same way, whatever the setting says: nothing is mailed to it unencrypted until it stores a key or, where mail without a
 key is sent at all, its owner goes on without one.

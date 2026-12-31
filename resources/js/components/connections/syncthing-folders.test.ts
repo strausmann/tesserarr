@@ -77,6 +77,22 @@ describe('SyncthingFolders', () => {
         );
     });
 
+    it('stays up when two folders carry the same ID, and names folders it left out', async () => {
+        const load = vi.fn(async () => ({
+            ok: true as const,
+            partial: false,
+            truncated: false,
+            skipped: 2,
+            folders: [folder(), folder({ label: 'Again' })],
+        }));
+        await render(load);
+
+        expect(document.querySelectorAll('li.tr-cardrow')).toHaveLength(2);
+        expect(document.body.textContent).toContain(
+            'connections.folders.skipped',
+        );
+    });
+
     it('keeps only folders with a problem when the switch is on, and says so when none is left', async () => {
         await render(async () => ({
             ok: true as const,

@@ -227,6 +227,12 @@ removed since does not come back either, and mail to it is held back the same wa
 When mail without a key is withheld
 today, it stays withheld, whatever the backup says.
 
+**Account addresses.** The confirmed address of the backup stays only when the account has the same one today. Where it
+has another one today, that one is taken over. Where it has none today (removed, released, or the account removed since),
+the restored account has none either. An address that cannot be compared is not confirmed any more. So a recovery link or
+an automatic assignment never goes by a former address. The command names each such account, never an address; such a
+person confirms an address again on the Account page.
+
 **An operator who lost their second factor.** When the passkey or authenticator app of an operator changed since the
 backup, or nobody can sign in, redeem a recovery link with a **new passkey, not with a password**: a password does not
 stand in for a second factor. When passkey sign-in is off, the command names `--enable-passkey`, which switches it on
@@ -279,7 +285,8 @@ docker compose run --rm --no-deps migrate artisan tesserarr:restore <file> --wit
 Nothing is taken over then: tokens, satellites and accounts revoked, locked or removed since the backup are back, and
 the PGP keys of the backup apply, also one its owner replaced or removed since. The command marks each key as not checked
 and names how many accounts have one and what `mail.without_key` says. Go
-through them by hand.
+through them by hand. No account address stays confirmed, because none can be compared: everybody confirms theirs again.
+The same holds after `--after-manual-restore`.
 
 ### When the connection to the database server is lost
 

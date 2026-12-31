@@ -70,3 +70,4 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0035](0035-every-signed-in-write-checks-the-sign-in-under-its-row.md) | Every signed-in write checks the sign-in under its row | proposed | 2026-12-31 |
 | [0036](0036-pages-are-isolated-from-other-origins-and-the-entry-asks.md) | Pages are isolated from other origins, and the header entry asks before it changes an account | proposed | 2026-12-31 |
 | [0037](0037-a-recovery-switches-off-the-other-ways-to-sign-in.md) | A recovery switches off the other ways to sign in | proposed | 2026-12-31 |
+| [0038](0038-without-users-view-no-answer-says-whether-an-account-exists.md) | Without `users.view`, no answer says whether an account id exists | proposed | 2026-12-31 |

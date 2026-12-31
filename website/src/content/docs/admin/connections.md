@@ -18,8 +18,9 @@ Pick a kind and choose **Add**. Each connection has:
 | API key | Stored encrypted, never shown again. For Plex you sign in with Plex or paste a token. |
 | Runs at | Syncthing only: the central instance, or a [satellite](/tesserarr/install/satellite/). |
 
-**The key goes only where it was saved for.** When you change the scheme, host or port of a connection, you type the key
-again; a stored key is never sent to a new address. Changing the address, the key or the place resets the last test result. Pointing a connection that holds a key or token at another scheme, host or port also needs a fresh second factor.
+**The key goes only where it was saved for.** When you change the scheme, host, port or path of a connection, you type the
+key again; a stored key is never sent to a new address. Changing the address, the key or the place resets the last test
+result. Pointing a connection that holds a key or token at another address also needs a fresh second factor.
 
 ## External address and the link "Open"
 
@@ -103,6 +104,8 @@ keeps the folders in an error state or with items that failed to sync.
   the job `syncthing_folders` needs the satellite from this version. Whoever may see connections can start the query.
 - An instance that does not answer is said as such in the fixed words of the failures (not reachable, key refused, ...),
   never in the words of the instance. Nothing on the instance is changed.
+- A folder ID listed twice appears once. A folder whose ID is longer than 200 characters is left out, and the page says
+  how many.
 - At most 200 folders are listed. The path of a folder on the instance and the key are never in the answer.
 - Only accounts with `connections.view` can ask (`GET /api/v1/app/connections/{slug}/folders`, 20 requests a minute).
 

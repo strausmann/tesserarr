@@ -43,7 +43,7 @@ enum SecurityAction: string
     // moving one to a satellite or re-addressing one needs a proof.
     case SatelliteConnection = 'satellite_connection';
     // Task 19 (review I1): a stored key or token is sent to the address of its connection; pointing it at
-    // another scheme, host or port needs a proof.
+    // another scheme, host, port or path needs a proof.
     case ConnectionAddress = 'connection_address';
     // Removing an account for good (issue #284, ADR-0025).
     case RemoveAccount = 'remove_account';
