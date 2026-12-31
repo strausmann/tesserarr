@@ -25,7 +25,7 @@ application does not trust, a request over https arrives as http.
    self-test reports a request for that host that arrived as http.
 2. No page is stored (`no-store`). Where the browser can encrypt (https or localhost), the history entry of a page of
    an account is encrypted. Every answer names its account. A tab drops its key when the server answered for another
-   account, another tab heard of one, a live channel is refused, or the idle time of the sign-in has passed; a page (document or answer) asked for before the browser heard of another account is loaded again, once; only
+   account, another tab heard of one, a live channel is refused, or the idle time of the sign-in has passed; a page (document or answer) asked for before the browser heard of another account is loaded again (the document that comes of that is not); only
    times of the browser are compared, and a noted time ahead of its clock counts as none. A
    restored document that shows an account is loaded again. Over plain http the client shows no kept page, and encryption is never asked there.
 3. A route asks its permission before it looks up the record it names, so a missing and a forbidden record answer alike.

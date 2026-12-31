@@ -19,7 +19,7 @@ const TAB_ACCOUNT = 'tesserarr.tab-account';
 /** The last answer any tab heard. Its own name for its own form: a value written by an earlier build is left alone. */
 const LAST_ANSWER = 'tesserarr.last-answer';
 
-/** Set while the tab loads a stale page again, so that it does that once only. */
+/** Set while the tab loads a stale page again: the document that comes of it takes it, and is not loaded again. */
 const RELOADED = 'tesserarr.reloaded';
 
 /** Without the key Inertia cannot read a kept page and asks the server. */
@@ -95,7 +95,7 @@ function lastHeard(win: Window): Last | null | undefined {
 
 /**
  * The one decision for every page of the server: a document, an answer, a partial reload. Only times of this browser
- * are compared.
+ * are compared. "Reloaded for it" is only ever true for the document that came of a reload, never for an answer.
  *
  * | noted before               | asked            | reloaded for it | verdict                              |
  * |----------------------------|------------------|-----------------|--------------------------------------|
@@ -128,10 +128,16 @@ export function judge(
         : 'anew';
 }
 
-/** Whether the page was loaded again for a stale one; false where that cannot be noted, so nothing loops. */
-function reloadedFor(win: Window): boolean {
+/** Per document: it is being loaded again, and takes no further note. */
+const reloading = new WeakSet<Window>();
+
+/** Whether this document comes of loading a stale one again. Taken away as it is read: it excuses this one only. */
+function takeReload(win: Window): boolean {
     try {
-        return win.sessionStorage.getItem(RELOADED) !== null;
+        const reloaded = win.sessionStorage.getItem(RELOADED) !== null;
+        win.sessionStorage.removeItem(RELOADED);
+
+        return reloaded;
     } catch {
         return false;
     }
@@ -151,21 +157,33 @@ function noteReload(win: Window): boolean {
 /**
  * Notes who a page of the server was for: pages kept for another one are dropped. False for a stale one, asked for
  * before this browser heard of another account (this tab or any other): it says nothing about who is signed in now,
- * what it shows must not stay, and it is to be loaded again. Never twice in a row.
+ * what it shows must not stay, and it is to be loaded again. So is everything that reaches a document after that.
+ * `reloaded` is true for the one document that came of such a reload, so that it is not loaded again.
  */
-export function noteAccount(heard: Heard, win: Window = window): boolean {
+export function noteAccount(
+    heard: Heard,
+    win: Window = window,
+    reloaded = false,
+): boolean {
+    if (reloading.has(win)) {
+        return false;
+    }
     const account = String(heard.accountId ?? '');
     const last = lastHeard(win);
     const now = Date.now();
-    const verdict = judge(last, account, heard.askedAt, now, reloadedFor(win));
+    const verdict = judge(last, account, heard.askedAt, now, reloaded);
     if (verdict === 'reset' || verdict === 'stale') {
         forgetHistory(win);
     }
     if (verdict === 'stale') {
-        return !noteReload(win);
+        if (!noteReload(win)) {
+            return true;
+        }
+        reloading.add(win);
+
+        return false;
     }
     try {
-        win.sessionStorage.removeItem(RELOADED);
         const before = win.sessionStorage.getItem(TAB_ACCOUNT);
         if (before !== null && before !== account) {
             forgetHistory(win);
@@ -232,6 +250,7 @@ function documentAskedAt(win: Window): number | undefined {
 
 /** The page the server put into this document (@inertiajs/core, initialPage); a stale one is loaded again. */
 function noteDocumentAccount(win: Window): void {
+    const reloaded = takeReload(win);
     const script = win.document.querySelector(
         'script[data-page="app"][type="application/json"]',
     );
@@ -239,7 +258,8 @@ function noteDocumentAccount(win: Window): void {
         return;
     }
     const { props } = JSON.parse(script.textContent) as { props: Heard };
-    if (!noteAccount({ ...props, askedAt: documentAskedAt(win) }, win)) {
+    const heard = { ...props, askedAt: documentAskedAt(win) };
+    if (!noteAccount(heard, win, reloaded)) {
         win.location.reload();
     }
 }

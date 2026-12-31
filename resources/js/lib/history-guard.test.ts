@@ -249,22 +249,52 @@ describe('a stale page', () => {
         vi.setSystemTime(time);
     }
 
-    it('drops the key, becomes nobody the other tabs hear of, and is asked for again once only', () => {
-        const { win, tab, shared } = fakeWindow(null);
-        at(200_000);
-        noteAccount({ accountId: null }, win);
-        tab.set('historyKey', 'key');
+    // In the order of the tab: a stale answer, the reload it asks for, a second one, the document that comes of the
+    // reload, and a stale answer again.
+    it('excuses the one document that comes of the reload, and no answer before or after it', () => {
+        const { win, reload, tab, shared, last } = fakeWindow(
+            null,
+            'navigate',
+            7,
+            { timeOrigin: 0, requestStart: 199_000 },
+        );
+        const stored = () => shared.get('tesserarr.last-answer');
+        at(202_000);
+        tab.set('tesserarr.tab-account', '7');
+        last('', 200_000);
+        const stale = { accountId: 7, askedAt: 199_000 };
+
+        expect(noteAccount(stale, win)).toBe(false);
+        expect(tab.has('historyKey')).toBe(false);
+        expect(tab.has('tesserarr.reloaded')).toBe(true);
+        // The mark does not excuse the next one, and the document that asked to be loaded again notes nothing.
+        expect(noteAccount(stale, win)).toBe(false);
+        expect(noteAccount({ accountId: 7, askedAt: 201_000 }, win)).toBe(
+            false,
+        );
+        expect(stored()).toContain('"account":""');
+
+        const next = Object.assign({}, win) as Window;
+        guardHistory(next);
+
+        expect(reload).not.toHaveBeenCalled();
+        expect(tab.has('tesserarr.reloaded')).toBe(false);
+        expect(stored()).toContain('"account":"7"');
+        expect(noteAccount({ accountId: 8, askedAt: 199_000 }, next)).toBe(
+            false,
+        );
+        expect(stored()).toContain('"account":"7"');
+    });
+
+    it('is not excused by a mark left in the tab: that is for a document only', () => {
+        const { win, tab, last } = fakeWindow(null);
+        at(202_000);
+        last('', 200_000);
+        tab.set('tesserarr.reloaded', '1');
 
         expect(noteAccount({ accountId: 7, askedAt: 199_000 }, win)).toBe(
             false,
         );
-
-        expect(tab.has('historyKey')).toBe(false);
-        expect(shared.get('tesserarr.last-answer')).toContain('"account":""');
-        // Stale again after the reload: what the server says counts.
-        expect(noteAccount({ accountId: 7, askedAt: 199_000 }, win)).toBe(true);
-        expect(shared.get('tesserarr.last-answer')).toContain('"account":"7"');
-        expect(tab.has('tesserarr.reloaded')).toBe(false);
     });
 
     // A document asked for before another tab signed out, run after that.
