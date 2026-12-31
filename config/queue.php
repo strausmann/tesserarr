@@ -60,18 +60,6 @@ return [
             'after_commit' => false,
         ],
 
-        // Mail that has to be written in the transaction of its cause (App\Mail\OutgoingMail::queueWithin) goes here
-        // when the configured queue is not a table of the application's database: always that database, whatever
-        // DB_QUEUE_CONNECTION says. docker/entrypoint.sh starts its worker then.
-        'notices' => [
-            'driver' => 'database',
-            'connection' => null,
-            'table' => env('DB_QUEUE_TABLE', 'jobs'),
-            'queue' => 'notices',
-            'retry_after' => 90,
-            'after_commit' => false,
-        ],
-
         'beanstalkd' => [
             'driver' => 'beanstalkd',
             'host' => env('BEANSTALKD_QUEUE_HOST', 'localhost'),

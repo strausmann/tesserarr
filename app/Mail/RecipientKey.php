@@ -52,21 +52,15 @@ final class RecipientKey
      * be used. A check without a result says nothing about the key; the worker checks again when it sends, and never
      * sends in plain text.
      *
-     * @param  bool  $tellRunning  for a request a person makes: a check of the same account that runs already is told,
-     *                             instead of going on unchecked
      * @return string the block as a mail takes it
      *
      * @throws InvalidRecipientKey
-     * @throws KeyCheckFailed only with $tellRunning, while a check of the signed-in account runs
      */
-    public static function assertUsable(#[SensitiveParameter] string $armored, bool $tellRunning = false): string
+    public static function assertUsable(#[SensitiveParameter] string $armored): string
     {
         try {
             self::checked($armored);
-        } catch (KeyCheckFailed $failed) {
-            if ($tellRunning && $failed->running) {
-                throw $failed;
-            }
+        } catch (KeyCheckFailed) {
             // See above.
         }
 

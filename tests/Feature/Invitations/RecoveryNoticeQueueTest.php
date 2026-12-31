@@ -12,12 +12,13 @@ use App\Invitations\Invitation;
 use App\Invitations\InvitationKind;
 use App\Invitations\InvitationService;
 use App\Mail\KeyCheck;
-use App\Mail\OutgoingMail;
 use App\Mail\WithoutKeyPolicy;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
+use App\Privacy\EmailConfirmation;
 use App\Settings\Settings;
 use Database\Seeders\RolesSeeder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Mail\TestKeys;
 
@@ -47,10 +48,10 @@ function noticedRecovery(?string $key): User
 }
 
 /** One job of the queue, as the worker of docker/entrypoint.sh takes it; delayed attempts are made due first. */
-function workNotice(string $connection = 'database'): void
+function workNotice(): void
 {
     DB::table('jobs')->update(['available_at' => now()->timestamp, 'reserved_at' => null]);
-    test()->artisan('queue:work', ['connection' => $connection, '--once' => true, '--sleep' => 0, '--tries' => 3, '--queue' => $connection === 'database' ? 'default' : $connection]);
+    test()->artisan('queue:work', ['connection' => 'database', '--once' => true, '--sleep' => 0, '--tries' => 3]);
 }
 
 /** @return list<array{string, array<string, mixed>}> the entries about the notice */
@@ -153,13 +154,68 @@ it('says right away when there is nothing to send the notice to', function (Clos
     'no mail account' => [fn () => config(['mail.default' => 'log']), 'no_transport'],
 ]);
 
-it('writes the notice into the database of the application when the queue is somewhere else', function () {
-    config(['queue.default' => 'sync']);
-    noticedRecovery(TestKeys::pair()[0]);
+/** An operator changes the confirmed address of an account that has a key; returns both. */
+function changedAddress(Closure $before, bool $key = true): array
+{
+    $operator = User::factory()->operator()->create();
+    $target = User::factory()->withConfirmedEmail('old@example.invalid')->create();
+    if ($key) {
+        $target->forceFill(['pgp_public_key' => trim(TestKeys::pair()[0])])->save();
+    }
+    test()->actingAs($operator);
+    $before($operator, $target);
+    app(EmailConfirmation::class)->request($target, 'new@example.invalid', Actor::user($operator));
 
-    expect(DB::table('jobs')->pluck('queue')->all())->toBe([OutgoingMail::OUTBOX])->and(sentNotices())->toBe(0);
+    return [$operator, $target];
+}
 
-    workNotice(OutgoingMail::OUTBOX);
+/** @return list<string> who the sent mails went to */
+function mailedTo(): array
+{
+    return app('mailer')->getSymfonyTransport()->messages()
+        ->map(fn ($message) => $message->getEnvelope()->getRecipients()[0]->getAddress())->sort()->values()->all();
+}
 
-    expect(sentNotices())->toBe(1)->and(noticeEntries())->toBe([['mail.recovery_notice_sent', []]]);
+it('queues and sends every security mail while the key check place of the account is taken', function () {
+    [$operator, $target] = changedAddress(function (User $operator, User $target): void {
+        Cache::lock("pgp-key-check:account:{$operator->id}", 60)->get();
+        Cache::lock("pgp-key-check:account:{$target->id}", 60)->get();
+    });
+    app(InvitationService::class)->issue(Actor::user($operator), InvitationKind::Recovery, $target);
+
+    expect(DB::table('jobs')->count())->toBe(3);
+    foreach (range(1, 3) as $ignored) {
+        workNotice();
+    }
+
+    expect(mailedTo())->toBe(['new@example.invalid', 'old@example.invalid', 'old@example.invalid']);
+});
+
+it('queues the notice to the old address together with the link to the new one', function () {
+    try {
+        DB::transaction(function () {
+            DB::transaction(fn () => DB::afterCommit(fn () => throw new RuntimeException('the process ends right after the commit')));
+            // Without a key: a key is never checked inside the transaction this test opens.
+            changedAddress(fn () => null, key: false);
+        });
+    } catch (RuntimeException) {
+    }
+    // Both are stored with the change, the notice first.
+    expect(DB::table('jobs')->count())->toBe(2);
+    workNotice();
+
+    expect(mailedTo())->toBe(['old@example.invalid']);
+});
+
+it('keeps neither mail of an address change that was rolled back', function () {
+    try {
+        DB::transaction(function () {
+            // Without a key: a key is never checked inside the transaction this test opens.
+            changedAddress(fn () => null, key: false);
+            throw new RuntimeException('the change around it fails');
+        });
+    } catch (RuntimeException) {
+    }
+
+    expect(DB::table('jobs')->count())->toBe(0);
 });

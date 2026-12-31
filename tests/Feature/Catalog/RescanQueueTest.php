@@ -64,7 +64,7 @@ it('starts a worker for each queue and restarts one that ends without touching t
     $log = $bin.'/log';
     touch($log);
 
-    $process = new Process(['sh', dirname(__DIR__, 3).'/docker/entrypoint.sh', 'worker'], env: ['PATH' => $bin.':'.getenv('PATH'), 'T_LOG' => $log, 'TESSERARR_ROLE' => 'central', 'QUEUE_CONNECTION' => 'database', 'DB_QUEUE_CONNECTION' => false]);
+    $process = new Process(['sh', dirname(__DIR__, 3).'/docker/entrypoint.sh', 'worker'], env: ['PATH' => $bin.':'.getenv('PATH'), 'T_LOG' => $log, 'TESSERARR_ROLE' => 'central']);
     $process->setTimeout(30);
     $process->start();
     sleep(4);
@@ -84,35 +84,6 @@ it('starts a worker for each queue and restarts one that ends without touching t
     @rmdir($bin);
 });
 
-it('starts a worker for the notices only where the queue is not a table of the database of the application', function (array $env, int $expected) {
-    $bin = sys_get_temp_dir().'/t-notice-'.bin2hex(random_bytes(4));
-    mkdir($bin);
-    file_put_contents($bin.'/php', "#!/bin/sh\necho \"started: \$*\" >> \"\$T_LOG\"\nexec sleep 60\n");
-    chmod($bin.'/php', 0755);
-    $log = $bin.'/log';
-    touch($log);
-
-    $process = new Process(['sh', dirname(__DIR__, 3).'/docker/entrypoint.sh', 'worker'], env: [...$env, 'PATH' => $bin.':'.getenv('PATH'), 'T_LOG' => $log, 'TESSERARR_ROLE' => 'central']);
-    $process->setTimeout(30);
-    $process->start();
-    sleep(2);
-    $process->stop(3, SIGTERM);
-
-    $notices = preg_grep('/queue:work notices /', explode("\n", trim((string) file_get_contents($log))));
-    expect($notices)->toHaveCount($expected);
-    foreach ($notices as $line) {
-        expect($line)->toBe('started: /app/artisan queue:work notices --sleep=3 --tries=3 --max-time=3600 --queue=notices');
-    }
-    @unlink($bin.'/php');
-    @unlink($log);
-    @rmdir($bin);
-})->with([
-    'the database queue' => [['QUEUE_CONNECTION' => 'database', 'DB_QUEUE_CONNECTION' => false], 0],
-    'nothing set' => [['QUEUE_CONNECTION' => false, 'DB_QUEUE_CONNECTION' => false], 0],
-    'another queue' => [['QUEUE_CONNECTION' => 'redis', 'DB_QUEUE_CONNECTION' => false], 1],
-    'a queue in another database' => [['QUEUE_CONNECTION' => 'database', 'DB_QUEUE_CONNECTION' => 'other'], 1],
-]);
-
 it('waits for a worker to finish its job when the container is stopped', function () {
     // A stand-in worker that needs two seconds to end after SIGTERM, as a worker does with a job in hand.
     $bin = sys_get_temp_dir().'/t-stop-'.bin2hex(random_bytes(4));
@@ -122,14 +93,14 @@ it('waits for a worker to finish its job when the container is stopped', functio
     $log = $bin.'/log';
     touch($log);
 
-    $process = new Process(['sh', dirname(__DIR__, 3).'/docker/entrypoint.sh', 'worker'], env: ['PATH' => $bin.':'.getenv('PATH'), 'T_LOG' => $log, 'TESSERARR_ROLE' => 'central', 'QUEUE_CONNECTION' => 'redis']);
+    $process = new Process(['sh', dirname(__DIR__, 3).'/docker/entrypoint.sh', 'worker'], env: ['PATH' => $bin.':'.getenv('PATH'), 'T_LOG' => $log, 'TESSERARR_ROLE' => 'central']);
     $process->setTimeout(30);
     $process->start();
     sleep(2);
     $process->stop(15, SIGTERM);
 
-    // Every worker, the one for the notices too, got the stop and was waited for.
-    expect(substr_count((string) file_get_contents($log), 'finished'))->toBe(3);
+    // Both workers got the stop and both were waited for: the entrypoint did not end before they had.
+    expect(substr_count((string) file_get_contents($log), 'finished'))->toBe(2);
     @unlink($bin.'/php');
     @unlink($log);
     @rmdir($bin);

@@ -52,6 +52,7 @@ use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Laravel\Fortify\Fortify;
 use Spatie\Permission\Models\Role;
 use Tests\Support\Mail\TestKeys;
+use Tests\Support\Mail\WithheldNotice;
 use Tests\TestCase;
 
 /*
@@ -606,7 +607,7 @@ it('withholds a notice without a link as well', function () {
 
     recoveryFor(User::factory()->withConfirmedEmail('sam@example.org')->create());
 
-    Mail::assertNothingQueued();
+    WithheldNotice::assert('withhold');
 });
 
 /* --- the first run --- */

@@ -27,7 +27,7 @@ use Symfony\Component\Process\Process;
  * The process gets an empty environment but for KEPT: it reads input from
  * outside and needs none of the secrets of this one. No more than SLOTS run at
  * once for the web requests, and as many for the console and the queue, so
- * that requests cannot take the worker's turn, and one key check per signed-in account, sealing included.
+ * that requests cannot take the worker's turn, and one key check of theirs per signed-in account.
  * It refuses to run inside a database transaction.
  */
 final class KeyCheck
@@ -78,13 +78,7 @@ final class KeyCheck
      */
     public function seal(#[SensitiveParameter] string $armored, #[SensitiveParameter] string $message): string
     {
-        $turn = $this->turn();
-
-        try {
-            [$facts, $sealed] = $this->work($armored, $message);
-        } finally {
-            $turn?->release();
-        }
+        [$facts, $sealed] = $this->work($armored, $message);
         if ($sealed === null) {
             throw new InvalidRecipientKey($facts->reason ?? 'unreadable');
         }
@@ -135,8 +129,29 @@ final class KeyCheck
     }
 
     /**
-     * A signed-in account has one check of a key at a time, facts() and seal() alike: however many requests it sends
-     * at once, the other slots stay free for others. Refused at once, without waiting. Nobody is signed in on the console and in the queue.
+     * Runs $work while holding the one place of the signed-in account: for a mail that a person seals inside their
+     * request (the test mail), so that parallel requests of one account cannot take every slot that way.
+     *
+     * @param  callable(): mixed  $work  must not call facts(), which takes the same place
+     *
+     * @throws KeyCheckFailed while a check of this account runs
+     */
+    public function inTurn(callable $work): void
+    {
+        $turn = $this->turn();
+
+        try {
+            $work();
+        } finally {
+            $turn?->release();
+        }
+    }
+
+    /**
+     * A signed-in account has one check of a key at a time (facts(), inTurn()): however many requests it sends at
+     * once, the other slots stay free for others. Refused at once, without waiting. Sealing a mail takes a slot
+     * only, never this place: no mail is lost because its recipient, or whoever acts for them, is busy. Nobody is
+     * signed in on the console and in the queue.
      *
      * @throws KeyCheckFailed when a check of this account runs already
      */

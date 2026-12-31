@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\Mail\TestKeys;
+use Tests\Support\Mail\WithheldNotice;
 
 use function Tests\Support\closedPort;
 use function Tests\Support\readySmtpAccount;
@@ -108,7 +109,7 @@ it('keeps the recovery link when the account key expired since it was stored', f
 
     ($this->client)($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::RecoveryLink))->postJson('/api/v1/app/invitations', ['user' => $owner->id, 'days' => 1, 'send_mail' => true])
         ->assertCreated()->assertJsonPath('mail', 'key_invalid')->assertJsonStructure(['url']);
-    Mail::assertNothingQueued();
+    Mail::assertNotQueued(RecoveryInvitationMail::class);
     expect(AuditEntry::query()->where('action', AuditAction::MailWithheldNoKey->value)->latest('id')->first()?->context)->toMatchArray(['reason' => 'expired']);
 });
 
@@ -148,7 +149,8 @@ it('sends nothing unencrypted to an account that is held back, although mail wit
 
     ($this->client)($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::RecoveryLink))->postJson('/api/v1/app/invitations', ['user' => $owner->id, 'days' => 1, 'send_mail' => true])
         ->assertCreated()->assertJsonPath('mail', 'withheld');
-    Mail::assertNothingQueued();
+    Mail::assertNotQueued(RecoveryInvitationMail::class);
+    WithheldNotice::assert('held');
 
     $new = User::factory()->create();
     DB::table('users')->where('id', $new->id)->update(['mail_held_at' => now()]);

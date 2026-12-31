@@ -16,6 +16,13 @@ interface EncryptableMail
     public function recipientAccount(): ?int;
 
     /**
+     * Queued after the transaction, or with it (Queueable).
+     *
+     * @return $this
+     */
+    public function beforeCommit();
+
+    /**
      * Queued after the transaction (Queueable).
      *
      * @return $this

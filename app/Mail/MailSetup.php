@@ -446,25 +446,27 @@ final class MailSetup
         // it is built: checked first, so the page names the reason.
         if ($operator->pgp_public_key !== null) {
             try {
-                RecipientKey::assertUsable($operator->pgp_public_key, tellRunning: true);
+                RecipientKey::assertUsable($operator->pgp_public_key);
             } catch (InvalidRecipientKey $invalid) {
                 $this->audit->record(AuditAction::MailTested, $by, $account, ['transport' => $account->transport, 'reason' => 'key_invalid', 'key' => $invalid->reason], AuditOutcome::Denied);
 
                 throw new MailSetupFailed('key_invalid');
-            } catch (KeyCheckFailed) {
-                // A check of this account runs already: the mail would be sealed beside it (KeyCheck).
-                $this->audit->record(AuditAction::MailTested, $by, $account, ['transport' => $account->transport, 'reason' => 'key_running'], AuditOutcome::Denied);
-
-                throw new MailSetupFailed('key_running');
             }
         }
 
+        $send = fn () => Mail::mailer('tesserarr')->to($to)->locale($operator->locale)->sendNow(new TestMail(
+            (string) $this->registry->value(SettingKey::DisplayName),
+            (string) $account->transport,
+            $operator->pgp_public_key,
+        ));
+
         try {
-            Mail::mailer('tesserarr')->to($to)->locale($operator->locale)->sendNow(new TestMail(
-                (string) $this->registry->value(SettingKey::DisplayName),
-                (string) $account->transport,
-                $operator->pgp_public_key,
-            ));
+            // Sealed inside this request: with a key, under the one place of the account (KeyCheck::inTurn).
+            $operator->pgp_public_key === null ? $send() : app(KeyCheck::class)->inTurn($send);
+        } catch (KeyCheckFailed) {
+            $this->audit->record(AuditAction::MailTested, $by, $account, ['transport' => $account->transport, 'reason' => 'key_running'], AuditOutcome::Denied);
+
+            throw new MailSetupFailed('key_running');
         } catch (MailDeliveryFailed $failed) {
             $this->audit->record(AuditAction::MailTested, $by, $account, ['transport' => $account->transport], AuditOutcome::Denied);
 

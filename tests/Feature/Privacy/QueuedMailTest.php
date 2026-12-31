@@ -66,6 +66,7 @@ it('requires ShouldBeEncrypted on every mailable and notification', function () 
         'App\\Mail\\FailWithoutRetry',
         'App\\Mail\\InvalidRecipientKey',
         'App\\Mail\\InvitationMailer',
+        'App\\Mail\\JudgedWhenSent',
         'App\\Mail\\KeyCheck',
         'App\\Mail\\KeyCheckFailed',
         'App\\Mail\\KeyFacts',

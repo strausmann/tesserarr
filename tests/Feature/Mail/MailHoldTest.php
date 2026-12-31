@@ -22,6 +22,7 @@ use App\Settings\Settings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\Mail\WithheldNotice;
 
 use function Tests\Support\closedPort;
 use function Tests\Support\readySmtpAccount;
@@ -115,7 +116,8 @@ it('does not tell the console that a mail was sent when it is held back', functi
         ->expectsOutputToContain('mail without one is withheld')
         ->doesntExpectOutputToContain('queued for mail')
         ->assertSuccessful();
-    Mail::assertNothingQueued();
+    Mail::assertNotQueued(RecoveryInvitationMail::class);
+    WithheldNotice::assert('held');
 });
 
 it('does not queue a mail for a held account, and says so', function () {

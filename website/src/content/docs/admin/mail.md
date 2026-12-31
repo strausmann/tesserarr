@@ -10,6 +10,8 @@ without it, links are passed on by hand and accounts sign in without an address.
 
 Every mail goes through the queue, encrypted (the job holds the recipient and the link). Neither the address nor the
 link reaches a log, the audit log or an error message; a failed delivery is logged by its kind and code only.
+The queue is the database of the application, and no other: with a `QUEUE_CONNECTION` other than `database`, or a
+`DB_QUEUE_CONNECTION` that names another database, the web process and the worker refuse to start.
 
 Tesserarr keeps no copy of a sent mail, but the **mail account does**: over JMAP every mail is filed in the Sent folder
 of the sending account, with the recipient's address and, for a recipient without a PGP key, the link in plain text.
@@ -179,8 +181,7 @@ sent, and the test mail is refused.
 ends right afterwards. The queue worker checks the key and sends it, and the audit log says how it ended:
 `mail.recovery_notice_sent`, `mail.withheld_no_key` (no key and **Do not send**, a held account, or a key that no longer
 encrypts, with the reason) or `mail.recovery_notice_failed` (no confirmed address, no mail account, or the queue gave
-it up, with the reason). With another `QUEUE_CONNECTION` than `database`, or with `DB_QUEUE_CONNECTION` set, this notice
-still uses the application's database, and the worker container starts one more process for it.
+it up, with the reason).
 
 An account that a restore holds back ([Backups and upgrades](/tesserarr/admin/backups-and-upgrades/)) is treated the
 same way, whatever the setting says: nothing is mailed to it unencrypted until it stores a key or, where mail without a

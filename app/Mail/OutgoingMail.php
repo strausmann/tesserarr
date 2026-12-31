@@ -19,9 +19,6 @@ use Illuminate\Support\Facades\Mail;
  */
 final class OutgoingMail
 {
-    /** The queue connection (and queue) for queueWithin() where the configured queue is not in this database. */
-    public const OUTBOX = 'notices';
-
     public function __construct(private readonly Settings $settings) {}
 
     /** May a mail go to a recipient for whom there is no key: to this account, or to somebody without one? */
@@ -42,30 +39,19 @@ final class OutgoingMail
     }
 
     /**
-     * Writes the job in the caller's transaction, so that the mail and what it
-     * is about are stored together or not at all: nothing that happens after
-     * the commit can lose it. Nothing is judged here (no key check inside a
-     * transaction); the mail applies `mail.without_key` itself when the worker
-     * sends it (JudgedWhenSent).
+     * Writes the job in the caller's transaction, so that the mail and what it is about are stored together or
+     * not at all: nothing that happens after the commit can lose it. The queue of the central instance is a table of
+     * the same database (App\Runtime\RequiredQueue). No key is checked here; the worker does. False as for queue();
+     * a mail that judges itself (JudgedWhenSent) is always queued.
      */
-    public function queueWithin(string $address, ?string $locale, Mailable&JudgedWhenSent $mail): void
+    public function queueWithin(string $address, ?string $locale, Mailable&EncryptableMail $mail): bool
     {
-        $mail->beforeCommit();
-        if (! self::queueIsInThisDatabase()) {
-            $mail->onConnection(self::OUTBOX)->onQueue(self::OUTBOX);
-        }
-        Mail::to($address)->locale((string) $locale)->queue($mail);
-    }
-
-    /** Whether the configured queue is a table of the application's own database, so that a job joins its transaction. */
-    private static function queueIsInThisDatabase(): bool
-    {
-        $queue = config('queue.connections.'.config('queue.default'));
-        if (! is_array($queue) || ($queue['driver'] ?? null) !== 'database') {
+        if (! $mail instanceof JudgedWhenSent && ! $mail->isEncrypted() && ! $this->allowsPlainText($mail->recipientAccount())) {
             return false;
         }
-        $database = $queue['connection'] ?? null;
+        // `sync` (the tests) has no job to store: it delivers at once, so only after the commit.
+        Mail::to($address)->locale((string) $locale)->queue(config('queue.default') === 'sync' ? $mail->afterCommit() : $mail->beforeCommit());
 
-        return $database === null || $database === '' || $database === config('database.default');
+        return true;
     }
 }

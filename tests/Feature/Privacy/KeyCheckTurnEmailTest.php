@@ -8,7 +8,6 @@ declare(strict_types=1);
 use App\Audit\Actor;
 use App\Mail\ConfirmEmailMail;
 use App\Mail\KeyCheck;
-use App\Mail\KeyCheckFailed;
 use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
@@ -67,19 +66,20 @@ it('counts a link sent again on the same ten an hour, and checks no key once the
     Mail::assertQueuedCount(EmailConfirmation::CHECKS_PER_HOUR);
 });
 
-it('answers that a check is running already, checks nothing and sends nothing', function () {
+it('runs no second check beside a running one, refuses a new key, and still sends the link', function () {
     $checks = countedChecks();
     $this->actingAs($this->user)->from('/account')->put('/account/email', ['email' => 'sam@example.invalid'])->assertSessionHasNoErrors();
     Cache::lock("pgp-key-check:account:{$this->user->id}", 60)->get();
 
-    $this->from('/account')->post('/account/email/resend')->assertSessionHasErrors(['email' => __('account.email.check_running')]);
-    $this->from('/account')->put('/account/email', ['email' => 'kim@example.invalid'])->assertSessionHasErrors(['email' => __('account.email.check_running')]);
+    // Nothing is known about the stored key then: the mails are queued and the worker checks.
+    $this->from('/account')->post('/account/email/resend')->assertSessionHasNoErrors();
+    $this->from('/account')->put('/account/email', ['email' => 'kim@example.invalid'])->assertSessionHasNoErrors();
     $this->withSession(confirmedFor($this->user, SecurityAction::PgpKey))->from('/account')->put('/account/pgp-key', ['pgp_public_key' => $this->public])
         ->assertSessionHasErrors(['pgp_public_key' => __('pgp.invalid.running')]);
 
     expect($checks())->toBe(1);
-    Mail::assertQueuedCount(1);
-    Mail::assertQueued(ConfirmEmailMail::class, fn (ConfirmEmailMail $mail) => $mail->hasTo('sam@example.invalid'));
+    Mail::assertQueuedCount(3);
+    Mail::assertQueued(ConfirmEmailMail::class, fn (ConfirmEmailMail $mail) => $mail->hasTo('kim@example.invalid'));
 });
 
 it('lets the next request through once the check of the account has ended, and never waits for another account', function () {
@@ -92,15 +92,9 @@ it('lets the next request through once the check of the account has ended, and n
     }
 });
 
-it('counts the sealing of a mail as the check of the account', function () {
+it('seals a mail also while the place of the account is taken: only the test mail asks for it', function () {
     $this->actingAs($this->user);
-    $lock = Cache::lock("pgp-key-check:account:{$this->user->id}", 60);
-    $lock->get();
+    Cache::lock("pgp-key-check:account:{$this->user->id}", 60)->get();
 
-    expect(fn () => app(KeyCheck::class)->seal(trim($this->public), 'hello'))->toThrow(fn (KeyCheckFailed $e) => expect($e->running)->toBeTrue());
-
-    $lock->release();
-    expect(app(KeyCheck::class)->seal(trim($this->public), 'hello'))->toContain('BEGIN PGP MESSAGE')
-        // Given back after the seal.
-        ->and(Cache::lock("pgp-key-check:account:{$this->user->id}", 60)->get())->toBeTrue();
+    expect(app(KeyCheck::class)->seal(trim($this->public), 'hello'))->toContain('BEGIN PGP MESSAGE');
 });

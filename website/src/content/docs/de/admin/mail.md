@@ -11,6 +11,8 @@ einrichtest (`/settings/mail`, **Mail & PGP** unter „Verwaltung“ in der Navi
 Jede Mail läuft über die Warteschlange, verschlüsselt (der Auftrag enthält Empfänger und Link). Weder Adresse noch Link
 landen in einem Log, im Protokoll oder in einer Fehlermeldung; eine gescheiterte Zustellung wird nur mit Art und Code
 protokolliert.
+Die Warteschlange ist die Datenbank der Anwendung und nichts anderes: Mit einer anderen `QUEUE_CONNECTION` als
+`database` oder einer `DB_QUEUE_CONNECTION`, die eine andere Datenbank nennt, starten Web-Prozess und Worker nicht.
 
 Tesserarr bewahrt keine Kopie einer verschickten Mail auf, wohl aber **das Mailkonto**: Über JMAP landet jede Mail im
 Ordner „Gesendet“ des Sendekontos, mit der Adresse des Empfängers und, bei einem Empfänger ohne PGP-Schlüssel, dem Link
@@ -198,8 +200,7 @@ verloren, wenn der Web-Prozess gleich danach endet. Der Warteschlangen-Worker pr
 das Audit-Protokoll nennt den Ausgang: `mail.recovery_notice_sent`, `mail.withheld_no_key` (kein Schlüssel und **Nicht
 senden**, ein zurückgehaltenes Konto oder ein Schlüssel, der nicht mehr verschlüsselt, mit Grund) oder
 `mail.recovery_notice_failed` (keine bestätigte Adresse, kein Mailkonto oder von der Warteschlange aufgegeben, mit
-Grund). Mit einer anderen `QUEUE_CONNECTION` als `database` oder mit gesetzter `DB_QUEUE_CONNECTION` nutzt dieser
-Hinweis weiterhin die Datenbank der Anwendung, und der Worker-Container startet dafür einen weiteren Prozess.
+Grund).
 
 Ein Konto, das eine Wiederherstellung zurückhält
 ([Sicherungen und Aktualisierungen](/tesserarr/de/admin/backups-and-upgrades/)), wird genauso behandelt, was auch immer

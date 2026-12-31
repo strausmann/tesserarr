@@ -65,7 +65,6 @@
     "account.email.link_invalid": "This link is not valid (any more). Ask for a new one under \"My account\".",
     "account.email.link_sent": "We sent a confirmation link. It is valid for 60 minutes.",
     "account.email.none": "none",
-    "account.email.check_running": "A key check is already running for your account. Try again in a moment.",
     "account.email.nothing_pending": "No address is waiting for confirmation.",
     "account.password_changed": "Password updated. Your other sessions are signed out. Your API accesses keep working.",
     "account.email.pending": "Waiting for confirmation",
