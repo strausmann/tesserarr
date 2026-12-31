@@ -167,6 +167,9 @@ Worker, der während der Zustellung endet, lässt den nächsten Versuch **die Ma
 Entwurf, und der gescheiterte Auftrag nennt nur die Klasse des Fehlers (`delivery`). Führt das Konto einen Ordner „Gesendet“,
 sieh dort nach, bevor du die Mail erneut einreihst; das Protokoll des Mailservers sagt den Rest.
 
+Eine Zustellung dauert höchstens 60 Sekunden, egal wie der Server antwortet. Dauert sie länger, beendet sich der Worker
+und wird neu gestartet, und die Mail wird wie nach jeder abgebrochenen Zustellung erneut versucht.
+
 ## SMTP
 
 Für einen Mailserver ohne JMAP oder ein Relay im eigenen Netz: Server, Port, Verschlüsselung (STARTTLS auf 587, TLS von
@@ -203,7 +206,7 @@ der Web-Prozess gleich danach endet. Jede Mail an ein Konto endet mit einem Eint
 Schlüssel, der nicht verschlüsseln kann, mit Grund) oder `mail.account_failed` (keine bestätigte Adresse, kein
 Mailkonto oder von der Warteschlange aufgegeben, mit Grund). Eine wartende Mail, die aus der Warteschlange genommen
 wird (das Konto wird entfernt, oder ein Wiederherstellungslink endet mit dem Adresswechsel), bekommt
-`mail.account_withdrawn`. Eine Mail, an der der Worker gerade arbeitet, bleibt bei ihm: Unmittelbar bevor er sie an den
+`mail.account_withdrawn`. Eine Mail an ein Konto, an der der Worker gerade arbeitet, bleibt bei ihm: Unmittelbar bevor er sie an den
 Mailserver übergibt, prüft er, ob es das Konto noch gibt und, bei einem Wiederherstellungslink, ob der Link nicht
 widerrufen wurde, und schreibt dann diesen einen Eintrag, statt zu senden. Eine bereits übergebene Mail lässt sich nicht
 zurückholen. Geht der Bestätigungslink nicht hinaus, sagt das die Kontoseite mit Grund, ebenso die

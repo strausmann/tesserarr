@@ -9,6 +9,7 @@ namespace App\Mail\Transport;
 
 use App\Mail\MailAccount;
 use App\Mail\MailAccountTokenStore;
+use Closure;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\Factory;
@@ -22,11 +23,13 @@ use Strausmann\JmapClient\Exceptions\JmapException;
 use Strausmann\JmapClient\JmapClient;
 use Strausmann\JmapClient\JmapTransportException;
 use Strausmann\JmapClient\SendLedger;
+use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
+use Symfony\Component\Mime\RawMessage;
 
 /**
  * The mail transport `tesserarr` (config/mail.php, the default mailer): sends
@@ -84,13 +87,47 @@ final class AccountTransport extends AbstractTransport
         }
 
         try {
-            $sent = $this->smtp($account)->send($message->getOriginalMessage(), $message->getEnvelope());
+            $sent = $this->overSmtp($account, $message->getOriginalMessage(), $message->getEnvelope());
         } catch (TransportExceptionInterface $failed) {
             // The SMTP answer may name the recipient: only the class and the code.
             throw new TransportException(sprintf('SMTP delivery failed (%s, code %d).', $failed::class, $failed->getCode()), (int) $failed->getCode());
         }
         if ($sent !== null) {
             $message->setMessageId($sent->getMessageId());
+        }
+    }
+
+    /** The delivery over SMTP, within the time limit of the job that sends. */
+    public function overSmtp(MailAccount $account, RawMessage $message, ?Envelope $envelope = null): ?SentMessage
+    {
+        $smtp = $this->smtp($account);
+
+        return $this->endedByTheAlarm(fn (): ?SentMessage => $smtp->send($message, $envelope));
+    }
+
+    /**
+     * Runs $send so that the time limit of the queue job holds. The SMTP client has a timeout per read only, and a
+     * server that answers byte by byte keeps PHP inside one read: a signal handler written in PHP, the one of the
+     * queue worker among them, does not run before that read returns. With the default action the alarm ends the
+     * process at once; the worker is started again, the job is tried again after `retry_after`, and when its
+     * attempts are used up the queue gives it up with its one entry. Without a handler there is no alarm to honour.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $send
+     * @return T
+     */
+    private function endedByTheAlarm(Closure $send): mixed
+    {
+        $handler = function_exists('pcntl_signal_get_handler') ? pcntl_signal_get_handler(SIGALRM) : null;
+        if (! is_callable($handler)) {
+            return $send();
+        }
+        pcntl_signal(SIGALRM, SIG_DFL);
+        try {
+            return $send();
+        } finally {
+            pcntl_signal(SIGALRM, $handler);
         }
     }
 
