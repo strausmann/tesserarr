@@ -652,22 +652,22 @@ describe('the holder answers for a waiting way', function () {
         expect(app(ConfirmationProofs::class)->kindsFor($user, SecurityAction::AnswerRecovery))->toBe([]);
     });
 
-    it('takes "that was me" from no other way, and keeps the confirmation for it', function () {
+    it('leaves the note to the holder where the session did not sign in with the new way', function () {
         [$user] = accountWaitingForThePassword();
         $plex = (int) $user->identities()->where('method', 'plex')->value('id');
 
-        $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::AnswerRecovery));
+        $this->actingAs($user);
         SessionAuthContext::upstream($user, LoginMethod::Plex, MfaEvidence::Proven, 'plex', identityId: $plex)->withSecondFactor()->store(session()->driver());
-        $this->post('/account/recovery/accept')->assertSessionHasErrors(['recovery' => __('account.recovery.accept_other_way')]);
+        $this->get('/account')->assertOk();
 
-        expect(switchedOff($user))->toBe([])
-            ->and(app(ConfirmationProofs::class)->has(session()->driver(), $user, SecurityAction::AnswerRecovery))->toBeTrue();
+        expect($user->fresh()?->recovery_pending)->not->toBeNull()
+            ->and(switchedOff($user))->toBe([]);
     });
 
-    it('has "that was me" done for a session that signed in with the new way', function () {
+    it('settles the note for a session that signed in with the new way, without an answer', function () {
         [$user] = accountWaitingForThePassword();
 
-        $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::AnswerRecovery))->post('/account/recovery/accept')->assertSessionHasNoErrors();
+        $this->actingAs($user)->get('/account')->assertOk();
 
         expect($user->fresh()?->recovery_pending)->toBeNull()
             ->and(switchedOff($user))->toBe(['identity']);

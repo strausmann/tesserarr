@@ -169,12 +169,15 @@ final class OidcProviderController extends Controller
                 // A sign-in that binds an identity holds the row FOR SHARE, so no
                 // identity is made after the delete below and left without its provider.
                 $this->lockProviderThenActor($oidcProvider);
-                $count = 0;
-                // Refused while an account would be left without a usable way in (ADR-0025).
-                $this->loginMethods->assertNoneLockedOut(LoginMethod::Oidc->value, $oidcProvider->key(), function () use ($oidcProvider, &$count): void {
-                    $count = Identity::query()->where('method', LoginMethod::Oidc->value)->where('provider_key', $oidcProvider->key())->delete();
-                    $oidcProvider->delete();
+                $identities = Identity::query()->where('method', LoginMethod::Oidc->value)->where('provider_key', $oidcProvider->key());
+                // Refused while an account would be left without a usable way in (ADR-0025). The count looks at the
+                // identities, so the check only switches the provider off; they are removed after it.
+                $this->loginMethods->assertNoneLockedOut(LoginMethod::Oidc->value, $oidcProvider->key(), function () use ($oidcProvider, $identities): void {
+                    (clone $identities)->orderBy('id')->lockForUpdate()->pluck('id');
+                    $oidcProvider->forceFill(['enabled' => false])->save();
                 });
+                $count = (clone $identities)->delete();
+                $oidcProvider->delete();
 
                 return $count;
             });

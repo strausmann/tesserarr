@@ -11,14 +11,12 @@ use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Account\AcceptRecoveryRequest;
 use App\Http\Requests\Account\RejectRecoveryRequest;
 use App\Http\SelfService;
 use App\Identity\DisabledSignIns;
 use App\Identity\Identity;
 use App\Identity\LastLoginMethodProtected;
 use App\Mfa\LiveSession;
-use App\Mfa\SessionAuthContext;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -30,9 +28,10 @@ use Illuminate\Http\RedirectResponse;
  * passkey is removed like any passkey (passkey.destroy): it is still a second
  * factor, with the rules of one.
  *
- * While a recovery waits for the second factor, the holder says whether it
- * was theirs (`answer_recovery`): accepting takes effect for a session that
- * signed in with the noted way, rejecting removes that way.
+ * While a recovery waits for the second factor, the holder can say that it
+ * was not theirs (`answer_recovery`), which removes the noted way. That it
+ * was theirs needs no answer: a sign-in with that way settles it
+ * (EnsureMfaSatisfied).
  */
 #[SelfService]
 final class SwitchedOffSignInController extends Controller
@@ -70,14 +69,6 @@ final class SwitchedOffSignInController extends Controller
             $identity->delete();
             $this->audit->record(AuditAction::IdentityUnlinked, Actor::user($user), $user, ['method' => $identity->method, 'identity' => $id]);
         });
-
-        return back();
-    }
-
-    /** "That was me" (ADR-0037). The door has done it already where this session signed in with the noted way. */
-    public function accept(AcceptRecoveryRequest $request, #[CurrentUser] User $user): RedirectResponse
-    {
-        $this->disabled->proved($user, SessionAuthContext::of($request->session(), $user), $request->session());
 
         return back();
     }

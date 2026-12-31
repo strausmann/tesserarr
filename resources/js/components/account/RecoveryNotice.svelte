@@ -150,8 +150,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         ),
                     })}
                 </p>
-                <!-- "That was me" needs no button: a session that signed in with the new way has settled the
-                     question before this page is drawn (ADR-0037). -->
+                <!-- A recovery that was the holder's needs no button: a session that signed in with the new way
+                     has settled it before this page is drawn (ADR-0037). -->
                 <p class="tr-sub">{t('account.recovery.accept_other_way')}</p>
                 <button
                     type="button"

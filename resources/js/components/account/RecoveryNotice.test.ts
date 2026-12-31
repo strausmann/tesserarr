@@ -268,7 +268,6 @@ describe('the notice after a recovery', () => {
         expect(document.body.textContent).toContain(
             'account.recovery.accept_other_way',
         );
-        expect(named('account.recovery.accept')).toHaveLength(0);
         named('account.recovery.reject')[0].click();
         await settle();
 

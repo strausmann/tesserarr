@@ -429,18 +429,6 @@ function auditedRouteCalls(): array
             'call' => fn (array $c) => $confirmed($c['user'])->post('/account/recovery-reviewed'),
             'expect' => $onUser(AuditAction::RecoveryReviewed),
         ],
-        'account.recovery.accept' => [
-            'setup' => function () use ($friend) {
-                $user = $friend();
-                $provider = oidcProvider('inventory-accept');
-                app(IdentityLinker::class)->attach($user, new IdentityClaim(LoginMethod::Oidc, $provider->key(), 'inventory-accept-sub'), AttachReason::Invited);
-                $user->forceFill(['recovery_review_at' => now(), 'recovery_pending' => ['way' => 'password', 'id' => null]])->save();
-
-                return ['user' => $user];
-            },
-            'call' => fn (array $c) => $confirmed($c['user'])->post('/account/recovery/accept'),
-            'expect' => $onUser(AuditAction::SignInsDisabled),
-        ],
         'account.recovery.reject' => [
             // The noted way is another one than the session's: the door leaves the note to the holder.
             'setup' => function () use ($friend) {

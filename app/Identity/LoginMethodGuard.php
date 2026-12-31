@@ -93,15 +93,16 @@ final class LoginMethodGuard
      * (#222, ADR-0025). Rolled back and SignInMethodsInUse thrown, naming how many accounts.
      *
      * Which accounts count: those that hold such a usable identity, are not locked, and have no usable way in after the
-     * change. An account that had none before the change loses nothing, and a locked account cannot sign in anyway (its
-     * unlocking is the operator's act, ADR-0025). The count is set-based (withoutAWay()) and equals methods() == 0 for
-     * each account.
+     * change. An account that would have none with the method still on loses nothing, and a locked account cannot sign
+     * in anyway (its unlocking is the operator's act, ADR-0025). The count is set-based (withoutAWay()) and equals
+     * methods() == 0 for each account.
      *
-     * Order: who has no way in already is read, then the change (row locks), then the exclusive lock of the guard, then
-     * the accounts are read and counted.
+     * Order: the change (row locks), then the exclusive lock of the guard, then the accounts are read and counted.
+     * Nothing is counted before the lock: an account that gets a way meanwhile would be missed.
      * A self-service removal, the creation of a Plex or header identity and a link hold the lock shared, so each of them
      * is either counted here or waits and sees the result. For a provider of OIDC the accounts are read before the
-     * change (the caller holds the row of the provider: nothing binds to it meanwhile), because the change deletes them.
+     * change (the caller holds the row of the provider: nothing binds to it meanwhile). The change switches the method
+     * off and removes no identity: the count needs them.
      *
      * @param  callable(): mixed  $change
      *
@@ -112,14 +113,16 @@ final class LoginMethodGuard
         $this->db->transaction(function () use ($method, $providerKey, $change): void {
             $keys = $this->usableKeys($method, $providerKey);
             $before = $this->holders($method, $keys);
-            $already = $this->withoutAWay($before);
             LiveSession::lockActor();
 
             $change();
             $this->barrier->reached('login-methods.check');
             $this->lockAll(exclusive: true);
 
-            $lost = count(array_diff($this->withoutAWay($providerKey !== null ? $before : $this->holders($method, $keys)), $already));
+            // Both under the lock, and in this order: an account that gets a way between the two reads is counted.
+            $without = $this->withoutAWay($providerKey !== null ? $before : $this->holders($method, $keys));
+            $anyway = $this->withoutAWay($without, LoginMethod::from($method), $keys);
+            $lost = count(array_diff($without, $anyway));
             if ($lost > 0) {
                 throw new SignInMethodsInUse($lost);
             }
@@ -208,17 +211,27 @@ final class LoginMethodGuard
      * Which of the accounts $ids have no usable way to sign in now: the set-based form of methods() == 0, in a
      * query per thousand accounts. The two must agree (a test holds them against each other).
      *
+     * With $stillOn, the method counts as on at $keys although it is switched off by now: who has no way then
+     * either loses nothing with it.
+     *
      * @param  list<int>  $ids
+     * @param  list<string>  $keys
      * @return list<int>
      */
-    private function withoutAWay(array $ids): array
+    private function withoutAWay(array $ids, ?LoginMethod $stillOn = null, array $keys = []): array
     {
         $oidc = array_map(fn (int $id) => OidcProvider::KEY_PREFIX.$id, $this->providers->enabledIds());
-        $plex = $this->settings->enabled(LoginMethod::Plex);
+        if ($stillOn === LoginMethod::Oidc) {
+            $oidc = array_values(array_unique([...$oidc, ...$keys]));
+        }
+        $plex = $stillOn === LoginMethod::Plex || $this->settings->enabled(LoginMethod::Plex);
         $header = $this->settings->enabled(LoginMethod::Header) ? $this->headerKey() : null;
         $header = $header !== null && $this->identityUsable('header', $header) ? $header : null;
-        $password = $this->settings->enabled(LoginMethod::Password);
-        $passkey = $this->settings->enabled(LoginMethod::Passkey);
+        if ($stillOn === LoginMethod::Header) {
+            $header = $keys[0] ?? $header;
+        }
+        $password = $stillOn === LoginMethod::Password || $this->settings->enabled(LoginMethod::Password);
+        $passkey = $stillOn === LoginMethod::Passkey || $this->settings->enabled(LoginMethod::Passkey);
 
         // As methodsOf(): the new way of a recovery that still waits for the second factor counts only where the account
         // has no other way that is not switched off, whether or not that other one is on today.

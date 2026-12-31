@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 use App\Audit\Actor;
 use App\Authorization\Roles;
+use App\Invitations\InvitationKind;
+use App\Invitations\InvitationService;
 use App\Mfa\SessionAuthContext;
 use App\Mfa\SignInEpoch;
 use App\Models\User;
@@ -25,7 +27,7 @@ use Illuminate\Support\Facades\Process;
 beforeEach(fn () => (new RolesSeeder)->run());
 
 afterEach(function () {
-    foreach (['sessions', 'cache', 'app_settings', 'identities', 'model_has_roles', 'users'] as $table) {
+    foreach (['sessions', 'cache', 'app_settings', 'invitations', 'identities', 'model_has_roles', 'users'] as $table) {
         DB::table($table)->delete();
     }
     (new RolesSeeder)->run();
@@ -161,3 +163,34 @@ it('keeps both of two parallel requests of the session that proves the new way s
     $lines = array_values(array_filter(explode("\n", trim($next->output()))));
     expect(json_decode((string) end($lines), true)['result']['status'] ?? null)->toBe(200, $next->output().$next->errorOutput());
 });
+
+/** An account whose only way is a Plex link that waits for a factor it does not have: no way in today. */
+function accountWithAWaitingPlexLink(): User
+{
+    app(Settings::class)->set('login.plex.enabled', true, Actor::cli('test'));
+    User::factory()->operator()->create(['username' => 'race-op']);
+    $user = User::factory()->withRole(Roles::USER)->create(['username' => 'race-window', 'password' => null]);
+    $user->identities()->create(['method' => 'plex', 'provider_key' => 'plex', 'subject' => 'race-waiting', 'email' => null])
+        ->forceFill(['requires_own_factor' => true])->save();
+
+    return $user->fresh();
+}
+
+it('refuses to switch Plex off for an account that gets its first way while the switch is under way', function (string $how) {
+    $user = accountWithAWaitingPlexLink();
+    $second = $how === 'a second factor'
+        ? ['ConfirmFactor', (string) $user->id]
+        : ['PlexRedeem', app(InvitationService::class)->issue(Actor::cli('test'), InvitationKind::Recovery, $user)->plainToken, 'race-new'];
+
+    // The operator has made the change and has not counted yet; the account gets its way and commits.
+    [$switch, $other, $forced] = oneAfterTheOther(
+        ['point' => 'login-methods.check', 'command' => ['DisablePlex', 'race-op']],
+        $second,
+        secondWaits: false,
+    );
+
+    expect($forced)->toBeTrue('the account did not get its way while the operator was held')
+        ->and($other['outcome'] ?? $other['confirmed'])->toBeIn(['ok', true])
+        ->and($switch)->toBe(['applied' => false, 'affected' => 1])
+        ->and(app(Settings::class)->get('login.plex.enabled'))->toBeTrue();
+})->with(['a second factor', 'a recovery link redeemed with Plex']);

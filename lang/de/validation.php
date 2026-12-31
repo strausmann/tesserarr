@@ -169,6 +169,14 @@ return [
         ],
     ],
 
+    // The values a rule names in its message (required_if and the like).
+    'values' => [
+        'audience' => ['all' => 'alle', 'user' => 'ein Benutzer'],
+        'factor' => ['all' => 'alle', 'passkey' => 'Passkey', 'totp' => 'Authenticator-App'],
+        'intent' => ['redeem' => 'Einlösen', 'sign_in' => 'Anmelden'],
+        'method' => ['header' => 'Portal', 'oidc' => 'OIDC', 'password' => 'Passwort', 'plex' => 'Plex', 'token' => 'Token'],
+    ],
+
     'attributes' => [
         'action' => 'Aktion',
         'active_job_ids' => 'laufende Aufträge',
@@ -199,6 +207,7 @@ return [
         'encryption' => 'Verschlüsselung',
         'entries' => 'Einträge',
         'expires' => 'Ablauf',
+        'external_url' => 'externe Adresse',
         'factor' => 'zweiter Faktor',
         'filter' => 'Filter',
         'final' => 'Abschluss',
@@ -239,6 +248,7 @@ return [
         'root_path' => 'Wurzelverzeichnis',
         'roots' => 'Wurzelverzeichnisse',
         'rows' => 'Zeilen',
+        'save_anyway' => 'trotzdem speichern',
         'scopes' => 'Scopes',
         'second_factor_acknowledged' => 'Hinweis zum zweiten Faktor',
         'secret' => 'Geheimnis',
