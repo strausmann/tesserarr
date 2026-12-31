@@ -222,9 +222,9 @@ zurück:
 docker compose run --rm --no-deps migrate artisan tesserarr:invite:recovery --id=3
 ```
 
-Häng `--enable-password` an, wenn der Befehl es vorschlägt: Ein Wiederherstellungslink setzt ein Passwort oder einen
-Passkey, eines von beiden muss also eingeschaltet sein. Die Passwort-Anmeldung wird nur eingeschaltet, wenn der Link
-auch ausgestellt wird.
+Häng `--enable-password` oder `--enable-passkey` an, wenn der Befehl es vorschlägt: Ein Wiederherstellungslink setzt
+ein Passwort oder einen Passkey, eines von beiden muss also eingeschaltet sein, und ein Konto mit zweitem Faktor braucht
+Passkeys (siehe unten). Die Anmeldemethode wird nur eingeschaltet, wenn der Link auch ausgestellt wird.
 
 **PGP-Schlüssel.** Der Schlüssel aus der Sicherung bleibt nur, wenn das Konto heute denselben hat. Hat es heute einen
 anderen, wird dieser übernommen und erneut geprüft. Lässt sich der heutige Schlüssel nicht übernehmen (nicht lesbar,
@@ -235,8 +235,9 @@ betroffene Konto. Wird Post ohne Schlüssel heute zurückgehalten, bleibt es dab
 
 **Ein Betreiber ohne seinen zweiten Faktor.** Hat sich Passkey oder Authenticator-App eines Betreibers seit der
 Sicherung geändert oder kommt niemand hinein, löse einen Wiederherstellungslink mit einem **neuen Passkey ein, nicht
-mit einem Passwort**: Ein Passwort ersetzt keinen zweiten Faktor. Die Passkey-Anmeldung muss eingeschaltet sein. Danach
-entfernst du den alten Faktor und richtest auf der Kontoseite einen neuen ein.
+mit einem Passwort**: Ein Passwort ersetzt keinen zweiten Faktor. Ist die Passkey-Anmeldung aus, nennt der Befehl
+`--enable-passkey`; damit wird sie zusammen mit dem Link eingeschaltet. Danach entfernst du den alten Faktor und
+richtest auf der Kontoseite einen neuen ein.
 
 Manches kommt zurück und wird **nicht** geändert, denn vielleicht stellst du wieder her, um genau das rückgängig zu
 machen. Der Befehl listet es je Konto auf, mit dem Befehl oder der Seite zum Entfernen:

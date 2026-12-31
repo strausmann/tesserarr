@@ -13,7 +13,7 @@ use App\Console\Support\TerminalText;
 final readonly class RestoreOutcome
 {
     /** A password does not stand in for a second factor (ADR-0029). */
-    private const WITH_PASSKEY = 'Redeem the link with a new passkey, not with a password; passkey sign-in has to be on.';
+    private const WITH_PASSKEY = 'For a lost second factor, redeem the link with a new passkey, not with a password.';
 
     public function __construct(
         public EndedAccess $ended,
@@ -141,7 +141,7 @@ final readonly class RestoreOutcome
         }
         foreach ($carried->factorChanged as $row) {
             $lines[] = ['warn', sprintf('If #%d %s cannot pass the second factor:', $row['id'], TerminalText::safe($row['username']))];
-            $lines[] = ['line', sprintf('      tesserarr:invite:recovery --id=%d', $row['id'])];
+            $lines[] = ['line', '      '.$row['command']];
             $lines[] = ['warn', self::WITH_PASSKEY];
         }
         foreach ($carried->loosened as $what) {

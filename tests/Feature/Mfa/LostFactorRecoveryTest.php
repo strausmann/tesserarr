@@ -5,7 +5,11 @@
 
 declare(strict_types=1);
 
+use App\Audit\Actor;
+use App\Identity\LoginMethod;
+use App\Identity\LoginMethodSettings;
 use App\Models\User;
+use App\Settings\Settings;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\Passkeys\VirtualAuthenticator;
@@ -50,6 +54,25 @@ it('lets an operator who lost the app and the codes back in with a new passkey, 
 
     expect($user->refresh()->two_factor_confirmed_at)->not->toBeNull()
         ->and($secret)->not->toBe($lost);
+});
+
+it('switches passkey sign-in on with the invitation, so an operator with an old app gets in', function () {
+    $user = User::factory()->operator()->create(['password' => 'correct-horse-battery']);
+    withConfirmedTotp($user);
+    app(Settings::class)->set(LoginMethodSettings::key(LoginMethod::Passkey), false, Actor::console());
+
+    Artisan::call('tesserarr:invite:recovery', ['--id' => (string) $user->id, '--enable-passkey' => true]);
+    $output = Artisan::output();
+    expect($output)->toContain('The sign-in with a passkey is switched on.');
+    preg_match('/#([A-Za-z0-9_-]{43})/', $output, $match);
+    $this->post(route('invite.reserve'), ['token' => $match[1]])->assertRedirect();
+    $id = (int) DB::table('invitations')->value('id');
+
+    $authenticator = new VirtualAuthenticator;
+    $options = $this->getJson(route('invite.passkey-options', $id))->assertOk()->json('options');
+    $this->postJson(route('invite.passkey', $id), ['name' => 'New key', 'credential' => $authenticator->register($options)])->assertOk();
+
+    $this->get('/account')->assertOk();
 });
 
 it('cannot be finished with a password: the lost factor is still asked for', function () {

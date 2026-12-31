@@ -211,8 +211,9 @@ can sign in after the restore, the command says so and names the way back:
 docker compose run --rm --no-deps migrate artisan tesserarr:invite:recovery --id=3
 ```
 
-Add `--enable-password` when the command suggests it: a recovery link sets a password or a passkey, so one of the two
-has to be switched on. The password sign-in is switched on only when the link is issued.
+Add `--enable-password` or `--enable-passkey` when the command suggests it: a recovery link sets a password or a
+passkey, so one of the two has to be switched on, and an account with a second factor needs passkeys (see below). The
+sign-in method is switched on only when the link is issued.
 
 **PGP keys.** The key of the backup stays only when the account holds the same one today. Where it holds another one today,
 that one is taken over and checked again. Where today's key cannot be taken over (unreadable, expired, revoked), the
@@ -223,8 +224,8 @@ today, it stays withheld, whatever the backup says.
 
 **An operator who lost their second factor.** When the passkey or authenticator app of an operator changed since the
 backup, or nobody can sign in, redeem a recovery link with a **new passkey, not with a password**: a password does not
-stand in for a second factor. Passkey sign-in has to be on. Afterwards remove the old factor and set up a new one on
-the Account page.
+stand in for a second factor. When passkey sign-in is off, the command names `--enable-passkey`, which switches it on
+with the link. Afterwards remove the old factor and set up a new one on the Account page.
 
 Some things come back and are **not** changed, because you may be restoring to undo exactly that. The command lists
 them per account, with the command or page to take them away:

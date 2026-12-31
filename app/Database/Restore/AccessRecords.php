@@ -55,6 +55,12 @@ final readonly class AccessRecords
         public bool $withholds,
     ) {}
 
+    /** As MfaPolicy::hasSecondFactor, over what was read from one database. */
+    public function hasFactor(int $id): bool
+    {
+        return ($this->accounts[$id]['totp'] ?? null) !== null || in_array($id, array_column($this->passkeys, 'user'), true);
+    }
+
     public static function none(): self
     {
         return new self(null, [], [], [], [], [], [], [], [], [], [], [], 0, false);

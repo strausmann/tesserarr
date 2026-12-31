@@ -164,7 +164,7 @@ Issue a recovery invitation: a link that adds a sign-in method to an existing ac
 ### Aufruf
 
 ```text
-tesserarr:invite:recovery [--id [ID]] [--enable-password] [--days [DAYS]] [--mail] [--] [<username>]
+tesserarr:invite:recovery [--id [ID]] [--enable-password] [--enable-passkey] [--days [DAYS]] [--mail] [--] [<username>]
 ```
 
 ### Argumente
@@ -179,6 +179,7 @@ tesserarr:invite:recovery [--id [ID]] [--enable-password] [--days [DAYS]] [--mai
 | --- | --- | --- |
 | `--id` | the account by its number, instead of the username |  |
 | `--enable-password` | switch the sign-in with a password on with the invitation, when a link could not be used without it |  |
+| `--enable-passkey` | switch the sign-in with a passkey on with the invitation, for an account whose second factor is lost |  |
 | `--days` | how many days the link stays valid, 1 to 3 (default: one day) |  |
 | `--mail` | also send the link to the confirmed address of the account, encrypted to its PGP key when it has one |  |
 

@@ -66,7 +66,7 @@ final class CarryOverResult
     /** Mail without a PGP key is withheld again. worker-safe: one object per run, never shared. */
     public bool $withheldAgain = false;
 
-    /** @var list<array{id: int, username: string}> operators whose passkey or app of the backup is no longer the current one. worker-safe: one object per run, never shared. */
+    /** @var list<array{id: int, username: string, command: string}> operators whose passkey or app of the backup is no longer the current one. worker-safe: one object per run, never shared. */
     public array $factorChanged = [];
 
     /** @var list<string> second factor rules the backup loosens, not changed. worker-safe: one object per run, never shared. */

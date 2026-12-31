@@ -1043,13 +1043,39 @@ it('names the way back also when nothing was switched off', function () {
         ->not->toContain('Nothing was revoked');
 });
 
-it('leaves the password sign-in off when no invitation is issued', function () {
-    switched('login.password.enabled', false);
+it('leaves the sign-in method off when no invitation is issued', function (string $method) {
+    switched("login.{$method}.enabled", false);
 
-    $this->artisan('tesserarr:invite:recovery', ['--id' => (string) $this->operator->id, '--enable-password' => true, '--days' => '4'])->assertExitCode(1);
+    $this->artisan('tesserarr:invite:recovery', ['--id' => (string) $this->operator->id, "--enable-{$method}" => true, '--days' => '4'])->assertExitCode(1);
 
-    expect(DB::table('app_settings')->where('key', 'login.password.enabled')->value('value'))->toBe('false')
+    expect(DB::table('app_settings')->where('key', "login.{$method}.enabled")->value('value'))->toBe('false')
         ->and(DB::table('invitations')->count())->toBe(0);
+})->with(['password', 'passkey']);
+
+it('names the way back that switches passkey sign-in on, for an operator with a second factor', function () {
+    DB::table('users')->where('id', $this->operator->id)->update(['password' => null, 'two_factor_secret' => 'sealed-old', 'two_factor_confirmed_at' => now()]);
+    switched('login.passkey.enabled', false);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('users')->update(['locked_at' => now()]);
+    DB::table('users')->where('id', $this->operator->id)->update(['locked_at' => null]);
+
+    $output = restoreOutput();
+
+    expect($output)->toContain('no active operator can sign in')
+        ->toContain('tesserarr:invite:recovery --id='.$this->operator->id.' --enable-passkey')
+        ->not->toContain('--enable-password');
+});
+
+it('switches passkey sign-in on in the way back for an operator whose factor changed', function () {
+    $second = account('second', operator: true);
+    DB::table('users')->where('id', $second->id)->update(['two_factor_secret' => 'sealed-old', 'two_factor_confirmed_at' => now()]);
+    switched('login.passkey.enabled', false);
+    takeBackup($this->live, $this->snapshot);
+    DB::table('users')->where('id', $second->id)->update(['two_factor_secret' => 'sealed-new']);
+
+    $output = restoreOutput();
+
+    expect($output)->toContain('tesserarr:invite:recovery --id='.$second->id.' --enable-passkey');
 });
 
 it('lifts every account above any epoch a session can carry', function (string $where) {
