@@ -81,6 +81,8 @@ final class SatelliteRegistrar
         $this->assertMayManage($by, AuditAction::SatelliteRevoked, $satellite);
 
         $this->db->transaction(function () use ($by, $satellite): void {
+            // The actor before the satellite (a person or a token; the console has none).
+            LiveSession::lockActor();
             /** @var Satellite|null $locked */
             $locked = Satellite::query()->whereKey($satellite->getKey())->lockForUpdate()->first();
             if ($locked === null || $locked->revoked_at !== null) {

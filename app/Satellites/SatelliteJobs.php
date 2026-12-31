@@ -13,6 +13,7 @@ use App\Audit\AuditLogger;
 use App\Broadcasting\SatelliteJobFinished;
 use App\Concurrency\ConcurrencyBarrier;
 use App\Connections\Syncthing\ConnectionFolders;
+use App\Mfa\LiveSession;
 use Carbon\CarbonInterface;
 use Illuminate\Database\ConnectionInterface;
 
@@ -78,6 +79,8 @@ final class SatelliteJobs
     public function claim(Satellite $satellite): ?SatelliteJob
     {
         return $this->db->transaction(function () use ($satellite): ?SatelliteJob {
+            // A satellite revoked while it asked gets no job.
+            LiveSession::lockActor();
             $this->barrier->reached('satellite.claim');
 
             /** @var SatelliteJob|null $job */
@@ -110,6 +113,7 @@ final class SatelliteJobs
         }
 
         return $this->db->transaction(function () use ($satellite, $jobId, $status, $result): bool {
+            LiveSession::lockActor();
             /** @var SatelliteJob|null $job */
             $job = SatelliteJob::query()
                 ->whereKey($jobId)

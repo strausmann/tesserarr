@@ -22,6 +22,7 @@ use App\Identity\Oidc\OidcProviderLogos;
 use App\Identity\Oidc\ProviderAddressRefused;
 use App\Identity\SignInMethodsInUse;
 use App\Mfa\ConfirmationProofs;
+use App\Mfa\LiveSession;
 use App\Mfa\SecurityAction;
 use App\Mfa\UpstreamMfaTrust;
 use App\Models\User;
@@ -92,9 +93,11 @@ final class OidcProviderController extends Controller
         if (! $this->confirmed($request, $user)) {
             return back()->withErrors(['confirmation' => __('confirmation.required')]);
         }
-        $provider = OidcProvider::query()->create($valid);
-        $this->audit->record(AuditAction::OidcProviderCreated, Actor::user($user), $provider, ['changed' => array_keys($valid)]);
-        $this->recordSecurityChanges($provider, $user, array_fill_keys(self::SECURITY_FIELDS, null));
+        LiveSession::write(function () use ($valid, $user): void {
+            $provider = OidcProvider::query()->create($valid);
+            $this->audit->record(AuditAction::OidcProviderCreated, Actor::user($user), $provider, ['changed' => array_keys($valid)]);
+            $this->recordSecurityChanges($provider, $user, array_fill_keys(self::SECURITY_FIELDS, null));
+        });
         Inertia::flash('toast', ['type' => 'success', 'message' => __('oidc.saved')]);
 
         return back();
@@ -130,6 +133,7 @@ final class OidcProviderController extends Controller
         $switchingOff = in_array('enabled', $changed, true) && ! $oidcProvider->enabled;
         try {
             $this->db->transaction(function () use ($oidcProvider, $changed, $switchingOff): void {
+                LiveSession::lockActor();
                 $this->db->table('oidc_providers')->where('id', $oidcProvider->getKey())->lockForUpdate()->first(['id']);
                 if (array_intersect($changed, self::IDENTITY_FIELDS) !== [] && $this->hasIdentities($oidcProvider)) {
                     throw ValidationException::withMessages(['issuer' => __('oidc.identity_fields_locked')]);
@@ -163,6 +167,7 @@ final class OidcProviderController extends Controller
         }
         try {
             $removed = $this->db->transaction(function () use ($oidcProvider): int {
+                LiveSession::lockActor();
                 // First the row: a sign-in that binds an identity holds it FOR SHARE
                 // (OidcSignIn::whileProviderUnchanged), so no identity is made after
                 // the delete below and left without its provider.
@@ -199,8 +204,10 @@ final class OidcProviderController extends Controller
         $oidcProvider = OidcProvider::query()->findOrFail($provider);
         $file = $request->validate(['logo' => ['required', 'file']])['logo'];
         $logo = OidcProviderLogos::read($file);
-        $this->logos->put($oidcProvider, $logo['bytes'], $logo['type']);
-        $this->audit->record(AuditAction::OidcProviderChanged, Actor::user($user), $oidcProvider, ['changed' => ['logo']]);
+        LiveSession::write(function () use ($oidcProvider, $logo, $user): void {
+            $this->logos->put($oidcProvider, $logo['bytes'], $logo['type']);
+            $this->audit->record(AuditAction::OidcProviderChanged, Actor::user($user), $oidcProvider, ['changed' => ['logo']]);
+        });
         Inertia::flash('toast', ['type' => 'success', 'message' => __('oidc.logo.saved')]);
 
         return back();
@@ -209,9 +216,11 @@ final class OidcProviderController extends Controller
     public function removeLogo(int $provider, #[CurrentUser] User $user): RedirectResponse
     {
         $oidcProvider = OidcProvider::query()->findOrFail($provider);
-        if ($this->logos->remove($oidcProvider)) {
-            $this->audit->record(AuditAction::OidcProviderChanged, Actor::user($user), $oidcProvider, ['changed' => ['logo']]);
-        }
+        LiveSession::write(function () use ($oidcProvider, $user): void {
+            if ($this->logos->remove($oidcProvider)) {
+                $this->audit->record(AuditAction::OidcProviderChanged, Actor::user($user), $oidcProvider, ['changed' => ['logo']]);
+            }
+        });
         Inertia::flash('toast', ['type' => 'success', 'message' => __('oidc.logo.removed')]);
 
         return back();

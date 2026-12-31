@@ -10,6 +10,7 @@ use App\Audit\AuditLogger;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
 use App\Http\SelfService;
+use App\Mfa\LiveSession;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -45,6 +46,7 @@ class ProfileController extends Controller
 
         try {
             DB::transaction(function () use ($request, $user, $before, $beforeName): void {
+                LiveSession::lockActor();
                 $user->fill([
                     'username' => $request->validated('username'),
                     'display_name' => (string) $request->validated('display_name'),

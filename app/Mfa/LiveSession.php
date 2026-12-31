@@ -8,26 +8,71 @@ declare(strict_types=1);
 namespace App\Mfa;
 
 use App\Models\User;
+use App\Satellites\Satellite;
+use Closure;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Laravel\Sanctum\PersonalAccessToken;
 
 /**
- * "Lock the account row, then check the session": the one step of every way that gives a signed-in account a new access
- * (S1/S2/I3 of the review of #276). An operator's reset ends the sessions of an account by raising its sign-in epoch
- * (SignOutLockedAccount reads it at the start of each request), and it holds the account row until it commits. A request
- * that passed that check just before the reset and writes afterwards waits on the row, and would then store its access
- * (a passkey, a secret, a link, a token, an address, new codes, a password) for a session that no longer exists. With
- * this step it reads the epoch under the row and is ended instead.
+ * "Lock the account row, then check the sign-in": the one step of every write a signed-in actor makes (S1/S2/I3 of the
+ * review of #276, ADR-0030). A lock or a recovery of an account raises its sign-in epoch, revokes its tokens and holds
+ * the account row until it commits. A request that passed the checks at its start just before and writes afterwards
+ * waits on the row, and would then store its change for a sign-in that no longer exists. With this step it reads the
+ * state under the row and is ended instead.
  *
- * Call it inside the transaction of the write, before the write. It does nothing for a request that is not the
- * sign-in of $user (a queue, the console, an operator acting on another account, the redemption of an invitation, whose
- * account is not signed in yet): the redemption is exempt on purpose, nobody holds a session there.
+ * The actor is whoever signs the request: a session, a personal access token or the token of a satellite. A request
+ * nobody signed (a queue job, the console, the redemption of an invitation, a sign-in) passes.
  *
- * A test (tests/Feature/Security/LiveSessionUseTest.php) keeps the known ways on this step and lists what is exempt.
+ * - write() runs a change in a transaction that starts with this step; lockActor() is the step itself, for a change
+ *   that has a transaction already. Ask the network first and open the transaction afterwards.
+ * - lockAccount() is the same for one named account that is the actor's own.
+ * - assertCurrent() is for a row that is locked already (RoleGuard::lockAccounts, which takes account rows in id order:
+ *   never call lockActor() before it in the same transaction).
+ *
+ * A test (tests/Feature/Security/RouteInventoryTest.php) takes every route that changes something from the route
+ * registration and fails for one that neither does this step nor is listed there with a reason.
  */
 final class LiveSession
 {
-    /** @throws AuthenticationException when the session of this request ended with a reset */
+    /**
+     * @template T
+     *
+     * @param  Closure(): T  $write
+     * @param  int<1, max>  $attempts
+     * @return T
+     *
+     * @throws AuthenticationException when the sign-in of the actor ended
+     */
+    public static function write(Closure $write, int $attempts = 3): mixed
+    {
+        return DB::transaction(function () use ($write) {
+            self::lockActor();
+
+            return $write();
+        }, $attempts);
+    }
+
+    /**
+     * Inside a transaction, before the change.
+     *
+     * @throws AuthenticationException when the sign-in of the actor ended
+     */
+    public static function lockActor(): void
+    {
+        $actor = self::actor();
+        if ($actor instanceof User) {
+            // No key update: it holds off a lock or recovery (an update of the row) and still lets rows that name
+            // the account be written.
+            DB::table('users')->where('id', $actor->getKey())->lock('for no key update')->value('id');
+            self::assertCurrent($actor);
+        } elseif ($actor instanceof Satellite) {
+            self::assertRegistered($actor);
+        }
+    }
+
+    /** @throws AuthenticationException when the sign-in of this request ended with a lock or a reset */
     public static function lockAccount(?User $user): void
     {
         if ($user === null) {
@@ -42,19 +87,52 @@ final class LiveSession
      * For a row that is locked already (RoleGuard::lockAccounts, shared is enough): a lock or reset that committed
      * before is seen here, a later one waits for this change and then contains what it issued (ADR-0030).
      *
-     * @throws AuthenticationException when the session of this request ended with a reset
+     * @throws AuthenticationException when the sign-in of this request ended with a lock or a reset
      */
     public static function assertCurrent(User $user): void
     {
         $request = app('request');
-        // The session first: a request without one (a token, the console) has no sign-in to end, and asking it for its
-        // user would resolve the guard for nothing.
-        if (! $request->hasSession()) {
+        $current = self::actor();
+        if (! $current instanceof User || ! $current->is($user)) {
             return;
         }
-        $current = $request->user();
-        if ($current instanceof User && $current->is($user) && SignInEpoch::outdated($request->session(), $user)) {
+
+        $row = DB::table('users')->where('id', $user->getKey())->first(['locked_at']);
+        if ($row === null || $row->locked_at !== null) {
+            throw new AuthenticationException('The account is locked or gone.');
+        }
+        if ($request->hasSession() && SignInEpoch::outdated($request->session(), $user)) {
             throw new AuthenticationException('The session ended with a reset of the account.');
         }
+        /** @var mixed $token null or a transient token for a session, whatever the annotation of Sanctum says */
+        $token = $current->currentAccessToken();
+        if ($token instanceof PersonalAccessToken && ! self::tokenStands($token)) {
+            throw new AuthenticationException('The token was revoked.');
+        }
+    }
+
+    /**
+     * Who the request is signed in as, only when a guard has authenticated it already: asking for the user would
+     * otherwise resolve a guard for nothing (a queue, the console, a route without a sign-in), and keep it.
+     */
+    private static function actor(): mixed
+    {
+        return Auth::hasUser() ? Auth::user() : null;
+    }
+
+    /** The order of a revocation: the satellite's row, then its token (SatelliteRegistrar::revoke). */
+    private static function assertRegistered(Satellite $satellite): void
+    {
+        $row = DB::table('satellites')->where('id', $satellite->getKey())->lock('for no key update')->first(['revoked_at']);
+        /** @var mixed $token see assertCurrent() */
+        $token = $satellite->currentAccessToken();
+        if ($row === null || $row->revoked_at !== null || ($token instanceof PersonalAccessToken && ! self::tokenStands($token))) {
+            throw new AuthenticationException('The satellite was revoked.');
+        }
+    }
+
+    private static function tokenStands(PersonalAccessToken $token): bool
+    {
+        return DB::table('personal_access_tokens')->where('id', $token->getKey())->sharedLock()->value('id') !== null;
     }
 }

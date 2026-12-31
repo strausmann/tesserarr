@@ -9,6 +9,7 @@ namespace App\Settings;
 
 use App\Audit\Actor;
 use App\Database\Backup\PreMigrateBackups;
+use App\Mfa\LiveSession;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
@@ -164,6 +165,8 @@ final class SettingsRegistry
 
         $changed = [];
         $this->db->transaction(function () use ($valid, $inForce, $actor, &$changed): void {
+            // The account before the settings rows (ADR-0025).
+            LiveSession::lockActor();
             foreach ($valid as [$key, $value]) {
                 $current = $inForce[$key->value] ?? null;
                 // Compared with what is stored: a stored value that is invalid

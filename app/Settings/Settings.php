@@ -10,6 +10,7 @@ namespace App\Settings;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
+use App\Mfa\LiveSession;
 use Illuminate\Database\ConnectionInterface;
 
 /**
@@ -70,6 +71,7 @@ final class Settings
         }
 
         $this->db->transaction(function () use ($key, $value, $actor) {
+            LiveSession::lockActor();
             $this->db->table('app_settings')->upsert([[
                 'key' => $key,
                 'value' => json_encode($value, JSON_THROW_ON_ERROR),

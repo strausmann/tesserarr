@@ -12,6 +12,7 @@ use App\Connections\ConnectionAddress;
 use App\Connections\Probes\GuardedGet;
 use App\Identity\Oidc\OidcHttpClient;
 use App\Identity\Plex\PlexPinFlow;
+use App\Mfa\LiveSession;
 use Carbon\CarbonImmutable;
 use Closure;
 use GuzzleHttp\Psr7\Request as HttpRequest;
@@ -156,6 +157,7 @@ final class PlexConnectPin
         }
 
         DB::transaction(function () use ($connection, $entry, $token, $store): void {
+            LiveSession::lockActor();
             $locked = Connection::query()->whereKey($connection->getKey())->lockForUpdate()->first();
             if ($locked === null || ! $this->unchanged($entry, $locked)) {
                 throw new PlexPinRefused;

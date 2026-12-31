@@ -13,6 +13,7 @@ use App\Audit\AuditLogger;
 use App\Concurrency\ConcurrencyBarrier;
 use App\Concurrency\InvariantGuard;
 use App\MediaShares\Plex\FolderState;
+use App\Mfa\LiveSession;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -47,6 +48,7 @@ final class MediaShareWriter
         $share = $this->invariants->underLock(
             'media_shares.root',
             function () use ($actor, $name, $realRoot, $kind): MediaShare {
+                LiveSession::lockActor();
                 $share = MediaShare::query()->create([
                     'name' => $name,
                     'site_type' => SiteType::Central,

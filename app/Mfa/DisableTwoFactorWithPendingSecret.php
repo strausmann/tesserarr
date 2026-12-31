@@ -21,6 +21,7 @@ final class DisableTwoFactorWithPendingSecret extends DisableTwoFactorAuthentica
     public function __invoke($user)
     {
         DB::transaction(function () use ($user): void {
+            LiveSession::lockActor();
             if (TotpSecrets::clear($user)) {
                 TwoFactorAuthenticationDisabled::dispatch($user);
             }

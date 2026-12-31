@@ -14,6 +14,7 @@ use App\Indexing\IndexWriter;
 use App\Indexing\InvalidIndexEntry;
 use App\MediaShares\MediaShare;
 use App\MediaShares\SiteType;
+use App\Mfa\LiveSession;
 use App\Satellites\JobStatus;
 use App\Satellites\JobType;
 use App\Satellites\Satellite;
@@ -100,7 +101,11 @@ final class IndexBatchController extends Controller
 
         try {
             // A refusal inside the transaction rolls it back, the row of the batch with it: the satellite may send it again.
-            $this->db->transaction(fn () => $this->take($satellite, $job, (int) $valid['batch_no'], (bool) $valid['final'], $entries));
+            $this->db->transaction(function () use ($satellite, $job, $valid, $entries): void {
+                // The token of the satellite still stands (ADR-0030).
+                LiveSession::lockActor();
+                $this->take($satellite, $job, (int) $valid['batch_no'], (bool) $valid['final'], $entries);
+            });
         } catch (BatchRefused $refused) {
             return match ($refused->status) {
                 404 => response()->json(['message' => $refused->getMessage()], 404),

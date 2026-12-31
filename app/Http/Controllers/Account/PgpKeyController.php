@@ -14,6 +14,7 @@ use App\Http\Controllers\Controller;
 use App\Http\SelfService;
 use App\Mail\InvalidRecipientKey;
 use App\Mail\RecipientKey;
+use App\Mfa\LiveSession;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -40,16 +41,21 @@ final class PgpKeyController extends Controller
             throw ValidationException::withMessages(['pgp_public_key' => __('pgp.invalid.'.$invalid->reason)]);
         }
 
-        $user->forceFill(['pgp_public_key' => $key->armored, 'pgp_key_facts' => json_encode($key->facts->toArray())])->save();
-        $this->audit->record(AuditAction::PgpKeySet, Actor::user($user), $user);
+        // Under the account row: a recovery that lands now must not be followed by the key of who held the account.
+        LiveSession::write(function () use ($user, $key): void {
+            $user->forceFill(['pgp_public_key' => $key->armored, 'pgp_key_facts' => json_encode($key->facts->toArray())])->save();
+            $this->audit->record(AuditAction::PgpKeySet, Actor::user($user), $user);
+        });
 
         return back();
     }
 
     public function destroy(#[CurrentUser] User $user): RedirectResponse
     {
-        $user->forceFill(['pgp_public_key' => null, 'pgp_key_facts' => null])->save();
-        $this->audit->record(AuditAction::PgpKeyRemoved, Actor::user($user), $user);
+        LiveSession::write(function () use ($user): void {
+            $user->forceFill(['pgp_public_key' => null, 'pgp_key_facts' => null])->save();
+            $this->audit->record(AuditAction::PgpKeyRemoved, Actor::user($user), $user);
+        });
 
         return back();
     }

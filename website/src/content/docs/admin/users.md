@@ -53,7 +53,8 @@ The first operator: once the first invitation is redeemed, give that account the
 
 ## Locking an account
 
-A locked account is signed out on its next request, cannot sign in and its tokens stop working. Its data stays. The
+A locked account is signed out on its next request, cannot sign in and its tokens stop working. A request of it that
+is still running when the lock or a recovery takes effect changes nothing. Its data stays. The
 lock also ends every session and "remember me" sign-in for good (unlocking restores none) and revokes the open links the
 account issued or that were made for it; the question before the lock says how many. An address change waiting for its
 link and a sign-in method being linked are dropped, too. Giving, changing or deleting a role asks for

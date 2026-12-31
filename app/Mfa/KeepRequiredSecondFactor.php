@@ -40,7 +40,8 @@ final class KeepRequiredSecondFactor
         // Count and remove under the account row (Codex review): two sessions
         // removing one passkey each would otherwise both see the other one left.
         return DB::transaction(function () use ($request, $next, $user, $route): Response {
-            DB::table('users')->where('id', $user->getKey())->lockForUpdate()->value('id');
+            // The account row, and the sign-in of this request still standing (ADR-0030).
+            LiveSession::lockAccount($user);
             if ($this->leftAfter($user, (string) $route?->getName(), $route?->parameter('passkey')) > 0) {
                 return $next($request);
             }

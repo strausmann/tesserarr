@@ -12,11 +12,11 @@ use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Http\Controllers\Controller;
 use App\Http\SelfService;
+use App\Mfa\LiveSession;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Laravel\Passkeys\Passkey;
 
 /**
@@ -33,7 +33,7 @@ final class PasskeyController extends Controller
         abort_unless((int) $passkey->user_id === (int) $user->getKey(), 404);
         $name = trim((string) $request->validate(['name' => ['required', 'string', 'max:100', 'not_regex:/\p{C}/u']])['name']);
 
-        DB::transaction(function () use ($passkey, $name, $user): void {
+        LiveSession::write(function () use ($passkey, $name, $user): void {
             $passkey->forceFill(['name' => $name])->save();
             // The id only: the name is what the person typed (task 12, every factor change logged).
             app(AuditLogger::class)->record(AuditAction::PasskeyRenamed, Actor::user($user), $user, ['passkey' => (int) $passkey->getKey()]);
