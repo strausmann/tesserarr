@@ -38,6 +38,29 @@ trait FindsAccounts
         return $user;
     }
 
+    /** The account of a command that takes `username` or `--id`, one of the two. */
+    private function findNamedAccount(mixed $username, mixed $id): ?User
+    {
+        if (is_string($username) === ($id !== null)) {
+            $this->error('Name the account by its username or with --id, not both.');
+
+            return null;
+        }
+
+        return is_string($username) ? $this->findAccount($username) : $this->findAccountById(is_string($id) ? $id : '');
+    }
+
+    private function findAccountById(string $id): ?User
+    {
+        // Digits only: anything else is no number of an account.
+        $user = preg_match('/\A[0-9]{1,18}\z/', $id) === 1 ? User::query()->find((int) $id) : null;
+        if ($user === null) {
+            $this->error(sprintf('No account with the number "%s".', TerminalText::safe($id)));
+        }
+
+        return $user;
+    }
+
     private function describe(User $user): string
     {
         $name = TerminalText::safe($user->display_name);

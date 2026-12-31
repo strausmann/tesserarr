@@ -1,0 +1,211 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+namespace App\Database\Restore;
+
+use App\Mfa\MfaPolicy;
+use App\Mfa\UpstreamMfaTrust;
+use App\Models\User;
+use Illuminate\Database\Connection;
+
+/**
+ * Everything in one database that decides who gets in. The same reading is
+ * taken of the database in use and of the restored one, so that the two are
+ * compared like with like. A table that is not there reads as empty.
+ */
+final readonly class AccessRecords
+{
+    /**
+     * @param  array<int, string>  $tokens  id => hash
+     * @param  array<int, array{created_at: string, locked: bool, username: string, password: ?string, totp: ?string}>  $accounts
+     * @param  array<int, string>  $satellites  id => created_at of those not revoked
+     * @param  array<int, array{permissions: list<string>, roles: list<string>}>  $rights
+     * @param  array<string, array{user: int, name: string}>  $passkeys  by id and credential
+     * @param  array<string, array{user: int, name: string}>  $identities  by account and subject
+     * @param  array<int, list<string>>  $unusedCodes  account => hashes of unused recovery codes
+     * @param  array<string, array{id: int, user: ?int, share: string, path: string, orphaned: bool}>  $grants
+     * @param  array<int, array{created_at: string, issuer: string, name: string, enabled: bool, trust: string, autoLink: bool}>  $providers
+     * @param  array<string, mixed>  $settings  the sign-in and second factor switches, by key
+     * @param  array<int, int>  $lastSeen  account => unix time of its latest session or passkey use
+     * @param  int  $highestEpoch  the highest sign-in epoch any account has
+     */
+    private function __construct(
+        public ?string $instance,
+        public array $tokens,
+        public array $accounts,
+        public array $satellites,
+        public array $rights,
+        public array $passkeys,
+        public array $identities,
+        public array $unusedCodes,
+        public array $grants,
+        public array $lastSeen,
+        public array $providers,
+        public array $settings,
+        public int $highestEpoch,
+    ) {}
+
+    public static function none(): self
+    {
+        return new self(null, [], [], [], [], [], [], [], [], [], [], [], 0);
+    }
+
+    public static function read(Connection $db): self
+    {
+        $has = static fn (string $table): bool => $db->getSchemaBuilder()->hasTable($table);
+
+        $instance = $has('instance_identity') ? $db->table('instance_identity')->value('instance_uuid') : null;
+
+        /** @var array<int, string> $tokens */
+        $tokens = $has('personal_access_tokens') ? $db->table('personal_access_tokens')->pluck('token', 'id')->all() : [];
+
+        $accounts = [];
+        $highestEpoch = 0;
+        if ($has('users')) {
+            foreach ($db->table('users')->orderBy('id')->get() as $row) {
+                $row = (array) $row;
+                $highestEpoch = max($highestEpoch, (int) ($row['sign_in_epoch'] ?? 0));
+                $accounts[(int) $row['id']] = [
+                    'created_at' => (string) ($row['created_at'] ?? ''),
+                    'locked' => ($row['locked_at'] ?? null) !== null,
+                    'username' => (string) ($row['username'] ?? ''),
+                    'password' => isset($row['password']) ? (string) $row['password'] : null,
+                    'totp' => isset($row['two_factor_confirmed_at']) ? (string) ($row['two_factor_secret'] ?? '') : null,
+                ];
+            }
+        }
+
+        $satellites = [];
+        if ($has('satellites')) {
+            foreach ($db->table('satellites')->whereNull('revoked_at')->get(['id', 'created_at']) as $row) {
+                $satellites[(int) $row->id] = (string) $row->created_at;
+            }
+        }
+
+        $passkeys = [];
+        $lastSeen = [];
+        $seen = static function (int $user, int $time) use (&$lastSeen): void {
+            $lastSeen[$user] = max($time, $lastSeen[$user] ?? 0);
+        };
+        if ($has('passkeys')) {
+            foreach ($db->table('passkeys')->get(['id', 'user_id', 'name', 'credential_id', 'last_used_at']) as $row) {
+                $passkeys[$row->id.'|'.$row->credential_id] = ['user' => (int) $row->user_id, 'name' => (string) $row->name];
+                if ($row->last_used_at !== null) {
+                    $seen((int) $row->user_id, (int) strtotime((string) $row->last_used_at));
+                }
+            }
+        }
+        $sessions = (string) config('session.table', 'sessions');
+        if ($has($sessions)) {
+            foreach ($db->table($sessions)->whereNotNull('user_id')->get(['user_id', 'last_activity']) as $row) {
+                $seen((int) $row->user_id, (int) $row->last_activity);
+            }
+        }
+
+        $identities = [];
+        if ($has('identities')) {
+            foreach ($db->table('identities')->get(['user_id', 'method', 'provider_key', 'subject']) as $row) {
+                $identities[$row->user_id.'|'.$row->method.'|'.$row->provider_key.'|'.$row->subject] = ['user' => (int) $row->user_id, 'name' => $row->method.'/'.$row->provider_key];
+            }
+        }
+
+        $unusedCodes = [];
+        if ($has('recovery_codes')) {
+            foreach ($db->table('recovery_codes')->whereNull('used_at')->get(['user_id', 'code_hash']) as $row) {
+                $unusedCodes[(int) $row->user_id][] = (string) $row->code_hash;
+            }
+        }
+
+        $grants = [];
+        if ($has('grants') && $has('media_shares')) {
+            $rows = $db->table('grants')->join('media_shares', 'media_shares.id', '=', 'grants.media_share_id')
+                ->orderBy('grants.id')->get(['grants.*', 'media_shares.name']);
+            foreach ($rows as $row) {
+                $grants[$row->media_share_id.'|'.($row->user_id ?? '').'|'.$row->relative_path] = [
+                    'id' => (int) $row->id,
+                    'user' => $row->user_id === null ? null : (int) $row->user_id,
+                    'share' => (string) $row->name,
+                    'path' => (string) $row->relative_path,
+                    // Its folder was gone: the rule does nothing (Grant::$orphaned_at).
+                    'orphaned' => (((array) $row)['orphaned_at'] ?? null) !== null,
+                ];
+            }
+        }
+
+        // Columns a backup of an older version does not have read as the default.
+        $providers = [];
+        if ($has('oidc_providers')) {
+            foreach ($db->table('oidc_providers')->orderBy('id')->get() as $row) {
+                $row = (array) $row;
+                $providers[(int) $row['id']] = [
+                    'created_at' => (string) ($row['created_at'] ?? ''),
+                    'issuer' => (string) ($row['issuer'] ?? ''),
+                    'name' => (string) ($row['display_name'] ?? ''),
+                    'enabled' => (bool) ($row['enabled'] ?? false),
+                    'trust' => (string) ($row['mfa_trust'] ?? UpstreamMfaTrust::DEFAULT->value),
+                    'autoLink' => (bool) ($row['auto_link_by_verified_email'] ?? false),
+                ];
+            }
+        }
+
+        $settings = [];
+        if ($has('app_settings')) {
+            $switches = $db->table('app_settings')->where('key', MfaPolicy::SETTING)->orWhere('key', 'like', 'login.%')->pluck('value', 'key');
+            foreach ($switches as $key => $value) {
+                $settings[(string) $key] = json_decode((string) $value, true);
+            }
+        }
+
+        return new self(
+            $instance === null ? null : (string) $instance,
+            $tokens,
+            $accounts,
+            $satellites,
+            self::rights($db, $has),
+            $passkeys,
+            $identities,
+            $unusedCodes,
+            $grants,
+            $lastSeen,
+            $providers,
+            $settings,
+            $highestEpoch,
+        );
+    }
+
+    /**
+     * @param  callable(string): bool  $has
+     * @return array<int, array{permissions: list<string>, roles: list<string>}>
+     */
+    private static function rights(Connection $db, callable $has): array
+    {
+        if (! $has('model_has_roles') || ! $has('roles')) {
+            return [];
+        }
+        $rows = $db->table('model_has_roles')
+            ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+            ->leftJoin('role_has_permissions', 'role_has_permissions.role_id', '=', 'roles.id')
+            ->leftJoin('permissions', 'permissions.id', '=', 'role_has_permissions.permission_id')
+            ->where('model_has_roles.model_type', (new User)->getMorphClass())
+            ->orderBy('permissions.name')
+            ->get(['model_has_roles.model_id as id', 'roles.name as role', 'permissions.name as permission']);
+
+        $rights = [];
+        foreach ($rows as $row) {
+            $id = (int) $row->id;
+            $rights[$id] ??= ['permissions' => [], 'roles' => []];
+            if ($row->permission !== null) {
+                $rights[$id]['permissions'][] = (string) $row->permission;
+            }
+            if (! in_array((string) $row->role, $rights[$id]['roles'], true)) {
+                $rights[$id]['roles'][] = (string) $row->role;
+            }
+        }
+
+        return $rights;
+    }
+}

@@ -19,13 +19,14 @@ final class UserUnlock extends Command
     use FindsAccounts;
 
     protected $signature = 'tesserarr:user:unlock
-        {username : the account, by username (never an e-mail address)}';
+        {username? : the account, by username (never an e-mail address)}
+        {--id= : the account by its number, instead of the username}';
 
     protected $description = 'Unlock a locked account';
 
     public function handle(AuditLogger $audit): int
     {
-        $user = $this->findAccount((string) $this->argument('username'));
+        $user = $this->findNamedAccount($this->argument('username'), $this->option('id'));
         if ($user === null) {
             return self::FAILURE;
         }
