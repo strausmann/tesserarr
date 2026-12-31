@@ -93,6 +93,7 @@ final class InvitationService
         private readonly SettingsRegistry $settings,
         private readonly OpenLinks $links,
         private readonly RecoveryNotice $notice,
+        private readonly RecoveryUsedNotice $usedNotice,
         private readonly TokenRevoker $tokens,
         private readonly AccountContainment $containment,
         private readonly ConcurrencyBarrier $barrier,
@@ -423,6 +424,9 @@ final class InvitationService
                         throw new RedemptionRefused(InvitationNotRedeemable::FACTOR_UNACKNOWLEDGED);
                     }
 
+                    // Read before the redemption changes anything: the holder is told at what was theirs (ADR-0037).
+                    $holder = $invitation->kind === InvitationKind::Recovery ? RecoveryHolder::of($user) : null;
+
                     // Password and passkey belong to the account itself: a
                     // recovery may bring one the account had before.
                     $identity = in_array($claim->method, [LoginMethod::Password, LoginMethod::Passkey], true)
@@ -440,8 +444,9 @@ final class InvitationService
                             ->whereNull('redeemed_at')->whereNull('revoked_at')->update(['revoked_at' => now(), 'updated_at' => now()]);
                     }
                     $this->recordRedemption($user, $invitation, $identity, $claim, $ip, consumed: true);
-                    if ($invitation->kind === InvitationKind::Recovery) {
+                    if ($holder !== null) {
                         $this->takeBack($user, $claim, $identity);
+                        $this->usedNotice->send($user, $holder, $identity);
                         $this->barrier->reached('recovery.taken');
                     }
 
@@ -506,9 +511,11 @@ final class InvitationService
         }
 
         $user = $identity->user;
+        $holder = $invitation->kind === InvitationKind::Recovery ? RecoveryHolder::of($user) : null;
         $this->recordRedemption($user, $invitation, $identity, $claim, $ip, consumed: false);
-        if ($invitation->kind === InvitationKind::Recovery) {
+        if ($holder !== null) {
             $this->takeBack($user, $claim, $identity);
+            $this->usedNotice->send($user, $holder, $identity);
         }
 
         return new RedeemedInvitation($user, $invitation->kind, consumed: false);

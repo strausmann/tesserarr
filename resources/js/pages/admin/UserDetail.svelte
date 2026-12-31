@@ -79,6 +79,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             password: boolean;
             password_off?: boolean;
             invited_at: string | null;
+            recovered_at?: string | null;
         };
         roles?: string[];
         actions: Actions | null;
@@ -283,6 +284,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     ·
                     {t('users.detail.invited', {
                         date: date(account.invited_at),
+                    })}
+                {/if}{#if account.recovered_at}
+                    ·
+                    {t('users.detail.recovered', {
+                        date: date(account.recovered_at),
                     })}
                 {/if}
             </p>

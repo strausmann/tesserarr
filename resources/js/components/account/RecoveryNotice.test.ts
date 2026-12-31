@@ -93,6 +93,19 @@ describe('the notice after a recovery', () => {
         expect(targets).toEqual(['#h-passkeys', '#h-email', '#h-pgp']);
     });
 
+    it('says what removing a linked sign-in gives up, only where one is switched off', () => {
+        render(recovery());
+        expect(document.body.textContent).toContain(
+            'account.recovery.remove_hint',
+        );
+        void unmount(app!);
+        document.body.innerHTML = '';
+        render(recovery({ switched_off: [entry('password', null, null)] }));
+        expect(document.body.textContent).not.toContain(
+            'account.recovery.remove_hint',
+        );
+    });
+
     it('is not there without a recovery', () => {
         render(null);
 

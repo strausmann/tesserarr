@@ -38,6 +38,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
    longer has today is switched off too. A waiting note is taken over where the backup holds its way. An account left
    without a way is reported, not opened (ADR-0034).
 
+7. Every use of a recovery link is mailed to the address confirmed before it, sealed to the key of before, with the
+   time and the new way and without a link; also where the switching off still waits. The job is written in the
+   transaction of the redemption (ADR-0039) and no change of the address withdraws it. The account page of the
+   operator says when a link was used.
+
 ## Context
 
 A recovery takes an account back (ADR-0030), but it cannot tell a lost phone from a passkey somebody else added. A list
@@ -55,8 +60,8 @@ kept tight.
 
 - **A stolen link plus a new passkey gives a full session and switches the holder's ways off**, also where the account
   has an authenticator app, because a new passkey proves the factor (ADR-0029). Against it: the holder is mailed
-  when the link is issued (ADR-0030, where an address is confirmed; no mail follows its use), the link is valid for a
-  short time, and an operator can issue a new link.
+  when the link is issued (ADR-0030) and when it is used (both only where an address is confirmed), the link is valid
+  for a short time, and an operator can issue a new link.
 - A stolen link without the factor switches nothing off. A password it sets still replaces the old one, as before
   (ADR-0030); the holder's passkeys and linked sign-ins keep working.
 - Somebody whose only new way is switched off later by an operator needs a new recovery link.

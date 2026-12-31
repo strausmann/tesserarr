@@ -134,7 +134,8 @@ trait ComposesAppMail
             return false;
         }
         try {
-            $key = $account?->pgp_public_key;
+            // A key handed over for this mail stays, also when that key is "none": one stored since plays no part.
+            $key = $this->keySupplied ? null : $account?->pgp_public_key;
             if ($key !== null) {
                 // The key it was queued for is judged by the sealing itself, which fails the mail when it cannot.
                 if ($queued === null || trim($key) !== trim($queued)) {

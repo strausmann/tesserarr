@@ -25,9 +25,9 @@ use App\Authorization\RoleGuard;
 use App\Authorization\Roles;
 use App\Broadcasting\LiveConnections;
 use App\Http\Controllers\Controller;
-use App\Identity\DisabledSignIns;
 use App\Http\Requests\Admin\UpdateAccountEmailRequest;
 use App\Http\Requests\Admin\UpdateUserRoleRequest;
+use App\Identity\DisabledSignIns;
 use App\Identity\Identity;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodGuard;
@@ -186,6 +186,8 @@ final class UserController extends Controller
                 'password' => $user->hasPassword(),
                 'password_off' => $user->password !== null && $user->password_disabled_at !== null,
                 'invited_at' => $this->invitedAt($user),
+                // Also after the holder has closed its own notice: whoever issued the link sees that it was used.
+                'recovered_at' => $this->recoveredAt($user),
             ],
             'actions' => $actions,
             // What the removal takes with it; nothing where the account may not be removed.
@@ -268,6 +270,12 @@ final class UserController extends Controller
     private function invitedAt(User $user): ?string
     {
         return Invitation::query()->where('redeemed_by_user_id', $user->id)->whereNotNull('redeemed_at')->orderBy('id')->first()
+            ?->redeemed_at?->toIso8601String();
+    }
+
+    private function recoveredAt(User $user): ?string
+    {
+        return Invitation::query()->where('for_user_id', $user->id)->whereNotNull('redeemed_at')->orderByDesc('redeemed_at')->first()
             ?->redeemed_at?->toIso8601String();
     }
 

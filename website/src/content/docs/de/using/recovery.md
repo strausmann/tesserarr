@@ -62,6 +62,10 @@ Hat dein Konto einen zweiten Faktor und weist der Link ihn nicht selbst nach (ei
 als Faktor zählt), bleiben die alten Wege, bis eine Anmeldung über den neuen Weg deinen Faktor bestanden hat. Ein
 gestohlener Link ohne deinen Faktor legt so nichts still. Ein über den Link gesetztes Passwort ersetzt dein altes trotzdem.
 
+Wird ein Wiederherstellungslink eingelöst, bekommt deine bestätigte Adresse eine Mail: wann, welcher neue Anmeldeweg,
+und was zu tun ist, wenn du es nicht warst (sofort dem Betreiber Bescheid sagen). Sie geht an die Adresse und den
+PGP-Schlüssel, die du vorher hattest.
+
 Unter *Mein Konto* führt **Das Konto wurde wiederhergestellt** auf, was stillgelegt ist. Wähle **Wieder erlauben** für
 Bekanntes und **Entfernen** für den Rest, beides mit frischer Bestätigung (ohne zweiten Faktor: das neue Passwort oder
 eine frische Anmeldung beim Anbieter). Entfernen löscht auch die Sperre: Ist das automatische Verknüpfen an, kann

@@ -161,7 +161,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     </li>
                 {/each}
             </ul>
-            {#if recovery.switched_off.some((entry) => entry.way === 'identity')}
+            {#if
+                recovery.switched_off.some((entry) => entry.way === 'identity')
+            }
                 <p class="tr-sub">{t('account.recovery.remove_hint')}</p>
             {/if}
         {/if}
