@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { parse } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
 
 /*
@@ -18,33 +19,67 @@ const sources = import.meta.glob<string>(
     { query: '?raw', import: 'default', eager: true },
 );
 
+type Node = {
+    type?: string;
+    data?: string;
+    name?: string;
+    value?: unknown;
+};
+
+/** The attributes a person reads or hears. */
+const READ = [
+    'title',
+    'description',
+    'placeholder',
+    'aria-label',
+    'label',
+    'alt',
+];
+
+const words = (text: string): boolean => /[A-Za-z]{2}/.test(text);
+
+/** Read from the syntax tree of the Svelte compiler: the script and comments are no text of the page. */
 function fixedTexts(source: string): string[] {
-    let markup = source.replace(
-        /<script[\s\S]*?<\/script>|<!--[\s\S]*?-->/g,
-        '',
-    );
-    for (let before = ''; before !== markup;) {
-        before = markup;
-        markup = markup.replace(/\{[^{}]*\}/g, '');
-    }
-    const attributes =
-        markup.match(
-            /\b(title|description|placeholder|aria-label|label|alt)="[^"]*[A-Za-z]{2}[^"]*"/g,
-        ) ?? [];
-    const words = markup
-        .replace(/<[^<>]*>/g, '\n')
-        .split('\n')
-        .map((line) => line.trim())
-        .filter((line) => /[A-Za-z]{2}/.test(line));
+    const found: string[] = [];
+    const visit = (value: unknown): void => {
+        if (Array.isArray(value)) {
+            value.forEach(visit);
+
+            return;
+        }
+        if (typeof value !== 'object' || value === null) {
+            return;
+        }
+        const node = value as Node;
+        if (node.type === 'Attribute') {
+            const parts = (
+                Array.isArray(node.value) ? node.value : []
+            ) as Node[];
+            const text = parts.map((part) => part.data ?? '').join('');
+            if (READ.includes(node.name ?? '') && words(text)) {
+                found.push(`${node.name}="${text}"`);
+            }
+
+            return;
+        }
+        if (node.type === 'Text' && words(node.data ?? '')) {
+            found.push((node.data ?? '').trim());
+        }
+        Object.values(node).forEach(visit);
+    };
+    visit(parse(source, { modern: true }).fragment);
+    // Labels handed on as data, such as the entries of a menu.
     const labels = source.match(/\b(title|label): '[A-Z][^']*'/g) ?? [];
 
-    return [...attributes, ...words, ...labels];
+    return [...found, ...labels];
 }
 
 describe('texts of the settings pages', () => {
     it('finds a fixed text where one stands', () => {
         expect(
-            fixedTexts('<Heading title="Profile" /><button>Save</button>'),
+            fixedTexts(
+                '<!-- a note --><Heading title="Profile" /><button>Save</button>',
+            ),
         ).toEqual(['title="Profile"', 'Save']);
     });
 
