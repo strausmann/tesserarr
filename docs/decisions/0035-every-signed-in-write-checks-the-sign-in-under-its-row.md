@@ -27,7 +27,7 @@ change in place, for settings, providers, keys and connections as much as for ne
    or the sign-in page.
 2. The actor's row is locked before the rows of the change; with invitation rows the order of ADR-0025 holds. Where
    several accounts are locked, `RoleGuard::lockAccounts` takes them in id order, all of them before any of their
-   rows changes (a redeemed recovery link includes who is signed in in that browser), and does the check. Three locks
+   rows changes (a redeemed recovery link also takes the account this browser is signed in to), and does the check. Three locks
    keep one order with what else takes them: the row of an OIDC provider and the lock of the mail account come before
    the actor, the lock of the sign-in method guard comes after the account rows (a redemption takes it last).
 3. The network is asked first and the transaction opened afterwards: no row is held over a call to another service.
