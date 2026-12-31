@@ -40,6 +40,7 @@ use App\Privacy\PiiEncrypter;
 use App\Privacy\PiiKeys;
 use App\Privacy\RedactingLogManager;
 use App\Runtime\InstanceRole;
+use App\Runtime\RequiredMailer;
 use App\Runtime\RequiredQueue;
 use App\Runtime\RequiredSecrets;
 use App\Runtime\RoleBoot;
@@ -96,6 +97,13 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         RoleBoot::apply($this->app, InstanceRole::fromEnv());
+
+        // The framework adds its own mailers to those of config/mail.php; only the supported ones exist.
+        // @phpstan-ignore disallowed.method (the same for every request: this runs once while the providers register)
+        $this->app->make('config')->set('mail.mailers', array_intersect_key(
+            (array) $this->app->make('config')->get('mail.mailers'),
+            array_flip(RequiredMailer::supported($this->app->environment())),
+        ));
 
         // Reverb's origin check compares the scheme and the port too (AllowedOrigins).
         $this->app->bind(PusherServer::class, OriginCheckingServer::class);
@@ -273,7 +281,8 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * The same processes do not start with another queue than the database of the application (RequiredQueue).
+     * The same processes do not start with another queue than the database of the application (RequiredQueue)
+     * or with a mailer that is not supported (RequiredMailer).
      * The test environment is excepted: it runs jobs at once (`sync`).
      */
     private function refuseAnotherQueue(): void
@@ -284,7 +293,8 @@ class AppServiceProvider extends ServiceProvider
             || $this->app->runningConsoleCommand('tesserarr:migrate')) {
             return;
         }
-        $problem = RequiredQueue::problem($this->app->make('config'));
+        $config = $this->app->make('config');
+        $problem = RequiredQueue::problem($config) ?? RequiredMailer::problem($config, $this->app->environment());
         if ($problem !== null) {
             throw new RuntimeException($problem);
         }
