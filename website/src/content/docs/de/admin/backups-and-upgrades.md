@@ -226,11 +226,12 @@ Häng `--enable-password` an, wenn der Befehl es vorschlägt: Ein Wiederherstell
 Passkey, eines von beiden muss also eingeschaltet sein. Die Passwort-Anmeldung wird nur eingeschaltet, wenn der Link
 auch ausgestellt wird.
 
-**PGP-Schlüssel.** Ein seit der Sicherung entfernter oder ersetzter Schlüssel wird aus der wiederhergestellten
-Datenbank genommen, auch der eines seitdem entfernten Kontos: Vielleicht hat die Person ihn aufgegeben. Der Befehl
-nennt das Konto und, wenn bekannt, den Fingerabdruck. Bis das Konto wieder einen Schlüssel hinterlegt, gilt für Mails
-an dieses Konto die Einstellung für Konten ohne Schlüssel. Steht sie heute auf „zurückhalten", bleibt es dabei, egal
-was die Sicherung sagt.
+**PGP-Schlüssel.** Der Schlüssel aus der Sicherung bleibt nur, wenn das Konto heute denselben hat. Hat es heute einen
+anderen, wird dieser übernommen und erneut geprüft. Lässt sich der heutige Schlüssel nicht übernehmen (nicht lesbar,
+abgelaufen, widerrufen), hat das wiederhergestellte Konto keinen Schlüssel und **bekommt keine Post, bis es wieder einen
+hinterlegt hat**, egal was die Einstellung für Konten ohne Schlüssel sagt. Das geschieht auf der Kontoseite. Ein seit der
+Sicherung entfernter Schlüssel bleibt entfernt, ebenso der eines seitdem entfernten Kontos. Der Befehl nennt jedes
+betroffene Konto. Wird Post ohne Schlüssel heute zurückgehalten, bleibt es dabei, egal was die Sicherung sagt.
 
 **Ein Betreiber ohne seinen zweiten Faktor.** Hat sich Passkey oder Authenticator-App eines Betreibers seit der
 Sicherung geändert oder kommt niemand hinein, löse einen Wiederherstellungslink mit einem **neuen Passkey ein, nicht
@@ -243,7 +244,6 @@ machen. Der Befehl listet es je Konto auf, mit dem Befehl oder der Seite zum Ent
 - seit der Sicherung entfernte oder ersetzte Passkeys, Authenticator-Apps und Anmeldeidentitäten,
 - seitdem geänderte Passwörter und benutzte Wiederherstellungscodes,
 - ein seit der Sicherung eingerichteter zweiter Faktor, der jetzt fehlt: Das Konto meldet sich wieder ohne an,
-- ein seit der Sicherung hinterlegter PGP-Schlüssel, der jetzt fehlt: Das Konto hinterlegt ihn neu,
 - seitdem entfernte Zugriffsregeln und solche, die seitdem unwirksam wurden, weil ihr Ordner fehlte,
 - seitdem entzogene Rollen und Rechte,
 - strengere Regeln zum zweiten Faktor: zweiter Faktor für alle, wie weit einer Anmeldemethode oder einem Anbieter

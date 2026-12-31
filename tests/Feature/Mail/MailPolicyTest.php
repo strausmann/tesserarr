@@ -9,12 +9,17 @@ use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Mail\InvitationMail;
+use App\Mail\MailSetup;
+use App\Mail\MailSetupFailed;
 use App\Mail\MailDelivery;
 use App\Mail\RecipientKey;
 use App\Mail\RecoveryInvitationMail;
 use App\Mail\WithoutKeyPolicy;
 use App\Mfa\SecurityAction;
 use App\Models\User;
+use App\Privacy\AccountEmailPolicy;
+use App\Privacy\EmailConfirmation;
+use App\Privacy\EmailKeyUnusable;
 use App\Settings\Settings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -133,6 +138,24 @@ it('mails an invitation from the console with --mail and --pgp-key, never printi
     @unlink((string) $file);
 
     Mail::assertQueued(InvitationMail::class, 1);
+});
+
+it('sends nothing unencrypted to an account that is held back, although mail without a key is sent', function () {
+    $owner = User::factory()->operator()->withConfirmedEmail('owner@example.invalid')->create();
+    DB::table('users')->where('id', $owner->id)->update(['mail_held_at' => now()]);
+    app(Settings::class)->set(AccountEmailPolicy::SETTING, true, Actor::cli('test'));
+
+    ($this->client)($this->operator)->postJson('/api/v1/app/invitations', ['user' => $owner->id, 'days' => 1, 'send_mail' => true])
+        ->assertCreated()->assertJsonPath('mail', 'withheld');
+    Mail::assertNothingQueued();
+
+    $new = User::factory()->create();
+    DB::table('users')->where('id', $new->id)->update(['mail_held_at' => now()]);
+    expect(fn () => app(EmailConfirmation::class)->request($new->fresh(), 'new@example.invalid', Actor::user($new)))
+        ->toThrow(EmailKeyUnusable::class, __('account.email.key_held'))
+        ->and(fn () => app(MailSetup::class)->sendTest($owner->fresh(), Actor::user($owner)))
+        ->toThrow(MailSetupFailed::class);
+    Mail::assertNothingSent();
 });
 
 it('mails a recovery invitation from the console with --mail', function () {

@@ -9,6 +9,7 @@ namespace App\Mail;
 
 use App\Settings\SettingKey;
 use App\Settings\SettingsRegistry;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\Mime\Email;
 
 /**
@@ -83,6 +84,21 @@ trait ComposesAppMail
         $configured = config('mail.from.address');
 
         return is_string($configured) ? $configured : null;
+    }
+
+    /**
+     * Whether this mail may not go out: it has no key and its account is held
+     * back (WithoutKeyPolicy). Asked where every mail goes out, queued or at
+     * once (TranslatesDeliveryFailures::send).
+     */
+    private function heldBack(): bool
+    {
+        if ($this->recipientKey() !== null || $this->accountId === null || ! WithoutKeyPolicy::heldBack($this->accountId)) {
+            return false;
+        }
+        Log::warning('A mail was held back: the account has to store a PGP key first.', ['account' => $this->accountId]);
+
+        return true;
     }
 
     public function build(): void

@@ -55,8 +55,13 @@ final class CarryOverResult
     /** Set when no active operator can sign in: the command that changes that. worker-safe: one object per run, never shared. */
     public ?string $wayBack = null;
 
-    /** @var list<array{id: int, username: string, fingerprint: ?string, why: 'removed'|'replaced'|'account'}> PGP keys taken out. worker-safe: one object per run, never shared. */
-    public array $keysRemoved = [];
+    /**
+     * What happened to PGP keys: the one of the backup taken out (`removed` by its owner, `account` removed), today's
+     * taken over (`replaced`, `added`), or mail to the account held back (`held`).
+     *
+     * @var list<array{id: int, username: string, fingerprint: ?string, why: 'removed'|'replaced'|'added'|'account'|'held'}> worker-safe: one object per run, never shared.
+     */
+    public array $keys = [];
 
     /** Mail without a PGP key is withheld again. worker-safe: one object per run, never shared. */
     public bool $withheldAgain = false;
@@ -69,6 +74,12 @@ final class CarryOverResult
 
     /** @var list<array{id: int|null, username: string, what: string, remedy: string, command: string|null}> ways in the backup gives back, not changed. worker-safe: one object per run, never shared. */
     public array $returning = [];
+
+    /** @return list<int> */
+    private function keyIds(string ...$why): array
+    {
+        return array_column(array_filter($this->keys, static fn (array $row): bool => in_array($row['why'], $why, true)), 'id');
+    }
 
     /**
      * Numbers and fixed words only: the log refuses anything that looks like an
@@ -92,7 +103,9 @@ final class CarryOverResult
             'providers_kept' => $this->providersKept,
             'methods_kept' => $this->methodsKept,
             'no_operator_gets_in' => $this->wayBack !== null,
-            'pgp_removed' => $ids($this->keysRemoved),
+            'pgp_removed' => $this->keyIds('removed', 'account'),
+            'pgp_taken_over' => $this->keyIds('replaced', 'added'),
+            'mail_held' => $this->keyIds('held'),
             'mail_withheld_again' => $this->withheldAgain,
             'rules_loosened' => count($this->loosened),
             'rights_regained' => $ids($this->rights),

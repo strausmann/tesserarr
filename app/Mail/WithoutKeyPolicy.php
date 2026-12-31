@@ -8,12 +8,16 @@ declare(strict_types=1);
 namespace App\Mail;
 
 use App\Settings\Settings;
+use Illuminate\Support\Facades\DB;
 
 /**
  * What happens to an invitation or recovery mail for a recipient without a
  * PGP key (Spec 16.10): send it unencrypted (the default) or withhold it,
  * so the link is passed on another way. Stored as the setting
  * `mail.without_key` (pre-flight K28).
+ *
+ * An account can be held back (users.mail_held_at, set by a restore, ADR-0034): nothing goes to it unencrypted,
+ * whatever the setting says, until it stores a key.
  */
 enum WithoutKeyPolicy: string
 {
@@ -21,6 +25,18 @@ enum WithoutKeyPolicy: string
     case Withhold = 'withhold';
 
     public const SETTING = 'mail.without_key';
+
+    /** Whether no mail may go to the account unencrypted. */
+    public static function heldBack(int $account): bool
+    {
+        return DB::table('users')->where('id', $account)->whereNotNull('mail_held_at')->whereNull('pgp_public_key')->exists();
+    }
+
+    /** What applies to a mail without a key for this account, or for a recipient without one. */
+    public static function for(Settings $settings, ?int $account): self
+    {
+        return $account !== null && self::heldBack($account) ? self::Withhold : self::current($settings);
+    }
 
     public static function current(Settings $settings): self
     {

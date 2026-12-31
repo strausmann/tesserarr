@@ -16,6 +16,7 @@ use App\Mail\ConfirmEmailMail;
 use App\Mail\EmailChangeRequestedMail;
 use App\Mail\InvalidRecipientKey;
 use App\Mail\RecipientKey;
+use App\Mail\WithoutKeyPolicy;
 use App\Mfa\ConfirmationProof;
 use App\Mfa\LiveSession;
 use App\Mfa\SecurityAction;
@@ -265,7 +266,7 @@ final class EmailConfirmation
     {
         $stored = $this->db->table('users')->where('id', $userId)->value('pgp_public_key');
         if (! is_string($stored)) {
-            return [null, null];
+            return [null, WithoutKeyPolicy::heldBack($userId) ? 'held' : null];
         }
         try {
             RecipientKey::assertUsable(app(PiiEncrypter::class)->decrypt($stored));

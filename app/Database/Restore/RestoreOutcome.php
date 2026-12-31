@@ -58,16 +58,19 @@ final readonly class RestoreOutcome
                 'issuer' => '  Switched off, its issuer changed since the backup: %s',
             }, TerminalText::safe($row['what']));
         }
-        foreach ($carried->keysRemoved as $row) {
+        foreach ($carried->keys as $row) {
             $found[] = sprintf(
                 match ($row['why']) {
                     'removed' => '  PGP key taken out, removed since the backup: #%d %s%s',
-                    'replaced' => '  PGP key taken out, replaced since the backup: #%d %s%s',
                     'account' => '  PGP key taken out, account removed since the backup: #%d %s%s',
+                    'replaced' => '  PGP key of today taken over, replaced since the backup: #%d %s%s',
+                    'added' => '  PGP key of today taken over, set up since the backup: #%d %s%s',
+                    'held' => '  Mail held back until a PGP key is stored: #%d %s%s. The account stores one on its Account page.',
                 },
                 $row['id'],
                 TerminalText::safe($row['username']),
-                $row['fingerprint'] === null ? '' : ' (fingerprint '.$row['fingerprint'].')',
+                // Of the key of the backup, the one that does not come back.
+                $row['fingerprint'] === null ? '' : ' (key of the backup: '.$row['fingerprint'].')',
             );
         }
         if ($carried->withheldAgain) {

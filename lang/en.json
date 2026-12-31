@@ -54,6 +54,7 @@
     "account.email.field": "Email (optional)",
     "account.email.just_confirmed": "The address is confirmed.",
     "account.email.key_changed": "The PGP key of this account was changed while the request ran, so no link was sent. Try again.",
+    "account.email.key_held": "Mail to this account is held back until a PGP key is stored, so no link was sent.",
     "account.email.key_unusable.other": "The PGP key of this account no longer encrypts (expired or revoked), so no link can be sent. Its owner has to replace or remove it first.",
     "account.email.key_unusable.own": "Your PGP key no longer encrypts (expired or revoked), so no link can be sent. Replace or remove it under Encryption, then try again.",
     "account.email.lead": "Optional. It counts once you open the link we send to it; until then you sign in with your username.",

@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Satellites\JobStatus;
 use App\Satellites\Satellite;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -78,7 +79,7 @@ final class CarryOver
         $this->reportRights($backup, $now, $result);
         $this->reportWaysIn($backup, $now, $result);
         $this->signIn->apply($new, $backup, $now, $result);
-        $this->takeKeysOut($new, $backup, $now, $result);
+        $this->carryKeys($new, $backup, $now, $result);
         $this->withholdAgain($new, $backup, $now, $result);
 
         return $result;
@@ -86,45 +87,57 @@ final class CarryOver
 
     /**
      * A PGP key removed or replaced since the backup may be one its owner gave
-     * up: it is taken out, so that nothing is encrypted to it, until the
-     * account stores one again. The same for an account removed since.
+     * up, so the one of the backup never stays when today's differs:
+     *
+     * - today's key is taken over, to be checked again;
+     * - when it cannot be taken over (unreadable, no longer encrypts), mail to
+     *   the account is held back until it stores a key;
+     * - removed by the owner, or the account removed since: no key.
      */
-    private function takeKeysOut(Connection $new, AccessRecords $backup, AccessRecords $now, CarryOverResult $result): void
+    private function carryKeys(Connection $new, AccessRecords $backup, AccessRecords $now, CarryOverResult $result): void
     {
+        $schema = $new->getSchemaBuilder();
+        if (! $schema->hasColumn('users', 'mail_held_at')) {
+            $schema->table('users', static function (Blueprint $table): void {
+                $table->timestamp('mail_held_at')->nullable();
+            });
+        }
+        $facts = $schema->hasColumn('users', 'pgp_key_facts');
         foreach ($backup->accounts as $id => $account) {
-            $there = $this->stillThere($id, $backup, $now);
-            $current = $there ? $now->accounts[$id]['pgp'] : null;
-            if ($account['pgp'] === null) {
-                if ($current !== null) {
-                    $result->returning[] = [
-                        'id' => $id,
-                        'username' => $account['username'],
-                        'what' => 'PGP key set up since the backup is gone',
-                        'remedy' => 'have the account add it again on its Account page; until then mail to it follows the setting for accounts without a key',
-                        'command' => null,
-                    ];
+            $current = $this->stillThere($id, $backup, $now) ? $now->accounts[$id] : null;
+            $set = [];
+            $why = null;
+            if ($current === null) {
+                if ($account['pgp'] !== null) {
+                    [$set, $why] = [['pgp_public_key' => null], 'account'];
                 }
-
-                continue;
+            } else {
+                $held = $current['pgp'] === null && $current['held'];
+                if ($current['pgp'] !== $account['pgp']) {
+                    if ($current['pgp'] === null) {
+                        [$set, $why] = [['pgp_public_key' => null], 'removed'];
+                    } elseif ($current['usable']) {
+                        [$set, $why] = [['pgp_public_key' => $current['sealed']], $account['pgp'] === null ? 'added' : 'replaced'];
+                    } else {
+                        [$set, $held] = [['pgp_public_key' => null], true];
+                    }
+                }
+                if ($held) {
+                    $why = 'held';
+                }
+                if ($held !== $account['held']) {
+                    $set['mail_held_at'] = $held ? now() : null;
+                }
             }
-            if ($there && $current === $account['pgp']) {
-                continue;
+            if ($facts && array_key_exists('pgp_public_key', $set)) {
+                $set['pgp_key_facts'] = null;
             }
-            $values = ['pgp_public_key' => null];
-            if ($new->getSchemaBuilder()->hasColumn('users', 'pgp_key_facts')) {
-                $values['pgp_key_facts'] = null;
+            if ($set !== []) {
+                $new->table('users')->where('id', $id)->update($set);
             }
-            $new->table('users')->where('id', $id)->update($values);
-            $result->keysRemoved[] = [
-                'id' => $id,
-                'username' => $account['username'],
-                'fingerprint' => $account['fingerprint'],
-                'why' => match (true) {
-                    ! $there => 'account',
-                    $current === null => 'removed',
-                    default => 'replaced',
-                },
-            ];
+            if ($why !== null) {
+                $result->keys[] = ['id' => $id, 'username' => $account['username'], 'fingerprint' => $account['fingerprint'], 'why' => $why];
+            }
         }
     }
 

@@ -43,6 +43,10 @@ would return in the state of the backup, undoing every revocation made since.
    fixed words and the file name of the backup, never a provider name. Suggested commands are built from fixed words and
    numbers. The log entry goes into the restored database.
 9. `--dry-run` shows the same list and changes nothing. `--after-manual-restore` applies rule 2 after `pg_restore`.
+10. A PGP key of the backup stays only when today's is the same. Where the same account holds another one today, today's
+    is taken over and checked again; where that one cannot be taken over, no mail goes to the account unencrypted until
+    it stores a key, whatever `mail.without_key` says. A key the owner removed stays removed, as does the key of an
+    account removed since. When mail without a key is withheld today, it stays withheld.
 
 ## Rejected alternatives
 
@@ -55,7 +59,8 @@ would return in the state of the backup, undoing every revocation made since.
 ## Consequences
 
 Everybody signs in again after a restore. After restoring an older backup first, restoring a newer one treats what was
-created in between as revoked. Share settings, connections, mail and general settings are not compared.
+created in between as revoked. Share settings, connections, mail and general settings are not compared, apart from the
+setting of rule 10.
 
 ## Enforced by
 

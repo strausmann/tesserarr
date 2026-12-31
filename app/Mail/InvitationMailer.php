@@ -74,7 +74,7 @@ final class InvitationMailer
                 return MailDelivery::KeyInvalid;
             }
         }
-        if ($armored === null && WithoutKeyPolicy::current($this->settings) === WithoutKeyPolicy::Withhold) {
+        if ($armored === null && WithoutKeyPolicy::for($this->settings, $account?->id) === WithoutKeyPolicy::Withhold) {
             $this->audit->record(AuditAction::MailWithheldNoKey, $by, $invitation, $context);
 
             return MailDelivery::Withheld;

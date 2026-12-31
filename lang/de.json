@@ -54,6 +54,7 @@
     "account.email.field": "E-Mail (optional)",
     "account.email.just_confirmed": "Die Adresse ist bestätigt.",
     "account.email.key_changed": "Der PGP-Schlüssel dieses Kontos wurde während der Anfrage geändert, deshalb wurde kein Link verschickt. Versuche es erneut.",
+    "account.email.key_held": "Post an dieses Konto wird zurückgehalten, bis ein PGP-Schlüssel hinterlegt ist, deshalb wurde kein Link verschickt.",
     "account.email.key_unusable.other": "Der PGP-Schlüssel dieses Kontos verschlüsselt nicht mehr (abgelaufen oder widerrufen), deshalb kann kein Link verschickt werden. Die Person muss ihn zuerst ersetzen oder entfernen.",
     "account.email.key_unusable.own": "Dein PGP-Schlüssel verschlüsselt nicht mehr (abgelaufen oder widerrufen), deshalb kann kein Link verschickt werden. Ersetze oder entferne ihn unter „Verschlüsselung“ und versuche es dann erneut.",
     "account.email.lead": "Freiwillig. Sie gilt, sobald du den Link öffnest, den wir an sie schicken; bis dahin meldest du dich mit deinem Benutzernamen an.",

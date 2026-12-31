@@ -25,7 +25,7 @@ final readonly class AccessRecords
 {
     /**
      * @param  array<int, string>  $tokens  id => hash
-     * @param  array<int, array{created_at: string, locked: bool, username: string, password: ?string, totp: ?string, pgp: ?string, fingerprint: ?string}>  $accounts  pgp: a hash of the stored key, to compare; fingerprint: of it, when noted
+     * @param  array<int, array{created_at: string, locked: bool, username: string, password: ?string, totp: ?string, pgp: ?string, sealed: ?string, usable: bool, fingerprint: ?string, held: bool}>  $accounts  pgp to held: see key()
      * @param  array<int, string>  $satellites  id => created_at of those not revoked
      * @param  array<int, array{permissions: list<string>, roles: list<string>}>  $rights
      * @param  array<string, array{user: int, name: string}>  $passkeys  by id and credential
@@ -81,9 +81,7 @@ final readonly class AccessRecords
                     'username' => (string) ($row['username'] ?? ''),
                     'password' => isset($row['password']) ? (string) $row['password'] : null,
                     'totp' => isset($row['two_factor_confirmed_at']) ? (string) ($row['two_factor_secret'] ?? '') : null,
-                    'pgp' => isset($row['pgp_public_key']) ? self::keyHash((string) $row['pgp_public_key']) : null,
-                    'fingerprint' => isset($row['pgp_key_facts']) ? self::fingerprint((string) $row['pgp_key_facts']) : null,
-                ];
+                ] + self::key($row);
             }
         }
 
@@ -192,29 +190,44 @@ final readonly class AccessRecords
     }
 
     /**
-     * The column holds a ciphertext, which differs each time the same key is
-     * written, so the key itself is compared. One that cannot be read compares
-     * as different from any other.
+     * What is compared and taken over of the PGP key of one account. The column
+     * holds a ciphertext, which differs each time the same key is written, so
+     * the key itself is compared; one that cannot be read differs from any
+     * other. A key is usable when it can be read and nothing noted of it says
+     * it does not encrypt.
+     *
+     * @param  array<array-key, mixed>  $row
+     * @return array{pgp: ?string, sealed: ?string, usable: bool, fingerprint: ?string, held: bool}
      */
-    private static function keyHash(string $stored): string
+    private static function key(array $row): array
     {
-        try {
-            return hash('sha256', trim(str_replace("\r\n", "\n", app(PiiEncrypter::class)->decrypt($stored))));
-        } catch (DecryptException) {
-            return 'unreadable:'.hash('sha256', $stored);
+        $key = ['pgp' => null, 'sealed' => null, 'usable' => false, 'fingerprint' => null, 'held' => ($row['mail_held_at'] ?? null) !== null];
+        if (! isset($row['pgp_public_key'])) {
+            return $key;
         }
-    }
-
-    /** The fingerprint noted for a key, or null; anything but hexadecimal digits is not printed. */
-    private static function fingerprint(string $stored): ?string
-    {
+        $encrypter = app(PiiEncrypter::class);
+        $key['sealed'] = (string) $row['pgp_public_key'];
         try {
-            $facts = KeyFacts::fromArray(json_decode(app(PiiEncrypter::class)->decrypt($stored), true));
+            $key['pgp'] = hash('sha256', trim(str_replace("\r\n", "\n", $encrypter->decrypt($key['sealed']))));
+            $key['usable'] = true;
         } catch (DecryptException) {
-            return null;
+            $key['pgp'] = 'unreadable:'.hash('sha256', $key['sealed']);
+        }
+        if (! isset($row['pgp_key_facts'])) {
+            return $key;
+        }
+        try {
+            $facts = KeyFacts::fromArray(json_decode($encrypter->decrypt((string) $row['pgp_key_facts']), true));
+        } catch (DecryptException) {
+            return $key;
+        }
+        if ($facts !== null) {
+            $key['usable'] = $key['usable'] && $facts->state() === 'usable';
+            // Anything but hexadecimal digits is not printed.
+            $key['fingerprint'] = preg_match('/^[0-9A-F]{16,64}$/', (string) $facts->fingerprint) === 1 ? $facts->fingerprint : null;
         }
 
-        return $facts?->fingerprint !== null && preg_match('/^[0-9A-F]{16,64}$/', $facts->fingerprint) === 1 ? $facts->fingerprint : null;
+        return $key;
     }
 
     /**
