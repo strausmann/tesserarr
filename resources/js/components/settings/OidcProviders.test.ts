@@ -478,4 +478,45 @@ describe('OIDC providers of the sign-in settings', () => {
         expect(shown).toHaveLength(1);
         expect(shown[0].closest('form')).not.toBeNull();
     });
+
+    it.each(['switch', 'form save'])(
+        'leaves a form that was filled again while the %s was running alone',
+        async (action) => {
+            const office = {
+                ...home,
+                id: 8,
+                slug: 'office',
+                display_name: 'Office',
+                version: 'office-1',
+            };
+            await render([home, office]);
+            await pickHome();
+            if (action === 'switch') {
+                switchOf().click();
+                await vi.waitFor(() =>
+                    expect(inertia.router.put).toHaveBeenCalled(),
+                );
+            } else {
+                await saveForm();
+            }
+            (document.getElementById('oidc-8') as HTMLAnchorElement).click();
+            flushSync();
+            await tick();
+            input('oidc.field.enabled').click();
+            flushSync();
+            // The answer brings a newer state of both, the second changed by somebody else.
+            listed.providers = [
+                { ...home, enabled: false, version: 'state-2' },
+                { ...office, version: 'office-2' },
+            ];
+            flushSync();
+            await finish(0, 'onSuccess');
+            await saveForm();
+
+            expect(sent(1)).toMatchObject({
+                version: 'office-1',
+                enabled: false,
+            });
+        },
+    );
 });

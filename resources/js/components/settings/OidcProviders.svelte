@@ -50,6 +50,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let form = $state<OidcProviderForm>(emptyForm());
     // The state of the provider the form was filled from: the server refuses the save when it is no longer stored.
     let formVersion = $state<string | null>(null);
+    // Counts each new filling of the form: an answer that comes later must not touch another filling.
+    let filled = 0;
     // Where the last change came from: its refusal is shown there.
     let fromForm = $state(false);
     let slugTouched = $state(false);
@@ -63,6 +65,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         picked = row.id;
         form = formOf(row);
         formVersion = row.version;
+        filled++;
         slugTouched = true;
         void focusForm();
     }
@@ -70,6 +73,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     function addNew(): void {
         picked = null;
         form = emptyForm(providers.length);
+        filled++;
         slugTouched = false;
         void focusForm();
     }
@@ -108,6 +112,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         busy = true;
+        const filling = filled;
         fromForm = true;
         switched = null;
         const options = {
@@ -122,7 +127,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 {
                     ...options,
                     onSuccess: () => {
-                        formVersion = current?.version ?? null;
+                        if (filled === filling) {
+                            formVersion = current?.version ?? null;
+                        }
                     },
                 },
             );
@@ -148,6 +155,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         fromForm = false;
         // Only a form that is still current follows the own switch; one already behind stays refused.
         const followed = picked === row.id && formVersion === row.version;
+        const filling = filled;
         router.put(
             `/settings/sign-in/oidc/${row.id}`,
             { ...payload(next), version: row.version },
@@ -155,7 +163,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 preserveScroll: true,
                 errorBag: 'oidc',
                 onSuccess: () => {
-                    if (followed && current) {
+                    if (followed && filled === filling && current) {
                         form.enabled = current.enabled;
                         form.mfa_trust = current.mfa_trust;
                         formVersion = current.version;
