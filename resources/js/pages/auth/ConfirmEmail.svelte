@@ -25,10 +25,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {}) as Record<string, string>,
     );
     let token = $state('');
+    // No token in the address: opened without the link, or loaded again after it was read.
+    let linkless = $state(false);
     let sending = $state(false);
 
     onMount(() => {
         const raw = window.location.hash.replace(/^#/, '');
+        linkless = raw === '';
         try {
             token = decodeURIComponent(raw);
         } catch {
@@ -60,6 +63,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <div class="flex flex-col gap-4">
     {#if errors.token}
         <p class="tr-error" role="alert">{errors.token}</p>
+    {:else if linkless}
+        <p role="status">{t('account.confirm.open_again')}</p>
     {:else if token === ''}
         <p class="tr-error" role="alert">{t('account.email.link_invalid')}</p>
     {/if}

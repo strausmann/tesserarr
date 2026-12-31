@@ -66,8 +66,7 @@ final class AuditPresenter
     {
         $ids = $entries->filter(fn (AuditEntry $e) => in_array($e->actor_type, [Actor::USER, Actor::TOKEN], true))->pluck('actor_id')
             ->merge($entries->where('subject_type', 'user')->pluck('subject_id'))
-            // An entry names a further account by its id only; the name is looked up here.
-            ->merge($entries->map(fn (AuditEntry $e) => $e->context['account'] ?? null))
+            ->merge($entries->map(fn (AuditEntry $e) => self::ruleAccount($e)))
             ->filter()->unique()->values();
         $names = User::query()->whereIn('id', $ids)->get(['id', 'username', 'display_name'])
             ->mapWithKeys(fn (User $user) => [$user->id => $user->shownName()]);
@@ -98,9 +97,20 @@ final class AuditPresenter
                 default => is_string($entry->context['role'] ?? null) ? $entry->context['role'] : '#'.$entry->subject_id,
             },
             'outcome' => $entry->outcome->value,
-            'context' => is_int($entry->context['account'] ?? null)
-                ? [...$entry->context, 'user' => (string) ($names[$entry->context['account']] ?? '#'.$entry->context['account'])]
-                : $entry->context,
+            'context' => self::ruleAccount($entry) === null
+                ? $entry->context
+                : [...$entry->context, 'user' => (string) ($names[self::ruleAccount($entry)] ?? '#'.self::ruleAccount($entry))],
         ])->all());
+    }
+
+    /**
+     * The id of the account a rule of a share is for, as the entries of the rules hold it; null for another entry,
+     * for a rule for everybody, and for an entry written before ids were kept (it holds the username of then).
+     */
+    private static function ruleAccount(AuditEntry $entry): ?int
+    {
+        $id = str_starts_with($entry->action, 'grant.') ? ($entry->context['user'] ?? null) : null;
+
+        return is_int($id) ? $id : null;
     }
 }

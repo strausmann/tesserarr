@@ -30,7 +30,7 @@ Rollen und API-Token schöpfen aus **einem** Rechtekatalog (Entscheidungen 0007 
 | `satellites.manage` | Satelliten registrieren und widerrufen |
 | `status.view` | Die Statusseite sehen |
 | `audit.view` | Das Protokoll lesen |
-| `settings.manage` | Die Einstellungen ändern |
+| `settings.manage` | Die Einstellungen ändern. Gib es nur Menschen, denen du wie dir selbst traust: Sie wählen den Mailserver, und der sieht jeden per Mail verschickten Einladungs- und Wiederherstellungslink |
 | `satellite.execute` | Aufträge ausführen; nur für Satelliten-Token, nie für Konten |
 
 *Betreiber* hat jedes Recht außer `satellite.execute`; *Nutzer* hat `catalog.browse` und `tokens.manage_own`. Keine der
@@ -46,6 +46,10 @@ Rolle, bekommen ihre Konten die Rolle *Nutzer*. Eine Rolle zu ändern, einem Kon
 mit Verwaltungsrechten anzulegen verlangt einen frischen Passkey oder Code der Authenticator-App. Eine offene Einladung,
 die die Rolle des ausstellenden Kontos nicht mehr erlaubt, wird widerrufen. Jede Änderung wird mit den hinzugefügten und entfernten Rechten
 protokolliert.
+
+Ein neuer Name darf nicht aussehen wie der einer vorhandenen Rolle, damit niemand die falsche vergibt: nicht derselbe
+in anderer Schreibung (`FamiIy` neben `Family`), nicht mit ähnlich aussehenden Buchstaben eines anderen Alphabets, und
+nicht der Name, unter dem eine vorgegebene Rolle in einer der Sprachen angezeigt wird.
 
 ## Wie ein Recht geprüft wird
 

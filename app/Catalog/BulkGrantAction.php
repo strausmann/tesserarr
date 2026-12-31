@@ -113,7 +113,7 @@ final class BulkGrantAction
                     $change->grant ? AuditAction::GrantCreated : AuditAction::GrantDeleted,
                     $actor,
                     $share,
-                    ['share' => $share->name, 'path' => $path, 'count' => 1, 'changed' => 1, 'audience' => $audience, 'account' => $account?->getKey()],
+                    ['share' => $share->name, 'path' => $path, 'count' => 1, 'changed' => 1, 'audience' => $audience, 'user' => $account?->getKey()],
                 );
             }
 

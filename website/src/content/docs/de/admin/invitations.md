@@ -35,7 +35,8 @@ die API und gibst den Link weiter, wie du willst, oder lässt Tesserarr ihn per 
   Anmeldewege verloren sind und kein Faktor im Weg steht, oder wenn ein neuer Passkey genügt.
   Sie gilt einen Tag (höchstens drei), und beim Einlösen prüft Tesserarr noch einmal, ob wer sie erstellt hat das
   noch darf: Dieses Konto muss noch bestehen, nicht gesperrt sein, die Rechte zum Erstellen halten und jedes Recht, das
-  das Zielkonto inzwischen hat; das Zielkonto selbst darf nicht gesperrt sein.
+  das Zielkonto inzwischen hat; das Zielkonto selbst darf nicht gesperrt sein. Das Recht, eine zu erstellen, ist deshalb eine Vertrauenssache: Wer den
+  Link hat, bekommt das ganze Konto, samt jedem Ordner, der mit ihm geteilt ist.
 
 ## In der Weboberfläche
 

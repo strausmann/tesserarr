@@ -59,6 +59,9 @@ nie in der Datenbank, in einem Protokoll oder im Browser. Die Zentrale startet o
 - Die Konto-Adressen anderer sehen nur Inhaber von `users.view`.
 - Das Protokoll speichert Kennungen, nie Adressen; die Namen werden beim Anzeigen nachgeschlagen. Eine Ausnahme: Der
   Eintrag über das Entfernen eines Kontos behält dessen Benutzernamen, damit das Protokoll es weiter benennen kann.
+  Einträge, die eine Vorschauversion zu Freigabe-Regeln und Umbenennungen geschrieben hat, enthalten ebenfalls
+  Benutzernamen: Das Protokoll wird nie umgeschrieben, sie gehen mit der
+  [Aufbewahrungsfrist](/tesserarr/de/admin/audit-log/).
 - Jeder Protokollkanal ersetzt Adressen durch `[email]`, auch in den Meldungen und Aufrufketten von Fehlern. Das
   Zugriffsprotokoll schreibt das Token eines Bestätigungslinks als `[redacted]`.
 

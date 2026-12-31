@@ -1,3 +1,4 @@
+import { interceptors } from '@inertiajs/core';
 import { createInertiaApp, http, router } from '@inertiajs/svelte';
 import AppLayout from '@/layouts/AppLayout.svelte';
 import AuthLayout from '@/layouts/AuthLayout.svelte';
@@ -6,6 +7,7 @@ import SettingsLayout from '@/layouts/settings/Layout.svelte';
 import { pageNonce } from '@/lib/csp';
 import { watchDoor } from '@/lib/door.svelte';
 import { initializeFlashToast } from '@/lib/flash-toast';
+import { guardHistory, noteAccount, timeRequests } from '@/lib/history-guard';
 import { applyDocumentLanguage } from '@/lib/i18n';
 import { initializeTheme, setDefaultAppearance } from '@/lib/theme.svelte';
 import { keepInertiaQuiet, watchThrottled } from '@/lib/throttled';
@@ -14,6 +16,12 @@ import { watchInertia } from '@/lib/updates.svelte';
 import { trackVisibleViewport } from '@/lib/viewport';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Tesserarr';
+
+// Before Inertia: a page it kept unencrypted is never shown from the history (lib/history-guard.ts).
+if (typeof window !== 'undefined') {
+    guardHistory();
+    timeRequests(interceptors);
+}
 
 void createInertiaApp({
     // Inertia writes a style element for its progress bar; the policy accepts it with the nonce of the page only (ADR-0023).
@@ -48,6 +56,17 @@ initializeFlashToast();
 // The visible area as --vvh and --vv-top, for everything fixed or sized to the
 // screen (lib/viewport.ts), on every page, including the sign-in.
 trackVisibleViewport();
+
+// The account the server answered for, on every page it sends (lib/history-guard.ts).
+// A late answer about an account that is not signed in any more is not left on the screen.
+router.on('beforeUpdate', (event) => {
+    const { props, askedAt } = event.detail.page as typeof event.detail.page & {
+        askedAt?: number;
+    };
+    if (!noteAccount({ ...props, askedAt })) {
+        window.location.reload();
+    }
+});
 
 // <html lang> follows the language after Inertia visits too (lib/i18n.ts):
 // `navigate` for visits that change the page, `success` for a form that

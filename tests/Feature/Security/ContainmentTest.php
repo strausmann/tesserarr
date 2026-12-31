@@ -8,7 +8,6 @@ declare(strict_types=1);
 use App\Audit\Actor;
 use App\Audit\AuditEntry;
 use App\Audit\AuditOutcome;
-use App\Audit\AuditPresenter;
 use App\Authorization\Permission;
 use App\Authorization\Roles;
 use App\Catalog\Grant;
@@ -801,7 +800,8 @@ it('sets the first PGP key with the password, only for an account without factor
     $response->assertStatus($allowed ? 200 : 403);
 })->with([['new', true], ['with address', false], ['replacing', false]]);
 
-it('writes no username into the log, only the account id, and shows the name', function () {
+// The names shown for the ids are tested with the rules (tests/Feature/Catalog/GrantBulkTest.php).
+it('writes no username into the log, only the account id', function () {
     $friend = User::factory()->create(['username' => 'zelda-friend']);
     $share = indexedShare(['Serien', 'Filme'], 'Logged');
     ui($this->operator)->postJson("/api/v1/app/shares/{$share->id}/grants/bulk", ['paths' => ['Serien', 'Filme'], 'action' => 'grant', 'audience' => 'user', 'user_id' => $friend->id])->assertOk();
@@ -811,9 +811,7 @@ it('writes no username into the log, only the account id, and shows the name', f
 
     $logged = AuditEntry::query()->get()->map(fn (AuditEntry $entry) => json_encode($entry->context))->implode("\n");
 
-    expect($logged)->not->toContain('zelda')->not->toContain('"op"')
-        ->and(collect(app(AuditPresenter::class)->present(AuditEntry::query()->where('action', 'grant.create')->get()))->pluck('context.user')->unique()->all())
-        ->toBe(['Zelda']);
+    expect($logged)->not->toContain('zelda')->not->toContain('"op"');
 });
 
 /* --- nothing lasting is issued with a session that ends meanwhile --- */

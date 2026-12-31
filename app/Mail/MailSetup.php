@@ -345,7 +345,10 @@ final class MailSetup
             $server = AuthorizationServer::fromArray($pending['metadata']);
             $tokens = $this->code->complete($server, (string) $pending['client_id'], AuthorizationRequest::fromArray($pending['request']), $query);
         } catch (JmapException $failed) {
-            $this->keepPending($account, null);
+            // A redirect with another state is not the answer to this sign-in: it must not end it.
+            if ($failed->reason !== 'state_mismatch') {
+                $this->keepPending($account, null);
+            }
             $this->audit->record(AuditAction::MailConnected, $by, $account, ['method' => 'code', 'reason' => $failed->reason], AuditOutcome::Denied);
 
             throw new MailSetupFailed($failed->reason);

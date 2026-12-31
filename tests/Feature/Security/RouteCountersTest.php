@@ -101,6 +101,7 @@ const LIMITS = [
     'api.catalog.shares' => ['token-api-token'],
     'api.catalog.level' => ['token-api-token'],
     'api.catalog.share_summary' => ['token-api-token'],
+    'broadcasting/auth' => ['120,1,broadcasting/auth'],
 ];
 
 /**

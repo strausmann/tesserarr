@@ -46,7 +46,7 @@ final class GrantController extends Controller
     public function index(Request $request, int $share): JsonResponse
     {
         // "" is a path (the whole share), so the cursor is there when its id is.
-        $valid = $request->validate(['after_path' => ['nullable', 'string', 'max:2048'], 'after_id' => ['nullable', 'integer', 'min:0']]);
+        $valid = $request->validate(['after_path' => ['nullable', 'string', 'max:2048', 'not_regex:/\x00/'], 'after_id' => ['nullable', 'integer', 'min:0']]);
         $model = MediaShare::query()->findOrFail($share);
         $after = isset($valid['after_id']) ? [(string) ($valid['after_path'] ?? ''), (int) $valid['after_id']] : null;
 
@@ -105,7 +105,7 @@ final class GrantController extends Controller
             $rule->forceFill(['orphaned_at' => null])->save();
             $this->audit->record(AuditAction::GrantReactivated, Actor::user($user), $rule->share, [
                 'share' => $rule->share?->name, 'count' => 1, 'changed' => 1, 'audience' => $rule->user_id === null ? 'all' : 'user',
-                'account' => $rule->user_id, 'path' => $rule->relative_path,
+                'user' => $rule->user_id, 'path' => $rule->relative_path,
             ]);
         }, 3);
 
@@ -127,7 +127,7 @@ final class GrantController extends Controller
             $stillVisible = $rule->share === null ? [] : $this->rules->coveredAfterRevoke($rule->share, [$rule->relative_path], $rule->user_id);
             $this->audit->record(AuditAction::GrantDeleted, Actor::user($user), $rule->share, [
                 'share' => $rule->share?->name, 'count' => 1, 'changed' => 1, 'audience' => $rule->user_id === null ? 'all' : 'user',
-                'account' => $rule->user_id, 'path' => $rule->relative_path,
+                'user' => $rule->user_id, 'path' => $rule->relative_path,
             ]);
         }, 3);
 

@@ -103,7 +103,9 @@ Grenzen je Adresse zählen eine *Quelle*, und die Adresse wird vorher in eine ei
 Die Zähler enthalten nur einen Hash der Adresse mit einem Schlüssel, nie die Adresse selbst.
 
 Anfragekörper sind zweifach begrenzt: der Webserver im Image weist Körper über 2 MiB ab, die Anwendung Körper über 64 KiB
-auf `/api/` mit `413`. Eine Proxy-Grenze darunter schadet nicht; eine höhere bewirkt nichts.
+auf `/api/` und `/auth/` mit `413`. Einige Routen nehmen mehr: das Ergebnis eines Satelliten-Auftrags 270 000 Byte, und
+Index-Pakete, Sammeländerungen an Freigaben und der Import aus Plex bis etwa 1,1 MiB. Eine Proxy-Grenze unter 2 MiB
+schneidet diese ab; eine höhere bewirkt nichts.
 
 ## Prüfe es
 

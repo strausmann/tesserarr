@@ -160,8 +160,11 @@ final class UserController extends Controller
      * the entries; invitations (10), second factors (12) and grants (21a)
      * join with their tasks.
      */
-    public function show(User $user, #[CurrentUser] User $actor): Response
+    public function show(int $user, #[CurrentUser] User $actor): Response
     {
+        // Looked up here, after `can:`: a missing row answers like an existing one to who may not (RouteModelAnswersTest).
+        $user = User::query()->findOrFail($user);
+
         $user->load(['roles:id,name', 'identities']);
         $providerNames = OidcProvider::namesByKey($user->identities->pluck('provider_key'));
         // What this person may do with this account, by the checks the actions run; null without `users.manage`.
@@ -255,8 +258,10 @@ final class UserController extends Controller
      * Removes the account for good (issue #284, ADR-0025). The route asks for
      * `users.manage` and a fresh confirmation; AccountRemoval decides the rest.
      */
-    public function destroy(Request $request, User $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
+    public function destroy(Request $request, int $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
     {
+        $user = User::query()->findOrFail($user);
+
         $username = $user->username;
 
         try {
@@ -283,8 +288,10 @@ final class UserController extends Controller
      * valid until then and is told about the change. Like every change of an
      * account, it needs the permissions the account holds.
      */
-    public function updateEmail(Request $request, User $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
+    public function updateEmail(Request $request, int $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
     {
+        $user = User::query()->findOrFail($user);
+
         $valid = $request->validate(['email' => ['required', 'string', 'max:254', 'email:rfc,strict']]);
         $by = Actor::user($actor);
 
@@ -323,8 +330,10 @@ final class UserController extends Controller
     }
 
     /** Frees the reserved, unconfirmed address of an account at once (logged). */
-    public function releaseEmail(Request $request, User $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
+    public function releaseEmail(Request $request, int $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
     {
+        $user = User::query()->findOrFail($user);
+
         $by = Actor::user($actor);
 
         try {
@@ -340,8 +349,10 @@ final class UserController extends Controller
         return back();
     }
 
-    public function updateRole(Request $request, User $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
+    public function updateRole(Request $request, int $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
     {
+        $user = User::query()->findOrFail($user);
+
         $validated = $request->validate([
             'role' => ['required', 'string', Rule::exists('roles', 'name')->where('guard_name', Roles::GUARD)],
         ]);
@@ -387,8 +398,10 @@ final class UserController extends Controller
         return back(fallback: route('users.show', $user));
     }
 
-    public function lock(Request $request, User $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
+    public function lock(Request $request, int $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
     {
+        $user = User::query()->findOrFail($user);
+
         if ($user->id === $actor->id) {
             return $this->refuse($request, 'cannot_lock_self', 422, 'lock', __('users.cannot_lock_self'));
         }
@@ -396,8 +409,10 @@ final class UserController extends Controller
         return $this->changeLock($request, $user, $actor, true);
     }
 
-    public function unlock(Request $request, User $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
+    public function unlock(Request $request, int $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
     {
+        $user = User::query()->findOrFail($user);
+
         return $this->changeLock($request, $user, $actor, false);
     }
 

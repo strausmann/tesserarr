@@ -20,6 +20,7 @@ use App\Authorization\Roles;
 use App\Broadcasting\LiveConnections;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireConfirmation;
+use App\Http\Middleware\SetLocale;
 use App\Identity\Rules\DisplayName;
 use App\Invitations\InvitationService;
 use App\Mfa\ConfirmationProofs;
@@ -36,7 +37,9 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Normalizer;
 use Spatie\Permission\Models\Role;
+use Spoofchecker;
 
 /**
  * Roles and permissions (Roles.dc.html): the catalogue per role, own roles
@@ -96,12 +99,16 @@ final class RoleController extends Controller
 
     public function store(Request $request, #[CurrentUser] User $actor): \Symfony\Component\HttpFoundation\Response
     {
+        // Checked and stored in one form, so that two names never differ only in what nobody can see.
+        if (is_string($request->input('name'))) {
+            $request->merge(['name' => self::normalisedName($request->string('name')->toString())]);
+        }
         $validated = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:64', new DisplayName, $this->newRoleName()],
             ...$this->permissionRules(),
         ]);
         $permissions = Permission::ordered(Permission::fromValues($validated['permissions'] ?? []));
-        $name = trim((string) $validated['name']);
+        $name = (string) $validated['name'];
         $by = Actor::user($actor);
         // A new role with administrative permissions needs a fresh second factor (ADR-0030).
         if (array_intersect(Permission::values($permissions), Permission::values(Permission::administrative())) !== []
@@ -133,8 +140,11 @@ final class RoleController extends Controller
         return to_route('roles.index');
     }
 
-    public function update(Request $request, Role $role, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
+    public function update(Request $request, int $role, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
     {
+        // Looked up here, after `can:`: a missing row answers like an existing one to who may not (RouteModelAnswersTest).
+        $role = Role::query()->findOrFail($role);
+
         $by = Actor::user($actor);
         $name = (string) $role->getAttribute('name');
 
@@ -191,8 +201,10 @@ final class RoleController extends Controller
     /**
      * Deletes an own role; its members get the role "user" (RoleDeletion).
      */
-    public function destroy(Request $request, Role $role, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
+    public function destroy(Request $request, int $role, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
     {
+        $role = Role::query()->findOrFail($role);
+
         $by = Actor::user($actor);
         $name = (string) $role->getAttribute('name');
 
@@ -220,15 +232,89 @@ final class RoleController extends Controller
         ];
     }
 
-    /** A name no role has yet (compared without case) and no built-in name. */
+    /** A name no role has yet (compared without case), no built-in name, and none that looks like one of those. */
     private function newRoleName(): Closure
     {
         return function (string $attribute, mixed $value, Closure $fail): void {
-            $name = trim((string) $value);
+            $name = (string) $value;
             if (Roles::isBuiltIn($name) || Role::query()->whereRaw('lower(name) = ?', [mb_strtolower($name)])->exists()) {
                 $fail('validation.role.taken')->translate();
+
+                return;
+            }
+            $like = self::lookAlikeOf($name, self::takenRoleNames());
+            if ($like !== null) {
+                $fail('validation.role.confusable')->translate(['name' => $like]);
             }
         };
+    }
+
+    /**
+     * The names a new role must not be taken for: every role, and for a built-in one also what the interface
+     * shows for it, in every language.
+     *
+     * @return list<string>
+     */
+    private static function takenRoleNames(): array
+    {
+        $names = array_values(Role::query()->orderBy('id')->pluck('name')->map(fn ($name): string => (string) $name)->all());
+        foreach (Roles::builtIn() as $builtIn) {
+            $names[] = $builtIn;
+            foreach (SetLocale::SUPPORTED as $locale) {
+                $names[] = (string) trans('roles.name.'.$builtIn, [], $locale);
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * The first of $taken that a person can take for $name, or null: the same without case, or one of ICU's
+     * confusables (a Cyrillic letter for a Latin one, a digit for a letter). The check of ICU knows no case
+     * folding and ext-intl offers no skeleton to fold, so both names are compared in every usual writing: as
+     * given, lower, upper, a capital first letter and capitals on every word.
+     *
+     * @param  list<string>  $taken
+     */
+    private static function lookAlikeOf(string $name, array $taken): ?string
+    {
+        $checker = new Spoofchecker;
+        $writings = self::writingsOf($name);
+        foreach ($taken as $other) {
+            foreach (self::writingsOf($other) as $theirs) {
+                foreach ($writings as $mine) {
+                    if ($mine === $theirs || $checker->areConfusable($mine, $theirs)) {
+                        return $other;
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** NFKC, every run of white space one space, none at the ends. */
+    private static function normalisedName(string $name): string
+    {
+        $form = Normalizer::normalize($name, Normalizer::FORM_KC);
+        $name = $form === false ? $name : $form;
+
+        return trim(preg_replace('/[\\s\\p{Z}]+/u', ' ', $name) ?? $name);
+    }
+
+    /** @return list<string> */
+    private static function writingsOf(string $name): array
+    {
+        $name = self::normalisedName($name);
+        $lower = mb_strtolower($name);
+
+        return array_values(array_unique([
+            $name,
+            $lower,
+            mb_strtoupper($name),
+            mb_strtoupper(mb_substr($lower, 0, 1)).mb_substr($lower, 1),
+            mb_convert_case($name, MB_CASE_TITLE),
+        ]));
     }
 
     /**

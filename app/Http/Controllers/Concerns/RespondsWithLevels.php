@@ -33,25 +33,37 @@ trait RespondsWithLevels
             'cursor' => ['sometimes', 'nullable', 'string', 'max:4700'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:'.LevelBrowser::MAX_PER_PAGE],
             'sort' => ['sometimes', 'in:'.implode(',', LevelBrowser::SORTS)],
-            'filter' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'filter' => ['sometimes', 'nullable', 'string', 'max:100', 'not_regex:/\x00/'],
             'starts_with' => ['sometimes', 'nullable', 'regex:/^[A-Za-z#]\z/'],
         ]);
+
+        $path = is_string($valid['path'] ?? null) ? $valid['path'] : '';
+        $cursor = is_string($valid['cursor'] ?? null) ? $valid['cursor'] : null;
+        $sort = is_string($valid['sort'] ?? null) ? $valid['sort'] : 'name';
+
+        // What is asked is checked before the share is looked up: a share that does not exist and one that is not
+        // granted answer bad input the same.
+        try {
+            $browser::assertInput($path, $cursor, $sort);
+        } catch (InvalidCursor) {
+            return response()->json(['error' => 'invalid_cursor'], 422);
+        } catch (InvalidIndexEntry) {
+            return response()->json(['error' => 'invalid_path'], 422);
+        }
 
         $share = MediaShare::query()->find($shareId);
         if ($share === null) {
             return self::forbidden();
         }
 
-        $path = is_string($valid['path'] ?? null) ? $valid['path'] : '';
-
         try {
             $page = $browser->page(
                 $user,
                 $share,
                 $path,
-                is_string($valid['cursor'] ?? null) ? $valid['cursor'] : null,
+                $cursor,
                 (int) ($valid['per_page'] ?? 50),
-                is_string($valid['sort'] ?? null) ? $valid['sort'] : 'name',
+                $sort,
                 is_string($valid['filter'] ?? null) ? $valid['filter'] : null,
                 is_string($valid['starts_with'] ?? null) ? strtolower($valid['starts_with']) : null,
                 $withRules,

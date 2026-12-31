@@ -33,7 +33,9 @@ test('username and display name can be updated, and the rename is logged', funct
 
     expect($user->username)->toBe('after')
         ->and($user->display_name)->toBe('Test User')
-        ->and($entry->context)->toEqual(['fields' => ['username']]);
+        ->and($entry->context)->toBe(['fields' => ['username']])
+        ->and(json_encode($entry->context))->not->toContain('before')->not->toContain('after')
+        ->and($entry->subject_id)->toBe($user->id);
 });
 
 test('the user can sign in with the new username', function () {

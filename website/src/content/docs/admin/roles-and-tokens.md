@@ -30,7 +30,7 @@ Roles and API tokens draw on **one** catalogue of permissions (decision records 
 | `satellites.manage` | Register and revoke satellites |
 | `status.view` | See the status page |
 | `audit.view` | Read the audit log |
-| `settings.manage` | Change the settings |
+| `settings.manage` | Change the settings. Give it only to people you trust like yourself: they choose the mail server, which sees every invitation and recovery link sent by mail |
 | `satellite.execute` | Run jobs; for satellite tokens only, never for accounts |
 
 *Operator* holds every permission except `satellite.execute`; *User* holds `catalog.browse` and `tokens.manage_own`.
@@ -45,6 +45,10 @@ hold yourself, and you can change or delete a role only when you hold all of its
 accounts the role *User*. Each change is logged with the permissions added and removed. Changing a role, giving a role to
 an account and making a role with administrative permissions ask for a fresh passkey or authenticator code. An open
 invitation of an account whose role no longer allows it is revoked.
+
+A new name may not look like the name of an existing role, so that nobody assigns the wrong one: not the same in
+another writing (`FamiIy` next to `Family`), not with look-alike letters of another alphabet, and not the name a
+built-in role is shown with in any language.
 
 ## How a permission is checked
 

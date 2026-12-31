@@ -1,0 +1,66 @@
+<?php
+
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+declare(strict_types=1);
+
+namespace App\Identity;
+
+use Illuminate\Auth\AuthManager;
+use Illuminate\Auth\SessionGuard;
+use Illuminate\Contracts\Foundation\Application;
+use LogicException;
+
+/**
+ * The session guard of the web interface (driver `host-session`). It differs from the framework's in one name:
+ * with https the "remember me" cookie carries `__Host-`, like the session cookie (config/session.php). A browser
+ * takes such a cookie only from this very host over https, so a neighbouring host cannot plant one that signs a
+ * visitor into an account of its choice.
+ */
+final class HostSessionGuard extends SessionGuard
+{
+    public const DRIVER = 'host-session';
+
+    /** As AuthManager::createSessionDriver builds the framework's guard. */
+    public static function make(Application $app, AuthManager $auth, string $name): self
+    {
+        $config = $app->make('config');
+        $guard = new self(
+            $name,
+            $auth->createUserProvider($config->get("auth.guards.{$name}.provider")) ?? throw new LogicException("The guard {$name} has no user provider."),
+            $app->make('session.store'),
+            rehashOnLogin: (bool) $config->get('hashing.rehash_on_login', true),
+            timeboxDuration: (int) $config->get('auth.timebox_duration', 200000),
+            hashKey: (string) $config->get('app.key'),
+        );
+        $guard->setCookieJar($app->make('cookie'));
+        $guard->setDispatcher($app->make('events'));
+        $guard->setRequest($app->refresh('request', $guard, 'setRequest'));
+
+        return $guard;
+    }
+
+    /** The name of the framework's guard: the key in the session does not change with the class. */
+    public function getName(): string
+    {
+        return 'login_'.$this->name.'_'.sha1(SessionGuard::class); // nosemgrep: php.lang.security.weak-crypto.weak-crypto (the framework's cookie and session key names, not a secret)
+    }
+
+    public function getRecallerName(): string
+    {
+        return self::isHostOnly() ? '__Host-'.$this->plainRecallerName() : $this->plainRecallerName();
+    }
+
+    /** The name without the prefix: what an installation over http uses, and what one over https used before. */
+    public function plainRecallerName(): string
+    {
+        return 'remember_'.$this->name.'_'.sha1(SessionGuard::class); // nosemgrep: php.lang.security.weak-crypto.weak-crypto (the framework's cookie and session key names, not a secret)
+    }
+
+    /** What `__Host-` asks of a cookie: Secure, the whole site, no domain. The cookies take these from the session. */
+    public static function isHostOnly(): bool
+    {
+        return config('session.secure') === true && config('session.domain') === null && config('session.path') === '/';
+    }
+}

@@ -1063,11 +1063,13 @@ describe('Confirm email', () => {
         expect(window.location.hash).toBe('');
     });
 
-    it('says the link is not valid when the fragment is missing', async () => {
+    // Also a page loaded again after the token was read: the link is still good.
+    it('asks to open the link again when the fragment is missing', async () => {
         window.location.hash = '';
         await render(ConfirmEmail, {});
-        expect(document.querySelector('[role="alert"]')?.textContent).toBe(
-            'account.email.link_invalid',
+        expect(document.querySelector('[role="alert"]')).toBeNull();
+        expect(document.querySelector('[role="status"]')?.textContent).toBe(
+            'account.confirm.open_again',
         );
         expect(button('account.confirm.button')?.disabled).toBe(true);
     });

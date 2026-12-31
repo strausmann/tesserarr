@@ -219,6 +219,36 @@ describe('authorizeChannel', () => {
         expect(stamps).toEqual([]);
     });
 
+    it.each([
+        [401, false],
+        [403, false],
+        [419, false],
+        [429, true],
+        [500, true],
+    ])(
+        'after %i keeps the history key of the tab: %s',
+        async (status, kept) => {
+            sessionStorage.setItem('historyKey', 'key');
+            vi.stubGlobal(
+                'fetch',
+                vi.fn().mockResolvedValue({
+                    ok: false,
+                    status,
+                    headers: new Headers(),
+                }),
+            );
+
+            await new Promise((resolve) =>
+                authorizeChannel(
+                    { socketId: '1.2', channelName: 'private-status' },
+                    () => resolve(null),
+                ),
+            );
+
+            expect(sessionStorage.getItem('historyKey') !== null).toBe(kept);
+        },
+    );
+
     it('tells the pages nothing when the answer has no stamp', async () => {
         vi.stubGlobal(
             'fetch',
