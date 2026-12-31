@@ -50,12 +50,17 @@ A recovery link removes nothing you signed in with or are reached at:
 - your stored PGP key,
 - your shares, your role and your history.
 
-Somebody who had your account may have added one of these. After the recovery, *My account* shows the notice **This
-account was recovered** with the passkeys, the authenticator app, the linked sign-ins, the confirmed address and the PGP
-key that were there before: since when and, where recorded, when last used. Remove or change what you do not know, or
-choose **I know all of them**. The notice stays until you have done one of the two. The operator sees how many such
-entries your account has when they make the link. The notice does not list your password and your recovery codes: if
-somebody else may know them, set a new password and make new codes.
+Somebody who had your account may have added or may know one of these. After the recovery, *My account* shows the
+notice **This account was recovered** with everything that was there before: since when and, where recorded, when last
+used. Remove or change what you do not know (your password and your recovery codes included), or choose **I know all of
+them**. The notice stays until you have done one of the two. The operator sees how many such entries your account has
+when they make the link.
+
+Only you can answer: sign in with what you set up during the recovery (the new password, passkey or linked sign-in) and
+confirm with a passkey or authenticator app set up then or since. Without any second factor, the new password confirms.
+An older way, or "remember me", cannot answer, and it cannot remove or change your ways in, your address or your PGP key
+while the notice is open. If what you set up is gone, ask the operator for a new recovery link. You can remove your old
+password as long as you have another way to sign in.
 
 If your link does not remove a factor and your account still has one, choose **a new passkey** when you open it. After a
 password, or a sign-in provider that does not count as a second factor, Tesserarr asks for the existing factor or a

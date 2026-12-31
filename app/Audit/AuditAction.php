@@ -68,6 +68,7 @@ enum AuditAction: string
     // account paused for the rest of the hour; once per window.
     case SignInPaused = 'user.sign_in_paused';
     case SignInReviewed = 'user.sign_in_reviewed';
+    case PasswordRemoved = 'user.password_removed';
     // Second factors (task 12, Spec 9.3): the own authenticator app set up or
     // removed (its set-up started), a passkey added, renamed or removed, a set of recovery codes made, one
     // recovery code used (every recovery is logged), the challenge refused

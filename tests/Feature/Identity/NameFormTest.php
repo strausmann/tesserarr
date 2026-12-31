@@ -55,6 +55,14 @@ it('removes it from a name a provider sends', function (string $hidden) {
     expect($user->username)->toBe('kim')->and($user->display_name)->toBe('Kim');
 })->with('invisible');
 
+it('puts a letter and its mark together again after taking out what stood between', function () {
+    $derived = app(UsernameDeriver::class)->derive("a\u{034F}\u{0308}bc@idp.test");
+
+    expect($derived)->toBe("\u{00E4}bc")
+        ->and(Validator::make(['username' => $derived], ['username' => [new Username]])->passes())->toBeTrue()
+        ->and(HeaderSignIn::usableName("A\u{034F}\u{0308}da"))->toBe("\u{00C4}da");
+});
+
 it('refuses a new username that can be taken for an existing one, with the words of a taken name', function (string $name) {
     User::factory()->create(['username' => 'alice']);
     $bob = User::factory()->withRole(Roles::USER)->create(['username' => 'bob']);

@@ -78,7 +78,7 @@ final class InviteRecovery extends Command
         $this->line($issued->url);
         $kept = $review->count($user);
         if ($kept > 0) {
-            $this->comment(sprintf('The account keeps its passkeys, authenticator app and linked sign-ins (%d). The link removes none of them; its owner is asked to check them.', $kept));
+            $this->comment(sprintf('The account keeps what it signs in with and is reached at: passkeys, authenticator app, linked sign-ins, password, recovery codes, address, PGP key (%d). The link removes none of them; its owner is asked to check them.', $kept));
         }
         if ($this->option('mail') === true) {
             $this->reportDelivery($mailer->send($issued, null, null, Actor::console()), 'Whoever opens it gets into this account. Pass it on only to its owner.');

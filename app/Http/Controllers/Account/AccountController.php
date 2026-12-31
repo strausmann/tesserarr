@@ -72,7 +72,7 @@ final class AccountController extends Controller
         private readonly LoginMethodGuard $guard,
     ) {}
 
-    public function show(#[CurrentUser] User $user): Response
+    public function show(Request $request, #[CurrentUser] User $user): Response
     {
         $identities = $user->identities()->orderBy('id')->get();
         $providerNames = OidcProvider::namesByKey($identities->pluck('provider_key'));
@@ -83,6 +83,8 @@ final class AccountController extends Controller
             'email' => $email,
             // What a recovery left in place and nobody has looked at yet (ADR-0037).
             'review' => app(SignInReview::class)->entries($user),
+            // Whether this session may answer the review, and if not, what to sign in with (ADR-0037).
+            'reviewAnswer' => $this->reviewAnswer($request, $user),
             'identities' => $identities->map(fn (Identity $identity) => [
                 'id' => $identity->id,
                 'method' => $identity->method,
@@ -128,6 +130,19 @@ final class AccountController extends Controller
                 AuditPresenter::involving($user)->orderByDesc('id')->limit(self::RECENT_ACTIVITY)->get(),
             ),
         ]);
+    }
+
+    /** @return array{state: 'ok'|'sign_in'|'factor', ways: list<string>} */
+    private function reviewAnswer(Request $request, User $user): array
+    {
+        $review = app(SignInReview::class);
+        $state = match (true) {
+            ! $review->mayAnswer($user, $request->session()) => 'sign_in',
+            $this->proofs->kindsFor($user, SecurityAction::SignInReview, $request->session()) === [] => 'factor',
+            default => 'ok',
+        };
+
+        return ['state' => $state, 'ways' => $review->ownWays($user)];
     }
 
     /**

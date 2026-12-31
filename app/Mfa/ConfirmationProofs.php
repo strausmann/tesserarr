@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Mfa;
 
+use App\Accounts\SignInReview;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Cache\Repository as Cache;
@@ -41,6 +42,7 @@ final class ConfirmationProofs
     public function __construct(
         private readonly Cache $cache,
         private readonly UpstreamBootstrap $upstream,
+        private readonly SignInReview $review,
     ) {}
 
     public function issue(Session $session, User $user, SecurityAction $action, ProofKind $kind): ConfirmationProof
@@ -157,7 +159,8 @@ final class ConfirmationProofs
             $kinds[] = ProofKind::UpstreamBootstrap;
         }
 
-        return $kinds;
+        // While a recovery is being looked at, what was there before cannot answer for it (ADR-0037).
+        return $this->review->guards($user, $action) ? $this->review->kinds($user, $action, $session, $kinds) : $kinds;
     }
 
     private static function key(): string

@@ -54,6 +54,8 @@ enum SecurityAction: string
     case ChangeRole = 'change_role';
     // Switching "second factor for everybody" off.
     case MfaPolicy = 'mfa_policy';
+    // ADR-0037: "I know all of them" after a recovery.
+    case SignInReview = 'sign_in_review';
 
     /**
      * Setting up the first second factor: the one change an account without

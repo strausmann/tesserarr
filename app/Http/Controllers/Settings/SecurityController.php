@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Settings;
 
 use App\Accounts\AccountContainment;
+use App\Accounts\SignInReview;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\SelfService;
+use App\Identity\LastLoginMethodProtected;
+use App\Identity\LoginMethodGuard;
 use App\Mfa\LiveSession;
 use App\Mfa\SignInEpoch;
 use App\Models\User;
@@ -64,9 +67,9 @@ class SecurityController extends Controller
     {
         DB::transaction(function () use ($request, $user): void {
             LiveSession::lockAccount($user);
-            $user->update([
-                'password' => $request->password,
-            ]);
+            $user->forceFill(['password' => $request->password, 'password_changed_at' => now()])->save();
+            // Changed by the session that may answer a review after a recovery: its own (ADR-0037).
+            app(SignInReview::class)->adopt($user, $request->session(), 'password');
             // Every other session and "remember me" ends (ADR-0030); API accesses stay.
             app(AccountContainment::class)->endSessions($user, Actor::user($user));
             // Every change of an account is logged (Spec 12.10); the entry
@@ -78,6 +81,28 @@ class SecurityController extends Controller
         SignInEpoch::remember($request->session(), $user);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('account.password_changed')]);
+
+        return back();
+    }
+
+    /** Removes the password, when the account keeps another way to sign in. */
+    public function destroy(Request $request, #[CurrentUser] User $user, LoginMethodGuard $guard): RedirectResponse
+    {
+        try {
+            $guard->assertKeepsOne($user, function () use ($user): void {
+                LiveSession::lockAccount($user);
+                $user->forceFill(['password' => null, 'password_changed_at' => null])->save();
+                // As for a change of the password (ADR-0030).
+                app(AccountContainment::class)->endSessions($user, Actor::user($user));
+                app(AuditLogger::class)->record(AuditAction::PasswordRemoved, Actor::user($user), $user);
+            });
+        } catch (LastLoginMethodProtected) {
+            return back()->withErrors(['password' => __('account.password_last_way')]);
+        }
+        $request->session()->migrate(true);
+        SignInEpoch::remember($request->session(), $user);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('account.password_removed')]);
 
         return back();
     }

@@ -404,9 +404,19 @@ function auditedRouteCalls(): array
             'call' => fn (array $c) => $confirmed($c['user'])->delete('/account/pgp-key/hold'),
             'expect' => $onUser(AuditAction::PgpHoldReleased),
         ],
+        'user-password.destroy' => [
+            'setup' => function () use ($friend) {
+                $user = $friend();
+                $user->passkeys()->create(['name' => 'Phone', 'credential_id' => 'inventory-keeps', 'credential' => ['aaguid' => '00000000-0000-0000-0000-000000000000']]);
+
+                return ['user' => $user];
+            },
+            'call' => fn (array $c) => $confirmed($c['user'])->delete('/settings/password'),
+            'expect' => $onUser(AuditAction::PasswordRemoved),
+        ],
         'account.sign-in-review.dismiss' => [
             'setup' => fn () => ['user' => $friend()],
-            'call' => fn (array $c) => test()->actingAs($c['user'], 'web')->post('/account/sign-in-review'),
+            'call' => fn (array $c) => $confirmed($c['user'])->post('/account/sign-in-review'),
             'expect' => $onUser(AuditAction::SignInReviewed),
         ],
         'settings.mail.smtp' => [

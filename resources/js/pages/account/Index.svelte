@@ -13,7 +13,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import ConnectedWays from '@/components/account/ConnectedWays.svelte';
     import MailHeldNotice from '@/components/account/MailHeldNotice.svelte';
     import SignInReview from '@/components/account/SignInReview.svelte';
-    import type { ReviewEntry } from '@/components/account/SignInReview.svelte';
+    import type {
+        ReviewAnswer,
+        ReviewEntry,
+    } from '@/components/account/SignInReview.svelte';
     import ActivityList from '@/components/account/ActivityList.svelte';
     import PgpKey from '@/components/account/PgpKey.svelte';
     import type { ActivityEntry } from '@/components/account/ActivityList.svelte';
@@ -48,6 +51,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         pgp = { fingerprint: null, state: null },
         mailHold = null,
         review = [],
+        reviewAnswer,
         activity,
     }: {
         account: { username: string; display_name: string };
@@ -59,6 +63,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         pgp?: { fingerprint: string | null; state?: string | null };
         mailHold?: { releasable: boolean } | null;
         review?: ReviewEntry[];
+        reviewAnswer?: ReviewAnswer;
         activity: ActivityEntry[];
     } = $props();
 
@@ -84,7 +89,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         </Link>
     </header>
 
-    <SignInReview entries={review} />
+    <SignInReview entries={review} answer={reviewAnswer} />
 
     <MailHeldNotice hold={mailHold} />
 

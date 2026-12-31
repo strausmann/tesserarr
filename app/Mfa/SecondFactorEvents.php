@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Mfa;
 
+use App\Accounts\SignInReview;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
@@ -14,6 +15,7 @@ use App\Identity\LoginMethod;
 use App\Models\User;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Laravel\Fortify\Events\TwoFactorAuthenticationChallenged;
 use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
 use Laravel\Fortify\Events\TwoFactorAuthenticationDisabled;
@@ -44,16 +46,21 @@ final class SecondFactorEvents
     /** Request attribute: the account whose passkey assertion this request verified. */
     public const PASSKEY_VERIFIED = 'tesserarr.mfa.passkey_verified';
 
+    /** Request attribute: the id of that passkey. */
+    private const PASSKEY_ID = 'tesserarr.mfa.passkey_id';
+
     public function __construct(
         private readonly RecoveryCodes $codes,
         private readonly MfaPolicy $policy,
         private readonly AuditLogger $audit,
         private readonly Request $request,
+        private readonly SignInReview $review,
     ) {}
 
     public function passkeyVerified(PasskeyVerified $event): void
     {
         $this->request->attributes->set(self::PASSKEY_VERIFIED, $event->user->getAuthIdentifier());
+        $this->request->attributes->set(self::PASSKEY_ID, (int) $event->passkey->getKey());
     }
 
     public function signedIn(Login $event): void
@@ -63,7 +70,11 @@ final class SecondFactorEvents
             return;
         }
         $passkey = $this->request->attributes->get(self::PASSKEY_VERIFIED) === $user->getKey();
-        ($passkey ? SessionAuthContext::passkey($user) : SessionAuthContext::password($user))->store($this->request->session());
+        $context = $passkey
+            ? SessionAuthContext::passkey($user, $this->request->attributes->get(self::PASSKEY_ID))
+            // "Remember me" signs in with nothing the person has at hand.
+            : SessionAuthContext::password($user, Auth::guard('web')->viaRemember());
+        $context->store($this->request->session());
         // The session belongs to the account's current sign-in epoch (operator reset ends older ones).
         SignInEpoch::remember($this->request->session(), $user);
         if ($event->remember) {
@@ -128,6 +139,8 @@ final class SecondFactorEvents
         if (! $this->request->hasSession() || ! $this->request->user() instanceof User || ! $this->request->user()->is($user)) {
             return;
         }
+        // While a recovery is being looked at, a factor set up by the session that may answer counts as its own.
+        $this->review->adopt($user, $this->request->session(), $factor, $ref);
         // A new id: a copy of the cookie from before does not get the factor with it.
         $this->request->session()->migrate(true);
         SessionAuthContext::proveSecondFactor($this->request->session(), $user, $fallback);

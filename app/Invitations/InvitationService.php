@@ -279,7 +279,7 @@ final class InvitationService
      * and it is contained like a locked one (AccountContainment). Passkeys, the authenticator app and linked
      * sign-ins stay, and the account is asked to look at them (ADR-0037). Runs inside the redemption.
      *
-     * @param  array{passkeys: list<int>, identities: list<int>, totp: string|null, email: string|null, pgp: string|null}|null  $before
+     * @param  array{passkeys: list<int>, identities: list<int>, totp: string|null, email: string|null, pgp: string|null, password: string|null, codes: string|null}|null  $before
      */
     private function takeBack(User $user, ?array $before): void
     {

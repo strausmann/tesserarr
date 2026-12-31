@@ -45,7 +45,7 @@ final readonly class FirstFactor
     public function bindTo(User $user): void
     {
         if ($this->method === LoginMethod::Password) {
-            $user->forceFill(['password' => (string) $this->password])->save();
+            $user->forceFill(['password' => (string) $this->password, 'password_changed_at' => now()])->save();
 
             return;
         }

@@ -116,6 +116,7 @@ const UNLIMITED = [
     'two-factor.disable' => 'a fresh second factor is asked first (confirmed)',
     'passkey.destroy' => 'a fresh second factor is asked first (confirmed)',
     'passkey.rename' => 'a name, no secret',
+    'user-password.destroy' => 'a fresh second factor is asked first (confirmed), no guess target',
     'account.email' => 'a fresh second factor is asked first, and the claim of an address has its own limit in the code',
     'account.email.resend' => 'sends a mail to the address of the account, limited by the mail rule of the code',
     'account.identities.destroy' => 'a fresh second factor is asked first (confirmed)',

@@ -4,12 +4,25 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script module lang="ts">
     export type ReviewEntry = {
-        kind: 'passkey' | 'totp' | 'identity' | 'email' | 'pgp';
+        kind:
+            | 'passkey'
+            | 'totp'
+            | 'identity'
+            | 'email'
+            | 'pgp'
+            | 'password'
+            | 'codes';
         id: number | null;
         method: string | null;
         name: string | null;
         created_at: string | null;
         last_used_at: string | null;
+    };
+
+    /** May this session answer, and if not, what is there to sign in with. */
+    export type ReviewAnswer = {
+        state: 'ok' | 'sign_in' | 'factor';
+        ways: string[];
     };
 </script>
 
@@ -30,7 +43,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      * notice stays until the list is empty or the person says they know all.
      * Always mounted, so that the answer has a place for the focus.
      */
-    let { entries }: { entries: ReviewEntry[] } = $props();
+    let {
+        entries,
+        answer = { state: 'ok', ways: [] },
+    }: { entries: ReviewEntry[]; answer?: ReviewAnswer } = $props();
 
     let busy = $state(false);
     let problem = $state('');
@@ -44,7 +60,35 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                   dateStyle: 'medium',
               });
 
+    const blocked = $derived(
+        answer.state === 'sign_in'
+            ? answer.ways.length === 0
+                ? t('account.review.sign_in_none')
+                : t('account.review.sign_in', {
+                      ways: answer.ways
+                          .map((way) => t(`account.review.way_${way}`))
+                          .join(', '),
+                  })
+            : answer.state === 'factor'
+              ? t('account.review.factor')
+              : '',
+    );
+
+    // Entries whose button changes rather than removes.
+    const changes = (kind: ReviewEntry['kind']): string | null =>
+        kind === 'email'
+            ? 'account.review.change'
+            : kind === 'codes'
+              ? 'account.review.new_codes'
+              : null;
+
     function label(entry: ReviewEntry): string {
+        if (entry.kind === 'password') {
+            return t('account.review.password');
+        }
+        if (entry.kind === 'codes') {
+            return t('account.review.codes', { count: entry.name ?? '' });
+        }
         if (entry.kind === 'passkey') {
             return t('account.review.passkey', { name: entry.name ?? '' });
         }
@@ -95,6 +139,33 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             document
                 .querySelector<HTMLInputElement>('input[name="email"]')
                 ?.focus();
+        } else if (entry.kind === 'password') {
+            if (
+                await ensureConfirmed(
+                    'change_password',
+                    t('confirmation.action.change_password'),
+                )
+            ) {
+                remove('/settings/password');
+            }
+        } else if (entry.kind === 'codes') {
+            if (
+                await ensureConfirmed(
+                    'regenerate_recovery_codes',
+                    t('confirmation.action.regenerate_recovery_codes'),
+                )
+            ) {
+                busy = true;
+                router.post(
+                    '/account/recovery-codes',
+                    {},
+                    {
+                        onError: () =>
+                            (problem = t('account.review.remove_failed')),
+                        onFinish: () => (busy = false),
+                    },
+                );
+            }
         } else if (entry.kind === 'pgp') {
             if (
                 await ensureConfirmed(
@@ -139,7 +210,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
     }
 
-    function knowAll(): void {
+    async function knowAll(): Promise<void> {
+        if (
+            !(await ensureConfirmed(
+                'sign_in_review',
+                t('confirmation.action.sign_in_review'),
+            ))
+        ) {
+            return;
+        }
         busy = true;
         router.post(
             '/account/sign-in-review',
@@ -175,7 +254,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                       date: day(entry.created_at),
                                   })}
                             <!-- An address and a key are not signed in with. -->
-                            {#if entry.kind !== 'email' && entry.kind !== 'pgp'}
+                            {#if
+                                ['passkey', 'totp', 'identity'].includes(
+                                    entry.kind,
+                                )
+                            }
                                 ·
                                 {entry.last_used_at === null
                                     ? t('account.review.used_unknown')
@@ -185,40 +268,54 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             {/if}
                         </span>
                     </span>
-                    <button
-                        type="button"
-                        class="tr-button {entry.kind === 'email'
-                            ? ''
-                            : 'tr-button--danger'}"
-                        aria-label={t(
-                            entry.kind === 'email'
-                                ? 'account.review.change_named'
-                                : 'account.review.remove_named',
-                            { name: label(entry) },
-                        )}
-                        disabled={busy}
-                        onclick={() => drop(entry)}
-                    >
-                        {t(
-                            entry.kind === 'email'
-                                ? 'account.review.change'
-                                : 'account.review.remove',
-                        )}
-                    </button>
+                    {#if answer.state === 'ok'}
+                        <span class="flex flex-wrap gap-2">
+                            {#if entry.kind === 'password'}
+                                <a href="/settings/security" class="tr-button">
+                                    {t('account.review.change')}
+                                </a>
+                            {/if}
+                            <button
+                                type="button"
+                                class="tr-button {changes(entry.kind) === null
+                                    ? 'tr-button--danger'
+                                    : ''}"
+                                aria-label={t(
+                                    entry.kind === 'email'
+                                        ? 'account.review.change_named'
+                                        : entry.kind === 'codes'
+                                          ? 'account.review.new_codes_named'
+                                          : 'account.review.remove_named',
+                                    { name: label(entry) },
+                                )}
+                                disabled={busy}
+                                onclick={() => drop(entry)}
+                            >
+                                {t(
+                                    changes(entry.kind) ??
+                                        'account.review.remove',
+                                )}
+                            </button>
+                        </span>
+                    {/if}
                 </li>
             {/each}
         </ul>
         {#if problem}
             <p class="tr-error m-0" role="alert">{problem}</p>
         {/if}
-        <button
-            type="button"
-            class="tr-button tr-button--primary self-start"
-            disabled={busy}
-            onclick={knowAll}
-        >
-            {t('account.review.known')}
-        </button>
+        {#if answer.state === 'ok'}
+            <button
+                type="button"
+                class="tr-button tr-button--primary self-start"
+                disabled={busy}
+                onclick={knowAll}
+            >
+                {t('account.review.known')}
+            </button>
+        {:else}
+            <p class="m-0">{blocked}</p>
+        {/if}
     </section>
 {:else if dismissed}
     <p class="tr-note" role="status" tabindex="-1" bind:this={message}>

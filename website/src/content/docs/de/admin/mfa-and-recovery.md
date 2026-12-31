@@ -138,8 +138,9 @@ widerruft seine offenen Links. Dann:
 3. Das Konto entsperren und erst dann den Faktor zurücksetzen, mit Auswahl „alle“, damit der Wiederherstellungslink
    nach dem Aufräumen entsteht.
 4. Ist die Person wieder drin: *Mein Konto* führt auf, was vor der Wiederherstellung da war (Passkeys,
-   Authenticator-App, verknüpfte Anmeldungen, bestätigte Adresse, PGP-Schlüssel). Unbekanntes entfernen oder ändern
-   lassen und ein neues Passwort setzen.
+   Authenticator-App, verknüpfte Anmeldungen, Passwort, Wiederherstellungscodes, bestätigte Adresse, PGP-Schlüssel).
+   Unbekanntes entfernen oder ändern lassen; das geht nur, angemeldet mit dem, was bei der Wiederherstellung
+   eingerichtet wurde.
 
 Die Wiederherstellungs-Einladung gilt begrenzt und lässt sich widerrufen: Bis sie eingelöst ist, hat das Konto keinen
 anderen Weg zurück als die oben genannten.

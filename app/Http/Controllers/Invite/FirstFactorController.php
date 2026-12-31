@@ -152,7 +152,7 @@ final class FirstFactorController extends Controller
         $request->session()->regenerate();
         // A passkey just made with user verification is a second factor of this sign-in (task 12).
         if ($method === LoginMethod::Passkey) {
-            SessionAuthContext::passkey($redeemed->user)->store($request->session());
+            SessionAuthContext::passkey($redeemed->user, (int) $redeemed->user->passkeys()->max('id'))->store($request->session());
         }
 
         return $redeemed;

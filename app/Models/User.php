@@ -61,7 +61,8 @@ use Spatie\Permission\Traits\HasRoles;
  * @property string|null $two_factor_pending_secret
  * @property int $sign_in_epoch
  * @property Carbon|null $two_factor_confirmed_at
- * @property array{passkeys: list<int>, identities: list<int>, totp: string|null, email: string|null, pgp: string|null}|null $sign_in_review what a recovery left to look at (ADR-0037)
+ * @property Carbon|null $password_changed_at
+ * @property array{passkeys: list<int>, identities: list<int>, totp: string|null, email: string|null, pgp: string|null, password: string|null, codes: string|null, own?: array{passkeys: list<int>, identities: list<int>, totp: string|null, password: string|null}}|null $sign_in_review what a recovery left to look at (ADR-0037)
  * @property string|null $remember_token
  * @property string|null $locale
  * @property array<string, bool>|null $ui_collapsed (null until the row is read back: the column default)
@@ -227,6 +228,7 @@ class User extends Authenticatable implements PasskeyUser, PermissionSubject
             'locked_at' => 'datetime',
             'two_factor_confirmed_at' => 'datetime',
             'sign_in_review' => 'array',
+            'password_changed_at' => 'datetime',
             'sign_in_epoch' => 'integer',
             'ui_collapsed' => 'array',
         ];

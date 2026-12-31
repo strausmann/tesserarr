@@ -37,9 +37,13 @@ final class NameForm
         return preg_match(self::INVISIBLE, $name) !== 0;
     }
 
+    /** $name without what nobody sees, in NFC again: taking a joiner away can leave a letter and its mark apart. */
     public static function withoutInvisible(string $name): string
     {
-        return (string) preg_replace(self::INVISIBLE, '', $name);
+        $left = (string) preg_replace(self::INVISIBLE, '', $name);
+        $composed = Normalizer::normalize($left, Normalizer::FORM_C);
+
+        return $composed === false ? $left : $composed;
     }
 
     /**

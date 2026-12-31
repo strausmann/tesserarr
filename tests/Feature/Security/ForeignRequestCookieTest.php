@@ -38,13 +38,18 @@ it('lets a link from another site in and starts its session', function (string $
 })->with(['GET', 'HEAD']);
 
 it('treats a request of this origin as before', function (array $headers) {
+    if (($headers['Origin'] ?? null) === 'own') {
+        // The scheme, host and port the test request goes to (APP_URL, which differs between environments).
+        $url = parse_url(url('/login'));
+        $headers['Origin'] = $url['scheme'].'://'.$url['host'].(isset($url['port']) ? ':'.$url['port'] : '');
+    }
     $response = $this->call('POST', '/login', server: $this->transformHeadersToServerVars($headers));
 
     expect($response->getStatusCode())->not->toBe(419)
         ->and(cookieNames($response))->toContain(config('session.cookie'));
 })->with([
     'fetch metadata' => [['Sec-Fetch-Site' => 'same-origin']],
-    'its own Origin' => [['Origin' => 'http://localhost']],
+    'its own Origin' => [['Origin' => 'own']],
     'no header at all' => [[]],
 ]);
 

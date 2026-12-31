@@ -4,6 +4,8 @@
 import { flushSync, mount, tick, unmount } from 'svelte';
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import de from '../../../../lang/de.json';
+import en from '../../../../lang/en.json';
 
 const inertia = vi.hoisted(() => ({
     page: { props: {} as Record<string, unknown>, url: '/account' },
@@ -48,11 +50,11 @@ const settle = async () => {
     flushSync();
 };
 
-function render(list: unknown[] = entries): void {
+function render(list: unknown[] = entries, answer?: unknown): void {
     inertia.page.props = { translations: {}, errors: {} };
     app = mount(SignInReview as Component<Record<string, unknown>>, {
         target: document.body,
-        props: { entries: list },
+        props: { entries: list, ...(answer ? { answer } : {}) },
     });
     flushSync();
 }
@@ -181,10 +183,77 @@ describe('the notice after a recovery', () => {
         );
     });
 
+    it('removes the password and makes new codes through their routes', async () => {
+        render([entry('password', null, null), entry('codes', null, '7')]);
+
+        removeButtons()[0].click();
+        await settle();
+        expect(inertia.router.delete).toHaveBeenLastCalledWith(
+            '/settings/password',
+            expect.anything(),
+        );
+        inertia.router.delete.mock.calls[0][1].onFinish();
+        flushSync();
+
+        buttons()
+            .find((b) => b.textContent?.trim() === 'account.review.new_codes')!
+            .click();
+        await settle();
+        expect(confirmation.ensureConfirmed).toHaveBeenLastCalledWith(
+            'regenerate_recovery_codes',
+            'confirmation.action.regenerate_recovery_codes',
+        );
+        expect(inertia.router.post).toHaveBeenLastCalledWith(
+            '/account/recovery-codes',
+            {},
+            expect.anything(),
+        );
+    });
+
+    it('offers nothing to a session that cannot answer, and says what can', () => {
+        render(entries, { state: 'sign_in', ways: ['password'] });
+
+        expect(buttons()).toHaveLength(0);
+        expect(document.querySelector('section')?.textContent).toContain(
+            'account.review.sign_in',
+        );
+    });
+
+    it.each([en, de])(
+        'fills every placeholder of the shipped texts',
+        (translations) => {
+            inertia.page.props = { translations, errors: {} };
+            app = mount(SignInReview as Component<Record<string, unknown>>, {
+                target: document.body,
+                props: {
+                    entries: [
+                        entry('passkey', 4, 'Old phone'),
+                        entry('identity', 9, 'Company'),
+                        entry('email', null, 'alice@example.org'),
+                        entry('pgp', null, 'ABCD1234ABCD1234'),
+                        entry('codes', null, '7'),
+                    ],
+                    answer: { state: 'sign_in', ways: ['password'] },
+                },
+            });
+            flushSync();
+
+            const text = document.querySelector('section')!.textContent!;
+            expect(text).not.toMatch(/[{}]|:[a-z]+\b/);
+            expect(text).toContain('alice@example.org');
+            expect(text).toContain('7');
+        },
+    );
+
     it('goes when the person knows all of them', async () => {
         render();
 
         known().click();
+        await settle();
+        expect(confirmation.ensureConfirmed).toHaveBeenLastCalledWith(
+            'sign_in_review',
+            'confirmation.action.sign_in_review',
+        );
         expect(inertia.router.post).toHaveBeenCalledWith(
             '/account/sign-in-review',
             {},
