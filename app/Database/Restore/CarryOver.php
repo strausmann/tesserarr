@@ -103,6 +103,8 @@ final class CarryOver
             });
         }
         $facts = $schema->hasColumn('users', 'pgp_key_facts');
+        // A backup from before keys were stored has nowhere to put one.
+        $keys = $schema->hasColumn('users', 'pgp_public_key');
         foreach ($backup->accounts as $id => $account) {
             $current = $this->stillThere($id, $backup, $now) ? $now->accounts[$id] : null;
             $set = [];
@@ -116,7 +118,7 @@ final class CarryOver
                 if ($current['pgp'] !== $account['pgp']) {
                     if ($current['pgp'] === null) {
                         [$set, $why] = [['pgp_public_key' => null], 'removed'];
-                    } elseif ($current['usable']) {
+                    } elseif ($current['usable'] && $keys) {
                         [$set, $why] = [['pgp_public_key' => $current['sealed']], $account['pgp'] === null ? 'added' : 'replaced'];
                     } else {
                         [$set, $held] = [['pgp_public_key' => null], true];
@@ -128,6 +130,9 @@ final class CarryOver
                 if ($held !== $account['held']) {
                     $set['mail_held_at'] = $held ? now() : null;
                 }
+            }
+            if (! $keys) {
+                unset($set['pgp_public_key']);
             }
             if ($facts && array_key_exists('pgp_public_key', $set)) {
                 $set['pgp_key_facts'] = null;

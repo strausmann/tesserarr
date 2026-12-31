@@ -1180,6 +1180,24 @@ it('holds mail back when today\'s key cannot be taken over, until a key is store
     expect(mailsPlain(User::query()->findOrFail($user->id)))->toBeTrue();
 })->with(['unreadable', 'revoked']);
 
+it('holds mail back where the backup is from before PGP keys could be stored', function () {
+    storeKey($this->operator, 'armored-new');
+    olderBackup($this->snapshot, '2026_11_27_100000');
+    $columns = array_flip(['id', 'username', 'display_name', 'password', 'created_at', 'updated_at']);
+    foreach (DB::table('users')->get() as $row) {
+        DB::connection('rec_old')->table('users')->insert(array_intersect_key((array) $row, $columns));
+    }
+    DB::purge('rec_old');
+    waitUntilUnused($this->snapshot);
+
+    $output = restoreOutput();
+
+    expect($output)->toContain('Mail held back until a PGP key is stored: #'.$this->operator->id)
+        ->and(DB::table('users')->value('mail_held_at'))->not->toBeNull()
+        // The migrations that bring the columns still run afterwards.
+        ->and(Artisan::call('migrate', ['--database' => 'rec', '--force' => true]))->toBe(0);
+});
+
 it('keeps an account held that is held today', function () {
     $user = account('private');
     storeKey($user, 'armored-old');
