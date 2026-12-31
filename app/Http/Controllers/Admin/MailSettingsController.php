@@ -9,6 +9,11 @@ namespace App\Http\Controllers\Admin;
 
 use App\Audit\Actor;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ConnectMailSecretRequest;
+use App\Http\Requests\Admin\SaveMailPolicyRequest;
+use App\Http\Requests\Admin\SaveSmtpRequest;
+use App\Http\Requests\Admin\StartCodeSignInRequest;
+use App\Http\Requests\Admin\StartDeviceSignInRequest;
 use App\Mail\MailAccount;
 use App\Mail\MailSetup;
 use App\Mail\MailSetupFailed;
@@ -18,7 +23,6 @@ use App\Settings\Settings;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -100,19 +104,9 @@ final class MailSettingsController extends Controller
         ]);
     }
 
-    public function saveSmtp(Request $request, #[CurrentUser] User $user): RedirectResponse
+    public function saveSmtp(SaveSmtpRequest $request, #[CurrentUser] User $user): RedirectResponse
     {
-        $input = $request->validate([
-            'host' => ['required', 'string', 'max:255', 'regex:/\A[A-Za-z0-9.\-:\[\]]+\z/'],
-            'port' => ['required', 'integer', 'between:1,65535'],
-            'encryption' => ['required', Rule::in(['tls', 'starttls', 'auto'])],
-            // Not `username`: that name is flashed after a failed validation
-            // (the sign-in forms show it again), and this one may be an address.
-            'smtp_username' => ['nullable', 'string', 'max:255'],
-            'password' => ['nullable', 'string', 'max:1024'],
-            'from_address' => ['required', 'string', 'email:rfc', 'max:254'],
-            'from_name' => ['nullable', 'string', 'max:100'],
-        ]);
+        $input = $request->validated();
 
         return $this->step('password', fn () => $this->setup->saveSmtp([
             'host' => (string) $input['host'],
@@ -141,9 +135,9 @@ final class MailSettingsController extends Controller
         ));
     }
 
-    public function startDevice(Request $request, #[CurrentUser] User $user): RedirectResponse
+    public function startDevice(StartDeviceSignInRequest $request, #[CurrentUser] User $user): RedirectResponse
     {
-        $input = $request->validate(['client_id' => ['nullable', 'string', 'max:512'], 'discovery' => ['nullable', 'string', 'max:64']]);
+        $input = $request->validated();
 
         try {
             $this->setup->startDeviceSignIn(isset($input['client_id']) ? (string) $input['client_id'] : null, self::discovery($input), Actor::user($user));
@@ -163,9 +157,9 @@ final class MailSettingsController extends Controller
         return $this->step('device', fn () => $this->setup->pollDeviceSignIn(Actor::user($user)));
     }
 
-    public function startCode(Request $request, #[CurrentUser] User $user): HttpResponse
+    public function startCode(StartCodeSignInRequest $request, #[CurrentUser] User $user): HttpResponse
     {
-        $input = $request->validate(['client_id' => ['required', 'string', 'max:512'], 'discovery' => ['nullable', 'string', 'max:64']]);
+        $input = $request->validated();
         try {
             $url = $this->setup->startCodeSignIn((string) $input['client_id'], url(self::CALLBACK), self::discovery($input), Actor::user($user));
         } catch (MailSetupFailed $failed) {
@@ -190,14 +184,9 @@ final class MailSettingsController extends Controller
         return redirect()->route('settings.mail.edit');
     }
 
-    public function connectSecret(Request $request, #[CurrentUser] User $user): RedirectResponse
+    public function connectSecret(ConnectMailSecretRequest $request, #[CurrentUser] User $user): RedirectResponse
     {
-        $input = $request->validate([
-            'method' => ['required', Rule::in(['token', 'password'])],
-            'jmap_username' => ['nullable', 'required_if:method,password', 'string', 'max:255'],
-            'secret' => ['required', 'string', 'max:4096'],
-            'discovery' => ['nullable', 'string', 'max:64'],
-        ]);
+        $input = $request->validated();
 
         return $this->step('secret', fn () => $this->setup->connectWithSecret(
             (string) $input['method'],
@@ -208,12 +197,9 @@ final class MailSettingsController extends Controller
         ));
     }
 
-    public function savePolicy(Request $request, #[CurrentUser] User $user): RedirectResponse
+    public function savePolicy(SaveMailPolicyRequest $request, #[CurrentUser] User $user): RedirectResponse
     {
-        $input = $request->validate([
-            'without_key' => ['required', Rule::enum(WithoutKeyPolicy::class)],
-            'allow_private_hosts' => ['required', 'boolean'],
-        ]);
+        $input = $request->validated();
         $this->setup->savePolicy(['without_key' => (string) $input['without_key'], 'allow_private_hosts' => (bool) $input['allow_private_hosts']], Actor::user($user));
 
         return back();

@@ -705,3 +705,14 @@ it('asks an operator for a fresh confirmation before an address is entered for a
     $put(SecurityAction::AccountEmail)->assertSessionHasNoErrors();
     Mail::assertQueued(ConfirmEmailMail::class);
 });
+
+it('keeps the confirmation when the address in the form is refused', function () {
+    $operator = User::factory()->operator()->create();
+    $alice = User::factory()->create();
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::AccountEmail));
+
+    $this->putJson("/users/{$alice->id}/email", ['email' => 'not an address'])->assertUnprocessable()->assertJsonValidationErrors('email');
+    // The same proof, no second code.
+    $this->putJson("/users/{$alice->id}/email", ['email' => 'alice-new@example.invalid'])->assertSessionHasNoErrors();
+    Mail::assertQueued(ConfirmEmailMail::class);
+});

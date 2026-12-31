@@ -25,6 +25,8 @@ use App\Authorization\RoleGuard;
 use App\Authorization\Roles;
 use App\Broadcasting\LiveConnections;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\UpdateAccountEmailRequest;
+use App\Http\Requests\Admin\UpdateUserRoleRequest;
 use App\Identity\Identity;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodGuard;
@@ -57,7 +59,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\Permission\Models\Role;
@@ -293,11 +294,11 @@ final class UserController extends Controller
      * valid until then and is told about the change. Like every change of an
      * account, it needs the permissions the account holds.
      */
-    public function updateEmail(Request $request, int $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
+    public function updateEmail(UpdateAccountEmailRequest $request, int $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
     {
         $user = User::query()->findOrFail($user);
 
-        $valid = $request->validate(['email' => ['required', 'string', 'max:254', 'email:rfc,strict']]);
+        $valid = $request->validated();
         $by = Actor::user($actor);
 
         try {
@@ -356,13 +357,11 @@ final class UserController extends Controller
         return back();
     }
 
-    public function updateRole(Request $request, int $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
+    public function updateRole(UpdateUserRoleRequest $request, int $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
     {
         $user = User::query()->findOrFail($user);
 
-        $validated = $request->validate([
-            'role' => ['required', 'string', Rule::exists('roles', 'name')->where('guard_name', Roles::GUARD)],
-        ]);
+        $validated = $request->validated();
         /** @var Role $role */
         $role = Role::findByName((string) $validated['role'], Roles::GUARD);
         $by = Actor::user($actor);

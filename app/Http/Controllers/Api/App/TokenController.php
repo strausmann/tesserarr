@@ -12,6 +12,7 @@ use App\Authorization\Permission;
 use App\Authorization\PrivilegeEscalation;
 use App\Authorization\TokenPreset;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\IssueTokenRequest;
 use App\Http\SelfService;
 use App\Models\User;
 use App\Tokens\InvalidTokenRequest;
@@ -24,7 +25,6 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -46,15 +46,9 @@ final class TokenController extends Controller
         private readonly TokenRevoker $revoker,
     ) {}
 
-    public function store(Request $request, #[CurrentUser] User $user): JsonResponse
+    public function store(IssueTokenRequest $request, #[CurrentUser] User $user): JsonResponse
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:'.TokenIssuer::NAME_MAX],
-            'preset' => ['nullable', 'string', Rule::enum(TokenPreset::class)],
-            'permissions' => ['required_without:preset', 'array', 'max:'.count(Permission::cases())],
-            'permissions.*' => ['string', Rule::enum(Permission::class)],
-            'expires' => ['required', 'string', Rule::in(self::EXPIRY_CHOICES)],
-        ]);
+        $validated = $request->validated();
 
         /** @var list<string> $chosen */
         $chosen = array_values($validated['permissions'] ?? []);

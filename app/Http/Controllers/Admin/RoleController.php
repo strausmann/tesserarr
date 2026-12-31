@@ -21,6 +21,7 @@ use App\Broadcasting\LiveConnections;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireConfirmation;
 use App\Http\Middleware\SetLocale;
+use App\Http\Requests\Admin\UpdateRoleRequest;
 use App\Identity\Rules\DisplayName;
 use App\Invitations\InvitationService;
 use App\Mfa\ConfirmationProofs;
@@ -33,7 +34,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -105,7 +105,7 @@ final class RoleController extends Controller
         }
         $validated = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:64', new DisplayName, $this->newRoleName()],
-            ...$this->permissionRules(),
+            ...UpdateRoleRequest::permissionRules(),
         ]);
         $permissions = Permission::ordered(Permission::fromValues($validated['permissions'] ?? []));
         $name = (string) $validated['name'];
@@ -140,7 +140,7 @@ final class RoleController extends Controller
         return to_route('roles.index');
     }
 
-    public function update(Request $request, int $role, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
+    public function update(UpdateRoleRequest $request, int $role, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
     {
         // Looked up here, after `can:`: a missing row answers like an existing one to who may not (RouteModelAnswersTest).
         $role = Role::query()->findOrFail($role);
@@ -148,7 +148,7 @@ final class RoleController extends Controller
         $by = Actor::user($actor);
         $name = (string) $role->getAttribute('name');
 
-        $validated = $request->validate($this->permissionRules());
+        $validated = $request->validated();
         $after = Permission::ordered(Permission::fromValues($validated['permissions'] ?? []));
 
         try {
@@ -221,15 +221,6 @@ final class RoleController extends Controller
         }
 
         return to_route('roles.index');
-    }
-
-    /** @return array<string, list<mixed>> */
-    private function permissionRules(): array
-    {
-        return [
-            'permissions' => ['present', 'array'],
-            'permissions.*' => ['string', 'distinct', Rule::in(Permission::values(Permission::assignableToUsers()))],
-        ];
     }
 
     /** A name no role has yet (compared without case), no built-in name, and none that looks like one of those. */
