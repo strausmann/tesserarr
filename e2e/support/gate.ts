@@ -236,11 +236,21 @@ export async function assertUiGate(
         consoleErrors.push(`uncaught: ${error.message}`);
     const onRequestFailed = (request: {
         url(): string;
+        headers(): Record<string, string>;
         failure(): { errorText: string } | null;
-    }) =>
-        failedRequests.push(
-            `${request.url()} (${request.failure()?.errorText ?? 'failed'})`,
-        );
+    }) => {
+        const error = request.failure()?.errorText ?? 'failed';
+        // A partial reload of the page (something was announced) that the page
+        // itself, or its leaving, gave up: nothing the view failed to load. The
+        // prepare step of a view navigates away to seed data, which can do that.
+        if (
+            error === 'net::ERR_ABORTED' &&
+            request.headers()['x-inertia-partial-data'] !== undefined
+        ) {
+            return;
+        }
+        failedRequests.push(`${request.url()} (${error})`);
+    };
     const onResponse = (response: {
         status(): number;
         url(): string;
