@@ -147,7 +147,13 @@ export type FolderRow = {
 };
 
 export type FoldersAnswer =
-    | { ok: true; folders: FolderRow[]; partial: boolean; truncated: boolean }
+    | {
+          ok: true;
+          folders: FolderRow[];
+          partial: boolean;
+          truncated: boolean;
+          skipped?: number;
+      }
     | { ok: false; error_class: string }
     | { pending: true };
 

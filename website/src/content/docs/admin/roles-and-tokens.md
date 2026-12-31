@@ -38,6 +38,10 @@ Neither built-in role can be changed or deleted, not even with `roles.manage`. E
 `catalog.browse` and `tokens.manage_own` counts as administrative: an account with one of them sees the operator's
 navigation.
 
+Account ids are numbered in order. Without `users.view`, an account one may not act on therefore answers like one that
+does not exist, so an answer does not say whether an id is taken. The exception are permissions whose pages list the
+accounts themselves: `grants.manage` (the rules of a share) and `audit.view` (the filter of the audit log).
+
 ## Own roles
 
 Under *Roles and permissions* you create a role, tick its permissions and save. You can tick only the permissions you

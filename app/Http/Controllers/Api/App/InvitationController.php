@@ -7,7 +7,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\App;
 
+use App\Accounts\UnseenAccounts;
 use App\Audit\Actor;
+use App\Audit\AuditAction;
 use App\Authorization\Permission;
 use App\Authorization\PrivilegeEscalation;
 use App\Http\Controllers\Controller;
@@ -43,14 +45,16 @@ final class InvitationController extends Controller
         private readonly InvitationService $invitations,
         private readonly InvitationMailer $mailer,
         private readonly ConfirmationProofs $proofs,
+        private readonly UnseenAccounts $unseen,
     ) {}
 
     public function store(Request $request, #[CurrentUser] User $actor): \Symfony\Component\HttpFoundation\Response
     {
-        $request->validate(['user' => ['nullable', 'integer', 'exists:users,id'], 'send_mail' => ['nullable', 'boolean']]);
+        $request->validate(['user' => ['nullable', 'integer'], 'send_mail' => ['nullable', 'boolean']]);
         [$ttl, $note] = InvitationRequest::read($request);
         [$email, $key] = InvitationRequest::recipient($request);
-        $for = $request->filled('user') ? User::query()->findOrFail((int) $request->integer('user')) : null;
+        // After every other field: the answer about the account must not depend on what else was wrong.
+        $for = $request->filled('user') ? $this->account((int) $request->integer('user'), $actor) : null;
         // A recovery link is a way into another account: it needs a fresh second factor (ADR-0030).
         if ($for !== null && $this->proofs->consume($request->session(), $actor, SecurityAction::RecoveryLink) === null) {
             return RequireConfirmation::refusal($request, SecurityAction::RecoveryLink);
@@ -96,5 +100,27 @@ final class InvitationController extends Controller
         }
 
         return response()->noContent();
+    }
+
+    /**
+     * The account of a recovery invitation. Ids are sequential: who does not
+     * see the accounts gets the answer of an unknown one for every account
+     * they may not recover, so no answer says whether an id is taken.
+     *
+     * @throws ValidationException
+     */
+    private function account(int $id, User $actor): User
+    {
+        $account = $actor->can(Permission::UsersView->value)
+            ? User::query()->find($id)
+            : $this->unseen->find(
+                $actor,
+                $id,
+                [Permission::InvitationsCreate, Permission::UsersManage],
+                AuditAction::InvitationIssued,
+                ['kind' => InvitationKind::Recovery->value, 'expires_at' => null],
+            );
+
+        return $account ?? throw ValidationException::withMessages(['user' => __('validation.exists', ['attribute' => 'user'])]);
     }
 }

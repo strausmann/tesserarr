@@ -77,7 +77,7 @@ final class DashboardController extends Controller
             // The same presenter as the audit log page: names by current account, never an address, no context.
             $props['audit'] = fn (): array => array_map(
                 static fn (array $entry): array => Arr::except($entry, ['context']),
-                $presenter->present(AuditEntry::query()->orderByDesc('id')->limit(self::LISTED)->get()),
+                $presenter->present(AuditEntry::query()->orderByDesc('id')->limit(self::LISTED)->get(), $user),
             );
         }
 
