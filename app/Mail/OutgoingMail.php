@@ -31,10 +31,24 @@ final class OutgoingMail
     public function queue(string $address, ?string $locale, Mailable&EncryptableMail $mail): bool
     {
         if (! $mail->isEncrypted() && ! $this->allowsPlainText($mail->recipientAccount())) {
+            $mail->withheldBeforeQueue();
+
             return false;
         }
         Mail::to($address)->locale((string) $locale)->queue($mail->afterCommit());
 
         return true;
+    }
+
+    /**
+     * Writes the job in the caller's transaction, so that the mail and what it is about are stored together or
+     * not at all: nothing that happens after the commit can lose it. The queue of the central instance is a table of
+     * the same database (App\Runtime\RequiredQueue). Nothing is judged here (no key check inside a transaction):
+     * the worker applies the key and `mail.without_key` of then, and records the outcome.
+     */
+    public function queueWithin(string $address, ?string $locale, Mailable&EncryptableMail $mail): void
+    {
+        // `sync` (the tests) has no job to store: it delivers at once, so only after the commit.
+        Mail::to($address)->locale((string) $locale)->queue(config('queue.default') === 'sync' ? $mail->afterCommit() : $mail->beforeCommit());
     }
 }

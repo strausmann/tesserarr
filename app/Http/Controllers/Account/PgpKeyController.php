@@ -11,6 +11,7 @@ use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Account\UpdatePgpKeyRequest;
 use App\Http\SelfService;
 use App\Mail\InvalidRecipientKey;
 use App\Mail\RecipientKey;
@@ -18,7 +19,6 @@ use App\Mfa\LiveSession;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
@@ -33,9 +33,9 @@ final class PgpKeyController extends Controller
 {
     public function __construct(private readonly AuditLogger $audit) {}
 
-    public function update(Request $request, #[CurrentUser] User $user): RedirectResponse
+    public function update(UpdatePgpKeyRequest $request, #[CurrentUser] User $user): RedirectResponse
     {
-        $armored = $request->validate(['pgp_public_key' => ['required', 'string', 'max:'.RecipientKey::MAX_BYTES]])['pgp_public_key'];
+        $armored = $request->validated()['pgp_public_key'];
         try {
             $key = RecipientKey::fromArmored((string) $armored);
         } catch (InvalidRecipientKey $invalid) {

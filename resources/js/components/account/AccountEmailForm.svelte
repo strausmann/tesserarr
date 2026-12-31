@@ -22,6 +22,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         confirmed: string | null;
         pending: string | null;
         pending_until: string | null;
+        /** Why the mail with the link did not go out, or null. */
+        undelivered?:
+            | 'check'
+            | 'delivery'
+            | 'key'
+            | 'no_key'
+            | 'unknown'
+            | null;
         entry: {
             allowed: boolean;
             reason: 'switched_off' | 'no_transport' | 'reauth_required' | null;
@@ -78,16 +86,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
               }),
     );
 
-    // Changing a confirmed own address needs a fresh second factor (task 11);
-    // the first address does not, nor an operator's change of another account.
+    // Changing a confirmed own address needs a fresh second factor (task 11), the first one does not. An operator's
+    // entry for an account always needs one (ADR-0030).
     async function send(address: string): Promise<void> {
+        const proof =
+            action !== '/account/email'
+                ? 'account_email'
+                : email.confirmed !== null
+                  ? 'change_email'
+                  : null;
         if (
-            email.confirmed !== null &&
-            action === '/account/email' &&
-            !(await ensureConfirmed(
-                'change_email',
-                t('confirmation.action.change_email'),
-            ))
+            proof !== null &&
+            !(await ensureConfirmed(proof, t(`confirmation.action.${proof}`)))
         ) {
             return;
         }
@@ -116,6 +126,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <div>
                 <dt class="tr-sub">{t('account.email.pending')}</dt>
                 <dd class="tr-email-address">{email.pending}</dd>
+                {#if email.undelivered}
+                    <dd class="tr-settings-locked" role="alert">
+                        {t(
+                            `${operator ? 'users.detail.email_undelivered' : 'account.email.undelivered'}.${email.undelivered}`,
+                        )}
+                    </dd>
+                {/if}
                 <dd class="tr-sub">
                     {t(
                         operator

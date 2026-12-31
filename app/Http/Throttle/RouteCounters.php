@@ -39,7 +39,7 @@ final class RouteCounters
         'confirmation-proof' => 'the fresh proof for a sensitive action (passkey options, passkey, upstream sign-in)',
         'mfa-passkey' => 'the second factor of the sign-in by passkey (options and answer)',
         'mail-connect' => 'connecting the mail account (discovery, device code, code, secret)',
-        'connection-test' => 'tests of a connection to an outside service (draft and saved)',
+        'connection-test' => 'asking an outside service with a connection: the tests (draft and saved) and saving one, which tests first',
     ];
 
     /**

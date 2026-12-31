@@ -11,6 +11,7 @@ use App\Audit\AuditEntry;
 use App\Audit\AuditOutcome;
 use App\Authorization\Roles;
 use App\Mail\RecipientKey;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Privacy\EmailClaimThrottled;
@@ -103,7 +104,7 @@ it('checks again when the key was replaced between its check and the lock of the
     $request = function () use ($user, $expired, &$attempts): void {
         app(EmailConfirmation::class)->request($user, 'sam@example.invalid', Actor::user($user), function () use ($user, $expired, &$attempts): void {
             if (++$attempts === 1) {
-                accountWithKey($expired, $user->fresh());
+                $user->fresh()->forceFill(['pgp_public_key' => trim($expired)])->save();
             }
         });
     };
@@ -124,7 +125,7 @@ it('sends no link while the key is replaced again and again', function () {
         app(EmailConfirmation::class)->request($user, 'sam@example.invalid', Actor::user($user), function () use ($user, $public, &$attempts): void {
             $attempts++;
             // The same key written anew: the column holds another ciphertext.
-            accountWithKey($public, $user->fresh())->forceFill(['pgp_public_key' => trim($public).str_repeat("\n", $attempts)])->save();
+            $user->fresh()->forceFill(['pgp_public_key' => trim($public).str_repeat("\n", $attempts)])->save();
         });
     };
 
@@ -140,9 +141,9 @@ it('tells an operator that the account key no longer encrypts', function () {
     $user = accountWithKey($public);
     $operator = User::factory()->operator()->create();
 
-    $this->actingAs($operator)->from("/users/{$user->id}")->put("/users/{$user->id}/email", ['email' => 'sam@example.invalid'])
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::AccountEmail))->from("/users/{$user->id}")->put("/users/{$user->id}/email", ['email' => 'sam@example.invalid'])
         ->assertSessionHasErrors(['email' => __('account.email.key_unusable.other')]);
-    $this->actingAs($operator)->putJson("/users/{$user->id}/email", ['email' => 'sam@example.invalid'])
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::AccountEmail))->putJson("/users/{$user->id}/email", ['email' => 'sam@example.invalid'])
         ->assertStatus(409)->assertJsonPath('error', 'account_key_unusable');
 
     expect(DB::table('jobs')->count())->toBe(0);
@@ -178,7 +179,7 @@ it('answers a caller without the permissions of the account the same, whatever i
     [$public] = TestKeys::pair($kind);
     $target = accountWithKey($public, User::factory()->operator()->create());
 
-    $response = $this->actingAs($manager)->putJson("/users/{$target->id}/email", ['email' => 'hijack@example.invalid']);
+    $response = $this->actingAs($manager)->withSession(confirmedFor($manager, SecurityAction::AccountEmail))->putJson("/users/{$target->id}/email", ['email' => 'hijack@example.invalid']);
 
     $response->assertForbidden()->assertJsonPath('error', 'privilege_escalation');
     expect($response->json('message'))->not->toContain('PGP')

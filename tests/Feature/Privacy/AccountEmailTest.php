@@ -369,7 +369,7 @@ it('keeps the confirmed old address valid for sign-in and mail until the new one
     $operator = User::factory()->operator()->create();
     $user = User::factory()->withRole(Roles::USER)->withConfirmedEmail('old@example.org')->create();
 
-    $this->actingAs($operator)->put("/users/{$user->id}/email", ['email' => 'new@example.org'])->assertRedirect();
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::AccountEmail))->put("/users/{$user->id}/email", ['email' => 'new@example.org'])->assertRedirect();
 
     $user->refresh();
     expect($user->confirmedEmail())->toBe('old@example.org')
@@ -396,7 +396,7 @@ it('notifies the old address when a change is requested', function () {
     $operator = User::factory()->operator()->create();
     $user = User::factory()->withRole(Roles::USER)->withConfirmedEmail('old@example.org')->create();
 
-    $this->actingAs($operator)->put("/users/{$user->id}/email", ['email' => 'new@example.org'])->assertRedirect();
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::AccountEmail))->put("/users/{$user->id}/email", ['email' => 'new@example.org'])->assertRedirect();
 
     Mail::assertQueued(EmailChangeRequestedMail::class, fn (EmailChangeRequestedMail $m) => $m->hasTo('old@example.org') && ! $m->hasTo('new@example.org'));
     Mail::assertQueued(ConfirmEmailMail::class, 1);
@@ -421,7 +421,7 @@ it('lets an account enter a first address but change a confirmed one only with a
 it('refuses an operator changing their own confirmed address through the user page', function () {
     $operator = User::factory()->operator()->withConfirmedEmail('me@example.org')->create();
 
-    $this->actingAs($operator)->putJson("/users/{$operator->id}/email", ['email' => 'other@example.org'])
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::AccountEmail))->putJson("/users/{$operator->id}/email", ['email' => 'other@example.org'])
         ->assertStatus(409)->assertJsonPath('error', 'own_address_needs_confirmation');
     expect($operator->refresh()->pending_email)->toBeNull()
         ->and(DB::table('account_email_claims')->where('user_id', $operator->id)->pluck('kind')->all())->toBe(['confirmed']);
@@ -436,8 +436,8 @@ it('lets an operator enter a first address for themselves and change somebody el
     $operator = User::factory()->operator()->create();
     $other = User::factory()->withRole(Roles::USER)->withConfirmedEmail('old@example.org')->create();
 
-    $this->actingAs($operator)->put("/users/{$operator->id}/email", ['email' => 'me@example.org'])->assertSessionHasNoErrors();
-    $this->actingAs($operator)->put("/users/{$other->id}/email", ['email' => 'new@example.org'])->assertSessionHasNoErrors();
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::AccountEmail))->put("/users/{$operator->id}/email", ['email' => 'me@example.org'])->assertSessionHasNoErrors();
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::AccountEmail))->put("/users/{$other->id}/email", ['email' => 'new@example.org'])->assertSessionHasNoErrors();
 
     expect($operator->refresh()->pending_email)->toBe('me@example.org')
         ->and($other->refresh()->pending_email)->toBe('new@example.org');
@@ -497,7 +497,7 @@ it('recognises the confirmed address under the previous blind index key when it 
     config(['tesserarr.pii.blind_index_key' => str_repeat('n', 32), 'tesserarr.pii.blind_index_previous_key' => $old]);
     app()->forgetInstance(PiiKeys::class);
 
-    $this->actingAs($operator)->put("/users/{$alice->id}/email", ['email' => 'Alice@Example.org'])->assertSessionHasNoErrors();
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::AccountEmail))->put("/users/{$alice->id}/email", ['email' => 'Alice@Example.org'])->assertSessionHasNoErrors();
 
     expect($alice->refresh()->pending_email)->toBeNull()
         ->and(DB::table('account_email_claims')->pluck('kind')->all())->toBe(['confirmed']);
@@ -508,7 +508,7 @@ it('recognises the confirmed address under the previous blind index key when it 
 it('lets the account send the link of an address an operator entered again, also with a confirmed one', function () {
     $operator = User::factory()->operator()->create();
     $user = User::factory()->withRole(Roles::USER)->withConfirmedEmail('old@example.org')->create();
-    $this->actingAs($operator)->put("/users/{$user->id}/email", ['email' => 'new@example.org'])->assertSessionHasNoErrors();
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::AccountEmail))->put("/users/{$user->id}/email", ['email' => 'new@example.org'])->assertSessionHasNoErrors();
 
     $this->actingAs($user)->from('/account')->post('/account/email/resend')->assertSessionHasNoErrors();
 
@@ -524,7 +524,7 @@ it('keeps a waiting reservation and its link working while the blind index key c
     $operator = User::factory()->operator()->create();
     $user = User::factory()->withRole(Roles::USER)->withConfirmedEmail('old@example.org')->create();
     $fresh = User::factory()->withRole(Roles::USER)->create();
-    $this->actingAs($operator)->put("/users/{$user->id}/email", ['email' => 'new@example.org'])->assertSessionHasNoErrors();
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::AccountEmail))->put("/users/{$user->id}/email", ['email' => 'new@example.org'])->assertSessionHasNoErrors();
     confirmation()->request($fresh, 'first@example.org', Actor::user($fresh));
     $until = DB::table('users')->where('id', $fresh->id)->value('pending_email_reserved_until');
 
@@ -586,7 +586,7 @@ it('refuses an operator who lacks a permission of the account', function () {
     $manager->syncRoles([$role]);
     $operator = User::factory()->operator()->create();
 
-    $this->actingAs($manager)->putJson("/users/{$operator->id}/email", ['email' => 'hijack@example.org'])
+    $this->actingAs($manager)->withSession(confirmedFor($manager, SecurityAction::AccountEmail))->putJson("/users/{$operator->id}/email", ['email' => 'hijack@example.org'])
         ->assertForbidden()->assertJsonPath('error', 'privilege_escalation');
     expect($operator->refresh()->pending_email)->toBeNull()
         ->and(DB::table('account_email_claims')->count())->toBe(0);
@@ -681,8 +681,38 @@ it('takes the rows of the operator and of the account for update first when it e
         }
     });
 
-    $this->actingAs($operator)->put("/users/{$alice->id}/email", ['email' => 'alice-new@example.invalid'])->assertRedirect();
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::AccountEmail))->put("/users/{$alice->id}/email", ['email' => 'alice-new@example.invalid'])->assertRedirect();
 
     // The later share locks (the permissions) fall on rows this request already holds for update.
     expect(array_slice($locks, 0, 2))->toBe(['update', 'update']);
+});
+
+it('asks an operator for a fresh confirmation before an address is entered for an account', function () {
+    $operator = User::factory()->operator()->create();
+    $alice = User::factory()->create();
+    $put = fn (SecurityAction ...$proofs) => $this->actingAs($operator)->withSession(confirmedFor($operator, ...$proofs))
+        ->putJson("/users/{$alice->id}/email", ['email' => 'alice-new@example.invalid']);
+
+    // None, and one given for another change (the own address, a recovery link).
+    foreach ([[], [SecurityAction::ChangeEmail], [SecurityAction::RecoveryLink]] as $proofs) {
+        $this->flushSession();
+        $put(...$proofs)->assertForbidden()->assertJson(['error' => 'confirmation_required', 'action' => 'account_email']);
+    }
+    expect($alice->fresh()?->pending_email)->toBeNull();
+    Mail::assertNothingQueued();
+
+    $this->flushSession();
+    $put(SecurityAction::AccountEmail)->assertSessionHasNoErrors();
+    Mail::assertQueued(ConfirmEmailMail::class);
+});
+
+it('keeps the confirmation when the address in the form is refused', function () {
+    $operator = User::factory()->operator()->create();
+    $alice = User::factory()->create();
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::AccountEmail));
+
+    $this->putJson("/users/{$alice->id}/email", ['email' => 'not an address'])->assertUnprocessable()->assertJsonValidationErrors('email');
+    // The same proof, no second code.
+    $this->putJson("/users/{$alice->id}/email", ['email' => 'alice-new@example.invalid'])->assertSessionHasNoErrors();
+    Mail::assertQueued(ConfirmEmailMail::class);
 });

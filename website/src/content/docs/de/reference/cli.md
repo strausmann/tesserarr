@@ -426,8 +426,14 @@ Start of the web process: warm the sign-in, write the setup code of the first ru
 ### Aufruf
 
 ```text
-tesserarr:start
+tesserarr:start [--check]
 ```
+
+### Optionen
+
+| Option | Beschreibung | Standard |
+| --- | --- | --- |
+| `--check` | Only check the configuration, for the worker and the default command of the image |  |
 
 ## `tesserarr:token:issue`
 

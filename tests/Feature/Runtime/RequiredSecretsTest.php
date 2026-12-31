@@ -105,6 +105,7 @@ it('does not start Reverb with a placeholder value of its own', function () {
 it('stops a production instance at start and names the variable', function (string $environment, bool $stops) {
     $process = new Process([PHP_BINARY, 'artisan', 'tesserarr:migrate', '--lock-timeout=1'], base_path(), [
         'APP_ENV' => $environment,
+        'QUEUE_CONNECTION' => 'database',
         'DB_PASSWORD' => config('database.connections.pgsql.password'),
         'BROADCAST_CONNECTION' => 'reverb',
         'REVERB_APP_ID' => 'tesserarr',

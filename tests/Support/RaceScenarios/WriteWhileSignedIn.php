@@ -11,6 +11,7 @@ use App\Audit\Actor;
 use App\Concurrency\ConcurrencyBarrier;
 use App\Http\Controllers\Account\PgpKeyController;
 use App\Http\Controllers\Admin\OidcProviderController;
+use App\Http\Requests\Account\UpdatePgpKeyRequest;
 use App\Identity\Oidc\OidcProvider;
 use App\Mail\MailSetup;
 use App\Mfa\SignInEpoch;
@@ -18,7 +19,6 @@ use App\Models\User;
 use App\Settings\SettingKey;
 use App\Settings\SettingsRegistry;
 use Illuminate\Auth\AuthenticationException;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Tests\Support\Mail\TestKeys;
 
@@ -44,7 +44,7 @@ final class WriteWhileSignedIn implements RaceScenario
 
         try {
             match ($arguments[1]) {
-                'pgp' => app(PgpKeyController::class)->update(Request::create('/account/pgp-key', 'PUT', ['pgp_public_key' => TestKeys::pair()[0]]), $user),
+                'pgp' => app(PgpKeyController::class)->update($this->keyUpload(), $user),
                 'release' => app(PgpKeyController::class)->release($user),
                 'mail' => app(MailSetup::class)->saveSmtp(['host' => 'smtp.example.org', 'port' => 587, 'encryption' => 'starttls', 'username' => null, 'password' => null, 'from_address' => 'tesserarr@example.org', 'from_name' => null], Actor::user($user)),
                 'general' => app(SettingsRegistry::class)->update([SettingKey::DisplayName->field() => 'Written by the old session'], Actor::user($user)),
@@ -55,5 +55,14 @@ final class WriteWhileSignedIn implements RaceScenario
         }
 
         return ['stored' => true];
+    }
+
+    /** The form as the router hands it to the controller: validated. */
+    private function keyUpload(): UpdatePgpKeyRequest
+    {
+        $request = UpdatePgpKeyRequest::create('/account/pgp-key', 'PUT', ['pgp_public_key' => TestKeys::pair()[0]]);
+        $request->setContainer(app())->validateResolved();
+
+        return $request;
     }
 }

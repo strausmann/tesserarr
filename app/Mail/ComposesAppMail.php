@@ -7,9 +7,7 @@ declare(strict_types=1);
 
 namespace App\Mail;
 
-use App\Audit\Actor;
 use App\Audit\AuditAction;
-use App\Audit\AuditLogger;
 use App\Models\User;
 use App\Settings\SettingKey;
 use App\Settings\Settings;
@@ -37,6 +35,8 @@ use Symfony\Component\Mime\Email;
  */
 trait ComposesAppMail
 {
+    use RecordsMailOutcome;
+
     /** @var list<int> seconds before the second and the third attempt: time for a server that is still busy with the first */
     public array $backoff = [30, 120];
 
@@ -123,7 +123,8 @@ trait ComposesAppMail
      * account, and a key handed over for this mail: the mail keeps the key it was queued with, and without a key
      * the setting of now decides.
      *
-     * @throws KeyCheckFailed when the key of now could not be checked: the mail is tried again
+     * A check of the new key that does not end says nothing about it: the sealing checks again and fails the attempt,
+     * which the queue repeats.
      */
     private function withheldNow(): bool
     {
@@ -144,27 +145,24 @@ trait ComposesAppMail
                 return false;
             }
         } catch (InvalidRecipientKey|DecryptException) { // @phpstan-ignore catch.neverThrown (the encrypted cast throws on read)
-            return $this->drop($account, 'key_unusable');
+            return $this->drop('key_unusable');
         }
         if (WithoutKeyPolicy::for(app(Settings::class), $this->accountId) === WithoutKeyPolicy::Withhold) {
-            return $this->drop($account, 'withhold');
+            return $this->drop($this->noKeyReason());
         }
         $this->keyAtSending = null;
 
         return false;
     }
 
-    private function drop(?User $account, string $reason): bool
+    private function drop(string $reason): bool
     {
         Log::warning('A queued mail was not sent.', ['account' => $this->accountId, 'reason' => $reason]);
-        app(AuditLogger::class)->record(AuditAction::MailWithheldNoKey, Actor::console(), $account, ['reason' => $reason, 'when' => 'sending']);
+        $this->recordOutcome(AuditAction::MailWithheldNoKey, ['reason' => $reason, 'when' => 'sending']);
         $this->dropped($reason);
 
         return true;
     }
-
-    /** A mail that somebody waits for says more about being dropped (RecordsUndeliveredInvitation). */
-    protected function dropped(string $reason): void {}
 
     public function build(): void
     {

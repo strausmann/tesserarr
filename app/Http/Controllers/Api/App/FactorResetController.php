@@ -11,6 +11,7 @@ use App\Audit\Actor;
 use App\Authorization\Permission;
 use App\Authorization\PrivilegeEscalation;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\ResetFactorRequest;
 use App\Http\Ui\Audience;
 use App\Invitations\InvitationView;
 use App\Mail\InvitationMailer;
@@ -21,7 +22,6 @@ use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 /**
  * "Remove a factor and issue a recovery invitation" on the user detail
@@ -36,16 +36,12 @@ final class FactorResetController extends Controller
         private readonly InvitationMailer $mailer,
     ) {}
 
-    public function store(Request $request, int $user, #[CurrentUser] User $actor): JsonResponse
+    public function store(ResetFactorRequest $request, int $user, #[CurrentUser] User $actor): JsonResponse
     {
         // Looked up here, after `can:`: a missing row answers like an existing one to who may not (RouteModelAnswersTest).
         $user = User::query()->findOrFail($user);
 
-        $valid = $request->validate([
-            'factor' => ['required', 'string', Rule::in(FactorReset::FACTORS)],
-            'passkey' => ['nullable', 'integer', 'required_if:factor,passkey', 'prohibited_unless:factor,passkey'],
-            'send_mail' => ['nullable', 'boolean'],
-        ]);
+        $valid = $request->validated();
 
         try {
             $issued = $this->reset->reset($actor, $user, (string) $valid['factor'], isset($valid['passkey']) ? (int) $valid['passkey'] : null);

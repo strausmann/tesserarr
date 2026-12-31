@@ -141,29 +141,14 @@ final class EmailConfirmation
 
             throw new EmailKeyRequired($by->type === Actor::USER && $by->id === $user->id);
         }
-        if (isset($sent['key_invalid'])) {
-            $this->audit->record(AuditAction::EmailRequested, $by, $user, ['reason' => 'key_invalid', 'key' => $sent['key_invalid']], AuditOutcome::Denied);
+        $this->audit->record(AuditAction::EmailRequested, $by, $user, ['reason' => 'key_invalid', 'key' => $sent['key_invalid']], AuditOutcome::Denied);
 
-            throw new EmailKeyUnusable($sent['key_invalid'], $by->type === Actor::USER && $by->id === $user->id);
-        }
-
-        $fresh = $user->fresh() ?? $user;
-        $this->mail->queue($email, $fresh->locale, (new ConfirmEmailMail(
-            self::link($sent['token']),
-            self::LINK_MINUTES,
-            $fresh->username,
-            $fresh->pgp_public_key,
-        ))->forAccount($fresh->id));
-
-        $old = $fresh->confirmedEmail();
-        if ($sent['old'] && $old !== null) {
-            $this->mail->queue($old, $fresh->locale, (new EmailChangeRequestedMail($fresh->username, $fresh->pgp_public_key))->forAccount($fresh->id));
-        }
+        throw new EmailKeyUnusable($sent['key_invalid'], $by->type === Actor::USER && $by->id === $user->id);
     }
 
     /**
-     * The transaction of request(): null when there is nothing to send, false when the key was replaced since its
-     * check, else what happened.
+     * The transaction of request(): null when it is done (the mails are queued, or there is nothing to send), false
+     * when the key was replaced since its check, else why nothing was done.
      *
      * The stored key is checked BEFORE it: a check takes seconds and one of the slots of KeyCheck, which on the
      * database cache would stay taken for everybody until the commit. Inside, under the account's row lock, only
@@ -171,7 +156,7 @@ final class EmailConfirmation
      * authorisation: what a caller learns about the key needs the right to change the account.
      *
      * @param  (callable(): void)|null  $authorise
-     * @return array{key_invalid: string}|array{key_missing: true}|array{token: string, old: bool}|false|null
+     * @return array{key_invalid: string}|array{key_missing: true}|false|null
      *
      * @throws EmailAlreadyClaimed
      * @throws EmailEntryDisabled
@@ -247,7 +232,7 @@ final class EmailConfirmation
                 // A new link replaces every older one of the account.
                 $this->db->table('email_confirmations')->where('user_id', $user->id)->whereNull('used_at')->update(['used_at' => $now]);
                 $token = rtrim(strtr(base64_encode(random_bytes(self::TOKEN_BYTES)), '+/', '-_'), '=');
-                $this->db->table('email_confirmations')->insert([
+                $confirmation = (int) $this->db->table('email_confirmations')->insertGetId([
                     'user_id' => $user->id,
                     'email_bidx' => $linkBidx,
                     'token_hash' => hash('sha256', $token),
@@ -257,13 +242,34 @@ final class EmailConfirmation
 
                 $this->audit->record(AuditAction::EmailRequested, $by, $user, ['resent' => $ownReservation]);
 
-                return ['token' => $token, 'old' => $row->email_confirmed_at !== null && ! $ownReservation];
+                $this->queueMails($user->fresh() ?? $user, $email, $token, $confirmation, $row->email_confirmed_at !== null && ! $ownReservation);
+
+                return null;
             }, self::ATTEMPTS);
         } catch (UniqueConstraintViolationException|EmailAlreadyClaimed) {
             $this->audit->record(AuditAction::EmailClaimRejected, $by, $user, [], AuditOutcome::Denied);
 
             throw new EmailAlreadyClaimed;
         }
+    }
+
+    /**
+     * Queued with the reservation, in its transaction: neither mail can be lost between the change and the queue, and
+     * the notice to the confirmed address never waits for the link to the new one. No key is checked here (the
+     * worker seals them).
+     */
+    private function queueMails(User $fresh, string $email, string $token, int $confirmation, bool $changes): void
+    {
+        $old = $fresh->confirmedEmail();
+        if ($changes && $old !== null) {
+            $this->mail->queueWithin($old, $fresh->locale, (new EmailChangeRequestedMail($fresh->username, $fresh->pgp_public_key))->forAccount($fresh->id));
+        }
+        $this->mail->queueWithin($email, $fresh->locale, (new ConfirmEmailMail(
+            self::link($token),
+            self::LINK_MINUTES,
+            $fresh->username,
+            $fresh->pgp_public_key,
+        ))->forAccount($fresh->id)->forConfirmation($confirmation));
     }
 
     /**

@@ -11,6 +11,7 @@ use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\RegisterSatelliteRequest;
 use App\Mfa\LiveSession;
 use App\Models\User;
 use App\Satellites\JobType;
@@ -21,7 +22,6 @@ use App\Satellites\SatelliteRequestRefused;
 use App\Satellites\SatelliteView;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Validation\ValidationException;
 
@@ -42,9 +42,9 @@ final class SatelliteController extends Controller
         private readonly AuditLogger $audit,
     ) {}
 
-    public function store(Request $request, #[CurrentUser] User $user): JsonResponse
+    public function store(RegisterSatelliteRequest $request, #[CurrentUser] User $user): JsonResponse
     {
-        $valid = $request->validate(['name' => ['required', 'string', 'max:'.SatelliteRegistrar::NAME_MAX]]);
+        $valid = $request->validated();
 
         try {
             $issued = $this->registrar->register(Actor::user($user), (string) $valid['name']);

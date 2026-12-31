@@ -36,6 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         type PlexRead,
     } from '@/lib/catalog';
     import { t } from '@/lib/i18n';
+    import { throttledText } from '@/lib/throttled';
     import { useSearch } from '@/lib/search-bar.svelte';
 
     // The catalogue (Catalog.dc.html, task 21): the media shares the account
@@ -80,10 +81,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         if (!sees_all || plex.servers.length === 0) return;
         plexRead = { state: 'loading' };
         const servers = await loadPlexLibraries();
-        plexRead =
-            servers === null
-                ? { state: 'failed' }
-                : { state: 'answered', servers };
+        if (servers === null) {
+            plexRead = { state: 'failed' };
+        } else if (Array.isArray(servers)) {
+            plexRead = { state: 'answered', servers };
+        } else {
+            plexRead = { state: 'throttled', seconds: servers.throttled };
+        }
     }
 
     const KNOWN_TYPES = ['movie', 'show', 'artist', 'photo'];
@@ -329,7 +333,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 {#snippet nothing(aboutPlex: boolean)}
-    {#if aboutPlex && plexKind === 'loading'}
+    {#if aboutPlex && plexRead.state === 'throttled'}
+        <p class="tr-sub" role="status">{throttledText(plexRead.seconds)}</p>
+    {:else if aboutPlex && plexKind === 'loading'}
         <p class="tr-sub" role="status">{t('catalog.plex.loading')}</p>
     {:else}
         <div class="tr-empty">
@@ -669,5 +675,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         (plexLibraryCount > 0 || (shares.length > 0 && plexFailing.length > 0))
     }
         {@render plexLibraries()}
+    {:else if plexRead.state === 'throttled' && shares.length > 0}
+        <p class="tr-sub" role="status">{throttledText(plexRead.seconds)}</p>
     {/if}
 </div>

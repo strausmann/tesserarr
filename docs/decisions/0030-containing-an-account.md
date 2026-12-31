@@ -21,7 +21,8 @@ handed out and confirmations already possible must end with them (#34).
 
 ## Decision
 
-1. A recovery link, a reset of second factors, a role change, making, editing or deleting a role with administrative permissions
+1. A recovery link, a reset of second factors, a role change, entering the account address of an account on its page, making,
+   editing or deleting a role with administrative permissions
    and switching "second factor for everybody" off need a fresh confirmation. Locking and revoking need none.
 2. A recovery link is made in the interface or on the command line only: never through an API token, never for the own
    account. The owner of a confirmed address is told by mail, without the link.

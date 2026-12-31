@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { appRequest } from './app-api';
+import { appRequest, inlineFetch } from './app-api';
+import { isThrottled, retryAfter } from './throttled';
 import { appFetch } from './updates.svelte';
 
 /**
@@ -380,14 +381,22 @@ export async function searchCatalog(
 /** The state of the read of the libraries: not asked yet, asked, answered, or no answer at all. */
 export type PlexRead =
     | { state: 'idle' | 'loading' | 'failed' }
+    | { state: 'throttled'; seconds: number | null }
     | { state: 'answered'; servers: PlexServerAnswer[] };
 
-/** Reads the libraries of every Plex server, grouped by server. Null when the answer was none. */
+/**
+ * Reads the libraries of every Plex server, grouped by server. Null when the answer was none; the wait when the
+ * rate limit answered (the page says that in place, so no toast).
+ */
 export async function loadPlexLibraries(
-    send: (url: string) => Promise<Response> = (url) => appRequest(url, 'GET'),
-): Promise<PlexServerAnswer[] | null> {
+    send: (url: string) => Promise<Response> = (url) =>
+        appRequest(url, 'GET', undefined, inlineFetch),
+): Promise<PlexServerAnswer[] | { throttled: number | null } | null> {
     try {
         const response = await send('/api/v1/app/catalog/plex-libraries');
+        if (isThrottled(response.status)) {
+            return { throttled: retryAfter(response.headers) };
+        }
         if (!response.ok) return null;
         const body = (await response.json()) as {
             servers?: PlexServerAnswer[];

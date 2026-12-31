@@ -219,6 +219,31 @@ describe('Catalog page', () => {
         );
     });
 
+    it.each([
+        ['without a share', [] as { id: number; name: string }[]],
+        ['next to the shares', [{ id: 1, name: 'Series' }]],
+    ])(
+        'says in place that there were too many requests, not that Plex cannot be read (%s)',
+        async (_label, shares) => {
+            serve((url) =>
+                url.includes('plex-libraries')
+                    ? { status: 429, body: {} }
+                    : { body: level([entry('A')]) },
+            );
+            await render({
+                shares,
+                sees_all: true,
+                keeps_rules: true,
+                plex: plexProps,
+            });
+
+            expect(document.body.textContent).toContain('request.throttled');
+            expect(document.body.textContent).not.toContain(
+                'catalog.empty.plex_failed_title',
+            );
+        },
+    );
+
     it('still offers to connect Plex when none is connected, and asks nothing', async () => {
         serve(() => plexAnswer([]));
         await render({

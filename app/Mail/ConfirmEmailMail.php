@@ -14,6 +14,7 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\DB;
 use SensitiveParameter;
 
 /**
@@ -32,6 +33,33 @@ final class ConfirmEmailMail extends Mailable implements EncryptableMail, Should
         public readonly string $username,
         #[SensitiveParameter] public readonly ?string $pgpKey = null,
     ) {}
+
+    /** The row of the link (email_confirmations), to note there when the mail does not go out. */
+    public ?int $confirmationId = null;
+
+    public function forConfirmation(int $confirmationId): static
+    {
+        $this->confirmationId = $confirmationId;
+
+        return $this;
+    }
+
+    protected function dropped(string $reason): void
+    {
+        $this->noteUndelivered(mb_substr($reason, 0, 64));
+    }
+
+    protected function delivered(): void
+    {
+        $this->noteUndelivered(null);
+    }
+
+    private function noteUndelivered(?string $reason): void
+    {
+        if ($this->confirmationId !== null) {
+            DB::table('email_confirmations')->where('id', $this->confirmationId)->update(['undelivered' => $reason]);
+        }
+    }
 
     public function envelope(): Envelope
     {
