@@ -165,8 +165,9 @@ it('issues a recovery invitation from the interface only with users.manage and t
     $inviters->givePermissionTo([Permission::InvitationsCreate->value]);
     $helper = User::factory()->withRole('inviters')->create();
 
-    appAs($helper)->withSession(confirmedFor($helper, SecurityAction::RecoveryLink))->postJson('/api/v1/app/invitations', ['user' => $sam->id])->assertForbidden()
-        ->assertJsonPath('message', 'privilege_escalation');
+    // Without `users.view` an account one may not recover answers like an unknown one (InvitationAccountProbeTest).
+    appAs($helper)->withSession(confirmedFor($helper, SecurityAction::RecoveryLink))->postJson('/api/v1/app/invitations', ['user' => $sam->id])->assertUnprocessable()
+        ->assertJsonValidationErrors('user');
     appAs($helper)->withSession(confirmedFor($helper, SecurityAction::RecoveryLink))->postJson('/api/v1/app/invitations', ['user' => 999999])->assertUnprocessable();
     // A recovery invitation lasts three days at most; the answer names the field.
     appAs($this->operator)->withSession(confirmedFor($this->operator, SecurityAction::RecoveryLink))->postJson('/api/v1/app/invitations', ['user' => $sam->id, 'days' => 4])->assertUnprocessable()
