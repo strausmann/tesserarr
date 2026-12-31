@@ -22,7 +22,7 @@ use SensitiveParameter;
  * name), and what to do when it was not them. Names no address and no
  * subject. Queued encrypted, PGP when the account has a key.
  */
-final class IdentityAutoLinkedMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
+final class IdentityAutoLinkedMail extends Mailable implements EncryptableMail, ShouldBeEncrypted, ShouldQueue
 {
     use ComposesAppMail, Queueable, SerializesModels, TranslatesDeliveryFailures;
 

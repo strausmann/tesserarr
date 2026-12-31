@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Settings;
 
+use App\Accounts\AccountContainment;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
@@ -11,6 +12,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\SelfService;
 use App\Mfa\LiveSession;
+use App\Mfa\SignInEpoch;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -65,12 +67,17 @@ class SecurityController extends Controller
             $user->update([
                 'password' => $request->password,
             ]);
+            // Every other session and "remember me" ends (ADR-0030); API accesses stay.
+            app(AccountContainment::class)->endSessions($user, Actor::user($user));
             // Every change of an account is logged (Spec 12.10); the entry
             // says that the password changed, nothing about it.
             app(AuditLogger::class)->record(AuditAction::PasswordChanged, Actor::user($user), $user);
         });
+        // This session stays, under a new id: a copy of its cookie ends like every other session.
+        $request->session()->migrate(true);
+        SignInEpoch::remember($request->session(), $user);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Password updated.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('account.password_changed')]);
 
         return back();
     }

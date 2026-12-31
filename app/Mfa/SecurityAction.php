@@ -47,6 +47,13 @@ enum SecurityAction: string
     case ConnectionAddress = 'connection_address';
     // Removing an account for good (issue #284, ADR-0025).
     case RemoveAccount = 'remove_account';
+    // ADR-0030. A recovery link and a factor reset are a way into another account.
+    case RecoveryLink = 'recovery_link';
+    case ResetFactors = 'reset_factors';
+    // Giving a role, changing what one may do, making one with administrative permissions.
+    case ChangeRole = 'change_role';
+    // Switching "second factor for everybody" off.
+    case MfaPolicy = 'mfa_policy';
 
     /**
      * Setting up the first second factor: the one change an account without

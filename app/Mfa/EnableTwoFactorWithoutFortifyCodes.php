@@ -24,9 +24,15 @@ use Laravel\Fortify\Fortify;
  * (ConfirmTwoFactorWithPendingSecret). An abandoned set-up therefore never
  * takes the account's factor away (review round 1, I1); a secret nobody
  * confirmed never counts.
+ *
+ * Every start makes a new secret, and it is shown and confirmed only in the
+ * session that started it: a secret somebody else read is never reused.
  */
 final class EnableTwoFactorWithoutFortifyCodes extends EnableTwoFactorAuthentication
 {
+    /** Session key: the hash of the stored secret this session began to set up. */
+    public const BEGUN = 'mfa.totp_setup';
+
     public function __invoke($user, $force = false)
     {
         // Under the account row, and only for a session a reset has not ended (S1/I3): the secret written here is read
@@ -44,32 +50,37 @@ final class EnableTwoFactorWithoutFortifyCodes extends EnableTwoFactorAuthentica
         if ($user->two_factor_secret !== null && $user->two_factor_confirmed_at !== null) {
             if ($force === true) {
                 $user->forceFill(['two_factor_pending_secret' => $secret])->save();
-                TwoFactorAuthenticationEnabled::dispatch($user);
+                $this->begun($user, $secret);
             }
 
             return;
         }
 
-        if (empty($user->two_factor_secret) || $force === true) {
-            $user->forceFill([
-                'two_factor_secret' => $secret,
-                'two_factor_pending_secret' => null,
-                'two_factor_recovery_codes' => null,
-                'two_factor_confirmed_at' => null,
-            ])->save();
-
-            TwoFactorAuthenticationEnabled::dispatch($user);
-        }
+        $user->forceFill([
+            'two_factor_secret' => $secret,
+            'two_factor_pending_secret' => null,
+            'two_factor_recovery_codes' => null,
+            'two_factor_confirmed_at' => null,
+        ])->save();
+        $this->begun($user, $secret);
     }
 
-    /** The secret the person is setting up: the pending one, else an unconfirmed one; null when none is being set up. */
+    private function begun(mixed $user, string $secret): void
+    {
+        session()->put(self::BEGUN, hash('sha256', $secret));
+        TwoFactorAuthenticationEnabled::dispatch($user);
+    }
+
+    /**
+     * The secret this session is setting up: the pending one, else an
+     * unconfirmed one; null when this session began none that still stands.
+     */
     public static function setupSecret(object $user): ?string
     {
         $pending = $user->two_factor_pending_secret ?? null;
-        if (is_string($pending)) {
-            return $pending;
-        }
+        $first = ($user->two_factor_confirmed_at ?? null) === null ? $user->two_factor_secret ?? null : null;
+        $secret = is_string($pending) ? $pending : $first;
 
-        return ($user->two_factor_confirmed_at ?? null) === null && is_string($user->two_factor_secret ?? null) ? $user->two_factor_secret : null;
+        return is_string($secret) && session()->get(self::BEGUN) === hash('sha256', $secret) ? $secret : null;
     }
 }

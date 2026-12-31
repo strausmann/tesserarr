@@ -16,6 +16,12 @@ through the API, and hand the link on however you like, or let Tesserarr send it
   demoted makes no account any more. Links made with `artisan` are not tied to an account.
 - Two people redeeming the same link at once: exactly one succeeds. The same person redeeming two links at once gets one
   account, and the second link stays unused.
+- **Open links end with what they rest on.** Locking an account revokes every open link it issued and every recovery
+  link made for it; unlocking brings none back. A change of role (of the account, or of what its role may do) revokes
+  the open invitations the account could no longer issue. Revoking an API token can revoke the invitations made with
+  it, too: a box in the web interface, `tesserarr:token:revoke --revoke-invitations` on the command line. For your own
+  token that needs no permission; for another account's it needs `invitations.revoke`. The
+  confirmation says how many links that ends.
 - A **recovery invitation** binds a new sign-in method to an **existing** account. Role, grants, quotas, the audit trail
   and the Syncthing link stay. It does **not** remove a second factor: when a device that was the second factor is lost,
   use [remove factor and issue recovery invitation](/tesserarr/admin/mfa-and-recovery/#when-someone-lost-their-device)
@@ -37,7 +43,12 @@ days), then shows the link once with a button to copy it. Open an invitation to 
 
 A recovery invitation is made on the detail page of the account, under "Sign-in methods". It needs the permissions
 "Create invitations" and "Manage users", and only someone who holds every permission of that account may make one: the
-link is a way into it.
+link is a way into it. Making one asks for a fresh passkey or authenticator code. Nobody makes one for their own
+account, and an API token makes none. An account has one open recovery link at a time: a newer one, a factor reset, a
+redemption and a change of the account's address revoke the older ones. An owner with a confirmed address is told by
+mail that a link was issued, without the link. Redeeming it signs the account out everywhere, ends its "remember me"
+sign-ins, revokes its API tokens and every open invitation it issued (the recovery section says how many), and drops an
+address change still waiting for its link.
 
 ## With artisan
 
@@ -54,7 +65,8 @@ without an account. Each command prints the id of the invitation and its link.
 
 `POST /api/v1/invitations` with a token that carries `invitations.create` (the token preset "Create invitations") makes
 an invitation and answers `201` with `id`, `url` and `expires_at`. Optional fields: `days` (1 to 90) and `note`.
-`DELETE /api/v1/invitations/{id}` with `invitations.revoke` revokes one. The API reference lists both.
+`DELETE /api/v1/invitations/{id}` with `invitations.revoke` revokes one. The API reference lists both. A token makes no
+recovery invitation, and may make 30 invitations a minute, the same limit as the web interface.
 
 ## In the audit log
 

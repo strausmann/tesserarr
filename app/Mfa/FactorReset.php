@@ -7,17 +7,16 @@ declare(strict_types=1);
 
 namespace App\Mfa;
 
+use App\Accounts\AccountContainment;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Audit\AuditOutcome;
 use App\Authorization\PrivilegeEscalation;
-use App\Broadcasting\LiveConnections;
 use App\Invitations\InvitationKind;
 use App\Invitations\InvitationService;
 use App\Invitations\IssuedInvitation;
 use App\Models\User;
-use App\Privacy\EmailConfirmation;
 use Illuminate\Database\ConnectionInterface;
 
 /**
@@ -55,8 +54,7 @@ final class FactorReset
         private readonly RecoveryCodes $codes,
         private readonly MfaPolicy $policy,
         private readonly AuditLogger $audit,
-        private readonly EmailConfirmation $email,
-        private readonly LiveConnections $live,
+        private readonly AccountContainment $containment,
     ) {}
 
     /**
@@ -90,22 +88,16 @@ final class FactorReset
                 if (! $removed) {
                     throw new FactorResetRefused(FactorResetRefused::NOT_THERE);
                 }
-                // A set-up the owner abandoned must not be confirmable after the reset.
-                TotpSecrets::dropPending($user);
-                // A link the owner began in a session that is ending now is not finished by anyone else.
-                $this->email->release($user, Actor::user($actor));
-                $this->db->table('link_intents')->where('user_id', $user->getKey())->whereNull('used_at')->update(['used_at' => now()]);
                 if (! $this->policy->hasSecondFactor($user->refresh())) {
                     $this->codes->forget($user);
                 }
-                $this->signOut($user);
+                // Whoever held the lost device may hold a session too (review round 1, M5), or have begun a link or an
+                // address change in one. A set-up the owner abandoned goes too.
+                $this->containment->endSessions($user, Actor::user($actor));
                 $this->audit->record(AuditAction::FactorReset, Actor::user($actor), $user, $context);
 
                 return $issued;
             }, 3);
-
-            // The sessions are over: what they have open ends with them (ADR-0025).
-            $this->live->close((int) $user->getKey());
 
             return $issued;
         } catch (PrivilegeEscalation $refused) {
@@ -131,16 +123,5 @@ final class FactorReset
         $passkeys = $user->passkeys()->delete();
 
         return $totp || $passkeys > 0;
-    }
-
-    /**
-     * Ends every session of the account, whatever the session driver: the
-     * sign-in epoch goes up (SignOutLockedAccount compares it with the one
-     * the session got at sign-in), and "remember me" cannot sign it in again
-     * (review round 1, M5).
-     */
-    private function signOut(User $user): void
-    {
-        $user->forceFill(['remember_token' => null, 'sign_in_epoch' => $user->sign_in_epoch + 1])->save();
     }
 }

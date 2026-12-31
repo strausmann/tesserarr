@@ -33,7 +33,9 @@ nie in der Datenbank, in einem Protokoll oder im Browser. Die Zentrale startet o
 
 - Ein Konto braucht keine Adresse; es meldet sich mit seinem Benutzernamen an.
 - Eine Adresse gilt erst, wenn ihr Inhaber den Link geöffnet hat, der an sie geht. Der Link funktioniert einmal und
-  60 Minuten lang. Bis dahin ist die Adresse 24 Stunden reserviert; danach kann sie jeder wieder eintragen.
+  60 Minuten lang. Bis dahin ist die Adresse 24 Stunden reserviert; danach kann ein anderes Konto sie eintragen, und das
+  Konto, das sie hielt, wartet weitere 24 Stunden auf sie. Die Tabelle `email_reservation_history` merkt sich das mit dem
+  Blindindex der Adresse, nicht mit der Adresse selbst.
 - Eine Adresse gehört zu einem Konto. Wer eine Adresse einträgt, die ein anderes Konto hat oder reserviert, bekommt
   „Diese Adresse ist bereits einem anderen Konto zugeordnet“, ohne dass das andere Konto genannt wird. Ein Nutzer kann
   zehn Adressen pro Stunde prüfen; jede Ablehnung steht im Protokoll.

@@ -70,7 +70,8 @@ address, the browser refuses, and the page tells you the address where passkeys 
 Adding or removing a passkey, changing your password, your confirmed e-mail address or your PGP key, setting up or
 removing the authenticator app and issuing an API token each ask for a fresh confirmation: **Confirm with passkey**,
 or a code from your authenticator app. It is valid for that one change and five minutes. Only an account that has
-neither a passkey nor an authenticator app yet confirms with its password, and only to set up its first one.
+neither a passkey nor an authenticator app yet confirms with its password, and only to set up its first one or, while
+it also has no confirmed address, to add its first PGP key.
 
 A passkey registration that is refused at its last step (for example a name that is too long) ends the confirmed
 change: confirm again for the next try.

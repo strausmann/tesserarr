@@ -15,4 +15,5 @@ Only a key that can encrypt is accepted: one key, with an encryption subkey, not
 private key; the page refuses it.
 
 The key holds your address, so it is stored encrypted and never shown again; replace it by pasting a new one, or remove
-it. Without a key, the operator decides whether mail goes to you unencrypted or not at all.
+it. Without a key, the operator decides whether mail goes to you unencrypted or not at all. With "not at all" you add
+the key first (which needs a passkey or an authenticator app) and then your address.

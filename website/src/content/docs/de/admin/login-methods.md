@@ -357,7 +357,8 @@ Empfänger ohne Schlüssel sowie, ob Nutzer eine E-Mail-Adresse hinterlegen dür
 eine schon begonnene Anmeldung abschließen, brauchen keine.
 
 Ein Passkey oder ein TOTP-Code bestätigt; das Passwort nur bei einem Konto ohne beides, und nur, um das erste davon
-einzurichten. Ein sitzungsweites „Passwort bestätigen“ gibt es nicht mehr.
+einzurichten oder, solange es auch keine bestätigte Adresse hat, den ersten PGP-Schlüssel zu hinterlegen. Ein
+sitzungsweites „Passwort bestätigen“ gibt es nicht mehr.
 
 ## Ersteinrichtung
 

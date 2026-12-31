@@ -200,6 +200,7 @@ it('names the account in every queued mail that is for one', function () {
         'app/Http/Controllers/Account/ConfirmationController.php' => 2,
         'app/Identity/Oidc/OidcSignIn.php' => 1,
         'app/Mail/InvitationMailer.php' => 1,
+        'app/Invitations/RecoveryNotice.php' => 1,
     ];
     $queued = 0;
     foreach ($paths as $path => $expected) {
@@ -209,7 +210,7 @@ it('names the account in every queued mail that is for one', function () {
     // A new place that queues mail adds itself here and names the account.
     $sites = 0;
     foreach (new RegexIterator(new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path())), '/\.php$/') as $file) {
-        $sites += preg_match_all('/Mail::to\([^;]*->queue\(/s', (string) file_get_contents((string) $file));
+        $sites += preg_match_all('/(?:->mail|->outgoing|OutgoingMail::class\))->queue\(/', (string) file_get_contents((string) $file));
     }
     expect($sites)->toBe($queued);
 });

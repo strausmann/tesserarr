@@ -172,10 +172,9 @@ for (const [context, origin, form] of [
             await signInAt(page, origin, 'friend');
             await page.goto('about:blank');
 
-            // Back over the friend's page to the operator's entry of /account.
-            await page.goBack();
-            await page.goBack();
-            await page.goBack();
+            // Back over the friend's page to the operator's entry of /account, in one step: the page in between may
+            // still be reloading itself, which cancels a following step back (Firefox, NS_BINDING_CANCELLED_OLD_LOAD).
+            await page.evaluate(() => history.go(-3));
             await page.waitForURL(`${origin}/account`);
             await page.waitForLoadState('networkidle');
 

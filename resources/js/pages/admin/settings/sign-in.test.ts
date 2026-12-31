@@ -185,6 +185,32 @@ describe('Sign-in settings: accounts and invitations', () => {
         });
     });
 
+    it('asks for a fresh confirmation before the second factor for everybody goes off', async () => {
+        inertia.page.props = { translations: {} };
+        confirmation.ensureConfirmed.mockResolvedValue(false);
+        app = mount(SignIn as Component<Record<string, unknown>>, {
+            target: document.body,
+            props: { mfa: { everybody: true } },
+        });
+        flushSync();
+        await tick();
+
+        document
+            .querySelector<HTMLInputElement>('input[type="checkbox"]')!
+            .click();
+        flushSync();
+        document
+            .querySelector<HTMLButtonElement>('button[form="signin-general"]')!
+            .form!.requestSubmit();
+        await tick();
+
+        expect(confirmation.ensureConfirmed).toHaveBeenCalledWith(
+            'mfa_policy',
+            'confirmation.action.mfa_policy',
+        );
+        expect(inertia.router.put).not.toHaveBeenCalled();
+    });
+
     it('shows why the server refused the address switch', async () => {
         inertia.page.props = {
             translations: {},

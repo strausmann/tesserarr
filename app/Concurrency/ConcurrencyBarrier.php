@@ -37,6 +37,14 @@ interface ConcurrencyBarrier
         'media-share.root-check',
         // Issue #284: two removals of accounts start at the same moment (reached by the race scenario, before the call).
         'account.remove',
+        // ADR-0030: a sign-in after a redemption, another change of the account in between (reached by the race scenario).
+        'session.epoch',
+        // ADR-0030: an invitation is written, not committed (reached by InvitationService::issue).
+        'invitation.issue',
+        // ADR-0030: an account is taken back, the redemption not committed (reached by InvitationService).
+        'recovery.taken',
+        // ADR-0030: the accounts of a grant are locked, the grant not written yet (reached by BulkGrantAction).
+        'grants.locked',
     ];
 
     public function reached(string $point): void;

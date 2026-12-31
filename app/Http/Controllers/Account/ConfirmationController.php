@@ -13,6 +13,7 @@ use App\Audit\AuditLogger;
 use App\Http\Controllers\Controller;
 use App\Http\SelfService;
 use App\Mail\HeaderBootstrapMail;
+use App\Mail\OutgoingMail;
 use App\Mail\PlexBootstrapMail;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\ProofKind;
@@ -23,7 +24,6 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Laravel\Passkeys\Actions\GenerateVerificationOptions;
@@ -136,7 +136,7 @@ final class ConfirmationController extends Controller
             $audit->record(AuditAction::MfaBootstrapHeader, Actor::user($user), $user, ['action' => $action->value]);
             $address = $user->confirmedEmail();
             if ($address !== null) {
-                Mail::to($address)->locale($user->locale)->queue((new HeaderBootstrapMail($user->username, $user->pgp_public_key))->forAccount($user->id));
+                app(OutgoingMail::class)->queue($address, $user->locale, (new HeaderBootstrapMail($user->username, $user->pgp_public_key))->forAccount($user->id));
             }
         }
         if ($kind === UpstreamBootstrap::KIND_PLEX) {
@@ -145,7 +145,7 @@ final class ConfirmationController extends Controller
             $audit->record(AuditAction::MfaBootstrapPlex, Actor::user($user), $user, ['action' => $action->value]);
             $address = $user->confirmedEmail();
             if ($address !== null) {
-                Mail::to($address)->locale($user->locale)->queue((new PlexBootstrapMail($user->username, $user->pgp_public_key))->forAccount($user->id));
+                app(OutgoingMail::class)->queue($address, $user->locale, (new PlexBootstrapMail($user->username, $user->pgp_public_key))->forAccount($user->id));
             }
         }
 
@@ -155,6 +155,8 @@ final class ConfirmationController extends Controller
     private function confirmed(Request $request, User $user, SecurityAction $action, ProofKind $kind): JsonResponse
     {
         $proof = $this->proofs->issue($request->session(), $user, $action, $kind);
+        // A new id: a copy of the cookie from before does not get the proof with it.
+        $request->session()->migrate(true);
 
         return response()->json([
             'confirmed' => true,

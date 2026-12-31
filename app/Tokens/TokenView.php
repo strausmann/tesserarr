@@ -18,9 +18,9 @@ use Laravel\Sanctum\PersonalAccessToken;
 final class TokenView
 {
     /**
-     * @return array{id: int, name: string, permissions: list<string>, created_at: string|null, last_used_at: string|null, expires_at: string|null, mine: bool, owner: array{id: int, username: string, display_name: string}|null}
+     * @return array{id: int, name: string, permissions: list<string>, created_at: string|null, last_used_at: string|null, expires_at: string|null, mine: bool, open_invitations: int, owner: array{id: int, username: string, display_name: string}|null}
      */
-    public static function of(PersonalAccessToken $token, User $viewer, ?User $owner = null): array
+    public static function of(PersonalAccessToken $token, User $viewer, ?User $owner = null, int $openInvitations = 0): array
     {
         /** @var list<string> $abilities */
         $abilities = array_values(array_filter((array) $token->getAttribute('abilities'), 'is_string'));
@@ -33,6 +33,8 @@ final class TokenView
             'created_at' => $token->created_at?->toIso8601String(),
             'last_used_at' => $token->last_used_at?->toIso8601String(),
             'expires_at' => $token->expires_at?->toIso8601String(),
+            // Open invitation links issued with it: revoking the token may revoke them too (ADR-0030).
+            'open_invitations' => $openInvitations,
             'mine' => (string) $token->getAttribute('tokenable_id') === (string) $viewer->getKey()
                 && $token->getAttribute('tokenable_type') === $viewer->getMorphClass(),
             'owner' => $owner === null ? null : [

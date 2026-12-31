@@ -26,7 +26,17 @@ Ask an operator for a reset **before your codes run out**.
 ## Lost a factor or everything?
 
 Ask an operator. They remove the lost factor and give you a **recovery invitation**: a link that adds a new sign-in
-method to your account. Your shares, tokens and history stay. While the link is open, you are signed out everywhere.
+method to your account. Your shares and history stay.
+
+## What ends when
+
+- When the operator removes a factor, you are signed out everywhere at once. A recovery link without a removed factor
+  changes nothing until it is used.
+- Using a recovery link signs you out everywhere, ends your "remember me" sign-ins, revokes your API tokens and the
+  invitations you issued, and drops an address change waiting for its link.
+- A new password signs out your other sessions; the one you change it in stays, and so do your API tokens. An address
+  change waiting for its link is dropped, and a sign-in elsewhere that still asks for the second factor starts over.
+- A lock signs you out everywhere and drops an address change waiting for its link; unlocking brings neither back.
 
 If your link does not remove a factor and your account still has one, choose **a new passkey** when you open it. After a
 password, or a sign-in provider that does not count as a second factor, Tesserarr asks for the existing factor or a

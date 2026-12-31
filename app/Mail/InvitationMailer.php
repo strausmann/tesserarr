@@ -15,9 +15,7 @@ use App\Invitations\IssuedInvitation;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Settings\SettingKey;
-use App\Settings\Settings;
 use App\Settings\SettingsRegistry;
-use Illuminate\Support\Facades\Mail;
 use SensitiveParameter;
 
 /**
@@ -37,7 +35,7 @@ use SensitiveParameter;
 final class InvitationMailer
 {
     public function __construct(
-        private readonly Settings $settings,
+        private readonly OutgoingMail $outgoing,
         private readonly SettingsRegistry $registry,
         private readonly AccountEmailPolicy $transport,
         private readonly AuditLogger $audit,
@@ -74,7 +72,7 @@ final class InvitationMailer
                 return MailDelivery::KeyInvalid;
             }
         }
-        if ($armored === null && WithoutKeyPolicy::current($this->settings) === WithoutKeyPolicy::Withhold) {
+        if ($armored === null && ! $this->outgoing->allowsPlainText()) {
             $this->audit->record(AuditAction::MailWithheldNoKey, $by, $invitation, $context);
 
             return MailDelivery::Withheld;
@@ -91,7 +89,7 @@ final class InvitationMailer
             $mail->forAccount($account->id);
         }
         $mail->forInvitation((int) $invitation->getKey());
-        Mail::to($email)->locale($locale)->queue($mail->afterCommit());
+        $this->outgoing->queue($email, $locale, $mail);
 
         $delivery = $armored !== null ? MailDelivery::Encrypted : MailDelivery::Plain;
         $this->audit->record(AuditAction::InvitationMailed, $by, $invitation, [...$context, 'encrypted' => $armored !== null]);

@@ -18,4 +18,5 @@ abgelaufen und nicht widerrufen. Füge nie einen privaten Schlüssel ein; die Se
 
 Der Schlüssel enthält deine Adresse, deshalb wird er verschlüsselt gespeichert und nie wieder angezeigt; ersetze ihn,
 indem du einen neuen einfügst, oder entferne ihn. Ohne Schlüssel entscheidet der Betreiber, ob Mails unverschlüsselt
-oder gar nicht an dich gehen.
+oder gar nicht an dich gehen. Bei „gar nicht“ hinterlegst du zuerst den Schlüssel (dafür braucht es einen Passkey oder
+eine Authenticator-App) und dann deine Adresse.

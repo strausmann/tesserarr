@@ -433,7 +433,7 @@ it('logs every recovery and every factor removal by an operator', function () {
     // The operator's last resort: the factor goes, a recovery invitation comes.
     auth()->forgetGuards();
     $this->flushSession();
-    $answer = $this->actingAs($operator)->withHeader('X-Requested-With', 'tesserarr')
+    $answer = $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::ResetFactors))->withHeader('X-Requested-With', 'tesserarr')
         ->postJson("/api/v1/app/users/{$sam->id}/factors/reset", ['factor' => 'totp'])->assertCreated();
 
     $invitation = Invitation::query()->where('for_user_id', $sam->id)->sole();
@@ -455,7 +455,7 @@ it('lets an operator remove the last factor of another account only together wit
     auth()->forgetGuards();
     $this->flushSession();
 
-    $this->actingAs($operator)->withHeader('X-Requested-With', 'tesserarr')
+    $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::ResetFactors))->withHeader('X-Requested-With', 'tesserarr')
         ->postJson("/api/v1/app/users/{$sam->id}/factors/reset", ['factor' => 'passkey', 'passkey' => $passkey])->assertCreated();
 
     expect($sam->passkeys()->count())->toBe(0)
@@ -468,7 +468,7 @@ it('removes no factor when the recovery invitation is refused', function () {
     $sam = User::factory()->withRole(Roles::USER)->create();
     withConfirmedTotp($sam);
 
-    $this->actingAs($manager)->withHeader('X-Requested-With', 'tesserarr')
+    $this->actingAs($manager)->withSession(confirmedFor($manager, SecurityAction::ResetFactors))->withHeader('X-Requested-With', 'tesserarr')
         ->postJson("/api/v1/app/users/{$sam->id}/factors/reset", ['factor' => 'totp'])->assertForbidden();
 
     expect($sam->refresh()->two_factor_secret)->not->toBeNull()
@@ -480,7 +480,7 @@ it('issues no invitation when the factor is not there, and never for the own acc
     $operator = User::factory()->operator()->create();
     withConfirmedTotp($operator);
     $sam = User::factory()->withRole(Roles::USER)->create();
-    $app = fn () => $this->actingAs($operator)->withHeader('X-Requested-With', 'tesserarr');
+    $app = fn () => $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::ResetFactors))->withHeader('X-Requested-With', 'tesserarr');
 
     $app()->postJson("/api/v1/app/users/{$sam->id}/factors/reset", ['factor' => 'totp'])->assertNotFound()->assertJsonPath('message', 'not_there');
     $app()->postJson("/api/v1/app/users/{$sam->id}/factors/reset", ['factor' => 'passkey', 'passkey' => 999999])->assertNotFound();

@@ -20,6 +20,12 @@ const mfa = vi.hoisted(() => ({
         }),
     ),
 }));
+// A fresh confirmation is given at once here; the dialog has its own tests.
+vi.mock('@/lib/confirmation.svelte', async (original) => ({
+    ...(await original()),
+    ensureConfirmed: vi.fn(() => Promise.resolve(true)),
+}));
+
 vi.mock('@inertiajs/svelte', async (original) => ({
     ...(await original<Record<string, unknown>>()),
     page: inertia.page,
@@ -187,6 +193,26 @@ describe('Second factors on the user detail', () => {
         expect(document.querySelector('[role="alert"]')!.textContent).toBe(
             'users.mfa.reset_error.privilege_escalation',
         );
+    });
+
+    it('removes nothing without a fresh confirmation and comes back to the question', async () => {
+        const confirm = vi.fn(() => Promise.resolve(false));
+        mfa.resetFactor.mockClear();
+        await render({ mfa: base, openLinks: 1, confirm });
+        button('users.mfa.reset').click();
+        flushSync();
+        document
+            .querySelector<HTMLFormElement>('[role="dialog"] form')!
+            .requestSubmit();
+        await settle();
+
+        expect(confirm).toHaveBeenCalledWith(
+            'reset_factors',
+            'confirmation.action.reset_factors',
+        );
+        expect(mfa.resetFactor).not.toHaveBeenCalled();
+        expect(document.querySelector('[role="dialog"] form')).not.toBeNull();
+        expect(document.body.textContent).toContain('users.links.recovery');
     });
 
     it('offers no reset without the permissions or without a factor', async () => {

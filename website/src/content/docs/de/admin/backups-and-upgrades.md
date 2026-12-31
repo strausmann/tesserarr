@@ -196,7 +196,8 @@ In der wiederhergestellten Datenbank beendet er immer:
 
 - jede Sitzung und jedes "Angemeldet bleiben", egal wo Sitzungen gespeichert sind: Alle melden sich neu an,
 - offene Einladungen, Wiederherstellungs- und Einrichtungslinks,
-- Links zum Bestätigen einer Adresse, Anfragen zum Verknüpfen einer Identität und noch wartende Mails.
+- Links zum Bestätigen einer Adresse, die darauf wartenden Adresswechsel, Anfragen zum Verknüpfen einer Identität
+  und noch wartende Mails.
 
 Danach vergleicht er mit der bisher benutzten Datenbank, die er nur liest und vollständig liest, bevor die Sicherung
 geladen wird, und übernimmt:

@@ -22,7 +22,7 @@ use SensitiveParameter;
  * the approval of a PIN out of them. Names no address and no Plex data.
  * Queued encrypted, PGP when the account has a key.
  */
-final class PlexBootstrapMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
+final class PlexBootstrapMail extends Mailable implements EncryptableMail, ShouldBeEncrypted, ShouldQueue
 {
     use ComposesAppMail, Queueable, SerializesModels, TranslatesDeliveryFailures;
 

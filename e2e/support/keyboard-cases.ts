@@ -3,6 +3,7 @@
 
 import { expect, request } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import { signInAs } from './gate';
 import { label, labelContains, labelStart, labelWith } from './lang';
 import type { Role } from './views';
 
@@ -655,10 +656,19 @@ export const keyboardCases: KeyboardCase[] = [
         cleanup: async (page) => {
             await page.goto('/roles');
             const role = labelWith('roles.delete', 'role', `${PREFIX} role`);
-            await removeEach(
-                page.getByRole('button', { name: role }),
-                page.getByRole('dialog').getByRole('button', { name: role }),
-            );
+            const open = page.getByRole('button', { name: role });
+            while ((await appears(open)) && (await open.count()) > 0) {
+                const before = await open.count();
+                // Deleting uses up a fresh proof; every sign-in of the fixture holds one (ADR-0030).
+                await signInAs(page, 'operator');
+                await page.goto('/roles');
+                await open.first().click();
+                await page
+                    .getByRole('dialog')
+                    .getByRole('button', { name: role })
+                    .click();
+                await expect(open).toHaveCount(before - 1);
+            }
             // A selector that matches nothing would look like a list without leftovers: ask the page itself.
             await expect(page.getByText(`${PREFIX} role`)).toHaveCount(0);
         },

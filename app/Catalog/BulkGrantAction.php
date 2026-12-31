@@ -10,6 +10,8 @@ namespace App\Catalog;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
+use App\Authorization\RoleGuard;
+use App\Concurrency\ConcurrencyBarrier;
 use App\Indexing\FolderIndex;
 use App\Indexing\FolderIndexEntry;
 use App\Indexing\InvalidIndexEntry;
@@ -36,7 +38,7 @@ final class BulkGrantAction
 {
     public const MAX_PATHS = 500;
 
-    public function __construct(private readonly ConnectionInterface $db, private readonly AuditLogger $audit, private readonly GrantRules $rules) {}
+    public function __construct(private readonly ConnectionInterface $db, private readonly AuditLogger $audit, private readonly GrantRules $rules, private readonly RoleGuard $guard, private readonly ConcurrencyBarrier $barrier) {}
 
     /**
      * @param  list<string>  $paths
@@ -69,6 +71,11 @@ final class BulkGrantAction
         }
 
         return $this->db->transaction(function () use ($actor, $by, $share, $paths, $change, $account): BulkResult {
+            // A grant is not made with a session that a lock or a recovery ended meanwhile (ADR-0030).
+            // Both accounts in id order, and the session of the acting one: the insert locks the receiving account
+            // (foreign key), so two accounts granting each other at once would otherwise deadlock.
+            $this->guard->lockAccounts($by === null ? [] : [$by], [$account]);
+            $this->barrier->reached('grants.locked');
             if ($change->grant) {
                 $known = FolderIndex::query()->where('media_share_id', $share->getKey())->whereIn('path', array_values(array_filter($paths, fn (string $p) => $p !== '')))->lockForUpdate()->pluck('path')->all();
                 foreach ($paths as $path) {

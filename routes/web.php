@@ -160,7 +160,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('users/{user}', [UserController::class, 'show'])->middleware('can:users.view')->name('users.show');
     Route::put('users/{user}/email', [UserController::class, 'updateEmail'])->middleware('can:users.manage')->defaults('audited', true)->name('users.email');
     Route::delete('users/{user}/email/pending', [UserController::class, 'releaseEmail'])->middleware('can:users.manage')->defaults('audited', true)->name('users.email.release');
-    Route::put('users/{user}/role', [UserController::class, 'updateRole'])->middleware('can:users.manage')->defaults('audited', true)->name('users.role');
+    Route::put('users/{user}/role', [UserController::class, 'updateRole'])->middleware(['can:users.manage', 'confirmed:change_role'])->defaults('audited', true)->name('users.role');
     Route::post('users/{user}/lock', [UserController::class, 'lock'])->middleware('can:users.manage')->defaults('audited', true)->name('users.lock');
     Route::delete('users/{user}/lock', [UserController::class, 'unlock'])->middleware('can:users.manage')->defaults('audited', true)->name('users.unlock');
     // Removing an account for good (issue #284, ADR-0025): a fresh confirmation, its own counter.
@@ -168,8 +168,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('roles', [RoleController::class, 'index'])->middleware('can:roles.manage')->name('roles.index');
     Route::post('roles', [RoleController::class, 'store'])->middleware('can:roles.manage')->defaults('audited', true)->name('roles.store');
-    Route::put('roles/{role}', [RoleController::class, 'update'])->middleware('can:roles.manage')->defaults('audited', true)->name('roles.update');
-    Route::delete('roles/{role}', [RoleController::class, 'destroy'])->middleware('can:roles.manage')->defaults('audited', true)->name('roles.destroy');
+    Route::put('roles/{role}', [RoleController::class, 'update'])->middleware(['can:roles.manage', 'confirmed:change_role'])->defaults('audited', true)->name('roles.update');
+    Route::delete('roles/{role}', [RoleController::class, 'destroy'])->middleware(['can:roles.manage', 'confirmed:change_role'])->defaults('audited', true)->name('roles.destroy');
 
     // API tokens (Tokens.dc.html, task 9): self-service for the own tokens
     // (seeing and revoking them); the form with tokens.manage_own, every

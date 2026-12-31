@@ -195,6 +195,14 @@ it('voids confirmation links, pending requests and the mails that wait', functio
         'expires_at' => now()->addHour(), 'created_at' => now(),
     ]);
     DB::table('password_reset_tokens')->insert(['email' => 'somebody@example.invalid', 'token' => 'x', 'created_at' => now()]);
+    // An address change waiting for its link, beside a confirmed address.
+    DB::table('account_email_claims')->insert([
+        ['user_id' => $this->operator->id, 'bidx' => str_repeat('c', 64), 'kind' => 'confirmed', 'reserved_until' => null],
+        ['user_id' => $this->operator->id, 'bidx' => str_repeat('a', 64), 'kind' => 'pending', 'reserved_until' => now()->addDay()],
+    ]);
+    DB::table('users')->where('id', $this->operator->id)->update([
+        'pending_email' => 'x', 'pending_email_bidx' => str_repeat('a', 64), 'pending_email_reserved_until' => now()->addDay(),
+    ]);
     $job = fn (string $command): array => ['queue' => 'default', 'payload' => json_encode(['data' => ['commandName' => $command]]), 'attempts' => 0, 'available_at' => time(), 'created_at' => time()];
     DB::table('jobs')->insert([
         $job(SendQueuedMailable::class),
@@ -208,6 +216,9 @@ it('voids confirmation links, pending requests and the mails that wait', functio
 
     expect(DB::table('email_confirmations')->whereNull('used_at')->count())->toBe(0)
         ->and(DB::table('password_reset_tokens')->count())->toBe(0)
+        ->and(DB::table('account_email_claims')->pluck('kind')->all())->toBe(['confirmed'])
+        ->and(DB::table('users')->where('id', $this->operator->id)->first(['pending_email', 'pending_email_bidx', 'pending_email_reserved_until']))
+        ->toEqual((object) ['pending_email' => null, 'pending_email_bidx' => null, 'pending_email_reserved_until' => null])
         ->and(DB::table('jobs')->count())->toBe(1)
         ->and(DB::table('failed_jobs')->count())->toBe(0);
 });

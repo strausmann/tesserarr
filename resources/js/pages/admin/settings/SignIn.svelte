@@ -121,6 +121,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         ) {
             return;
         }
+        // Switching the second factor for everybody off needs a fresh proof too (ADR-0030).
+        if (
+            changed.mfa_everybody === false &&
+            !(await ensureConfirmed(
+                'mfa_policy',
+                t('confirmation.action.mfa_policy'),
+            ))
+        ) {
+            return;
+        }
         busy = true;
         router.put('/settings/sign-in', changed, {
             preserveScroll: true,

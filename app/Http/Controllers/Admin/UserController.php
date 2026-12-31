@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Accounts\AccountActions;
+use App\Accounts\AccountContainment;
 use App\Accounts\AccountRemoval;
 use App\Accounts\CannotRemoveSelf;
 use App\Accounts\VisibleGrants;
@@ -30,7 +31,9 @@ use App\Identity\LoginMethodGuard;
 use App\Identity\LoginMethodSettings;
 use App\Identity\Oidc\OidcProvider;
 use App\Invitations\Invitation;
+use App\Invitations\InvitationService;
 use App\Invitations\InvitationView;
+use App\Invitations\OpenLinks;
 use App\Mfa\MfaPolicy;
 use App\Mfa\RecoveryCodes;
 use App\Models\User;
@@ -40,7 +43,9 @@ use App\Privacy\EmailAlreadyClaimed;
 use App\Privacy\EmailClaimThrottled;
 use App\Privacy\EmailConfirmation;
 use App\Privacy\EmailEntryDisabled;
+use App\Privacy\EmailKeyRequired;
 use App\Privacy\EmailKeyUnusable;
+use App\Privacy\EmailReservationBlocked;
 use App\Settings\SettingKey;
 use App\Settings\SettingsRegistry;
 use App\Support\PageParameter;
@@ -85,6 +90,9 @@ final class UserController extends Controller
         private readonly LoginMethodGuard $loginMethods,
         private readonly LoginMethodSettings $methodSettings,
         private readonly AccountActions $actions,
+        private readonly OpenLinks $links,
+        private readonly InvitationService $invitations,
+        private readonly AccountContainment $containment,
     ) {}
 
     /** Accounts on one page of the list: a list of hundreds is a page nobody scrolls (issue #282). */
@@ -176,6 +184,8 @@ final class UserController extends Controller
             'actions' => $actions,
             // What the removal takes with it; nothing where the account may not be removed.
             'removal' => $actions !== null && $actions['remove'] === null ? $this->removal->preview($user) : null,
+            // How many open invitation links a lock, a recovery or another role would end (ADR-0030).
+            'links' => $actions !== null ? $this->linksAtStake($user, $actions['roles']) : null,
             // The roles the account can be given (role and lock are on this page, not on the list; issue #282).
             'roles' => $actions['roles'] ?? [],
             'email' => AccountEmailState::of($user, $this->policy),
@@ -211,6 +221,26 @@ final class UserController extends Controller
                 'recovery' => ['remaining' => $this->codes->remaining($user), 'exists' => $this->codes->exists($user), 'total' => RecoveryCodes::COUNT],
             ],
         ]);
+    }
+
+    /**
+     * @param  list<string>  $roles  the roles the account can be given
+     * @return array{lock: int, recovery: int, issued: int, roles: array<string, int>}
+     */
+    private function linksAtStake(User $user, array $roles): array
+    {
+        $byRole = [];
+        foreach (Role::query()->where('guard_name', Roles::GUARD)->whereIn('name', $roles)->get() as $role) {
+            $byRole[(string) $role->getAttribute('name')] = $this->invitations->countNoLongerAllowed($user, RoleGuard::permissionsOfRole($role));
+        }
+
+        return [
+            'lock' => $this->links->endedByLock($user->id)->count(),
+            'recovery' => $this->links->recoveryFor($user->id)->count(),
+            // Links the account made itself: they end when a recovery link is used.
+            'issued' => $this->links->issuedBy($user->id)->count(),
+            'roles' => $byRole,
+        ];
     }
 
     private function may(User $actor, Permission $permission): bool
@@ -286,6 +316,10 @@ final class UserController extends Controller
             return $this->refuse($request, 'email_taken', 409, 'email', $e->getMessage());
         } catch (EmailClaimThrottled $e) {
             return $this->refuse($request, 'email_throttled', 429, 'email', $e->getMessage());
+        } catch (EmailKeyRequired $e) {
+            return $this->refuse($request, 'account_key_required', 409, 'email', $e->getMessage());
+        } catch (EmailReservationBlocked $e) {
+            return $this->refuse($request, 'email_blocked', 429, 'email', $e->getMessage());
         } catch (EmailKeyUnusable $e) {
             return $this->refuse($request, 'account_key_unusable', 409, 'email', $e->getMessage());
         }
@@ -327,9 +361,10 @@ final class UserController extends Controller
         $by = Actor::user($actor);
 
         try {
-            DB::transaction(function () use ($by, $actor, $user, $role): void {
-                // Locks first (the accounts, then the role and the account's
+            $ended = DB::transaction(function () use ($by, $actor, $user, $role): int {
+                // Locks first (the links, the accounts, then the role and the account's
                 // permissions), then every check on what is locked, then the change.
+                $this->links->hold($this->links->issuedBy($user->id));
                 $this->guard->lockAccounts([$user], [$actor]);
                 $previous = $user->unsetRelation('roles')->getRoleNames()->values()->all();
                 $locked = $this->guard->lockRole($role, forUpdate: false);
@@ -341,6 +376,8 @@ final class UserController extends Controller
                 $this->guard->assertKeepsAnOperator(fn () => $user->syncRoles([$locked]));
                 // In the transaction: no change without its entry.
                 $this->audit->record(AuditAction::RoleAssigned, $by, $user, ['role' => $locked->name, 'previous' => $previous]);
+
+                return $this->invitations->revokeNoLongerAllowed($user, $by);
             }, 3);
         } catch (PrivilegeEscalation $e) {
             $this->audit->record(AuditAction::RoleAssigned, $by, $user, ['role' => $role->name, 'refused' => Permission::values($e->permissions)], AuditOutcome::Denied);
@@ -356,7 +393,7 @@ final class UserController extends Controller
         $this->live->close($user->id);
 
         // Back to the page the change was made on (the account page), not to the list; a toast says it was done.
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('users.role_saved')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => self::withRevoked(__('users.role_saved'), $ended)]);
 
         return back(fallback: route('users.show', $user));
     }
@@ -385,7 +422,10 @@ final class UserController extends Controller
         $action = $locked ? AuditAction::UserLocked : AuditAction::UserUnlocked;
 
         try {
-            DB::transaction(function () use ($by, $actor, $user, $locked, $action): void {
+            $ended = DB::transaction(function () use ($by, $actor, $user, $locked, $action): int {
+                if ($locked) {
+                    $this->containment->hold($user);
+                }
                 $this->guard->lockAccounts([$user], [$actor]);
                 $this->guard->lockPermissionsOf($user);
                 // Nobody locks (or unlocks) an account that can do more than they can.
@@ -397,6 +437,8 @@ final class UserController extends Controller
                     $user->forceFill(['locked_at' => null])->save();
                 }
                 $this->audit->record($action, $by, $user);
+
+                return $locked ? $this->containment->contain($user, $by) : 0;
             }, 3);
         } catch (PrivilegeEscalation $e) {
             $this->audit->record($action, $by, $user, ['refused' => Permission::values($e->permissions)], AuditOutcome::Denied);
@@ -408,13 +450,14 @@ final class UserController extends Controller
             return $this->refuse($request, 'last_operator', 409, 'lock', $e->getMessage());
         }
 
-        if ($locked) {
-            $this->live->close($user->id);
-        }
-
         // Back to the page the change was made on (the account page), not to the list; a toast says it was done.
-        Inertia::flash('toast', ['type' => 'success', 'message' => __($locked ? 'users.lock_done' : 'users.unlock_done')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => self::withRevoked(__($locked ? 'users.lock_done' : 'users.unlock_done'), $ended)]);
 
         return back(fallback: route('users.show', $user));
+    }
+
+    private static function withRevoked(string $message, int $links): string
+    {
+        return $links === 0 ? $message : $message.' '.__('users.links_revoked', ['count' => $links]);
     }
 }

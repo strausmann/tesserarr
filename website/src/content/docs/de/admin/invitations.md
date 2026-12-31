@@ -17,6 +17,13 @@ die API und gibst den Link weiter, wie du willst, oder lässt Tesserarr ihn per 
   wurde, legt kein Konto mehr an. Mit `artisan` erstellte Links hängen an keinem Konto.
 - Lösen zwei Menschen denselben Link gleichzeitig ein, gelingt es genau einem. Löst dieselbe Person zwei Links
   gleichzeitig ein, entsteht ein Konto, und der zweite Link bleibt unbenutzt.
+- **Offene Links enden mit dem, worauf sie beruhen.** Wird ein Konto gesperrt, werden alle offenen Links widerrufen, die
+  es ausgestellt hat, und alle Wiederherstellungslinks, die für es bestimmt sind; Entsperren holt keinen zurück. Eine
+  Rollenänderung (des Kontos oder dessen, was seine Rolle darf) widerruft die offenen Einladungen, die das Konto nicht
+  mehr ausstellen dürfte. Beim Widerruf eines API-Tokens lassen sich die damit erzeugten Einladungen mit widerrufen: ein
+  Häkchen in der Weboberfläche, `tesserarr:token:revoke --revoke-invitations` auf der Kommandozeile. Beim eigenen Token
+  braucht das kein Recht, beim Token eines anderen Kontos `invitations.revoke`. Die Rückfrage sagt,
+  wie viele Links dabei verfallen.
 - Eine **Wiederherstellungs-Einladung** bindet einen neuen Anmeldeweg an ein **bestehendes** Konto. Rolle, Freigaben,
   Kontingente, das Protokoll und die Syncthing-Kopplung bleiben. Sie entfernt **keinen** zweiten Faktor: Ist ein Gerät
   verloren, das der zweite Faktor war, nimm stattdessen
@@ -40,7 +47,13 @@ Angaben zu sehen oder sie zu widerrufen.
 
 Eine Wiederherstellungs-Einladung entsteht auf der Detailseite des Kontos unter „Anmeldewege“. Sie braucht die Rechte
 „Einladungen erzeugen“ und „Nutzer verwalten“, und nur wer jedes Recht dieses Kontos hält, darf sie ausstellen: Der Link
-ist ein Weg hinein.
+ist ein Weg hinein. Das Ausstellen verlangt einen frischen Passkey oder Code der Authenticator-App. Für das eigene
+Konto stellt niemand einen aus, und ein API-Token stellt keine aus. Ein Konto hat höchstens einen offenen
+Wiederherstellungslink: Ein neuer, ein Faktor-Reset, eine Einlösung und ein Wechsel der Adresse des Kontos widerrufen
+die älteren. Wer eine bestätigte Adresse hat, erfährt per Mail, dass ein Link ausgestellt wurde, ohne den Link. Wird er
+eingelöst, ist das Konto überall abgemeldet, „Angemeldet bleiben“ endet, seine API-Tokens und alle offenen Einladungen,
+die es ausgestellt hat, sind widerrufen (der Abschnitt zur Wiederherstellung sagt, wie viele), und ein Adresswechsel, der
+noch auf seinen Link wartet, verfällt.
 
 ## Mit artisan
 
@@ -57,7 +70,8 @@ eine erzeugt. Jeder Befehl gibt die Nummer der Einladung und ihren Link aus.
 
 `POST /api/v1/invitations` mit einem Token, das `invitations.create` trägt (die Token-Vorgabe „Einladungen erzeugen“),
 erzeugt eine Einladung und antwortet mit `201` und `id`, `url` und `expires_at`. Freiwillige Felder: `days` (1 bis 90)
-und `note`. `DELETE /api/v1/invitations/{id}` mit `invitations.revoke` widerruft eine. Die API-Referenz führt beide.
+und `note`. `DELETE /api/v1/invitations/{id}` mit `invitations.revoke` widerruft eine. Die API-Referenz führt beide. Ein
+Token stellt keine Wiederherstellungs-Einladung aus und darf 30 Einladungen je Minute erzeugen, wie die Weboberfläche.
 
 ## Im Protokoll
 

@@ -11,6 +11,7 @@ use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Broadcasting\LiveConnections;
+use App\Invitations\InvitationService;
 use App\Models\User;
 use Illuminate\Database\ConnectionInterface;
 use Spatie\Permission\Models\Role;
@@ -39,6 +40,7 @@ final class RoleDeletion
         private readonly ConnectionInterface $db,
         private readonly AuditLogger $audit,
         private readonly LiveConnections $live,
+        private readonly InvitationService $invitations,
     ) {}
 
     /**
@@ -56,6 +58,8 @@ final class RoleDeletion
             // which accounts to lock and again after the role is locked: an
             // account given another role meanwhile is no member any more and
             // keeps that role; one that joined meanwhile is locked as well.
+            // The members' open invitation links before their accounts (ADR-0025 order).
+            $this->invitations->holdLinksOfRole($role);
             $candidates = User::role($role)->orderBy('id')->get(['id']);
             $this->guard->lockAccounts(array_values($candidates->all()), [$by->user]);
             $locked = $candidates->pluck('id')->all();
@@ -75,6 +79,8 @@ final class RoleDeletion
 
             foreach ($members as $member) {
                 $member->syncRoles([Roles::USER]);
+                // A link the new role could not issue is revoked for good (ADR-0030).
+                $this->invitations->revokeNoLongerAllowed($member, $by);
             }
             $roleNow->delete();
             // In the transaction: no deletion without its entry.

@@ -186,7 +186,8 @@ It always ends, in the restored database:
 
 - every session and every "remember me", wherever sessions are kept: everybody signs in again,
 - open invitations, recovery links and setup links,
-- links to confirm an address, requests to link an identity, and mails that still wait to be sent.
+- links to confirm an address, the address changes waiting for them, requests to link an identity, and mails that
+  still wait to be sent.
 
 It then compares with the database that was in use, which it only reads and reads in full before the backup is loaded,
 and takes over:

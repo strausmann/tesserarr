@@ -6,6 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Dialog from '@/components/ui/Dialog.svelte';
     import { mailNotice } from '@/lib/invitations';
     import type { MailDelivery } from '@/lib/invitations';
+    import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { locale, t } from '@/lib/i18n';
     import { resetFactor } from '@/lib/mfa';
     import type { ResetFactor } from '@/lib/mfa';
@@ -31,6 +32,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         mfa,
         canReset,
         blocked = null,
+        openLinks = 0,
+        issuedLinks = 0,
+        confirm = ensureConfirmed,
         copy = (text: string) => navigator.clipboard.writeText(text),
         onreset,
     }: {
@@ -40,6 +44,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         canReset: boolean;
         /** Why the factor cannot be removed, where it cannot. */
         blocked?: string | null;
+        /** Open recovery links of the account: the new one ends them (ADR-0030). */
+        openLinks?: number;
+        /** Open links the account issued itself: they end when the recovery link is used. */
+        issuedLinks?: number;
+        confirm?: typeof ensureConfirmed;
         copy?: (text: string) => Promise<void>;
         onreset?: () => void;
     } = $props();
@@ -95,6 +104,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     async function reset(event: SubmitEvent): Promise<void> {
         event.preventDefault();
+        // The question steps aside for the confirmation and comes back when that is cancelled.
+        askOpen = false;
+        if (
+            !(await confirm(
+                'reset_factors',
+                t('confirmation.action.reset_factors'),
+            ))
+        ) {
+            askOpen = true;
+
+            return;
+        }
         busy = true;
         error = '';
         const result = await resetFactor(userId, what(choice), send);
@@ -106,6 +127,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             copied = false;
             onreset?.();
         } else {
+            askOpen = true;
             error =
                 result.reason === 'throttled'
                     ? (result.message ?? '')
@@ -215,6 +237,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </label>
         </fieldset>
         <p class="tr-sub">{t('users.mfa.reset_effect', { name })}</p>
+        {#if openLinks > 0}
+            <p class="tr-note" role="note">
+                {t('users.links.recovery', { count: openLinks })}
+            </p>
+        {/if}
+        {#if issuedLinks > 0}
+            <p class="tr-note" role="note">
+                {t('users.links.issued', { count: issuedLinks })}
+            </p>
+        {/if}
         <label class="tr-check">
             <input type="checkbox" bind:checked={send} />
             <span>{t('invitations.recovery.send')}</span>

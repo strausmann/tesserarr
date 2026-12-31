@@ -35,7 +35,7 @@ Route::get('users/{user}', [UserController::class, 'show'])->middleware('can:use
 // account together with a recovery invitation for it; the link is in the
 // answer once, like an issued invitation.
 Route::post('users/{user}/factors/reset', [FactorResetController::class, 'store'])
-    ->middleware(['can:users.manage', 'throttle:30,1,users.factors.reset'])->defaults('audited', true)->name('users.factors.reset');
+    ->middleware(['can:users.manage', 'throttle:30,1,users.factors.reset', 'confirmed:reset_factors'])->defaults('audited', true)->name('users.factors.reset');
 
 // API tokens (task 9). Issuing needs a fresh second factor for exactly that
 // (ConfirmationProof, task 11; it replaces the password confirmation of K13).
@@ -50,7 +50,8 @@ Route::delete('admin/tokens/{token}', [TokenController::class, 'destroyAny'])->w
 
 // Invitations (task 10): the dialog of the user list issues access
 // invitations, the user detail a recovery invitation (`user`, which also
-// needs users.manage and every permission of that account).
+// needs users.manage, every permission of that account and a fresh
+// `recovery_link` proof, which the controller uses up (ADR-0030).
 Route::post('invitations', [InvitationController::class, 'store'])
     ->middleware(['can:invitations.create', 'throttle:30,1,invitations.store'])->defaults('audited', true)->name('invitations.store');
 Route::delete('invitations/{invitation}', [InvitationController::class, 'destroy'])->whereNumber('invitation')

@@ -21,7 +21,7 @@ use SensitiveParameter;
  * a time (task 11, SignInPausedNotice); that a passkey still works only to
  * an account that has one (#208). Names no address and no attempt. Queued encrypted, PGP when the account has a key.
  */
-final class SignInPausedMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
+final class SignInPausedMail extends Mailable implements EncryptableMail, ShouldBeEncrypted, ShouldQueue
 {
     use ComposesAppMail, Queueable, SerializesModels, TranslatesDeliveryFailures;
 

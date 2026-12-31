@@ -19,6 +19,7 @@ use App\Catalog\InvalidBulkAction;
 use App\Http\Controllers\Controller;
 use App\Indexing\FolderIndex;
 use App\MediaShares\MediaShare;
+use App\Mfa\LiveSession;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\DatabaseManager;
@@ -91,6 +92,7 @@ final class GrantController extends Controller
 
         $refused = null;
         $this->db->transaction(function () use ($rule, $user, &$refused): void {
+            LiveSession::lockAccount($user);
             // The folder row is locked until the commit: a scan that would remove the folder waits, so that the
             // rule cannot come back to life on a folder that is gone a moment later (and be inherited by a new one).
             $known = $rule->relative_path === '' || FolderIndex::query()->where('media_share_id', $rule->media_share_id)
@@ -121,6 +123,7 @@ final class GrantController extends Controller
 
         $stillVisible = [];
         $this->db->transaction(function () use ($rule, $user, &$stillVisible): void {
+            LiveSession::lockAccount($user);
             $rule->delete();
             $stillVisible = $rule->share === null ? [] : $this->rules->coveredAfterRevoke($rule->share, [$rule->relative_path], $rule->user_id);
             $this->audit->record(AuditAction::GrantDeleted, Actor::user($user), $rule->share, [

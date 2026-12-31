@@ -35,7 +35,17 @@ final class LiveSession
         }
 
         DB::table('users')->where('id', $user->getKey())->lockForUpdate()->value('id');
+        self::assertCurrent($user);
+    }
 
+    /**
+     * For a row that is locked already (RoleGuard::lockAccounts, shared is enough): a lock or reset that committed
+     * before is seen here, a later one waits for this change and then contains what it issued (ADR-0030).
+     *
+     * @throws AuthenticationException when the session of this request ended with a reset
+     */
+    public static function assertCurrent(User $user): void
+    {
         $request = app('request');
         // The session first: a request without one (a token, the console) has no sign-in to end, and asking it for its
         // user would resolve the guard for nothing.

@@ -11,10 +11,14 @@ use App\Audit\AuditEntry;
 use App\Audit\AuditLogger;
 use App\Audit\AuditOutcome;
 use App\Audit\SecretInAuditContext;
+use App\Http\Middleware\RequireConfirmation;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
+
+// The fresh confirmation of these changes has its own tests (ContainmentTest).
+beforeEach(fn () => $this->withoutMiddleware(RequireConfirmation::class));
 
 it('rejects UPDATE on an existing audit row at database level', function () {
     app(AuditLogger::class)->record(AuditAction::RoleChanged, Actor::cli('ops'));

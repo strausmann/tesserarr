@@ -32,7 +32,11 @@ export type SecurityAction =
     | 'header_sign_in'
     | 'satellite_connection'
     | 'connection_address'
-    | 'remove_account';
+    | 'remove_account'
+    | 'recovery_link'
+    | 'reset_factors'
+    | 'change_role'
+    | 'mfa_policy';
 
 export type ProofKind =
     | 'passkey'

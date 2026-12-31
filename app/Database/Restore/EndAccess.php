@@ -8,12 +8,14 @@ declare(strict_types=1);
 namespace App\Database\Restore;
 
 use App\Mail\MailQueuePurge;
+use App\Privacy\EmailConfirmation;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Schema\Blueprint;
 
 /**
  * Ends, in a restored database, everything that lets somebody in without
- * proving anything new (ADR-0034): every session and "remember me", every open
+ * proving anything new (ADR-0034): every session and "remember me", every
+ * authenticator app not confirmed yet (ADR-0030), every open
  * invitation, recovery and setup link, every confirmation and link request, and
  * the mails still waiting that carry such links. It needs no other database, so
  * it always runs, also after a `pg_restore` by hand.
@@ -60,6 +62,13 @@ final class EndAccess
             if ($schema->hasColumn('users', 'remember_token')) {
                 $db->table('users')->update(['remember_token' => null]);
             }
+            // An authenticator app begun and not confirmed: whoever read its secret must not see it become a factor.
+            if ($schema->hasColumn('users', 'two_factor_pending_secret')) {
+                $db->table('users')->update(['two_factor_pending_secret' => null]);
+            }
+            if ($schema->hasColumn('users', 'two_factor_confirmed_at')) {
+                $db->table('users')->whereNull('two_factor_confirmed_at')->update(['two_factor_secret' => null]);
+            }
         }
 
         $invitations = 0;
@@ -80,6 +89,9 @@ final class EndAccess
                 $requests += $db->table($table)->delete();
             }
         }
+
+        // An address change still waiting goes with its link and reservation.
+        $requests += EmailConfirmation::dropAllPendingIn($db);
 
         return new EndedAccess($sessions, $invitations, $links, $requests, $this->mails->discardAll($db));
     }
