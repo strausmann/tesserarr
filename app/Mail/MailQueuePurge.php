@@ -38,7 +38,7 @@ final class MailQueuePurge
     {
         $known = array_map(EmailNormalizer::normalize(...), $addresses);
 
-        $this->drop(function (\stdClass $row, bool $failed) use ($accountId, $known, $addresses): bool {
+        $this->drop('account_removed', function (\stdClass $row, bool $failed) use ($accountId, $known, $addresses): bool {
             $mailable = $this->mailable((string) $row->payload);
 
             return ($mailable !== null && $this->concerns($mailable, $accountId, $known))
@@ -53,21 +53,28 @@ final class MailQueuePurge
      */
     public function forgetRecoveryLinks(int $accountId): void
     {
-        $this->drop(function (\stdClass $row) use ($accountId): bool {
+        $this->drop('email_changed', function (\stdClass $row) use ($accountId): bool {
             $mailable = $this->mailable((string) $row->payload);
 
             return $mailable instanceof RecoveryInvitationMail && $mailable->accountId === $accountId;
         });
     }
 
-    /** @param  callable(\stdClass, bool): bool  $concerns  the row of the queue, and whether it is a failed job */
-    private function drop(callable $concerns): void
+    /**
+     * A waiting mail that is taken out says so in the audit log; a failed job has its entry already.
+     *
+     * @param  callable(\stdClass, bool): bool  $concerns  the row of the queue, and whether it is a failed job
+     */
+    private function drop(string $reason, callable $concerns): void
     {
         foreach ($this->tables() as [$connection, $table, $failed]) {
             $db = $this->databases->connection($connection);
             foreach ($db->table($table)->orderBy('id')->cursor() as $row) {
                 if ($concerns($row, $failed)) {
-                    $db->table($table)->where('id', $row->id)->delete();
+                    $mailable = $failed ? null : $this->mailable((string) $row->payload);
+                    if ($db->table($table)->where('id', $row->id)->delete() > 0 && $mailable instanceof EncryptableMail) {
+                        $mailable->withdrawn($reason);
+                    }
                 }
             }
         }

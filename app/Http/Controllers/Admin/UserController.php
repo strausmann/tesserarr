@@ -26,6 +26,8 @@ use App\Authorization\Roles;
 use App\Broadcasting\LiveConnections;
 use App\Http\Controllers\Controller;
 use App\Identity\DisabledSignIns;
+use App\Http\Requests\Admin\UpdateAccountEmailRequest;
+use App\Http\Requests\Admin\UpdateUserRoleRequest;
 use App\Identity\Identity;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodGuard;
@@ -57,7 +59,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\Permission\Models\Role;
@@ -195,7 +196,8 @@ final class UserController extends Controller
             'switchedOff' => $actions !== null ? app(DisabledSignIns::class)->count($user) : 0,
             // The roles the account can be given (role and lock are on this page, not on the list; issue #282).
             'roles' => $actions['roles'] ?? [],
-            'email' => AccountEmailState::of($user, $this->policy),
+            // Why a link did not go out only for who may act on the account's address.
+            'email' => AccountEmailState::of($user, $this->policy, $user->id === $actor->id || ($actions !== null && $actions['email'] === null)),
             // As the account sees it on its own page (ADR-0034).
             'mailHold' => WithoutKeyPolicy::holdOn(app(Settings::class), $user->id),
             // Whether the account's own ways work now; an identity carries its own answer.
@@ -298,16 +300,16 @@ final class UserController extends Controller
     }
 
     /**
-     * The operator enters an account address for somebody (task 8a). It
+     * The operator enters an account address for somebody (task 8a), with a fresh confirmation (route). It
      * counts once its owner opened the link; a confirmed old address stays
      * valid until then and is told about the change. Like every change of an
      * account, it needs the permissions the account holds.
      */
-    public function updateEmail(Request $request, int $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
+    public function updateEmail(UpdateAccountEmailRequest $request, int $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
     {
         $user = User::query()->findOrFail($user);
 
-        $valid = $request->validate(['email' => ['required', 'string', 'max:254', 'email:rfc,strict']]);
+        $valid = $request->validated();
         $by = Actor::user($actor);
 
         try {
@@ -364,13 +366,11 @@ final class UserController extends Controller
         return back();
     }
 
-    public function updateRole(Request $request, int $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
+    public function updateRole(UpdateUserRoleRequest $request, int $user, #[CurrentUser] User $actor): JsonResponse|RedirectResponse
     {
         $user = User::query()->findOrFail($user);
 
-        $validated = $request->validate([
-            'role' => ['required', 'string', Rule::exists('roles', 'name')->where('guard_name', Roles::GUARD)],
-        ]);
+        $validated = $request->validated();
         /** @var Role $role */
         $role = Role::findByName((string) $validated['role'], Roles::GUARD);
         $by = Actor::user($actor);

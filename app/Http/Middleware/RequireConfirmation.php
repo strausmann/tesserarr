@@ -28,7 +28,8 @@ use Symfony\Component\HttpFoundation\Response;
  *   registers (passkeys, TOTP, password): ROUTES names them.
  *
  * Modes: `consume` (one request, the proof is used up before the request
- * runs; a route with a FormRequest has it validated first, so a refused
+ * runs; the form is validated first, in a FormRequest (every consuming
+ * route: tests/Feature/Security/ConfirmedFormsTest.php), so a refused
  * form does not cost the proof: task review M5. Nothing is ever given back:
  * a ValidationException thrown later may follow a side effect), `begin` (the first
  * request of a change in several steps uses it up and opens the flow),

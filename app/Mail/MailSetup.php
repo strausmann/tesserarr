@@ -454,12 +454,19 @@ final class MailSetup
             }
         }
 
+        $send = fn () => Mail::mailer('tesserarr')->to($to)->locale($operator->locale)->sendNow(new TestMail(
+            (string) $this->registry->value(SettingKey::DisplayName),
+            (string) $account->transport,
+            $operator->pgp_public_key,
+        ));
+
         try {
-            Mail::mailer('tesserarr')->to($to)->locale($operator->locale)->sendNow(new TestMail(
-                (string) $this->registry->value(SettingKey::DisplayName),
-                (string) $account->transport,
-                $operator->pgp_public_key,
-            ));
+            // Sealed inside this request: with a key, under the one place of the account (KeyCheck::inTurn).
+            $operator->pgp_public_key === null ? $send() : app(KeyCheck::class)->inTurn($send);
+        } catch (KeyCheckFailed) {
+            $this->audit->record(AuditAction::MailTested, $by, $account, ['transport' => $account->transport, 'reason' => 'key_running'], AuditOutcome::Denied);
+
+            throw new MailSetupFailed('key_running');
         } catch (MailDeliveryFailed $failed) {
             $this->audit->record(AuditAction::MailTested, $by, $account, ['transport' => $account->transport], AuditOutcome::Denied);
 

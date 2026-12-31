@@ -18,7 +18,8 @@ tables are lists of rows; every row opens its page.
 ### Test all
 
 **Test all** (**Test all services** on a phone) tests every connection one after the other, in the background. It is
-for an account with the permission `connections.manage`; others do not see the button.
+for an account with the permission `connections.manage`; others do not see the button. A run ends before its next step
+when the account that started it is locked or recovered, or loses that permission.
 
 - One run at a time, from the click until it ends: the button is shut for everybody at once and a second request is
   refused (HTTP 409). The page answers the click immediately (**Starting the test …**), then says that the run waits
@@ -101,7 +102,7 @@ found. **Check again** asks the server once more. Looking changes nothing.
 | --- | --- | --- |
 | Database | a trivial query is answered | it is not: check that the database runs and `DB_*` names it |
 | Migrations | every migration of this release has run | some are pending: run `artisan tesserarr:migrate` |
-| Queue worker | a worker looped in the last two minutes | none did (fails); the queue is `sync`, so there is no worker to ask (warns); a mail delivery stopped for good in the last 7 days, with its number and reasons (warns, see [Mail](/tesserarr/admin/mail/#where-you-see-a-mail-that-was-stopped)) |
+| Queue worker | a worker looped in the last two minutes | none did (fails); a mail delivery stopped for good in the last 7 days, with its number and reasons (warns, see [Mail](/tesserarr/admin/mail/#where-you-see-a-mail-that-was-stopped)) |
 | Scheduler | it ran in the last two minutes | it did not, or never reported (fails) |
 | Live updates (Reverb) | the WebSocket server answers on `REVERB_HOST` and `REVERB_PORT` | it does not (fails); no `REVERB_APP_KEY` or `REVERB_HOST` is set, so the pages poll (warns) |
 | Storage directories | `storage/app`, `storage/framework`, `storage/logs` and `bootstrap/cache` can be written | one cannot (fails) |

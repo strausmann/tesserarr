@@ -4,6 +4,7 @@
 import { flushSync, mount, tick, unmount } from 'svelte';
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ensureConfirmed } from '@/lib/confirmation.svelte';
 
 const inertia = vi.hoisted(() => ({
     page: { props: {} as Record<string, unknown>, url: '/' },
@@ -237,6 +238,28 @@ describe('My account', () => {
         );
         expect(button('account.email.release')).toBeUndefined();
     });
+
+    it.each(['check', 'delivery', 'key', 'no_key', 'unknown'])(
+        'says that the link could not be sent (%s) and offers to send it again',
+        async (undelivered) => {
+            await render(
+                Index,
+                indexProps({
+                    email: {
+                        ...noEmail,
+                        pending: 'next@example.org',
+                        pending_until: '2026-11-28T10:00:00+00:00',
+                        undelivered,
+                    },
+                }),
+            );
+
+            expect(
+                document.querySelector('[role="alert"]')?.textContent,
+            ).toContain(`account.email.undelivered.${undelivered}`);
+            expect(button('account.email.resend')).toBeDefined();
+        },
+    );
 
     it('shows the field error and the recent activity with a link to all of it', async () => {
         await render(
@@ -486,6 +509,25 @@ describe('User detail', () => {
         );
     });
 
+    it('speaks of the account, not of the reader, about a link that did not go out', async () => {
+        await render(
+            UserDetail,
+            props({
+                email: {
+                    ...noEmail,
+                    pending: 'new@example.org',
+                    pending_until: '2026-11-28T10:00:00+00:00',
+                    undelivered: 'key',
+                },
+            }),
+            { permissions: ['users.manage'] },
+        );
+
+        expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+            'users.detail.email_undelivered.key',
+        );
+    });
+
     it.each([
         ['old@example.org', 1],
         [null, 0],
@@ -548,10 +590,17 @@ describe('User detail', () => {
 
         type('bob@example.org');
         button('users.detail.email_save')!.click();
-        expect(inertia.router.put).toHaveBeenCalledWith(
-            '/users/7/email',
-            { email: 'bob@example.org' },
-            expect.anything(),
+        await vi.waitFor(() =>
+            expect(inertia.router.put).toHaveBeenCalledWith(
+                '/users/7/email',
+                { email: 'bob@example.org' },
+                expect.anything(),
+            ),
+        );
+        // An address for an account only after a fresh confirmation (ADR-0030).
+        expect(ensureConfirmed).toHaveBeenCalledWith(
+            'account_email',
+            'confirmation.action.account_email',
         );
 
         button('account.email.release')!.click();

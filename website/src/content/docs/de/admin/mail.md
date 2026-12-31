@@ -11,6 +11,9 @@ einrichtest (`/settings/mail`, **Mail & PGP** unter „Verwaltung“ in der Navi
 Jede Mail läuft über die Warteschlange, verschlüsselt (der Auftrag enthält Empfänger und Link). Weder Adresse noch Link
 landen in einem Log, im Protokoll oder in einer Fehlermeldung; eine gescheiterte Zustellung wird nur mit Art und Code
 protokolliert.
+Die Warteschlange ist die Datenbank der Anwendung und nichts anderes. Mit einer anderen `QUEUE_CONNECTION` als
+`database` oder einer `DB_QUEUE_CONNECTION`, die eine andere Datenbank nennt, brechen Web-Container,
+`tesserarr:migrate`, Scheduler und Worker mit einer Meldung ab, die die zu ändernde Variable nennt.
 
 Tesserarr bewahrt keine Kopie einer verschickten Mail auf, wohl aber **das Mailkonto**: Über JMAP landet jede Mail im
 Ordner „Gesendet“ des Sendekontos, mit der Adresse des Empfängers und, bei einem Empfänger ohne PGP-Schlüssel, dem Link
@@ -192,6 +195,17 @@ Konto ohne Schlüssel kann die Mail, die eine Adresse bestätigt, nicht anforder
 abgelehnt, zuerst einen Schlüssel zu hinterlegen, wofür es einen Passkey oder eine Authenticator-App braucht), die
 Hinweise an ein Konto (ein Wiederherstellungslink wurde ausgestellt, die Adresse ändert sich) werden nicht verschickt,
 und die Testmail wird abgelehnt.
+
+**Sicherheitsmails** (der Hinweis auf einen Wiederherstellungslink, der Bestätigungslink und der Hinweis an die alte
+Adresse) kommen zusammen mit der Änderung, um die es geht, in die Warteschlange und gehen deshalb nicht verloren, wenn
+der Web-Prozess gleich danach endet. Jede Mail an ein Konto endet mit einem Eintrag im Audit-Protokoll, mit ihrer Art:
+`mail.account_sent`, `mail.withheld_no_key` (kein Schlüssel und **Nicht senden**, ein zurückgehaltenes Konto oder ein
+Schlüssel, der nicht verschlüsseln kann, mit Grund) oder `mail.account_failed` (keine bestätigte Adresse, kein
+Mailkonto oder von der Warteschlange aufgegeben, mit Grund). Eine wartende Mail, die aus der Warteschlange genommen
+wird (das Konto wird entfernt, oder ein Wiederherstellungslink endet mit dem Adresswechsel), bekommt
+`mail.account_withdrawn`. Geht der Bestätigungslink nicht hinaus, sagt das die Kontoseite mit Grund, ebenso die
+Benutzerseite für einen Betreiber, der das Konto verwalten darf; sende ihn auf der Kontoseite erneut. Ist nicht sicher,
+ob die Mail hinausgegangen ist, sagt die Seite genau das.
 
 Es zählt, was beim **Versand** gilt, nicht nur, was beim Einreihen galt. Eine wartende Mail an ein Konto wird an den
 Schlüssel verschlüsselt, den das Konto in diesem Moment hat, auch wenn beim Einreihen ein anderer oder keiner

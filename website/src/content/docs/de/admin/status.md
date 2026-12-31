@@ -18,7 +18,8 @@ dem Handy sind die Tabellen Listen aus Zeilen; jede Zeile öffnet ihre Seite.
 ### Alle testen
 
 **Alle testen** (auf dem Handy **Alle Dienste testen**) testet jede Verbindung nacheinander im Hintergrund. Der Knopf ist
-für ein Konto mit dem Recht `connections.manage`; andere sehen ihn nicht.
+für ein Konto mit dem Recht `connections.manage`; andere sehen ihn nicht. Ein Lauf endet vor seinem nächsten Schritt,
+wenn das Konto, das ihn gestartet hat, gesperrt oder wiederhergestellt wird oder dieses Recht verliert.
 
 - Ein Lauf zur Zeit, vom Klick bis zu seinem Ende: Der Knopf ist sofort für alle zu, und eine zweite Anfrage wird
   abgelehnt (HTTP 409). Die Seite antwortet gleich auf den Klick (**Der Test wird gestartet …**), sagt dann, dass der Lauf
@@ -105,7 +106,7 @@ Die Seite **Selbsttest** (von der Statusseite verlinkt, dasselbe Recht `status.v
 | --- | --- | --- |
 | Datenbank | eine einfache Abfrage beantwortet wird | nicht: prüfen, ob die Datenbank läuft und `DB_*` sie benennt |
 | Migrationen | alle Migrationen dieser Version gelaufen sind | welche ausstehen: `artisan tesserarr:migrate` ausführen |
-| Queue-Worker | ein Worker in den letzten zwei Minuten geschleift hat | keiner (schlägt fehl); die Queue ist `sync`, es gibt keinen Worker zu fragen (warnt); eine Mailzustellung endgültig gestoppt in den letzten 7 Tagen, mit Zahl und Gründen (warnt, siehe [Mail](/tesserarr/de/admin/mail/#wo-du-eine-gestoppte-mail-siehst)) |
+| Queue-Worker | ein Worker in den letzten zwei Minuten geschleift hat | keiner (schlägt fehl); eine Mailzustellung endgültig gestoppt in den letzten 7 Tagen, mit Zahl und Gründen (warnt, siehe [Mail](/tesserarr/de/admin/mail/#wo-du-eine-gestoppte-mail-siehst)) |
 | Scheduler | er in den letzten zwei Minuten lief | er nicht lief oder sich nie meldete (schlägt fehl) |
 | Live-Updates (Reverb) | der WebSocket-Server unter `REVERB_HOST` und `REVERB_PORT` antwortet | er nicht antwortet (schlägt fehl); kein `REVERB_APP_KEY` oder `REVERB_HOST` gesetzt, die Seiten fragen nach (warnt) |
 | Speicherverzeichnisse | `storage/app`, `storage/framework`, `storage/logs` und `bootstrap/cache` beschreibbar sind | eines nicht ist (schlägt fehl) |

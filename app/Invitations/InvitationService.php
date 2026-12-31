@@ -187,7 +187,7 @@ final class InvitationService
                         'newer_recovery_link',
                     );
                     // Queued after the outermost transaction: a factor reset that fails sends nothing.
-                    $this->notice->send((int) $forUser->getKey());
+                    $this->notice->send((int) $forUser->getKey(), $by);
                 }
                 $this->barrier->reached('invitation.issue');
 

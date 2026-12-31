@@ -20,6 +20,9 @@ use SensitiveParameter;
  * Tells the holder of an account that a recovery link was issued for it
  * (ADR-0030). It carries no link, so whoever reads it gains nothing. Queued
  * encrypted, PGP when the account has a key.
+ *
+ * Its job is written in the transaction of the link (OutgoingMail::queueWithin); the worker judges the key the
+ * account has then (ComposesAppMail) and records how it ended (RecordsMailOutcome).
  */
 final class RecoveryLinkIssuedMail extends Mailable implements EncryptableMail, ShouldBeEncrypted, ShouldQueue
 {

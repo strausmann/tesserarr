@@ -305,6 +305,17 @@ it('paints a status page the framework has no view for with the layout of the ap
         ->and($response->getContent())->toContain('Method Not Allowed');
 });
 
+it('says in words, and in how long, that a page loaded in full was asked for too often', function () {
+    Route::get('/_probe/throttled', fn () => 'ok')->middleware('throttle:1,1,probe');
+    $this->get('/_probe/throttled')->assertOk();
+
+    $response = $this->get('/_probe/throttled')->assertStatus(429);
+    $seconds = (int) $response->headers->get('Retry-After');
+    $sentence = $seconds < 60 ? __('request.throttled_seconds', ['seconds' => $seconds]) : __('request.throttled_minutes', ['minutes' => (int) ceil($seconds / 60)]);
+
+    expect($response->getContent())->toContain(e($sentence))->toContain('error-page.css')->not->toContain('<style');
+});
+
 it('styles the status pages with a file, which an Inertia error frame under the policy of the page can load', function () {
     // Inertia shows the error answer of a visit in an iframe that inherits the policy of the page, where the nonce of
     // the answer never matches (review of PR 281, M3): a stylesheet of this origin is allowed by style-src 'self'.

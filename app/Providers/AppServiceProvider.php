@@ -38,6 +38,7 @@ use App\Privacy\PiiEncrypter;
 use App\Privacy\PiiKeys;
 use App\Privacy\RedactingLogManager;
 use App\Runtime\InstanceRole;
+use App\Runtime\RequiredQueue;
 use App\Runtime\RequiredSecrets;
 use App\Runtime\RoleBoot;
 use App\Settings\Settings;
@@ -175,6 +176,7 @@ class AppServiceProvider extends ServiceProvider
 
         $this->refuseToStartWithPlaceholderSecrets();
         $this->refuseToServeWithoutPiiKeys();
+        $this->refuseAnotherQueue();
         $this->refuseToServeWithBadHeaderAuthSettings();
         $this->warnAboutBadHstsSetting();
 
@@ -255,6 +257,21 @@ class AppServiceProvider extends ServiceProvider
 
         if ($this->servesOrMigrates()) {
             $this->app->make(PiiKeys::class);
+        }
+    }
+
+    /**
+     * The same processes do not start with another queue than the database of the application (RequiredQueue).
+     * The test environment is excepted: it runs jobs at once (`sync`).
+     */
+    private function refuseAnotherQueue(): void
+    {
+        if (app(InstanceRole::class) !== InstanceRole::Central || $this->app->environment('testing') || ! $this->servesOrMigrates()) {
+            return;
+        }
+        $problem = RequiredQueue::problem($this->app->make('config'));
+        if ($problem !== null) {
+            throw new RuntimeException($problem);
         }
     }
 

@@ -184,7 +184,7 @@ function auditedRouteCalls(): array
         ],
         'users.email' => [
             'setup' => fn () => ['user' => $friend(), 'operator' => $operator()],
-            'call' => fn (array $c) => test()->actingAs($c['operator'], 'web')->put("/users/{$c['user']->id}/email", ['email' => 'set@example.org']),
+            'call' => fn (array $c) => $confirmed($c['operator'])->put("/users/{$c['user']->id}/email", ['email' => 'set@example.org']),
             'expect' => $onUser(AuditAction::EmailRequested),
         ],
         'users.email.release' => [

@@ -39,7 +39,11 @@ final class RecipientKey
         try {
             return self::checked($armored);
         } catch (KeyCheckFailed $failed) {
-            throw new InvalidRecipientKey($failed->busy ? 'busy' : 'too_costly');
+            throw new InvalidRecipientKey(match (true) {
+                $failed->running => 'running',
+                $failed->busy => 'busy',
+                default => 'too_costly',
+            });
         }
     }
 

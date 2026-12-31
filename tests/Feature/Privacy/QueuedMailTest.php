@@ -86,6 +86,7 @@ it('requires ShouldBeEncrypted on every mailable and notification', function () 
         'App\\Mail\\PgpMimePart',
         'App\\Mail\\PublicKeyPackets',
         'App\\Mail\\RecipientKey',
+        'App\\Mail\\RecordsMailOutcome',
         'App\\Mail\\RecordsUndeliveredInvitation',
         'App\\Mail\\SendAttempt',
         'App\\Mail\\TranslatesDeliveryFailures',

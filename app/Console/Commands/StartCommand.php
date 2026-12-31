@@ -12,6 +12,7 @@ use App\Database\DatabaseUnavailable;
 use App\Database\DatabaseWait;
 use App\Identity\PlaceholderHash;
 use App\Invitations\SetupCode;
+use App\Runtime\RequiredQueue;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
@@ -28,12 +29,26 @@ use Illuminate\Support\Facades\Log;
  */
 final class StartCommand extends Command
 {
-    protected $signature = 'tesserarr:start';
+    protected $signature = 'tesserarr:start {--check : Only check the configuration, for the worker and the default command of the image}';
 
     protected $description = 'Start of the web process: warm the sign-in, write the setup code of the first run to the log';
 
+    /** Exit code for a configuration the instance does not run with (sysexits EX_CONFIG); the entrypoint stops on it. */
+    public const BAD_CONFIGURATION = 78;
+
     public function handle(PlaceholderHash $placeholder, SetupCode $setup, DatabaseWait $wait): int
     {
+        // As `tesserarr:migrate`, the scheduler and the worker do: the container does not serve with another queue.
+        $problem = $this->laravel->environment('testing') ? null : RequiredQueue::problem($this->laravel->make('config'));
+        if ($problem !== null) {
+            $this->error($problem);
+
+            return self::BAD_CONFIGURATION;
+        }
+        if ($this->option('check')) {
+            return self::SUCCESS;
+        }
+
         // After a restart of the whole stack the database may still be starting.
         try {
             $wait->until(DatabaseWait::SECONDS, function (string $state): void {

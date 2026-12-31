@@ -12,10 +12,9 @@ use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Audit\AuditOutcome;
 use App\Invitations\Invitation;
-use Throwable;
 
 /**
- * For the mails of an invitation: when the queue gives one up, or it is dropped
+ * For the mails of an invitation, from their dropped() hook: when the queue gives one up, or it is dropped
  * at the time of sending (ComposesAppMail), the audit log says that this
  * invitation was not delivered, with the reason word. Without it the log would
  * end at "sent by mail". Never an address or a link.
@@ -29,12 +28,6 @@ trait RecordsUndeliveredInvitation
         $this->invitationId = $invitationId;
 
         return $this;
-    }
-
-    /** Called by the queue (SendQueuedMailable::failed). */
-    public function failed(Throwable $failure): void
-    {
-        $this->recordUndelivered(MailFailureReason::of($failure));
     }
 
     private function recordUndelivered(string $reason): void

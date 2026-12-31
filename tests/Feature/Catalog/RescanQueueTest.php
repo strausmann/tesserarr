@@ -59,7 +59,7 @@ it('starts a worker for each queue and restarts one that ends without touching t
     // the rescan worker again and leave the mail worker alone (it may be in the middle of a job), and must not end.
     $bin = sys_get_temp_dir().'/t-entry-'.bin2hex(random_bytes(4));
     mkdir($bin);
-    file_put_contents($bin.'/php', "#!/bin/sh\necho \"started: \$*\" >> \"\$T_LOG\"\ncase \"\$*\" in *rescans*) exit 3;; *) exec sleep 60;; esac\n");
+    file_put_contents($bin.'/php', "#!/bin/sh\ncase \"\$*\" in *tesserarr:start*) exit 0;; esac\necho \"started: \$*\" >> \"\$T_LOG\"\ncase \"\$*\" in *rescans*) exit 3;; *) exec sleep 60;; esac\n");
     chmod($bin.'/php', 0755);
     $log = $bin.'/log';
     touch($log);
@@ -88,7 +88,7 @@ it('waits for a worker to finish its job when the container is stopped', functio
     // A stand-in worker that needs two seconds to end after SIGTERM, as a worker does with a job in hand.
     $bin = sys_get_temp_dir().'/t-stop-'.bin2hex(random_bytes(4));
     mkdir($bin);
-    file_put_contents($bin.'/php', "#!/bin/sh\ntrap 'sleep 2; echo finished >> \"\$T_LOG\"; exit 0' TERM\necho started >> \"\$T_LOG\"\nsleep 60 &\nwait\n");
+    file_put_contents($bin.'/php', "#!/bin/sh\ncase \"\$*\" in *tesserarr:start*) exit 0;; esac\ntrap 'sleep 2; echo finished >> \"\$T_LOG\"; exit 0' TERM\necho started >> \"\$T_LOG\"\nsleep 60 &\nwait\n");
     chmod($bin.'/php', 0755);
     $log = $bin.'/log';
     touch($log);

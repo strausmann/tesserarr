@@ -210,7 +210,7 @@ it('names the account in every queued mail that is for one', function () {
     // A new place that queues mail adds itself here and names the account.
     $sites = 0;
     foreach (new RegexIterator(new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path())), '/\.php$/') as $file) {
-        $sites += preg_match_all('/(?:->mail|->outgoing|OutgoingMail::class\))->queue\(/', (string) file_get_contents((string) $file));
+        $sites += preg_match_all('/(?:->mail|->outgoing|OutgoingMail::class\))->queue(?:Within)?\(/', (string) file_get_contents((string) $file));
     }
     expect($sites)->toBe($queued);
 });

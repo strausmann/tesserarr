@@ -11,12 +11,12 @@ use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Account\RenamePasskeyRequest;
 use App\Http\SelfService;
 use App\Mfa\LiveSession;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Laravel\Passkeys\Passkey;
 
 /**
@@ -28,10 +28,9 @@ use Laravel\Passkeys\Passkey;
 #[SelfService]
 final class PasskeyController extends Controller
 {
-    public function rename(Request $request, Passkey $passkey, #[CurrentUser] User $user): RedirectResponse
+    public function rename(RenamePasskeyRequest $request, Passkey $passkey, #[CurrentUser] User $user): RedirectResponse
     {
-        abort_unless((int) $passkey->user_id === (int) $user->getKey(), 404);
-        $name = trim((string) $request->validate(['name' => ['required', 'string', 'max:100', 'not_regex:/\p{C}/u']])['name']);
+        $name = trim((string) $request->validated()['name']);
 
         LiveSession::write(function () use ($passkey, $name, $user): void {
             $passkey->forceFill(['name' => $name])->save();

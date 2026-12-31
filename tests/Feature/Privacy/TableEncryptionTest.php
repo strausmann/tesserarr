@@ -9,6 +9,7 @@ use App\Audit\Actor;
 use App\Authorization\Roles;
 use App\Identity\Identity;
 use App\Mail\ConfirmEmailMail;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Settings\Settings;
@@ -79,8 +80,8 @@ it('stores no address in plain text in the tables of this task', function () {
         // Bob tries Alice's address in other letters and is refused; Alice opens her link.
         $this->actingAs($alice)->put('/account/email', ['email' => $own])->assertSessionHasNoErrors();
         $this->post('/email/confirm', ['token' => $tokens()[$own]])->assertRedirect();
-        $this->actingAs($operator)->put("/users/{$bob->id}/email", ['email' => $byOperator])->assertSessionHasNoErrors();
-        $this->actingAs($operator)->put("/users/{$alice->id}/email", ['email' => $changed])->assertSessionHasNoErrors();
+        $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::AccountEmail))->put("/users/{$bob->id}/email", ['email' => $byOperator])->assertSessionHasNoErrors();
+        $this->actingAs($operator)->withSession(confirmedFor($operator, SecurityAction::AccountEmail))->put("/users/{$alice->id}/email", ['email' => $changed])->assertSessionHasNoErrors();
         $this->actingAs($bob)->put('/account/email', ['email' => strtoupper($own)])->assertSessionHasErrors('email');
         $this->post('/email/confirm', ['token' => $tokens()[$changed]])->assertRedirect();
         Log::error("delivery to {$own} failed", ['to' => $changed]);

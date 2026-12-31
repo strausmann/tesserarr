@@ -8,6 +8,7 @@ declare(strict_types=1);
 use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
 use App\Authorization\Permission;
+use App\Authorization\Roles;
 use App\Broadcasting\ConnectionTestProgress;
 use App\Broadcasting\ConnectionTestStepStarted;
 use App\Connections\Connection;
@@ -77,7 +78,7 @@ it('starts one run at the click, shows it waiting at once, and queues its first 
         ->and(AuditEntry::query()->where('action', AuditAction::ConnectionsTestedAll->value)->count())->toBe(1);
 });
 
-it('ends before the next step when who started it is locked, or their sign-in was taken back', function ($end) {
+it('ends before the next step when who started it is locked, their sign-in was taken back, or the right is gone', function ($end) {
     Queue::fake();
     Http::fake();
     $operator = User::factory()->operator()->create();
@@ -93,6 +94,7 @@ it('ends before the next step when who started it is locked, or their sign-in wa
 })->with([
     'locked' => [fn () => fn (User $user) => $user->forceFill(['locked_at' => now()])->save()],
     'taken back' => [fn () => fn (User $user) => SignInEpoch::raise($user)],
+    'no longer allowed to manage connections' => [fn () => fn (User $user) => $user->syncRoles([Roles::USER])],
 ]);
 
 it('refuses a second run while one waits or runs, and starts nothing', function () {
