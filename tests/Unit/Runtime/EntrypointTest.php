@@ -90,7 +90,7 @@ it('does not serve when the start reports a configuration the instance does not 
     'any other failure of the start' => [1, 0, 'served'],
 ]);
 
-it('checks the configuration before the worker and before the default command of the image', function (array $command, int $status, bool $starts) {
+it('checks the configuration before the worker, the scheduler and the default command of the image', function (array $command, int $status, bool $starts) {
     $bin = sys_get_temp_dir().'/tesserarr-entrypoint-'.bin2hex(random_bytes(4));
     mkdir($bin);
     $log = $bin.'/log';
@@ -122,6 +122,8 @@ it('checks the configuration before the worker and before the default command of
 })->with([
     'worker, another queue' => [['worker'], 78, false],
     'worker' => [['worker'], 0, true],
+    'scheduler, another queue' => [['scheduler'], 78, false],
+    'scheduler' => [['scheduler'], 0, true],
     'default command, another queue' => [['frankenphp', 'run'], 78, false],
     'default command' => [['frankenphp', 'run'], 0, true],
     'default command, any other failure of the check' => [['frankenphp', 'run'], 1, true],

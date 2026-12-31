@@ -22,6 +22,7 @@ use App\Database\DatabaseWait;
 use App\Database\MigrationLock;
 use App\Database\MigrationLockGuard;
 use App\Database\MigrationLockLost;
+use App\Runtime\RequiredQueue;
 use App\Settings\SettingsRegistry;
 use Closure;
 use Illuminate\Console\Command;
@@ -86,6 +87,12 @@ final class MigrateCommand extends Command
 
     public function handle(Migrator $migrator, DatabaseDumper $dumper, DatabaseSwap $swap, DatabaseWait $wait, MigrationLockGuard $guard): int
     {
+        $problem = $this->laravel->environment('testing') ? null : RequiredQueue::problem($this->laravel->make('config'));
+        if ($problem !== null) {
+            $this->error($problem);
+
+            return StartCommand::BAD_CONFIGURATION;
+        }
         $this->log('migrate.start');
         $this->written = null;
 

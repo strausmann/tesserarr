@@ -266,7 +266,10 @@ class AppServiceProvider extends ServiceProvider
      */
     private function refuseAnotherQueue(): void
     {
-        if (app(InstanceRole::class) !== InstanceRole::Central || $this->app->environment('testing') || ! $this->servesOrMigrates()) {
+        // `tesserarr:migrate` checks itself, to end with the exit code and the message of the other roles
+        // (MigrateCommand); the scheduler and the worker of the image ask `tesserarr:start --check` first.
+        if (app(InstanceRole::class) !== InstanceRole::Central || $this->app->environment('testing') || ! $this->servesOrMigrates()
+            || $this->app->runningConsoleCommand('tesserarr:migrate')) {
             return;
         }
         $problem = RequiredQueue::problem($this->app->make('config'));
