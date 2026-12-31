@@ -65,8 +65,11 @@ final class PgpKeyController extends Controller
     public function release(#[CurrentUser] User $user): RedirectResponse
     {
         if ($user->mail_held_at !== null) {
-            $user->forceFill(['mail_held_at' => null])->save();
-            $this->audit->record(AuditAction::PgpHoldReleased, Actor::user($user), $user);
+            // Under the account row too: it lets mail go out unencrypted, to whatever address the account has then.
+            LiveSession::write(function () use ($user): void {
+                $user->forceFill(['mail_held_at' => null])->save();
+                $this->audit->record(AuditAction::PgpHoldReleased, Actor::user($user), $user);
+            });
             Inertia::flash('toast', ['type' => 'success', 'message' => __('account.pgp.hold.released')]);
         }
 

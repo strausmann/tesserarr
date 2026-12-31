@@ -45,6 +45,7 @@ it('stores nothing for a session whose account is taken back meanwhile', functio
         ->and($unchanged())->toBeTrue();
 })->with([
     'the PGP key' => ['pgp', fn () => User::query()->where('username', 'taken-back')->value('pgp_public_key') === null],
+    'the end of a hold on mail' => ['release', fn () => User::query()->where('username', 'taken-back')->value('mail_held_at') !== null],
     'the mail server' => ['mail', fn () => DB::table('mail_accounts')->whereNotNull('smtp_host')->doesntExist()],
     'a general setting' => ['general', fn () => DB::table('app_settings')->doesntExist()],
     'a sign-in provider' => ['provider', fn () => DB::table('oidc_provider_logos')->exists()],

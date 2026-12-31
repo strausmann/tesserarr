@@ -35,6 +35,10 @@ final class WriteWhileSignedIn implements RaceScenario
     public function run(array $arguments): mixed
     {
         $user = User::query()->where('username', $arguments[0])->firstOrFail();
+        // The old request read the account while the hold of a restore stood.
+        if ($arguments[1] === 'release') {
+            $user->forceFill(['mail_held_at' => now()])->save();
+        }
         $session = app('session.store');
         request()->setLaravelSession($session);
         Auth::login($user);
@@ -45,6 +49,7 @@ final class WriteWhileSignedIn implements RaceScenario
         try {
             match ($arguments[1]) {
                 'pgp' => app(PgpKeyController::class)->update(Request::create('/account/pgp-key', 'PUT', ['pgp_public_key' => TestKeys::pair()[0]]), $user),
+                'release' => app(PgpKeyController::class)->release($user),
                 'mail' => app(MailSetup::class)->saveSmtp(['host' => 'smtp.example.org', 'port' => 587, 'encryption' => 'starttls', 'username' => null, 'password' => null, 'from_address' => 'tesserarr@example.org', 'from_name' => null], Actor::user($user)),
                 'general' => app(SettingsRegistry::class)->update([SettingKey::DisplayName->field() => 'Written by the old session'], Actor::user($user)),
                 'provider' => app(OidcProviderController::class)->removeLogo((int) OidcProvider::query()->value('id'), $user),
