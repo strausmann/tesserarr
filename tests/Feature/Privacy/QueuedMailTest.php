@@ -80,6 +80,7 @@ it('requires ShouldBeEncrypted on every mailable and notification', function () 
         'App\\Mail\\MailSendLedger',
         'App\\Mail\\MailSetup',
         'App\\Mail\\MailSetupFailed',
+        'App\\Mail\\MailWithdrawn',
         'App\\Mail\\MessageIds',
         'App\\Mail\\OutgoingMail',
         'App\\Mail\\PgpMimeEncrypter',

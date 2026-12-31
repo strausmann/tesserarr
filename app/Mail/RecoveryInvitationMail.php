@@ -7,6 +7,9 @@ declare(strict_types=1);
 
 namespace App\Mail;
 
+use App\Invitations\Invitation;
+use App\Models\User;
+use App\Privacy\EmailNormalizer;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -46,6 +49,24 @@ final class RecoveryInvitationMail extends Mailable implements EncryptableMail, 
     protected function dropped(string $reason): void
     {
         $this->recordUndelivered($reason);
+    }
+
+    /** A revoked invitation: after the address changed (ADR-0030), or for any other reason. */
+    protected function takenBack(): ?string
+    {
+        if ($this->invitationId === null) {
+            return null;
+        }
+        // The lock waits for a revocation that is being committed.
+        $invitation = Invitation::query()->whereKey($this->invitationId)->sharedLock()->first();
+        if ($invitation !== null && $invitation->revoked_at === null) {
+            return null;
+        }
+        $current = rescue(fn () => User::query()->find($this->accountId)?->email, report: false);
+        $addressed = $this->to[0]['address'] ?? null;
+
+        return is_string($current) && is_string($addressed) && EmailNormalizer::normalize($current) !== EmailNormalizer::normalize($addressed)
+            ? 'email_changed' : 'revoked';
     }
 
     protected function recipientKey(): ?string

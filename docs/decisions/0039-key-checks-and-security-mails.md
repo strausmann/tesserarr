@@ -34,6 +34,8 @@ with a bound that also covers mail, a busy account would lose the mails that pro
    withheld with the reason, given up with the reason, or withdrawn from the queue. A recovery invitation that fails
    has a second entry, about the invitation. A restore discards the waiting mail of the restored database as a whole
    and only counts it. A confirmation link that does not go out is also said on the account.
+8. A job a worker holds is not withdrawn from outside. The worker decides immediately before the handover to the
+   transport whether the mail still holds (the account exists, a recovery link is not revoked) and writes the entry.
 
 ## Rejected alternatives
 

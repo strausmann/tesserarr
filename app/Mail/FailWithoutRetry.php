@@ -62,11 +62,22 @@ final class FailWithoutRetry
         }
     }
 
-    /** @phpstan-impure the account may be removed while the mail is being sent */
+    /**
+     * Drops the job of a removed account and writes its one entry: the removal left a job that was being worked on
+     * to the worker (MailQueuePurge).
+     *
+     * @phpstan-impure the account may be removed while the mail is being sent
+     */
     private function accountGone(SendQueuedMailable $job): bool
     {
         $id = $job->mailable->accountId ?? null;
+        if (! is_int($id) || DB::table('users')->where('id', $id)->sharedLock()->value('id') !== null) {
+            return false;
+        }
+        if ($job->mailable instanceof EncryptableMail) {
+            $job->mailable->withdrawn('account_removed');
+        }
 
-        return is_int($id) && ! DB::table('users')->where('id', $id)->exists();
+        return true;
     }
 }

@@ -184,7 +184,9 @@ Every mail to an account ends with one entry in the audit log, with its kind: `m
 `mail.withheld_no_key` (no key and **Do not send**, a held account, or a key that cannot encrypt, with the reason) or
 `mail.account_failed` (no confirmed address, no mail account, or the queue gave it up, with the reason). A waiting
 mail that is taken out of the queue (the account is removed, or a recovery link ends with an address change) gets
-`mail.account_withdrawn`. When the confirmation link does not go out, the account page says so with the reason, and so
+`mail.account_withdrawn`. A mail that the worker is already working on is left to it: right before it hands the mail to
+the mail server it checks that the account still exists and, for a recovery link, that the link was not revoked, and
+writes that one entry instead of sending. A mail it has handed over cannot be called back. When the confirmation link does not go out, the account page says so with the reason, and so
 does the user page for an operator who may manage the account; send it again from the account page. Where it is not
 certain whether the mail went out, the page says that.
 

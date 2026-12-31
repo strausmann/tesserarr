@@ -8,8 +8,13 @@ declare(strict_types=1);
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
+use App\Invitations\Invitation;
+use App\Invitations\InvitationKind;
+use App\Invitations\InvitationService;
+use App\Invitations\OpenLinks;
 use App\Mail\ConfirmEmailMail;
 use App\Mail\EncryptableMail;
+use App\Mail\InvitationMailer;
 use App\Mail\MailQueuePurge;
 use App\Mail\RecordsMailOutcome;
 use App\Mail\RecoveryInvitationMail;
@@ -18,6 +23,7 @@ use App\Privacy\AccountEmailPolicy;
 use App\Privacy\AccountEmailState;
 use App\Privacy\EmailConfirmation;
 use App\Settings\Settings;
+use Database\Seeders\RolesSeeder;
 use Illuminate\Mail\Mailable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -189,6 +195,98 @@ it('says why the link did not go out only to whom may act on the address', funct
     'view only' => [['users.view'], null],
     'manage' => [['users.view', 'users.manage'], 'key'],
 ]);
+
+/** A recovery link of $target, its mail in the queue. */
+function recoveryLinkFor(User $target): void
+{
+    (new RolesSeeder)->run();
+    $by = Actor::user(User::factory()->operator()->create());
+    $issued = app(InvitationService::class)->issue($by, InvitationKind::Recovery, $target);
+    // The notice that a link was issued is not the link: only the mail with the link stays.
+    DB::table('jobs')->delete();
+    app(InvitationMailer::class)->send($issued, null, null, $by);
+    expect(DB::table('jobs')->count())->toBe(1);
+}
+
+/** As the queue marks a job that a worker holds. */
+function reserveJobs(int $secondsAgo = 0): void
+{
+    DB::table('jobs')->update(['reserved_at' => now()->timestamp - $secondsAgo]);
+}
+
+function sentAddresses(): array
+{
+    return app('mailer')->getSymfonyTransport()->messages()
+        ->map(fn ($sent) => $sent->getEnvelope()->getRecipients()[0]->getAddress())->all();
+}
+
+it('leaves a job a worker holds to the worker, which writes the one entry and sends nothing', function (string $change) {
+    $target = User::factory()->withConfirmedEmail('old@example.invalid')->create();
+    recoveryLinkFor($target);
+    reserveJobs();
+
+    if ($change === 'account removed') {
+        DB::table('users')->where('id', $target->id)->delete();
+        app(MailQueuePurge::class)->forget($target->id, ['old@example.invalid']);
+    } else {
+        // What confirming another address does (EmailConfirmation::confirm).
+        app(OpenLinks::class)->revoke(app(OpenLinks::class)->recoveryFor($target->id), Actor::cli('test'), 'email_changed');
+        if ($change === 'address changed') {
+            $target->forceFill(['email' => 'new@example.invalid', 'email_bidx' => 'x'])->save();
+        }
+        app(MailQueuePurge::class)->forgetRecoveryLinks($target->id);
+    }
+
+    // Neither deleted nor reported while it may be on its way out.
+    expect(DB::table('jobs')->count())->toBe(1)->and(accountMailEntries($target))->toBe([]);
+
+    workMailQueue();
+
+    $reason = ['account removed' => 'account_removed', 'address changed' => 'email_changed', 'link revoked' => 'revoked'][$change];
+    expect(accountMailEntries($target))->toBe([['mail.account_withdrawn', 'recovery_invitation', $reason]])
+        ->and(sentAddresses())->toBe([])
+        ->and(DB::table('jobs')->count())->toBe(0)
+        ->and(DB::table('failed_jobs')->count())->toBe(0);
+})->with(['account removed', 'address changed', 'link revoked']);
+
+// The last look is after everything that can take long (the key check, the sealing), not when the job was taken.
+it('stops a mail that is taken back while the worker already composes it', function (string $change) {
+    $target = User::factory()->withConfirmedEmail('old@example.invalid')->create();
+    recoveryLinkFor($target);
+    $invitation = (int) Invitation::query()->value('id');
+    DB::table('jobs')->delete();
+
+    $mail = (new RecoveryInvitationMail('https://example.invalid/r', 'tomorrow', 'Tesserarr', 'jane'))
+        ->forAccount($target->id)->forInvitation($invitation);
+    $mail->withSymfonyMessage(fn () => $change === 'account removed'
+        ? DB::table('users')->where('id', $target->id)->delete()
+        : DB::table('invitations')->where('id', $invitation)->update(['revoked_at' => now()]));
+    Mail::mailer('array')->to('old@example.invalid')->sendNow($mail);
+
+    expect(sentAddresses())->toBe([])
+        ->and(accountMailEntries($target))->toBe([['mail.account_withdrawn', 'recovery_invitation', $change === 'account removed' ? 'account_removed' : 'revoked']]);
+})->with(['account removed', 'link revoked']);
+
+it('sends the recovery link that still holds, from a job that was taken before', function () {
+    $target = User::factory()->withConfirmedEmail('old@example.invalid')->create();
+    recoveryLinkFor($target);
+    reserveJobs();
+    workMailQueue();
+
+    expect(sentAddresses())->toBe(['old@example.invalid'])
+        ->and(accountMailEntries($target))->toBe([['mail.account_sent', 'recovery_invitation', null]]);
+});
+
+it('counts a reservation older than retry_after as a waiting job', function () {
+    $target = User::factory()->withConfirmedEmail('old@example.invalid')->create();
+    recoveryLinkFor($target);
+    reserveJobs((int) config('queue.connections.database.retry_after') + 1);
+
+    app(MailQueuePurge::class)->forgetRecoveryLinks($target->id);
+
+    expect(DB::table('jobs')->count())->toBe(0)
+        ->and(accountMailEntries($target))->toBe([['mail.account_withdrawn', 'recovery_invitation', 'email_changed']]);
+});
 
 it('records each waiting mail that is taken out of the queue', function () {
     $target = User::factory()->withConfirmedEmail('old@example.invalid')->create();
