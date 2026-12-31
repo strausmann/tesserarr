@@ -167,10 +167,15 @@ it('says right away when there is no confirmed address', function () {
     expect(usedEntries())->toBe([['mail.account_failed', ['kind' => 'recovery_used', 'reason' => 'no_address']]]);
 });
 
-it('shows the operator that the link was used', function () {
+it('shows the operator that the link was used, also with a way the account already had', function (bool $known) {
     [$target, $token] = linkFor();
+    if ($known) {
+        $target->identities()->create(['method' => 'plex', 'provider_key' => 'plex', 'subject' => 'new-device', 'email' => null]);
+    }
     useLink($token);
+    workAll();
+    expect(sentMails())->toHaveCount(1);
 
     $this->actingAs(User::factory()->operator()->create())->get("/users/{$target->id}")
         ->assertOk()->assertInertia(fn ($page) => $page->whereNot('account.recovered_at', null));
-});
+})->with([false, true]);

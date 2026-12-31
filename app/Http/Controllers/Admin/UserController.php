@@ -14,6 +14,7 @@ use App\Accounts\CannotRemoveSelf;
 use App\Accounts\VisibleGrants;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
+use App\Audit\AuditEntry;
 use App\Audit\AuditLogger;
 use App\Audit\AuditOutcome;
 use App\Audit\AuditPresenter;
@@ -34,6 +35,7 @@ use App\Identity\LoginMethodGuard;
 use App\Identity\LoginMethodSettings;
 use App\Identity\Oidc\OidcProvider;
 use App\Invitations\Invitation;
+use App\Invitations\InvitationKind;
 use App\Invitations\InvitationService;
 use App\Invitations\InvitationView;
 use App\Invitations\OpenLinks;
@@ -275,8 +277,11 @@ final class UserController extends Controller
 
     private function recoveredAt(User $user): ?string
     {
-        return Invitation::query()->where('for_user_id', $user->id)->whereNotNull('redeemed_at')->orderByDesc('redeemed_at')->first()
-            ?->redeemed_at?->toIso8601String();
+        // From the log, not from the invitation: a link used with a way the account already had is not marked as
+        // redeemed, it is revoked (InvitationService::adopt).
+        return AuditEntry::query()->where('subject_type', 'user')->where('subject_id', $user->id)
+            ->where('action', AuditAction::InvitationRedeemed->value)->where('context->kind', InvitationKind::Recovery->value)
+            ->orderByDesc('id')->first()?->occurred_at->toIso8601String();
     }
 
     /**
