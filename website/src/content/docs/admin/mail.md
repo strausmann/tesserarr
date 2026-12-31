@@ -10,8 +10,9 @@ without it, links are passed on by hand and accounts sign in without an address.
 
 Every mail goes through the queue, encrypted (the job holds the recipient and the link). Neither the address nor the
 link reaches a log, the audit log or an error message; a failed delivery is logged by its kind and code only.
-The queue is the database of the application, and no other: with a `QUEUE_CONNECTION` other than `database`, or a
-`DB_QUEUE_CONNECTION` that names another database, the web process and the worker refuse to start.
+The queue is the database of the application, and no other. With a `QUEUE_CONNECTION` other than `database`, or a
+`DB_QUEUE_CONNECTION` that names another database, the web container, `tesserarr:migrate`, the scheduler and the worker
+stop with a message that says which variable to change.
 
 Tesserarr keeps no copy of a sent mail, but the **mail account does**: over JMAP every mail is filed in the Sent folder
 of the sending account, with the recipient's address and, for a recipient without a PGP key, the link in plain text.
@@ -177,11 +178,13 @@ key cannot ask for the mail that confirms an address (the request is refused wit
 a passkey or an authenticator app), the notices to an account (a recovery link was issued, the address changes) are not
 sent, and the test mail is refused.
 
-**The notice about a recovery link** goes into the queue together with the link, so it is not lost when the web process
-ends right afterwards. The queue worker checks the key and sends it, and the audit log says how it ended:
-`mail.recovery_notice_sent`, `mail.withheld_no_key` (no key and **Do not send**, a held account, or a key that no longer
-encrypts, with the reason) or `mail.recovery_notice_failed` (no confirmed address, no mail account, or the queue gave
-it up, with the reason).
+**Security mails** (the notice about a recovery link, the confirmation link and the notice to the old address) go into
+the queue together with the change they are about, so they are not lost when the web process ends right afterwards.
+Every mail to an account ends with one entry in the audit log, with its kind: `mail.account_sent`,
+`mail.withheld_no_key` (no key and **Do not send**, a held account, or a key that cannot encrypt, with the reason) or
+`mail.account_failed` (no confirmed address, no mail account, or the queue gave it up, with the reason). When the
+confirmation link does not go out, the account page and the user page of an operator say so, with the reason; send it
+again from the account page.
 
 What applies when a mail is **sent** counts, not only what applied when it was queued. A waiting mail to an account is
 encrypted to the key the account has at that moment, also when another key or none was stored when it was queued, and it

@@ -24,6 +24,6 @@ final class WithheldNotice
         // A mailer that must not be asked for anything.
         expect($mail->send(Mockery::mock(Mailer::class)))->toBeNull()
             ->and(AuditEntry::query()->where('action', AuditAction::MailWithheldNoKey->value)->latest('id')->first()?->context)
-            ->toMatchArray(['kind' => 'recovery_notice', 'reason' => $reason]);
+            ->toMatchArray(['kind' => 'recovery_link_issued', 'reason' => $reason]);
     }
 }

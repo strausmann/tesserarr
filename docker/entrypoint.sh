@@ -35,7 +35,12 @@ case "$command" in
         # Warm the sign-in and, on the first run, write the setup code to the
         # log (tesserarr:start). A failure must not keep the server down: the
         # operator can still run `artisan tesserarr:setup-code`.
-        php /app/artisan tesserarr:start || echo "entrypoint: tesserarr:start failed; run 'artisan tesserarr:setup-code' for the first-run code" >&2
+        # Exit code 78 is a configuration the instance does not run with: the container stops, as `migrate` does.
+        php /app/artisan tesserarr:start || {
+            status=$?
+            [ "$status" -ne 78 ] || exit 78
+            echo "entrypoint: tesserarr:start failed; run 'artisan tesserarr:setup-code' for the first-run code" >&2
+        }
         serve
         ;;
     satellite)

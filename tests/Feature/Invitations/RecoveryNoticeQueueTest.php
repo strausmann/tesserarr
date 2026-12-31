@@ -58,7 +58,7 @@ function workNotice(): void
 function noticeEntries(): array
 {
     return AuditEntry::query()
-        ->whereIn('action', [AuditAction::RecoveryNoticeSent->value, AuditAction::RecoveryNoticeFailed->value, AuditAction::MailWithheldNoKey->value])
+        ->whereIn('action', [AuditAction::AccountMailSent->value, AuditAction::AccountMailFailed->value, AuditAction::MailWithheldNoKey->value])
         ->get()->map(fn (AuditEntry $entry) => [(string) $entry->getRawOriginal('action'), (array) $entry->context])->values()->all();
 }
 
@@ -84,7 +84,7 @@ it('stores the job with the link: nothing that happens after the commit can lose
 
     workNotice();
 
-    expect(sentNotices())->toBe(1)->and(noticeEntries())->toBe([['mail.recovery_notice_sent', []]]);
+    expect(sentNotices())->toBe(1)->and(noticeEntries())->toBe([['mail.account_sent', ['kind' => 'recovery_link_issued']]]);
 });
 
 it('keeps no job for a link that was rolled back', function () {
@@ -112,7 +112,7 @@ it('says why the notice was withheld', function (Closure $arrange, ?string $key,
     workNotice();
 
     expect(sentNotices())->toBe(0)
-        ->and(noticeEntries())->toBe([['mail.withheld_no_key', ['kind' => 'recovery_notice', 'reason' => $reason]]])
+        ->and(noticeEntries())->toEqual([['mail.withheld_no_key', ['kind' => 'recovery_link_issued', 'reason' => $reason, 'when' => 'sending']]])
         ->and(DB::table('jobs')->count())->toBe(0);
 })->with([
     'no key and the policy withholds' => [fn () => app(Settings::class)->set(WithoutKeyPolicy::SETTING, 'withhold', Actor::cli('test')), null, 'withhold'],
@@ -124,7 +124,7 @@ it('says that the notice was sent, without a key too', function () {
     noticedRecovery(null);
     workNotice();
 
-    expect(sentNotices())->toBe(1)->and(noticeEntries())->toBe([['mail.recovery_notice_sent', []]]);
+    expect(sentNotices())->toBe(1)->and(noticeEntries())->toBe([['mail.account_sent', ['kind' => 'recovery_link_issued']]]);
 });
 
 it('says that the queue gave the notice up when the check never ended, and that nothing went out', function () {
@@ -136,7 +136,7 @@ it('says that the queue gave the notice up when the check never ended, and that 
     expect(noticeEntries())->toBe([]);
     workNotice();
 
-    expect(sentNotices())->toBe(0)->and(noticeEntries())->toBe([['mail.recovery_notice_failed', ['reason' => 'key_check']]]);
+    expect(sentNotices())->toBe(0)->and(noticeEntries())->toBe([['mail.account_failed', ['kind' => 'recovery_link_issued', 'reason' => 'key_check']]]);
 });
 
 it('says right away when there is nothing to send the notice to', function (Closure $arrange, string $reason) {
@@ -148,7 +148,7 @@ it('says right away when there is nothing to send the notice to', function (Clos
     $arrange();
     app(InvitationService::class)->issue(Actor::user($operator), InvitationKind::Recovery, $target);
 
-    expect(noticeEntries())->toBe([['mail.recovery_notice_failed', ['reason' => $reason]]])->and(DB::table('jobs')->count())->toBe(0);
+    expect(noticeEntries())->toBe([['mail.account_failed', ['kind' => 'recovery_link_issued', 'reason' => $reason]]])->and(DB::table('jobs')->count())->toBe(0);
 })->with([
     'no confirmed address' => [fn () => null, 'no_address'],
     'no mail account' => [fn () => config(['mail.default' => 'log']), 'no_transport'],

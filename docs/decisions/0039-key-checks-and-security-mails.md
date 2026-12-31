@@ -27,8 +27,12 @@ with a bound that also covers mail, a busy account would lose the mails that pro
 4. Sealing a mail takes a slot, not the account's place. The one exception is the test mail, which a person seals
    inside their own request.
 5. A security mail (recovery notice, confirmation link, notice to the old address) is written to the queue in the
-   transaction of its cause and checked by the worker. It never fails because an account's place is taken.
-6. The queue is the database of the application; the central instance does not start with another one.
+   transaction of its cause and judged by the worker. It never fails because an account's place is taken.
+6. The queue is the database of the application. With another one the web container, `tesserarr:migrate`, the
+   scheduler and the worker stop at start.
+7. Every mail to an account ends with one entry in the audit log, written in one place for all mail classes: sent,
+   withheld with the reason, or given up with the reason. A confirmation link that does not go out is also said on the
+   account.
 
 ## Rejected alternatives
 
@@ -39,12 +43,13 @@ with a bound that also covers mail, a busy account would lose the mails that pro
 ## Consequences
 
 While a check of the account runs, an address change is not refused; the worker finds a key that cannot be used.
-The audit log records how the recovery notice ended.
+An address change can be accepted and its mails still not go out: the audit log and the account page say so.
 
 ## Enforced by
 
 `tests/Feature/Privacy/KeyCheckTurnEmailTest.php`, `tests/Feature/Invitations/RecoveryNoticeQueueTest.php`,
-`tests/Feature/Runtime/RequiredQueueTest.php`; the refusal inside a transaction is in `App\Mail\KeyCheck`.
+`tests/Feature/Runtime/RequiredQueueTest.php`, `tests/Feature/Mail/AccountMailOutcomeTest.php`; the refusal inside a
+transaction is in `App\Mail\KeyCheck`.
 
 ## Revisit when
 

@@ -12,6 +12,9 @@ interface EncryptableMail
 {
     public function isEncrypted(): bool;
 
+    /** The entry for an account whose mail is not queued at all (RecordsMailOutcome). */
+    public function withheldBeforeQueue(): void;
+
     /** The account the mail is for, or null (an invitee has none). */
     public function recipientAccount(): ?int;
 

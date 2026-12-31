@@ -5,6 +5,7 @@
 
 declare(strict_types=1);
 
+use App\Console\Commands\StartCommand;
 use App\Runtime\RequiredQueue;
 use Illuminate\Config\Repository;
 use Symfony\Component\Process\Process;
@@ -42,3 +43,15 @@ it('does not start a worker of the central instance with another queue', functio
     'sync' => ['sync', true],
     'the database' => ['database', false],
 ]);
+
+it('stops the start of the web process with the exit code the entrypoint ends on', function () {
+    $process = new Process([PHP_BINARY, 'artisan', 'tesserarr:start'], base_path(), [
+        'APP_ENV' => 'local',
+        'DB_PASSWORD' => (string) config('database.connections.pgsql.password'),
+        'QUEUE_CONNECTION' => 'redis',
+    ], null, 60);
+    $process->run();
+
+    expect($process->getExitCode())->toBe(StartCommand::BAD_CONFIGURATION)
+        ->and($process->getOutput().$process->getErrorOutput())->toContain('QUEUE_CONNECTION must be database');
+});

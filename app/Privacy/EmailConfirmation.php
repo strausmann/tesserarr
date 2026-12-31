@@ -232,7 +232,7 @@ final class EmailConfirmation
                 // A new link replaces every older one of the account.
                 $this->db->table('email_confirmations')->where('user_id', $user->id)->whereNull('used_at')->update(['used_at' => $now]);
                 $token = rtrim(strtr(base64_encode(random_bytes(self::TOKEN_BYTES)), '+/', '-_'), '=');
-                $this->db->table('email_confirmations')->insert([
+                $confirmation = (int) $this->db->table('email_confirmations')->insertGetId([
                     'user_id' => $user->id,
                     'email_bidx' => $linkBidx,
                     'token_hash' => hash('sha256', $token),
@@ -242,7 +242,7 @@ final class EmailConfirmation
 
                 $this->audit->record(AuditAction::EmailRequested, $by, $user, ['resent' => $ownReservation]);
 
-                $this->queueMails($user->fresh() ?? $user, $email, $token, $row->email_confirmed_at !== null && ! $ownReservation);
+                $this->queueMails($user->fresh() ?? $user, $email, $token, $confirmation, $row->email_confirmed_at !== null && ! $ownReservation);
 
                 return null;
             }, self::ATTEMPTS);
@@ -258,7 +258,7 @@ final class EmailConfirmation
      * the notice to the confirmed address never waits for the link to the new one. No key is checked here (the
      * worker seals them).
      */
-    private function queueMails(User $fresh, string $email, string $token, bool $changes): void
+    private function queueMails(User $fresh, string $email, string $token, int $confirmation, bool $changes): void
     {
         $old = $fresh->confirmedEmail();
         if ($changes && $old !== null) {
@@ -269,7 +269,7 @@ final class EmailConfirmation
             self::LINK_MINUTES,
             $fresh->username,
             $fresh->pgp_public_key,
-        ))->forAccount($fresh->id));
+        ))->forAccount($fresh->id)->forConfirmation($confirmation));
     }
 
     /**

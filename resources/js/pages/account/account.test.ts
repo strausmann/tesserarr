@@ -241,6 +241,28 @@ describe('My account', () => {
         expect(button('account.email.release')).toBeUndefined();
     });
 
+    it.each(['check', 'delivery', 'key', 'no_key'])(
+        'says that the link could not be sent (%s) and offers to send it again',
+        async (undelivered) => {
+            await render(
+                Index,
+                indexProps({
+                    email: {
+                        ...noEmail,
+                        pending: 'next@example.org',
+                        pending_until: '2026-11-28T10:00:00+00:00',
+                        undelivered,
+                    },
+                }),
+            );
+
+            expect(
+                document.querySelector('[role="alert"]')?.textContent,
+            ).toContain(`account.email.undelivered.${undelivered}`);
+            expect(button('account.email.resend')).toBeDefined();
+        },
+    );
+
     it('shows the field error and the recent activity with a link to all of it', async () => {
         await render(
             Index,

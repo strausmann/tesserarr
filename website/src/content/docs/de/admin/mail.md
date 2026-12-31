@@ -11,8 +11,9 @@ einrichtest (`/settings/mail`, **Mail & PGP** unter „Verwaltung“ in der Navi
 Jede Mail läuft über die Warteschlange, verschlüsselt (der Auftrag enthält Empfänger und Link). Weder Adresse noch Link
 landen in einem Log, im Protokoll oder in einer Fehlermeldung; eine gescheiterte Zustellung wird nur mit Art und Code
 protokolliert.
-Die Warteschlange ist die Datenbank der Anwendung und nichts anderes: Mit einer anderen `QUEUE_CONNECTION` als
-`database` oder einer `DB_QUEUE_CONNECTION`, die eine andere Datenbank nennt, starten Web-Prozess und Worker nicht.
+Die Warteschlange ist die Datenbank der Anwendung und nichts anderes. Mit einer anderen `QUEUE_CONNECTION` als
+`database` oder einer `DB_QUEUE_CONNECTION`, die eine andere Datenbank nennt, brechen Web-Container,
+`tesserarr:migrate`, Scheduler und Worker mit einer Meldung ab, die die zu ändernde Variable nennt.
 
 Tesserarr bewahrt keine Kopie einer verschickten Mail auf, wohl aber **das Mailkonto**: Über JMAP landet jede Mail im
 Ordner „Gesendet“ des Sendekontos, mit der Adresse des Empfängers und, bei einem Empfänger ohne PGP-Schlüssel, dem Link
@@ -195,12 +196,13 @@ abgelehnt, zuerst einen Schlüssel zu hinterlegen, wofür es einen Passkey oder 
 Hinweise an ein Konto (ein Wiederherstellungslink wurde ausgestellt, die Adresse ändert sich) werden nicht verschickt,
 und die Testmail wird abgelehnt.
 
-**Der Hinweis auf einen Wiederherstellungslink** kommt zusammen mit dem Link in die Warteschlange und geht deshalb nicht
-verloren, wenn der Web-Prozess gleich danach endet. Der Warteschlangen-Worker prüft den Schlüssel und sendet ihn, und
-das Audit-Protokoll nennt den Ausgang: `mail.recovery_notice_sent`, `mail.withheld_no_key` (kein Schlüssel und **Nicht
-senden**, ein zurückgehaltenes Konto oder ein Schlüssel, der nicht mehr verschlüsselt, mit Grund) oder
-`mail.recovery_notice_failed` (keine bestätigte Adresse, kein Mailkonto oder von der Warteschlange aufgegeben, mit
-Grund).
+**Sicherheitsmails** (der Hinweis auf einen Wiederherstellungslink, der Bestätigungslink und der Hinweis an die alte
+Adresse) kommen zusammen mit der Änderung, um die es geht, in die Warteschlange und gehen deshalb nicht verloren, wenn
+der Web-Prozess gleich danach endet. Jede Mail an ein Konto endet mit einem Eintrag im Audit-Protokoll, mit ihrer Art:
+`mail.account_sent`, `mail.withheld_no_key` (kein Schlüssel und **Nicht senden**, ein zurückgehaltenes Konto oder ein
+Schlüssel, der nicht verschlüsseln kann, mit Grund) oder `mail.account_failed` (keine bestätigte Adresse, kein
+Mailkonto oder von der Warteschlange aufgegeben, mit Grund). Geht der Bestätigungslink nicht hinaus, sagen das die
+Kontoseite und die Benutzerseite eines Betreibers, mit Grund; sende ihn auf der Kontoseite erneut.
 
 Es zählt, was beim **Versand** gilt, nicht nur, was beim Einreihen galt. Eine wartende Mail an ein Konto wird an den
 Schlüssel verschlüsselt, den das Konto in diesem Moment hat, auch wenn beim Einreihen ein anderer oder keiner

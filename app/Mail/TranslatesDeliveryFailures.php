@@ -29,7 +29,12 @@ trait TranslatesDeliveryFailures
                 return null;
             }
 
-            return parent::send($mailer);
+            $sent = parent::send($mailer);
+            if ($sent !== null) {
+                $this->recordSent();
+            }
+
+            return $sent;
         } catch (TransportExceptionInterface $e) {
             throw MailDeliveryFailed::from($e);
         } catch (KeyCheckFailed) {

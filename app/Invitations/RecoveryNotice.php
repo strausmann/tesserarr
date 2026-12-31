@@ -45,7 +45,7 @@ final class RecoveryNotice
         }
         $address = $user->confirmedEmail();
         if ($address === null || ! $this->transport->hasTransport()) {
-            $this->audit->record(AuditAction::RecoveryNoticeFailed, $by, $user, ['reason' => $address === null ? 'no_address' : 'no_transport'], AuditOutcome::Denied);
+            $this->audit->record(AuditAction::AccountMailFailed, $by, $user, ['kind' => 'recovery_link_issued', 'reason' => $address === null ? 'no_address' : 'no_transport'], AuditOutcome::Denied);
 
             return;
         }

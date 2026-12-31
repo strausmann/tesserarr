@@ -214,7 +214,7 @@ it('binds a recovery invitation to the existing user and keeps grants and audit 
         ->and($sam->identities()->pluck('subject')->sort()->values()->all())->toBe(['new-device', 'old'])
         // The third entry: the account has no confirmed address, so the notice about the link could not go out.
         ->and(AuditEntry::query()->count())->toBe($history + 3)
-        ->and(AuditEntry::query()->where('action', AuditAction::RecoveryNoticeFailed->value)->latest('id')->first()?->context)->toBe(['reason' => 'no_address']);
+        ->and(AuditEntry::query()->where('action', AuditAction::AccountMailFailed->value)->latest('id')->first()?->context)->toBe(['kind' => 'recovery_link_issued', 'reason' => 'no_address']);
 });
 
 it('logs identity, method, time and source address of every redemption', function () {
