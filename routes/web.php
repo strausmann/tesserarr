@@ -89,6 +89,8 @@ Route::get('auth/plex/callback', [PlexLoginController::class, 'callback'])->midd
 // (HeaderAuthMiddleware). The redeem page hands its token over by POST (body,
 // never the URL); the entry uses it once.
 Route::get('auth/header', [HeaderLoginController::class, 'enter'])->middleware(['throttle:header-entry', HeaderAuthMiddleware::class])->name('header.enter');
+// From a signed-in account to the one the portal names, after the person confirmed it.
+Route::post('auth/header/switch', [HeaderLoginController::class, 'switchAccount'])->middleware(['auth', 'throttle:header-entry', HeaderAuthMiddleware::class])->name('header.switch');
 Route::post('auth/header/invitation', [HeaderLoginController::class, 'invitation'])->middleware('throttle:header-invitation')->name('header.invitation');
 
 Route::middleware('guest')->group(function () {

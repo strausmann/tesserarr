@@ -27,10 +27,10 @@ export default defineConfig({
     },
     projects: [
         { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-        // What a browser keeps in its history differs between engines: that spec runs in Firefox too.
+        // What a browser keeps in its history, and how it isolates origins, differs between engines: these run in Firefox too.
         {
             name: 'firefox',
-            testMatch: '**/history.spec.ts',
+            testMatch: '**/{history,origin-isolation}.spec.ts',
             use: { ...devices['Desktop Firefox'] },
         },
     ],

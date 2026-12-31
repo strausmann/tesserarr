@@ -7,7 +7,7 @@ The image serves plain HTTP on port `8080`. In front of it belongs a reverse pro
 Caddy, Traefik or nginx.
 
 - Forward the whole host to port `8080` of the `web` container, WebSocket upgrades included: live updates use them, under
-  the path `/app`, which the web server forwards to the `reverb` container. The proxy needs no rule of its own for it.
+  the path `/app`, which the web server forwards to the `reverb` container. The proxy needs no rule of its own for it. Forwarded is exactly `/app/<app key>` as sent: letters, digits, `.`, `_`, `~`, `+`, `=` and `-`; anything else under `/app`, encoded dots and slashes included, answers 404.
 - Pass the client address in `X-Forwarded-For` and list the proxy in `TESSERARR_TRUSTED_PROXIES`, so the access log and
   the sign-in throttling see the real address ([configuration](/tesserarr/install/configuration/)).
 - Set `APP_URL` to the public `https://` address.

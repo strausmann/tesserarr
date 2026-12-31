@@ -13,6 +13,8 @@
 #   5. the routes of the browser tests are absent: no marker, no route file,
 #      no controller in the class map, and every route of routes/testing.php
 #      answers 404 even with APP_ENV=testing and TESSERARR_E2E_LOGIN=true
+#   6. the proxy forwards /app/<app key> to Reverb and nothing else: encoded
+#      dots and slashes, extra segments and Reverb's own API answer 404
 set -euo pipefail
 
 image="${1:-tesserarr:dev}"
@@ -87,4 +89,23 @@ for route in $routes; do
     done
     [ "$status" = 404 ] || fail "/$route answered $status with APP_ENV=testing, expected 404"
     echo "ok: /$route answers 404 with APP_ENV=testing and TESSERARR_E2E_LOGIN=true"
+done
+
+# No Reverb runs here, so a request the proxy forwards answers 502.
+status="$(docker exec "$web" curl -s -o /dev/null -w '%{http_code}' --path-as-is 'http://127.0.0.1:8080/app/smoke-key?protocol=7')"
+[ "$status" = 502 ] || fail "/app/<key> answered $status, expected 502 (forwarded to Reverb, which does not run here)"
+echo "ok: /app/<key> is forwarded to Reverb"
+status="$(docker exec "$web" curl -s -o /dev/null -w '%{http_code}' --path-as-is 'http://127.0.0.1:8080/app/smoke+key=')"
+[ "$status" = 502 ] || fail "a key with + and = answered $status, expected 502"
+# Below /app as the server reads the path: refused by the proxy itself.
+for path in /app /app/ /app/key/extra /app//key /app/key%2e /%61pp/key /app/key%2F..%2Fapps /x/..%2Fapp%2Fkey; do
+    status="$(docker exec "$web" curl -s -o /dev/null -w '%{http_code}' --path-as-is "http://127.0.0.1:8080$path")"
+    [ "$status" = 404 ] || fail "$path answered $status, expected 404"
+    echo "ok: $path answers 404"
+done
+# Read as a path outside /app, so PHP answers it: whatever it says, not Reverb (502 here).
+for path in /app/..%2Fapps%2F1%2Fevents /app/%2e%2e/apps/1/events /app/key/../../apps/1/events /apps/1/events; do
+    status="$(docker exec "$web" curl -s -o /dev/null -w '%{http_code}' --path-as-is "http://127.0.0.1:8080$path")"
+    [ "$status" != 502 ] || fail "$path was forwarded to Reverb"
+    echo "ok: $path is not forwarded ($status)"
 done

@@ -581,7 +581,8 @@ describe('the settings of the environment', function () {
             ->and($output)->toContain('TESSERARR_HEADER_AUTH_SECRET must be at least 32 bytes')
             ->not->toContain($secret);
     })->with([
-        'one byte' => ['x', false],
+        // A control byte: no output of the start holds it by chance, as it would a letter.
+        'one byte' => ["\x01", false],
         'thirty-one bytes' => [str_repeat('s', 31), false],
         'thirty-two bytes' => [str_repeat('s', 32), true],
         'not set' => ['', true],

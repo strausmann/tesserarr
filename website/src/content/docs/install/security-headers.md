@@ -14,6 +14,8 @@ Every answer of the instance carries security headers. The decision and its reas
 | `X-Content-Type-Options` | `nosniff` | the browser never guesses a type, files included |
 | `X-Frame-Options` | `DENY` | the same as `frame-ancestors 'none'` for old browsers |
 | `Referrer-Policy` | `same-origin` | a link to another site carries no `Referer`, so no invitation or recovery link leaves the instance |
+| `Cross-Origin-Resource-Policy` | `same-origin` | no page of another origin loads an answer of the application (an image, a script, a `fetch` without CORS) |
+| `Cross-Origin-Opener-Policy` | `same-origin`, on pages; only over https (by `APP_URL` or the request) and on `localhost`, a browser ignores it elsewhere | a page of another origin that opened one of ours holds no handle on that window |
 | `Permissions-Policy` | sensors, camera, microphone, location and the like off; passkeys and the clipboard on for this origin | the interface asks for nothing else |
 | `Strict-Transport-Security` | only if you ask for it, see below | off as shipped |
 
