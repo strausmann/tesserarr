@@ -209,6 +209,14 @@ describe('MediaShareNew', () => {
             expect(noted(), path).toBe(false);
         }
 
+        // The note shares the block of its field: empty, it adds no gap to the form.
+        const status = document.querySelector(
+            '#tr-media-share-create p[role=status]',
+        )!;
+        expect(status.parentElement!.contains(root)).toBe(true);
+        expect(status.parentElement!.id).not.toBe('tr-media-share-create');
+        expect(status.classList.contains('mt-2')).toBe(false);
+
         type('/srv/media');
         document
             .querySelector<HTMLFormElement>('#tr-media-share-create')!

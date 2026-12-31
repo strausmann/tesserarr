@@ -10,6 +10,7 @@ use App\Audit\AuditEntry;
 use App\Audit\AuditOutcome;
 use App\Authorization\Permission;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 /*
 | Account ids are sequential. Who may issue invitations but not see the
@@ -45,6 +46,25 @@ it('logs the refused attempt on an account that exists', function () {
     $entry = AuditEntry::query()->where('action', AuditAction::InvitationIssued->value)->sole();
     expect($entry->outcome)->toBe(AuditOutcome::Denied);
 });
+
+it('takes the same queries for an unknown account as for one the actor may not recover', function (array $permissions) {
+    $actor = accountWithCustomRole(...$permissions);
+    $operator = User::factory()->operator()->create();
+    $queries = function (int $id) use ($actor): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->actingAs($actor)->postJson('/api/v1/app/invitations', ['user' => $id])->assertStatus(422);
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    $queries($this->unknown);
+
+    expect($queries($operator->id))->toBe($queries($this->unknown));
+})->with([
+    'who may only invite' => [[Permission::InvitationsCreate]],
+    'who may also manage accounts' => [[Permission::InvitationsCreate, Permission::UsersManage]],
+]);
 
 it('keeps the recovery of an account for who may recover it without seeing the list', function () {
     $actor = accountWithCustomRole(Permission::InvitationsCreate, Permission::UsersManage, Permission::CatalogBrowse);

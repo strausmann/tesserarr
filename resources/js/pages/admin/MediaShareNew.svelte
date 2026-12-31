@@ -201,22 +201,29 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 error={errors.name ?? null}
                 required
             />
-            <Field
-                purpose="identifier"
-                label={t('media_shares.root_label')}
-                bind:value={root}
-                hint={t('media_shares.root_hint')}
-                placeholder="/srv/media/series"
-                error={errors.root_path ?? errors.site_type ?? null}
-                required
-            />
-            <p class="tr-sub" role="status">
-                {overlapping
-                    ? t('media_shares.plex.hint.overlaps_share', {
-                          name: overlapping.name,
-                      })
-                    : ''}
-            </p>
+            <!-- The note belongs to the field: empty, it takes no gap of its own. -->
+            <div>
+                <Field
+                    purpose="identifier"
+                    label={t('media_shares.root_label')}
+                    bind:value={root}
+                    hint={t('media_shares.root_hint')}
+                    placeholder="/srv/media/series"
+                    error={errors.root_path ?? errors.site_type ?? null}
+                    required
+                />
+                <p
+                    class="tr-sub"
+                    class:mt-2={overlapping !== undefined}
+                    role="status"
+                >
+                    {overlapping
+                        ? t('media_shares.plex.hint.overlaps_share', {
+                              name: overlapping.name,
+                          })
+                        : ''}
+                </p>
+            </div>
             <Segmented
                 id="tr-media-share-kind"
                 label={t('media_shares.content_kind')}

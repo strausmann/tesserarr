@@ -38,6 +38,9 @@ beiden vorgegebenen Rollen lässt sich ändern oder löschen, auch nicht mit `ro
 `catalog.browse` und `tokens.manage_own` gilt als Verwaltungsrecht: Ein Konto mit einem davon sieht die Navigation des
 Betreibers.
 
+Konto-IDs werden fortlaufend vergeben. Ohne `users.view` antwortet ein Konto, auf das man nicht zugreifen darf, deshalb
+wie eines, das es nicht gibt: Keine Antwort sagt, ob eine ID vergeben ist.
+
 ## Eigene Rollen
 
 Unter *Rollen und Rechte* legst du eine Rolle an, kreuzt ihre Rechte an und speicherst. Ankreuzen kannst du nur Rechte,

@@ -31,6 +31,8 @@ Freigabe, überschneidet eine Freigabe, gesperrt, nicht erlaubt oder doppelt in 
   Freigabe in oder über einer anderen ist erlaubt und wird markiert. Sie enthält dann auch die Ordner der anderen, eine
   Berechtigung auf der äußeren Freigabe reicht also auch dorthin. Der Import markiert eine solche Zeile als
   **Überschneidet**; das Formular von Hand sagt es unter dem Ordnerfeld und noch einmal nach dem Anlegen.
+  Unter dem Feld wird nur der getippte Text verglichen: Ein Pfad über einen symbolischen Link wird erst nach dem
+  Anlegen genannt.
 - Systemordner (`/etc`, `/usr`, `/proc` und andere) und die Ordner von Tesserarr selbst (Anwendung, Speicher, Datenbank,
   Sicherungen) sind für Freigaben gesperrt, samt allem darüber und darunter, im Import und im Formular von Hand.
   `TESSERARR_SHARE_ROOTS` beschränkt Freigaben auf die Ordner, die du nennst ([Konfiguration](/tesserarr/de/install/configuration/)).
