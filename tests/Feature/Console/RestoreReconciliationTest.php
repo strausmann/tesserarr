@@ -1218,6 +1218,46 @@ it('holds mail back when today\'s key cannot be taken over, until a key is store
     expect(mailsPlain(User::query()->findOrFail($user->id)))->toBeTrue();
 })->with(['unreadable', 'revoked']);
 
+// Every way an account can differ today from a backup that holds a key for it (ADR-0034, rule 10): unless its owner
+// gave the key up, it comes back with a key or with its unencrypted mail held back.
+it('never brings an account back without its key and without holding its mail', function (string $today, ?string $key, bool $held) {
+    $user = account('private');
+    storeKey($user, 'armored-old', 'ABAB000000000000000000000000000000000007');
+    takeBackup($this->live, $this->snapshot);
+    $row = DB::table('users')->where('id', $user->id);
+    match ($today) {
+        'same', 'not compared' => null,
+        'replaced' => storeKey($user, 'armored-new', 'CDCD000000000000000000000000000000000008'),
+        'revoked' => $user->forceFill(['pgp_public_key' => 'armored-new', 'pgp_key_facts' => json_encode(['reason' => 'revoked', 'fingerprint' => null, 'expires_at' => null, 'encryption_key_id' => null])])->save(),
+        'unreadable' => $row->update(['pgp_public_key' => 'no ciphertext', 'pgp_key_facts' => null]),
+        'removed by its owner' => storeKey($user, null),
+        'taken out by an earlier restore' => $row->update(['pgp_public_key' => null, 'pgp_key_facts' => null, 'mail_held_at' => now()]),
+        'account removed' => $row->delete(),
+        'number taken by another account' => $row->update(['created_at' => now()->addMinute(), 'pgp_public_key' => null, 'pgp_key_facts' => null]),
+    };
+
+    $output = restoreOutput($today === 'not compared' ? ['--without-comparison' => true] : []);
+
+    DB::purge('rec');
+    $restored = User::query()->findOrFail($user->id);
+    expect($restored->pgp_public_key)->toBe($key)
+        ->and($restored->mail_held_at !== null)->toBe($held)
+        ->and(str_contains($output, 'Unencrypted mail held back: #'.$user->id.' private'))->toBe($held);
+    if ($today !== 'removed by its owner') {
+        expect($restored->pgp_public_key !== null || ! mailsPlain($restored))->toBeTrue();
+    }
+})->with([
+    ['same', 'armored-old', false],
+    ['not compared', 'armored-old', false],
+    ['replaced', 'armored-new', false],
+    ['revoked', null, true],
+    ['unreadable', null, true],
+    ['removed by its owner', null, false],
+    ['taken out by an earlier restore', null, true],
+    ['account removed', null, true],
+    ['number taken by another account', null, true],
+]);
+
 it('holds mail back where the backup is from before PGP keys could be stored', function () {
     storeKey($this->operator, 'armored-new');
     olderBackup($this->snapshot, '2026_11_27_100000');

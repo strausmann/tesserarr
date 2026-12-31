@@ -66,7 +66,6 @@ final readonly class RestoreOutcome
             $found[] = sprintf(
                 match ($row['why']) {
                     'removed' => '  PGP key taken out, removed since the backup: #%d %s%s',
-                    'account' => '  PGP key taken out, account removed since the backup: #%d %s%s',
                     'replaced' => '  PGP key of today taken over, replaced since the backup: #%d %s%s',
                     'added' => '  PGP key of today taken over, set up since the backup: #%d %s%s',
                     'held' => '  Unencrypted mail held back: #%d %s%s. The Account page of the account says how to end that.',
