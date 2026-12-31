@@ -7,6 +7,9 @@ declare(strict_types=1);
 
 namespace App\Invitations;
 
+use App\Audit\Actor;
+use App\Audit\AuditAction;
+use App\Audit\AuditLogger;
 use App\Mail\InvalidRecipientKey;
 use App\Mail\OutgoingMail;
 use App\Mail\RecipientKey;
@@ -20,7 +23,8 @@ use App\Settings\SettingsRegistry;
  * Every recovery link is announced to the confirmed address of the account it
  * opens, whoever issued it and however it is passed on (ADR-0030). The mail
  * has no link. Without a confirmed address or a transport nothing is sent; a
- * key that no longer encrypts withholds it, like every other mail.
+ * key that no longer encrypts withholds it, like every other mail, and the audit log says so. A check that did
+ * not come to an end says nothing about the key: the mail is queued and the worker checks again.
  */
 final class RecoveryNotice
 {
@@ -28,9 +32,10 @@ final class RecoveryNotice
         private readonly OutgoingMail $mail,
         private readonly AccountEmailPolicy $transport,
         private readonly SettingsRegistry $settings,
+        private readonly AuditLogger $audit,
     ) {}
 
-    public function send(int $userId): void
+    public function send(int $userId, Actor $by): void
     {
         $user = User::query()->find($userId);
         $address = $user?->confirmedEmail();
@@ -39,8 +44,10 @@ final class RecoveryNotice
         }
         if ($user->pgp_public_key !== null) {
             try {
-                RecipientKey::fromArmored($user->pgp_public_key);
-            } catch (InvalidRecipientKey) {
+                RecipientKey::assertUsable($user->pgp_public_key);
+            } catch (InvalidRecipientKey $invalid) {
+                $this->audit->record(AuditAction::MailWithheldNoKey, $by, $user, ['kind' => 'recovery_notice', 'reason' => $invalid->reason]);
+
                 return;
             }
         }

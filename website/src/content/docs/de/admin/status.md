@@ -18,7 +18,8 @@ dem Handy sind die Tabellen Listen aus Zeilen; jede Zeile öffnet ihre Seite.
 ### Alle testen
 
 **Alle testen** (auf dem Handy **Alle Dienste testen**) testet jede Verbindung nacheinander im Hintergrund. Der Knopf ist
-für ein Konto mit dem Recht `connections.manage`; andere sehen ihn nicht.
+für ein Konto mit dem Recht `connections.manage`; andere sehen ihn nicht. Ein Lauf endet vor seinem nächsten Schritt,
+wenn das Konto, das ihn gestartet hat, gesperrt oder wiederhergestellt wird oder dieses Recht verliert.
 
 - Ein Lauf zur Zeit, vom Klick bis zu seinem Ende: Der Knopf ist sofort für alle zu, und eine zweite Anfrage wird
   abgelehnt (HTTP 409). Die Seite antwortet gleich auf den Klick (**Der Test wird gestartet …**), sagt dann, dass der Lauf

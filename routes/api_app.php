@@ -99,7 +99,7 @@ Route::delete('media-shares/plex/{slug}/prefixes/{prefix}', [PlexShareProposalCo
 Route::get('catalog/shares/{share}/level', [CatalogController::class, 'level'])->whereNumber('share')->middleware('can:catalog.browse')->name('catalog.level');
 // The search behind the magnifier of the phone: folder names over every share the account sees, cut by the grant gate.
 Route::get('catalog/search', [CatalogController::class, 'find'])->middleware(['can:catalog.browse', 'throttle:60,1,catalog.search'])->name('catalog.search');
-Route::get('catalog/plex-libraries', PlexLibraryController::class)->middleware('can:catalog.browse')->name('catalog.plex');
+Route::get('catalog/plex-libraries', PlexLibraryController::class)->middleware(['can:catalog.browse', 'throttle:30,1,catalog.plex'])->name('catalog.plex');
 Route::get('shares/{share}/folders/search', [CatalogController::class, 'search'])->whereNumber('share')->middleware(['can:grants.manage', 'throttle:60,1,shares.search'])->name('shares.search');
 // Reads one folder of the share again in full (a long run: the page waits for it).
 Route::post('shares/{share}/rescan', [ShareIndexController::class, 'rescan'])->whereNumber('share')->middleware(['can:grants.manage', 'throttle:10,1,shares.rescan'])->defaults('audited', true)->name('shares.rescan');

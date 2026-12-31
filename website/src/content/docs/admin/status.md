@@ -18,7 +18,8 @@ tables are lists of rows; every row opens its page.
 ### Test all
 
 **Test all** (**Test all services** on a phone) tests every connection one after the other, in the background. It is
-for an account with the permission `connections.manage`; others do not see the button.
+for an account with the permission `connections.manage`; others do not see the button. A run ends before its next step
+when the account that started it is locked or recovered, or loses that permission.
 
 - One run at a time, from the click until it ends: the button is shut for everybody at once and a second request is
   refused (HTTP 409). The page answers the click immediately (**Starting the test …**), then says that the run waits

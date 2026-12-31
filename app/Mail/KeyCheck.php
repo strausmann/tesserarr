@@ -26,7 +26,7 @@ use Symfony\Component\Process\Process;
  * The process gets an empty environment but for KEPT: it reads input from
  * outside and needs none of the secrets of this one. No more than SLOTS run at
  * once for the web requests, and as many for the console and the queue, so
- * that requests cannot take the worker's turn, and one of them per signed-in account.
+ * that requests cannot take the worker's turn, and one of their key checks per signed-in account.
  */
 final class KeyCheck
 {
@@ -59,7 +59,13 @@ final class KeyCheck
      */
     public function facts(#[SensitiveParameter] string $armored): KeyFacts
     {
-        return $this->work($armored, 'probe')[0];
+        $turn = $this->turn();
+
+        try {
+            return $this->work($armored, 'probe')[0];
+        } finally {
+            $turn?->release();
+        }
     }
 
     /**
@@ -84,22 +90,6 @@ final class KeyCheck
      * @throws KeyCheckFailed
      */
     private function work(#[SensitiveParameter] string $armored, #[SensitiveParameter] string $message): array
-    {
-        $turn = $this->turn();
-
-        try {
-            return $this->inSlot($armored, $message);
-        } finally {
-            $turn?->release();
-        }
-    }
-
-    /**
-     * @return array{KeyFacts, ?string}
-     *
-     * @throws KeyCheckFailed
-     */
-    private function inSlot(#[SensitiveParameter] string $armored, #[SensitiveParameter] string $message): array
     {
         $slot = $this->slot();
 
@@ -132,7 +122,8 @@ final class KeyCheck
     }
 
     /**
-     * A signed-in account has one check at a time: however many requests it sends at once, the other slots stay free
+     * A signed-in account has one check of a key at a time (facts(); sealing a mail is not counted): however many
+     * requests it sends at once, the other slots stay free
      * for others. Refused at once, without waiting. Nobody is signed in on the console and in the queue.
      *
      * @throws KeyCheckFailed when a check of this account runs already

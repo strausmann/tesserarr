@@ -205,16 +205,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // task 19): the overview, and a page for one connection under its slug. Testing and the Plex sign-in go through /api/v1/app.
     Route::get('connections', [ConnectionController::class, 'index'])->middleware('can:connections.view')->name('connections.index');
     Route::get('admin/connections/new/{kind}', [ConnectionController::class, 'create'])->middleware('can:connections.manage')->name('connections.create');
-    Route::post('admin/connections', [ConnectionController::class, 'store'])->middleware('can:connections.manage')->defaults('audited', true)->name('connections.store');
+    Route::post('admin/connections', [ConnectionController::class, 'store'])->middleware(['can:connections.manage', 'throttle:30,1,connection-test'])->defaults('audited', true)->name('connections.store');
     Route::get('admin/connections/{connection}', [ConnectionController::class, 'show'])->where('connection', ConnectionController::SLUG_PATTERN)->middleware('can:connections.view')->name('connections.show');
-    Route::put('admin/connections/{connection}', [ConnectionController::class, 'update'])->where('connection', ConnectionController::SLUG_PATTERN)->middleware('can:connections.manage')->defaults('audited', true)->name('connections.update');
+    Route::put('admin/connections/{connection}', [ConnectionController::class, 'update'])->where('connection', ConnectionController::SLUG_PATTERN)->middleware(['can:connections.manage', 'throttle:30,1,connection-test'])->defaults('audited', true)->name('connections.update');
     Route::delete('admin/connections/{connection}', [ConnectionController::class, 'destroy'])->where('connection', ConnectionController::SLUG_PATTERN)->middleware('can:connections.manage')->defaults('audited', true)->name('connections.destroy');
 
     // The status page (Status.dc.html, task 19: connections and migration backups; the self-test has its own page, task 23).
     Route::get('status', StatusController::class)->middleware('can:status.view')->name('status');
 
     // The self-test (task 23): the checks of `artisan tesserarr:selftest`, read-only, behind the same permission.
-    Route::get('admin/selftest', SelfTestController::class)->middleware('can:status.view')->name('selftest');
+    Route::get('admin/selftest', SelfTestController::class)->middleware(['can:status.view', 'throttle:20,1,selftest'])->name('selftest');
 
     // The guided setup (task 22a, Setup.dc.html): what the first run still lacks, one step at a time. Each step opens a
     // page that exists anyway and asks for its permissions; the routes here need the operator's `settings.manage`.
@@ -237,7 +237,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('settings/sign-in/oidc/{provider}', [OidcProviderController::class, 'destroy'])->whereNumber('provider')->middleware('can:login_methods.manage')->defaults('audited', true)->name('settings.oidc.destroy');
     // The logo of a provider: uploaded on its own (multipart, a body limit just above the largest logo).
     Route::post('settings/sign-in/oidc/{provider}/logo', [OidcProviderController::class, 'uploadLogo'])->whereNumber('provider')
-        ->middleware(['can:login_methods.manage', LimitRequestBody::ALIAS.':'.OidcProviderLogos::BODY_LIMIT.','.LimitRequestBody::ALLOW_MULTIPART])->defaults('audited', true)->name('settings.oidc.logo.store');
+        ->middleware(['can:login_methods.manage', 'throttle:10,1,settings.oidc.logo.store', LimitRequestBody::ALIAS.':'.OidcProviderLogos::BODY_LIMIT.','.LimitRequestBody::ALLOW_MULTIPART])->defaults('audited', true)->name('settings.oidc.logo.store');
     // Plex sign-in (task 14): the switch and the trust of the method.
     Route::put('settings/sign-in/plex', [PlexSettingsController::class, 'update'])->middleware('can:login_methods.manage')->defaults('audited', true)->name('settings.plex.update');
     // Header sign-in (task 15): the switch and the trust of the method.
@@ -272,6 +272,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
 // generated from the running code. For accounts that may hold API tokens;
 // config/scramble.php puts the document route behind the same check.
 Route::get('docs/api', ScalarController::class)->middleware(['auth', 'can:tokens.manage_own'])->name('api-reference');
-Scramble::registerJsonSpecificationRoute('docs/api/openapi.json')->name('api-reference.document');
+Scramble::registerJsonSpecificationRoute('docs/api/openapi.json')->name('api-reference.document')->middleware('throttle:20,1,api-reference.document');
 
 require __DIR__.'/settings.php';

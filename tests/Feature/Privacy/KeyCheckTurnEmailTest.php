@@ -6,13 +6,19 @@
 declare(strict_types=1);
 
 use App\Audit\Actor;
+use App\Audit\AuditAction;
+use App\Audit\AuditEntry;
+use App\Invitations\InvitationKind;
+use App\Invitations\InvitationService;
 use App\Mail\ConfirmEmailMail;
 use App\Mail\KeyCheck;
+use App\Mail\RecoveryLinkIssuedMail;
 use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Privacy\EmailConfirmation;
 use App\Settings\Settings;
+use Database\Seeders\RolesSeeder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Tests\Support\Mail\TestKeys;
@@ -89,4 +95,46 @@ it('lets the next request through once the check of the account has ended, and n
     foreach (['sam@example.invalid', 'kim@example.invalid'] as $email) {
         $this->actingAs($this->user)->from('/account')->put('/account/email', ['email' => $email])->assertSessionHasNoErrors();
     }
+});
+
+/** A recovery link issued by a signed-in operator for an account with a confirmed address and the stored $key. */
+function recoveryLinkWithKey(string $key, ?Closure $before = null): void
+{
+    (new RolesSeeder)->run();
+    $operator = User::factory()->operator()->create();
+    $target = User::factory()->withConfirmedEmail('sam@example.invalid')->create();
+    $target->forceFill(['pgp_public_key' => trim($key)])->save();
+    test()->actingAs($operator);
+    $before?->__invoke($operator);
+    app(InvitationService::class)->issue(Actor::user($operator), InvitationKind::Recovery, $target);
+}
+
+it('announces a recovery link also when the key could not be checked just now: the worker checks again', function (Closure $busy) {
+    recoveryLinkWithKey($this->public, $busy);
+
+    Mail::assertQueued(RecoveryLinkIssuedMail::class, fn (RecoveryLinkIssuedMail $mail) => $mail->hasTo('sam@example.invalid') && $mail->isEncrypted());
+    expect(AuditEntry::query()->where('action', AuditAction::MailWithheldNoKey->value)->count())->toBe(0);
+})->with([
+    'a check of the issuer runs already' => [fn () => function (User $operator): void {
+        countedChecks();
+        Cache::lock("pgp-key-check:account:{$operator->id}", 60)->get();
+    }],
+    'the check comes to no end' => [fn () => function (): void {
+        app()->instance(KeyCheck::class, new KeyCheck(script: '/nonexistent'));
+    }],
+]);
+
+it('withholds the announcement only for a key that certainly cannot be used, and says so in the audit log', function () {
+    recoveryLinkWithKey(TestKeys::pair('expired')[0]);
+
+    Mail::assertNotQueued(RecoveryLinkIssuedMail::class);
+    $entry = AuditEntry::query()->where('action', AuditAction::MailWithheldNoKey->value)->sole();
+    expect(json_encode($entry->toArray()))->toContain('recovery_notice')->toContain('expired');
+});
+
+it('does not count the sealing of a mail as a check of the account', function () {
+    $this->actingAs($this->user);
+    Cache::lock("pgp-key-check:account:{$this->user->id}", 60)->get();
+
+    expect(app(KeyCheck::class)->seal(trim($this->public), 'hello'))->toContain('BEGIN PGP MESSAGE');
 });
