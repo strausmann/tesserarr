@@ -34,6 +34,7 @@ use App\Invitations\Invitation;
 use App\Invitations\InvitationService;
 use App\Invitations\InvitationView;
 use App\Invitations\OpenLinks;
+use App\Mail\WithoutKeyPolicy;
 use App\Mfa\MfaPolicy;
 use App\Mfa\RecoveryCodes;
 use App\Models\User;
@@ -47,6 +48,7 @@ use App\Privacy\EmailKeyRequired;
 use App\Privacy\EmailKeyUnusable;
 use App\Privacy\EmailReservationBlocked;
 use App\Settings\SettingKey;
+use App\Settings\Settings;
 use App\Settings\SettingsRegistry;
 use App\Support\PageParameter;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -189,6 +191,8 @@ final class UserController extends Controller
             // The roles the account can be given (role and lock are on this page, not on the list; issue #282).
             'roles' => $actions['roles'] ?? [],
             'email' => AccountEmailState::of($user, $this->policy),
+            // As the account sees it on its own page (ADR-0034).
+            'mailHold' => WithoutKeyPolicy::holdOn(app(Settings::class), $user->id),
             // Whether the account's own ways work now; an identity carries its own answer.
             'usable' => [
                 'password' => $this->methodSettings->enabled(LoginMethod::Password),

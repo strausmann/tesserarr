@@ -121,6 +121,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // change, confirmed with a fresh second factor (task 11).
     Route::put('account/pgp-key', [PgpKeyController::class, 'update'])->middleware(['confirmed:pgp_key', 'throttle:10,1,account.pgp-key'])->defaults('audited', true)->name('account.pgp-key');
     Route::delete('account/pgp-key', [PgpKeyController::class, 'destroy'])->middleware('confirmed:pgp_key')->defaults('audited', true)->name('account.pgp-key.destroy');
+    // Lifts the hold a restore put on mail without a key (ADR-0034); it lets mail go out unencrypted, so it counts as a key change.
+    Route::delete('account/pgp-key/hold', [PgpKeyController::class, 'release'])->middleware('confirmed:pgp_key')->defaults('audited', true)->name('account.pgp-key.hold.destroy');
 
     // More ways to sign in (task 16; Account.dc.html, "Verbundene Anmeldewege"). Linking uses up a
     // fresh second factor itself (`link_identity`, ConfirmationProof) and sends the browser to the

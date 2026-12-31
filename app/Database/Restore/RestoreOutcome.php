@@ -12,9 +12,13 @@ use App\Console\Support\TerminalText;
 /** What a reconciliation did, and the lines the operator reads. */
 final readonly class RestoreOutcome
 {
+    /** A password does not stand in for a second factor (ADR-0029). */
+    private const WITH_PASSKEY = 'For a lost second factor, redeem the link with a new passkey, not with a password.';
+
     public function __construct(
         public EndedAccess $ended,
         public ?CarryOverResult $carried,
+        public ?UncomparedKeys $keys = null,
     ) {}
 
     /** @return list<array{0: 'line'|'warn', 1: string}> */
@@ -23,6 +27,9 @@ final readonly class RestoreOutcome
         $lines = [['line', ($preview ? 'A restore would end: ' : 'Ended in the restored database: ').$this->ended->summary()]];
         $lines[] = ['line', $preview ? 'Everybody would have to sign in again.' : 'Everybody has to sign in again.'];
         $carried = $this->carried;
+        foreach ($this->keys?->lines($preview) ?? [] as $line) {
+            $lines[] = ['warn', $line];
+        }
         if ($carried === null) {
             return $lines;
         }
@@ -54,6 +61,24 @@ final readonly class RestoreOutcome
                 'removed' => '  Switched off, removed since the backup: %s',
                 'issuer' => '  Switched off, its issuer changed since the backup: %s',
             }, TerminalText::safe($row['what']));
+        }
+        foreach ($carried->keys as $row) {
+            $found[] = sprintf(
+                match ($row['why']) {
+                    'removed' => '  PGP key taken out, removed since the backup: #%d %s%s',
+                    'account' => '  PGP key taken out, account removed since the backup: #%d %s%s',
+                    'replaced' => '  PGP key of today taken over, replaced since the backup: #%d %s%s',
+                    'added' => '  PGP key of today taken over, set up since the backup: #%d %s%s',
+                    'held' => '  Unencrypted mail held back: #%d %s%s. The Account page of the account says how to end that.',
+                },
+                $row['id'],
+                TerminalText::safe($row['username']),
+                // Of the key of the backup, the one that does not come back.
+                $row['fingerprint'] === null ? '' : ' (key of the backup: '.$row['fingerprint'].')',
+            );
+        }
+        if ($carried->withheldAgain) {
+            $found[] = '  Mail without a PGP key is withheld again';
         }
         if ($found !== []) {
             $lines[] = ['line', $preview ? 'Would be taken over from the current database:' : 'Taken over from the current database:'];
@@ -116,6 +141,12 @@ final readonly class RestoreOutcome
                 $preview ? 'would be able to' : 'can',
             )];
             $lines[] = ['line', '      '.$carried->wayBack];
+            $lines[] = ['warn', self::WITH_PASSKEY];
+        }
+        foreach ($carried->factorChanged as $row) {
+            $lines[] = ['warn', sprintf('If #%d %s cannot pass the second factor:', $row['id'], TerminalText::safe($row['username']))];
+            $lines[] = ['line', '      '.$row['command']];
+            $lines[] = ['warn', self::WITH_PASSKEY];
         }
         foreach ($carried->loosened as $what) {
             $lines[] = ['warn', sprintf('Check by hand, not changed: %s.', TerminalText::safe($what))];

@@ -52,21 +52,23 @@ final class RestoreReconciliation
                 $carried = $current === null ? null : $this->carry->apply($current, $db, self::CONNECTION);
                 if ($mustCompare && $carried?->notCompared !== null) {
                     throw new RestoreFailed(sprintf(
-                        'the backup cannot be compared: %s. Add --without-comparison to restore it all the same; what was revoked, locked or removed since the backup would come back',
+                        'the backup cannot be compared: %s. Add --without-comparison to restore it all the same; what was revoked, locked or removed since the backup would come back, PGP keys included',
                         $carried->notCompared,
                     ));
                 }
+                // Without a comparison the keys of the backup apply as they are.
+                $keys = $carried === null || $carried->notCompared !== null ? UncomparedKeys::mark($db) : null;
                 $ended = $this->end->apply($db, $current?->records->highestEpoch ?? 0);
                 if ($db->getSchemaBuilder()->hasTable('audit_entries')) {
                     DB::usingConnection(self::CONNECTION, fn () => app(AuditLogger::class)->record(
                         AuditAction::DatabaseRestored,
                         Actor::console(),
                         null,
-                        ($backup === null ? [] : ['backup' => $backup]) + $ended->toContext() + ($carried?->toContext() ?? []),
+                        ($backup === null ? [] : ['backup' => $backup]) + $ended->toContext() + ($carried?->toContext() ?? []) + ($keys === null ? [] : ['pgp_unchecked' => $keys->with]),
                     ));
                 }
 
-                return new RestoreOutcome($ended, $carried);
+                return new RestoreOutcome($ended, $carried, $keys);
             });
         } finally {
             DB::purge(self::CONNECTION);

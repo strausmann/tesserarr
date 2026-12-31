@@ -12,10 +12,12 @@ use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use App\Authorization\Roles;
 use App\Database\InstanceIdentity;
+use App\Mail\WithoutKeyPolicy;
 use App\Models\User;
 use App\Satellites\JobStatus;
 use App\Satellites\Satellite;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -71,20 +73,91 @@ final class CarryOver
         }
 
         DB::usingConnection($connection, function () use ($new, $backup, $now, $result): void {
+            // What is switched off or withheld today is written to the settings, which an older backup lacks. The
+            // migration that creates them runs after this and leaves a table that exists.
+            if (! $new->getSchemaBuilder()->hasTable('app_settings')) {
+                (require database_path('migrations/2026_11_26_100400_create_app_settings_table.php'))->up();
+            }
             $this->revokeTokens($new, $backup, $now, $result);
             $this->lockAccounts($new, $backup, $now, $result);
         });
         $this->reportRights($backup, $now, $result);
         $this->reportWaysIn($backup, $now, $result);
         $this->signIn->apply($new, $backup, $now, $result);
+        $this->carryKeys($new, $backup, $now, $result);
+        $this->withholdAgain($new, $backup, $now, $result);
 
         return $result;
     }
 
-    /** As MfaPolicy::hasSecondFactor, over what was read from one database. */
-    private function hasFactor(AccessRecords $records, int $id): bool
+    /**
+     * A PGP key removed or replaced since the backup may be one its owner gave
+     * up, so the one of the backup never stays when today's differs:
+     *
+     * - today's key is taken over, to be checked again;
+     * - when it cannot be taken over (unreadable, no longer encrypts), mail to
+     *   the account is held back until it stores a key;
+     * - removed by the owner, or the account removed since: no key.
+     */
+    private function carryKeys(Connection $new, AccessRecords $backup, AccessRecords $now, CarryOverResult $result): void
     {
-        return $records->accounts[$id]['totp'] !== null || in_array($id, array_column($records->passkeys, 'user'), true);
+        $schema = $new->getSchemaBuilder();
+        if (! $schema->hasColumn('users', 'mail_held_at')) {
+            $schema->table('users', static function (Blueprint $table): void {
+                $table->timestamp('mail_held_at')->nullable();
+            });
+        }
+        $facts = $schema->hasColumn('users', 'pgp_key_facts');
+        // A backup from before keys were stored has nowhere to put one.
+        $keys = $schema->hasColumn('users', 'pgp_public_key');
+        foreach ($backup->accounts as $id => $account) {
+            $current = $this->stillThere($id, $backup, $now) ? $now->accounts[$id] : null;
+            $set = [];
+            $why = null;
+            if ($current === null) {
+                if ($account['pgp'] !== null) {
+                    [$set, $why] = [['pgp_public_key' => null], 'account'];
+                }
+            } else {
+                $held = $current['pgp'] === null && $current['held'];
+                if ($current['pgp'] !== $account['pgp']) {
+                    if ($current['pgp'] === null) {
+                        [$set, $why] = [['pgp_public_key' => null], 'removed'];
+                    } elseif ($current['usable'] && $keys) {
+                        [$set, $why] = [['pgp_public_key' => $current['sealed']], $account['pgp'] === null ? 'added' : 'replaced'];
+                    } else {
+                        [$set, $held] = [['pgp_public_key' => null], true];
+                    }
+                }
+                if ($held) {
+                    $why = 'held';
+                }
+                if ($held !== $account['held']) {
+                    $set['mail_held_at'] = $held ? now() : null;
+                }
+            }
+            if (! $keys) {
+                unset($set['pgp_public_key']);
+            }
+            if ($facts && array_key_exists('pgp_public_key', $set)) {
+                $set['pgp_key_facts'] = null;
+            }
+            if ($set !== []) {
+                $new->table('users')->where('id', $id)->update($set);
+            }
+            if ($why !== null) {
+                $result->keys[] = ['id' => $id, 'username' => $account['username'], 'fingerprint' => $account['fingerprint'], 'why' => $why];
+            }
+        }
+    }
+
+    /** Without a key, `mail.without_key` decides: the stricter of the two stays. */
+    private function withholdAgain(Connection $new, AccessRecords $backup, AccessRecords $now, CarryOverResult $result): void
+    {
+        if ($now->withholds && ! $backup->withholds) {
+            $new->table('app_settings')->updateOrInsert(['key' => WithoutKeyPolicy::SETTING], ['value' => json_encode(WithoutKeyPolicy::Withhold->value)]);
+            $result->withheldAgain = true;
+        }
     }
 
     private function sharesAnything(AccessRecords $backup, AccessRecords $now): bool
@@ -249,16 +322,23 @@ final class CarryOver
             $lock = sprintf('tesserarr:user:lock --id=%d', $id);
             $resetFactor = ['reset it on the Users page of this account under second factors, or lock the account', $lock];
             // An own factor is asked for at every sign-in (ADR-0029); without it the sign-in alone is enough again.
-            if ($this->hasFactor($now, $id) && ! $this->hasFactor($backup, $id)) {
+            if ($now->hasFactor($id) && ! $backup->hasFactor($id)) {
                 $add('second factor set up since the backup is gone: signing in works without one again', 'have the account set it up again on its Account page; until then lock it', $lock);
             }
+            $changed = false;
             foreach ($backup->passkeys as $key => $passkey) {
                 if ($passkey['user'] === $id && ! isset($now->passkeys[$key])) {
                     $add(sprintf('passkey "%s" removed since the backup', $passkey['name']), ...$resetFactor);
+                    $changed = true;
                 }
             }
             if ($account['totp'] !== null && $account['totp'] !== $current['totp']) {
                 $add('authenticator app removed or replaced since the backup', ...$resetFactor);
+                $changed = true;
+            }
+            // Such an operator may hold nothing that the restored database asks for.
+            if ($changed && in_array(Roles::OPERATOR, $backup->rights[$id]['roles'] ?? [], true)) {
+                $result->factorChanged[] = ['id' => $id, 'username' => $name, 'command' => sprintf('tesserarr:invite:recovery --id=%d', $id)];
             }
             foreach ($backup->identities as $key => $identity) {
                 if ($identity['user'] === $id && ! isset($now->identities[$key])) {
