@@ -333,18 +333,24 @@ it('keeps a message another request replaced when the session gets a new id', fu
     expect(loadedSession($confirming->getId())->get('status'))->toBeNull();
 });
 
-it('keeps the validation errors another request flashed when the session gets a new id', function () {
+it('keeps the validation errors another request flashed when the session gets a new id', function (bool $hadErrors) {
     useSessionStorage();
     $id = savedSession();
+    $bag = fn (string $message) => (new ViewErrorBag)->put('default', new MessageBag(['code' => [$message]]));
+    if ($hadErrors) {
+        $first = loadedSession($id);
+        $first->flash('errors', $bag('old'));
+        $first->save();
+    }
     $confirming = loadedSession($id);
     $post = loadedSession($id);
-    $post->flash('errors', (new ViewErrorBag)->put('default', new MessageBag(['code' => ['wrong']])));
+    $post->flash('errors', $bag('wrong'));
     $post->save();
     $confirming->migrate(true);
     $confirming->save();
 
     expect(loadedSession($confirming->getId())->get('errors')?->getBag('default')->first('code'))->toBe('wrong');
-});
+})->with([false, true]);
 
 it('sends no token cookie when another request replaced the token', function () {
     useSessionStorage();
@@ -457,6 +463,7 @@ it('notices when the framework changes a part the merge replaces', function (str
 })->with([
     [Store::class, 'save', '2cdd24c1b99c939d'],
     [Store::class, 'marshalErrorBag', '1e4350e65a22b7bd'],
+    [Store::class, 'prepareErrorBagForSerialization', 'cd65741635273c02'],
     [Store::class, 'flush', '3ec2383c7a36f25e'],
     [Store::class, 'invalidate', '471f6eb02d16ff05'],
     [Store::class, 'regenerate', '4e304166ed73bfec'],

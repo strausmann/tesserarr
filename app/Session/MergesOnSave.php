@@ -202,11 +202,9 @@ trait MergesOnSave
         if ($theirs === [] || SessionMerge::same($this->base, $theirs)) {
             return;
         }
-        // The error bag is an object in a running request and is not merged: this request's own, or theirs.
-        $own = Arr::only($this->attributes, ['errors']);
-        $errors = $own + Arr::only($theirs, ['errors']);
-        $mine = $this->normalised(Arr::except($this->attributes, ['errors']));
-        $merged = SessionMerge::merge(Arr::except($this->base, ['errors']), $mine, Arr::except($theirs, ['errors']));
+        // The error bag is an object in a running request: compared and merged in its stored form, as one value.
+        $this->prepareErrorBagForSerialization();
+        $merged = SessionMerge::merge($this->base, $this->normalised($this->attributes), $theirs);
         // Flashed by another request since this one read: a new key, or a new value under a known one.
         $seen = (array) Arr::get($this->base, '_flash.old', []);
         $inherited = array_values(array_filter(
@@ -217,12 +215,9 @@ trait MergesOnSave
             Arr::set($merged, '_flash.old', array_values(array_diff((array) Arr::get($merged, '_flash.old', []), $inherited)));
             Arr::set($merged, '_flash.new', array_values(array_unique([...(array) Arr::get($merged, '_flash.new', []), ...$inherited])));
         }
-        $this->attributes = $merged + $errors;
+        $this->attributes = $merged;
         $this->base = $theirs;
-        if ($own === [] && $errors !== []) {
-            // Theirs came as stored data; a save expects the object.
-            $this->marshalErrorBag();
-        }
+        $this->marshalErrorBag();
     }
 
     private function stored(string $id): string
