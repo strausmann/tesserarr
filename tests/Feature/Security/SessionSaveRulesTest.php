@@ -15,6 +15,8 @@ use Illuminate\Session\SessionManager;
 use Illuminate\Session\Store;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\MessageBag;
+use Illuminate\Support\ViewErrorBag;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -311,6 +313,39 @@ it('keeps a message another request flashed when the session gets a new id', fun
     expect(loadedSession($confirming->getId())->get('status'))->toBeNull();
 })->with([true, false]);
 
+it('keeps a message another request replaced when the session gets a new id', function () {
+    useSessionStorage();
+    $id = savedSession();
+    $first = loadedSession($id);
+    $first->flash('status', 'old');
+    $first->save();
+
+    $confirming = loadedSession($id);
+    $post = loadedSession($id);
+    $post->flash('status', 'new');
+    $post->save();
+    $confirming->migrate(true);
+    $confirming->save();
+
+    $next = loadedSession($confirming->getId());
+    expect($next->get('status'))->toBe('new');
+    $next->save();
+    expect(loadedSession($confirming->getId())->get('status'))->toBeNull();
+});
+
+it('keeps the validation errors another request flashed when the session gets a new id', function () {
+    useSessionStorage();
+    $id = savedSession();
+    $confirming = loadedSession($id);
+    $post = loadedSession($id);
+    $post->flash('errors', (new ViewErrorBag)->put('default', new MessageBag(['code' => ['wrong']])));
+    $post->save();
+    $confirming->migrate(true);
+    $confirming->save();
+
+    expect(loadedSession($confirming->getId())->get('errors')?->getBag('default')->first('code'))->toBe('wrong');
+});
+
 it('sends no token cookie when another request replaced the token', function () {
     useSessionStorage();
     $id = savedSession(['a' => 1]);
@@ -421,6 +456,7 @@ it('notices when the framework changes a part the merge replaces', function (str
     expect(substr(hash('sha256', $source), 0, 16))->toBe($hash, "{$class}::{$method} changed");
 })->with([
     [Store::class, 'save', '2cdd24c1b99c939d'],
+    [Store::class, 'marshalErrorBag', '1e4350e65a22b7bd'],
     [Store::class, 'flush', '3ec2383c7a36f25e'],
     [Store::class, 'invalidate', '471f6eb02d16ff05'],
     [Store::class, 'regenerate', '4e304166ed73bfec'],
