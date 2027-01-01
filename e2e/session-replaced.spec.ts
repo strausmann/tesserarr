@@ -193,6 +193,11 @@ test('an action that arrives after the id changed is sent once more and happens 
 
     // Leave the list as it was for the specs that follow.
     await page.goto('/satellites');
+    // The detail panel holds the button; other specs leave their satellites in the list.
+    await page
+        .getByRole('row', { name: new RegExp(satellite) })
+        .getByRole('link', { name: satellite, exact: true })
+        .click();
     await page
         .getByRole('button', { name: `Satellit ${satellite} widerrufen` })
         .click();

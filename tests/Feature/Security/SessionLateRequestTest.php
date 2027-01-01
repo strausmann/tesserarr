@@ -162,7 +162,7 @@ it('says in the language of the browser that nothing happened', function () {
 
     fromBrowser($old, 'GET', '/api/v1/app/me', JSON_HEADERS + ['Accept-Language' => 'de'])
         ->assertStatus(409)
-        ->assertJson(['message' => __('session.replaced', [], 'de')]);
+        ->assertJsonPath('message', __('session.replaced', [], 'de'));
 });
 
 it('treats a background request with an id that ended a while ago like any other without a session', function () {
