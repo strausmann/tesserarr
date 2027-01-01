@@ -33,9 +33,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         trust = plex.mfa_trust;
     });
 
+    // Locked like this with `aria-disabled` too: a `disabled` button would drop the focus after a cancel or a save.
+    const unchanged = $derived(
+        enabled === plex.enabled && trust === plex.mfa_trust,
+    );
+
     function save(event: SubmitEvent): void {
         event.preventDefault();
-        if (busy) {
+        if (busy || unchanged) {
             return;
         }
         const next = { enabled, mfa_trust: trust };
@@ -73,6 +78,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <div>
         <h2 id="h-plex" class="tr-panel-title">{t('plex.title')}</h2>
         <p class="tr-sub">{t('plex.lead')}</p>
+        <p
+            class="tr-sub tr-waiting-note"
+            role="status"
+            data-sending={changes.sending}
+        >
+            {changes.sending ? t('oidc.saving') : ''}
+        </p>
     </div>
     <label class="tr-check">
         <input
@@ -122,10 +134,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <button
             type="submit"
             class="tr-button tr-button--primary"
-            disabled={
-                !busy && enabled === plex.enabled && trust === plex.mfa_trust
-            }
-            aria-disabled={busy}
+            aria-disabled={busy || unchanged}
         >
             {t('plex.save')}
         </button>

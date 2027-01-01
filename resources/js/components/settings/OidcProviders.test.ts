@@ -756,6 +756,9 @@ describe('OIDC providers of the sign-in settings', () => {
         await settle();
 
         expect(controls().map(locked)).not.toContain(false);
+        const note = () =>
+            document.querySelector('.tr-waiting-note')?.textContent?.trim();
+        expect(note()).toBe('');
         // The dialog returns the focus to the button, which has to take it.
         expect(buttonNamed('oidc.save').disabled).toBe(false);
         buttonNamed('oidc.save').click();
@@ -764,6 +767,7 @@ describe('OIDC providers of the sign-in settings', () => {
         await settle();
         expect(inertia.router.put).toHaveBeenCalledTimes(1);
         expect(switchOf().checked).toBe(true);
+        expect(note()).toBe('oidc.saving');
     });
 
     it('unlocks when the confirmation is cancelled', async () => {

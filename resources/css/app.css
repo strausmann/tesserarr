@@ -1997,7 +1997,8 @@
         min-height: 1lh;
     }
 
-    [aria-busy='true'] .tr-waiting-note {
+    /* From the moment it has something to say. */
+    .tr-waiting-note[data-sending='true'] {
         animation: tr-waiting-appear 0s 400ms both;
     }
 

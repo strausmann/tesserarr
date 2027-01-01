@@ -38,10 +38,15 @@ export type Change = {
  */
 export function oneChange(errorBag: string) {
     let busy = $state(false);
+    let sending = $state(false);
 
     return {
         get busy(): boolean {
             return busy;
+        },
+        /** From the request on: the confirmation asked before it is not "saving" yet. */
+        get sending(): boolean {
+            return sending;
         },
         async commit(change: Change): Promise<void> {
             const settled = change.settled ?? (() => {});
@@ -54,6 +59,7 @@ export function oneChange(errorBag: string) {
 
                 return settled();
             }
+            sending = true;
             change.send({
                 preserveScroll: true,
                 errorBag,
@@ -72,6 +78,7 @@ export function oneChange(errorBag: string) {
                 // Also without an answer: a network error, a server error, or leaving the page.
                 onFinish: () => {
                     busy = false;
+                    sending = false;
                     settled();
                 },
             });

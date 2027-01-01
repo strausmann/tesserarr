@@ -356,8 +356,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <div class="flex min-w-0 flex-col gap-1">
             <h2 id="h-oidc" class="tr-panel-title">{t('oidc.title')}</h2>
             <p class="tr-sub">{t('oidc.lead')}</p>
-            <p class="tr-sub tr-waiting-note" role="status">
-                {busy ? t('oidc.saving') : ''}
+            <p
+                class="tr-sub tr-waiting-note"
+                role="status"
+                data-sending={changes.sending}
+            >
+                {changes.sending ? t('oidc.saving') : ''}
             </p>
         </div>
         <button type="button" class="tr-button" onclick={addNew}>

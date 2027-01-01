@@ -72,7 +72,7 @@ describe('Plex settings', () => {
 
         expect(radios().map((r) => r.value)).toEqual(['require_own', 'trust']);
         expect(radios()[0].checked).toBe(true);
-        expect(save().disabled).toBe(true);
+        expect(save().getAttribute('aria-disabled')).toBe('true');
     });
 
     it('asks for a fresh second factor before it switches Plex on', async () => {
@@ -135,7 +135,7 @@ describe('Plex settings', () => {
         expect(radios()[0].checked).toBe(true);
         radios()[1].click();
         flushSync();
-        expect(save().disabled).toBe(false);
+        expect(save().getAttribute('aria-disabled')).toBe('false');
     });
 
     it('keeps a refusal of another panel off its own switch', async () => {
@@ -238,5 +238,51 @@ describe('Plex settings', () => {
             { enabled: true, mfa_trust: expect.any(String) },
             expect.anything(),
         );
+    });
+
+    it.each([
+        ['a cancelled confirmation', false],
+        ['a save', true],
+    ])('keeps the focus on the save button after %s', async (_, confirmed) => {
+        confirmation.ensureConfirmed.mockResolvedValueOnce(confirmed);
+        await render({ ...off, enabled: true });
+        radios()[1].click();
+        flushSync();
+        save().focus();
+        save().click();
+        await new Promise((r) => setTimeout(r, 0));
+        const options = inertia.router.put.mock.calls[0]?.[2] as
+            | { onFinish: () => void }
+            | undefined;
+        options?.onFinish();
+        flushSync();
+
+        expect(radios()[0].checked).toBe(true);
+        // jsdom keeps the focus on a button that gets disabled, a browser does not.
+        expect(save().disabled).toBe(false);
+        expect(save().getAttribute('aria-disabled')).toBe('true');
+        expect(document.activeElement).toBe(save());
+        save().click();
+        await new Promise((r) => setTimeout(r, 0));
+        expect(inertia.router.put).toHaveBeenCalledTimes(confirmed ? 1 : 0);
+    });
+
+    it('says that it is saving only once the request is on its way', async () => {
+        let confirm = (_done: boolean): void => {};
+        confirmation.ensureConfirmed.mockImplementationOnce(
+            () => new Promise<boolean>((resolve) => (confirm = resolve)),
+        );
+        await render({ ...off, enabled: true });
+        radios()[1].click();
+        flushSync();
+        await submit();
+        const note = () =>
+            document.querySelector('p[role="status"]')?.textContent?.trim();
+        expect(note()).toBe('');
+
+        confirm(true);
+        await new Promise((r) => setTimeout(r, 0));
+        flushSync();
+        expect(note()).toBe('oidc.saving');
     });
 });

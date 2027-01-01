@@ -37,9 +37,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         trust = header.mfa_trust;
     });
 
+    // Locked like this with `aria-disabled` too: a `disabled` button would drop the focus after a cancel or a save.
+    const unchanged = $derived(
+        enabled === header.enabled && trust === header.mfa_trust,
+    );
+
     function save(event: SubmitEvent): void {
         event.preventDefault();
-        if (busy) {
+        if (busy || unchanged) {
             return;
         }
         const next = { enabled, mfa_trust: trust };
@@ -77,6 +82,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <div>
         <h2 id="h-header" class="tr-panel-title">{t('header.title')}</h2>
         <p class="tr-sub">{t('header.lead')}</p>
+        <p
+            class="tr-sub tr-waiting-note"
+            role="status"
+            data-sending={changes.sending}
+        >
+            {changes.sending ? t('oidc.saving') : ''}
+        </p>
     </div>
     <dl class="tr-facts" aria-label={t('header.title')}>
         <dt>{t('header.config.portal')}</dt>
@@ -173,12 +185,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <button
             type="submit"
             class="tr-button tr-button--primary"
-            disabled={
-                !busy &&
-                enabled === header.enabled &&
-                trust === header.mfa_trust
-            }
-            aria-disabled={busy}
+            aria-disabled={busy || unchanged}
         >
             {t('header.save')}
         </button>
