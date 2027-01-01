@@ -10,14 +10,28 @@ declare(strict_types=1);
 | provider is FakeIdp: synthetic keys and tokens, answered in process.
 */
 
+use App\Identity\Oidc\GuardedOidcClient;
 use App\Identity\Oidc\OidcHttpClient;
 use App\Identity\Oidc\OidcProvider;
 use App\Mfa\UpstreamMfaTrust;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\Oidc\FakeIdp;
 
 const OIDC_CLIENT_ID = 'tesserarr-client';
+
+/**
+ * From here on the real client again, with every place for requests to sign-in providers taken for long
+ * (App\Identity\ProviderSlots): the next request is not sent. A flow started at a fake ends this way.
+ */
+function allProviderPlacesTaken(): void
+{
+    app()->bind(OidcHttpClient::class, GuardedOidcClient::class);
+    for ($place = 0; $place < 64; $place++) {
+        Cache::add("sign-in-provider:all:{$place}", microtime(true) - 5, 30);
+    }
+}
 
 /** The fake provider bound as the OIDC HTTP client of this test. */
 function fakeIdp(): FakeIdp

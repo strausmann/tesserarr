@@ -135,20 +135,28 @@ final class ProviderSlots
         return true;
     }
 
-    /** The cores this process may use, as the web server counts them: its CPU set and its CPU quota. */
-    private static function cores(): int
+    /**
+     * The cores the web server counts for its threads: its CPU set, and its CPU quota if that is less. FrankenPHP 1.14
+     * takes the quota from go.uber.org/automaxprocs 1.6, which rounds it down and does not go below one.
+     *
+     * @param  string  $status  where the kernel names the CPUs of this process
+     * @param  string  $cgroup  where the limits of this container are (version 2, else version 1)
+     */
+    public static function cores(string $status = '/proc/self/status', string $cgroup = '/sys/fs/cgroup'): int
     {
         $cores = 0;
-        if (preg_match('/^Cpus_allowed_list:\s*([\d,-]+)/m', (string) @file_get_contents('/proc/self/status'), $found) === 1) {
+        if (preg_match('/^Cpus_allowed_list:\s*([\d,-]+)/m', (string) @file_get_contents($status), $found) === 1) {
             foreach (explode(',', $found[1]) as $range) {
                 $ends = explode('-', $range);
                 $cores += (int) ($ends[1] ?? $ends[0]) - (int) $ends[0] + 1;
             }
         }
         $cores = $cores > 0 ? $cores : 2;
-        if (preg_match('/^(\d+) (\d+)/', (string) @file_get_contents('/sys/fs/cgroup/cpu.max'), $quota) === 1 && (int) $quota[2] > 0) {
-            // The web server rounds a quota up and does not go below two (Go runtime).
-            $cores = min($cores, max(2, (int) ceil((int) $quota[1] / (int) $quota[2])));
+        // Version 2 has one file, "quota period", with "max" for none; version 1 has two, with -1 for none.
+        $limit = (string) @file_get_contents("{$cgroup}/cpu.max")
+            ?: trim((string) @file_get_contents("{$cgroup}/cpu/cpu.cfs_quota_us")).' '.trim((string) @file_get_contents("{$cgroup}/cpu/cpu.cfs_period_us"));
+        if (preg_match('/^(\d+) (\d+)/', $limit, $quota) === 1 && (int) $quota[2] > 0) {
+            $cores = min($cores, max(1, intdiv((int) $quota[1], (int) $quota[2])));
         }
 
         return $cores;

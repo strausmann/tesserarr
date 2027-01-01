@@ -82,6 +82,27 @@ it('leaves a healthy provider its place beside a silent one, up to the limit of 
     secondsToRefusal($slots, 'healthy:443');
 });
 
+it('counts the cores as the web server does: the CPU set, and a quota rounded down', function (string $list, array $limits, int $cores) {
+    $root = sys_get_temp_dir().'/cgroup-'.bin2hex(random_bytes(8));
+    mkdir($root.'/cpu', recursive: true);
+    file_put_contents($root.'/status', "Name:\tphp\nCpus_allowed_list:\t{$list}\n");
+    foreach ($limits as $file => $content) {
+        file_put_contents($root.'/'.$file, $content."\n");
+    }
+
+    expect(ProviderSlots::cores($root.'/status', $root))->toBe($cores);
+})->with([
+    'half a CPU' => ['0-7', ['cpu.max' => '50000 100000'], 1],
+    'one CPU' => ['0-7', ['cpu.max' => '100000 100000'], 1],
+    'one and a half' => ['0-7', ['cpu.max' => '150000 100000'], 1],
+    'two CPUs' => ['0-7', ['cpu.max' => '200000 100000'], 2],
+    'no quota' => ['0-7', ['cpu.max' => 'max 100000'], 8],
+    'a quota above the set' => ['0,2-3', ['cpu.max' => '800000 100000'], 3],
+    'cgroup version 1' => ['0-7', ['cpu/cpu.cfs_quota_us' => '150000', 'cpu/cpu.cfs_period_us' => '100000'], 1],
+    'cgroup version 1 without a quota' => ['0-7', ['cpu/cpu.cfs_quota_us' => '-1', 'cpu/cpu.cfs_period_us' => '100000'], 8],
+    'no limits to read' => ['0-7', [], 8],
+]);
+
 it('leaves threads for everything else, on a host with few cores too', function (int $cores, int $places) {
     // The web server starts two threads per core.
     expect(ProviderSlots::totalFor($cores))->toBe($places)->toBeLessThan(2 * $cores);
@@ -103,4 +124,24 @@ it('tells a person that the sign-in service is not answering instead of failing'
 
     $this->post(route('oidc.start', ['provider' => 'home']))->assertRedirect(route('login'))->assertSessionHasErrors(['oidc' => __('auth.provider_busy')]);
     $this->post(route('plex.start'))->assertRedirect(route('login'))->assertSessionHasErrors(['plex' => __('auth.provider_busy')]);
+});
+
+it('says on the way back from a provider that it does not answer, not that the sign-in failed', function () {
+    $provider = oidcProvider();
+    $location = (string) $this->post(route('oidc.start', ['provider' => $provider->slug]))->assertRedirect()->headers->get('Location');
+    parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+    session()->save();
+    allProviderPlacesTaken();
+
+    $this->get(route('oidc.callback', ['provider' => $provider->slug, 'code' => 'synthetic-code', 'state' => $query['state']]))
+        ->assertRedirect(route('login'))->assertSessionHasErrors(['oidc' => __('auth.provider_busy')]);
+});
+
+it('says on the way back from plex that it does not answer', function () {
+    fakePlex();
+    enablePlex();
+    $this->post(route('plex.start'))->assertRedirect();
+    allProviderPlacesTaken();
+
+    $this->get(route('plex.callback'))->assertRedirect(route('login'))->assertSessionHasErrors(['plex' => __('auth.provider_busy')]);
 });

@@ -55,6 +55,7 @@ it('gives a mail up at once when the server refuses for good, and still records 
     expect(AuditEntry::query()->where('id', '>', $this->base)->where('action', AuditAction::InvitationMailFailed->value)->count())->toBe(1);
     // The log line of the failure stays, as it does for a failure that is tried again.
     Exceptions::assertReported(fn (MailDeliveryFailed $failed) => ! str_contains($failed->getMessage(), 'sam@'));
+    Exceptions::assertReportedCount(1);
 })->with([
     'the recipient is refused' => ['reject', 550],
     'the session is refused in the greeting' => ['greet554', 554],
