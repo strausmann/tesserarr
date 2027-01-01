@@ -35,6 +35,10 @@ und Zeitplaner haben diese Grenze nicht. Passiert es immer wieder, ist die Daten
 die Größe des Katalogs zu langsam: Sieh in das Protokoll des Containers `web` (`SQLSTATE[57014]`) und danach, was die
 Datenbank sonst gerade tut.
 
+Hinter PgBouncer kann sich der Webserver zunächst nicht verbinden (`unsupported startup parameter in options:
+statement_timeout`, in jedem Pool-Modus): Trage `ignore_startup_parameters = statement_timeout` in die `pgbouncer.ini`
+ein; die 20-Sekunden-Grenze gilt dort dann nicht.
+
 ## Prüfe es
 
 ```bash
