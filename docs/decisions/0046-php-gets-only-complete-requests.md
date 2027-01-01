@@ -13,11 +13,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## Decision
 
-1. The web server reads a request body completely before PHP starts on the request, and collects PHP's answer before it
-   sends it. Files of `public/` and the WebSocket path are not touched.
+1. The web server reads a request body completely before PHP starts on the request, and collects PHP's answer, already
+   compressed, before it sends it. Built files are sent from disk, compressed at build time.
 2. The first stage takes a body of at most 1.25 MiB. The limits of the routes (ADR-0044) apply behind it.
-3. A body that did not end within 10 seconds is answered with `408` by the web server. The app refuses a body shorter
-   than its declared length (`400`) as a second check.
+3. A body shorter than its declared length is answered with `408`, and a body sent without a declared length with `411`,
+   both by the web server. The app refuses a short body (`400`) as a second check.
+4. A body has 10 seconds to arrive, an answer 120 seconds to be taken, a connection 2 minutes between requests.
+5. The web server's heap is limited to 70 % of the container's memory; the compose file limits the web container to
+   2 GiB.
 
 ## Context
 
@@ -30,22 +33,27 @@ sent or read slowly kept it busy.
   request, and a body above it is streamed on, so holding a whole body back needs the same memory. It also adds a hop
   that changes which client address and which proxy PHP sees, and passes on what it got when reading failed.
 - More PHP threads or shorter timeouts: more slow connections fill them again, and honest slow uploads fail earlier.
+- Telling a broken chunked body by the time it took: Caddy drops the read error, and a client that closes early would
+  pass. Browsers, the satellite and the usual scripts declare the length.
+- A small limit on every path and a large one per route: a slow-body flood takes one of the large routes, and the web
+  server cannot check their sign-in.
 
 ## Consequences
 
-Bodies and answers are held in memory. A held body costs about four times its size while it arrives; about 900 MB were
-measured with 200 bodies of 1.2 MB at once. Nothing bounds the number of connections: a proxy in front has to, per
-client. A chunked body that takes 9 seconds or more is refused, also when it is complete. `intercept` is marked
-experimental in Caddy.
+Bodies and answers are held in memory. With 1 GiB, 400 unfinished bodies of 1.25 MiB or 2,000 clients that never read
+were survived; both at the same moment need about 1.7 GiB. Nothing bounds the number of connections: beyond that the
+container restarts, and a proxy in front has to limit them per client. A proxy that sends bodies on without their
+length does not work in front. `intercept` is marked experimental in Caddy.
 
 ## Enforced by
 
-`scripts/smoke/body-limits.sh`, `tests/Feature/RequestBodyLimitTest.php`.
+`scripts/smoke/body-limits.sh`, `scripts/smoke/memory.py`, `tests/Feature/RequestBodyLimitTest.php`,
+`tests/Unit/Runtime/ProductionComposeTest.php`.
 
 ## Revisit when
 
-A route has to take a body above the first stage or stream its answer, the memory need is too high for a supported host,
-or Caddy offers a bound over all buffered requests.
+A route has to take a body above the first stage or stream its answer, a download takes longer than the answer has, the
+memory need is too high for a supported host, or Caddy offers a bound over all buffered requests.
 
 ## References
 

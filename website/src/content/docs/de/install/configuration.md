@@ -144,6 +144,9 @@ Normalbetrieb ungesetzt: Eine gesetzte Variable sperrt ihr Feld in der Oberfläc
 `TESSERARR_HTTP_BIND` (wo der Webserver auf dem Host lauscht, Standard `127.0.0.1:8080`) und `TESSERARR_MEDIA_DIR` (ein
 Ordner mit Medien auf diesem Host, nur lesend als `/media` eingehängt; leer heißt keiner).
 
+`TESSERARR_WEB_MEMORY` (Speichergrenze des Containers `web`, Standard `2g`, mindestens `1g`):
+siehe [Arbeitsspeicher](/tesserarr/de/install/reverse-proxy/#arbeitsspeicher).
+
 ## Die Adresse der Instanz ändern
 
 Trag den neuen Wert in `APP_URL` und im Proxy oder [Tunnel](/tesserarr/de/install/tunnels/) ein, dann

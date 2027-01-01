@@ -8,7 +8,7 @@
 # (LimitRequestBody).
 #
 # PHP only works on complete requests and does not wait for the client to take its
-# answer, see "intercept" and "@body_read" at the end.
+# answer: a body is read first (@no_length, @cut_off at the end), answers are collected (intercept).
 #
 # https://frankenphp.dev/docs/config
 # https://caddyserver.com/docs/caddyfile/options#timeouts
@@ -20,15 +20,28 @@
 	admin off
 	auto_https off
 
+	# An answer of PHP is compressed into the buffer of intercept, not on the way to the client: the
+	# compressor (1 to 2 MiB) is then free again while a slow client takes the bytes.
+	order intercept before encode
+	# The shipped files are sent from disk, compressed at build time (docker/precompress.mjs).
+	order file_server before php_server
+
 	{$CADDY_GLOBAL_OPTIONS}
 
 	frankenphp {
 		{$FRANKENPHP_CONFIG}
 	}
 
+	# read_body: the whole body, counted from the end of the request headers. write: one answer, from
+	# the end of its request headers to its last byte, for each request on a connection (HTTP/2: each
+	# stream). It ends clients that never read what they asked for; the largest file shipped, about
+	# 1.4 MB, takes 28 s at 400 kbit/s. idle: between two requests. The WebSocket of Reverb is taken
+	# over from the server and not bound by these.
 	servers {
 		timeouts {
 			read_body 10s
+			write 120s
+			idle 2m
 		}
 	}
 }
@@ -49,7 +62,7 @@
 	root /app/public
 
 	# The largest body any route takes is about 1.1 MiB (LimitRequestBody, ADR-0044). Every body
-	# is held in memory while it arrives (see @body_read), so the limit stays close to that.
+	# is held in memory while it arrives (see @cut_off), so the limit stays close to that.
 	# max_size also catches a body without Content-Length; a declared length above the limit is
 	# answered here without reading anything.
 	request_body {
@@ -135,20 +148,32 @@
 	}
 
 	# The request body is read completely before PHP gets the request: {http.request.body} reads it
-	# into memory (at most max_size above, within read_body). It is compared with an id the server
-	# makes up for this request, which no body can be, so "not" is always true; what counts is that
-	# it reads. A body above max_size is a 413 here.
+	# into memory (at most max_size above, within read_body), and the two matchers below read it. A
+	# declared length above max_size was answered above. The WebSocket paths are left alone.
 	# https://caddyserver.com/docs/caddyfile/concepts#placeholders
-	# A body that did not end within read_body arrives here as if it were complete: Caddy keeps what
-	# it got and drops the read error. It is answered here: PHP would not see it without a declared
-	# length, and with more such requests than threads it never gets to them (an empty 200 would go
-	# out). It is told apart by the time and, where a length was declared, by the size in bytes. read_body counts from the start of the request, this duration only from
-	# the end of its headers, hence one second of margin. The WebSocket paths are left alone.
-	@cut_off expression `!path('/app', '/app/*') && {http.request.body} != {http.request.uuid} && {http.request.duration_ms} >= 9000.0 && ({http.request.header.Content-Length} == "" || size(bytes({http.request.body})) < int({http.request.header.Content-Length}))`
+	#
+	# A body without a declared length (chunked) is refused: Caddy keeps what it got and drops the
+	# read error, so one that broke off looks complete. Browsers, the satellite and the usual scripts
+	# declare the length; a proxy in front has to pass it on. Without a body the length may be
+	# missing (GET, DELETE); an empty one that took all of read_body did not end either.
+	@no_length expression `!path('/app', '/app/*') && {http.request.header.Content-Length} == "" && ({http.request.body} != "" || {http.request.duration_ms} >= 9000.0)`
+	respond @no_length "length required" 411 {
+		close
+	}
+	# A body shorter than declared (in bytes) broke off. Answered here and not by the app: with more
+	# such requests than PHP has threads, those waiting for one would never reach it.
+	@cut_off expression `!path('/app', '/app/*') && {http.request.header.Content-Length} != "" && size(bytes({http.request.body})) < int({http.request.header.Content-Length})`
 	respond @cut_off "incomplete request body" 408 {
 		close
 	}
 
-	@body_read not vars {http.request.body} "{http.request.uuid}"
-	php_server @body_read
+	@shipped {
+		path /build/*
+		file
+	}
+	file_server @shipped {
+		precompressed zstd br gzip
+	}
+
+	php_server
 }

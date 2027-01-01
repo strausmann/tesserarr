@@ -14,9 +14,7 @@
 #                                              plus Connection: close, see docker/Caddyfile)
 #   4. 40 bodies that stop after one byte   (the server runs with 8 PHP threads here) -> /up still gets an answer at once: PHP only gets complete requests
 #   5. every one of those bodies after 10 s -> 408 from Caddy
-#   6. a body that reads like the matcher   -> reaches the app like any other
-#      a complete non-ASCII body after 9 s   -> reaches the app
-#   7. chunked body: complete -> app; above 1.25 MiB -> 413; never ended -> 408, not passed on
+#   6. chunked body, ended or not           -> 411; DELETE without body -> the app
 #
 # No database is needed: both stages answer before routing reaches one.
 set -euo pipefail
@@ -78,8 +76,8 @@ echo "ok: multipart on /api -> 415"
 
 code="$(curl --silent --output "$work/chunked.out" --write-out '%{http_code}' \
     -H 'Transfer-Encoding: chunked' -F "blob=@$work/blob.bin" "$base/api/v1/smoke")"
-[ "$code" = 415 ] || fail "chunked multipart on /api: expected 415, got $code"
-echo "ok: chunked multipart on /api -> 415"
+[ "$code" = 411 ] || fail "chunked multipart on /api: expected 411, got $code"
+echo "ok: chunked multipart on /api -> 411"
 
 code="$(curl --silent --output "$work/login.out" --write-out '%{http_code}' \
     -H 'Content-Type: application/json' --data-binary @"$work/over-64kib.json" "$base/login")"
@@ -125,29 +123,19 @@ done
 echo "ok: bodies that stopped short -> 408"
 
 
-# 6. The matcher that makes Caddy read the body (@body_read) must let every body through: one that equals
-# what it is compared with would get an empty 200 from Caddy instead of an answer of the app.
-for body in 'tesserarr:never' '{http.request.uuid}'; do
-    size="$(curl --silent --output /dev/null --write-out '%{size_download}' --max-time 5 \
-        -H 'Content-Type: application/x-www-form-urlencoded' --data-raw "$body" "$base/smoke")"
-    [ "$size" != 0 ] || fail "the body $body did not reach the app"
-done
-echo "ok: every body reaches the app"
-
-# 7. Without a declared length the web server is the only one that can see that a body did not end.
+# 6. Without a declared length a body that broke off looks complete, so such a body is refused.
 code="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 5 -H 'Transfer-Encoding: chunked' \
     -H 'Content-Type: application/json' --data-binary '{"a":1}' "$base/api/v1/smoke")"
-[ "$code" != 000 ] && [ "$code" != 408 ] || fail "a complete chunked body: expected an answer of the app, got $code"
-code="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 -H 'Transfer-Encoding: chunked' \
-    -H 'Content-Type: application/octet-stream' --data-binary @"$work/over-limit" "$base/smoke")"
-[ "$code" = 413 ] || fail "a chunked body above 1.25 MiB: expected 413, got $code"
+[ "$code" = 411 ] || fail "a chunked body: expected 411, got $code"
 set +e
 code="$({ printf '{"a":1}'; sleep 15; } 2>/dev/null \
     | curl --silent --output /dev/null --write-out '%{http_code}' --max-time 20 -X POST \
         -H 'Content-Type: application/json' -H 'Expect:' -T - "$base/api/v1/smoke")"
 set -e
-[ "$code" = 408 ] || fail "a chunked body that never ended: expected 408, got $code"
-echo "ok: chunked bodies: complete, too large (413), never ended (408)"
+[ "$code" = 411 ] || fail "a chunked body that never ended: expected 411, got $code"
+code="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 5 -X DELETE "$base/api/v1/smoke")"
+[ "$code" != 000 ] && [ "$code" != 411 ] || fail "DELETE without a body: expected an answer of the app, got $code"
+echo "ok: chunked bodies -> 411, no body without a length -> the app"
 
 # A body that is complete is not refused however late it ends within read_body; its length counts in bytes.
 printf '{"a":"\303\244\303\266\303\274"}' >"$work/non-ascii.json"

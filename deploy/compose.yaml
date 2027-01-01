@@ -131,6 +131,9 @@ services:
     web:
         <<: *app
         command: ['web']
+        # Requests are held in memory while they arrive and answers until they are read. Without a
+        # limit a flood of them takes the memory of the host; with it the container restarts.
+        mem_limit: ${TESSERARR_WEB_MEMORY:-2g}
         ports:
             - '${TESSERARR_HTTP_BIND:-127.0.0.1:8080}:8080'
         tmpfs:

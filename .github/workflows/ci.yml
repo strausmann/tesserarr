@@ -763,6 +763,10 @@ jobs:
         if: steps.app.outputs.exists == 'true'
         run: scripts/smoke/body-limits.sh "$IMAGE"
 
+      - name: Memory under slow clients
+        if: steps.app.outputs.exists == 'true'
+        run: python3 scripts/smoke/memory.py "$IMAGE"
+
       # tesserarr:migrate in the image against PostgreSQL 18: a 0600 custom-format
       # dump that pg_restore can read, then the schema (pg_dump comes from the
       # image's postgresql-client-18, which the Pest tests cannot exercise).

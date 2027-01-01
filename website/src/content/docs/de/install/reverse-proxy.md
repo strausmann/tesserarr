@@ -109,10 +109,30 @@ eines Anmeldeanbieters 272 KiB und Index-Pakete, Sammeländerungen an Freigaben 
 Eine Proxy-Grenze unter 1,25 MiB schneidet diese ab; eine höhere bewirkt nichts.
 
 Der Webserver liest eine Anfrage vollständig, bevor PHP sie bekommt, und sammelt die Antwort ein, bevor er sie sendet,
-sodass eine langsame Verbindung PHP nicht beschäftigt. Ein Körper hat 10 Sekunden, um anzukommen; ist bis dahin weniger
-als die angekündigte Länge da, wird die Anfrage mit `408` beantwortet oder die Verbindung
-geschlossen. So lange liegen die Körper im Arbeitsspeicher. Ist Tesserarr aus dem Internet erreichbar, begrenze deshalb
-in deinem Proxy die Zahl der Verbindungen je Client.
+sodass eine langsame Verbindung PHP nicht beschäftigt. Die Fristen:
+
+| Was | Zeit | Danach |
+|---|---|---|
+| Ein Anfragekörper kommt an (gezählt ab Ende der Kopfzeilen) | 10 Sekunden | `408` oder die Verbindung wird geschlossen |
+| Der Client nimmt eine Antwort ab | 120 Sekunden | die Verbindung wird geschlossen |
+| Eine offene Verbindung wartet auf die nächste Anfrage | 2 Minuten | die Verbindung wird geschlossen |
+
+Ein Körper braucht ein `Content-Length`: Ohne (chunked) wird er mit `411` abgewiesen, weil ein abgebrochener wie ein
+vollständiger aussähe. Browser, Satellit, `curl` und Python `requests` senden die Länge mit, außer wenn ein Skript einen
+Körper unbekannter Größe streamt. Ein vorgeschalteter Proxy muss sie weitergeben.
+
+### Arbeitsspeicher
+
+Körper und Antworten liegen im Arbeitsspeicher, solange sie unterwegs sind. Die Compose-Datei begrenzt den Container
+`web` auf 2 GiB (`TESSERARR_WEB_MEMORY`), und der Webserver nimmt 70 % dieser Grenze als Grenze seines eigenen Heaps,
+sodass Platz für PHP bleibt. Gemessen mit diesem Aufbau:
+
+- 1 GiB übersteht 400 unfertige Körper zu 1,25 MiB gleichzeitig und 2.000 Clients, die nie lesen, jeweils für sich.
+- Beides im selben Moment braucht etwa 1,7 GiB.
+
+Darüber hinaus wird der Container beendet und startet neu (`restart: unless-stopped`); Anmeldungen in diesem Moment
+gehen verloren. Im Container begrenzt nichts die Zahl der Verbindungen. Ist Tesserarr aus dem Internet erreichbar,
+begrenze in deinem Proxy die Zahl der Verbindungen je Client.
 
 Eine Anfrageadresse über 8 KiB wird mit `414` beantwortet, ein `Referer`-Kopf über 2 KiB wird nicht beachtet.
 

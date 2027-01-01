@@ -72,6 +72,10 @@ it('passes every documented setting of Reverb to the reverb container', function
     'website/src/content/docs/de/install/configuration.md',
 ]);
 
+it('bounds the memory of the web container, which holds requests and answers in memory', function () {
+    expect(productionService('web')['mem_limit'] ?? null)->toBe('${TESSERARR_WEB_MEMORY:-2g}');
+});
+
 it('hardens the satellite in every documented compose file', function (string $file) {
     $text = (string) file_get_contents(dirname(__DIR__, 3).'/'.$file);
     expect(preg_match('/```yaml\n(services:\n  tesserarr-satellite:.*?)```/s', $text, $match))->toBe(1);
