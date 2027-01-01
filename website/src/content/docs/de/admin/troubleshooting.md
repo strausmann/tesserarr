@@ -27,6 +27,18 @@ description: Erste Prüfungen, wenn etwas nicht funktioniert.
 
 Diese Seite wächst mit jeder Version.
 
+## Das hat zu lange gedauert und wurde abgebrochen
+
+Eine Datenbankanweisung einer Seite oder API-Anfrage darf 20 Sekunden dauern. Dann bricht die Datenbank sie ab und die
+Antwort ist `503` mit dieser Meldung; ein Formular kehrt damit zurück. Migrationen, Wiederherstellung, Warteschlange
+und Zeitplaner haben diese Grenze nicht. Passiert es immer wieder, ist die Datenbank überlastet oder die Maschine für
+die Größe des Katalogs zu langsam: Sieh in das Protokoll des Containers `web` (`SQLSTATE[57014]`) und danach, was die
+Datenbank sonst gerade tut.
+
+Hinter PgBouncer kann sich der Webserver zunächst nicht verbinden (`unsupported startup parameter in options:
+statement_timeout`, in jedem Pool-Modus): Trage `ignore_startup_parameters = statement_timeout` in die `pgbouncer.ini`
+ein; die 20-Sekunden-Grenze gilt dort dann nicht.
+
 ## Prüfe es
 
 ```bash

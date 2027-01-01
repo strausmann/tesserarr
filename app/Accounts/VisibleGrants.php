@@ -9,7 +9,9 @@ namespace App\Accounts;
 
 use App\Authorization\Permission;
 use App\Catalog\Grant;
+use App\Catalog\PathSets;
 use App\Indexing\FolderIndex;
+use App\Indexing\FolderIndexEntry;
 use App\Models\User;
 
 /**
@@ -47,26 +49,56 @@ final class VisibleGrants
             ->orderBy('media_share_id')->orderBy('relative_path')->orderByRaw('user_id nulls first')
             ->limit(self::LIMIT + 1)->get();
 
+        $truncated = $rules->count() > self::LIMIT;
+        $rules = $rules->take(self::LIMIT);
+        $below = $this->below(array_values($rules->all()));
+
         return [
             'sees' => 'rules',
-            'truncated' => $rules->count() > self::LIMIT,
-            'rules' => array_values($rules->take(self::LIMIT)->map(fn (Grant $rule) => [
+            'truncated' => $truncated,
+            'rules' => array_values($rules->map(fn (Grant $rule) => [
                 'share_id' => $rule->media_share_id,
                 'share' => (string) $rule->share?->name,
                 'path' => $rule->relative_path,
                 'default' => $rule->user_id === null,
-                'folders' => $this->below($rule),
+                'folders' => $below[$rule->media_share_id][$rule->relative_path] ?? 0,
             ])->all()),
         ];
     }
 
-    /** The folders below the folder of a rule. */
-    private function below(Grant $rule): int
+    /**
+     * The folders below the folder of each rule: one count per depth of the rule folders, not one per rule.
+     *
+     * @param  list<Grant>  $rules
+     * @return array<int, array<array-key, int>> by share id and rule path
+     */
+    private function below(array $rules): array
     {
-        $path = $rule->relative_path;
+        $byDepth = [];
+        foreach ($rules as $rule) {
+            $byDepth[FolderIndexEntry::depthOf($rule->relative_path)][] = $rule;
+        }
 
-        return FolderIndex::query()->where('media_share_id', $rule->media_share_id)
-            ->when($path !== '', fn ($query) => $query->whereRaw('starts_with(path, ?)', [$path.'/']), fn ($query) => $query->where('path', '!=', ''))
-            ->count();
+        $below = [];
+        foreach ($byDepth as $depth => $ofDepth) {
+            $shares = array_values(array_unique(array_map(fn (Grant $rule) => $rule->media_share_id, $ofDepth)));
+            $query = FolderIndex::query()->whereIn('media_share_id', $shares)->toBase();
+            if ($depth === 0) {
+                $query->selectRaw("media_share_id, '' as folder, count(*) as folders")->where('path', '<>', '')->groupBy('media_share_id');
+            } else {
+                $prefix = PathSets::prefix('path');
+                $paths = array_map(fn (Grant $rule) => $rule->relative_path, $ofDepth);
+                // Grouped by the column of the select list: a second copy of the prefix would be another parameter.
+                $query->selectRaw("media_share_id, {$prefix} as folder, count(*) as folders", [$depth])
+                    ->where('depth', '>', $depth)
+                    ->whereRaw("{$prefix} = any(?::text[])", [$depth, PathSets::textArray($paths)])
+                    ->groupByRaw('media_share_id, folder');
+            }
+            foreach ($query->get() as $row) {
+                $below[(int) $row->media_share_id][(string) $row->folder] = (int) $row->folders;
+            }
+        }
+
+        return $below;
     }
 }
