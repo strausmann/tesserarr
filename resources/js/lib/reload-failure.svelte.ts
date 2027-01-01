@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { router } from '@inertiajs/svelte';
+import { isReplacedInertia } from './replaced-session';
 
 /**
  * Whether the last reload of a live page failed (no network, a server error). The page keeps showing the data it has;
@@ -23,8 +24,11 @@ export function useReloadFailure(now: () => Date = () => new Date()): {
         const offNetwork = router.on('networkError', () => {
             failed = true;
         });
-        const offHttp = router.on('httpException', () => {
-            failed = true;
+        const offHttp = router.on('httpException', (event) => {
+            // The session got a new id while the reload ran (lib/replaced-session.ts): the next one arrives.
+            if (!isReplacedInertia(event?.detail?.response)) {
+                failed = true;
+            }
         });
 
         return () => {

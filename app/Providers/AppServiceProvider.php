@@ -43,7 +43,10 @@ use App\Runtime\InstanceRole;
 use App\Runtime\RequiredMailer;
 use App\Runtime\RequiredQueue;
 use App\Runtime\RequiredSecrets;
+use App\Runtime\RequiredSession;
 use App\Runtime\RoleBoot;
+use App\Session\SessionManager;
+use App\Session\StartSession;
 use App\Settings\Settings;
 use App\Settings\SettingsRegistry;
 use App\Support\SelfTest\Heartbeat;
@@ -55,6 +58,7 @@ use Illuminate\Auth\AuthManager;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\ScheduledTaskStarting;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Translation\Translator;
 use Illuminate\Contracts\Validation\UncompromisedVerifier;
@@ -66,6 +70,7 @@ use Illuminate\Mail\MailManager;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Queue\Failed\FailedJobProviderInterface;
+use Illuminate\Session\Middleware\StartSession as FrameworkStartSession;
 use Illuminate\Support\Env;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -110,6 +115,13 @@ class AppServiceProvider extends ServiceProvider
 
         // What the mail sender remembers of the sends it began (issue 202): the first attempt sends at once, later ones look first.
         $this->app->singleton(SendLedger::class, MailSendLedger::class);
+        // A request saves only what it changed and never revives a session that ended (ADR-0043).
+        // worker-safe: the lifetime of the framework's own two bindings, which these replace. What belongs to one request
+        // lives in the store and is reset when it reads the session (MergesOnSave::readFromHandler).
+        $this->app->singleton('session', fn (Application $app) => new SessionManager($app));
+        // worker-safe: as above; the middleware holds the manager and nothing of a request.
+        $this->app->singleton(FrameworkStartSession::class, fn (Application $app) => new StartSession($app->make('session'), fn () => $app->make(CacheFactory::class)));
+
         $this->app->singleton(ConcurrencyBarrier::class, fn (Application $app) => self::barrier($app));
 
         // The parsed configuration of the live connection (DB_URL included).
@@ -281,8 +293,8 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * The same processes do not start with another queue than the database of the application (RequiredQueue)
-     * or with a mailer that is not supported (RequiredMailer).
+     * The same processes do not start with another queue than the database of the application (RequiredQueue),
+     * with a mailer that is not supported (RequiredMailer) or another session store (RequiredSession).
      * The test environment is excepted: it runs jobs at once (`sync`).
      */
     private function refuseAnotherQueue(): void
@@ -294,7 +306,8 @@ class AppServiceProvider extends ServiceProvider
             return;
         }
         $config = $this->app->make('config');
-        $problem = RequiredQueue::problem($config) ?? RequiredMailer::problem($config, $this->app->environment());
+        $problem = RequiredQueue::problem($config) ?? RequiredMailer::problem($config, $this->app->environment())
+            ?? RequiredSession::problem($config, $this->app->environment());
         if ($problem !== null) {
             throw new RuntimeException($problem);
         }

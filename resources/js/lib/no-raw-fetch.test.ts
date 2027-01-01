@@ -20,8 +20,11 @@ const sources = import.meta.glob<string>(
     { query: '?raw', import: 'default', eager: true },
 );
 
-/** The files that may call `fetch`: the wrapper itself. */
-const ALLOWED = new Set(['/resources/js/lib/updates.svelte.ts']);
+/** The files that may call `fetch`: the wrapper itself, and app.ts, which puts the retry under every request. */
+const ALLOWED = new Set([
+    '/resources/js/lib/updates.svelte.ts',
+    '/resources/js/app.ts',
+]);
 
 function withoutCommentsAndStrings(text: string): string {
     return text

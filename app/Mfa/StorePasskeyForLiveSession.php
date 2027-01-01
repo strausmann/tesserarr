@@ -8,20 +8,37 @@ declare(strict_types=1);
 namespace App\Mfa;
 
 use App\Models\User;
+use App\Session\SingleUse;
 use Illuminate\Support\Facades\DB;
 use Laravel\Passkeys\Actions\StorePasskey;
 use Laravel\Passkeys\Contracts\PasskeyUser;
+use Laravel\Passkeys\Exceptions\InvalidPasskeyException;
 use Laravel\Passkeys\Passkey;
+use Webauthn\AuthenticatorAttestationResponse;
 use Webauthn\CredentialRecord;
+use Webauthn\PublicKeyCredentialCreationOptions;
 
 /**
  * The package's StorePasskey, with the account row locked and the session checked when the passkey is written
  * (LiveSession, S1/I3): a request that a reset overtook cannot leave the new passkey behind, and that passkey would
  * carry the second factor with it. The package action is bound to this class (FortifyServiceProvider). The redemption of
  * an invitation uses it too: there the account is not signed in, so LiveSession lets it pass.
+ *
+ * A challenge registers one passkey (ADR-0043).
  */
 class StorePasskeyForLiveSession extends StorePasskey
 {
+    protected function validate(AuthenticatorAttestationResponse $response, PublicKeyCredentialCreationOptions $options): CredentialRecord
+    {
+        $source = parent::validate($response, $options);
+
+        if (! SingleUse::claim('passkey_challenge', $options->challenge, SingleUse::forSessionLifetime())) {
+            throw InvalidPasskeyException::make(__('Unable to register passkey. Please try again.'));
+        }
+
+        return $source;
+    }
+
     public function createPasskey(PasskeyUser $user, string $name, CredentialRecord $source): Passkey
     {
         return DB::transaction(function () use ($user, $name, $source): Passkey {

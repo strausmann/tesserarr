@@ -6,6 +6,11 @@ import FocusLayout from '@/layouts/FocusLayout.svelte';
 import SettingsLayout from '@/layouts/settings/Layout.svelte';
 import { pageNonce } from '@/lib/csp';
 import { watchDoor } from '@/lib/door.svelte';
+import {
+    retryingClient,
+    retryingFetch,
+    watchReplaced,
+} from '@/lib/replaced-session';
 import { initializeFlashToast } from '@/lib/flash-toast';
 import { keepFocus } from '@/lib/keep-focus';
 import { guardHistory, noteAccount, timeRequests } from '@/lib/history-guard';
@@ -23,6 +28,9 @@ const appName = import.meta.env.VITE_APP_NAME || 'Tesserarr';
 if (typeof window !== 'undefined') {
     guardHistory();
     timeRequests(interceptors);
+    // A request refused because the session just got a new id is sent once more (lib/replaced-session.ts).
+    window.fetch = retryingFetch(window.fetch.bind(window));
+    http.setClient(retryingClient(http.getClient()));
 }
 
 void createInertiaApp({
@@ -97,6 +105,9 @@ sayRefused(router);
 
 // A form or background reload of an account that owes its second factor opens a dialog, not the error window.
 watchDoor(router);
+
+// A reload refused twice for a new session id is dropped without Inertia's error window.
+watchReplaced(router);
 
 // A visit or form that got no answer at all says so (lib/unanswered.ts).
 sayUnanswered(router);

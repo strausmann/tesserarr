@@ -32,6 +32,7 @@
 
 import { followDoor } from './door.svelte';
 import { notifyRefused } from './refused-request';
+import { isReplacedAnswer, notifyReplaced } from './replaced-session';
 import { isThrottled, notifyThrottled, retryAfter } from './throttled';
 
 declare const __TESSERARR_BUILD_VERSION__: string | undefined;
@@ -324,6 +325,14 @@ export async function appFetch(
     await notifyRefused(response);
     if (notify && isThrottled(response.status)) {
         notifyThrottled(retryAfter(response.headers));
+    }
+    // Something somebody did, refused twice (lib/replaced-session.ts); a read stays quiet.
+    if (
+        notify &&
+        (init?.method ?? 'GET') !== 'GET' &&
+        isReplacedAnswer(response)
+    ) {
+        notifyReplaced();
     }
 
     return response;

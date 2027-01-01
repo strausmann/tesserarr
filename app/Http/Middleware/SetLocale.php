@@ -58,6 +58,12 @@ final class SetLocale
             return $user->locale;
         }
 
+        return self::ofBrowser($request);
+    }
+
+    /** The language without an account: asking for the user would sign one in from "remember me". */
+    public static function ofBrowser(Request $request): string
+    {
         // What a guest chose with the language links of the sign-in page.
         $cookie = $request->cookies->get(self::COOKIE);
         if (is_string($cookie) && in_array($cookie, self::SUPPORTED, true)) {
