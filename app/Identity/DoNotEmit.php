@@ -22,6 +22,12 @@ use Normalizer;
  */
 final class DoNotEmit
 {
+    /**
+     * Bytes up to which a name is rewritten: more than a username of 64 characters takes. The passes grow with the
+     * length of a chain of sequences, and the sign-in form rewrites before anybody is known.
+     */
+    public const LONGEST_REWRITTEN = 512;
+
     private const ASCII = '/\A[\x00-\x7F]*\z/';
 
     /** Two dependent vowel signs with no letter between them. */
@@ -362,13 +368,13 @@ final class DoNotEmit
      * A replacement and the character behind it can make the next sequence, so it is replaced until nothing
      * changes. Every row makes the text shorter or writes characters that no row turns back, so the text settles;
      * the loop is bounded by the length of the name besides. A pass is linear, and only a short text is taken:
-     * longer than a name (NameForm::LONGEST_NORMALISED) it is returned as it is, for the username rule to refuse.
+     * longer than LONGEST_REWRITTEN it is returned as it is, for the username rule to refuse.
      * The result is in NFC.
      */
     private static function settle(string $name, bool $dropVowels): string
     {
         // No row and no vowel sign is ASCII: most names are.
-        if (strlen($name) > NameForm::LONGEST_NORMALISED || preg_match(self::ASCII, $name) === 1) {
+        if (strlen($name) > self::LONGEST_REWRITTEN || preg_match(self::ASCII, $name) === 1) {
             return $name;
         }
         for ($passes = mb_strlen($name); $passes >= 0; $passes--) {

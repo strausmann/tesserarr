@@ -5,6 +5,7 @@
 
 declare(strict_types=1);
 
+use App\Identity\DoNotEmit;
 use App\Identity\Header\HeaderSignIn;
 use App\Identity\NameForm;
 use App\Identity\Rules\DisplayName;
@@ -59,6 +60,15 @@ it('does not normalise a text far longer than what it could be', function () {
         ->and(NameForm::normalised($long))->toBe($long)
         ->and(EmailNormalizer::normalize($long.'@example.invalid'))->toStartWith($long)
         ->and(Username::normalise("e\u{0301}va"))->toBe('éva');
+});
+
+it('does not rewrite a chain of sequences far longer than a username', function () {
+    // Every pass of the rewrite frees the next pair: one pass for each of them.
+    $chain = "\u{0916}".str_repeat("\u{094D}\u{093E}", 680);
+
+    expect(Username::normalise($chain))->toBe($chain)
+        ->and(DoNotEmit::preferred($chain))->toBe($chain)
+        ->and(Username::normalise("\u{0916}".str_repeat("\u{094D}\u{093E}", 3)))->toBe("\u{0916}");
 });
 
 it('looks at no more of a name from a provider or a header than a name can come from', function () {
