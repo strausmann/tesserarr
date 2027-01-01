@@ -44,8 +44,9 @@ final class ProviderSlots
         private readonly int $hold = self::HOLD_SECONDS,
     ) {
         $this->total = $total ?? self::totalFor(self::cores());
-        // One provider does not get them all: the others keep at least one.
-        $this->perProvider = $perProvider ?? max(1, $this->total - max(1, intdiv($this->total, 4)));
+        // One provider gets three quarters of them at most, rounded down, and at least one: from two places on the
+        // others keep at least one.
+        $this->perProvider = $perProvider ?? max(1, intdiv($this->total * 3, 4));
     }
 
     /**

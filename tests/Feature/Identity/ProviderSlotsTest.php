@@ -122,6 +122,16 @@ it('leaves threads for everything else, on a host with few cores too', function 
     expect(ProviderSlots::totalFor($cores))->toBe($places)->toBeLessThan(2 * $cores);
 })->with([[1, 1], [2, 3], [4, 4], [8, 8], [32, 32]]);
 
+it('lets one provider have three quarters of the places at most, and at least one', function (int $total, int $most) {
+    $slots = new ProviderSlots(total: $total, wait: 0.0);
+
+    holdPlaces('idp:443', $most - 1);
+    expect($slots->run('idp:443', fn () => 'served'))->toBe('served');
+
+    holdPlaces('idp:443', $most);
+    secondsToRefusal($slots, 'idp:443');
+})->with([[1, 1], [3, 2], [4, 3], [5, 3], [6, 4], [7, 5], [8, 6]]);
+
 it('refuses to be asked inside a transaction', function () {
     expect(fn () => DB::transaction(fn () => (new ProviderSlots)->run('idp:443', fn () => null)))->toThrow(LogicException::class);
 });
