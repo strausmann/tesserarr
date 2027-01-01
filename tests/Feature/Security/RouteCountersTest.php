@@ -71,6 +71,7 @@ const LIMITS = [
     'user-password.update' => ['6,1,user-password.update', 'confirmation-guess'],
     'app-api.users.factors.reset' => ['30,1,users.factors.reset'],
     'users.destroy' => ['10,1,users.destroy'],
+    'friend.home' => ['120,1,friend.home'],
     'app-api.tokens.store' => ['20,1,issue-token'],
     'app-api.invitations.store' => ['30,1,invitations.store'],
     'app-api.satellites.store' => ['20,1,issue-token'],

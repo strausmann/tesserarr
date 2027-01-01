@@ -1621,6 +1621,7 @@
     "request.throttled_minutes": "Too many requests in a short time. Try again in about :minutes minutes.",
     "request.throttled_seconds": "Too many requests in a short time. Try again in about :seconds seconds.",
     "request.too_large": "This is too much at once. Nothing was saved. Shorten the text and try again.",
+    "request.too_slow": "This took too long and was stopped. Try again in a moment.",
     "roles.box": ":permission for :role",
     "roles.built_in": "built in, fixed",
     "roles.col.permission": "Permission",

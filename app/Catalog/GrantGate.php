@@ -156,7 +156,12 @@ class GrantGate
 
     /**
      * Restricts a query on `folder_index` to the folders of $share that $user
-     * sees, and adds the column `visibility` (`full` or `path`) to each.
+     * sees, and adds to each the columns `visibility` (`full` or `path`),
+     * `rule_root` (the folder is the path of a rule that no other rule
+     * covers), `sort_size` and `sort_mtime`.
+     *
+     * The paths of the rules go into the query as one array each, whatever
+     * their number: a folder is compared with the set, never rule by rule.
      *
      * @template TModel of Model
      *
@@ -169,46 +174,94 @@ class GrantGate
 
         [$kind] = $this->access($user);
         if ($kind === self::ALL) {
-            return $query->selectRaw("'full' as visibility, folder_index.size_bytes as sort_size, folder_index.mtime as sort_mtime");
+            return $query->selectRaw("'full' as visibility, folder_index.path = '' as rule_root, folder_index.size_bytes as sort_size, folder_index.mtime as sort_mtime");
         }
 
         $roots = $kind === self::RULES ? self::effectiveRoots($this->rulesFor($user, $share)) : [];
         if ($roots === []) {
-            return $query->whereRaw(self::NOTHING)->selectRaw("'path' as visibility, 0::bigint as sort_size, ".self::EPOCH.' as sort_mtime');
+            return $query->whereRaw(self::NOTHING)->selectRaw("'path' as visibility, false as rule_root, 0::bigint as sort_size, ".self::EPOCH.' as sort_mtime');
         }
 
-        $full = [];
-        $fullBindings = [];
-        $ancestor = [];
-        $ancestorBindings = [];
-        foreach ($roots as $root) {
-            if ($root === '') {
-                $full = ['true'];
-                $fullBindings = [];
-                $ancestor = [];
-                $ancestorBindings = [];
-
-                break;
-            }
-            $full[] = '(folder_index.path = ? or starts_with(folder_index.path, ?))';
-            array_push($fullBindings, $root, $root.'/');
-            $ancestor[] = "starts_with(?, folder_index.path || '/')";
-            $ancestorBindings[] = $root;
-        }
-
-        $isFull = '('.implode(' or ', $full).')';
-        $isPath = $ancestor === [] ? 'false' : "(folder_index.path = '' or ".implode(' or ', $ancestor).')';
+        [$isFull, $fullBindings] = self::inside($roots);
+        // On the way to a rule: by name only. Nothing is, when a rule is on the whole share.
+        $ancestors = self::ancestors($roots);
+        [$isPath, $pathBindings] = $ancestors === [] ? ['false', []] : ['folder_index.path = any(?::text[])', [PathSets::textArray($ancestors)]];
 
         return $query
             // The size and the time a level is ordered by (and its cursors carry) are the real ones only for a
             // folder shown in full: a folder shown by name only weighs nothing and has no age to anybody.
             ->selectRaw(
                 "case when {$isFull} then 'full' else 'path' end as visibility, "
+                .'folder_index.path = any(?::text[]) as rule_root, '
                 ."case when {$isFull} then folder_index.size_bytes else 0 end as sort_size, "
                 ."case when {$isFull} then folder_index.mtime else ".self::EPOCH.' end as sort_mtime',
-                [...$fullBindings, ...$fullBindings, ...$fullBindings],
+                [...$fullBindings, PathSets::textArray($roots), ...$fullBindings, ...$fullBindings],
             )
-            ->whereRaw("({$isFull} or {$isPath})", [...$fullBindings, ...$ancestorBindings]);
+            ->whereRaw("({$isFull} or {$isPath})", [...$fullBindings, ...$pathBindings]);
+    }
+
+    /**
+     * The condition "the folder is one of $roots or lies below one": for each depth the roots have, the first so many
+     * segments of the folder's path are one of the roots of that depth. An index path has at most
+     * FolderIndexEntry::MAX_DEPTH segments, which bounds the terms.
+     *
+     * @param  list<string>  $roots
+     * @return array{literal-string, list<int|string>}
+     */
+    private static function inside(array $roots): array
+    {
+        if ($roots === ['']) {
+            return ['true', []];
+        }
+
+        $byDepth = [];
+        foreach ($roots as $root) {
+            $byDepth[min(FolderIndexEntry::depthOf($root), FolderIndexEntry::MAX_DEPTH + 1)][] = $root;
+        }
+        ksort($byDepth);
+
+        $terms = [];
+        $bindings = [];
+        foreach ($byDepth as $depth => $paths) {
+            $terms[] = PathSets::prefix('folder_index.path').' = any(?::text[])';
+            array_push($bindings, $depth, PathSets::textArray($paths));
+        }
+
+        return ['('.implode(' or ', $terms).')', $bindings];
+    }
+
+    /**
+     * The folders above the roots, each once; the root of the share ('') is above every other path.
+     *
+     * @param  list<string>  $roots
+     * @return list<string>
+     */
+    private static function ancestors(array $roots): array
+    {
+        $ancestors = [];
+        foreach ($roots as $root) {
+            foreach (self::above($root) as $path) {
+                $ancestors[$path] = true;
+            }
+        }
+
+        return array_map('strval', array_keys($ancestors));
+    }
+
+    /**
+     * @return list<string> the paths above $path by segments, the root of the share first
+     */
+    private static function above(string $path): array
+    {
+        if ($path === '') {
+            return [];
+        }
+        $above = [''];
+        for ($slash = strpos($path, '/'); $slash !== false; $slash = strpos($path, '/', $slash + 1)) {
+            $above[] = substr($path, 0, $slash);
+        }
+
+        return $above;
     }
 
     /**
@@ -294,28 +347,30 @@ class GrantGate
             ->where('media_share_id', $share->getKey())
             ->whereNull('orphaned_at')
             ->where(fn (Builder $who) => $who->whereNull('user_id')->orWhere('user_id', $user->getKey()))
+            ->toBase()
             ->get(['id', 'user_id', 'relative_path']);
         foreach ($rows as $row) {
-            $rules[] = ['id' => $row->id, 'user_id' => $row->user_id, 'path' => $row->relative_path];
+            $rules[] = ['id' => (int) $row->id, 'user_id' => $row->user_id === null ? null : (int) $row->user_id, 'path' => (string) $row->relative_path];
         }
 
         return $rules;
     }
 
     /**
-     * The roots that say as much as all rules do: a rule inside another one adds nothing.
+     * The roots that say as much as all rules do: a rule inside another one adds nothing. One pass over the paths,
+     * each asking the set of paths for the folders above it.
      *
      * @param  list<array{id: int, user_id: int|null, path: string}>  $rules
      * @return list<string>
      */
     private static function effectiveRoots(array $rules): array
     {
-        $paths = array_values(array_unique(array_map(fn (array $rule) => $rule['path'], $rules)));
-        sort($paths);
+        $paths = array_fill_keys(array_column($rules, 'path'), true);
         $roots = [];
-        foreach ($paths as $path) {
-            foreach ($roots as $root) {
-                if (self::covers($root, $path)) {
+        foreach (array_keys($paths) as $path) {
+            $path = (string) $path;
+            foreach (self::above($path) as $above) {
+                if (isset($paths[$above])) {
                     continue 2;
                 }
             }
