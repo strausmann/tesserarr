@@ -172,6 +172,35 @@ describe('appFetch', () => {
         expect(said).toHaveBeenCalledOnce();
     });
 
+    it.each([
+        [413, '{}'],
+        [400, '{"error":"json_too_complex"}'],
+    ])(
+        'says a size refusal of the repeated request once (%i)',
+        async (status, body) => {
+            const send = vi
+                .fn<typeof fetch>()
+                .mockResolvedValueOnce(refused())
+                .mockResolvedValueOnce(new Response(body, { status }));
+            vi.stubGlobal('fetch', retryingFetch(send));
+            const sent = new FormData();
+            sent.set('name', 'a');
+
+            const answer = appFetch(
+                '/api',
+                { method: 'POST', body: sent },
+                new UpdateNotice(),
+            );
+            await vi.advanceTimersByTimeAsync(COOKIE_WAIT_MS + 60);
+
+            // The caller can still read what the server said.
+            expect(await (await answer).text()).toBe(body);
+            expect(said).toHaveBeenCalledOnce();
+            expect(said.mock.calls[0][1]).toEqual({ id: 'request-refused' });
+            expect(send.mock.calls[1][1]?.body).toBe(sent);
+        },
+    );
+
     it('stays quiet for a read and for a caller with a message of its own', async () => {
         await call(undefined);
         await call('GET');

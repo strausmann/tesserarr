@@ -8,6 +8,7 @@ declare(strict_types=1);
 use App\Models\User;
 use App\Session\BackgroundRequest;
 use Illuminate\Auth\SessionGuard;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -171,6 +172,25 @@ it('treats a background request with an id that ended a while ago like any other
     $this->travel(61)->seconds();
 
     fromBrowser($old, 'GET', '/api/v1/app/me', JSON_HEADERS)->assertUnauthorized();
+});
+
+it('does not take a session that the schedule only pruned for one that just ended', function () {
+    $id = signedInBrowser(User::factory()->create())['session'];
+    $this->travel((int) config('session.lifetime') + 1)->minutes();
+    $prune = collect(app(Schedule::class)->events())->first(fn ($event) => $event->description === 'session-prune-expired');
+    $prune->run(app());
+    expect(DB::table('sessions')->where('id', $id)->exists())->toBeFalse();
+
+    fromBrowser($id, 'GET', '/api/v1/app/me', JSON_HEADERS)->assertUnauthorized()->assertHeaderMissing(BackgroundRequest::HEADER);
+});
+
+it('refuses a body above the limit for its size, also with the id of an ended session', function () {
+    $old = savedSession(['a' => 1]);
+    idChanged($old);
+
+    fromBrowser($old, 'POST', '/broadcasting/auth', JSON_HEADERS, ['channel_name' => str_repeat('a', 70_000)])
+        ->assertStatus(413)
+        ->assertHeaderMissing(BackgroundRequest::HEADER);
 });
 
 it('tells a background request from what a person starts from', function (string $method, string $uri, array $headers, bool $background) {
