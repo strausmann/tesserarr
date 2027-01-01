@@ -187,7 +187,7 @@ it('keeps the reason and the retry decision of a JMAP failure in MailDeliveryFai
 
     expect($unknown->retry)->toBeFalse()->and($unknown->reason)->toBe('submission_unknown')
         ->and($unknown->getMessage())->toContain('submission_unknown')->not->toContain('sam@')
-        ->and($plain->retry)->toBeTrue()->and($plain->reason)->toBeNull()
+        ->and($plain->retry)->toBeFalse()->and($plain->reason)->toBeNull()
         ->and($plain->getMessage())->not->toContain('sam@')
         ->and($plain->getCode())->toBe(550);
 });

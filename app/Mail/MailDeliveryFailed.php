@@ -11,6 +11,8 @@ use App\Mail\Transport\SmtpAnswerTooLarge;
 use App\Mail\Transport\SmtpTooSlow;
 use RuntimeException;
 use Strausmann\JmapClient\JmapTransportException;
+use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Throwable;
 
 /**
@@ -25,7 +27,8 @@ use Throwable;
  * $reason is the stable word of a JMAP failure (submission_unknown,
  * draft_not_removed, http_502, …), null for any other. $retry says whether the
  * queue may try the delivery again (FailWithoutRetry): not when the mail may
- * have gone out and the account cannot be asked, or a refused draft remains.
+ * have gone out and the account cannot be asked, a refused draft remains, or
+ * an SMTP server refused for good.
  */
 final class MailDeliveryFailed extends RuntimeException
 {
@@ -46,6 +49,21 @@ final class MailDeliveryFailed extends RuntimeException
             return new self($e::class.':'.$e::REASON, (int) $e->getCode(), reason: $e::REASON);
         }
 
-        return new self($e::class, (int) $e->getCode());
+        return new self($e::class, (int) $e->getCode(), retry: ! self::refusedForGood($e));
+    }
+
+    /**
+     * An SMTP answer 5yz is final: the same request is not to be repeated (RFC 5321, 4.2.1), whether it refuses the
+     * mail, the recipient, the sign-in (535, and a server that offers no way we know: 504) or, in the greeting, the
+     * whole session (3.1). Everything else may pass: 4yz, and a connection that fails or stays silent (code 0).
+     *
+     * Told by class and code, never by the text. symfony/mailer throws UnexpectedResponseException with the code of
+     * the reply, and for a refused sign-in TransportException itself with it (EsmtpTransport::handleAuth). Other
+     * subclasses of TransportException carry codes of another kind (an HTTP status).
+     */
+    private static function refusedForGood(Throwable $e): bool
+    {
+        return ($e instanceof UnexpectedResponseException || $e::class === TransportException::class)
+            && $e->getCode() >= 500 && $e->getCode() < 600;
     }
 }

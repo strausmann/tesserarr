@@ -10,7 +10,9 @@ declare(strict_types=1);
 | php smtp-sink.php <port file> <mode> <out file>
 | mode `ok` accepts one message and writes its DATA to <out file>;
 | `reject` refuses the recipient with 550 and names it, as real servers do;
-| `hang` accepts the connection and never answers.
+| `hang` accepts the connection and never answers; `defer` refuses the recipient with 451 (try again later).
+| `greet421` and `greet554` refuse the session with that code in the greeting. `auth535` and `auth454` offer AUTH
+| and answer every attempt with that code.
 | It binds to a free port on 127.0.0.1 and writes the port to <port file>.
 */
 
@@ -32,7 +34,11 @@ if ($mode === 'hang') {
 }
 
 $say = fn (string $line) => fwrite($client, $line."\r\n");
-$say('220 sink.example.org ESMTP test');
+$say(match ($mode) {
+    'greet421' => '421 4.3.2 sink.example.org not available',
+    'greet554' => '554 5.3.2 sink.example.org no SMTP service here',
+    default => '220 sink.example.org ESMTP test',
+});
 $data = null;
 $recipient = '';
 while (($line = fgets($client)) !== false) {
@@ -50,12 +56,13 @@ while (($line = fgets($client)) !== false) {
         continue;
     }
     match ($command) {
-        'EHLO' => $say("250-sink.example.org\r\n250-8BITMIME\r\n250 SIZE 10240000"),
+        'EHLO' => $say("250-sink.example.org\r\n250-8BITMIME\r\n".(str_starts_with($mode, 'auth') ? "250-AUTH PLAIN LOGIN\r\n" : '').'250 SIZE 10240000'),
+        'AUTH' => $say($mode === 'auth454' ? '454 4.7.0 Temporary authentication failure' : '535 5.7.8 Authentication credentials invalid'),
         'HELO' => $say('250 sink.example.org'),
         'MAIL' => $say('250 2.1.0 OK'),
-        'RCPT' => $mode === 'reject'
+        'RCPT' => $mode === 'defer' ? $say('451 4.7.1 Please try again later') : ($mode === 'reject'
             ? $say('550 5.1.1 <'.trim(substr(trim($line), 8), '<>').'>: Recipient address rejected')
-            : $say('250 2.1.5 OK'),
+            : $say('250 2.1.5 OK')),
         'DATA' => (function () use ($say, &$data) {
             $data = '';
             $say('354 End data with <CR><LF>.<CR><LF>');
