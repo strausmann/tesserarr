@@ -95,6 +95,7 @@ const base = (over: Record<string, unknown> = {}) => ({
     ],
     can: { issue: true, revoke_any: true, view_roles: true },
     base_url: 'https://tesserarr.example.org/api/v1/',
+    pager: { page: 1, newer: null, older: null, shown: 0, total: 0 },
     ...over,
 });
 
@@ -245,7 +246,7 @@ describe('the token page', () => {
             2,
         );
         expect(inertia.router.reload).toHaveBeenCalledWith({
-            only: ['tokens'],
+            only: ['tokens', 'pager'],
         });
         // The form is empty again.
         expect(name.value).toBe('');
@@ -319,6 +320,26 @@ describe('the token page', () => {
                 'href',
             ),
         ).toBe('/tokens');
+    });
+
+    it('offers the other pages only when there is more than one', async () => {
+        await render(TokenManager, {
+            scope: 'own',
+            ...base({
+                tokens: [token()],
+                pager: {
+                    page: 1,
+                    newer: null,
+                    older: '/tokens?page=2',
+                    shown: 50,
+                    total: 51,
+                },
+            }),
+        });
+
+        expect(document.querySelector('.tr-pager')?.textContent).toContain(
+            'tokens.count',
+        );
     });
 
     it('sends the chosen expiry and explains every other refusal', async () => {
@@ -422,7 +443,7 @@ describe('the token page', () => {
             '/api/v1/app/admin/tokens/3',
         );
         expect(inertia.router.reload).toHaveBeenCalledWith({
-            only: ['tokens'],
+            only: ['tokens', 'pager'],
         });
     });
 

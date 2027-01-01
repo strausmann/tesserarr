@@ -57,6 +57,7 @@ final class TokenIssue extends Command
         } catch (InvalidTokenRequest $invalid) {
             $this->error(match ($invalid->reason) {
                 InvalidTokenRequest::NAME => 'Give the token a --name of 1 to 100 characters, without control characters.',
+                InvalidTokenRequest::LIMIT => sprintf('This account already has %d tokens that work. Revoke one first.', TokenIssuer::MAX_VALID),
                 default => 'Name a permission with --permission or a --preset.',
             });
 

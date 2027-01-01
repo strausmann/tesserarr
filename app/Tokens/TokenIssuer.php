@@ -34,6 +34,7 @@ use Laravel\Sanctum\NewAccessToken;
  *   returned NewAccessToken, to be shown once.
  * - Issue and refusal are in the audit log, with the token's id, name and
  *   permissions, never the token.
+ * - An account holds at most MAX_VALID tokens that still work; expired ones do not count.
  *
  * At run time the Authorizer caps a token at what its owner holds then, so a
  * demotion takes a token's extra permissions away at once.
@@ -44,6 +45,8 @@ final class TokenIssuer
     public const PREFIX = 'tsr_';
 
     public const NAME_MAX = 100;
+
+    public const MAX_VALID = 100;
 
     public function __construct(
         private readonly RoleGuard $guard,
@@ -85,6 +88,10 @@ final class TokenIssuer
                 $this->guard->lockAccounts($by->user === null ? [] : [$by->user], [$owner]);
                 LiveSession::lockAccount($by->user);
                 $this->guard->assertCanGrant($by, $permissions, $owner);
+                // The accounts are locked: two requests of one account cannot both take the last place.
+                if ($owner->tokens()->where(fn ($valid) => $valid->whereNull('expires_at')->orWhere('expires_at', '>', now()))->count() >= self::MAX_VALID) {
+                    throw new InvalidTokenRequest(InvalidTokenRequest::LIMIT);
+                }
 
                 $token = $owner->createToken($name, Permission::values($permissions), $expiresAt);
                 $this->audit->record(AuditAction::TokenIssued, $by, $token->accessToken, $context);

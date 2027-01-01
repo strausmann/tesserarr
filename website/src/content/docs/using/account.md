@@ -4,6 +4,7 @@ description: Passkeys, the second factor, recovery codes and your own API tokens
 ---
 
 - **Passkeys.** A passkey with user verification counts as two factors on its own.
+  An account holds at most 20 passkeys that work.
 - **Second factor.** You can add a passkey or an authenticator app (TOTP) at any time, and have to when the operator
   requires it. Once your account has one, Tesserarr asks for it at every sign-in, unless you signed in with a passkey
   or through a provider the operator trusts for it.

@@ -35,6 +35,9 @@ through the API, and hand the link on however you like, or let Tesserarr send it
   target account itself must not be locked. The permission to make one is therefore a matter of trust: whoever holds
   the link gets the whole account, including every folder shared with it.
 
+Invitations that ended 90 days ago (expired, revoked or redeemed) are deleted once a day; the audit log keeps what
+happened to them. The invitation an existing account came from stays.
+
 ## In the web interface
 
 Under **Users** the section "Open invitations" lists every invitation nobody has redeemed yet, with its note, how long

@@ -28,8 +28,11 @@ final class InvalidTokenRequest extends InvalidArgumentException
     /** The expiry has passed. */
     public const EXPIRY = 'expiry';
 
+    /** The owner already holds as many valid tokens as an account may (TokenIssuer::MAX_VALID). */
+    public const LIMIT = 'limit';
+
     /**
-     * @param  self::OWNER|self::PERMISSIONS|self::NAME|self::EXPIRY  $reason
+     * @param  self::OWNER|self::PERMISSIONS|self::NAME|self::EXPIRY|self::LIMIT  $reason
      */
     public function __construct(public readonly string $reason)
     {

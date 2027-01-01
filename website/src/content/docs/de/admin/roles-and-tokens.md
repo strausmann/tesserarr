@@ -77,6 +77,9 @@ und ein erster Aufruf von `GET /api/v1/me`, der den Besitzer des Tokens nennt un
 speichert Tesserarr nur noch seinen SHA-256-Hash: Das Token steht weder in der Seite noch in der Sitzung, im Log oder im
 Protokoll. Jedes Token beginnt mit `tsr_`, damit Geheimnis-Scanner eines erkennen, das an falscher Stelle eingefügt wurde.
 
+Ein Konto hat höchstens 100 gültige Token; abgelaufene zählen nicht. Widerrufe eines, um Platz zu schaffen. Die Liste
+zeigt jeweils 50, die neuesten zuerst.
+
 Die Liste zeigt je Token seine Rechte, die letzte Nutzung und den Ablauf. Beim Widerrufen fragt Tesserarr noch einmal
 nach; das Token funktioniert ab der nächsten Anfrage nicht mehr. Mit `tokens.manage_all` zeigt die Seite die Token aller
 Konten mit ihrem Besitzer, und du kannst jedes davon widerrufen; erzeugen kannst du Token weiterhin nur für dich.
