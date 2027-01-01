@@ -141,8 +141,9 @@ sodass Platz für PHP bleibt. Gemessen mit diesem Aufbau:
 
 Mit weniger als 2 GiB kann ein solcher Angriff den Container neu starten. Jenseits der gemessenen Zahlen kann er das
 auch mit 2 GiB. Der Container startet dann neu (`restart: unless-stopped`); Anmeldungen in diesem Moment gehen verloren.
-Im Container begrenzt nichts die Zahl der Verbindungen. Ist Tesserarr aus dem Internet erreichbar,
-begrenze in deinem Proxy die Zahl der Verbindungen je Client.
+Im Container begrenzt nichts die Zahl der Verbindungen oder Anfragen. Ist Tesserarr aus dem Internet erreichbar, muss
+dein Proxy beides je Besucher begrenzen, Verbindungen und Anfragen: In einer Messung verzögerten 1.000 gleichzeitige
+einfache Seitenaufrufe von einer Adresse die Antworten um mehr als 10 Sekunden.
 
 Eine Anfrageadresse über 8 KiB wird mit `414` beantwortet, ein `Referer`-Kopf über 2 KiB wird nicht beachtet.
 
