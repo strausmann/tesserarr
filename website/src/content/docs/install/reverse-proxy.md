@@ -99,11 +99,42 @@ Limits per address count one *source*, and the address is put in one form first:
 
 The counters hold only a keyed hash of the address, never the address itself.
 
-Request bodies are limited twice: the image's web server refuses bodies above 2 MiB, and the application refuses bodies
+Request bodies are limited twice: the image's web server refuses bodies above 1.25 MiB, and the application refuses bodies
 above 64 KiB with `413`, on every address and before it reads them. A few routes take more, each behind its sign-in: an
 invitation or your own PGP key 80 KiB, a satellite's job result 270 000 bytes, the logo of a sign-in provider 272 KiB,
-and index batches, bulk changes of shares and the import from Plex up to about 1.1 MiB. A proxy limit below 2 MiB cuts
+and index batches, bulk changes of shares and the import from Plex up to about 1.1 MiB. A proxy limit below 1.25 MiB cuts
 into these; a higher one has no effect.
+
+The web server reads a request completely before PHP starts on it and collects the answer before sending it, so a slow
+connection does not keep PHP busy. The limits in time:
+
+| What | Time | Then |
+|---|---|---|
+| A request body arrives (counted from the end of its headers) | 10 seconds | `408` or the connection is closed |
+| The client takes nothing of an answer | about 1 minute | the connection is closed |
+| An answer is taken completely | 120 seconds at most | the connection is closed |
+| An open connection waits for the next request | 2 minutes | the connection is closed |
+
+A body needs a `Content-Length`: one that holds data and is sent without it (chunked) is refused with `411`, because a
+broken one would look complete. An empty chunked body, one that breaks off before its first byte and an HTTP/1.0 request
+without a length reach the application as a request without a body. Browsers, the satellite, `curl` and Python
+`requests` send the length, except when a script streams a body of unknown size. A proxy in front has to pass it on.
+
+### Memory
+
+Bodies and answers are held in memory while they are under way. The compose file limits the `web` container to 2 GiB
+(`TESSERARR_WEB_MEMORY`), and the web server takes 70 % of that limit as the limit of its own heap, which leaves room for
+PHP. Measured with this setup:
+
+- 2 GiB held in every measurement: 2,000 clients that never read and 400 unfinished bodies of 1.25 MiB at the same
+  moment, also next to normal use (peak about 1.6 GiB).
+- 1 GiB held either one of the two only on a server that was otherwise idle. Next to normal use, or shortly after a wave
+  of clients that never read, the bodies killed the container.
+
+With less than 2 GiB such an attack can restart the container. Beyond the measured numbers it can do so with 2 GiB, too.
+The container then starts again (`restart: unless-stopped`), and sign-ins of the moment are lost.
+Nothing in the container limits the number of connections. If Tesserarr is reachable from the internet, limit
+connections per client in your proxy.
 
 A request address above 8 KiB is answered with `414`, and a `Referer` header above 2 KiB is ignored.
 

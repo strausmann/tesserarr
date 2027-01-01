@@ -106,11 +106,43 @@ Grenzen je Adresse zählen eine *Quelle*, und die Adresse wird vorher in eine ei
 
 Die Zähler enthalten nur einen Hash der Adresse mit einem Schlüssel, nie die Adresse selbst.
 
-Anfragekörper sind zweifach begrenzt: Der Webserver im Image weist Körper über 2 MiB ab, die Anwendung Körper über
+Anfragekörper sind zweifach begrenzt: Der Webserver im Image weist Körper über 1,25 MiB ab, die Anwendung Körper über
 64 KiB mit `413`, unter jeder Adresse und bevor sie sie liest. Einige Routen nehmen mehr, jede hinter ihrer Anmeldung:
 eine Einladung oder dein eigener PGP-Schlüssel 80 KiB, das Ergebnis eines Satelliten-Auftrags 270 000 Byte, das Logo
 eines Anmeldeanbieters 272 KiB und Index-Pakete, Sammeländerungen an Freigaben und der Import aus Plex bis etwa 1,1 MiB.
-Eine Proxy-Grenze unter 2 MiB schneidet diese ab; eine höhere bewirkt nichts.
+Eine Proxy-Grenze unter 1,25 MiB schneidet diese ab; eine höhere bewirkt nichts.
+
+Der Webserver liest eine Anfrage vollständig, bevor PHP sie bekommt, und sammelt die Antwort ein, bevor er sie sendet,
+sodass eine langsame Verbindung PHP nicht beschäftigt. Die Fristen:
+
+| Was | Zeit | Danach |
+|---|---|---|
+| Ein Anfragekörper kommt an (gezählt ab Ende der Kopfzeilen) | 10 Sekunden | `408` oder die Verbindung wird geschlossen |
+| Der Client nimmt nichts von einer Antwort ab | etwa 1 Minute | die Verbindung wird geschlossen |
+| Eine Antwort ist vollständig abgenommen | höchstens 120 Sekunden | die Verbindung wird geschlossen |
+| Eine offene Verbindung wartet auf die nächste Anfrage | 2 Minuten | die Verbindung wird geschlossen |
+
+Ein Körper braucht ein `Content-Length`: Enthält er Daten und kommt ohne (chunked), wird er mit `411` abgewiesen, weil
+ein abgebrochener wie ein vollständiger aussähe. Ein leerer chunked Körper, ein vor dem ersten Byte abgebrochener und
+eine HTTP/1.0-Anfrage ohne Länge erreichen die Anwendung als Anfrage ohne Körper. Browser, Satellit, `curl` und Python
+`requests` senden die Länge mit, außer wenn ein Skript einen Körper unbekannter Größe streamt. Ein vorgeschalteter Proxy
+muss sie weitergeben.
+
+### Arbeitsspeicher
+
+Körper und Antworten liegen im Arbeitsspeicher, solange sie unterwegs sind. Die Compose-Datei begrenzt den Container
+`web` auf 2 GiB (`TESSERARR_WEB_MEMORY`), und der Webserver nimmt 70 % dieser Grenze als Grenze seines eigenen Heaps,
+sodass Platz für PHP bleibt. Gemessen mit diesem Aufbau:
+
+- 2 GiB hielten in jeder Messung: 2.000 Clients, die nie lesen, und 400 unfertige Körper zu 1,25 MiB im selben Moment,
+  auch neben normaler Nutzung (Spitze etwa 1,6 GiB).
+- 1 GiB hielt eines von beiden nur auf einem sonst ruhenden Server. Neben normaler Nutzung oder kurz nach einer Welle
+  von Clients, die nie lesen, beendeten die Körper den Container.
+
+Mit weniger als 2 GiB kann ein solcher Angriff den Container neu starten. Jenseits der gemessenen Zahlen kann er das
+auch mit 2 GiB. Der Container startet dann neu (`restart: unless-stopped`); Anmeldungen in diesem Moment gehen verloren.
+Im Container begrenzt nichts die Zahl der Verbindungen. Ist Tesserarr aus dem Internet erreichbar,
+begrenze in deinem Proxy die Zahl der Verbindungen je Client.
 
 Eine Anfrageadresse über 8 KiB wird mit `414` beantwortet, ein `Referer`-Kopf über 2 KiB wird nicht beachtet.
 

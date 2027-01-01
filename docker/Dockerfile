@@ -90,6 +90,9 @@ ENV WAYFINDER_COMMAND=true
 ARG TESSERARR_VERSION=0.0.0-dev
 ARG REVISION=unknown
 RUN npm run build
+# Compressed once here instead of per response (see docker/Caddyfile).
+COPY docker/precompress.mjs docker/
+RUN node docker/precompress.mjs public/build
 
 # -----------------------------------------------------------------------------
 FROM php-base AS test
@@ -210,6 +213,10 @@ ENV TESSERARR_VERSION="${TESSERARR_VERSION}" \
     TESSERARR_REVISION="${REVISION}" \
     SERVER_NAME=":8080" \
     LOG_CHANNEL=stderr
+# The web server takes this share of the container memory (without a limit: of the host) as the soft
+# limit of its Go heap; by default Caddy takes 0.9 and leaves PHP too little. Bodies it buffers are
+# collected earlier then. GOMEMLIMIT, where set, wins.
+ENV AUTOMEMLIMIT=0.7
 
 USER tesserarr
 EXPOSE 8080

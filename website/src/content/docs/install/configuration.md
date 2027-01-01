@@ -140,6 +140,10 @@ operation: a variable that is set locks its field in the interface.
 `TESSERARR_HTTP_BIND` (where the web server listens on the host, default `127.0.0.1:8080`) and `TESSERARR_MEDIA_DIR`
 (a folder with media on this host, mounted read-only as `/media`; empty means none).
 
+`TESSERARR_WEB_MEMORY` (memory limit of the `web` container, default `2g`; with less, a flood of slow
+clients can restart the container):
+see [memory](/tesserarr/install/reverse-proxy/#memory).
+
 ## Change the address of the instance
 
 Set the new value in `APP_URL` and in the proxy or [tunnel](/tesserarr/install/tunnels/), then run

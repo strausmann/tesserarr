@@ -78,4 +78,5 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0043](0043-a-request-saves-only-what-it-changed.md) | A request saves only what it changed in its session | proposed | 2027-01-01 |
 | [0044](0044-a-body-is-read-only-within-its-limit.md) | A request body is read only within its limit | proposed | 2027-01-01 |
 | [0045](0045-a-statement-of-a-web-request-has-a-time-limit.md) | A database statement of a web request has a time limit | proposed | 2027-01-01 |
+| [0046](0046-php-gets-only-complete-requests.md) | PHP gets only complete requests and does not wait for slow readers | proposed | 2027-01-01 |
 | [0047](0047-what-one-visitor-or-account-makes-the-server-keep.md) | What one visitor or account can make the server keep is bounded | proposed | 2027-01-01 |
