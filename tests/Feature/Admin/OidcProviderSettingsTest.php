@@ -308,3 +308,11 @@ it('gives the settings page a state per provider that tells nothing about the se
         ->and(shownVersion())->toBe($first);
     $this->get(route('settings.sign-in.edit'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('oidc.0.version', $first));
 });
+
+it('names the state its change left, which the next change is accepted with', function () {
+    $provider = oidcProvider('home');
+
+    // A number as the form sends it: the state is the stored one, not the one of the request.
+    $answer = ($this->proved)()->put(route('settings.oidc.update', $provider), oidcForm(['max_age' => '900', 'version' => shownVersion()]));
+    $answer->assertSessionHasNoErrors()->assertInertiaFlash('oidc_version', shownVersion());
+});

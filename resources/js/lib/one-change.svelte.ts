@@ -5,11 +5,13 @@ import { toast } from 'svelte-sonner';
 import { t } from '@/lib/i18n';
 
 type Refused = Record<string, string>;
+/** The part of the answered page a change reads. */
+type Answer = { flash?: { oidc_version?: string } };
 
 export type VisitOptions = {
     preserveScroll: boolean;
     errorBag: string;
-    onSuccess: () => void;
+    onSuccess: (answer?: Answer) => void;
     onError: (refused: Refused) => void;
     onFinish: () => void;
 };
@@ -22,7 +24,8 @@ export type Change = {
     proof?: () => Promise<boolean>;
     /** Shows the refusal where the change was made; false when that place is gone. */
     shows: (refused: Refused) => boolean;
-    saved?: () => void;
+    /** With the state the change left, where the server names it. */
+    saved?: (version?: string) => void;
     /** Ran when the change is over, or was not sent at all. */
     settled?: () => void;
 };
@@ -58,7 +61,8 @@ export function oneChange(errorBag: string) {
             change.send({
                 preserveScroll: true,
                 errorBag,
-                onSuccess: () => change.saved?.(),
+                onSuccess: (answer) =>
+                    change.saved?.(answer?.flash?.oidc_version),
                 onError: (refused) => {
                     if (!change.shows(refused)) {
                         toast.error(

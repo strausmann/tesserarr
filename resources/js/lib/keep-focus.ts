@@ -16,7 +16,8 @@ export function keepFocus(root: Document): () => void {
         last = event.target as HTMLElement;
     };
     const elsewhere = (event: Event): void => {
-        if (event.target !== last) {
+        // A press on an icon or a text inside the remembered button is a press on it.
+        if (!last?.contains(event.target as Node)) {
             last = null;
         }
     };

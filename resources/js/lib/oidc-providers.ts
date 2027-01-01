@@ -156,15 +156,20 @@ export function secretNeeded(
     return row === null || form.issuer !== row.issuer;
 }
 
-/** Moves the untouched fields of a form from one stored state of its provider to the next. */
+/**
+ * Moves the fields of a form that nobody typed in since `sent` to the state the provider has now. With `before`
+ * (a change that did not send the form) a field must also still show that state: what was typed stays.
+ */
 export function carryOver(
     form: OidcProviderForm,
-    before: OidcProviderRow,
+    sent: OidcProviderForm,
     after: OidcProviderRow,
+    before: OidcProviderRow | null = null,
 ): void {
-    const [was, is] = [formOf(before), formOf(after)];
-    for (const key of Object.keys(was) as (keyof OidcProviderForm)[]) {
-        if (form[key] === was[key]) {
+    const is = formOf(after);
+    const was = before && formOf(before);
+    for (const key of Object.keys(is) as (keyof OidcProviderForm)[]) {
+        if (form[key] === sent[key] && (!was || sent[key] === was[key])) {
             Object.assign(form, { [key]: is[key] });
         }
     }

@@ -362,4 +362,20 @@ describe('the notice after a recovery', () => {
 
         expect(document.activeElement).toBe(button);
     });
+
+    it('leaves the focus where the person went while a refused action ran', async () => {
+        render(recovery());
+        const button = named('account.recovery.allow')[0];
+        button.focus();
+        button.click();
+        await settle();
+        const link = document.querySelector('a')!;
+        link.focus();
+        const options = inertia.router.post.mock.calls[0][2];
+        options.onError({});
+        options.onFinish();
+        await settle();
+
+        expect(document.activeElement).toBe(link);
+    });
 });

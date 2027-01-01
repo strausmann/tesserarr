@@ -77,7 +77,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             if (failed) {
                 // The pressed button was disabled while the request ran, which took its focus.
                 await tick();
-                pressed?.focus();
+                // Not from a control the person went to while the request ran.
+                if (
+                    !document.activeElement ||
+                    document.activeElement === document.body
+                ) {
+                    pressed?.focus();
+                }
             }
         },
     };

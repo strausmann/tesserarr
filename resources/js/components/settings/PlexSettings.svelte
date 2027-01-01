@@ -40,19 +40,25 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 t('confirmation.action.plex_sign_in'),
             ))
         ) {
+            showStored();
+
             return;
         }
         busy = true;
         router.put('/settings/sign-in/plex', next, {
             errorBag: 'plex',
             preserveScroll: true,
-            // Refused (ADR-0025: accounts would be left without a way in): the switch shows the stored state again.
-            onError: () => {
-                enabled = plex.enabled;
-                trust = plex.mfa_trust;
+            // Also after a refusal (ADR-0025) or without an answer: the controls show what is stored.
+            onFinish: () => {
+                busy = false;
+                showStored();
             },
-            onFinish: () => (busy = false),
         });
+    }
+
+    function showStored(): void {
+        enabled = plex.enabled;
+        trust = plex.mfa_trust;
     }
 </script>
 
@@ -71,7 +77,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             role="switch"
             class="tr-switch"
             bind:checked={enabled}
-            aria-describedby="plex-enabled-desc{errors.enabled
+            aria-describedby="plex-enabled-desc{(errors.enabled ??
+            errors.confirmation)
                 ? ' plex-enabled-error'
                 : ''}"
         />
@@ -82,9 +89,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </span>
         </span>
     </label>
-    {#if errors.enabled}
+    {#if errors.enabled ?? errors.confirmation}
         <p id="plex-enabled-error" class="tr-field-error" role="alert">
-            {errors.enabled}
+            {errors.enabled ?? errors.confirmation}
         </p>
     {/if}
     <fieldset class="flex flex-col gap-2">

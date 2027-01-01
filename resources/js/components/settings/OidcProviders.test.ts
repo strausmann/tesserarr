@@ -391,7 +391,9 @@ describe('OIDC providers of the sign-in settings', () => {
             Record<'onSuccess' | 'onError' | 'onFinish', (e?: unknown) => void>
         >;
         options[result]?.(
-            (inertia.page.props.errors as { oidc?: unknown }).oidc ?? {},
+            result === 'onError'
+                ? ((inertia.page.props.errors as { oidc?: unknown }).oidc ?? {})
+                : { flash: { oidc_version: listed.providers[0]?.version } },
         );
         options.onFinish?.();
         flushSync();
@@ -755,5 +757,73 @@ describe('OIDC providers of the sign-in settings', () => {
         await settle();
         expect(inertia.router.put).toHaveBeenCalledTimes(1);
         expect(buttonNamed('oidc.save').disabled).toBe(true);
+    });
+
+    it.each([
+        ['a field set back to what it was', 'openid email profile'],
+        ['a field typed on', 'openid email'],
+    ])('keeps %s while its save was running', async (_, later) => {
+        await render([home]);
+        await pickHome();
+        type(input('oidc.field.scopes'), 'openid profile');
+        await saveForm();
+        type(input('oidc.field.scopes'), later);
+        await answer(0, { scopes: 'openid profile', version: 'state-2' });
+
+        expect(input('oidc.field.scopes').value).toBe(later);
+    });
+
+    it('sends what was submitted when the form is filled anew while the confirmation is looked up', async () => {
+        let confirm = (_done: boolean): void => {};
+        confirmation.ensureConfirmed.mockImplementationOnce(
+            () => new Promise<boolean>((resolve) => (confirm = resolve)),
+        );
+        await render([home]);
+        await pickHome();
+        type(input('oidc.field.client_id'), 'other-client');
+        buttonNamed('oidc.save').form!.requestSubmit();
+        await settle();
+        buttonNamed('oidc.add').click();
+        flushSync();
+        confirm(true);
+        await settle();
+
+        expect(sent(0)).toMatchObject({
+            display_name: 'Home',
+            client_id: 'other-client',
+            version: 'state-1',
+        });
+    });
+
+    it('follows the state its change left, not a later one the page shows', async () => {
+        await render([home]);
+        await pickHome();
+        switchOf().click();
+        await puts(1);
+        // Somebody else wrote after this change, before the page was read again.
+        listed.providers = [{ ...home, enabled: false, version: 'state-3' }];
+        flushSync();
+        const options = inertia.router.put.mock.calls[0][2] as {
+            onSuccess: (page: unknown) => void;
+            onFinish: () => void;
+        };
+        options.onSuccess({ flash: { oidc_version: 'state-2' } });
+        options.onFinish();
+        await settle();
+        await saveForm();
+
+        expect(sent(1).version).toBe('state-2');
+    });
+
+    it('shows a missing confirmation at the form', async () => {
+        await render([home]);
+        await pickHome();
+        await saveForm();
+        inertia.page.props.errors = { oidc: { confirmation: 'confirm first' } };
+        await finish(0, 'onError');
+
+        expect(
+            document.querySelector('#oidc-enabled-error')?.textContent?.trim(),
+        ).toBe('confirm first');
     });
 });

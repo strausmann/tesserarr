@@ -54,7 +54,7 @@ it('has a German text for every status the password broker answers with', functi
 });
 
 it('does not use the package file it leaves out', function () {
-    $uses = shell_exec('grep -rl '.escapeshellarg('Laravel\\Fortify\\Rules').' '.escapeshellarg(app_path()));
+    $uses = shell_exec('grep -rlF '.escapeshellarg('Laravel\\Fortify\\Rules').' '.escapeshellarg(app_path()));
 
     expect(trim((string) $uses))->toBe('');
 });

@@ -44,19 +44,25 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 t('confirmation.action.header_sign_in'),
             ))
         ) {
+            showStored();
+
             return;
         }
         busy = true;
         router.put('/settings/sign-in/header', next, {
             errorBag: 'header',
             preserveScroll: true,
-            // Refused (ADR-0025: accounts would be left without a way in): the switch shows the stored state again.
-            onError: () => {
-                enabled = header.enabled;
-                trust = header.mfa_trust;
+            // Also after a refusal (ADR-0025) or without an answer: the controls show what is stored.
+            onFinish: () => {
+                busy = false;
+                showStored();
             },
-            onFinish: () => (busy = false),
         });
+    }
+
+    function showStored(): void {
+        enabled = header.enabled;
+        trust = header.mfa_trust;
     }
 </script>
 
@@ -122,7 +128,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             class="tr-switch"
             bind:checked={enabled}
             disabled={!header.configured && !header.enabled}
-            aria-describedby="header-enabled-desc{errors.enabled
+            aria-describedby="header-enabled-desc{(errors.enabled ??
+            errors.confirmation)
                 ? ' header-enabled-error'
                 : ''}"
         />
@@ -133,9 +140,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </span>
         </span>
     </label>
-    {#if errors.enabled}
+    {#if errors.enabled ?? errors.confirmation}
         <p id="header-enabled-error" class="tr-field-error" role="alert">
-            {errors.enabled}
+            {errors.enabled ?? errors.confirmation}
         </p>
     {/if}
     <fieldset class="flex flex-col gap-2">

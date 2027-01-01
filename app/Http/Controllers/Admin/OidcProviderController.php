@@ -137,8 +137,9 @@ final class OidcProviderController extends Controller
         // made meanwhile is seen here, or the sign-in sees the new issuer.
         // Switching a provider off takes its way in from every account that has no other one (ADR-0025).
         $switchingOff = in_array('enabled', $changed, true) && ! $oidcProvider->enabled;
+        $committed = '';
         try {
-            $this->db->transaction(function () use ($oidcProvider, $changed, $switchingOff): void {
+            $this->db->transaction(function () use ($oidcProvider, $changed, $switchingOff, &$committed): void {
                 // What is changed, confirmed and logged above is the row as it was read. Another operator wrote it
                 // since then: nothing is written over their change.
                 $this->assertUnchanged($oidcProvider, $this->lockProviderThenActor($oidcProvider));
@@ -150,6 +151,8 @@ final class OidcProviderController extends Controller
                 } else {
                     $oidcProvider->save();
                 }
+                // Read under the lock: exactly what this change leaves, nobody else's write in it.
+                $committed = self::version($oidcProvider->fresh() ?? $oidcProvider);
             });
         } catch (SignInMethodsInUse $inUse) {
             $this->audit->record(AuditAction::OidcProviderChanged, Actor::user($user), $oidcProvider, ['changed' => $changed, 'affected' => $inUse->affected], AuditOutcome::Denied);
@@ -161,6 +164,8 @@ final class OidcProviderController extends Controller
             $this->recordSecurityChanges($oidcProvider, $user, $before);
         }
         Inertia::flash('toast', ['type' => 'success', 'message' => __('oidc.saved')]);
+        // The open form follows this state, not the one of a later read of the page.
+        Inertia::flash('oidc_version', $committed);
 
         return back();
     }

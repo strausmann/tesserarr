@@ -138,44 +138,64 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 
     /**
-     * The open form of the changed provider moves to the new state; what the person typed stays. A form that
-     * somebody else's change had overtaken keeps its old state, and the server refuses it.
+     * The open form of the changed provider moves to the state the change left; what the person typed stays. A
+     * form that somebody else's change had overtaken keeps its old state, and the server refuses it. `sent` is
+     * the form as it went out, null for a change that did not send it.
      */
-    function follow(before: OidcProviderRow): void {
+    function follow(
+        before: OidcProviderRow,
+        version: string | undefined,
+        sent: OidcProviderForm | null,
+    ): void {
         const after = providers.find((p) => p.id === before.id);
-        if (after && picked === before.id && formVersion === before.version) {
-            carryOver(form, before, after);
-            formVersion = after.version;
+        if (
+            !after ||
+            !version ||
+            picked !== before.id ||
+            formVersion !== before.version
+        ) {
+            return;
         }
+        if (sent) {
+            carryOver(form, sent, after);
+        } else {
+            carryOver(form, { ...form }, after, before);
+        }
+        formVersion = version;
     }
 
     function save(event: SubmitEvent): void {
         event.preventDefault();
         const row = current;
+        // As it is now: the form can be filled for another provider while the confirmation is looked up.
+        const sent = { ...form };
+        const version = formVersion;
+        const filling = filled;
         void changes.commit({
-            name: row?.display_name ?? form.display_name,
-            proof: () => confirmed(form, row),
+            name: row?.display_name ?? sent.display_name,
+            proof: () => confirmed(sent, row),
             shows: atForm(),
             send: (options) => {
                 starts(true);
                 if (row) {
                     router.put(
                         `/settings/sign-in/oidc/${row.id}`,
-                        { ...payload(form), version: formVersion },
+                        { ...payload(sent), version },
                         options,
                     );
                 } else {
                     router.post(
                         '/settings/sign-in/oidc',
-                        payload(form),
+                        payload(sent),
                         options,
                     );
                 }
             },
-            saved: () => {
+            saved: (committed) => {
                 switched = null;
                 if (row) {
-                    follow(row);
+                    // A form filled again meanwhile shows the state from before, not what was sent.
+                    follow(row, committed, filled === filling ? sent : null);
                 }
             },
         });
@@ -203,7 +223,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     options,
                 );
             },
-            saved: () => follow(row),
+            saved: (committed) => follow(row, committed, null),
             settled: () => void showStored(row.id),
         });
     }
@@ -251,7 +271,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     { ...options, forceFormData: true },
                 );
             },
-            saved: () => follow(row),
             settled: () => (field.value = ''),
         });
     }
@@ -269,7 +288,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         options,
                     );
                 },
-                saved: () => follow(row),
             });
         }
     }
@@ -529,9 +547,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             >
                 {t('oidc.field.auto_link_warning')}
             </p>
-            {#if fieldErrors.enabled && fromForm}
+            {#if (fieldErrors.enabled ?? fieldErrors.confirmation) && fromForm}
                 <p id="oidc-enabled-error" class="tr-field-error" role="alert">
-                    {fieldErrors.enabled}
+                    {fieldErrors.enabled ?? fieldErrors.confirmation}
                 </p>
             {/if}
             <div class="flex flex-wrap items-center gap-3">

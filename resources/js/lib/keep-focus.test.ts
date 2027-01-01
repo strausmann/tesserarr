@@ -66,4 +66,15 @@ describe('a button that is disabled while its request runs', () => {
 
         expect(document.activeElement).toBe(document.body);
     });
+
+    it('counts a press on something inside the button as a press on it', async () => {
+        const icon = document.createElement('span');
+        byId('save').append(icon);
+        byId('save').focus();
+        icon.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        await disable(byId('save'));
+        await enable(byId('save'));
+
+        expect(document.activeElement).toBe(byId('save'));
+    });
 });

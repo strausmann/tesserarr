@@ -131,6 +131,10 @@ describe('Plex settings', () => {
             inertia.router.put.mock.calls[0][2] as { onFinish: () => void }
         ).onFinish();
         flushSync();
+        // Without an answer the stored state shows again, and the next choice can be saved.
+        expect(radios()[0].checked).toBe(true);
+        radios()[1].click();
+        flushSync();
         expect(save().disabled).toBe(false);
     });
 
@@ -163,8 +167,8 @@ describe('Plex settings', () => {
         expect(toggle.checked).toBe(false);
 
         (
-            inertia.router.put.mock.calls[0][2] as { onError: () => void }
-        ).onError();
+            inertia.router.put.mock.calls[0][2] as { onFinish: () => void }
+        ).onFinish();
         flushSync();
 
         expect(toggle.checked).toBe(true);
@@ -177,6 +181,29 @@ describe('Plex settings', () => {
         expect(toggle.getAttribute('aria-describedby')).toContain(
             'plex-enabled-error',
         );
+        delete inertia.page.props.errors;
+    });
+
+    it('shows the stored state again after a cancelled confirmation', async () => {
+        confirmation.ensureConfirmed.mockImplementationOnce(() =>
+            Promise.resolve(false),
+        );
+        await render({ ...off, enabled: true });
+        radios()[1].click();
+        flushSync();
+        await submit();
+
+        expect(inertia.router.put).not.toHaveBeenCalled();
+        expect(radios()[0].checked).toBe(true);
+    });
+
+    it('says that the confirmation is missing', async () => {
+        inertia.page.props.errors = { plex: { confirmation: 'confirm first' } };
+        await render(off);
+
+        expect(
+            document.querySelector('#plex-enabled-error')?.textContent?.trim(),
+        ).toBe('confirm first');
         delete inertia.page.props.errors;
     });
 });
