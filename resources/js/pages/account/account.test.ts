@@ -851,6 +851,27 @@ describe('User detail', () => {
         api_accesses: 3,
     };
 
+    it('keeps the spaces around the separator of the invited and recovered dates', async () => {
+        await render(
+            UserDetail,
+            props({
+                account: account({ recovered_at: '2026-11-20T10:00:00+00:00' }),
+            }),
+            { permissions: ['users.view'] },
+        );
+
+        expect(
+            document
+                .querySelector('.tr-lead')
+                ?.textContent?.replace(/\s+/g, ' '),
+        ).toContain('· users.detail.invited · users.detail.recovered');
+        expect(
+            document
+                .querySelector('.tr-lead')
+                ?.textContent?.replace(/\s+/g, ' '),
+        ).toContain('users.detail.username ·');
+    });
+
     it('shows the shares and the log only when the server sends them, with the way to manage them', async () => {
         await render(
             UserDetail,

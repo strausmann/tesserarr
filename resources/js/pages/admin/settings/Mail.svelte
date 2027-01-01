@@ -16,6 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Field from '@/components/ui/Field.svelte';
     import Segmented from '@/components/ui/Segmented.svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
+    import { copyText } from '@/lib/clipboard';
     import { t } from '@/lib/i18n';
     import {
         mailState,
@@ -189,7 +190,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let copied = $state(false);
     async function copyCode(code: string): Promise<void> {
         try {
-            await navigator.clipboard.writeText(code);
+            await copyText(code);
             copied = true;
             setTimeout(() => (copied = false), 1600);
         } catch {

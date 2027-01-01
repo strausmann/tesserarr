@@ -21,6 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import RowActions from '@/components/ui/RowActions.svelte';
     import type { DataColumn } from '@/lib/data-list';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
+    import { copyText } from '@/lib/clipboard';
     import { locale, t } from '@/lib/i18n';
     import { reloadSoon, useLive } from '@/lib/live.svelte';
     import type { SatelliteRow } from '@/lib/satellites';
@@ -187,9 +188,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     async function copyIt(key: string, text: string): Promise<void> {
         try {
-            await (copy ?? ((v: string) => navigator.clipboard.writeText(v)))(
-                text,
-            );
+            await (copy ?? copyText)(text);
             copied = key;
         } catch {
             copied = null;

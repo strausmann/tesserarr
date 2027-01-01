@@ -107,6 +107,12 @@ final class OidcProviderController extends Controller
     {
         // Looked up here, after `can:`: an account without the permission learns nothing about ids.
         $oidcProvider = OidcProvider::query()->findOrFail($provider);
+        // A form sends the state it showed: the row read just now says nothing about a tab that was left open.
+        // A caller that names none is answered as before.
+        $shown = $request->validate(['version' => ['sometimes', 'string', 'max:64']])['version'] ?? null;
+        if ($shown !== null && ! hash_equals(self::version($oidcProvider), $shown)) {
+            throw ValidationException::withMessages(['enabled' => __('oidc.changed_meanwhile')]);
+        }
         $valid = $this->validated($request, $oidcProvider);
         $before = $this->securityValues($oidcProvider);
         $oidcProvider->fill($valid);
@@ -131,8 +137,9 @@ final class OidcProviderController extends Controller
         // made meanwhile is seen here, or the sign-in sees the new issuer.
         // Switching a provider off takes its way in from every account that has no other one (ADR-0025).
         $switchingOff = in_array('enabled', $changed, true) && ! $oidcProvider->enabled;
+        $committed = '';
         try {
-            $this->db->transaction(function () use ($oidcProvider, $changed, $switchingOff): void {
+            $this->db->transaction(function () use ($oidcProvider, $changed, $switchingOff, &$committed): void {
                 // What is changed, confirmed and logged above is the row as it was read. Another operator wrote it
                 // since then: nothing is written over their change.
                 $this->assertUnchanged($oidcProvider, $this->lockProviderThenActor($oidcProvider));
@@ -144,6 +151,8 @@ final class OidcProviderController extends Controller
                 } else {
                     $oidcProvider->save();
                 }
+                // Read under the lock: exactly what this change leaves, nobody else's write in it.
+                $committed = self::version($oidcProvider->fresh() ?? $oidcProvider);
             });
         } catch (SignInMethodsInUse $inUse) {
             $this->audit->record(AuditAction::OidcProviderChanged, Actor::user($user), $oidcProvider, ['changed' => $changed, 'affected' => $inUse->affected], AuditOutcome::Denied);
@@ -155,6 +164,8 @@ final class OidcProviderController extends Controller
             $this->recordSecurityChanges($oidcProvider, $user, $before);
         }
         Inertia::flash('toast', ['type' => 'success', 'message' => __('oidc.saved')]);
+        // The open form follows this state, not the one of a later read of the page.
+        Inertia::flash('oidc_version', $committed);
 
         return back();
     }
@@ -256,6 +267,14 @@ final class OidcProviderController extends Controller
         }
     }
 
+    /** Which stored state of the settings a page showed. Keyed: the stored secret is part of it, encrypted. */
+    private static function version(OidcProvider $provider): string
+    {
+        $state = array_map(fn (string $field) => $provider->getRawOriginal($field), [...self::FIELDS, 'client_secret']);
+
+        return hash_hmac('sha256', json_encode($state, JSON_THROW_ON_ERROR), (string) config('app.key'));
+    }
+
     private function hasIdentities(OidcProvider $provider): bool
     {
         return Identity::query()->where('method', LoginMethod::Oidc->value)->where('provider_key', $provider->key())->exists();
@@ -316,6 +335,7 @@ final class OidcProviderController extends Controller
             'sort_order' => $p->sort_order,
             'auto_link_by_verified_email' => $p->auto_link_by_verified_email,
             'logo' => $logos[(int) $p->getKey()] ?? null,
+            'version' => self::version($p),
             'users' => (int) ($counts[$p->key()] ?? 0),
             'callback_url' => OidcLoginController::redirectUri($p),
         ])->all());

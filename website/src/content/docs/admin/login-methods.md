@@ -99,6 +99,9 @@ client ID are fixed while accounts are connected through the provider:** an iden
 issued, and another issuer could send the same `sub` for a different person. To move to another IdP, add it as a new
 provider and switch the old one off.
 
+If another operator changed a provider after your page showed it, your change is refused and nothing is saved: reload
+the page and make it again.
+
 Tesserarr uses the code flow with PKCE (S256), a nonce and a state per provider in the session, sends `max_age`, accepts
 only ID tokens signed with an asymmetric algorithm the provider announces (never `none`, never the client secret) and
 checks issuer, audience, expiry and nonce with 60 seconds of clock leeway. The provider has to return the `nonce` of

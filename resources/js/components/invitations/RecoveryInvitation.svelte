@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <script lang="ts">
     import Dialog from '@/components/ui/Dialog.svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
+    import { copyText } from '@/lib/clipboard';
     import { t } from '@/lib/i18n';
     import {
         issueInvitation,
@@ -28,7 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         issuedLinks = 0,
         switchedOff = 0,
         confirm = ensureConfirmed,
-        copy = (text: string) => navigator.clipboard.writeText(text),
+        copy = copyText,
     }: {
         userId: number;
         name: string;
@@ -44,6 +45,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     } = $props();
 
     let url = $state<string | null>(null);
+    // Disabled while the link is made, so the dialog cannot find it by itself.
+    let issueButton = $state<HTMLButtonElement | null>(null);
     let error = $state('');
     let sending = $state(false);
     let copied = $state(false);
@@ -117,6 +120,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         </label>
     {/if}
     <button
+        bind:this={issueButton}
         type="button"
         class="tr-button self-start"
         aria-haspopup="dialog"
@@ -131,6 +135,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     open={url !== null}
     title={t('invitations.recovery.title', { name })}
     variant="drawer"
+    returnFocus={issueButton}
     onclose={() => (url = null)}
 >
     {#if url}

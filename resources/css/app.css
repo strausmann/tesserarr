@@ -1982,6 +1982,43 @@
         opacity: 0.55;
     }
 
+    /* A change of a panel is on its way (lib/one-change): the locked controls dim and the note appears only
+       after a moment, so that a quick answer does not flicker. */
+    [aria-busy='true']
+        :is(input, input.tr-switch, .tr-button):is(
+            :disabled,
+            [aria-disabled='true']
+        ) {
+        opacity: 1;
+        animation: tr-waiting-dim 0s 400ms forwards;
+    }
+
+    .tr-waiting-note {
+        min-height: 1lh;
+    }
+
+    /* From the moment it has something to say. */
+    .tr-waiting-note[data-sending='true'] {
+        animation: tr-waiting-appear 0s 400ms both;
+    }
+
+    @keyframes tr-waiting-dim {
+        to {
+            opacity: 0.55;
+            cursor: progress;
+        }
+    }
+
+    @keyframes tr-waiting-appear {
+        from {
+            visibility: hidden;
+        }
+
+        to {
+            visibility: visible;
+        }
+    }
+
     /* admin/settings/General.svelte */
     .tr-settings {
         padding-bottom: var(--tr-space-4);

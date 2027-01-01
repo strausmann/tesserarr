@@ -256,7 +256,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             {t('account.passkeys.added', {
                                 date: when(passkey.created_at),
                             })}{#if passkey.last_used_at}
-                                ·
+                                {' · '}
                                 {t('account.passkeys.used', {
                                     date: when(passkey.last_used_at),
                                 })}

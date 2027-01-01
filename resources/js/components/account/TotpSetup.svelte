@@ -6,6 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Dialog from '@/components/ui/Dialog.svelte';
     import Field from '@/components/ui/Field.svelte';
     import { isCode } from '@/lib/confirmation';
+    import { copyText } from '@/lib/clipboard';
     import { t } from '@/lib/i18n';
     import { confirmTotp, startTotp, totpSetup } from '@/lib/mfa';
     import type { TotpSetup } from '@/lib/mfa';
@@ -21,7 +22,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         open = $bindable(false),
         replace = false,
         ondone,
-        copy = (text: string) => navigator.clipboard.writeText(text),
+        copy = copyText,
     }: {
         open?: boolean;
         replace?: boolean;

@@ -317,4 +317,65 @@ describe('the notice after a recovery', () => {
             expect(document.activeElement?.tagName).toBe('H1');
         },
     );
+
+    it.each([
+        ['account.recovery.allow', 0],
+        ['account.recovery.remove', 1],
+        ['account.recovery.remove', 2],
+    ])(
+        'keeps the pressed button usable while it asks, so that the focus can come back (%s %i)',
+        async (name, nth) => {
+            render(recovery());
+            const button = named(name)[nth];
+            const disabledWhileAsked: boolean[] = [];
+            confirmation.ensureConfirmed.mockImplementationOnce(async () => {
+                await tick();
+                flushSync();
+                disabledWhileAsked.push(button.disabled);
+                // A second press while the question is open asks nothing.
+                named('account.recovery.allow')[1].click();
+
+                return false;
+            });
+            button.focus();
+            button.click();
+            await settle();
+
+            expect(disabledWhileAsked).toEqual([false]);
+            expect(document.activeElement).toBe(button);
+            expect(confirmation.ensureConfirmed).toHaveBeenCalledTimes(1);
+            expect(inertia.router.post).not.toHaveBeenCalled();
+        },
+    );
+
+    it('brings the focus back to the pressed button when the action is refused', async () => {
+        render(recovery());
+        const button = named('account.recovery.allow')[0];
+        button.focus();
+        button.click();
+        await settle();
+        button.blur(); // what a browser does with a button that gets disabled
+        const options = inertia.router.post.mock.calls[0][2];
+        options.onError({});
+        options.onFinish();
+        await settle();
+
+        expect(document.activeElement).toBe(button);
+    });
+
+    it('leaves the focus where the person went while a refused action ran', async () => {
+        render(recovery());
+        const button = named('account.recovery.allow')[0];
+        button.focus();
+        button.click();
+        await settle();
+        const link = document.querySelector('a')!;
+        link.focus();
+        const options = inertia.router.post.mock.calls[0][2];
+        options.onError({});
+        options.onFinish();
+        await settle();
+
+        expect(document.activeElement).toBe(link);
+    });
 });

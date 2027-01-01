@@ -8,6 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { headerNeedsProof } from '@/lib/header';
     import type { HeaderSettings } from '@/lib/header';
     import { t } from '@/lib/i18n';
+    import { oneChange, refuseLocked } from '@/lib/one-change.svelte';
 
     /**
      * The header part of the sign-in settings (Settings-Auth.dc.html, task
@@ -24,45 +25,70 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     let enabled = $state(false);
     let trust = $state('require_own');
-    let busy = $state(false);
+    // Locked while a change is on its way, as the providers are (lib/one-change).
+    const changes = oneChange('header');
+    const busy = $derived(changes.busy);
     const errors = $derived(
-        (page.props as { errors?: Record<string, string> }).errors ?? {},
+        (page.props as { errors?: { header?: Record<string, string> } }).errors
+            ?.header ?? {},
     );
     $effect.pre(() => {
         enabled = header.enabled;
         trust = header.mfa_trust;
     });
 
-    async function save(event: SubmitEvent): Promise<void> {
+    // Locked like this with `aria-disabled` too: a `disabled` button would drop the focus after a cancel or a save.
+    const unchanged = $derived(
+        enabled === header.enabled && trust === header.mfa_trust,
+    );
+
+    function save(event: SubmitEvent): void {
         event.preventDefault();
-        const next = { enabled, mfa_trust: trust };
-        if (
-            headerNeedsProof(header, next) &&
-            !(await ensureConfirmed(
-                'header_sign_in',
-                t('confirmation.action.header_sign_in'),
-            ))
-        ) {
+        if (busy || unchanged) {
             return;
         }
-        busy = true;
-        router.put('/settings/sign-in/header', next, {
-            preserveScroll: true,
-            // Refused (ADR-0025: accounts would be left without a way in): the switch shows the stored state again.
-            onError: () => (enabled = header.enabled),
-            onFinish: () => (busy = false),
+        const next = { enabled, mfa_trust: trust };
+        void changes.commit({
+            name: t('header.title'),
+            proof: async () =>
+                !headerNeedsProof(header, next) ||
+                ensureConfirmed(
+                    'header_sign_in',
+                    t('confirmation.action.header_sign_in'),
+                ),
+            // The refusal stands next to the switch.
+            shows: () => true,
+            send: (options) =>
+                router.put('/settings/sign-in/header', next, options),
+            // Also after a cancel, a refusal (ADR-0025) or without an answer: what is stored shows.
+            settled: showStored,
         });
+    }
+
+    function showStored(): void {
+        enabled = header.enabled;
+        trust = header.mfa_trust;
     }
 </script>
 
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <form
     class="tr-panel flex flex-col gap-4"
     aria-labelledby="h-header"
     onsubmit={save}
+    aria-busy={busy}
+    onclickcapture={refuseLocked}
 >
     <div>
         <h2 id="h-header" class="tr-panel-title">{t('header.title')}</h2>
         <p class="tr-sub">{t('header.lead')}</p>
+        <p
+            class="tr-sub tr-waiting-note"
+            role="status"
+            data-sending={changes.sending}
+        >
+            {changes.sending ? t('oidc.saving') : ''}
+        </p>
     </div>
     <dl class="tr-facts" aria-label={t('header.title')}>
         <dt>{t('header.config.portal')}</dt>
@@ -116,8 +142,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             role="switch"
             class="tr-switch"
             bind:checked={enabled}
+            aria-disabled={busy}
             disabled={!header.configured && !header.enabled}
-            aria-describedby="header-enabled-desc{errors.enabled
+            aria-describedby="header-enabled-desc{(errors.enabled ??
+            errors.confirmation)
                 ? ' header-enabled-error'
                 : ''}"
         />
@@ -128,9 +156,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </span>
         </span>
     </label>
-    {#if errors.enabled}
+    {#if errors.enabled ?? errors.confirmation}
         <p id="header-enabled-error" class="tr-field-error" role="alert">
-            {errors.enabled}
+            {errors.enabled ?? errors.confirmation}
         </p>
     {/if}
     <fieldset class="flex flex-col gap-2">
@@ -142,6 +170,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     name="header-trust"
                     value={option}
                     bind:group={trust}
+                    aria-disabled={busy}
                 />
                 <span class="flex flex-col">
                     <span>{t('header.trust.' + option)}</span>
@@ -156,10 +185,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <button
             type="submit"
             class="tr-button tr-button--primary"
-            disabled={
-                busy ||
-                (enabled === header.enabled && trust === header.mfa_trust)
-            }
+            aria-disabled={busy || unchanged}
         >
             {t('header.save')}
         </button>

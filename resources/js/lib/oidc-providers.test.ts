@@ -28,6 +28,7 @@ const row: OidcProviderRow = {
     auto_link_by_verified_email: true,
     logo: null,
     users: 4,
+    version: 'state-1',
     callback_url: 'https://tesserarr.example.org/auth/oidc/home/callback',
 };
 
