@@ -56,7 +56,7 @@
 		max_size 1280KiB
 	}
 
-	@body_too_large expression `{http.request.header.Content-Length} != "" && int({http.request.header.Content-Length}) > 1310720`
+	@body_too_large expression `!path('/app', '/app/*') && {http.request.header.Content-Length} != "" && int({http.request.header.Content-Length}) > 1310720`
 	respond @body_too_large "request body too large" 413 {
 		close
 	}
@@ -125,7 +125,7 @@
 		not path /app /app/*
 		not {
 			file {path}
-			not path *.php
+			not path *.php */
 		}
 	}
 	intercept @from_php {
@@ -135,9 +135,19 @@
 	}
 
 	# The request body is read completely before PHP gets the request: {http.request.body} reads it
-	# into memory (at most max_size above, within read_body). The comparison never matches, so
-	# "not" is always true; what counts is that it reads. A body above max_size is a 413 here.
+	# into memory (at most max_size above, within read_body). It is compared with an id the server
+	# makes up for this request, which no body can be, so "not" is always true; what counts is that
+	# it reads. A body above max_size is a 413 here.
 	# https://caddyserver.com/docs/caddyfile/concepts#placeholders
-	@body_read not vars {http.request.body} "tesserarr:never"
+	# A body without a declared length (chunked) that did not end within read_body arrives here as if it
+	# were complete: Caddy keeps what it got and drops the read error. It is told apart by the time:
+	# read_body counts from the start of the request, this duration only from the end of its headers,
+	# hence one second of margin. The WebSocket paths are left alone.
+	@cut_off expression `!path('/app', '/app/*') && {http.request.header.Content-Length} == "" && {http.request.body} != {http.request.uuid} && {http.request.duration_ms} >= 9000.0`
+	respond @cut_off "incomplete request body" 408 {
+		close
+	}
+
+	@body_read not vars {http.request.body} "{http.request.uuid}"
 	php_server @body_read
 }

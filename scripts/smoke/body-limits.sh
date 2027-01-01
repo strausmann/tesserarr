@@ -12,8 +12,10 @@
 #   2d. body above 64 KiB on POST /login     -> 413 from the app (auth routes by name)
 #   3. body sent at 1 byte/s                -> connection closed within 12 s (read_body 10s
 #                                              plus Connection: close, see docker/Caddyfile)
-#   4. 40 bodies that stop after one byte   -> /up still gets an answer at once: PHP only gets complete requests
+#   4. 40 bodies that stop after one byte   (the server runs with 8 PHP threads here) -> /up still gets an answer at once: PHP only gets complete requests
 #   5. one of those bodies after 10 s       -> 400 incomplete_body from the app
+#   6. a body that reads like the matcher   -> reaches the app like any other
+#   7. chunked body: complete -> app; above 1.25 MiB -> 413; never ended -> 408, not passed on
 #
 # No database is needed: both stages answer before routing reaches one.
 set -euo pipefail
@@ -36,6 +38,7 @@ fail() {
 docker run -d --name "$name" -p 127.0.0.1::8080 \
     -e APP_ENV=production -e APP_DEBUG=false \
     -e "APP_KEY=base64:$(head -c 32 /dev/urandom | base64)" -e DB_PASSWORD=smoke-only \
+    -e "FRANKENPHP_CONFIG=num_threads 8" \
     -e TESSERARR_PII_KEY="base64:$(head -c 32 /dev/urandom | base64)" -e TESSERARR_BLIND_INDEX_KEY="base64:$(head -c 32 /dev/urandom | base64)" \
     "$image" >/dev/null
 
@@ -117,3 +120,28 @@ wait
 grep -q '"error":"incomplete_body"' "$work/held-1.out" \
     || fail "a body that stopped short: expected incomplete_body, got $(cat "$work/held-1.code") $(cat "$work/held-1.out")"
 echo "ok: a body that stopped short -> 400 incomplete_body"
+
+
+# 6. The matcher that makes Caddy read the body (@body_read) must let every body through: one that equals
+# what it is compared with would get an empty 200 from Caddy instead of an answer of the app.
+for body in 'tesserarr:never' '{http.request.uuid}'; do
+    size="$(curl --silent --output /dev/null --write-out '%{size_download}' --max-time 5 \
+        -H 'Content-Type: application/x-www-form-urlencoded' --data-raw "$body" "$base/smoke")"
+    [ "$size" != 0 ] || fail "the body $body did not reach the app"
+done
+echo "ok: every body reaches the app"
+
+# 7. Without a declared length the web server is the only one that can see that a body did not end.
+code="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 5 -H 'Transfer-Encoding: chunked' \
+    -H 'Content-Type: application/json' --data-binary '{"a":1}' "$base/api/v1/smoke")"
+[ "$code" != 000 ] && [ "$code" != 408 ] || fail "a complete chunked body: expected an answer of the app, got $code"
+code="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 -H 'Transfer-Encoding: chunked' \
+    -H 'Content-Type: application/octet-stream' --data-binary @"$work/over-limit" "$base/smoke")"
+[ "$code" = 413 ] || fail "a chunked body above 1.25 MiB: expected 413, got $code"
+set +e
+code="$({ printf '{"a":1}'; sleep 15; } 2>/dev/null \
+    | curl --silent --output /dev/null --write-out '%{http_code}' --max-time 20 -X POST \
+        -H 'Content-Type: application/json' -H 'Expect:' -T - "$base/api/v1/smoke")"
+set -e
+[ "$code" = 408 ] || fail "a chunked body that never ended: expected 408, got $code"
+echo "ok: chunked bodies: complete, too large (413), never ended (408)"
