@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
+use ParagonIE\ConstantTime\Base64UrlSafe;
 
 /**
  * Signs a browser test in as the fixture account of a role.
@@ -152,7 +153,7 @@ final class E2eLoginController extends Controller
     {
         for ($key = 1; $key <= StorePasskeyForLiveSession::MAX_PASSKEYS; $key++) {
             $user->passkeys()->firstOrCreate(
-                ['credential_id' => "e2e-full-key-{$key}"],
+                ['credential_id' => Base64UrlSafe::encodeUnpadded("e2e-full-key-{$key}")],
                 ['name' => "E2E Key {$key}", 'credential' => ['aaguid' => '00000000-0000-0000-0000-000000000000']],
             );
         }

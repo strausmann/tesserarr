@@ -49,22 +49,28 @@ for (const viewport of [
             await refusedOnItsField(page, field);
         });
 
-        test('a wrong code of the app, sent with Enter, stays on its field and says so', async ({
-            page,
-        }) => {
-            await challenged(page, 'colleague');
-            await page
-                .getByRole('button', {
-                    name: 'Code aus der Authenticator-App verwenden',
-                })
-                .click();
-            const field = page.getByRole('textbox', {
-                name: 'Code aus der Authenticator-App',
-            });
-            await field.fill('000000');
-            await field.press('Enter');
+        for (const send of ['the button', 'Enter']) {
+            test(`a wrong code of the app, sent with ${send}, stays on its field and says so`, async ({
+                page,
+            }) => {
+                await challenged(page, 'colleague');
+                await page
+                    .getByRole('button', {
+                        name: 'Code aus der Authenticator-App verwenden',
+                    })
+                    .click();
+                const field = page.getByRole('textbox', {
+                    name: 'Code aus der Authenticator-App',
+                });
+                await field.fill('000000');
+                if (send === 'Enter') {
+                    await field.press('Enter');
+                } else {
+                    await page.getByRole('button', { name: 'Weiter' }).click();
+                }
 
-            await refusedOnItsField(page, field);
-        });
+                await refusedOnItsField(page, field);
+            });
+        }
     });
 }
