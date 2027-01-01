@@ -305,7 +305,12 @@ final class NameForm
      */
     public static function lookAlikeOf(string $name, iterable $taken, bool $ignoreAccents = false): ?string
     {
-        $fold = fn (string $written): string => $ignoreAccents ? self::withoutAccents($written) : $written;
+        // The two ways to write a sequence of DoNotEmit are one name, before an accent is taken off it.
+        $fold = function (string $written) use ($ignoreAccents): string {
+            $written = DoNotEmit::written($written);
+
+            return $ignoreAccents ? self::withoutAccents($written) : $written;
+        };
         $checker = new Spoofchecker;
         $writings = self::writingsOf($fold($name));
         // Two plain names are compared by their skeletons, without asking ICU for every pair: that takes about

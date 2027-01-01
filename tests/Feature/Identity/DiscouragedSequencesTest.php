@@ -80,21 +80,29 @@ function sequenceCharacters(): array
 }
 
 /**
- * Every two characters of the table, and every three of one writing (a block of 128 code points): a row is of one
- * writing, so three of different ones hold no sequence two of them do not.
+ * Every two characters of the table, every row with one of them in front and behind, and for the writings with
+ * vowel signs (from U+0900) every three of one block of 128 code points: a row is of one writing there.
  *
  * @return Generator<int, string>
  */
 function sequenceCombinations(): Generator
 {
     $chars = sequenceCharacters();
-    $writings = [];
-    foreach ($chars as $char) {
-        $writings[intdiv(mb_ord($char), 128)][] = $char;
-    }
     foreach ($chars as $a) {
         foreach ($chars as $b) {
             yield $a.$b;
+        }
+    }
+    foreach (array_keys(DoNotEmit::SEQUENCES) as $row) {
+        foreach ($chars as $c) {
+            yield $row.$c;
+            yield $c.$row;
+        }
+    }
+    $writings = [];
+    foreach ($chars as $char) {
+        if (mb_ord($char) >= 0x0900 && mb_ord($char) < 0x10000) {
+            $writings[intdiv(mb_ord($char), 128)][] = $char;
         }
     }
     foreach ($writings as $own) {
@@ -108,11 +116,17 @@ function sequenceCombinations(): Generator
     }
 }
 
+/** A sequence that has another form is still in $name: one without (REFUSED) may stay. */
+function leftToWrite(string $name): bool
+{
+    return DoNotEmit::in($name) && array_filter(DoNotEmit::REFUSED, fn (string $row): bool => str_contains($name, $row)) === [];
+}
+
 it('has a preferred form in NFC without a sequence for every combination of the table', function () {
     $left = [];
     foreach (sequenceCombinations() as $written) {
         $preferred = DoNotEmit::preferred($written);
-        if (DoNotEmit::in($preferred) || ! Normalizer::isNormalized($preferred, Normalizer::FORM_C)) {
+        if (leftToWrite($preferred) || DoNotEmit::preferred($preferred) !== $preferred || ! Normalizer::isNormalized($preferred, Normalizer::FORM_C)) {
             $left[] = bin2hex($written);
         }
     }

@@ -2033,6 +2033,7 @@
     "validation.username.at_sign": "Ein Benutzername enthält nie „@“, damit er nicht mit einer E-Mail-Adresse verwechselt wird.",
     "validation.username.format": "Ein Benutzername besteht nur aus Kleinbuchstaben, Ziffern, Punkt, Unterstrich und Bindestrich, ohne Zeichen einer anderen Schrift über den Buchstaben.",
     "validation.username.length": "Ein Benutzername hat :min bis :max Zeichen.",
+    "validation.username.sequence": "Diese Schreibweise sieht aus wie eine andere und wird nicht angenommen. Nimm das eine Zeichen dafür oder lass das zusätzliche Zeichen weg.",
     "grants.error.not_orphaned": "Diese Regel ist nicht verwaist.",
     "grants.no_rule": ":n Ordner hatten keine Regel, die man wegnehmen könnte (:paths). Schreibweise prüfen.",
     "grants.orphaned": "Ordner fehlt",

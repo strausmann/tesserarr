@@ -37,7 +37,7 @@ final class LoginResolver
             return $this->emails->confirmedOwnerOf($login);
         }
 
-        return User::query()->where('username', Username::normalise($login))->first();
+        return Usernames::accountNamed($login);
     }
 
     /**

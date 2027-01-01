@@ -9,6 +9,7 @@ namespace App\Console\Commands\Concerns;
 
 use App\Console\Support\TerminalText;
 use App\Identity\Rules\Username;
+use App\Identity\Usernames;
 use App\Models\User;
 use Illuminate\Support\Facades\Validator;
 
@@ -21,12 +22,12 @@ trait FindsAccounts
 {
     private function findAccount(string $username): ?User
     {
-        $username = Username::normalise($username);
         // Looked up before the rule: an account keeps a name that a new one could not have.
-        $user = mb_check_encoding($username, 'UTF-8') ? User::query()->where('username', $username)->first() : null;
+        $user = Usernames::accountNamed($username);
         if ($user !== null) {
             return $user;
         }
+        $username = Username::normalise($username);
         $validator = Validator::make(['username' => $username], ['username' => [new Username]]);
         $this->error($validator->fails()
             ? (string) $validator->errors()->first('username')

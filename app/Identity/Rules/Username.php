@@ -23,8 +23,11 @@ use Normalizer;
  * e-mail" would be ambiguous (Spec 16.16).
  *
  * The rule checks the stored form. Input is brought into it first with
- * Username::normalise() (lower case, NFC, trimmed), so "Max" and "max" are
- * the same name.
+ * Username::normalise() (lower case, NFC, trimmed, and a sequence of
+ * DoNotEmit written the way it stands for), so "Max" and "max" are the same
+ * name, and a name typed the other way is not refused but written over. A
+ * name stored before that keeps its form and is found by it
+ * (Usernames::accountNamed()).
  *
  * Applies wherever a username comes in: redeeming an invitation (task 10),
  * renaming, the command line and the API.
@@ -38,6 +41,12 @@ final class Username implements ValidationRule
     private const PATTERN = '/\A[\p{Ll}\p{Lo}\p{Lm}\p{Mn}\p{Mc}\p{Nd}._-]+\z/u';
 
     public static function normalise(string $value): string
+    {
+        return DoNotEmit::written(self::asTyped($value));
+    }
+
+    /** Lower case, NFC, trimmed, and every sequence as it was typed: the form of a name stored before. */
+    public static function asTyped(string $value): string
     {
         $value = trim($value);
         // Far longer than a username: refused by its length, not worth what NFC costs on it.
@@ -79,9 +88,11 @@ final class Username implements ValidationRule
             && mb_strtolower($value) === $value
             && preg_match(self::PATTERN, $value) === 1
             && ! NameForm::hasInvisible($value)
-            && ! NameForm::hasForeignMark($value)
-            && ! DoNotEmit::in($value);
+            && ! NameForm::hasForeignMark($value);
+        if (! $formed) {
+            return 'validation.username.format';
+        }
 
-        return $formed ? null : 'validation.username.format';
+        return DoNotEmit::in($value) ? 'validation.username.sequence' : null;
     }
 }

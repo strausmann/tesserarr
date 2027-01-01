@@ -14,13 +14,16 @@ use Normalizer;
  * Sequences the Unicode Standard says not to write, because they are drawn like something that has a form of its
  * own. A name made of them could be taken for another one, and neither NFC nor the confusables of ICU tell.
  *
- * - SEQUENCES: DoNotEmit.txt of the Unicode Character Database 18.0.0, the rows of the writings with spacing
- *   vowel signs (the sequence => what to write instead).
+ * - SEQUENCES and REFUSED: DoNotEmit.txt of the Unicode Character Database 18.0.0, every row a username could
+ *   carry (DoNotEmitTableTest holds the two lists to the file). SEQUENCES (the sequence => what to write
+ *   instead) is written over; REFUSED has no such form.
  * - Khmer: an orthographic syllable has one dependent vowel sign at most (Core Specification, "Khmer", ordering
  *   of syllable components). Two of them on one consonant are drawn like a third (U+17C1 U+17B8 like U+17BE).
  */
 final class DoNotEmit
 {
+    private const ASCII = '/\A[\x00-\x7F]*\z/';
+
     /** Two dependent vowel signs with no letter between them. */
     private const KHMER_VOWELS = '/([\x{17B6}-\x{17C5}])((?:(?![\x{17B6}-\x{17C5}])\p{M})*)[\x{17B6}-\x{17C5}]/u';
 
@@ -172,30 +175,208 @@ final class DoNotEmit
         "\u{0BB8}\u{0BCD}\u{0BB0}\u{0BC0}" => "\u{0BB6}\u{0BCD}\u{0BB0}\u{0BC0}",
         "\u{17A3}" => "\u{17A2}",
         "\u{17A4}" => "\u{17A2}\u{17B6}",
-        "\u{17E8}\u{17D3}" => "\u{19E0}",
+        // Dotless_Form
+        "\u{0131}\u{0307}" => "\u{0069}\u{0307}",
+        "\u{0237}\u{0307}" => "\u{006A}\u{0307}",
+        // Precomposed_Form
+        "\u{0062}\u{0334}" => "\u{1D6C}",
+        "\u{0064}\u{0334}" => "\u{1D6D}",
+        "\u{0066}\u{0334}" => "\u{1D6E}",
+        "\u{006C}\u{0334}" => "\u{026B}",
+        "\u{006D}\u{0334}" => "\u{1D6F}",
+        "\u{006E}\u{0334}" => "\u{1D70}",
+        "\u{0070}\u{0334}" => "\u{1D71}",
+        "\u{0072}\u{0334}" => "\u{1D72}",
+        "\u{0073}\u{0334}" => "\u{1D74}",
+        "\u{0074}\u{0334}" => "\u{1D75}",
+        "\u{007A}\u{0334}" => "\u{1D76}",
+        "\u{0279}\u{0334}" => "\u{AB68}",
+        "\u{027E}\u{0334}" => "\u{1D73}",
+        "\u{02E1}\u{0334}" => "\u{AB5E}",
+        "\u{0062}\u{0321}" => "\u{1D80}",
+        "\u{0063}\u{0321}" => "\u{A794}",
+        "\u{0064}\u{0321}" => "\u{1D81}",
+        "\u{0066}\u{0321}" => "\u{1D82}",
+        "\u{0068}\u{0321}" => "\u{A795}",
+        "\u{006B}\u{0321}" => "\u{1D84}",
+        "\u{006C}\u{0321}" => "\u{1D85}",
+        "\u{006D}\u{0321}" => "\u{1D86}",
+        "\u{006E}\u{0321}" => "\u{1D87}",
+        "\u{0070}\u{0321}" => "\u{1D88}",
+        "\u{0072}\u{0321}" => "\u{1D89}",
+        "\u{0073}\u{0321}" => "\u{1D8A}",
+        "\u{0074}\u{0321}" => "\u{01AB}",
+        "\u{0076}\u{0321}" => "\u{1D8C}",
+        "\u{0078}\u{0321}" => "\u{1D8D}",
+        "\u{007A}\u{0321}" => "\u{1D8E}",
+        "\u{014B}\u{0321}" => "\u{1DF14}",
+        "\u{0261}\u{0321}" => "\u{1D83}",
+        "\u{026C}\u{0321}" => "\u{1DF13}",
+        "\u{0279}\u{0321}" => "\u{1DF15}",
+        "\u{027E}\u{0321}" => "\u{1DF16}",
+        "\u{0283}\u{0321}" => "\u{1D8B}",
+        "\u{0292}\u{0321}" => "\u{1DF18}",
+        "\u{02A4}\u{0321}" => "\u{1DF12}",
+        "\u{02A7}\u{0321}" => "\u{1DF17}",
+        "\u{02E1}\u{0321}" => "\u{1DAA}",
+        "\u{1D57}\u{0321}" => "\u{1DB5}",
+        "\u{0061}\u{0322}" => "\u{1D8F}",
+        "\u{0063}\u{0322}" => "\u{1DF1D}",
+        "\u{0064}\u{0322}" => "\u{0256}",
+        "\u{0065}\u{0322}" => "\u{1D92}",
+        "\u{0069}\u{0322}" => "\u{1D96}",
+        "\u{006C}\u{0322}" => "\u{026D}",
+        "\u{006E}\u{0322}" => "\u{0273}",
+        "\u{006F}\u{0322}" => "\u{1DF1B}",
+        "\u{0072}\u{0322}" => "\u{027D}",
+        "\u{0074}\u{0322}" => "\u{0288}",
+        "\u{0075}\u{0322}" => "\u{1D99}",
+        "\u{007A}\u{0322}" => "\u{0290}",
+        "\u{01AD}\u{0322}" => "\u{1DF09}",
+        "\u{01C3}\u{0322}" => "\u{1DF0A}",
+        "\u{0251}\u{0322}" => "\u{1D90}",
+        "\u{0254}\u{0322}" => "\u{1D97}",
+        "\u{0257}\u{0322}" => "\u{1D91}",
+        "\u{0259}\u{0322}" => "\u{1D95}",
+        "\u{025B}\u{0322}" => "\u{1D93}",
+        "\u{025C}\u{0322}" => "\u{1D94}",
+        "\u{0268}\u{0322}" => "\u{1DF1A}",
+        "\u{026C}\u{0322}" => "\u{A78E}",
+        "\u{026E}\u{0322}" => "\u{1DF05}",
+        "\u{027A}\u{0322}" => "\u{1DF08}",
+        "\u{0283}\u{0322}" => "\u{1D98}",
+        "\u{0292}\u{0322}" => "\u{1D9A}",
+        "\u{02A3}\u{0322}" => "\u{AB66}",
+        "\u{02A4}\u{0322}" => "\u{1DF19}",
+        "\u{02A6}\u{0322}" => "\u{AB67}",
+        "\u{02A7}\u{0322}" => "\u{1DF1C}",
+        "\u{02B3}\u{0322}" => "\u{107A8}",
+        "\u{02E1}\u{0322}" => "\u{1DA9}",
+        "\u{1D48}\u{0322}" => "\u{1078B}",
+        "\u{1D57}\u{0322}" => "\u{107AF}",
+        "\u{1DBB}\u{0322}" => "\u{1DBC}",
+        "\u{207F}\u{0322}" => "\u{1DAF}",
+        "\u{10787}\u{0322}" => "\u{10788}",
+        "\u{1078C}\u{0322}" => "\u{1078D}",
+        "\u{1079B}\u{0322}" => "\u{1079D}",
+        "\u{1079E}\u{0322}" => "\u{1079F}",
+        "\u{107A6}\u{0322}" => "\u{107A7}",
+        "\u{107AC}\u{0322}" => "\u{107AD}",
+        // Hamza_Form
+        "\u{0649}\u{0654}" => "\u{0626}",
+        // Arabic_Tashkil
+        "\u{064E}\u{064E}" => "\u{064B}",
+        "\u{0650}\u{0650}" => "\u{064D}",
+        // Deprecated
+        "\u{0673}" => "\u{0627}\u{065F}",
+        "\u{0F77}" => "\u{0FB2}\u{0F71}\u{0F80}",
+        "\u{0F79}" => "\u{0FB3}\u{0F71}\u{0F80}",
+        // Preferred_Spelling
+        "\u{0675}" => "\u{0674}\u{0627}",
+        "\u{0676}" => "\u{0674}\u{0648}",
+        "\u{0677}" => "\u{0674}\u{06C7}",
+        "\u{0678}" => "\u{0674}\u{0649}",
     ];
 
+    /**
+     * Rows whose preferred form no username can carry (a sign, or a letter the pattern of the rule does not
+     * know): nothing is rewritten, the username rule refuses them.
+     *
+     * @var list<string>
+     */
+    public const REFUSED = [
+        // Khmer: the preferred form is a symbol
+        "\u{17E8}\u{17D3}",
+        // Preferred_Spelling
+        "\u{0140}",
+        // Deprecated
+        "\u{0149}",
+        // Precomposed_Form
+        "\u{0071}\u{0321}",
+        "\u{00F0}\u{0321}",
+        "\u{0127}\u{0321}",
+        "\u{01E5}\u{0321}",
+        "\u{0257}\u{0321}",
+        "\u{0262}\u{0321}",
+        "\u{0263}\u{0321}",
+        "\u{0278}\u{0321}",
+        "\u{027D}\u{0321}",
+        "\u{0280}\u{0321}",
+        "\u{0281}\u{0321}",
+        "\u{028B}\u{0321}",
+        "\u{0295}\u{0321}",
+        "\u{02A3}\u{0321}",
+        "\u{02A6}\u{0321}",
+        "\u{02B0}\u{0321}",
+        "\u{02E2}\u{0321}",
+        "\u{03B2}\u{0321}",
+        "\u{03B8}\u{0321}",
+        "\u{03C7}\u{0321}",
+        "\u{1D48}\u{0321}",
+        "\u{1DBB}\u{0321}",
+        "\u{207F}\u{0321}",
+        "\u{1DB4}\u{0322}",
+        "\u{1DBE}\u{0322}",
+        "\u{1078A}\u{0322}",
+        "\u{107AE}\u{0322}",
+    ];
+
+    /** Does $name hold a sequence of the table, or two Khmer vowel signs on one letter? */
     public static function in(string $name): bool
     {
-        return strtr($name, self::SEQUENCES) !== $name || preg_match(self::KHMER_VOWELS, $name) === 1;
+        if (preg_match(self::ASCII, $name) === 1) {
+            return false;
+        }
+        if (strtr($name, self::SEQUENCES) !== $name || preg_match(self::KHMER_VOWELS, $name) === 1) {
+            return true;
+        }
+        foreach (self::REFUSED as $sequence) {
+            if (str_contains($name, $sequence)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
-     * $name written the way the Standard prefers, in NFC; for a name nobody typed (from a sign-in provider). A
-     * replacement and the character behind it can make the next sequence, so it is replaced until nothing changes.
-     * Every row makes the text shorter or writes characters that no row turns back, so the text settles; the loop
-     * is bounded by the length of the name besides. A pass is linear, and only a short text is taken: longer than
-     * a name (NameForm::LONGEST_NORMALISED) it is returned as it is, for the username rule to refuse.
+     * $name with every sequence replaced by what stands for the same thing: the one form of a name, whichever
+     * way it is typed (Username::normalise()). Nothing is taken away: what has no such form stays, for the
+     * username rule to refuse.
+     */
+    public static function written(string $name): string
+    {
+        return self::settle($name, false);
+    }
+
+    /**
+     * written(), and of two Khmer vowel signs the second one taken away: for a name nobody typed (from a
+     * sign-in provider).
      */
     public static function preferred(string $name): string
     {
-        if (strlen($name) > NameForm::LONGEST_NORMALISED) {
+        return self::settle($name, true);
+    }
+
+    /**
+     * A replacement and the character behind it can make the next sequence, so it is replaced until nothing
+     * changes. Every row makes the text shorter or writes characters that no row turns back, so the text settles;
+     * the loop is bounded by the length of the name besides. A pass is linear, and only a short text is taken:
+     * longer than a name (NameForm::LONGEST_NORMALISED) it is returned as it is, for the username rule to refuse.
+     * The result is in NFC.
+     */
+    private static function settle(string $name, bool $dropVowels): string
+    {
+        // No row and no vowel sign is ASCII: most names are.
+        if (strlen($name) > NameForm::LONGEST_NORMALISED || preg_match(self::ASCII, $name) === 1) {
             return $name;
         }
         for ($passes = mb_strlen($name); $passes >= 0; $passes--) {
             $next = strtr(strtr($name, self::SEQUENCES), self::KHMER_PAIRS);
-            // What is left of two vowel signs: the first one stays.
-            $next = (string) preg_replace(self::KHMER_VOWELS, '$1$2', $next);
+            if ($dropVowels) {
+                // What is left of two vowel signs: the first one stays.
+                $next = (string) preg_replace(self::KHMER_VOWELS, '$1$2', $next);
+            }
             $composed = Normalizer::normalize($next, Normalizer::FORM_C);
             $next = $composed === false ? $next : $composed;
             if ($next === $name) {

@@ -2033,6 +2033,7 @@
     "validation.username.at_sign": "A username never contains \"@\", so it cannot be mistaken for an e-mail address.",
     "validation.username.format": "A username uses lower-case letters, digits, dot, underscore and dash only, with no marks of another script.",
     "validation.username.length": "A username has :min to :max characters.",
+    "validation.username.sequence": "This spelling looks like another one and is not accepted. Use the single character for it, or leave the extra mark out.",
     "grants.error.not_orphaned": "That rule is not orphaned.",
     "grants.no_rule": ":n folders had no rule to take away (:paths). Check the spelling.",
     "grants.orphaned": "Folder is gone",
