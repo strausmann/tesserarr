@@ -38,6 +38,9 @@ die API und gibst den Link weiter, wie du willst, oder lässt Tesserarr ihn per 
   das Zielkonto inzwischen hat; das Zielkonto selbst darf nicht gesperrt sein. Das Recht, eine zu erstellen, ist deshalb eine Vertrauenssache: Wer den
   Link hat, bekommt das ganze Konto, samt jedem Ordner, der mit ihm geteilt ist.
 
+Einladungen, die seit 90 Tagen beendet sind (abgelaufen, widerrufen oder eingelöst), werden einmal am Tag gelöscht;
+das Protokoll behält, was mit ihnen geschah. Die Einladung, aus der ein bestehendes Konto entstand, bleibt.
+
 ## In der Weboberfläche
 
 Unter **Nutzer** listet der Abschnitt „Offene Einladungen“ jede Einladung, die noch niemand eingelöst hat, mit Notiz,

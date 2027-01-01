@@ -89,6 +89,9 @@ Limits per address count one *source*, and the address is put in one form first:
 - **What that means for you:** all machines that share one IPv6 prefix count as one source, as IPv4 behind a NAT does:
   the machines of a home network or a site, and the peers of an overlay or mesh VPN that gives them one prefix. They
   share the sign-in limit (30 a minute) and the token path (600 requests a minute).
+- **New sessions:** a request for a page that brings no session of its own (no cookie, or one of a session that ended)
+  starts one. One source starts at most 600 a minute and gets `429` beyond; a browser whose session is there does not
+  count. A proxy you have not named as trusted makes all visitors one source.
 - **Satellites:** an idle satellite makes about 14 requests a minute (a heartbeat every 30 seconds, a job request every
   5 seconds). About 40 satellites behind one prefix stay under the 600 a minute of the token path; indexing adds the
   requests for its batches, so plan for fewer if many of them index at the same time. Other API clients behind the same

@@ -67,8 +67,15 @@ final class TokenController extends Controller
                 'refused' => Permission::values($refused->permissions),
             ], 403);
         } catch (InvalidTokenRequest $invalid) {
+            // The form shows messages at its fields; the limit belongs to no field and goes to the first one.
+            $field = match ($invalid->reason) {
+                InvalidTokenRequest::EXPIRY => 'expires',
+                InvalidTokenRequest::LIMIT => 'name',
+                default => $invalid->reason,
+            };
+
             throw ValidationException::withMessages([
-                $invalid->reason === InvalidTokenRequest::EXPIRY ? 'expires' : $invalid->reason => __('tokens.invalid.'.$invalid->reason),
+                $field => __('tokens.invalid.'.$invalid->reason, ['max' => TokenIssuer::MAX_VALID]),
             ]);
         }
 

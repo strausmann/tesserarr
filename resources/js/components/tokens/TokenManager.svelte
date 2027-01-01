@@ -12,6 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { locale, t } from '@/lib/i18n';
     import type { Preset, TokenRow } from '@/lib/api-tokens';
     import { revokeToken } from '@/lib/api-tokens';
+    import Pager from '@/components/ui/Pager.svelte';
     import TokenForm from './TokenForm.svelte';
     import TokenUsage from './TokenUsage.svelte';
 
@@ -27,6 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         presets,
         can,
         base_url,
+        pager,
         send = undefined,
         copy = undefined,
     }: {
@@ -37,6 +39,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         presets: Preset[];
         can: { issue: boolean; revoke_any: boolean; view_roles: boolean };
         base_url: string;
+        pager: {
+            page: number;
+            newer: string | null;
+            older: string | null;
+            shown: number;
+            total: number;
+        };
         send?: typeof fetch;
         copy?: (text: string) => Promise<void>;
     } = $props();
@@ -86,7 +95,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     function onissued(token: TokenRow, plainText: string): void {
         issued = { token, plainText };
         selectedId = token.id;
-        router.reload({ only: ['tokens'] });
+        router.reload({ only: ['tokens', 'pager'] });
     }
 
     async function revoke(): Promise<void> {
@@ -103,7 +112,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 issued = null;
             }
             selectedId = null;
-            router.reload({ only: ['tokens'] });
+            router.reload({ only: ['tokens', 'pager'] });
         } else {
             revokeError = t('tokens.revoke_failed');
         }
@@ -272,6 +281,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     {/if}
                 {/snippet}
             </DataList>
+            {#if pager.newer || pager.older}
+                <Pager
+                    label={t('tokens.pages')}
+                    count={t('tokens.count', {
+                        shown: pager.shown,
+                        total: pager.total,
+                    })}
+                    newer={pager.newer}
+                    older={pager.older}
+                    newerLabel={t('pager.previous')}
+                    olderLabel={t('pager.next')}
+                    home="/tokens"
+                />
+            {/if}
         {/if}
     </section>
 

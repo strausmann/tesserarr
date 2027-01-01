@@ -4,6 +4,7 @@ description: Passkeys, der zweite Faktor, Wiederherstellungscodes und deine eige
 ---
 
 - **Passkeys.** Ein Passkey mit Benutzerbestätigung zählt allein schon als zwei Faktoren.
+  Ein Konto hat höchstens 20 gültige Passkeys.
 - **Zweiter Faktor.** Einen Passkey oder eine Authenticator-App (TOTP) kannst du jederzeit hinzufügen, und du musst es,
   wenn der Betreiber es verlangt. Hat dein Konto einen, fragt Tesserarr bei jeder Anmeldung danach, außer du hast dich
   mit einem Passkey oder über einen Anbieter angemeldet, dem der Betreiber dafür vertraut.

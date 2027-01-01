@@ -83,6 +83,15 @@ trait MergesOnSave
         return $this->late;
     }
 
+    /**
+     * True after start() when nothing stored was read: no cookie, a session that just ended, or one whose row is
+     * gone. Saving such a session writes a row.
+     */
+    public function startedEmpty(): bool
+    {
+        return $this->origin === null;
+    }
+
     /** The empty session of such a request goes on under a new id: the old one is not written again. */
     public function startAfresh(): void
     {

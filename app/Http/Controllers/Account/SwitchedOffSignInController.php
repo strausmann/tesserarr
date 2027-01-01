@@ -17,9 +17,11 @@ use App\Identity\DisabledSignIns;
 use App\Identity\Identity;
 use App\Identity\LastLoginMethodProtected;
 use App\Mfa\LiveSession;
+use App\Mfa\StorePasskeyForLiveSession;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
+use Inertia\Inertia;
 
 /**
  * What the holder does with the ways to sign in a recovery switched off
@@ -45,6 +47,11 @@ final class SwitchedOffSignInController extends Controller
     {
         LiveSession::write(function () use ($user, $way, $id): void {
             LiveSession::lockAccount($user);
+            if ($way === DisabledSignIns::PASSKEY && StorePasskeyForLiveSession::isFull($user)) {
+                Inertia::flash('toast', ['type' => 'error', 'message' => __('passkeys.limit', ['max' => StorePasskeyForLiveSession::MAX_PASSKEYS])]);
+
+                return;
+            }
             abort_unless($this->disabled->enable($user, $way, $way === DisabledSignIns::PASSWORD ? null : $id), 404);
             $this->audit->record(AuditAction::SignInAllowed, Actor::user($user), $user, ['way' => $way]);
         });
