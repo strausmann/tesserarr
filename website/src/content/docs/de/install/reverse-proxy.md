@@ -95,8 +95,10 @@ Grenzen je Adresse zählen eine *Quelle*, und die Adresse wird vorher in eine ei
 - **Was das für dich heißt:** Alle Rechner, die ein IPv6-Präfix teilen, zählen als eine Quelle, wie IPv4 hinter einem
   NAT: die Rechner eines Heimnetzes oder Standorts und die Teilnehmer eines Overlays oder Mesh-VPNs, das ihnen ein Präfix
   gibt. Sie teilen sich die Anmeldegrenze (30 in der Minute) und den Token-Pfad (600 Anfragen in der Minute).
-- **Besucher ohne Cookie:** Jeder Seitenaufruf ohne Sitzungs-Cookie beginnt eine Sitzung. Eine Quelle beginnt höchstens
-  120 in der Minute und bekommt darüber `429`; ein Browser, der sein Cookie schon hat, zählt nicht.
+- **Neue Sitzungen:** Ein Seitenaufruf, der keine eigene Sitzung mitbringt (kein Cookie oder das einer beendeten
+  Sitzung), beginnt eine. Eine Quelle beginnt höchstens 600 in der Minute und bekommt darüber `429`; ein Browser, dessen
+  Sitzung noch besteht, zählt nicht. Ein Proxy, den du nicht als vertrauenswürdig eingetragen hast, macht alle Besucher
+  zu einer Quelle.
 - **Satelliten:** Ein ruhender Satellit macht etwa 14 Anfragen in der Minute (alle 30 Sekunden ein Herzschlag, alle 5
   Sekunden eine Auftragsabfrage). Etwa 40 Satelliten hinter einem Präfix bleiben unter den 600 in der Minute des
   Token-Pfads; das Indizieren kommt mit den Anfragen für seine Pakete dazu, plane also weniger ein, wenn viele

@@ -301,7 +301,8 @@ final class UserController extends Controller
 
     private function invitedAt(User $user): ?string
     {
-        return Invitation::query()->where('redeemed_by_user_id', $user->id)->whereNotNull('redeemed_at')->orderBy('id')->first()
+        return Invitation::query()->where('redeemed_by_user_id', $user->id)->whereNotNull('redeemed_at')
+            ->where('kind', '!=', InvitationKind::Recovery->value)->orderBy('id')->first()
             ?->redeemed_at?->toIso8601String();
     }
 

@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\DB;
  * audit log.
  *
  * Two kinds of rows stay:
- * - the invitation an existing account came from (redeemed_by_user_id; the account page shows when it was invited);
+ * - the invitation an existing account came from (redeemed_by_user_id, not a recovery link; the account page shows
+ *   when it was invited);
  * - the newest access invitation that was not revoked, which the setup checklist reads as "somebody was invited".
  *
  * A restore does not need the rows: it revokes every invitation of the backup that is still open, whatever the
@@ -32,7 +33,7 @@ final class InvitationPruner
         $invited = DB::table('invitations')->where('kind', InvitationKind::Access->value)->whereNull('revoked_at')->max('id');
 
         return DB::table('invitations')
-            ->whereNull('redeemed_by_user_id')
+            ->where(fn (Builder $rows) => $rows->whereNull('redeemed_by_user_id')->orWhere('kind', InvitationKind::Recovery->value))
             ->when($invited !== null, fn (Builder $rows) => $rows->where('id', '!=', $invited))
             // The end of an invitation: the redemption or the revocation, else the expiry.
             ->whereRaw('coalesce(redeemed_at, revoked_at, expires_at) < ?', [$before])

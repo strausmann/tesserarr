@@ -9,15 +9,18 @@ use App\Audit\Actor;
 use App\Authorization\Permission;
 use App\Authorization\Roles;
 use App\Http\Controllers\Tokens\TokenPageController;
+use App\Http\Middleware\LimitNewSessions;
+use App\Http\Throttle\AddressKey;
 use App\Invitations\InvitationPruner;
 use App\Mfa\SecurityAction;
 use App\Mfa\StorePasskeyForLiveSession;
 use App\Models\User;
-use App\Session\StartSession;
 use App\Tokens\InvalidTokenRequest;
 use App\Tokens\TokenIssuer;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\Passkeys\VirtualAuthenticator;
 
@@ -26,18 +29,18 @@ use Tests\Support\Passkeys\VirtualAuthenticator;
 | invitations.
 */
 
-function sessionRows(): int
+function growthSessionRows(): int
 {
     return DB::table('sessions')->count();
 }
 
 /** The values of the one stored session. */
-function storedSession(): array
+function growthStoredSession(): array
 {
     return (array) json_decode((string) Crypt::decrypt((string) base64_decode((string) DB::table('sessions')->sole()->payload, true)), true);
 }
 
-function invitationRow(array $with): int
+function growthInvitation(array $with): int
 {
     return (int) DB::table('invitations')->insertGetId($with + [
         'token_hash' => hash('sha256', (string) mt_rand().uniqid()), 'kind' => 'access', 'created_by_actor' => '{"type":"cli","id":null,"label":null}',
@@ -49,44 +52,99 @@ beforeEach(function () {
     config(['session.driver' => 'database']);
 });
 
-it('starts only so many sessions per address for visitors without a cookie', function () {
-    for ($i = 0; $i < StartSession::NEW_SESSIONS_PER_MINUTE; $i++) {
-        $this->get('/login')->assertOk();
+/** Uses the share of this address up until $left new sessions remain of its minute. */
+function leaveNewSessions(int $left, string $address = '127.0.0.1'): void
+{
+    $key = 'new-session:'.AddressKey::of($address);
+    while (RateLimiter::remaining($key, LimitNewSessions::PER_MINUTE) > $left) {
+        RateLimiter::hit($key);
     }
-    $rows = sessionRows();
+}
+
+/** The id the session cookie of an answer names. */
+function growthSessionId(TestResponse $response): string
+{
+    return (string) $response->getCookie((string) config('session.cookie'))?->getValue();
+}
+
+it('starts only so many sessions per address for visitors without a cookie', function () {
+    leaveNewSessions(1);
+    $this->get('/login')->assertOk();
+    $rows = growthSessionRows();
 
     $this->get('/login')->assertTooManyRequests()->assertHeader('Retry-After');
-    expect(sessionRows())->toBe($rows);
+    expect(growthSessionRows())->toBe($rows);
 
     // Another address is not affected.
     $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.44'])->get('/login')->assertOk();
 });
 
-it('does not count a browser that has its cookie', function () {
-    $cookie = $this->get('/login')->assertOk()->getCookie(config('session.cookie'));
+it('says in the language of the browser how long to wait', function (string $language, string $sentence) {
+    leaveNewSessions(0);
 
-    for ($i = 0; $i <= StartSession::NEW_SESSIONS_PER_MINUTE; $i++) {
-        $this->withCookie((string) config('session.cookie'), (string) $cookie?->getValue())->get('/login')->assertOk();
+    $this->get('/login', ['Accept-Language' => $language])->assertTooManyRequests()->assertSee($sentence);
+})->with([
+    'English' => ['en', 'Too many requests'],
+    'German' => ['de-DE', 'Zu viele Anfragen'],
+]);
+
+it('does not count a browser whose session is there', function () {
+    $id = growthSessionId($this->get('/login')->assertOk());
+    leaveNewSessions(0);
+
+    $this->withCookie((string) config('session.cookie'), $id)->get('/login')->assertOk();
+    expect(growthSessionRows())->toBe(1);
+});
+
+it('counts every new session the cookie of an ended one gets', function () {
+    $id = growthSessionId($this->get('/login')->assertOk());
+    $store = app('session')->driver();
+    $store->setId($id);
+    $store->start();
+    $store->migrate(true);
+    DB::table('sessions')->delete();
+    leaveNewSessions(3);
+
+    foreach (range(1, 3) as $i) {
+        $this->withCookie((string) config('session.cookie'), $id)->get('/login')->assertOk();
     }
-    expect(sessionRows())->toBe(1);
+    expect(growthSessionRows())->toBe(3);
+
+    $this->withCookie((string) config('session.cookie'), $id)->get('/login')->assertTooManyRequests();
+    expect(growthSessionRows())->toBe(3);
+});
+
+it('counts the cookie of a session whose row is gone once, and keeps its id', function () {
+    $id = growthSessionId($this->get('/login')->assertOk());
+    DB::table('sessions')->delete();
+    leaveNewSessions(1);
+
+    foreach (range(1, 3) as $i) {
+        $this->withCookie((string) config('session.cookie'), $id)->get('/login')->assertOk();
+    }
+    expect(DB::table('sessions')->pluck('id')->all())->toBe([$id]);
+
+    DB::table('sessions')->delete();
+    $this->withCookie((string) config('session.cookie'), $id)->get('/login')->assertTooManyRequests();
+    expect(growthSessionRows())->toBe(0);
 });
 
 it('keeps no query of the page a visitor was on', function () {
     $this->get('/login?'.str_repeat('a', 1500))->assertOk();
 
-    expect(storedSession()['_previous']['url'])->toEndWith('/login');
+    expect(growthStoredSession()['_previous']['url'])->toEndWith('/login');
 });
 
 it('keeps the query of the page a signed-in account was on', function () {
     $this->actingAs(User::factory()->operator()->create(), 'web')->get('/tokens?page=2')->assertOk();
 
-    expect(storedSession()['_previous']['url'])->toEndWith('/tokens?page=2');
+    expect(growthStoredSession()['_previous']['url'])->toEndWith('/tokens?page=2');
 });
 
 it('keeps the page to open after the sign-in, with a query only while it is short', function (string $query, string $kept) {
     $this->get('/tokens?'.$query)->assertRedirect(route('login'));
 
-    expect(storedSession()['url']['intended'])->toEndWith($kept);
+    expect(growthStoredSession()['url']['intended'])->toEndWith($kept);
 })->with([
     'a short query' => ['page=3', '/tokens?page=3'],
     'a long query' => ['page='.str_repeat('1', 3000), '/tokens'],
@@ -120,7 +178,7 @@ it('shows the tokens a page at a time and counts the open links with one query',
     for ($i = 0; $i < TokenPageController::PER_PAGE; $i++) {
         $operator->createToken('t'.$i, ['catalog.browse']);
     }
-    invitationRow(['created_by_actor' => json_encode(['type' => 'token', 'id' => $operator->id, 'label' => (string) $first->getKey()])]);
+    growthInvitation(['created_by_actor' => json_encode(['type' => 'token', 'id' => $operator->id, 'label' => (string) $first->getKey()])]);
 
     DB::enableQueryLog();
     $this->actingAs($operator, 'web')->get('/tokens')->assertInertia(fn (Assert $page) => $page
@@ -150,26 +208,54 @@ it('adds no more passkeys than an account may hold', function () {
     expect($user->passkeys()->count())->toBe(StorePasskeyForLiveSession::MAX_PASSKEYS);
 });
 
+it('switches no passkey on again beyond what an account may hold', function () {
+    $user = User::factory()->create();
+    for ($i = 0; $i <= StorePasskeyForLiveSession::MAX_PASSKEYS; $i++) {
+        DB::table('passkeys')->insert(['user_id' => $user->id, 'name' => 'p'.$i, 'credential_id' => rtrim(base64_encode('passkey-'.$i), '='), 'credential' => '{}', 'created_at' => now(), 'updated_at' => now()]);
+    }
+    $off = (int) DB::table('passkeys')->where('user_id', $user->id)->min('id');
+    DB::table('passkeys')->where('id', $off)->update(['disabled_at' => now()]);
+
+    $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::AllowSignIn))
+        ->post(route('account.switched-off.allow', ['way' => 'passkey', 'id' => $off]))->assertRedirect();
+
+    expect(DB::table('passkeys')->where('id', $off)->value('disabled_at'))->not->toBeNull();
+});
+
+it('locks the owner before it counts the tokens of a command', function () {
+    $friend = User::factory()->withRole(Roles::USER)->create(['username' => 'sam']);
+
+    DB::enableQueryLog();
+    app(TokenIssuer::class)->issue($friend, Actor::console(), 'script', [Permission::CatalogBrowse]);
+    $queries = collect(DB::getQueryLog())->pluck('query');
+
+    $lock = $queries->search(fn (string $query) => str_contains($query, 'from "users"') && str_ends_with($query, 'for update'));
+    $count = $queries->search(fn (string $query) => str_contains($query, 'count(*)') && str_contains($query, 'personal_access_tokens'));
+    expect($lock)->toBeInt()->and($count)->toBeInt()->toBeGreaterThan($lock);
+});
+
 it('deletes invitations that ended long ago, and only those', function () {
     $long = now()->subDays(InvitationPruner::RETENTION_DAYS + 1);
     $short = now()->subDays(InvitationPruner::RETENTION_DAYS - 1);
     $account = User::factory()->create();
 
     $gone = [
-        invitationRow(['expires_at' => $long]),
-        invitationRow(['revoked_at' => $long]),
-        invitationRow(['redeemed_at' => $long]),
+        growthInvitation(['expires_at' => $long]),
+        growthInvitation(['revoked_at' => $long]),
+        growthInvitation(['redeemed_at' => $long]),
+        // A recovery of an account is not where the account came from.
+        growthInvitation(['kind' => 'recovery', 'for_user_id' => $account->id, 'redeemed_at' => $long, 'redeemed_by_user_id' => $account->id]),
     ];
     $kept = [
-        invitationRow(['expires_at' => $short]),
+        growthInvitation(['expires_at' => $short]),
         // Revoked lately, although it expired long before.
-        invitationRow(['expires_at' => $long, 'revoked_at' => $short]),
+        growthInvitation(['expires_at' => $long, 'revoked_at' => $short]),
         // The invitation an account came from.
-        invitationRow(['redeemed_at' => $long, 'redeemed_by_user_id' => $account->id]),
+        growthInvitation(['redeemed_at' => $long, 'redeemed_by_user_id' => $account->id]),
         // Still open.
-        invitationRow([]),
+        growthInvitation([]),
         // The newest access invitation that was not revoked: the setup checklist reads it.
-        invitationRow(['expires_at' => $long]),
+        growthInvitation(['expires_at' => $long]),
     ];
 
     expect(app(InvitationPruner::class)->prune())->toBe(count($gone))

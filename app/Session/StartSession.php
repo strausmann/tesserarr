@@ -7,15 +7,13 @@ declare(strict_types=1);
 
 namespace App\Session;
 
-use App\Http\Throttle\AddressKey;
+use App\Http\Middleware\LimitNewSessions;
 use Closure;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Http\Request;
 use Illuminate\Session\Middleware\StartSession as FrameworkStartSession;
-use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 /**
  * The framework's StartSession, with the rules of ADR-0043 for what the browser holds afterwards:
@@ -27,11 +25,12 @@ use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
  *   old one back. Once a lifetime it sends them anyway, and every cookie lives two lifetimes: a page that only
  *   reloads is signed out no sooner than its session ends on the server.
  *
- * And for what a visitor without a sign-in can make the server keep, since every request without a session cookie
- * starts a session of its own:
+ * And for what a visitor without a sign-in can make the server keep:
  *
- * - One address starts at most NEW_SESSIONS_PER_MINUTE of them (429 beyond). A browser that has its cookie does not
- *   count, so a household or a proxy behind one address is not slowed down.
+ * - One address starts at most LimitNewSessions::PER_MINUTE sessions (429 beyond). What counts is a request that finds
+ *   nothing stored and so makes a row: without a cookie, with the cookie of a session that just ended, or of one
+ *   that is gone. A browser whose session is there does not count, so a household or a proxy behind one address is
+ *   not slowed down.
  * - A visitor's page to go back to is kept without its query, and the page to open after the sign-in only up to
  *   PREVIOUS_URL_BYTES.
  */
@@ -39,8 +38,6 @@ final class StartSession extends FrameworkStartSession
 {
     /** The longest address kept as the page to go back to. */
     private const PREVIOUS_URL_BYTES = 2048;
-
-    public const NEW_SESSIONS_PER_MINUTE = 120;
 
     /** When this session's cookies were last sent, kept in the session. */
     private const COOKIES_SENT = '_cookies_sent';
@@ -51,7 +48,6 @@ final class StartSession extends FrameworkStartSession
      */
     protected function handleStatefulRequest(Request $request, $session, Closure $next)
     {
-        $this->countNewSession($request, $session);
         $request->setLaravelSession($this->startSession($request, $session));
 
         $merging = $session instanceof MergingStore || $session instanceof MergingEncryptedStore ? $session : null;
@@ -61,6 +57,9 @@ final class StartSession extends FrameworkStartSession
                 return BackgroundRequest::refuse($request);
             }
             $merging->startAfresh();
+        }
+        if ($merging?->startedEmpty()) {
+            LimitNewSessions::count($request);
         }
         $token = $session->token();
 
@@ -124,19 +123,6 @@ final class StartSession extends FrameworkStartSession
         return $expires instanceof \DateTimeInterface
             ? \DateTimeImmutable::createFromInterface($expires)->modify('+'.$this->getSessionLifetimeInSeconds().' seconds')
             : $expires;
-    }
-
-    private function countNewSession(Request $request, Session $session): void
-    {
-        // A cookie this server did not write is gone by now (EncryptCookies).
-        if ($request->cookies->get($session->getName()) !== null) {
-            return;
-        }
-        $key = 'new-session:'.AddressKey::of((string) $request->ip());
-        if (RateLimiter::tooManyAttempts($key, self::NEW_SESSIONS_PER_MINUTE)) {
-            throw new TooManyRequestsHttpException(RateLimiter::availableIn($key));
-        }
-        RateLimiter::hit($key);
     }
 
     private function boundIntendedUrl(Session $session): void

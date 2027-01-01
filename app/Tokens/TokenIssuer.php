@@ -81,6 +81,10 @@ final class TokenIssuer
 
         try {
             return $this->db->transaction(function () use ($owner, $by, $name, $permissions, $expiresAt, $context): NewAccessToken {
+                // On the console nobody holds the owner's row for update: two commands would both count the last place.
+                if ($by->user === null) {
+                    $this->db->table('users')->where('id', $owner->getKey())->lockForUpdate()->first(['id']);
+                }
                 // Accounts first, in id order, then their roles (the lock order
                 // of every guarded change); the ceiling is read after the locks.
                 // The issuer's own row is taken for update at once (it is also the row LiveSession locks): a share lock raised
