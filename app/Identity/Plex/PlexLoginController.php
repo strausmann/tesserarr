@@ -14,6 +14,7 @@ use App\Identity\LinkIntentService;
 use App\Identity\LinkRefused;
 use App\Identity\LoginMethod;
 use App\Identity\LoginMethodSettings;
+use App\Identity\ProviderBusy;
 use App\Identity\SignInGate;
 use App\Identity\SignInRefused;
 use App\Identity\SignInWay;
@@ -177,7 +178,7 @@ final class PlexLoginController extends Controller
         $request->session()->forget('plex.pin');
         $this->intents->forget($request->session());
 
-        return redirect()->route('account')->withErrors(['link' => $refused->shown()]);
+        return redirect()->route('account')->withErrors(['link' => ProviderBusy::caused($refused) ? __('auth.provider_busy') : $refused->shown()]);
     }
 
     private function enabled(): void
@@ -188,7 +189,7 @@ final class PlexLoginController extends Controller
     private function failed(Request $request, string $intent, PlexSignInFailed $failed): RedirectResponse
     {
         Log::info('Plex sign-in refused', ['reason' => $failed->reason]);
-        $message = match ($failed->reason) {
+        $message = ProviderBusy::caused($failed) ? __('auth.provider_busy') : match ($failed->reason) {
             PlexSignInFailed::NO_ACCOUNT => __('plex.no_account'),
             PlexSignInFailed::DISABLED => __('auth.way_disabled'),
             default => __('plex.failed'),

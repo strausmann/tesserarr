@@ -80,3 +80,4 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0045](0045-a-statement-of-a-web-request-has-a-time-limit.md) | A database statement of a web request has a time limit | proposed | 2027-01-01 |
 | [0046](0046-php-gets-only-complete-requests.md) | PHP gets only complete requests and does not wait for slow readers | proposed | 2027-01-01 |
 | [0047](0047-what-one-visitor-or-account-makes-the-server-keep.md) | What one visitor or account can make the server keep is bounded | proposed | 2027-01-01 |
+| [0048](0048-sign-in-providers-hold-only-a-part-of-the-threads.md) | Requests to sign-in providers hold only a part of the PHP threads | proposed | 2027-01-01 |

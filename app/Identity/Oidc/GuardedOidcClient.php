@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 namespace App\Identity\Oidc;
 
+use App\Identity\ProviderBusy;
+use App\Identity\ProviderSlots;
 use GuzzleHttp\Client;
 use GuzzleHttp\RequestOptions;
 use Psr\Http\Message\RequestInterface;
@@ -21,13 +23,24 @@ use Throwable;
  * so a second DNS answer cannot redirect it. Never through a proxy from the
  * environment. No redirects (each hop would
  * need its own check), a connect timeout of 5 s and 10 s in total, and at
- * most `tesserarr.oidc.max_response_bytes` of answer.
+ * most `tesserarr.oidc.max_response_bytes` of answer. Only so many wait for a
+ * provider at once (ProviderSlots).
  */
 final class GuardedOidcClient implements OidcHttpClient
 {
-    public function __construct(private readonly OidcEndpointPolicy $policy) {}
+    public function __construct(private readonly OidcEndpointPolicy $policy, private readonly ProviderSlots $slots = new ProviderSlots) {}
 
     public function sendRequest(RequestInterface $request): ResponseInterface
+    {
+        $uri = $request->getUri();
+        try {
+            return $this->slots->run(strtolower($uri->getHost()).':'.($uri->getPort() ?? 443), fn (): ResponseInterface => $this->send($request));
+        } catch (ProviderBusy $busy) {
+            throw new OidcTransportFailed($request, $busy->getMessage(), $busy);
+        }
+    }
+
+    private function send(RequestInterface $request): ResponseInterface
     {
         try {
             ['host' => $host, 'port' => $port, 'ip' => $ip] = $this->policy->resolve((string) $request->getUri());

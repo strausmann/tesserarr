@@ -327,6 +327,7 @@
     "auth.failed": "Anmeldung fehlgeschlagen. Prüfe Namen und Passwort.",
     "auth.method_disabled": "Diese Anmeldung ist abgeschaltet.",
     "auth.throttle": "Zu viele Versuche. Versuche es in :seconds Sekunden noch einmal.",
+    "auth.provider_busy": "Der Anmeldedienst antwortet gerade nicht. Versuche es gleich noch einmal.",
     "auth.way_disabled": "Dieser Anmeldeweg wurde bei der Wiederherstellung des Kontos stillgelegt. Melde dich mit dem an, was du dabei eingerichtet hast; unter Mein Konto kannst du ihn wieder erlauben.",
     "catalog.all": "Alle",
     "catalog.empty.body": "Mit dir ist noch nichts geteilt. Frag die Person, die diesen Server betreibt.",
