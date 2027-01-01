@@ -41,6 +41,7 @@ final class ProviderSlots
         ?int $perProvider = null,
         private readonly float $wait = self::WAIT_SECONDS,
         private readonly float $patience = self::PATIENCE_SECONDS,
+        private readonly int $hold = self::HOLD_SECONDS,
     ) {
         $this->total = $total ?? self::totalFor(self::cores());
         // One provider does not get them all: the others keep at least one.
@@ -72,12 +73,17 @@ final class ProviderSlots
             throw new LogicException('A sign-in provider is asked before a transaction, never inside one.');
         }
         $places = $this->take('sign-in-provider:'.hash('sha256', $provider));
+        $taken = microtime(true);
 
         try {
             return $request();
         } finally {
-            foreach ($places as $place) {
-                Cache::forget($place);
+            // A request that outlived its places leaves them alone: they may be another's by now. Nothing limits the
+            // name resolution before a request. The cache counts in whole seconds, hence the one to spare.
+            if (microtime(true) - $taken < $this->hold - 1) {
+                foreach ($places as $place) {
+                    Cache::forget($place);
+                }
             }
         }
     }
@@ -115,7 +121,7 @@ final class ProviderSlots
     private function free(string $name, int $count): ?string
     {
         for ($i = 0; $i < $count; $i++) {
-            if (Cache::add("{$name}:{$i}", microtime(true), self::HOLD_SECONDS)) {
+            if (Cache::add("{$name}:{$i}", microtime(true), $this->hold)) {
                 return "{$name}:{$i}";
             }
         }

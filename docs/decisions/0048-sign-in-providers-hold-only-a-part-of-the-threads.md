@@ -20,7 +20,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
    two cores. One provider gets three quarters of them at most.
 3. With no place free a request waits at most 3 seconds, and only while a holder is younger than 1.5 seconds.
 4. A request that gets no place is not sent. The person is told that the sign-in service is not answering.
-5. A place is held in the shared cache, frees itself after 30 seconds and is never taken inside a transaction.
+5. A place is held in the shared cache, frees itself after 30 seconds and is never taken inside a transaction. A
+   request that outlived its places does not free them: they may be another's by then.
 
 ## Context
 

@@ -43,6 +43,20 @@ it('gives the place back after the request, also after one that failed', functio
         ->and($slots->run('idp:443', fn () => 'again'))->toBe('again');
 });
 
+it('leaves a place that is another request\'s by now, after one that outlived its own', function () {
+    $slots = new ProviderSlots(total: 1, perProvider: 1, wait: 0.0, hold: 2);
+
+    $slots->run('idp:443', function () {
+        usleep(2_100_000);
+        // Its places have run out, and the next request has taken them.
+        holdPlaces('idp:443', 1, seconds: 0);
+        holdPlaces('all', 1, seconds: 0);
+    });
+
+    secondsToRefusal($slots, 'idp:443');
+    secondsToRefusal($slots, 'other:443');
+});
+
 it('counts the requests that are under way', function () {
     $slots = new ProviderSlots(total: 2, perProvider: 1, wait: 0.0);
 
