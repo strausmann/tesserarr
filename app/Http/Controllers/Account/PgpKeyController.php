@@ -13,6 +13,7 @@ use App\Audit\AuditLogger;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Account\UpdatePgpKeyRequest;
 use App\Http\SelfService;
+use App\Identity\WaitingRecovery;
 use App\Mail\InvalidRecipientKey;
 use App\Mail\RecipientKey;
 use App\Mfa\LiveSession;
@@ -31,7 +32,10 @@ use Inertia\Inertia;
 #[SelfService]
 final class PgpKeyController extends Controller
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly WaitingRecovery $waiting,
+    ) {}
 
     public function update(UpdatePgpKeyRequest $request, #[CurrentUser] User $user): RedirectResponse
     {
@@ -44,6 +48,7 @@ final class PgpKeyController extends Controller
 
         // Under the account row: a recovery that lands now must not be followed by the key of who held the account.
         LiveSession::write(function () use ($user, $key): void {
+            $this->refuseWhileWaiting($user);
             $user->forceFill(['pgp_public_key' => $key->armored, 'pgp_key_facts' => json_encode($key->facts->toArray())])->save();
             $this->audit->record(AuditAction::PgpKeySet, Actor::user($user), $user);
         });
@@ -54,6 +59,7 @@ final class PgpKeyController extends Controller
     public function destroy(#[CurrentUser] User $user): RedirectResponse
     {
         LiveSession::write(function () use ($user): void {
+            $this->refuseWhileWaiting($user);
             $user->forceFill(['pgp_public_key' => null, 'pgp_key_facts' => null])->save();
             $this->audit->record(AuditAction::PgpKeyRemoved, Actor::user($user), $user);
         });
@@ -67,6 +73,7 @@ final class PgpKeyController extends Controller
         if ($user->mail_held_at !== null) {
             // Under the account row too: it lets mail go out unencrypted, to whatever address the account has then.
             LiveSession::write(function () use ($user): void {
+                $this->refuseWhileWaiting($user);
                 $user->forceFill(['mail_held_at' => null])->save();
                 $this->audit->record(AuditAction::PgpHoldReleased, Actor::user($user), $user);
             });
@@ -74,5 +81,13 @@ final class PgpKeyController extends Controller
         }
 
         return back();
+    }
+
+    /** The key mail is sealed to stays while a recovery of the account waits (ADR-0037). Under the account row. */
+    private function refuseWhileWaiting(User $user): void
+    {
+        if ($this->waiting->bars($user, Actor::user($user))) {
+            throw ValidationException::withMessages(['pgp_public_key' => __('account.recovery.contact_locked')]);
+        }
     }
 }

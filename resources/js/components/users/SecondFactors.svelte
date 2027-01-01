@@ -42,6 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         blocked = null,
         openLinks = 0,
         issuedLinks = 0,
+        rejectedAt = null,
         confirm = ensureConfirmed,
         copy = (text: string) => navigator.clipboard.writeText(text),
         onreset,
@@ -56,6 +57,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         openLinks?: number;
         /** Open links the account issued itself: they end when the recovery link is used. */
         issuedLinks?: number;
+        /** When "that was not me" last threw a recovery away (ADR-0037). */
+        rejectedAt?: string | null;
         confirm?: typeof ensureConfirmed;
         copy?: (text: string) => Promise<void>;
         onreset?: () => void;
@@ -202,6 +205,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </dd>
         </div>
     </dl>
+    {#if rejectedAt && hasFactor}
+        <p class="tr-note" role="note">
+            {t('users.mfa.recovery_rejected', { date: when(rejectedAt) })}
+        </p>
+    {/if}
     {#if canReset && hasFactor}
         <p class="tr-sub">{t('users.mfa.reset_lead', { name })}</p>
         <button

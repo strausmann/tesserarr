@@ -32,7 +32,10 @@ final class SignOutLockedAccount
         $user = Auth::guard('web')->user();
 
         if ($user instanceof User && ($user->isBlocked() || SignInEpoch::outdated($request->session(), $user))) {
-            Auth::guard('web')->logout();
+            // A locked account loses its "remember me". A session that is only out of date ends on this device alone:
+            // the token is the account's, and the change that outdated this session may have given another browser a
+            // new one (DisabledSignIns, ADR-0037).
+            $user->isBlocked() ? Auth::guard('web')->logout() : Auth::guard('web')->logoutCurrentDevice();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 

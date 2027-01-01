@@ -120,6 +120,8 @@ final class HeaderSignIn
             return null;
         }
         // Cut first: a cut through an emoji sequence leaves a joiner that nothing needs.
+        // Never more than a name can come from is looked at, whatever the proxy sends.
+        $value = mb_substr($value, 0, 4 * self::NAME_MAX);
         $value = trim(NameForm::withoutHidden(mb_substr(trim(NameForm::withoutHidden($value)), 0, self::NAME_MAX)));
 
         return $value === '' ? null : $value;

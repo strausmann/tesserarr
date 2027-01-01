@@ -21,7 +21,6 @@ use App\Invitations\InvitationService;
 use App\Mail\IdentityAutoLinkedMail;
 use App\Mfa\FactorReset;
 use App\Mfa\MfaPolicy;
-use App\Mfa\SecurityAction;
 use App\Mfa\TotpSecrets;
 use App\Mfa\UpstreamMfaTrust;
 use App\Models\User;
@@ -300,7 +299,7 @@ it('binds no identity when the provider changed its issuer during a redemption',
 
 /*
 | Task review I1: the own factor the auto-link relied on can go away later
-| (the holder removes it, an operator resets it after a lost device). The
+| (an operator resets it after a lost device, or it is removed elsewhere). The
 | identity must not become the way to set up a new one: whoever controls the
 | address at the provider would then own the account. The account below has
 | no password, so a fresh upstream sign-in would otherwise be its proof for
@@ -341,7 +340,7 @@ it('refuses a sign-in through an auto-linked identity once the account lost its 
     expect($entry->context)->toBe(['provider' => $provider->id])
         ->and($entry->subject_id)->toBe($user->id);
 })->with([
-    'the holder removes the app' => [fn (User $operator, User $sam) => test()->actingAs($sam)->withSession(confirmedFor($sam, SecurityAction::RemoveTotp))->deleteJson(route('two-factor.disable'))->assertOk()],
+    // The holder cannot: the app is not removed where no way to sign in would be left (DisabledSignInsTest).
     'an operator resets the app' => [fn (User $operator, User $sam) => app(FactorReset::class)->reset($operator, $sam, 'totp')],
 ]);
 

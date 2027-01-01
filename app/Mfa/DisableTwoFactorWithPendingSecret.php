@@ -7,6 +7,9 @@ declare(strict_types=1);
 
 namespace App\Mfa;
 
+use App\Identity\HostSessionGuard;
+use App\Models\User;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
 use Laravel\Fortify\Events\TwoFactorAuthenticationDisabled;
@@ -22,8 +25,13 @@ final class DisableTwoFactorWithPendingSecret extends DisableTwoFactorAuthentica
     {
         DB::transaction(function () use ($user): void {
             LiveSession::lockActor();
+            // A set-up that is only cancelled takes no factor away.
+            $app = User::query()->whereKey($user->getKey())->whereNotNull('two_factor_confirmed_at')->exists();
             if (TotpSecrets::clear($user)) {
                 TwoFactorAuthenticationDisabled::dispatch($user);
+                if ($app) {
+                    HostSessionGuard::replaceRememberOf(Auth::guard('web'), $user);
+                }
             }
         });
     }

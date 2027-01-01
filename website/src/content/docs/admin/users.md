@@ -13,6 +13,8 @@ Every person who uses Tesserarr has one account. New accounts come in through an
   Everyone can change their own username under *Account*; the change is logged.
   A new username carries no accent mark of another writing, and one that differs from an existing name by accents alone
   (`josé` next to `jose`) counts as taken. Accounts that already have such a name keep it.
+  Some writings allow two ways to type what looks the same; Tesserarr stores the one Unicode prefers, and signing in
+  works with either.
 - **Display name.** The name others see. Emoji and the joiners a script needs are fine; control characters and other
   invisible characters are refused.
 - **Account address.** Optional. It counts once its owner opened the link sent to it, and it is unique: one address,

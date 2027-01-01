@@ -29,6 +29,8 @@ without a factor that needs none is never asked.
 - The first sign-ins through an OIDC identity bound by [automatic assignment](/tesserarr/admin/login-methods/#automatic-assignment-by-the-confirmed-address)
   count only with the account's own factor, until it was proven once.
 - A "remember me" sign-in starts without a second factor: an account that has or needs one is asked for it again.
+- Removing a passkey or the authenticator app ends every "remember me" sign-in of the account. The browser that
+  removes it keeps its own, where it had one; open sessions stay.
 
 ## The door
 
