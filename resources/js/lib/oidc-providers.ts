@@ -155,3 +155,17 @@ export function secretNeeded(
 ): boolean {
     return row === null || form.issuer !== row.issuer;
 }
+
+/** Moves the untouched fields of a form from one stored state of its provider to the next. */
+export function carryOver(
+    form: OidcProviderForm,
+    before: OidcProviderRow,
+    after: OidcProviderRow,
+): void {
+    const [was, is] = [formOf(before), formOf(after)];
+    for (const key of Object.keys(was) as (keyof OidcProviderForm)[]) {
+        if (form[key] === was[key]) {
+            Object.assign(form, { [key]: is[key] });
+        }
+    }
+}

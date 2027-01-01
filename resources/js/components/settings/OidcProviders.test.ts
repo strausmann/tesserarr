@@ -554,92 +554,80 @@ describe('OIDC providers of the sign-in settings', () => {
         await finish(nth, 'onSuccess');
     };
 
-    it('holds the second switch back until the first is answered, and sends it with the new state', async () => {
+    const controls = () => [
+        ...document.querySelectorAll<HTMLInputElement>(
+            'input[role="switch"], input[type="radio"], input[type="file"]',
+        ),
+        buttonNamed('oidc.save'),
+        buttonNamed('oidc.remove'),
+    ];
+
+    it('locks every changing control while a change is on its way, and nothing else', async () => {
+        await render([home, { ...home, id: 8, display_name: 'Office' }]);
+        await pickHome();
+        switchOf().click();
+        await settle();
+
+        expect(controls().map((c) => c.disabled)).not.toContain(false);
+        expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
+        expect(input('oidc.field.display_name').disabled).toBe(false);
+        expect(buttonNamed('oidc.add').disabled).toBe(false);
+    });
+
+    it('ignores a second click on the switch until the answer, and works normally after it', async () => {
         await render([home]);
         switchOf().click();
         await puts(1);
         switchOf().click();
         await settle();
         expect(inertia.router.put).toHaveBeenCalledTimes(1);
-        // The person's choice stays on screen while it waits.
-        expect(switchOf().checked).toBe(true);
 
         await answer(0, { enabled: false, version: 'state-2' });
+        expect(switchOf().checked).toBe(false);
+        expect(switchOf().disabled).toBe(false);
+        switchOf().click();
         await puts(2);
         expect(sent(1)).toMatchObject({ enabled: true, version: 'state-2' });
-        await answer(1, { enabled: true, version: 'state-3' });
-        expect(switchOf().checked).toBe(true);
         expect(toasted).not.toHaveBeenCalled();
     });
 
-    it('saves the form after the switch without taking the switch back', async () => {
-        await render([home]);
-        await pickHome();
-        switchOf().click();
-        await puts(1);
-        type(input('oidc.field.display_name'), 'Renamed');
-        buttonNamed('oidc.save').form!.requestSubmit();
-        await settle();
-        expect(inertia.router.put).toHaveBeenCalledTimes(1);
+    it.each(['switch', 'save'])(
+        'keeps what was typed and names the new state after an own %s',
+        async (how) => {
+            await render([home]);
+            await pickHome();
+            type(input('oidc.field.scopes'), 'openid profile');
+            if (how === 'switch') {
+                switchOf().click();
+                await puts(1);
+            } else {
+                await saveForm();
+            }
+            type(input('oidc.field.display_name'), 'Typed meanwhile');
+            await answer(0, {
+                enabled: how === 'save',
+                scopes: how === 'save' ? 'openid profile' : home.scopes,
+                version: 'state-2',
+            });
+            await saveForm();
 
-        await answer(0, { enabled: false, version: 'state-2' });
-        await puts(2);
-        expect(sent(1)).toMatchObject({
-            display_name: 'Renamed',
-            enabled: false,
-            version: 'state-2',
-        });
-    });
+            expect(sent(1)).toMatchObject({
+                version: 'state-2',
+                display_name: 'Typed meanwhile',
+                scopes: 'openid profile',
+                enabled: how === 'save',
+            });
+        },
+    );
 
-    it('switches after the form save with what was just saved', async () => {
-        await render([home]);
-        await pickHome();
-        type(input('oidc.field.display_name'), 'Renamed');
-        await saveForm();
-        switchOf().click();
-        await settle();
-        expect(inertia.router.put).toHaveBeenCalledTimes(1);
-
-        await answer(0, { display_name: 'Renamed', version: 'state-2' });
-        await puts(2);
-        expect(sent(1)).toMatchObject({
-            display_name: 'Renamed',
-            enabled: false,
-            version: 'state-2',
-        });
-    });
-
-    it('still sends the old state for a form that somebody else changed before', async () => {
-        await render([home]);
-        await pickHome();
-        listed.providers = [
-            { ...home, display_name: 'Theirs', version: 'state-2' },
-        ];
-        flushSync();
-        switchOf().click();
-        await puts(1);
-        buttonNamed('oidc.save').form!.requestSubmit();
-        await answer(0, {
-            display_name: 'Theirs',
-            enabled: false,
-            version: 'state-3',
-        });
-        await puts(2);
-
-        // The server refuses it.
-        expect(sent(1).version).toBe('state-1');
-    });
-
+    // onFinish alone is what Inertia calls after a network error, a server error and a dropped visit.
     it.each(['onError', 'no answer'])(
-        'does not send what waited when the change before it was not saved (%s)',
+        'unlocks after a change that was not saved (%s)',
         async (how) => {
             await render([home]);
             await pickHome();
             switchOf().click();
             await puts(1);
-            switchOf().click();
-            buttonNamed('oidc.save').form!.requestSubmit();
-            await settle();
             if (how === 'onError') {
                 await finish(0, 'onError');
             } else {
@@ -651,12 +639,43 @@ describe('OIDC providers of the sign-in settings', () => {
             }
             await settle();
 
-            expect(inertia.router.put).toHaveBeenCalledTimes(1);
+            expect(controls().map((c) => c.disabled)).not.toContain(true);
             expect(switchOf().checked).toBe(true);
-            expect(toasted).toHaveBeenCalledExactlyOnceWith('oidc.not_sent');
-            expect(buttonNamed('oidc.save').disabled).toBe(false);
+            expect(document.querySelector('[aria-busy="true"]')).toBeNull();
         },
     );
+
+    it('shows a refused removal in the dialog', async () => {
+        await render([home]);
+        await pickHome();
+        buttonNamed('oidc.remove').click();
+        flushSync();
+        const inDialog = () =>
+            [...document.querySelectorAll('[role="dialog"] button')].find((b) =>
+                b.textContent?.includes('oidc.remove'),
+            ) as HTMLButtonElement;
+        inDialog().click();
+        await vi.waitFor(() =>
+            expect(inertia.router.delete).toHaveBeenCalled(),
+        );
+        flushSync();
+        expect(inDialog().disabled).toBe(true);
+        const options = inertia.router.delete.mock.calls[0][1] as {
+            onError: (e: Record<string, string>) => void;
+            onFinish: () => void;
+        };
+        inertia.page.props.errors = { oidc: { confirmation: 'confirm first' } };
+        options.onError({ confirmation: 'confirm first' });
+        options.onFinish();
+        await settle();
+
+        expect(
+            document.querySelector('[role="dialog"] [role="alert"]')
+                ?.textContent,
+        ).toContain('confirm first');
+        expect(inDialog().disabled).toBe(false);
+        expect(toasted).not.toHaveBeenCalled();
+    });
 
     const office = {
         ...home,
@@ -696,7 +715,7 @@ describe('OIDC providers of the sign-in settings', () => {
         expect(toasted).not.toHaveBeenCalled();
     });
 
-    it('keeps the old state for the same provider picked again while its save was running', async () => {
+    it('brings the same provider, picked again while its save was running, to the saved state', async () => {
         await render([home, office]);
         await pickHome();
         type(input('oidc.field.display_name'), 'Renamed');
@@ -711,10 +730,10 @@ describe('OIDC providers of the sign-in settings', () => {
         await finish(0, 'onSuccess');
         await saveForm();
 
-        // It shows the old name: saving it must not quietly take the change back.
+        // Saving it does not take the change back, and is not refused as somebody else's.
         expect(sent(1)).toMatchObject({
-            display_name: 'Home',
-            version: 'state-1',
+            display_name: 'Renamed',
+            version: 'state-2',
         });
     });
 
