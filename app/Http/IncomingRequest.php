@@ -39,7 +39,16 @@ final class IncomingRequest extends Request
 
     public function isHeld(): bool
     {
-        return ! $this->admitted && strlen((string) $this->getContent()) > LimitRequestBody::DEFAULT_LIMIT;
+        if ($this->admitted) {
+            return false;
+        }
+
+        // A declared length above the limit decides without reading: the capture asks before any middleware, and a
+        // body that is refused for its size is never read. Without a length (chunked) the body itself is measured.
+        $declared = $this->headers->get('Content-Length');
+
+        return (is_numeric($declared) && (int) $declared > LimitRequestBody::DEFAULT_LIMIT)
+            || strlen((string) $this->getContent()) > LimitRequestBody::DEFAULT_LIMIT;
     }
 
     /** Decodes a held body; the caller has checked it against the limit of the route. */

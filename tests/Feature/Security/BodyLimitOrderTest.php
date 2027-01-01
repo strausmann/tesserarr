@@ -13,6 +13,7 @@ use App\Http\Middleware\LimitRequestAddress;
 use App\Http\Middleware\LimitRequestBody;
 use App\Http\Middleware\NormaliseInput;
 use App\Http\Middleware\RejectInvalidUtf8;
+use App\Mfa\SecurityAction;
 use App\Models\User;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Contracts\Http\Kernel;
@@ -158,4 +159,26 @@ it('refuses a request address above 8 KiB and drops a long Referer', function ()
     $this->get('/_probe/address?x='.str_repeat('a', 7_000))->assertOk();
     $this->get('/_probe/address', ['Referer' => url('/').'?x='.str_repeat('a', 3_000)])->assertOk()->assertExactJson(['referer' => null]);
     $this->get('/_probe/address', ['Referer' => url('/account')])->assertExactJson(['referer' => url('/account')]);
+});
+
+it('takes a large account key past the confirmation that validates the form', function () {
+    $user = User::factory()->create();
+    $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::PgpKey));
+    // Not a key, and long enough to be held back: the answer has to be about the key, not about a missing field.
+    $body = (string) json_encode(['pgp_public_key' => str_repeat('a', 70_000)]);
+
+    $response = asTheServerBuildsIt('PUT', '/account/pgp-key', $body);
+
+    expect($response->getStatusCode())->toBe(422)
+        ->and((string) $response->getContent())->toContain('65536');
+});
+
+it('does not read a body whose declared length is above the limit', function () {
+    $stream = fopen('php://temp', 'r+');
+    fwrite($stream, '{"pad":"'.str_repeat('a', 70_000).'"}');
+    rewind($stream);
+
+    $request = IncomingRequest::createFromBase(SymfonyRequest::create('/x', 'POST', server: ['CONTENT_TYPE' => 'application/json', 'CONTENT_LENGTH' => '70010'], content: $stream));
+
+    expect($request->isHeld())->toBeTrue()->and($request->all())->toBe([])->and(ftell($stream))->toBe(0);
 });

@@ -16,7 +16,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 1. 64 KiB is the limit of every path and method. A larger one is declared on the route (`limit.body`) and listed in
    the route inventory.
 2. No middleware that reads or decodes the body runs before the limit.
-3. A JSON body above 64 KiB is decoded only by the limit of its route, which runs after that route's sign-in check.
+3. A JSON body above 64 KiB is decoded only behind its route's sign-in check: by the limit of the route, or by the
+   confirmation before it resolves the form request. A declared length above 64 KiB is judged without reading.
 4. A failed validation puts its messages into the session and none of the input.
 5. A request address is at most 8 KiB, a `Referer` at most 2 KiB, because the session keeps them.
 

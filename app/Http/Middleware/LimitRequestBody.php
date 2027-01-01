@@ -86,21 +86,39 @@ final class LimitRequestBody
         }
 
         if ($multipartAllowed && $this->lengthMissing($request)) {
-            return self::reject('length_required', Response::HTTP_LENGTH_REQUIRED);
+            // The route stage answers this, behind the sign-in: a POST without any body has no length either, and a
+            // chunked multipart body is to get 411 and not a size measured from what PHP parsed of it.
+            if ($ownRoute) {
+                return self::reject('length_required', Response::HTTP_LENGTH_REQUIRED);
+            }
+            if ($multipart) {
+                return $next($request);
+            }
         }
 
         if ($this->exceeds($request, (int) $limit, $multipart)) {
             return self::reject('payload_too_large', Response::HTTP_REQUEST_ENTITY_TOO_LARGE);
         }
 
-        // Behind the sign-in of the route: a larger JSON body is decoded now, and gets the trimming it missed.
-        if ($ownRoute && $request instanceof IncomingRequest && $request->isHeld()) {
-            $request->admit();
-
-            return app(NormaliseInput::class)->handle($request, $next);
+        // Behind the sign-in of the route.
+        if ($ownRoute) {
+            self::admit($request);
         }
 
         return $next($request);
+    }
+
+    /**
+     * Decodes a held JSON body (IncomingRequest) and gives it the trimming it missed. Only behind the sign-in check; the
+     * global stage has applied the limit of the route by then. Also called by whatever reads the input before the
+     * route stage does (RequireConfirmation).
+     */
+    public static function admit(Request $request): void
+    {
+        if ($request instanceof IncomingRequest && $request->isHeld()) {
+            $request->admit();
+            app(NormaliseInput::class)->handle($request, static fn (): Response => new Response);
+        }
     }
 
     private static function reject(string $error, int $status): Response
