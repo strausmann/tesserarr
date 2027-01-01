@@ -36,6 +36,17 @@ it('refuses a body sent as JSON that is none, before anything happens', function
     'no JSON at all' => ['note=x'],
 ]);
 
+it('refuses a byte around JSON that is no JSON whitespace', function (string $byte) {
+    Sanctum::actingAs(User::factory()->operator()->create(), ['invitations.create']);
+    $before = DB::table('invitations')->count();
+
+    foreach (['{"days":500}'.$byte, $byte.'{"days":500}', $byte] as $content) {
+        sendRaw('POST', '/api/v1/invitations', $content)->assertStatus(400)->assertExactJson(['error' => 'invalid_json']);
+    }
+
+    expect(DB::table('invitations')->count())->toBe($before);
+})->with(['NUL' => ["\0"], 'vertical tab' => ["\x0B"], 'form feed' => ["\x0C"], 'byte order mark' => ["\xEF\xBB\xBF"]]);
+
 it('keeps an empty body one without fields', function (string $content) {
     Route::post('/_probe/empty', fn (Request $request) => response()->json(['fields' => count($request->all())]));
 

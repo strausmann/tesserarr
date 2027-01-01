@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { refusalReason } from './refused-request';
 import { appRequest } from './app-api';
 
 /**
@@ -74,6 +75,7 @@ export type IssueResult =
               | 'privilege_escalation'
               | 'signed_out'
               | 'throttled'
+              | 'refused'
               | 'failed';
       };
 
@@ -167,6 +169,10 @@ export async function issueInvitation(
     // The rate limit has its toast (lib/throttled.ts): no fault to report.
     if (response.status === 429) {
         return { ok: false, reason: 'throttled' };
+    }
+    // Refused for its size or shape: appFetch has said so (lib/refused-request.ts). Trying again would not help.
+    if (refusalReason(response.status, body) !== null) {
+        return { ok: false, reason: 'refused' };
     }
 
     return { ok: false, reason: 'failed' };

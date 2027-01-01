@@ -152,11 +152,13 @@ final class LimitRequestBody
      */
     private static function refuseUnreadableJson(string $content, int $depth = 512, ?int $containers = null): void
     {
-        $content = trim($content);
-        if ($content === '') {
+        // The whitespace of JSON only: trim() would also take a NUL or a vertical tab off, which the decoder does not, so
+        // the check reads the text the decoder reads.
+        $first = ltrim($content, " \t\r\n");
+        if ($first === '') {
             return;
         }
-        if (($content[0] !== '{' && $content[0] !== '[') || ! json_validate($content, $depth)) {
+        if (($first[0] !== '{' && $first[0] !== '[') || ! json_validate($content, $depth)) {
             throw new HttpResponseException(self::reject('invalid_json', Response::HTTP_BAD_REQUEST));
         }
         if ($containers !== null) {
