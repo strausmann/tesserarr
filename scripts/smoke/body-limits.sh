@@ -17,7 +17,8 @@
 #   6. chunked body with content, ended or not -> 411; DELETE without body -> the app
 #      a body that reads like a placeholder    -> reaches the app like any other
 #   7. every error the web server raises itself: its status and its exact text, never a
-#      placeholder; a chunked body above 1.25 MiB -> 413 (HTTP/1.1 and h2c)
+#      placeholder; a chunked body above 1.25 MiB -> 413 (HTTP/1.1 and h2c); an error without a
+#      status -> 500 (a second container whose matcher fails)
 #
 # No database is needed: both stages answer before routing reaches one.
 set -euo pipefail
@@ -27,7 +28,7 @@ name="tesserarr-smoke-body-$$"
 work="$(mktemp -d)"
 
 cleanup() {
-    docker rm -f "$name" >/dev/null 2>&1 || true
+    docker rm -f "$name" "$name-no-status" >/dev/null 2>&1 || true
     rm -rf "$work"
 }
 trap cleanup EXIT
@@ -49,12 +50,12 @@ error_answer() {
     echo "ok: $what -> $status"
 }
 
-docker run -d --name "$name" -p 127.0.0.1::8080 \
-    -e APP_ENV=production -e APP_DEBUG=false \
-    -e "APP_KEY=base64:$(head -c 32 /dev/urandom | base64)" -e DB_PASSWORD=smoke-only \
-    -e "FRANKENPHP_CONFIG=num_threads 8" \
-    -e TESSERARR_PII_KEY="base64:$(head -c 32 /dev/urandom | base64)" -e TESSERARR_BLIND_INDEX_KEY="base64:$(head -c 32 /dev/urandom | base64)" \
-    "$image" >/dev/null
+settings=(-p 127.0.0.1::8080
+    -e APP_ENV=production -e APP_DEBUG=false
+    -e "APP_KEY=base64:$(head -c 32 /dev/urandom | base64)" -e DB_PASSWORD=smoke-only
+    -e "FRANKENPHP_CONFIG=num_threads 8"
+    -e TESSERARR_PII_KEY="base64:$(head -c 32 /dev/urandom | base64)" -e TESSERARR_BLIND_INDEX_KEY="base64:$(head -c 32 /dev/urandom | base64)")
+docker run -d --name "$name" "${settings[@]}" "$image" >/dev/null
 
 port="$(docker port "$name" 8080/tcp | head -n 1 | sed 's/.*://')"
 base="http://127.0.0.1:${port}"
@@ -209,3 +210,22 @@ PY
     || fail "headers above 1 MiB: expected 431, got $(head -c 200 "$work/large-header.out")"
 echo "ok: headers above 1 MiB -> 431"
 error_answer "the WebSocket path without Reverb" 502 "502 Bad Gateway" "$base/app/smoke"
+
+# An error without a status must not go out as 200. No request raises one while the "vars" matcher
+# reads first, so a second server runs without it: the expression matcher then hits max_size.
+docker run --rm --entrypoint cat "$image" /etc/frankenphp/Caddyfile >"$work/Caddyfile.shipped"
+sed '/@over_limit/d' "$work/Caddyfile.shipped" >"$work/Caddyfile.no-read"
+if cmp -s "$work/Caddyfile.shipped" "$work/Caddyfile.no-read"; then
+    fail "the Caddyfile has no @over_limit lines to take out; this check would prove nothing"
+fi
+chmod 644 "$work/Caddyfile.no-read"
+docker run -d --name "$name-no-status" "${settings[@]}" \
+    -v "$work/Caddyfile.no-read:/etc/frankenphp/Caddyfile:ro" "$image" >/dev/null
+port="$(docker port "$name-no-status" 8080/tcp | head -n 1 | sed 's/.*://')"
+base="http://127.0.0.1:${port}"
+for _ in $(seq 1 100); do
+    curl --silent --output /dev/null "$base/up" && break
+    sleep 0.2
+done
+error_answer "an error without a status" 500 "500 Internal Server Error" -X POST \
+    -H 'Content-Type: application/octet-stream' -H 'Expect:' -T - "$base/smoke" <"$work/over-limit"

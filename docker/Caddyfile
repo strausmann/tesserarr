@@ -152,12 +152,6 @@
 	# https://caddyserver.com/docs/caddyfile/concepts#placeholders
 	@not_socket not path /app /app/*
 	route @not_socket {
-		# A declared length above the limit is answered without reading anything.
-		@body_too_large expression `{http.request.header.Content-Length} != "" && int({http.request.header.Content-Length}) > 1310720`
-		respond @body_too_large "request body too large" 413 {
-			close
-		}
-
 		# The first to read the body, and it has to be a "vars" matcher: it answers a body above
 		# max_size with 413. An expression matcher that hits the limit fails without a status.
 		# It matches no body (the value is an id made up for this request), so it only reads.
