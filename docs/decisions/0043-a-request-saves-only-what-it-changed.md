@@ -27,8 +27,10 @@ cache based store brought a signed-out session back (#34).
 2. A session that ended while a request ran (signed out, invalidated, new id, deleted) is not written again, not
    under a new id either, and the answer names no session. For 60 seconds the same holds for a request that arrives
    with the id of a destroyed session and stays on it.
-3. A lock around read and write waits at most one second; without it the merge still happens, and a destroyed
-   session is recognised by a note every destroy leaves in the cache.
+3. The sessions table is written only while the row still carries what was read, and read again otherwise, without
+   a lock. A cache based handler takes a lock, waiting at most one second; without it a request that changed nothing
+   writes nothing, one that did still merges, and a destroyed session is recognised by a note every destroy leaves.
+   A destroyed id is not taken up again.
 4. A value that works once is claimed with an atomic add in the shared cache, after it was checked against what the
    request brought, for at least as long as it would count (passkey challenge, OIDC state, Plex approval and PIN,
    confirmation proof and flow, upstream bootstrap).

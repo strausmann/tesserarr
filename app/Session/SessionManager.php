@@ -16,6 +16,13 @@ use SessionHandlerInterface;
 /** Builds the merging store for every session that is kept on the server (ADR-0043). */
 final class SessionManager extends FrameworkSessionManager
 {
+    protected function createDatabaseDriver()
+    {
+        return $this->buildSession(new DatabaseSessionHandler(
+            $this->getDatabaseConnection(), (string) $this->config->get('session.table'), (int) $this->config->get('session.lifetime'), $this->container
+        ));
+    }
+
     /**
      * @param  SessionHandlerInterface  $handler
      * @return Store

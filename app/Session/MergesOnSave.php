@@ -8,9 +8,9 @@ declare(strict_types=1);
 namespace App\Session;
 
 use Closure;
-use Illuminate\Session\DatabaseSessionHandler;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -25,7 +25,11 @@ use Throwable;
  *
  * Sessions are JSON (`session.serialization`, config/session.php): the merge never unserializes stored data.
  *
- * A short lock around read and write, at most LOCK_WAIT_SECONDS of waiting. Without it the merge happens all the
+ * The sessions table is written only while the row still carries what was read (DatabaseSessionHandler), and read
+ * again otherwise, for at most WAIT_SECONDS: no lock, and nothing is overwritten or brought back.
+ *
+ * A cache based handler has no such write. It takes a short lock around read and write, waiting at most
+ * WAIT_SECONDS. Without the lock a request that changed nothing writes nothing, and one that did merges all the
  * same; a session that ended is then recognised by a note in the cache that every destroy leaves, so the lock is
  * never what keeps an ended session ended.
  */
@@ -33,7 +37,7 @@ trait MergesOnSave
 {
     private const LOCK_SECONDS = 5;
 
-    private const LOCK_WAIT_SECONDS = 1;
+    private const WAIT_SECONDS = 1;
 
     /** How long a request that arrives with the id of a destroyed session is answered without a cookie. */
     private const LATE_SECONDS = 60;
@@ -52,6 +56,9 @@ trait MergesOnSave
 
     private bool $ended = false;
 
+    /** The stored CSRF token is another one than this request worked with. */
+    private bool $tokenReplaced = false;
+
     public function save()
     {
         $this->ageFlashData();
@@ -67,6 +74,12 @@ trait MergesOnSave
     public function hasEnded(): bool
     {
         return $this->ended;
+    }
+
+    /** True when the last save() kept a CSRF token another request set: this request's token cookie is old. */
+    public function tokenReplaced(): bool
+    {
+        return $this->tokenReplaced;
     }
 
     public function flush()
@@ -86,20 +99,30 @@ trait MergesOnSave
             return parent::migrate($destroy);
         }
 
-        $this->underLock($old, function () use ($old, $carries, $destroy): void {
+        if ($this->handler instanceof DatabaseSessionHandler) {
             if ($carries) {
-                $stored = $this->stored($old);
-                if ($stored === '') {
-                    $this->orphaned = true;
-                } else {
-                    $this->takeOver($this->decode($stored));
-                }
+                $this->takeFromTable($this->handler, $old, (bool) $destroy);
             }
             if ($destroy) {
                 $this->noteEnded($old);
             }
             parent::migrate($destroy);
-        });
+        } else {
+            $this->underLock($old, function () use ($old, $carries, $destroy): void {
+                if ($carries) {
+                    $stored = $this->stored($old);
+                    if ($stored === '') {
+                        $this->orphaned = true;
+                    } else {
+                        $this->takeOver($this->decode($stored));
+                    }
+                }
+                if ($destroy) {
+                    $this->noteEnded($old);
+                }
+                parent::migrate($destroy);
+            });
+        }
         $this->origin = null;
 
         return true;
@@ -115,7 +138,16 @@ trait MergesOnSave
         $this->origin = $data === [] ? null : $id;
         $this->orphaned = false;
         $this->ended = false;
-        $this->late = $data === [] && $this->endedSince($id) <= self::LATE_SECONDS ? $id : null;
+        $this->tokenReplaced = false;
+        $this->late = null;
+        $since = $data === [] ? $this->endedSince($id) : PHP_INT_MAX;
+        if ($since <= self::LATE_SECONDS) {
+            $this->late = $id;
+        } elseif ($since !== PHP_INT_MAX) {
+            // A destroyed id is not taken up again: its note would end the new session with it.
+            $this->setExists(false);
+            $this->setId(null);
+        }
 
         return $data;
     }
@@ -124,6 +156,7 @@ trait MergesOnSave
     {
         $id = (string) $this->getId();
         $mine = $this->normalised($this->attributes);
+        $this->tokenReplaced = false;
         $this->ended = $this->orphaned || $this->late === $id;
         if ($this->ended) {
             return;
@@ -132,19 +165,21 @@ trait MergesOnSave
         if ($this->origin !== $id) {
             $this->handler->write($id, $this->encode($mine));
             $this->origin = $id;
+        } elseif ($this->handler instanceof DatabaseSessionHandler) {
+            $this->writeToTable($this->handler, $id, $mine);
         } else {
-            $this->underLock($id, function () use ($id, $mine): void {
+            $this->underLock($id, function (bool $locked) use ($id, $mine): void {
+                // Unlocked, a request with nothing of its own could only undo what another one writes right now.
+                if (! $locked && SessionMerge::same($this->base, $mine)) {
+                    return;
+                }
                 $stored = $this->stored($id);
                 if ($stored === '') {
                     $this->ended = true;
 
                     return;
                 }
-                if (! SessionMerge::same($this->base, $mine)) {
-                    $theirs = $this->decode($stored);
-                    $stored = $this->encode($theirs === [] ? $mine : SessionMerge::merge($this->base, $mine, $theirs));
-                }
-                $this->handler->write($id, $stored);
+                $this->handler->write($id, $this->merged($stored, $mine));
                 $this->dropIfEnded($id);
             });
         }
@@ -152,8 +187,61 @@ trait MergesOnSave
         $this->base = $mine;
     }
 
+    /** @param  array<array-key, mixed>  $mine */
+    private function writeToTable(DatabaseSessionHandler $handler, string $id, array $mine): void
+    {
+        $until = $this->deadline();
+        do {
+            $stored = $this->stored($id);
+            if ($stored === '') {
+                $this->ended = true;
+
+                return;
+            }
+            if ($handler->replace($id, $stored, $this->merged($stored, $mine))) {
+                return;
+            }
+        } while (hrtime(true) < $until);
+
+        report(new RuntimeException('A session kept changing while it was saved; this request\'s changes are not stored.'));
+    }
+
+    /** The same takeover as under a lock: a row that changed before it could be deleted is read again. */
+    private function takeFromTable(DatabaseSessionHandler $handler, string $id, bool $destroy): void
+    {
+        $until = $this->deadline();
+        do {
+            $stored = $this->stored($id);
+            if ($stored === '') {
+                $this->orphaned = true;
+
+                return;
+            }
+            $this->takeOver($this->decode($stored));
+        } while ($destroy && ! $handler->destroyUnchanged($id, $stored) && hrtime(true) < $until);
+    }
+
     /**
-     * Before a change of the id: what others stored since the request read the session goes along.
+     * What to store over $stored: as it is when this request changed nothing, which only keeps the session alive.
+     *
+     * @param  array<array-key, mixed>  $mine
+     */
+    private function merged(string $stored, array $mine): string
+    {
+        $theirs = $this->decode($stored);
+        $this->tokenReplaced = isset($theirs['_token']) && $theirs['_token'] !== ($mine['_token'] ?? null)
+            && ($mine['_token'] ?? null) === ($this->base['_token'] ?? null);
+
+        if (SessionMerge::same($this->base, $mine)) {
+            return $stored;
+        }
+
+        return $this->encode($theirs === [] ? $mine : SessionMerge::merge($this->base, $mine, $theirs));
+    }
+
+    /**
+     * Before a change of the id: what others stored since the request read the session goes along. A message they
+     * flashed for the next request stays for that one: this request still ages its flash data before it saves.
      *
      * @param  array<array-key, mixed>  $theirs
      */
@@ -165,7 +253,13 @@ trait MergesOnSave
         // The error bag is an object in a running request; it is this request's own.
         $errors = Arr::only($this->attributes, ['errors']);
         $mine = $this->normalised(Arr::except($this->attributes, ['errors']));
-        $this->attributes = SessionMerge::merge(Arr::except($this->base, ['errors']), $mine, Arr::except($theirs, ['errors'])) + $errors;
+        $merged = SessionMerge::merge(Arr::except($this->base, ['errors']), $mine, Arr::except($theirs, ['errors']));
+        $inherited = array_values(array_diff((array) Arr::get($theirs, '_flash.old', []), (array) Arr::get($this->base, '_flash.old', [])));
+        if ($inherited !== []) {
+            Arr::set($merged, '_flash.old', array_values(array_diff((array) Arr::get($merged, '_flash.old', []), $inherited)));
+            Arr::set($merged, '_flash.new', array_values(array_unique([...(array) Arr::get($merged, '_flash.new', []), ...$inherited])));
+        }
+        $this->attributes = $merged + $errors;
         $this->base = $theirs;
     }
 
@@ -199,13 +293,18 @@ trait MergesOnSave
         return (array) json_decode((string) json_encode($data, JSON_INVALID_UTF8_SUBSTITUTE), true);
     }
 
-    /** @param  Closure(): void  $work */
+    private function deadline(): int
+    {
+        return hrtime(true) + self::WAIT_SECONDS * 1_000_000_000;
+    }
+
+    /** @param  Closure(bool): void  $work told whether it holds the lock */
     private function underLock(string $id, Closure $work): void
     {
         $lock = null;
         try {
             $candidate = Cache::lock('session.write.'.hash('sha256', $id), self::LOCK_SECONDS);
-            $until = hrtime(true) + self::LOCK_WAIT_SECONDS * 1_000_000_000;
+            $until = $this->deadline();
             do {
                 if ($candidate->get()) {
                     $lock = $candidate;
@@ -218,7 +317,7 @@ trait MergesOnSave
         }
 
         try {
-            $work();
+            $work($lock !== null);
         } finally {
             try {
                 $lock?->release();
@@ -253,12 +352,12 @@ trait MergesOnSave
 
     /**
      * After a write: a cache based handler writes a destroyed session back into being, so one that was destroyed in
-     * the meantime (possible only without the lock) is destroyed again. The sessions table only updates a row that is
-     * there. The note is written before the destroy, so one of the two always removes the session.
+     * the meantime (possible only without the lock) is destroyed again. The note is written before the destroy, so
+     * one of the two always removes the session.
      */
     private function dropIfEnded(string $id): void
     {
-        if ($this->handler instanceof DatabaseSessionHandler || $this->endedSince($id) === PHP_INT_MAX) {
+        if ($this->endedSince($id) === PHP_INT_MAX) {
             return;
         }
         $this->handler->destroy($id);

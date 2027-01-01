@@ -36,11 +36,13 @@ final class StartSession extends FrameworkStartSession
 
         $this->saveSession($request);
 
-        if (($session instanceof MergingStore || $session instanceof MergingEncryptedStore) && $session->hasEnded()) {
-            // The token of a session that is gone would fail the next form.
+        $merging = $session instanceof MergingStore || $session instanceof MergingEncryptedStore ? $session : null;
+        if ($merging?->hasEnded() || $merging?->tokenReplaced()) {
+            // The token of a session that is gone, or one another request replaced, would fail the next form.
             $config = $this->manager->getSessionConfig();
             $response->headers->removeCookie('XSRF-TOKEN', $config['path'], $config['domain']);
-
+        }
+        if ($merging?->hasEnded()) {
             return $response;
         }
 

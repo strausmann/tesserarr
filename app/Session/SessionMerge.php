@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 namespace App\Session;
 
+use Illuminate\Support\Arr;
+
 /**
  * Three-way merge of session data when a request saves (ADR-0043): $base is what the request loaded, $mine what it
  * holds now, $theirs what is stored now. What the request did not change stays as stored.
@@ -61,7 +63,7 @@ final class SessionMerge
         $merged = [];
         foreach (array_keys($base + $mine + $theirs) as $key) {
             if ($key === '_flash') {
-                $merged[$key] = self::flash((array) ($base[$key] ?? []), (array) ($mine[$key] ?? []), (array) ($theirs[$key] ?? []));
+                $merged[$key] = self::flash($base, $mine, $theirs);
 
                 continue;
             }
@@ -138,6 +140,10 @@ final class SessionMerge
     }
 
     /**
+     * The two lists of flashed keys as sets. A key leaves a list when this request took it off and the other one did
+     * not set its value anew, and it is on the list when this request set its value anew: a value that survives the
+     * merge keeps the mark that lets it expire.
+     *
      * @param  array<array-key, mixed>  $base
      * @param  array<array-key, mixed>  $mine
      * @param  array<array-key, mixed>  $theirs
@@ -145,13 +151,15 @@ final class SessionMerge
      */
     private static function flash(array $base, array $mine, array $theirs): array
     {
+        $renewed = static fn (array $side, mixed $key): bool => ! self::same(Arr::get($base, (string) $key), Arr::get($side, (string) $key));
+        $lists = [(array) ($base['_flash'] ?? []), (array) ($mine['_flash'] ?? []), (array) ($theirs['_flash'] ?? [])];
+
         $merged = [];
-        foreach (array_keys($base + $mine + $theirs) as $list) {
-            $was = (array) ($base[$list] ?? []);
-            $is = (array) ($mine[$list] ?? []);
-            $removed = array_diff($was, $is);
-            $added = array_diff($is, $was);
-            $merged[$list] = array_values(array_unique([...array_diff((array) ($theirs[$list] ?? []), $removed), ...$added]));
+        foreach (array_keys($lists[0] + $lists[1] + $lists[2]) as $list) {
+            [$was, $is, $stored] = [(array) ($lists[0][$list] ?? []), (array) ($lists[1][$list] ?? []), (array) ($lists[2][$list] ?? [])];
+            $removed = array_filter(array_diff($was, $is), static fn (mixed $key): bool => ! $renewed($theirs, $key));
+            $added = array_filter($is, static fn (mixed $key): bool => ! in_array($key, $was, true) || $renewed($mine, $key));
+            $merged[$list] = array_values(array_unique([...array_diff($stored, $removed), ...$added]));
         }
 
         return $merged;
