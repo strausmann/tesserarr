@@ -13,6 +13,7 @@ use Illuminate\Auth\Recaller;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 
 /**
@@ -95,11 +96,14 @@ final class HostSessionGuard extends SessionGuard
     /**
      * A new "remember me" for the signed-in browser, after a change of its account took the old one (ADR-0037).
      * No sign-in: no event, the session stays as it is.
+     *
+     * The cookie is handed out only once the change is committed: a change that is refused or rolled back leaves the
+     * token as it was, and the browser keeps the cookie that matches it.
      */
     public function renewRemember(User $user): void
     {
         $this->cycleRememberToken($user);
-        $this->queueRecallerCookie($user);
+        DB::afterCommit(fn () => $this->queueRecallerCookie($user));
     }
 
     /** replaceRemember() on the guard of the web interface, where it is this one. */

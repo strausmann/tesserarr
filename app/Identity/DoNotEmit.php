@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 namespace App\Identity;
 
+use Normalizer;
+
 /**
  * Sequences the Unicode Standard says not to write, because they are drawn like something that has a form of its
  * own. A name made of them could be taken for another one, and neither NFC nor the confusables of ICU tell.
@@ -178,14 +180,29 @@ final class DoNotEmit
         return strtr($name, self::SEQUENCES) !== $name || preg_match(self::KHMER_VOWELS, $name) === 1;
     }
 
-    /** $name written the way the Standard prefers; for a name nobody typed (from a sign-in provider). */
+    /**
+     * $name written the way the Standard prefers, in NFC; for a name nobody typed (from a sign-in provider). A
+     * replacement and the character behind it can make the next sequence, so it is replaced until nothing changes.
+     * Every row makes the text shorter or writes characters that no row turns back, so the text settles; the loop
+     * is bounded by the length of the name besides. A pass is linear, and only a short text is taken: longer than
+     * a name (NameForm::LONGEST_NORMALISED) it is returned as it is, for the username rule to refuse.
+     */
     public static function preferred(string $name): string
     {
-        $name = strtr(strtr($name, self::SEQUENCES), self::KHMER_PAIRS);
-        // What is left of two vowel signs: the first one stays. Once more where three stood together.
-        do {
-            $name = (string) preg_replace(self::KHMER_VOWELS, '$1$2', $name, -1, $count);
-        } while ($count > 0);
+        if (strlen($name) > NameForm::LONGEST_NORMALISED) {
+            return $name;
+        }
+        for ($passes = mb_strlen($name); $passes >= 0; $passes--) {
+            $next = strtr(strtr($name, self::SEQUENCES), self::KHMER_PAIRS);
+            // What is left of two vowel signs: the first one stays.
+            $next = (string) preg_replace(self::KHMER_VOWELS, '$1$2', $next);
+            $composed = Normalizer::normalize($next, Normalizer::FORM_C);
+            $next = $composed === false ? $next : $composed;
+            if ($next === $name) {
+                break;
+            }
+            $name = $next;
+        }
 
         return $name;
     }

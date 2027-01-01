@@ -51,32 +51,37 @@ final class Username implements ValidationRule
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        if (! is_string($value)) {
-            $fail('validation.username.format')->translate();
-
-            return;
+        $key = is_string($value) ? self::refusal($value) : 'validation.username.format';
+        if ($key !== null) {
+            $fail($key)->translate(['min' => self::MIN, 'max' => self::MAX]);
         }
+    }
 
+    /** Would the rule take $value from somebody who typed it? For a name this instance makes itself. */
+    public static function accepts(string $value): bool
+    {
+        return self::refusal($value) === null;
+    }
+
+    /** The line that says why $value is no username, or null. */
+    private static function refusal(string $value): ?string
+    {
         if (str_contains($value, '@')) {
-            $fail('validation.username.at_sign')->translate();
-
-            return;
+            return 'validation.username.at_sign';
         }
 
         $length = mb_strlen($value);
         if ($length < self::MIN || $length > self::MAX) {
-            $fail('validation.username.length')->translate(['min' => self::MIN, 'max' => self::MAX]);
-
-            return;
+            return 'validation.username.length';
         }
 
-        if (Normalizer::normalize($value, Normalizer::FORM_C) !== $value
-            || mb_strtolower($value) !== $value
-            || preg_match(self::PATTERN, $value) !== 1
-            || NameForm::hasInvisible($value)
-            || NameForm::hasForeignMark($value)
-            || DoNotEmit::in($value)) {
-            $fail('validation.username.format')->translate();
-        }
+        $formed = Normalizer::normalize($value, Normalizer::FORM_C) === $value
+            && mb_strtolower($value) === $value
+            && preg_match(self::PATTERN, $value) === 1
+            && ! NameForm::hasInvisible($value)
+            && ! NameForm::hasForeignMark($value)
+            && ! DoNotEmit::in($value);
+
+        return $formed ? null : 'validation.username.format';
     }
 }

@@ -59,3 +59,75 @@ it('has a preferred form without a discouraged sequence for every entry', functi
             ->and(DoNotEmit::in(DoNotEmit::preferred((string) $written)))->toBeFalse();
     }
 });
+
+it('writes a chain of sequences the preferred way to its end', function (string $written, string $preferred) {
+    $name = "\u{0915}\u{0915}\u{0915}".$written;
+
+    expect(DoNotEmit::preferred($written))->toBe($preferred)
+        ->and(app(UsernameDeriver::class)->derive($name))->toBe("\u{0915}\u{0915}\u{0915}".$preferred);
+})->with([
+    'letter, matra, candra e' => ["\u{0905}\u{093E}\u{0945}", "\u{0911}"],
+    'letter, matra, short e' => ["\u{0905}\u{093E}\u{0946}", "\u{0912}"],
+    'letter, matra, e' => ["\u{0905}\u{093E}\u{0947}", "\u{0913}"],
+]);
+
+/** @return list<string> every character a row of the table writes or prefers */
+function sequenceCharacters(): array
+{
+    $all = implode('', array_merge(array_keys(DoNotEmit::SEQUENCES), array_values(DoNotEmit::SEQUENCES)));
+
+    return array_values(array_unique(mb_str_split($all)));
+}
+
+/**
+ * Every two characters of the table, and every three of one writing (a block of 128 code points): a row is of one
+ * writing, so three of different ones hold no sequence two of them do not.
+ *
+ * @return Generator<int, string>
+ */
+function sequenceCombinations(): Generator
+{
+    $chars = sequenceCharacters();
+    $writings = [];
+    foreach ($chars as $char) {
+        $writings[intdiv(mb_ord($char), 128)][] = $char;
+    }
+    foreach ($chars as $a) {
+        foreach ($chars as $b) {
+            yield $a.$b;
+        }
+    }
+    foreach ($writings as $own) {
+        foreach ($own as $a) {
+            foreach ($own as $b) {
+                foreach ($own as $c) {
+                    yield $a.$b.$c;
+                }
+            }
+        }
+    }
+}
+
+it('has a preferred form in NFC without a sequence for every combination of the table', function () {
+    $left = [];
+    foreach (sequenceCombinations() as $written) {
+        $preferred = DoNotEmit::preferred($written);
+        if (DoNotEmit::in($preferred) || ! Normalizer::isNormalized($preferred, Normalizer::FORM_C)) {
+            $left[] = bin2hex($written);
+        }
+    }
+
+    expect(array_slice($left, 0, 5))->toBe([]);
+});
+
+it('derives only names the username rule takes, from every combination of the table', function () {
+    $deriver = app(UsernameDeriver::class);
+    $refused = [];
+    foreach (sequenceCombinations() as $written) {
+        if (! Username::accepts($deriver->base($written))) {
+            $refused[] = bin2hex($written);
+        }
+    }
+
+    expect(array_slice($refused, 0, 5))->toBe([]);
+});

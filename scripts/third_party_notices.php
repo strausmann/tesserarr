@@ -469,6 +469,22 @@ function notices_base_image(string $root): array
     return $texts;
 }
 
+/**
+ * Data from outside Composer and npm that the source carries, with its licence text from LICENSES/: the table of
+ * app/Identity/DoNotEmit.php, taken from the Unicode Character Database.
+ *
+ * @return array<string, string>
+ */
+function notices_data(string $root): array
+{
+    $text = @file_get_contents("{$root}/LICENSES/Unicode-3.0.txt");
+    if ($text === false || trim($text) === '') {
+        throw new LicenceGateInputError('LICENSES/Unicode-3.0.txt is missing or empty');
+    }
+
+    return ['Unicode data in app/Identity/DoNotEmit.php: Unicode-3.0.txt' => notices_normalise_text($text)];
+}
+
 /** Takes off parentheses that wrap the whole expression: "((MIT))" becomes "MIT", "(MIT) OR (ISC)" stays. */
 function notices_plain_expression(string $expression): string
 {
@@ -577,7 +593,7 @@ function notices_build(string $composerList, string $npmList, string $policyFile
     }
     $entries = notices_entries($packages, $policy, $root, $shipped, $own, $mit, notices_npm_directories($npmList), $composerMeta);
 
-    return [notices_render($entries, notices_base_image($root)), array_map(fn (array $e): string => $e['name'], $entries)];
+    return [notices_render($entries, notices_base_image($root) + notices_data($root)), array_map(fn (array $e): string => $e['name'], $entries)];
 }
 
 /** LF line ends, no trailing blanks, one final newline: the form in which texts are compared and printed. */

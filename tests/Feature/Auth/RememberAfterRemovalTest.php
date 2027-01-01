@@ -6,7 +6,10 @@
 declare(strict_types=1);
 
 use App\Authorization\Roles;
+use App\Identity\LoginMethod;
+use App\Mfa\MfaEvidence;
 use App\Mfa\SecurityAction;
+use App\Mfa\SessionAuthContext;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
@@ -91,3 +94,30 @@ it('keeps the "remember me" where nothing was removed', function () {
 
     expect($user->fresh()?->getRememberToken())->toBe($token);
 });
+
+it('leaves the browser its cookie when the removal is refused', function (string $factor) {
+    $user = User::factory()->withRole(Roles::USER)->create(['username' => 'kim', 'password' => null]);
+    if ($factor === 'passkey') {
+        // The only way in.
+        $user->passkeys()->forceCreate(['user_id' => $user->id, 'name' => 'Key', 'credential_id' => 'b25seS1rZXk', 'credential' => []]);
+    } else {
+        // The only way left waits for an own factor: the app.
+        $identity = $user->identities()->create(['method' => 'oidc', 'provider_key' => oidcProvider()->key(), 'subject' => 'linked', 'email' => null]);
+        $identity->forceFill(['requires_own_factor' => true])->save();
+        withConfirmedTotp($user);
+    }
+    User::query()->whereKey($user->getKey())->update(['remember_token' => Str::random(60)]);
+    $user = $user->fresh();
+    $name = Auth::guard('web')->getRecallerName();
+    $cookie = $user->id.'|'.$user->getRememberToken().'|'.Auth::guard('web')->hashPasswordForCookie(null);
+    $token = $user->getRememberToken();
+    if ($factor === 'app') {
+        $this->actingAs($user);
+        SessionAuthContext::upstream($user, LoginMethod::Oidc, MfaEvidence::Proven, 'x', identityId: (int) $identity->id)->withSecondFactor()->store(session()->driver());
+    }
+
+    $response = removeFactor($user, $factor, $cookie)->assertStatus(422)->assertJson(['error' => 'last_login_method']);
+
+    expect($response->getCookie($name))->toBeNull()
+        ->and($user->fresh()?->getRememberToken())->toBe($token);
+})->with(['passkey', 'app']);
