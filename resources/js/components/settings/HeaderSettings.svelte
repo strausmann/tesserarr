@@ -8,6 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { headerNeedsProof } from '@/lib/header';
     import type { HeaderSettings } from '@/lib/header';
     import { t } from '@/lib/i18n';
+    import { oneChange, refuseLocked } from '@/lib/one-change.svelte';
 
     /**
      * The header part of the sign-in settings (Settings-Auth.dc.html, task
@@ -24,7 +25,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     let enabled = $state(false);
     let trust = $state('require_own');
-    let busy = $state(false);
+    // Locked while a change is on its way, as the providers are (lib/one-change).
+    const changes = oneChange('header');
+    const busy = $derived(changes.busy);
     const errors = $derived(
         (page.props as { errors?: { header?: Record<string, string> } }).errors
             ?.header ?? {},
@@ -34,29 +37,26 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         trust = header.mfa_trust;
     });
 
-    async function save(event: SubmitEvent): Promise<void> {
+    function save(event: SubmitEvent): void {
         event.preventDefault();
-        const next = { enabled, mfa_trust: trust };
-        if (
-            headerNeedsProof(header, next) &&
-            !(await ensureConfirmed(
-                'header_sign_in',
-                t('confirmation.action.header_sign_in'),
-            ))
-        ) {
-            showStored();
-
+        if (busy) {
             return;
         }
-        busy = true;
-        router.put('/settings/sign-in/header', next, {
-            errorBag: 'header',
-            preserveScroll: true,
-            // Also after a refusal (ADR-0025) or without an answer: the controls show what is stored.
-            onFinish: () => {
-                busy = false;
-                showStored();
-            },
+        const next = { enabled, mfa_trust: trust };
+        void changes.commit({
+            name: t('header.title'),
+            proof: async () =>
+                !headerNeedsProof(header, next) ||
+                ensureConfirmed(
+                    'header_sign_in',
+                    t('confirmation.action.header_sign_in'),
+                ),
+            // The refusal stands next to the switch.
+            shows: () => true,
+            send: (options) =>
+                router.put('/settings/sign-in/header', next, options),
+            // Also after a cancel, a refusal (ADR-0025) or without an answer: what is stored shows.
+            settled: showStored,
         });
     }
 
@@ -66,10 +66,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 </script>
 
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <form
     class="tr-panel flex flex-col gap-4"
     aria-labelledby="h-header"
     onsubmit={save}
+    aria-busy={busy}
+    onclickcapture={refuseLocked}
 >
     <div>
         <h2 id="h-header" class="tr-panel-title">{t('header.title')}</h2>
@@ -127,6 +130,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             role="switch"
             class="tr-switch"
             bind:checked={enabled}
+            aria-disabled={busy}
             disabled={!header.configured && !header.enabled}
             aria-describedby="header-enabled-desc{(errors.enabled ??
             errors.confirmation)
@@ -154,6 +158,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     name="header-trust"
                     value={option}
                     bind:group={trust}
+                    aria-disabled={busy}
                 />
                 <span class="flex flex-col">
                     <span>{t('header.trust.' + option)}</span>
@@ -169,9 +174,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             type="submit"
             class="tr-button tr-button--primary"
             disabled={
-                busy ||
-                (enabled === header.enabled && trust === header.mfa_trust)
+                !busy &&
+                enabled === header.enabled &&
+                trust === header.mfa_trust
             }
+            aria-disabled={busy}
         >
             {t('header.save')}
         </button>

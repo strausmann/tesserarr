@@ -556,6 +556,8 @@ describe('OIDC providers of the sign-in settings', () => {
         await finish(nth, 'onSuccess');
     };
 
+    const locked = (control: Element) =>
+        control.getAttribute('aria-disabled') === 'true';
     const controls = () => [
         ...document.querySelectorAll<HTMLInputElement>(
             'input[role="switch"], input[type="radio"], input[type="file"]',
@@ -570,7 +572,9 @@ describe('OIDC providers of the sign-in settings', () => {
         switchOf().click();
         await settle();
 
-        expect(controls().map((c) => c.disabled)).not.toContain(false);
+        expect(controls().map(locked)).not.toContain(false);
+        // Never `disabled`: a locked control keeps the focus.
+        expect(controls().map((c) => c.disabled)).not.toContain(true);
         expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
         expect(input('oidc.field.display_name').disabled).toBe(false);
         expect(buttonNamed('oidc.add').disabled).toBe(false);
@@ -586,7 +590,7 @@ describe('OIDC providers of the sign-in settings', () => {
 
         await answer(0, { enabled: false, version: 'state-2' });
         expect(switchOf().checked).toBe(false);
-        expect(switchOf().disabled).toBe(false);
+        expect(locked(switchOf())).toBe(false);
         switchOf().click();
         await puts(2);
         expect(sent(1)).toMatchObject({ enabled: true, version: 'state-2' });
@@ -641,7 +645,7 @@ describe('OIDC providers of the sign-in settings', () => {
             }
             await settle();
 
-            expect(controls().map((c) => c.disabled)).not.toContain(true);
+            expect(controls().map(locked)).not.toContain(true);
             expect(switchOf().checked).toBe(true);
             expect(document.querySelector('[aria-busy="true"]')).toBeNull();
         },
@@ -661,7 +665,7 @@ describe('OIDC providers of the sign-in settings', () => {
             expect(inertia.router.delete).toHaveBeenCalled(),
         );
         flushSync();
-        expect(inDialog().disabled).toBe(true);
+        expect(locked(inDialog())).toBe(true);
         const options = inertia.router.delete.mock.calls[0][1] as {
             onError: (e: Record<string, string>) => void;
             onFinish: () => void;
@@ -675,7 +679,7 @@ describe('OIDC providers of the sign-in settings', () => {
             document.querySelector('[role="dialog"] [role="alert"]')
                 ?.textContent,
         ).toContain('confirm first');
-        expect(inDialog().disabled).toBe(false);
+        expect(locked(inDialog())).toBe(false);
         expect(toasted).not.toHaveBeenCalled();
     });
 
@@ -739,7 +743,7 @@ describe('OIDC providers of the sign-in settings', () => {
         });
     });
 
-    it('leaves the save button usable while the confirmation is asked, and saves once', async () => {
+    it('locks from the look-up of the confirmation on, and saves once', async () => {
         let confirm = (_done: boolean): void => {};
         confirmation.ensureConfirmed.mockImplementationOnce(
             () => new Promise<boolean>((resolve) => (confirm = resolve)),
@@ -747,17 +751,69 @@ describe('OIDC providers of the sign-in settings', () => {
         await render([home]);
         await pickHome();
         type(input('oidc.field.client_id'), 'other-client');
-        buttonNamed('oidc.save').form!.requestSubmit();
+        buttonNamed('oidc.save').focus();
+        buttonNamed('oidc.save').click();
         await settle();
 
+        expect(controls().map(locked)).not.toContain(false);
         // The dialog returns the focus to the button, which has to take it.
         expect(buttonNamed('oidc.save').disabled).toBe(false);
-        buttonNamed('oidc.save').form!.requestSubmit();
+        buttonNamed('oidc.save').click();
+        switchOf().click();
         confirm(true);
         await settle();
         expect(inertia.router.put).toHaveBeenCalledTimes(1);
-        expect(buttonNamed('oidc.save').disabled).toBe(true);
+        expect(switchOf().checked).toBe(true);
     });
+
+    it('unlocks when the confirmation is cancelled', async () => {
+        confirmation.ensureConfirmed.mockResolvedValueOnce(false);
+        await render([home]);
+        await pickHome();
+        type(input('oidc.field.client_id'), 'other-client');
+        buttonNamed('oidc.save').click();
+        await settle();
+
+        expect(inertia.router.put).not.toHaveBeenCalled();
+        expect(controls().map(locked)).not.toContain(true);
+    });
+
+    it.each([
+        ['takes the listed state when it shows what was sent', {}, 'state-2'],
+        [
+            'keeps its old state when the list shows something else',
+            { display_name: 'Theirs' },
+            'state-1',
+        ],
+    ])(
+        'without a flashed state (taken by another tab) %s',
+        async (_, theirs, next) => {
+            await render([home]);
+            await pickHome();
+            type(input('oidc.field.scopes'), '  ');
+            type(input('oidc.field.display_name'), 'Renamed ');
+            await saveForm();
+            listed.providers = [
+                {
+                    ...home,
+                    display_name: 'Renamed',
+                    version: 'state-2',
+                    ...theirs,
+                },
+            ];
+            flushSync();
+            const options = inertia.router.put.mock.calls[0][2] as {
+                onSuccess: (page: unknown) => void;
+                onFinish: () => void;
+            };
+            options.onSuccess({ flash: {} });
+            options.onFinish();
+            await settle();
+            await saveForm();
+
+            expect(sent(1).version).toBe(next);
+        },
+    );
 
     it.each([
         ['a field set back to what it was', 'openid email profile'],

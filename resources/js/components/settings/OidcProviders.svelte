@@ -9,11 +9,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Field from '@/components/ui/Field.svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
-    import { oneChange } from '@/lib/one-change.svelte';
+    import { oneChange, refuseLocked } from '@/lib/one-change.svelte';
     import {
         carryOver,
         emptyForm,
         formOf,
+        isStored,
         LOGO_TYPES,
         MFA_TRUSTS,
         needsProof,
@@ -139,15 +140,21 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     /**
      * The open form of the changed provider moves to the state the change left; what the person typed stays. A
-     * form that somebody else's change had overtaken keeps its old state, and the server refuses it. `sent` is
-     * the form as it went out, null for a change that did not send it.
+     * form that somebody else's change had overtaken keeps its old state, and the server refuses it. `wrote` is
+     * what went out; `sent` is the form it came from, null for a change that did not send the form.
      */
     function follow(
         before: OidcProviderRow,
-        version: string | undefined,
+        named: string | undefined,
+        wrote: OidcProviderForm,
         sent: OidcProviderForm | null,
     ): void {
         const after = providers.find((p) => p.id === before.id);
+        // Another tab of the session may have taken the flashed state: then the page read again names it, as long
+        // as it shows what was sent.
+        const version =
+            named ??
+            (after && isStored(wrote, after) ? after.version : undefined);
         if (
             !after ||
             !version ||
@@ -195,7 +202,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 switched = null;
                 if (row) {
                     // A form filled again meanwhile shows the state from before, not what was sent.
-                    follow(row, committed, filled === filling ? sent : null);
+                    follow(
+                        row,
+                        committed,
+                        sent,
+                        filled === filling ? sent : null,
+                    );
                 }
             },
         });
@@ -223,7 +235,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     options,
                 );
             },
-            saved: (committed) => follow(row, committed, null),
+            saved: (committed) => follow(row, committed, next, null),
             settled: () => void showStored(row.id),
         });
     }
@@ -333,7 +345,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 </script>
 
-<section aria-labelledby="h-oidc" class="tr-panel" aria-busy={busy}>
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<section
+    aria-labelledby="h-oidc"
+    class="tr-panel"
+    aria-busy={busy}
+    onclickcapture={refuseLocked}
+>
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="flex min-w-0 flex-col gap-1">
             <h2 id="h-oidc" class="tr-panel-title">{t('oidc.title')}</h2>
@@ -377,7 +395,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                 class="tr-switch"
                                 checked={row.enabled}
                                 data-switch={row.id}
-                                disabled={busy}
+                                aria-disabled={busy}
                                 aria-labelledby="oidc-{row.id}"
                                 aria-describedby={
                                     errors.enabled && switched === row.id
@@ -410,7 +428,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                     name="trust-{row.id}"
                                     value={trust}
                                     checked={row.mfa_trust === trust}
-                                    disabled={busy}
+                                    aria-disabled={busy}
                                     onchange={() =>
                                         change(row, { mfa_trust: trust })
                                     }
@@ -556,7 +574,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <button
                     type="submit"
                     class="tr-button tr-button--primary"
-                    disabled={busy}
+                    aria-disabled={busy}
                 >
                     {t('oidc.save')}
                 </button>
@@ -591,7 +609,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             aria-describedby="oidc-logo-hint{fieldErrors.logo
                                 ? ' oidc-logo-error'
                                 : ''}"
-                            disabled={busy}
+                            aria-disabled={busy}
                             onchange={uploadLogo}
                         />
                     </label>
@@ -599,7 +617,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         <button
                             type="button"
                             class="tr-button"
-                            disabled={busy}
+                            aria-disabled={busy}
                             onclick={removeLogo}
                         >
                             {t('oidc.logo.remove')}
@@ -634,7 +652,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <button
                     type="button"
                     class="tr-button tr-button--danger"
-                    disabled={busy}
+                    aria-disabled={busy}
                     onclick={() => (removing = true)}
                 >
                     {t('oidc.remove', { name: current.display_name })}
@@ -672,7 +690,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <button
             type="button"
             class="tr-button tr-button--danger"
-            disabled={busy}
+            aria-disabled={busy}
             onclick={remove}
         >
             {t('oidc.remove', { name: current?.display_name ?? '' })}

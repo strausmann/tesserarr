@@ -33,11 +33,11 @@ export type Change = {
 /**
  * One change of a panel at a time. Inertia drops a running visit for a new one, after the server may have saved
  * it, and a change sent before the answer would name a state that is no longer stored. The panel locks its
- * changing controls while `busy`.
+ * changing controls while `busy`, from the look-up of the confirmation on: with `aria-disabled` and
+ * `refuseLocked`, never `disabled`, so that the focus stays where it is (or returns from the dialog).
  */
 export function oneChange(errorBag: string) {
     let busy = $state(false);
-    let asking = false;
 
     return {
         get busy(): boolean {
@@ -45,19 +45,15 @@ export function oneChange(errorBag: string) {
         },
         async commit(change: Change): Promise<void> {
             const settled = change.settled ?? (() => {});
-            if (busy || asking) {
+            if (busy) {
                 return settled();
             }
-            if (change.proof) {
-                asking = true;
-                const proven = await change.proof();
-                asking = false;
-                if (!proven) {
-                    return settled();
-                }
-            }
-            // Only now: the confirmation dialog returns the focus to a control that has to take it.
             busy = true;
+            if (change.proof && !(await change.proof())) {
+                busy = false;
+
+                return settled();
+            }
             change.send({
                 preserveScroll: true,
                 errorBag,
@@ -81,4 +77,12 @@ export function oneChange(errorBag: string) {
             });
         },
     };
+}
+
+/** For `onclickcapture` around locked controls: a click (also by keyboard) on one of them does nothing. */
+export function refuseLocked(event: Event): void {
+    if ((event.target as Element).closest('[aria-disabled="true"]')) {
+        event.preventDefault();
+        event.stopPropagation();
+    }
 }

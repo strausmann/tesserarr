@@ -156,6 +156,28 @@ export function secretNeeded(
     return row === null || form.issuer !== row.issuer;
 }
 
+/** Whether the provider shows what `sent` asked for, as the server stores it; the secret cannot be seen. */
+export function isStored(
+    sent: OidcProviderForm,
+    after: OidcProviderRow,
+): boolean {
+    const is = formOf(after);
+    const wanted: OidcProviderForm = {
+        ...sent,
+        client_secret: '',
+        scopes: sent.scopes.trim() || emptyForm().scopes,
+        max_age: String(Number.parseInt(sent.max_age, 10)),
+        sort_order: String(Number.parseInt(sent.sort_order, 10)),
+    };
+
+    return (Object.keys(is) as (keyof OidcProviderForm)[]).every((key) => {
+        const value = wanted[key];
+
+        // Every text arrives trimmed.
+        return (typeof value === 'string' ? value.trim() : value) === is[key];
+    });
+}
+
 /**
  * Moves the fields of a form that nobody typed in since `sent` to the state the provider has now. With `before`
  * (a change that did not send the form) a field must also still show that state: what was typed stays.

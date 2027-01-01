@@ -178,7 +178,7 @@ describe('Header settings', () => {
         radios()[1].click();
         flushSync();
         await submit();
-        expect(save().disabled).toBe(true);
+        expect(save().getAttribute('aria-disabled')).toBe('true');
 
         (
             inertia.router.put.mock.calls[0][2] as { onFinish: () => void }
@@ -256,5 +256,36 @@ describe('Header settings', () => {
                 ?.textContent?.trim(),
         ).toBe('confirm first');
         delete inertia.page.props.errors;
+    });
+
+    it('locks the switch and the choice from the look-up on, and keeps them focusable', async () => {
+        let confirm = (_done: boolean): void => {};
+        confirmation.ensureConfirmed.mockImplementationOnce(
+            () => new Promise<boolean>((resolve) => (confirm = resolve)),
+        );
+        await render({ ...off, enabled: true });
+        radios()[1].click();
+        flushSync();
+        await submit();
+        const toggle = switchBox();
+
+        radios()[0].click();
+        toggle.click();
+        flushSync();
+        expect(radios()[1].checked).toBe(true);
+        expect(toggle.checked).toBe(true);
+        for (const control of [toggle, ...radios(), save()]) {
+            expect(control.getAttribute('aria-disabled')).toBe('true');
+            expect(control.disabled).toBe(false);
+        }
+
+        confirm(true);
+        await new Promise((r) => setTimeout(r, 0));
+        flushSync();
+        expect(inertia.router.put).toHaveBeenCalledWith(
+            '/settings/sign-in/header',
+            { enabled: true, mfa_trust: expect.any(String) },
+            expect.anything(),
+        );
     });
 });
