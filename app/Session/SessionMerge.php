@@ -86,7 +86,7 @@ final class SessionMerge
     public static function same(mixed $a, mixed $b): bool
     {
         if (! is_array($a) || ! is_array($b)) {
-            return is_object($a) && is_object($b) ? serialize($a) === serialize($b) : $a === $b;
+            return $a === $b;
         }
         if (count($a) !== count($b)) {
             return false;

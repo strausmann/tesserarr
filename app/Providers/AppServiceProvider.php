@@ -117,9 +117,9 @@ class AppServiceProvider extends ServiceProvider
         // A request saves only what it changed and never revives a session that ended (ADR-0043).
         // worker-safe: the lifetime of the framework's own two bindings, which these replace. What belongs to one request
         // lives in the store and is reset when it reads the session (MergesOnSave::readFromHandler).
-                $this->app->singleton('session', fn (Application $app) => new SessionManager($app));
+        $this->app->singleton('session', fn (Application $app) => new SessionManager($app));
         // worker-safe: as above; the middleware holds the manager and nothing of a request.
-                $this->app->singleton(FrameworkStartSession::class, fn (Application $app) => new StartSession($app->make('session'), fn () => $app->make(CacheFactory::class)));
+        $this->app->singleton(FrameworkStartSession::class, fn (Application $app) => new StartSession($app->make('session'), fn () => $app->make(CacheFactory::class)));
 
         $this->app->singleton(ConcurrencyBarrier::class, fn (Application $app) => self::barrier($app));
 

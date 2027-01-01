@@ -28,10 +28,9 @@ final class SessionManager extends FrameworkSessionManager
         }
 
         $name = (string) $this->config->get('session.cookie');
-        $serialization = (string) $this->config->get('session.serialization', 'php');
 
         return $this->config->get('session.encrypt')
-            ? new MergingEncryptedStore($name, $handler, $this->container->make('encrypter'), null, $serialization)
-            : new MergingStore($name, $handler, null, $serialization);
+            ? new MergingEncryptedStore($name, $handler, $this->container->make('encrypter'), null, 'json')
+            : new MergingStore($name, $handler, null, 'json');
     }
 }

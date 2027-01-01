@@ -23,6 +23,8 @@ use Throwable;
  *   what was read at the start.
  * - A change of the id takes over what was stored meanwhile, and writes nothing when the old session had ended.
  *
+ * Sessions are JSON (`session.serialization`, config/session.php): the merge never unserializes stored data.
+ *
  * A short lock around read and write, at most LOCK_WAIT_SECONDS of waiting. Without it the merge happens all the
  * same; a session that ended is then recognised by a note in the cache that every destroy leaves, so the lock is
  * never what keeps an ended session ended.
@@ -175,8 +177,7 @@ trait MergesOnSave
     /** @return array<array-key, mixed> */
     private function decode(string $stored): array
     {
-        $plain = $this->prepareForUnserialize($stored);
-        $data = $this->serialization === 'json' ? json_decode($plain, true) : @unserialize($plain);
+        $data = json_decode($this->prepareForUnserialize($stored), true);
 
         return is_array($data) ? $data : [];
     }
@@ -184,9 +185,7 @@ trait MergesOnSave
     /** @param  array<array-key, mixed>  $data */
     private function encode(array $data): string
     {
-        return $this->prepareForStorage(
-            $this->serialization === 'json' ? (string) json_encode($data, JSON_INVALID_UTF8_SUBSTITUTE) : serialize($data)
-        );
+        return $this->prepareForStorage((string) json_encode($data, JSON_INVALID_UTF8_SUBSTITUTE));
     }
 
     /**
@@ -197,7 +196,7 @@ trait MergesOnSave
      */
     private function normalised(array $data): array
     {
-        return $this->serialization === 'json' ? (array) json_decode((string) json_encode($data, JSON_INVALID_UTF8_SUBSTITUTE), true) : $data;
+        return (array) json_decode((string) json_encode($data, JSON_INVALID_UTF8_SUBSTITUTE), true);
     }
 
     /** @param  Closure(): void  $work */
