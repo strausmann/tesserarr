@@ -271,6 +271,42 @@ describe('The challenge after a refused code', () => {
         expect(document.body.textContent).toContain('That code is wrong.');
     });
 
+    it.each([
+        ['a click', false],
+        ['Enter', true],
+    ])(
+        'moves the focus to the refused field after %s, where its message is read',
+        async (_, inField) => {
+            const props = reactive({ mode: 'sign_in', ways: ['totp'] });
+            await render(MfaChallenge, props);
+            const field = type('input[autocomplete="one-time-code"]', '000000');
+            if (inField) {
+                field.focus();
+            }
+            const arrivals = vi.fn();
+            field.addEventListener('focus', arrivals);
+            field.form!.requestSubmit();
+            const options = inertia.router.post.mock.calls.at(-1)![2] as {
+                onError: () => void;
+                onFinish: () => void;
+            };
+            page.props = { ...page.props, errors: { code: 'Wrong.' } };
+            options.onError();
+            options.onFinish();
+            await settle();
+
+            expect(document.activeElement).toBe(field);
+            expect(arrivals).toHaveBeenCalledOnce();
+            expect(field.getAttribute('aria-invalid')).toBe('true');
+            expect(
+                document.getElementById(
+                    field.getAttribute('aria-describedby')!,
+                )!.textContent,
+            ).toBe('Wrong.');
+            expect(document.querySelector('[role="alert"]')).toBeNull();
+        },
+    );
+
     it('goes back to the default way when the chosen one is gone', async () => {
         const props = reactive({
             mode: 'session',

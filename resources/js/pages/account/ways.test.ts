@@ -25,7 +25,7 @@ const { default: ConnectedWays } =
 
 type Opts = {
     onSuccess?: () => void;
-    onError?: () => void;
+    onError?: (errors: Record<string, string>) => void;
     onFinish?: () => void;
 };
 
@@ -116,13 +116,42 @@ describe('connected sign-in methods', () => {
             expect.any(Object),
         );
         const opts = inertia.router.post.mock.calls[0]![2] as Opts;
-        opts.onError!();
+        opts.onError!({});
         flushSync();
         expect(document.body.textContent).toContain(
             'account.ways.connect_failed',
         );
         opts.onFinish!();
     });
+
+    it.each([
+        ['connect', 'link'],
+        ['disconnect', 'login_method'],
+    ])(
+        'shows what the server says of a refused %s, not the general sentence',
+        async (what, key) => {
+            await render({
+                targets: [{ method: 'plex', provider: null, name: null }],
+            });
+            if (what === 'connect') {
+                button('account.ways.connect_with')!.click();
+            } else {
+                button('account.ways.edit')!.click();
+                await settle();
+                button('account.ways.disconnect')!.click();
+            }
+            await settle();
+            const call =
+                what === 'connect'
+                    ? inertia.router.post.mock.calls[0]![2]
+                    : inertia.router.delete.mock.calls[0]![1];
+            (call as Opts).onError!({ [key]: 'said by the server' });
+            flushSync();
+
+            expect(document.body.textContent).toContain('said by the server');
+            expect(document.body.textContent).not.toContain(`${what}_failed`);
+        },
+    );
 
     it('does not post when the confirmation is cancelled', async () => {
         confirmation.ensureConfirmed.mockResolvedValue(false);
@@ -163,7 +192,7 @@ describe('connected sign-in methods', () => {
             expect.any(Object),
         );
         const opts = inertia.router.delete.mock.calls[0]![1] as Opts;
-        opts.onError!();
+        opts.onError!({});
         flushSync();
         expect(document.body.textContent).toContain(
             'account.ways.disconnect_failed',

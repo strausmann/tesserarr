@@ -204,6 +204,26 @@ describe('Passkeys in My account', () => {
         expect(inertia.router.reload).not.toHaveBeenCalled();
     });
 
+    it('puts a refusal at the button that asked, above the list, and brings it into view', async () => {
+        const scrolled = vi.fn();
+        Element.prototype.scrollIntoView = scrolled;
+        passkeys.register.mockImplementation(async () => {
+            throw new DOMException('cancelled', 'NotAllowedError');
+        });
+        await render();
+        button('account.passkeys.add').click();
+        await settle();
+
+        const alert = document.querySelector('[role="alert"]')!;
+        const list = document.querySelector('ul')!;
+        expect(
+            alert.compareDocumentPosition(list) &
+                Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' });
+        expect(scrolled.mock.contexts[0]).toBe(alert);
+    });
+
     it('renames a passkey after the confirmation, with the trimmed name', async () => {
         await render();
         button('account.passkeys.edit').click();

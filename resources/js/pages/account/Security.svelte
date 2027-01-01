@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <script lang="ts">
     import { Link, page, router } from '@inertiajs/svelte';
     import { Passkeys } from '@laravel/passkeys';
+    import { tick } from 'svelte';
     import TotpSetup from '@/components/account/TotpSetup.svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
     import Field from '@/components/ui/Field.svelte';
@@ -137,6 +138,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     let problem = $state('');
     let busy = $state(false);
+    let problemNote = $state<HTMLParagraphElement>();
     let editing = $state<Passkey | null>(null);
     let editOpen = $state(false);
     let newName = $state('');
@@ -170,6 +172,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             }
         } catch (error) {
             problem = explainPasskeyError(error, rpId).message;
+            await tick();
+            // The button may stand at the lower edge of the screen, or above an on-screen keyboard.
+            problemNote?.scrollIntoView?.({ block: 'nearest' });
         } finally {
             busy = false;
         }
@@ -231,6 +236,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {t('account.passkeys.add')}
         </button>
     </div>
+    <!-- At the button that asked, not under a list that can be longer than the screen. -->
+    {#if problem}
+        <p bind:this={problemNote} class="tr-error" role="alert">{problem}</p>
+    {/if}
     {#if list.length === 0}
         <p class="tr-sub">{t('account.passkeys.empty')}</p>
     {:else}
@@ -266,9 +275,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 </li>
             {/each}
         </ul>
-    {/if}
-    {#if problem}
-        <p class="tr-error" role="alert">{problem}</p>
     {/if}
 </section>
 

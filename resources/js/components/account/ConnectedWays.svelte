@@ -57,7 +57,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         problem = null;
         // The server answers with the address of the provider: a full page visit, not an Inertia one.
         router.post('/account/identities/link', linkBody(target), {
-            onError: () => (problem = t('account.ways.connect_failed')),
+            // What the server says of it comes first: a provider that does not answer, a way that is taken.
+            onError: (refused) =>
+                (problem = refused.link ?? t('account.ways.connect_failed')),
             onFinish: () => (busy = false),
         });
     }
@@ -86,7 +88,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         router.delete(unlinkUrl(target), {
             preserveScroll: true,
             onSuccess: () => (open = false),
-            onError: () => (problem = t('account.ways.disconnect_failed')),
+            onError: (refused) =>
+                (problem =
+                    refused.login_method ??
+                    refused.confirmation ??
+                    t('account.ways.disconnect_failed')),
             onFinish: () => (busy = false),
         });
     }

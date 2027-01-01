@@ -11,9 +11,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <script lang="ts">
     import { page, router } from '@inertiajs/svelte';
+    import { tick } from 'svelte';
     import AppHead from '@/components/AppHead.svelte';
     import Field from '@/components/ui/Field.svelte';
     import { isCode } from '@/lib/confirmation';
+    import { focusFirstInvalid } from '@/lib/fields';
     import { t } from '@/lib/i18n';
     import { challengeWithPasskey, isRecoveryCode } from '@/lib/mfa';
     import type { MfaWay } from '@/lib/mfa';
@@ -74,8 +76,21 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
     }
 
+    // After a refusal the focus belongs in the field that carries the message: it is read out with the field, as its
+    // description. No live region beside that, or it is read twice.
+    async function showRefusal(form: HTMLFormElement): Promise<void> {
+        await tick();
+        // Sent with Enter, the focus is in the field already: a screen reader reads the description only on arrival.
+        const held = document.activeElement;
+        if (held instanceof HTMLInputElement && form.contains(held)) {
+            held.blur();
+        }
+        focusFirstInvalid(form);
+    }
+
     function submit(event: SubmitEvent, kind: 'totp' | 'recovery'): void {
         event.preventDefault();
+        const form = event.currentTarget as HTMLFormElement;
         problem = '';
         busy = true;
         const data =
@@ -83,6 +98,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 ? { code: code.replace(/\s+/g, '') }
                 : { recovery_code: recovery.trim() };
         router.post(target(kind), data, {
+            onError: () => void showRefusal(form),
             onFinish: () => {
                 busy = false;
                 code = '';
