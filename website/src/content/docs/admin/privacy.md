@@ -13,7 +13,7 @@ Tesserarr keeps as little personal data as it can, and what it keeps is encrypte
 | Address a sign-in provider reported | `identities.email` | encrypted the same way |
 | PGP key for encrypted mail | `users.pgp_public_key` | encrypted the same way |
 | Mail on the queue (the confirmation link, later invitations) | `jobs`, `failed_jobs` | the queued job is encrypted with `APP_KEY`; jobs are short-lived |
-| Sessions (a form that failed its validation keeps its input there) | `sessions` | encrypted with `APP_KEY` (`SESSION_ENCRYPT`, on by default) |
+| Sessions | `sessions` | encrypted with `APP_KEY` (`SESSION_ENCRYPT`, on by default) |
 
 The fingerprint of a PGP key is not stored in the clear: it leads to the key on a key server and there to a name and
 an address. What *My account* shows of a key (fingerprint, expiry) is noted when the key is stored (for keys stored
@@ -106,15 +106,14 @@ A real queue worker delivers the mail. After every step the test searches:
   without anybody adding it to a list. That includes the queue (`jobs`, `failed_jobs`), the sessions and the cache.
 - **The address in three more shapes**: URL-encoded, and as Base64 in each of the three places it can start inside a
   group of three bytes. The sessions table stores its payload as Base64.
-- **Every stored session, decoded**, the way the application reads it with its key. A failed form puts its input into
-  the session, so the question is what a session says once it is opened.
+- **Every stored session, decoded**, the way the application reads it with its key. A failed form puts its messages into the
+  session (no input), so the question is what a session says once it is opened.
 - **Every log**: the log files, the channels a container shows, and what the queue worker printed.
 
 A hit anywhere fails the test. It names the step, the table and column (or the log), and the shape.
 
 A display name is searched in the sessions, the queue and the cache only, and only as stored text. The user list keeps
-it in plain text on purpose, and a form shows it again after an error, so a decoded session may hold it. A stored
-session must not.
+it in plain text on purpose, so it is not searched for in a decoded session. A stored session must not hold it.
 
 The run uses the settings of production: the database as queue, session store and cache, encrypted sessions and log
 level `debug`. The defaults of the test kit would leave those tables empty, and a search over empty tables proves
@@ -122,8 +121,7 @@ nothing.
 
 Each protection was also taken away once, to see the test turn red for the right reason. These were the encryption of
 the provider address, the encrypted queue job, the translation of a delivery failure and the redaction of one log
-channel. For the sessions, they were the filter that keeps an address out of the flashed input and the encryption of
-the session itself.
+channel. For the sessions, it was the encryption of the session itself.
 
 What the test cannot see: a value an attacker finds in the memory of the running application, and a secret in a place
 the test does not run through. A new flow that handles an address belongs in this test.

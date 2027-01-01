@@ -10,6 +10,7 @@ import { initializeFlashToast } from '@/lib/flash-toast';
 import { keepFocus } from '@/lib/keep-focus';
 import { guardHistory, noteAccount, timeRequests } from '@/lib/history-guard';
 import { applyDocumentLanguage } from '@/lib/i18n';
+import { sayRefused } from '@/lib/refused-request';
 import { initializeTheme, setDefaultAppearance } from '@/lib/theme.svelte';
 import { keepInertiaQuiet, watchThrottled } from '@/lib/throttled';
 import { sayUnanswered } from '@/lib/unanswered';
@@ -90,6 +91,9 @@ watchInertia(http);
 // Inertia's modal window with the English error page of the server stays closed for it.
 watchThrottled(http);
 keepInertiaQuiet(router);
+
+// A body or address the server refuses for its size (413, 414) says so with a toast (lib/refused-request.ts).
+sayRefused(router);
 
 // A form or background reload of an account that owes its second factor opens a dialog, not the error window.
 watchDoor(router);

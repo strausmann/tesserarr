@@ -64,11 +64,17 @@ it('applies the 64 KiB limit to /auth paths', function () {
     $this->postJson('/auth/_probe', ['pad' => str_repeat('a', 70_000)])->assertStatus(413);
 });
 
-it('leaves other paths to the proxy limit', function () {
-    Route::post('/_probe/upload', fn () => response('ok'));
+it('applies the default to every path and method', function (string $method, string $uri) {
+    Route::match(['POST', 'PUT', 'PATCH', 'DELETE'], '/_probe/upload', fn () => response('ok'));
+    $body = ['pad' => str_repeat('a', 70_000)];
 
-    $this->postJson('/_probe/upload', ['pad' => str_repeat('a', 70_000)])->assertOk();
-});
+    $this->json($method, $uri, $body)->assertStatus(413)->assertJson(['error' => 'payload_too_large']);
+})->with([
+    'a page route' => ['POST', '/_probe/upload'],
+    'PUT' => ['PUT', '/_probe/upload'],
+    'a path without a route' => ['POST', '/_probe/none'],
+    'the health check' => ['POST', '/up'],
+]);
 
 it('lets a route declare its own limit with limit.body', function () {
     Route::middleware(['token-api', 'limit.body:1048576'])->post('/api/v1/_probe/batch', fn () => response()->json(['ok' => true]));

@@ -56,8 +56,14 @@ final class GrantController extends Controller
     #[CatalogAccess(reads: false)]
     public function bulk(Request $request, int $share, #[CurrentUser] User $user): JsonResponse
     {
+        // Counted before the rules: `paths.*` expands to one rule per entry, which takes seconds for a body full of them.
+        $paths = $request->input('paths');
+        if (is_array($paths) && count($paths) > BulkGrantAction::MAX_PATHS) {
+            return response()->json(['error' => InvalidBulkAction::TOO_MANY], 422);
+        }
+
         $valid = $request->validate([
-            'paths' => ['required', 'array'],
+            'paths' => ['required', 'array', 'max:'.BulkGrantAction::MAX_PATHS],
             'paths.*' => ['present', 'nullable', 'string', 'max:2048'],
             'action' => ['required', 'in:grant,revoke'],
             'audience' => ['required', 'in:all,user'],

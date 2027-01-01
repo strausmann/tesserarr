@@ -229,6 +229,11 @@ const BODY_LIMIT_EXCEPTIONS = [
     'api.satellite.jobs.result' => 270_000,
     // 500 folder entries (task 18a); at most about 800 KB, the satellite closes a batch before that.
     'api.satellite.jobs.index_batch' => 1_048_576,
+    // An armored public PGP key of up to 64 KiB, escaped in JSON (RecipientKey::BODY_LIMIT): the account's own key and
+    // the key an invitation carries.
+    'account.pgp-key' => 81_920,
+    'app-api.invitations.store' => 81_920,
+    'api.invitations.store' => 81_920,
     // Up to 500 paths of 2 KiB each in one bulk grant action (task 21).
     'app-api.shares.grants.bulk' => 1_150_000,
     // The check of up to 100 rows of the import from Plex while a path is typed (task 22b): two paths of 4096 bytes each at most.

@@ -53,9 +53,24 @@ it('gives Reverb only the variables it needs, never APP_KEY or the keys of the p
             'TESSERARR_ROLE', 'DB_CONNECTION', 'DB_HOST', 'DB_PORT', 'DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD',
             'BROADCAST_CONNECTION', 'REVERB_HOST', 'REVERB_PORT', 'REVERB_SCHEME', 'REVERB_APP_ID', 'REVERB_APP_KEY',
             'REVERB_APP_SECRET', 'REVERB_ALLOWED_ORIGINS', 'REVERB_APP_MAX_CHANNELS_PER_CONNECTION',
-            'REVERB_APP_MAX_CONNECTIONS', 'REVERB_SERVER_PORT', 'APP_URL', 'LOG_LEVEL',
+            'REVERB_APP_MAX_CONNECTIONS', 'REVERB_APP_RATE_LIMITING_ENABLED', 'REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS',
+            'REVERB_APP_PING_INTERVAL', 'REVERB_SERVER_PORT', 'APP_URL', 'LOG_LEVEL',
         ]);
 });
+
+it('passes every documented setting of Reverb to the reverb container', function (string $page) {
+    $text = (string) file_get_contents(dirname(__DIR__, 3).'/'.$page);
+    // The rows of the tables only; REVERB_UPSTREAM is a setting of the web container.
+    preg_match_all('/^\|[^|]*`REVERB_[A-Z_]+`[^|]*\|/m', $text, $rows);
+    preg_match_all('/REVERB_[A-Z_]+/', implode("\n", $rows[0]), $names);
+    $documented = array_values(array_diff($names[0], ['REVERB_UPSTREAM']));
+
+    expect($documented)->toContain('REVERB_APP_PING_INTERVAL')
+        ->and(array_values(array_diff($documented, array_keys(productionService('reverb')['environment']))))->toBe([]);
+})->with([
+    'website/src/content/docs/install/configuration.md',
+    'website/src/content/docs/de/install/configuration.md',
+]);
 
 it('hardens the satellite in every documented compose file', function (string $file) {
     $text = (string) file_get_contents(dirname(__DIR__, 3).'/'.$file);

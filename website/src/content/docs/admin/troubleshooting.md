@@ -11,7 +11,7 @@ description: First checks when something does not work.
 | A container stops at once with "needs TESSERARR_ROLE" | A process that belongs to the other role, for example `worker` on a satellite. |
 | Every request appears to come from the proxy | `TESSERARR_TRUSTED_PROXIES` lists the proxy and the proxy sets `X-Forwarded-For`. The self-test check *Reverse proxy* warns about it ([details](/tesserarr/install/reverse-proxy/#when-the-proxy-is-not-trusted)). |
 | A page says "Live disconnected" | The live connection is not there: [checks on the status page](/tesserarr/admin/status/#when-the-page-says-live-disconnected). |
-| `413` on an API request | The body is above 64 KiB, the limit of `/api/`. |
+| `413` on a request | The body is above 64 KiB, the limit of every address but a few (see [reverse proxy](/tesserarr/install/reverse-proxy/)). |
 | `400` on every request through a proxy or a health check | The `Host` header is neither the host of `APP_URL` nor listed in `TESSERARR_TRUSTED_HOSTS` ([configuration](/tesserarr/install/configuration/)). |
 | `migrate` says "the backup directory is not writable" | The backup folder belongs to another user than `10001`. The `prepare` service of [the compose template](/tesserarr/install/getting-started/) sets this. |
 | `migrate` says "There is no database called tesserarr" | A database was renamed or removed by hand. The output names the databases a restore kept and the command that renames one back. |

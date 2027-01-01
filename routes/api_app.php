@@ -25,6 +25,8 @@ use App\Http\Controllers\Api\App\TokenController;
 use App\Http\Controllers\Api\App\UserController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Ui\CollapsedSectionController;
+use App\Http\Middleware\LimitRequestBody;
+use App\Mail\RecipientKey;
 use Illuminate\Support\Facades\Route;
 
 Route::get('me', [MeController::class, 'app'])->name('me');
@@ -53,7 +55,7 @@ Route::delete('admin/tokens/{token}', [TokenController::class, 'destroyAny'])->w
 // needs users.manage, every permission of that account and a fresh
 // `recovery_link` proof, which the controller uses up (ADR-0030).
 Route::post('invitations', [InvitationController::class, 'store'])
-    ->middleware(['can:invitations.create', 'throttle:30,1,invitations.store'])->defaults('audited', true)->name('invitations.store');
+    ->middleware(['can:invitations.create', 'throttle:30,1,invitations.store'])->middleware(LimitRequestBody::ALIAS.':'.RecipientKey::BODY_LIMIT)->defaults('audited', true)->name('invitations.store');
 Route::delete('invitations/{invitation}', [InvitationController::class, 'destroy'])->whereNumber('invitation')
     ->middleware('can:invitations.revoke')->defaults('audited', true)->name('invitations.destroy');
 

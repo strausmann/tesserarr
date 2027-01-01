@@ -91,16 +91,20 @@ return [
                     is_string($named = env('REVERB_ALLOWED_ORIGINS')) ? $named : null,
                     is_string($url = env('APP_URL')) ? $url : null,
                 ),
-                'ping_interval' => env('REVERB_APP_PING_INTERVAL', 60),
+                // A socket silent for this long is pinged at the next round (every 60 s) and closed at the one after when no
+                // answer came: a dead one is gone after about two minutes (60 s would mean up to three).
+                'ping_interval' => env('REVERB_APP_PING_INTERVAL', 5),
                 'activity_timeout' => env('REVERB_APP_ACTIVITY_TIMEOUT', 30),
-                'max_connections' => env('REVERB_APP_MAX_CONNECTIONS'),
+                // Enough for a household with many open tabs; the server answers further ones with an error and the page polls.
+                'max_connections' => env('REVERB_APP_MAX_CONNECTIONS', 500),
                 'max_message_size' => env('REVERB_APP_MAX_MESSAGE_SIZE', 10_000),
                 'max_channels_per_connection' => env('REVERB_APP_MAX_CHANNELS_PER_CONNECTION', 1000),
                 // The server tells, clients only listen: nothing a client sends to a channel is passed on (ADR-0025).
                 'accept_client_events_from' => 'none',
+                // Per connection: a page sends its subscriptions and a pong now and then.
                 'rate_limiting' => [
-                    'enabled' => env('REVERB_APP_RATE_LIMITING_ENABLED', false),
-                    'max_attempts' => env('REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS', 60),
+                    'enabled' => env('REVERB_APP_RATE_LIMITING_ENABLED', true),
+                    'max_attempts' => env('REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS', 120),
                     'decay_seconds' => env('REVERB_APP_RATE_LIMIT_DECAY_SECONDS', 60),
                     'terminate_on_limit' => env('REVERB_APP_RATE_LIMIT_TERMINATE', false),
                 ],

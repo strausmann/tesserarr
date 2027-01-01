@@ -34,6 +34,15 @@ setzt du dort, nicht hier. Jede Version ergänzt die Variablen ihrer Funktionen 
 | `REVERB_SERVER_PORT` | `8081` | Der Port, auf dem der Container `reverb` lauscht. |
 | `REVERB_UPSTREAM` | `reverb:8081` | Am Container `web` gesetzt: wohin der Webserver `/app` weiterleitet. |
 | `REVERB_ALLOWED_ORIGINS` | der Ursprung von `APP_URL` | Wessen Seiten einen Socket öffnen dürfen, durch Kommas getrennt. Ein Eintrag mit `://` ist ein Ursprung und muss in Schema, Host und Port passen (`https://media.example.org`); ein bloßer Hostname oder ein Muster (`*.example.org`) lässt jedes Schema und jeden Port zu; `*` lässt jede Seite zu. Ein Socket ohne `Origin` wird abgewiesen. |
+| `REVERB_APP_MAX_CONNECTIONS` | `500` | Gleichzeitig offene Sockets, die der Server annimmt, über alle Seiten und Reiter; eine Seite darüber hinaus fragt nach. |
+| `REVERB_APP_RATE_LIMITING_ENABLED`, `REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS` | `true`, `120` | Wie viele Nachrichten ein Socket in 60 Sekunden senden darf; eine Seite schickt ihre Abonnements und ab und zu ein Lebenszeichen. |
+| `REVERB_APP_PING_INTERVAL` | `5` | Sekunden Stille, nach denen ein Socket in der nächsten Runde (alle 60 s) angepingt wird; wer bis zur Runde danach nicht geantwortet hat, wird getrennt. Ein toter Socket ist so nach etwa zwei Minuten weg. |
+
+Die Verbindungsgrenze zählt alle Sockets, nicht je Konto oder Adresse. Wer sich einmal angemeldet hat, kennt den
+App-Schlüssel und kann alle Plätze mit Sockets belegen, die auf die Pings antworten. Die anderen Seiten fragen dann
+nach: Änderungen kommen später an, nichts geht verloren. Ein Neustart des Containers `reverb` trennt alle Sockets. Nach
+dem Entfernen eines Kontos, dem du misstraust, setze außerdem neue Werte für `REVERB_APP_KEY` und `REVERB_APP_SECRET`
+und starte die Container neu.
 
 Der Container `reverb` liest die Datenbank: Bevor er ein Abonnement annimmt, prüft er, ob das Konto den Kanal noch
 haben darf. Gib ihm dieselben Datenbank-Einstellungen wie dem Container `web`.

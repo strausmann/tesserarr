@@ -7,7 +7,9 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Http\IncomingRequest;
 use Closure;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Route;
@@ -16,33 +18,41 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
- * Second stage of the body limit (the first is Caddy's request_body
- * max_size of 2 MiB): 64 KiB for /api/*, /auth/* and the authentication
- * routes named in AUTH_ROUTES, answered before routing and validation run.
+ * Second stage of the body limit (the first is Caddy's request_body max_size of 2 MiB): 64 KiB for every path and
+ * method, and the only larger limits are those a route declares (ADR-0044). It runs before anything that walks or
+ * decodes the body.
  *
  * Two uses:
- *  - global, without parameter: applies the default to those paths and
- *    routes, unless the matched route declares its own limit;
- *  - on a route as "limit.body:<bytes>" or "limit.body:<bytes>,multipart":
- *    applies that limit instead; "multipart" allows multipart/form-data.
+ *  - global, without parameter: applies the limit of the matched route, or the default, before routing runs;
+ *  - on a route as "limit.body:<bytes>" or "limit.body:<bytes>,multipart": checks that limit again and, behind the
+ *    sign-in of the route, admits a JSON body above the default for decoding (IncomingRequest).
  *
  * Checks, in this order:
- *  - 415 for multipart/form-data unless the route allows it. PHP parses
- *    multipart bodies before the application runs and php://input is then
- *    empty, so the stream check below would measure nothing.
- *  - 411, on a route that allows multipart only, for a body without
- *    Content-Length. FrankenPHP hands a chunked request over with an empty
- *    CONTENT_LENGTH and without the Transfer-Encoding header. Elsewhere a
- *    missing length is fine: a body without multipart is bounded by reading
- *    it, and bodiless POST/DELETE requests often carry no length at all.
- *  - 413 when the declared Content-Length or the bytes actually read exceed
- *    the limit; for multipart, the parsed files and parameters count
- *    instead of the (empty) stream. A client that sends more than it
- *    declares is cut off at limit + 1 bytes.
+ *  - 415 for multipart/form-data on /api/*, /auth/* and the authentication routes in AUTH_ROUTES, unless the route
+ *    allows it. PHP parses multipart bodies before the application runs and php://input is then empty, so the stream
+ *    check below would measure nothing.
+ *  - 411, on a route that allows multipart only, for a body without Content-Length. FrankenPHP hands a chunked
+ *    request over with an empty CONTENT_LENGTH and without the Transfer-Encoding header. Elsewhere a missing length
+ *    is fine: a body without multipart is bounded by reading it, and bodiless requests often carry no length at all.
+ *  - 413 when the declared Content-Length or the bytes actually read exceed the limit; for multipart, the parsed
+ *    files and parameters count instead of the (empty) stream. A client that sends more than it declares is cut off
+ *    at limit + 1 bytes.
  */
 final class LimitRequestBody
 {
     public const DEFAULT_LIMIT = 65_536;
+
+    /**
+     * Bounds of a body above the default, which only a route with its own limit decodes: nesting, and the number of
+     * objects and lists, each of which costs memory of its own. The largest real bodies (500 folders of an index, a
+     * job result of 256 KiB) nest a few levels and hold some thousand of them.
+     */
+    public const MAX_DEPTH = 32;
+
+    public const MAX_CONTAINERS = 20_000;
+
+    /** Entries of all lists and objects together: a flat list of numbers weighs far more decoded than sent. */
+    public const MAX_ENTRIES = 100_000;
 
     public const ALIAS = 'limit.body';
 
@@ -72,32 +82,92 @@ final class LimitRequestBody
 
     public function handle(Request $request, Closure $next, ?string $limit = null, ?string $option = null): Response
     {
-        if ($limit === null) {
+        $ownRoute = $limit !== null;
+        $scoped = true;
+
+        if (! $ownRoute) {
             $route = $this->matchRoute($request);
-
-            if (($route !== null && self::declaresOwnLimit($route)) || ! $this->applies($request, $route)) {
-                return $next($request);
-            }
-
-            $limit = self::DEFAULT_LIMIT;
+            [$limit, $option] = ($route === null ? null : self::ownLimit($route)) ?? [self::DEFAULT_LIMIT, null];
+            $scoped = $this->refusesMultipart($request, $route);
         }
 
         $multipart = $this->isMultipart($request);
         $multipartAllowed = $option === self::ALLOW_MULTIPART;
 
-        if ($multipart && ! $multipartAllowed) {
+        if ($scoped && $multipart && ! $multipartAllowed) {
             return self::reject('unsupported_media_type', Response::HTTP_UNSUPPORTED_MEDIA_TYPE);
         }
 
         if ($multipartAllowed && $this->lengthMissing($request)) {
-            return self::reject('length_required', Response::HTTP_LENGTH_REQUIRED);
+            // The route stage answers this, behind the sign-in: a POST without any body has no length either, and a
+            // chunked multipart body is to get 411 and not a size measured from what PHP parsed of it.
+            if ($ownRoute) {
+                return self::reject('length_required', Response::HTTP_LENGTH_REQUIRED);
+            }
+            if ($multipart) {
+                return $next($request);
+            }
         }
 
         if ($this->exceeds($request, (int) $limit, $multipart)) {
             return self::reject('payload_too_large', Response::HTTP_REQUEST_ENTITY_TOO_LARGE);
         }
 
+        // A held body is checked when it is admitted, behind the sign-in.
+        if (! $ownRoute && $request->isJson() && ! ($request instanceof IncomingRequest && $request->isHeld())) {
+            self::refuseUnreadableJson((string) $request->getContent());
+        }
+
+        // Behind the sign-in of the route.
+        if ($ownRoute) {
+            self::admit($request);
+        }
+
         return $next($request);
+    }
+
+    /**
+     * Decodes a held JSON body (IncomingRequest) and gives it the trimming it missed. Only behind the sign-in check; the
+     * global stage has applied the limit of the route by then. Also called by whatever reads the input before the
+     * route stage does (RequireConfirmation).
+     */
+    public static function admit(Request $request): void
+    {
+        if ($request instanceof IncomingRequest && $request->isHeld()) {
+            if ($request->isJson()) {
+                self::refuseUnreadableJson((string) $request->getContent(), self::MAX_DEPTH, self::MAX_CONTAINERS);
+            }
+            $request->admit();
+            app(NormaliseInput::class)->handle($request, static fn (): Response => new Response);
+        }
+    }
+
+    /**
+     * A body sent as JSON that is none would read as empty and act with the default of every field: refused before
+     * anything happens. An empty body stays one without fields.
+     *
+     * @param  positive-int  $depth
+     *
+     * @throws HttpResponseException
+     */
+    private static function refuseUnreadableJson(string $content, int $depth = 512, ?int $containers = null): void
+    {
+        // The whitespace of JSON only: trim() would also take a NUL or a vertical tab off, which the decoder does not, so
+        // the check reads the text the decoder reads.
+        $first = ltrim($content, " \t\r\n");
+        if ($first === '') {
+            return;
+        }
+        if (($first[0] !== '{' && $first[0] !== '[') || ! json_validate($content, $depth)) {
+            throw new HttpResponseException(self::reject('invalid_json', Response::HTTP_BAD_REQUEST));
+        }
+        if ($containers !== null) {
+            // Brackets inside strings do not count: take the strings out first.
+            $bare = preg_replace('/"(?>[^"\\\\]++|\\\\.)*+"/', '', $content);
+            if ($bare === null || substr_count($bare, '{') + substr_count($bare, '[') > $containers || substr_count($bare, ',') > self::MAX_ENTRIES) {
+                throw new HttpResponseException(self::reject('json_too_complex', Response::HTTP_BAD_REQUEST));
+            }
+        }
     }
 
     private static function reject(string $error, int $status): Response
@@ -177,7 +247,7 @@ final class LimitRequestBody
         return $size;
     }
 
-    private function applies(Request $request, ?Route $route): bool
+    private function refusesMultipart(Request $request, ?Route $route): bool
     {
         return $request->is(...self::PATHS)
             || ($route !== null && in_array($route->getName(), self::AUTH_ROUTES, true));
@@ -192,14 +262,21 @@ final class LimitRequestBody
         }
     }
 
-    private static function declaresOwnLimit(Route $route): bool
+    /**
+     * The limit a route declares, with its option.
+     *
+     * @return array{int, string|null}|null
+     */
+    public static function ownLimit(Route $route): ?array
     {
         foreach ($route->gatherMiddleware() as $middleware) {
             if (is_string($middleware) && str_starts_with($middleware, self::ALIAS.':')) {
-                return true;
+                $parameters = explode(',', substr($middleware, strlen(self::ALIAS) + 1));
+
+                return [(int) $parameters[0], $parameters[1] ?? null];
             }
         }
 
-        return false;
+        return null;
     }
 }
