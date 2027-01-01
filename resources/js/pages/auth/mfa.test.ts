@@ -6,7 +6,6 @@ import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const inertia = vi.hoisted(() => ({
-    page: { props: {} as Record<string, unknown>, url: '/' },
     router: { post: vi.fn(), visit: vi.fn() },
 }));
 const confirmation = vi.hoisted(() => ({
@@ -27,7 +26,10 @@ const mfa = vi.hoisted(() => ({
 
 vi.mock('@inertiajs/svelte', async (original) => ({
     ...(await original<Record<string, unknown>>()),
-    page: inertia.page,
+    // Reactive: a later answer of the server (new props) reaches the component as it does in the app.
+    page: (
+        await import('@/pages/admin/settings/mail-page.test-support.svelte')
+    ).page,
     router: inertia.router,
 }));
 vi.mock('@/lib/confirmation.svelte', () => confirmation);
@@ -40,6 +42,10 @@ vi.mock('@/lib/mfa', async (original) => ({
     ...mfa,
 }));
 
+const { page } =
+    await import('@/pages/admin/settings/mail-page.test-support.svelte');
+const { reactive } =
+    await import('@/components/users/second-factors.test-support.svelte');
 const { default: MfaChallenge } = await import('./MfaChallenge.svelte');
 const { default: MfaEnroll } = await import('./MfaEnroll.svelte');
 
@@ -49,7 +55,7 @@ async function render(
     component: unknown,
     props: Record<string, unknown>,
 ): Promise<void> {
-    inertia.page.props = {
+    page.props = {
         translations: {},
         errors: {},
         passkeys: { rp_id: 'tesserarr.example.org' },
@@ -218,6 +224,66 @@ describe('The challenge of a signed-in session', () => {
         expect(document.body.textContent).toContain(
             'mfa.challenge.recovery_hint',
         );
+    });
+});
+
+describe('The challenge after a refused code', () => {
+    /** The answer to a refused code: the same page again, with new props and the refusal. */
+    async function answer(
+        props: { ways: string[] },
+        errors: Record<string, string>,
+    ): Promise<void> {
+        page.props = { ...page.props, errors };
+        props.ways = [...props.ways];
+        await settle();
+    }
+
+    it('stays on the recovery code and says why it was refused', async () => {
+        const props = reactive({ mode: 'sign_in', ways: ['totp', 'recovery'] });
+        await render(MfaChallenge, props);
+        button('mfa.challenge.use_recovery').click();
+        flushSync();
+        type('form input', 'abcde-fghjk').form!.requestSubmit();
+        await answer(props, { recovery_code: 'That code is wrong.' });
+
+        expect(document.body.textContent).toContain(
+            'mfa.challenge.recovery_hint',
+        );
+        expect(document.body.textContent).toContain('That code is wrong.');
+    });
+
+    it('stays on the code of the app of an account with a passkey', async () => {
+        const props = reactive({
+            mode: 'session',
+            ways: ['passkey', 'totp', 'recovery'],
+        });
+        await render(MfaChallenge, props);
+        button('mfa.challenge.use_code').click();
+        flushSync();
+        type(
+            'input[autocomplete="one-time-code"]',
+            '000000',
+        ).form!.requestSubmit();
+        await answer(props, { code: 'That code is wrong.' });
+
+        expect(
+            document.querySelector('input[autocomplete="one-time-code"]'),
+        ).not.toBeNull();
+        expect(document.body.textContent).toContain('That code is wrong.');
+    });
+
+    it('goes back to the default way when the chosen one is gone', async () => {
+        const props = reactive({
+            mode: 'session',
+            ways: ['passkey', 'totp', 'recovery'],
+        });
+        await render(MfaChallenge, props);
+        button('mfa.challenge.use_recovery').click();
+        flushSync();
+        props.ways = ['passkey', 'totp'];
+        await settle();
+
+        expect(button('mfa.challenge.with_passkey')).toBeDefined();
     });
 });
 

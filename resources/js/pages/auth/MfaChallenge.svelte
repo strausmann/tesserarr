@@ -44,20 +44,23 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const target = (way: 'totp' | 'recovery') =>
         mode === 'sign_in' ? '/two-factor-challenge' : `/mfa/challenge/${way}`;
 
-    let way = $state<MfaWay>('totp');
+    // Derived, not reset by an effect: a refused code brings the page again with new props, and the chosen way has to
+    // stay, or its field and the message at it are gone. The default (the passkey first when the account has one, else
+    // the app, else a code) holds until a way is chosen, and again when the chosen one is no longer offered.
+    let chosen = $state<MfaWay | null>(null);
+    const way = $derived<MfaWay>(
+        chosen !== null && ways.includes(chosen)
+            ? chosen
+            : ways.includes('passkey')
+              ? 'passkey'
+              : ways.includes('totp')
+                ? 'totp'
+                : 'recovery',
+    );
     let code = $state('');
     let recovery = $state('');
     let busy = $state(false);
     let problem = $state('');
-
-    $effect.pre(() => {
-        // The passkey first when the account has one, else the app, else a code.
-        way = ways.includes('passkey')
-            ? 'passkey'
-            : ways.includes('totp')
-              ? 'totp'
-              : 'recovery';
-    });
 
     async function withPasskey(): Promise<void> {
         busy = true;
@@ -154,7 +157,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <button
                 type="button"
                 class="tr-button"
-                onclick={() => ((way = 'passkey'), (problem = ''))}
+                onclick={() => ((chosen = 'passkey'), (problem = ''))}
             >
                 {t('mfa.challenge.use_passkey')}
             </button>
@@ -163,7 +166,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <button
                 type="button"
                 class="tr-button"
-                onclick={() => ((way = 'totp'), (problem = ''))}
+                onclick={() => ((chosen = 'totp'), (problem = ''))}
             >
                 {t('mfa.challenge.use_code')}
             </button>
@@ -172,7 +175,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <button
                 type="button"
                 class="tr-button"
-                onclick={() => ((way = 'recovery'), (problem = ''))}
+                onclick={() => ((chosen = 'recovery'), (problem = ''))}
             >
                 {t('mfa.challenge.use_recovery')}
             </button>

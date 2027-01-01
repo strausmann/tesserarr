@@ -89,9 +89,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let everybody = $state(false);
     let emailAllowed = $state(false);
     let busy = $state(false);
+    // Taken over only when the stored value changes: saving anything else on this page brings the same values as new
+    // props, and a switch that was changed and not yet saved stays.
+    const storedEverybody = $derived(mfa.everybody);
+    const storedEmailAllowed = $derived(accounts.email_allowed);
     $effect.pre(() => {
-        everybody = mfa.everybody;
-        emailAllowed = accounts.email_allowed;
+        everybody = storedEverybody;
+    });
+    $effect.pre(() => {
+        emailAllowed = storedEmailAllowed;
     });
 
     const unchanged = $derived(

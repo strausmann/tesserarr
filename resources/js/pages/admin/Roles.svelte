@@ -53,12 +53,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     // The boxes as ticked now, per own role; saved together.
     let draft = $state<Record<number, string[]>>({});
+    // A role's boxes are taken over only when its stored permissions change: a new role, a refused change or the save
+    // of another role brings the props again, and what was ticked and not yet saved stays.
+    let followed: Record<number, string> = {};
     $effect(() => {
-        draft = Object.fromEntries(
-            roles
-                .filter((r) => !r.built_in)
-                .map((r) => [r.id, [...r.permissions]]),
-        );
+        const stored: Record<number, string> = {};
+        for (const role of roles.filter((r) => !r.built_in)) {
+            stored[role.id] = [...role.permissions].sort().join();
+            if (stored[role.id] !== followed[role.id]) {
+                draft[role.id] = [...role.permissions];
+            }
+        }
+        followed = stored;
     });
 
     const own = $derived(roles.filter((r) => !r.built_in));
