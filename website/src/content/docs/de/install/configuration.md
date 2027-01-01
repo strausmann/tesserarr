@@ -34,6 +34,8 @@ setzt du dort, nicht hier. Jede Version ergänzt die Variablen ihrer Funktionen 
 | `REVERB_SERVER_PORT` | `8081` | Der Port, auf dem der Container `reverb` lauscht. |
 | `REVERB_UPSTREAM` | `reverb:8081` | Am Container `web` gesetzt: wohin der Webserver `/app` weiterleitet. |
 | `REVERB_ALLOWED_ORIGINS` | der Ursprung von `APP_URL` | Wessen Seiten einen Socket öffnen dürfen, durch Kommas getrennt. Ein Eintrag mit `://` ist ein Ursprung und muss in Schema, Host und Port passen (`https://media.example.org`); ein bloßer Hostname oder ein Muster (`*.example.org`) lässt jedes Schema und jeden Port zu; `*` lässt jede Seite zu. Ein Socket ohne `Origin` wird abgewiesen. |
+| `REVERB_APP_MAX_CONNECTIONS` | `500` | Gleichzeitig offene Sockets, die der Server annimmt, über alle Seiten und Reiter; eine Seite darüber hinaus fragt nach. |
+| `REVERB_APP_RATE_LIMITING_ENABLED`, `REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS` | `true`, `120` | Wie viele Nachrichten ein Socket in 60 Sekunden senden darf; eine Seite schickt ihre Abonnements und ab und zu ein Lebenszeichen. |
 
 Der Container `reverb` liest die Datenbank: Bevor er ein Abonnement annimmt, prüft er, ob das Konto den Kanal noch
 haben darf. Gib ihm dieselben Datenbank-Einstellungen wie dem Container `web`.

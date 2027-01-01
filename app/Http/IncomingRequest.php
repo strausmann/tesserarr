@@ -16,7 +16,7 @@ use Symfony\Component\HttpFoundation\InputBag;
  * any middleware: a body of some hundred thousand entries costs seconds and can exceed the memory limit, whoever sent
  * it and wherever to. A JSON body above the default limit therefore stays undecoded, and reads as empty, until
  * admit(). Only the limit of a route that declares a larger one admits it (LimitRequestBody), and that runs after the
- * sign-in check of the route (ADR-0043).
+ * sign-in check of the route (ADR-0044).
  */
 final class IncomingRequest extends Request
 {

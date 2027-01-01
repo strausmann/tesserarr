@@ -90,7 +90,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // First, so it also logs responses that later middleware short-circuits.
         $middleware->prepend(AccessLog::class);
         // The body limit takes the place of the framework's trimming, and the two walks over the whole input follow it
-        // (NormaliseInput): nothing reads or rewrites a body before its size is checked (ADR-0043).
+        // (NormaliseInput): nothing reads or rewrites a body before its size is checked (ADR-0044).
         $middleware->replace(TrimStrings::class, LimitRequestBody::class);
         $middleware->replace(ConvertEmptyStringsToNull::class, NormaliseInput::class);
         // Bounds the address and the Referer, which the session keeps.

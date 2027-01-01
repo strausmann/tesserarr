@@ -32,7 +32,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Tests\Support;
 
 /*
- * Nothing reads or decodes a request body before its size is checked (ADR-0043).
+ * Nothing reads or decodes a request body before its size is checked (ADR-0044).
  */
 
 it('lets no middleware that reads the body run before the limit', function () {

@@ -34,6 +34,8 @@ there, not here. Each release adds the variables of its features to this page.
 | `REVERB_SERVER_PORT` | `8081` | The port the `reverb` container listens on. |
 | `REVERB_UPSTREAM` | `reverb:8081` | Set on the `web` container: where the web server forwards `/app`. |
 | `REVERB_ALLOWED_ORIGINS` | the origin of `APP_URL` | Whose pages may open a socket, comma-separated. An entry with `://` is an origin and has to match scheme, host and port (`https://media.example.org`); a bare host name or pattern (`*.example.org`) allows every scheme and port; `*` allows every page. A socket without an `Origin` is refused. |
+| `REVERB_APP_MAX_CONNECTIONS` | `500` | Open sockets the server accepts at once, over all pages and tabs; a page beyond that polls. |
+| `REVERB_APP_RATE_LIMITING_ENABLED`, `REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS` | `true`, `120` | How many messages one socket may send in 60 seconds; a page sends its subscriptions and a keep-alive now and then. |
 
 The `reverb` container reads the database: before it accepts a subscription it checks that the account may still have the
 channel. Give it the same database settings as the `web` container. It needs nothing else of the secrets: `deploy/compose.yaml`

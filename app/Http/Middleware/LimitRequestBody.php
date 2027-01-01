@@ -18,7 +18,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * Second stage of the body limit (the first is Caddy's request_body max_size of 2 MiB): 64 KiB for every path and
- * method, and the only larger limits are those a route declares (ADR-0043). It runs before anything that walks or
+ * method, and the only larger limits are those a route declares (ADR-0044). It runs before anything that walks or
  * decodes the body.
  *
  * Two uses:

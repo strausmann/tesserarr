@@ -96,10 +96,13 @@ Limits per address count one *source*, and the address is put in one form first:
 
 The counters hold only a keyed hash of the address, never the address itself.
 
-Request bodies are limited twice: the image's web server refuses bodies above 2 MiB, the application refuses bodies
-above 64 KiB on `/api/` and `/auth/` with `413`. A few routes take more: a satellite's job result 270 000 bytes, and
-index batches, bulk changes of shares and the import from Plex up to about 1.1 MiB. A proxy limit below 2 MiB cuts into
-these; a higher one has no effect.
+Request bodies are limited twice: the image's web server refuses bodies above 2 MiB, and the application refuses bodies
+above 64 KiB with `413`, on every address and before it reads them. A few routes take more, each behind its sign-in: an
+invitation or your own PGP key 80 KiB, a satellite's job result 270 000 bytes, the logo of a sign-in provider 272 KiB,
+and index batches, bulk changes of shares and the import from Plex up to about 1.1 MiB. A proxy limit below 2 MiB cuts
+into these; a higher one has no effect.
+
+A request address above 8 KiB is answered with `414`, and a `Referer` header above 2 KiB is ignored.
 
 ## Check it
 
