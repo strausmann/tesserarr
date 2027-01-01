@@ -15,6 +15,7 @@ use App\Mfa\ProofKind;
 use App\Mfa\RecoveryCodes;
 use App\Mfa\SecurityAction;
 use App\Mfa\SessionAuthContext;
+use App\Mfa\StorePasskeyForLiveSession;
 use App\Models\User;
 use App\Runtime\E2eImage;
 use Illuminate\Cache\RateLimiter;
@@ -39,9 +40,10 @@ final class E2eLoginController extends Controller
      * "user" with something to show: an authenticator app, a passkey and a connected way, for the dialogs of the
      * keyboard cases that need them (the friend stays without any, other views count on that). The leaver is the
      * account e2e/remove-account.spec.ts removes; it exists only while that spec runs. The recovered one is as a
-     * recovery leaves an account (e2e/recovery-notice.spec.ts), again on every sign-in.
+     * recovery leaves an account (e2e/recovery-notice.spec.ts), again on every sign-in. The full one holds as many
+     * passkeys as an account may (e2e/passkey-limit.spec.ts).
      */
-    public const ROLES = ['friend' => Roles::USER, 'operator' => Roles::OPERATOR, 'colleague' => Roles::USER, 'leaver' => Roles::USER, 'recovered' => Roles::USER];
+    public const ROLES = ['friend' => Roles::USER, 'operator' => Roles::OPERATOR, 'colleague' => Roles::USER, 'leaver' => Roles::USER, 'recovered' => Roles::USER, 'full' => Roles::USER];
 
     public function __invoke(Request $request, string $role): RedirectResponse
     {
@@ -75,6 +77,10 @@ final class E2eLoginController extends Controller
         if ($role === 'recovered') {
             SessionAuthContext::proveSecondFactor($request->session(), $user);
             app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::AllowSignIn, ProofKind::Totp);
+        }
+        if ($role === 'full') {
+            SessionAuthContext::proveSecondFactor($request->session(), $user);
+            app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::AddPasskey, ProofKind::Passkey);
         }
         // `?unproved=1` leaves the factor unproved, for the challenge itself (e2e/mfa-challenge.spec.ts).
         if (($role === 'operator' || $role === 'colleague') && ! $request->boolean('unproved')) {
@@ -129,12 +135,26 @@ final class E2eLoginController extends Controller
         if ($role === 'recovered') {
             $this->equipRecovered($user);
         }
+        if ($role === 'full') {
+            $this->equipFull($user);
+        }
         if ($role === 'operator' && $user->two_factor_confirmed_at === null) {
             $user->forceFill([
                 'two_factor_secret' => encrypt(app(TwoFactorAuthenticationProvider::class)->generateSecretKey()),
                 'two_factor_confirmed_at' => now(),
             ])->save();
             app(RecoveryCodes::class)->regenerate($user, 'totp', 'totp');
+        }
+    }
+
+    /** As many passkeys as an account may hold, none of which a device has. */
+    private function equipFull(User $user): void
+    {
+        for ($key = 1; $key <= StorePasskeyForLiveSession::MAX_PASSKEYS; $key++) {
+            $user->passkeys()->firstOrCreate(
+                ['credential_id' => "e2e-full-key-{$key}"],
+                ['name' => "E2E Key {$key}", 'credential' => ['aaguid' => '00000000-0000-0000-0000-000000000000']],
+            );
         }
     }
 

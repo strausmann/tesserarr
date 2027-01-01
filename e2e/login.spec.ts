@@ -1,11 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { connect, createServer } from 'node:net';
-import type { Server } from 'node:net';
 import { expect, test } from './support/test';
-import type { CDPSession, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { signInAs } from './support/gate';
+import {
+    AUTHENTICATOR,
+    local,
+    useLocalhost,
+    virtualAuthenticator,
+} from './support/passkey-device';
 import {
     newSubject,
     personAtPortal,
@@ -15,59 +19,11 @@ import {
 
 // Sign-in with a passkey end to end (task 11): an invitation is redeemed with
 // a new passkey of Chromium's virtual authenticator (user verification on),
-// then the account signs in with it on the sign-in page.
-//
-// WebAuthn needs a secure context. The e2e app runs on plain http under its
-// container name, which Chromium does not treat as secure (and this headless
-// build ignores --unsafely-treat-insecure-origin-as-secure). So the passkey
-// test reaches the app through a forward on localhost, which is secure; the
-// e2e environment names localhost as the passkeys' relying party
-// (TESSERARR_PASSKEY_RP_ID, TESSERARR_PASSKEY_ORIGINS in scripts/e2e/run.sh).
-const base = new URL(process.env.E2E_BASE_URL ?? 'http://127.0.0.1:8080');
-const local = 'http://localhost:8080';
-let forward: Server | null = null;
+// then the account signs in with it on the sign-in page. Passkeys need the app on localhost
+// (e2e/support/passkey-device.ts).
+useLocalhost();
 
 test.use({ locale: 'de-DE' });
-
-test.beforeAll(async () => {
-    forward = createServer((client) => {
-        const upstream = connect(Number(base.port || 80), base.hostname);
-        client.pipe(upstream).pipe(client);
-        upstream.on('error', () => client.destroy());
-        client.on('error', () => upstream.destroy());
-    });
-    await new Promise<void>((resolve) =>
-        forward?.listen(8080, '127.0.0.1', resolve),
-    );
-});
-
-test.afterAll(async () => {
-    await new Promise<void>((resolve) =>
-        forward ? forward.close(() => resolve()) : resolve(),
-    );
-});
-
-const AUTHENTICATOR = {
-    protocol: 'ctap2',
-    transport: 'internal',
-    hasResidentKey: true,
-    hasUserVerification: true,
-    isUserVerified: true,
-    automaticPresenceSimulation: true,
-} as const;
-
-async function virtualAuthenticator(
-    page: Page,
-): Promise<{ cdp: CDPSession; authenticatorId: string }> {
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('WebAuthn.enable');
-    const { authenticatorId } = await cdp.send(
-        'WebAuthn.addVirtualAuthenticator',
-        { options: AUTHENTICATOR },
-    );
-
-    return { cdp, authenticatorId };
-}
 
 /** A link to redeem: for a new account, or a recovery of the account `user`. */
 async function newInvitationLink(page: Page, user?: number): Promise<string> {
