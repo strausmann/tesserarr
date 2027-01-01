@@ -42,9 +42,10 @@ final class E2eLoginController extends Controller
      * keyboard cases that need them (the friend stays without any, other views count on that). The leaver is the
      * account e2e/remove-account.spec.ts removes; it exists only while that spec runs. The recovered one is as a
      * recovery leaves an account (e2e/recovery-notice.spec.ts), again on every sign-in. The full one holds as many
-     * passkeys as an account may (e2e/passkey-limit.spec.ts).
+     * passkeys as an account may (e2e/passkey-limit.spec.ts). The sole one signs in with its one passkey and nothing
+     * else: removing it is refused (e2e/refusals-in-sight.spec.ts).
      */
-    public const ROLES = ['friend' => Roles::USER, 'operator' => Roles::OPERATOR, 'colleague' => Roles::USER, 'leaver' => Roles::USER, 'recovered' => Roles::USER, 'full' => Roles::USER];
+    public const ROLES = ['friend' => Roles::USER, 'operator' => Roles::OPERATOR, 'colleague' => Roles::USER, 'leaver' => Roles::USER, 'recovered' => Roles::USER, 'full' => Roles::USER, 'sole' => Roles::USER];
 
     public function __invoke(Request $request, string $role): RedirectResponse
     {
@@ -82,6 +83,13 @@ final class E2eLoginController extends Controller
         if ($role === 'full') {
             SessionAuthContext::proveSecondFactor($request->session(), $user);
             app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::AddPasskey, ProofKind::Passkey);
+            // And the refused link of e2e/refusals-in-sight.spec.ts.
+            app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::LinkIdentity, ProofKind::Passkey);
+        }
+        if ($role === 'sole') {
+            SessionAuthContext::proveSecondFactor($request->session(), $user);
+            app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::RenamePasskey, ProofKind::Passkey);
+            app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::RemovePasskey, ProofKind::Passkey);
         }
         // `?unproved=1` leaves the factor unproved, for the challenge itself (e2e/mfa-challenge.spec.ts).
         if (($role === 'operator' || $role === 'colleague') && ! $request->boolean('unproved')) {
@@ -139,6 +147,9 @@ final class E2eLoginController extends Controller
         if ($role === 'full') {
             $this->equipFull($user);
         }
+        if ($role === 'sole') {
+            $this->equipSole($user);
+        }
         if ($role === 'operator' && $user->two_factor_confirmed_at === null) {
             $user->forceFill([
                 'two_factor_secret' => encrypt(app(TwoFactorAuthenticationProvider::class)->generateSecretKey()),
@@ -146,6 +157,16 @@ final class E2eLoginController extends Controller
             ])->save();
             app(RecoveryCodes::class)->regenerate($user, 'totp', 'totp');
         }
+    }
+
+    /** One passkey, the password switched off and no linked sign-in. */
+    private function equipSole(User $user): void
+    {
+        $user->forceFill(['password_disabled_at' => now()])->save();
+        $user->passkeys()->firstOrCreate(
+            ['credential_id' => Base64UrlSafe::encodeUnpadded('e2e-sole-key')],
+            ['name' => 'E2E Only Key', 'credential' => ['aaguid' => '00000000-0000-0000-0000-000000000000']],
+        );
     }
 
     /** As many passkeys as an account may hold, none of which a device has. */

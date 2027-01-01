@@ -141,7 +141,21 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let problemNote = $state<HTMLParagraphElement>();
     let editing = $state<Passkey | null>(null);
     let editOpen = $state(false);
-    let editProblem = $state('');
+    let nameProblem = $state('');
+    let removeProblem = $state('');
+    let nameNote = $state<HTMLParagraphElement>();
+    let removeNote = $state<HTMLParagraphElement>();
+    // A dialog on a short screen scrolls inside: the refusal is brought into its visible part.
+    $effect(() => {
+        if (nameProblem) {
+            nameNote?.scrollIntoView?.({ block: 'nearest' });
+        }
+    });
+    $effect(() => {
+        if (removeProblem) {
+            removeNote?.scrollIntoView?.({ block: 'nearest' });
+        }
+    });
     let newName = $state('');
 
     const when = (iso: string | null) =>
@@ -184,7 +198,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     function edit(passkey: Passkey): void {
         editing = passkey;
         newName = passkey.name;
-        editProblem = '';
+        nameProblem = '';
+        removeProblem = '';
         editOpen = true;
     }
 
@@ -200,6 +215,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         ) {
             return;
         }
+        // Emptied first, so that the same refusal is said again.
+        nameProblem = '';
         router.patch(
             `/user/passkeys/${target.id}`,
             { name: newName.trim() },
@@ -207,7 +224,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 preserveScroll: true,
                 onSuccess: () => (editOpen = false),
                 onError: (refused) =>
-                    (editProblem = refused.name ?? refused.confirmation ?? ''),
+                    (nameProblem = refused.name ?? refused.confirmation ?? ''),
             },
         );
     }
@@ -223,12 +240,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         ) {
             return;
         }
+        removeProblem = '';
         router.delete(`/user/passkeys/${target.id}`, {
             preserveScroll: true,
             onSuccess: () => (editOpen = false),
-            // Said in the dialog that asked: the page behind it cannot be reached while it is open.
+            // Said at the button that asked, in the dialog: the page behind it cannot be reached while it is open.
             onError: (refused) =>
-                (editProblem =
+                (removeProblem =
                     refused.login_method ?? refused.confirmation ?? ''),
         });
     }
@@ -370,9 +388,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <TotpSetup bind:open={totpOpen} replace={totpReplace} ondone={totpDone} />
 
 <Dialog bind:open={editOpen} title={editing?.name ?? ''}>
-    {#if editProblem}
-        <p class="tr-error" role="alert">{editProblem}</p>
-    {/if}
     <form class="flex flex-col gap-4" onsubmit={rename}>
         <Field
             purpose="name"
@@ -388,6 +403,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         >
             {t('account.passkeys.save_name')}
         </button>
+        {#if nameProblem}
+            <p bind:this={nameNote} class="tr-error" role="alert">
+                {nameProblem}
+            </p>
+        {/if}
     </form>
     <section aria-labelledby="h-passkey-danger" class="flex flex-col gap-2">
         <h3 id="h-passkey-danger" class="font-bold">
@@ -401,5 +421,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         >
             {t('account.passkeys.remove')}
         </button>
+        {#if removeProblem}
+            <p bind:this={removeNote} class="tr-error" role="alert">
+                {removeProblem}
+            </p>
+        {/if}
     </section>
 </Dialog>

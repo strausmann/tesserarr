@@ -24,19 +24,31 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     let busy = $state(false);
     let problem = $state<string | null>(null);
+    let refusal = $state<string | null>(null);
+    let note = $state<HTMLParagraphElement>();
+    let refusalNote = $state<HTMLParagraphElement>();
     let open = $state(false);
     let editing = $state<WayIdentity | null>(null);
 
     const errors = $derived(
         (page.props.errors ?? {}) as Record<string, string>,
     );
-    const shownProblem = $derived(
-        problem ??
-            errors.link ??
-            errors.login_method ??
-            errors.confirmation ??
-            null,
-    );
+    // Each refusal stands where its action was asked for: connecting in the panel, with what a provider sent the
+    // person back with, disconnecting in the dialog. Other actions of the page say theirs themselves.
+    const shownProblem = $derived(problem ?? errors.link ?? null);
+
+    // The page is longer than the screen, and a dialog can be: a message nobody sees is none. Also on arrival, back
+    // from a provider.
+    $effect(() => {
+        if (shownProblem) {
+            note?.scrollIntoView?.({ block: 'nearest' });
+        }
+    });
+    $effect(() => {
+        if (refusal) {
+            refusalNote?.scrollIntoView?.({ block: 'nearest' });
+        }
+    });
 
     function when(iso: string | null): string {
         return iso === null ? '' : new Date(iso).toLocaleDateString(locale());
@@ -57,15 +69,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         problem = null;
         // The server answers with the address of the provider: a full page visit, not an Inertia one.
         router.post('/account/identities/link', linkBody(target), {
+            preserveScroll: 'errors',
             // What the server says of it comes first: a provider that does not answer, a way that is taken.
             onError: (refused) =>
-                (problem = refused.link ?? t('account.ways.connect_failed')),
+                (problem =
+                    refused.link ??
+                    refused.confirmation ??
+                    t('account.ways.connect_failed')),
             onFinish: () => (busy = false),
         });
     }
 
     function edit(identity: WayIdentity): void {
         editing = identity;
+        refusal = null;
         problem = null;
         open = true;
     }
@@ -85,11 +102,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         busy = true;
+        refusal = null;
         router.delete(unlinkUrl(target), {
             preserveScroll: true,
             onSuccess: () => (open = false),
             onError: (refused) =>
-                (problem =
+                (refusal =
                     refused.login_method ??
                     refused.confirmation ??
                     t('account.ways.disconnect_failed')),
@@ -188,7 +206,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {/if}
 
     {#if shownProblem}
-        <p class="tr-error" role="alert">{shownProblem}</p>
+        <p bind:this={note} class="tr-error" role="alert">{shownProblem}</p>
     {/if}
 </section>
 
@@ -209,8 +227,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         >
             {t('account.ways.disconnect')}
         </button>
-        {#if shownProblem}
-            <p class="tr-error" role="alert">{shownProblem}</p>
+        {#if refusal}
+            <p bind:this={refusalNote} class="tr-error" role="alert">
+                {refusal}
+            </p>
         {/if}
     </section>
 </Dialog>

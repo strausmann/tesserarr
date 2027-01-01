@@ -63,6 +63,15 @@ for (const viewport of [
                     name: 'Code aus der Authenticator-App',
                 });
                 await field.fill('000000');
+                // With Enter the focus never left the field, and a screen reader reads a description when the focus
+                // arrives: the field has to be arrived at again. Counted from here, after the typing.
+                await field.evaluate((element) =>
+                    element.addEventListener('focus', () => {
+                        element.dataset.arrivals = String(
+                            Number(element.dataset.arrivals ?? 0) + 1,
+                        );
+                    }),
+                );
                 if (send === 'Enter') {
                     await field.press('Enter');
                 } else {
@@ -70,6 +79,7 @@ for (const viewport of [
                 }
 
                 await refusedOnItsField(page, field);
+                await expect(field).toHaveAttribute('data-arrivals', '1');
             });
         }
     });
