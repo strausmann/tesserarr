@@ -118,12 +118,15 @@ sodass eine langsame Verbindung PHP nicht beschäftigt. Die Fristen:
 | Was | Zeit | Danach |
 |---|---|---|
 | Ein Anfragekörper kommt an (gezählt ab Ende der Kopfzeilen) | 10 Sekunden | `408` oder die Verbindung wird geschlossen |
-| Der Client nimmt eine Antwort ab | 120 Sekunden | die Verbindung wird geschlossen |
+| Der Client nimmt nichts von einer Antwort ab | etwa 1 Minute | die Verbindung wird geschlossen |
+| Eine Antwort ist vollständig abgenommen | höchstens 120 Sekunden | die Verbindung wird geschlossen |
 | Eine offene Verbindung wartet auf die nächste Anfrage | 2 Minuten | die Verbindung wird geschlossen |
 
-Ein Körper braucht ein `Content-Length`: Ohne (chunked) wird er mit `411` abgewiesen, weil ein abgebrochener wie ein
-vollständiger aussähe. Browser, Satellit, `curl` und Python `requests` senden die Länge mit, außer wenn ein Skript einen
-Körper unbekannter Größe streamt. Ein vorgeschalteter Proxy muss sie weitergeben.
+Ein Körper braucht ein `Content-Length`: Enthält er Daten und kommt ohne (chunked), wird er mit `411` abgewiesen, weil
+ein abgebrochener wie ein vollständiger aussähe. Ein leerer chunked Körper, ein vor dem ersten Byte abgebrochener und
+eine HTTP/1.0-Anfrage ohne Länge erreichen die Anwendung als Anfrage ohne Körper. Browser, Satellit, `curl` und Python
+`requests` senden die Länge mit, außer wenn ein Skript einen Körper unbekannter Größe streamt. Ein vorgeschalteter Proxy
+muss sie weitergeben.
 
 ### Arbeitsspeicher
 
@@ -131,11 +134,14 @@ Körper und Antworten liegen im Arbeitsspeicher, solange sie unterwegs sind. Die
 `web` auf 2 GiB (`TESSERARR_WEB_MEMORY`), und der Webserver nimmt 70 % dieser Grenze als Grenze seines eigenen Heaps,
 sodass Platz für PHP bleibt. Gemessen mit diesem Aufbau:
 
-- 1 GiB übersteht 400 unfertige Körper zu 1,25 MiB gleichzeitig und 2.000 Clients, die nie lesen, jeweils für sich.
-- Beides im selben Moment braucht etwa 1,7 GiB.
+- 2 GiB hielten in jeder Messung: 2.000 Clients, die nie lesen, und 400 unfertige Körper zu 1,25 MiB im selben Moment,
+  auch neben normaler Nutzung (Spitze etwa 1,6 GiB).
+- 1 GiB hielt eines von beiden nur auf einem sonst ruhenden Server. Neben normaler Nutzung oder kurz nach einer Welle
+  von Clients, die nie lesen, beendeten die Körper den Container.
 
-Darüber hinaus wird der Container beendet und startet neu (`restart: unless-stopped`); Anmeldungen in diesem Moment
-gehen verloren. Im Container begrenzt nichts die Zahl der Verbindungen. Ist Tesserarr aus dem Internet erreichbar,
+Mit weniger als 2 GiB kann ein solcher Angriff den Container neu starten. Jenseits der gemessenen Zahlen kann er das
+auch mit 2 GiB. Der Container startet dann neu (`restart: unless-stopped`); Anmeldungen in diesem Moment gehen verloren.
+Im Container begrenzt nichts die Zahl der Verbindungen. Ist Tesserarr aus dem Internet erreichbar,
 begrenze in deinem Proxy die Zahl der Verbindungen je Client.
 
 Eine Anfrageadresse über 8 KiB wird mit `414` beantwortet, ein `Referer`-Kopf über 2 KiB wird nicht beachtet.

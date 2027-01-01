@@ -111,12 +111,14 @@ connection does not keep PHP busy. The limits in time:
 | What | Time | Then |
 |---|---|---|
 | A request body arrives (counted from the end of its headers) | 10 seconds | `408` or the connection is closed |
-| An answer is taken by the client | 120 seconds | the connection is closed |
+| The client takes nothing of an answer | about 1 minute | the connection is closed |
+| An answer is taken completely | 120 seconds at most | the connection is closed |
 | An open connection waits for the next request | 2 minutes | the connection is closed |
 
-A body needs a `Content-Length`: one sent without it (chunked) is refused with `411`, because a broken one would look
-complete. Browsers, the satellite, `curl` and Python `requests` send the length, except when a script streams a body of
-unknown size. A proxy in front has to pass it on.
+A body needs a `Content-Length`: one that holds data and is sent without it (chunked) is refused with `411`, because a
+broken one would look complete. An empty chunked body, one that breaks off before its first byte and an HTTP/1.0 request
+without a length reach the application as a request without a body. Browsers, the satellite, `curl` and Python
+`requests` send the length, except when a script streams a body of unknown size. A proxy in front has to pass it on.
 
 ### Memory
 
@@ -124,10 +126,13 @@ Bodies and answers are held in memory while they are under way. The compose file
 (`TESSERARR_WEB_MEMORY`), and the web server takes 70 % of that limit as the limit of its own heap, which leaves room for
 PHP. Measured with this setup:
 
-- 1 GiB survives 400 unfinished bodies of 1.25 MiB at once, and 2,000 clients that never read, each on its own.
-- Both at the same moment need about 1.7 GiB.
+- 2 GiB held in every measurement: 2,000 clients that never read and 400 unfinished bodies of 1.25 MiB at the same
+  moment, also next to normal use (peak about 1.6 GiB).
+- 1 GiB held either one of the two only on a server that was otherwise idle. Next to normal use, or shortly after a wave
+  of clients that never read, the bodies killed the container.
 
-Beyond that the container is killed and starts again (`restart: unless-stopped`), and sign-ins of the moment are lost.
+With less than 2 GiB such an attack can restart the container. Beyond the measured numbers it can do so with 2 GiB, too.
+The container then starts again (`restart: unless-stopped`), and sign-ins of the moment are lost.
 Nothing in the container limits the number of connections. If Tesserarr is reachable from the internet, limit
 connections per client in your proxy.
 

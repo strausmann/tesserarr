@@ -8,7 +8,7 @@
 # (LimitRequestBody).
 #
 # PHP only works on complete requests and does not wait for the client to take its
-# answer: a body is read first (@no_length, @cut_off at the end), answers are collected (intercept).
+# answer: a body is read first (route @not_socket at the end), answers are collected (intercept).
 #
 # https://frankenphp.dev/docs/config
 # https://caddyserver.com/docs/caddyfile/options#timeouts
@@ -62,16 +62,11 @@
 	root /app/public
 
 	# The largest body any route takes is about 1.1 MiB (LimitRequestBody, ADR-0044). Every body
-	# is held in memory while it arrives (see @cut_off), so the limit stays close to that.
+	# is held in memory while it arrives (see route @not_socket), so the limit stays close to that.
 	# max_size also catches a body without Content-Length; a declared length above the limit is
 	# answered here without reading anything.
 	request_body {
 		max_size 1280KiB
-	}
-
-	@body_too_large expression `!path('/app', '/app/*') && {http.request.header.Content-Length} != "" && int({http.request.header.Content-Length}) > 1310720`
-	respond @body_too_large "request body too large" 413 {
-		close
 	}
 
 	# read_body cuts the body off after 10 s, but net/http then reads the rest
@@ -96,6 +91,10 @@
 	handle_errors {
 		import security_headers
 		header Content-Type "text/plain; charset=utf-8"
+		# An error without a status (an expression matcher that failed) would otherwise go out
+		# as 200 with the two placeholders as its text.
+		@no_status vars {err.status_code} ""
+		respond @no_status "500 Internal Server Error" 500
 		respond "{err.status_code} {err.status_text}"
 	}
 
@@ -148,23 +147,39 @@
 	}
 
 	# The request body is read completely before PHP gets the request: {http.request.body} reads it
-	# into memory (at most max_size above, within read_body), and the two matchers below read it. A
-	# declared length above max_size was answered above. The WebSocket paths are left alone.
+	# into memory (at most max_size above, within read_body). The WebSocket paths are left alone.
+	# "route" keeps the order of the lines.
 	# https://caddyserver.com/docs/caddyfile/concepts#placeholders
-	#
-	# A body without a declared length (chunked) is refused: Caddy keeps what it got and drops the
-	# read error, so one that broke off looks complete. Browsers, the satellite and the usual scripts
-	# declare the length; a proxy in front has to pass it on. Without a body the length may be
-	# missing (GET, DELETE); an empty one that took all of read_body did not end either.
-	@no_length expression `!path('/app', '/app/*') && {http.request.header.Content-Length} == "" && ({http.request.body} != "" || {http.request.duration_ms} >= 9000.0)`
-	respond @no_length "length required" 411 {
-		close
-	}
-	# A body shorter than declared (in bytes) broke off. Answered here and not by the app: with more
-	# such requests than PHP has threads, those waiting for one would never reach it.
-	@cut_off expression `!path('/app', '/app/*') && {http.request.header.Content-Length} != "" && size(bytes({http.request.body})) < int({http.request.header.Content-Length})`
-	respond @cut_off "incomplete request body" 408 {
-		close
+	@not_socket not path /app /app/*
+	route @not_socket {
+		# A declared length above the limit is answered without reading anything.
+		@body_too_large expression `{http.request.header.Content-Length} != "" && int({http.request.header.Content-Length}) > 1310720`
+		respond @body_too_large "request body too large" 413 {
+			close
+		}
+
+		# The first to read the body, and it has to be a "vars" matcher: it answers a body above
+		# max_size with 413. An expression matcher that hits the limit fails without a status.
+		# It matches no body (the value is an id made up for this request), so it only reads.
+		@over_limit vars {http.request.body} "{http.request.uuid}"
+		respond @over_limit 413
+
+		# A body without a declared length (chunked) is refused once it holds anything: Caddy keeps
+		# what it got and drops the read error, so one that broke off looks complete. Browsers, the
+		# satellite and the usual scripts declare the length; a proxy in front has to pass it on.
+		# An empty one, or one that broke off before its first byte, reaches PHP as no body; one
+		# that took all of read_body did not end either.
+		@no_length expression `{http.request.header.Content-Length} == "" && ({http.request.body} != "" || {http.request.duration_ms} >= 9000.0)`
+		respond @no_length "length required" 411 {
+			close
+		}
+
+		# A body shorter than declared (in bytes) broke off. Answered here and not by the app: with
+		# more such requests than PHP has threads, those waiting for one would never reach it.
+		@cut_off expression `{http.request.header.Content-Length} != "" && size(bytes({http.request.body})) < int({http.request.header.Content-Length})`
+		respond @cut_off "incomplete request body" 408 {
+			close
+		}
 	}
 
 	@shipped {

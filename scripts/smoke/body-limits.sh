@@ -14,7 +14,10 @@
 #                                              plus Connection: close, see docker/Caddyfile)
 #   4. 40 bodies that stop after one byte   (the server runs with 8 PHP threads here) -> /up still gets an answer at once: PHP only gets complete requests
 #   5. every one of those bodies after 10 s -> 408 from Caddy
-#   6. chunked body, ended or not           -> 411; DELETE without body -> the app
+#   6. chunked body with content, ended or not -> 411; DELETE without body -> the app
+#      a body that reads like a placeholder    -> reaches the app like any other
+#   7. every error the web server raises itself: its status and its exact text, never a
+#      placeholder; a chunked body above 1.25 MiB -> 413 (HTTP/1.1 and h2c)
 #
 # No database is needed: both stages answer before routing reaches one.
 set -euo pipefail
@@ -32,6 +35,18 @@ trap cleanup EXIT
 fail() {
     echo "FAIL: $*" >&2
     exit 1
+}
+
+# error_answer <what> <status> <text> <curl arguments...>: an answer the web server writes itself.
+# The text is compared as a whole, so a placeholder that was not filled in fails too.
+error_answer() {
+    local what="$1" status="$2" text="$3" got
+    shift 3
+    : >"$work/error.out"
+    got="$(curl --silent --output "$work/error.out" --write-out '%{http_code}' --max-time 20 "$@")" || true
+    [ "$got" = "$status" ] || fail "$what: expected $status, got $got $(head -c 200 "$work/error.out")"
+    [ "$(cat "$work/error.out")" = "$text" ] || fail "$what: expected the text '$text', got '$(head -c 200 "$work/error.out")'"
+    echo "ok: $what -> $status"
 }
 
 docker run -d --name "$name" -p 127.0.0.1::8080 \
@@ -117,7 +132,7 @@ echo "ok: /up answers while 40 bodies are on their way"
 # 5. What arrived of them is not acted on.
 wait
 for i in $(seq 1 40); do
-    [ "$(cat "$work/held-$i.code")" = 408 ] \
+    [ "$(cat "$work/held-$i.code")" = 408 ] && [ "$(cat "$work/held-$i.out")" = "incomplete request body" ] \
         || fail "body $i that stopped short: expected 408, got $(cat "$work/held-$i.code") $(cat "$work/held-$i.out")"
 done
 echo "ok: bodies that stopped short -> 408"
@@ -147,3 +162,50 @@ code="$({ sleep 9.3; cat "$work/non-ascii.json"; } 2>/dev/null \
 set -e
 [ "$code" != 000 ] && [ "$code" != 408 ] || fail "a complete non-ASCII body after 9 s: expected an answer of the app, got $code"
 echo "ok: a complete non-ASCII body after 9 s reaches the app"
+
+# Reading the body must let every body through, whatever it looks like.
+for body in '{http.request.uuid}' '{http.error.status_code}'; do
+    size="$(curl --silent --output /dev/null --write-out '%{size_download}' --max-time 5 \
+        -H 'Content-Type: application/x-www-form-urlencoded' --data-raw "$body" "$base/smoke")"
+    [ "$size" != 0 ] || fail "the body $body did not reach the app"
+done
+echo "ok: a body that reads like a placeholder reaches the app"
+
+# 7. Errors of the web server.
+too_large="413 Request Entity Too Large"
+error_answer "a declared length above 1.25 MiB" 413 "$too_large" \
+    -H 'Content-Type: application/octet-stream' --data-binary @"$work/over-limit" "$base/smoke"
+for path in /smoke /login /api/v1/smoke; do
+    error_answer "a chunked body above 1.25 MiB on $path" 413 "$too_large" -X POST \
+        -H 'Content-Type: application/octet-stream' -H 'Expect:' -T - "$base$path" <"$work/over-limit"
+    error_answer "a body without a length above 1.25 MiB over h2c on $path" 413 "$too_large" --http2-prior-knowledge \
+        -X POST -H 'Content-Type: application/octet-stream' -T - "$base$path" <"$work/over-limit"
+done
+error_answer "a chunked body over h1" 411 "length required" -X POST -H 'Transfer-Encoding: chunked' \
+    -H 'Content-Type: application/json' --data-binary '{"a":1}' "$base/api/v1/smoke"
+error_answer "a body without a length over h2c" 411 "length required" --http2-prior-knowledge -X POST \
+    -H 'Content-Type: application/json' -T - "$base/api/v1/smoke" <"$work/non-ascii.json"
+error_answer "a Content-Length that is no number" 400 "400 Bad Request" \
+    -H 'Content-Length: many' "$base/smoke"
+# curl itself sends no request above 1 MiB, so this one is written to the socket.
+python3 - "$port" >"$work/large-header.out" <<'PY'
+import socket, sys
+
+sock = socket.create_connection(("127.0.0.1", int(sys.argv[1])), timeout=20)
+try:
+    sock.sendall(b"GET /smoke HTTP/1.1\r\nHost: localhost\r\nX-Large: " + b"a" * 1060000 + b"\r\n\r\n")
+except OSError:
+    pass  # the server may answer and close before it has everything
+answer = b""
+try:
+    while chunk := sock.recv(4096):
+        answer += chunk
+except OSError:
+    pass
+head, _, text = answer.partition(b"\r\n\r\n")
+print(head.split(b"\r\n")[0].decode(), text.decode(), sep="|")
+PY
+[ "$(cat "$work/large-header.out")" = "HTTP/1.1 431 Request Header Fields Too Large|431 Request Header Fields Too Large" ] \
+    || fail "headers above 1 MiB: expected 431, got $(head -c 200 "$work/large-header.out")"
+echo "ok: headers above 1 MiB -> 431"
+error_answer "the WebSocket path without Reverb" 502 "502 Bad Gateway" "$base/app/smoke"
