@@ -104,6 +104,11 @@ into these; a higher one has no effect.
 
 A request address above 8 KiB is answered with `414`, and a `Referer` header above 2 KiB is ignored.
 
+A body sent as JSON that is none is refused with `400` (`invalid_json`) before anything happens. A body above 64 KiB on
+one of the routes with a larger limit also gets `400` when it nests deeper than 32 levels (`invalid_json`) or holds more
+than 20,000 objects and lists or 100,000 entries (`json_too_complex`). In the interface, a `413`, `414` or `415` shows as a short notice,
+and what you typed stays.
+
 ## Check it
 
 ```bash

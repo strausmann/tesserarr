@@ -13,7 +13,7 @@ Tesserarr speichert so wenig Personendaten wie möglich, und was es speichert, l
 | Adresse, die ein Anmeldeanbieter gemeldet hat | `identities.email` | genauso verschlüsselt |
 | PGP-Schlüssel für verschlüsselte Mails | `users.pgp_public_key` | genauso verschlüsselt |
 | Mails in der Warteschlange (der Bestätigungslink, später Einladungen) | `jobs`, `failed_jobs` | der Auftrag ist mit `APP_KEY` verschlüsselt; Aufträge leben kurz |
-| Sitzungen (ein Formular mit Eingabefehler behält seine Eingaben dort) | `sessions` | verschlüsselt mit `APP_KEY` (`SESSION_ENCRYPT`, standardmäßig an) |
+| Sitzungen | `sessions` | verschlüsselt mit `APP_KEY` (`SESSION_ENCRYPT`, standardmäßig an) |
 
 Der Fingerabdruck eines PGP-Schlüssels wird nicht im Klartext gespeichert: Er führt zum Schlüssel auf einem
 Schlüsselserver und dort zu Name und Adresse. Was *Mein Konto* über einen Schlüssel zeigt (Fingerabdruck, Ablauf), wird
@@ -110,7 +110,8 @@ Die Mail liefert ein echter Queue-Worker aus. Nach jedem Schritt sucht der Test:
 - **Nach der Adresse in drei weiteren Gestalten**: URL-kodiert und als Base64 an jeder der drei Stellen, an denen sie in
   einer Dreiergruppe von Bytes beginnen kann. Die Tabelle der Sitzungen legt ihre Nutzlast als Base64 ab.
 - **In jeder gespeicherten Sitzung, entschlüsselt**, so wie die Anwendung sie mit ihrem Schlüssel liest. Ein
-  fehlgeschlagenes Formular legt seine Eingabe in die Sitzung. Die Frage ist also, was eine geöffnete Sitzung sagt.
+  fehlgeschlagenes Formular legt seine Meldungen in die Sitzung (keine Eingabe). Die Frage ist also, was eine geöffnete
+  Sitzung sagt.
 - **In jedem Protokoll**: den Protokolldateien, den Kanälen, die ein Container zeigt, und dem, was der Queue-Worker
   ausgegeben hat.
 
@@ -118,8 +119,8 @@ Ein Treffer an irgendeiner Stelle lässt den Test scheitern. Er nennt den Schrit
 Protokoll) und die Gestalt.
 
 Ein Anzeigename wird nur in den Sitzungen, der Warteschlange und dem Zwischenspeicher gesucht, und nur als gespeicherter
-Text. Die Benutzerliste hält ihn absichtlich im Klartext, und ein Formular zeigt ihn nach einem Fehler wieder an,
-eine entschlüsselte Sitzung darf ihn also enthalten. Eine gespeicherte Sitzung darf es nicht.
+Text. Die Benutzerliste hält ihn absichtlich im Klartext, deshalb wird er in einer entschlüsselten Sitzung nicht
+gesucht. Eine gespeicherte Sitzung darf ihn nicht enthalten.
 
 Der Lauf nutzt die Einstellungen des Betriebs: die Datenbank als Warteschlange, Sitzungsspeicher und Zwischenspeicher,
 verschlüsselte Sitzungen und Protokollstufe `debug`. Die Vorgaben des Test-Kits würden diese Tabellen leer lassen, und
@@ -127,8 +128,7 @@ eine Suche in leeren Tabellen beweist nichts.
 
 Jeder Schutz wurde außerdem einmal weggenommen, um zu sehen, dass der Test aus dem richtigen Grund rot wird. Das waren
 die Verschlüsselung der Anbieter-Adresse, der verschlüsselte Queue-Auftrag, die Übersetzung eines Zustellfehlers und die
-Schwärzung in einem Protokollkanal. Bei den Sitzungen waren es der Filter, der eine Adresse aus der zurückgespielten
-Eingabe hält, und die Verschlüsselung der Sitzung selbst.
+Schwärzung in einem Protokollkanal. Bei den Sitzungen war es die Verschlüsselung der Sitzung selbst.
 
 Was der Test nicht sieht: einen Wert, den ein Angreifer im Speicher der laufenden Anwendung findet, und ein Geheimnis an
 einer Stelle, durch die der Test nicht läuft. Ein neuer Ablauf, der eine Adresse verarbeitet, gehört in diesen Test.

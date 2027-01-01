@@ -36,6 +36,12 @@ there, not here. Each release adds the variables of its features to this page.
 | `REVERB_ALLOWED_ORIGINS` | the origin of `APP_URL` | Whose pages may open a socket, comma-separated. An entry with `://` is an origin and has to match scheme, host and port (`https://media.example.org`); a bare host name or pattern (`*.example.org`) allows every scheme and port; `*` allows every page. A socket without an `Origin` is refused. |
 | `REVERB_APP_MAX_CONNECTIONS` | `500` | Open sockets the server accepts at once, over all pages and tabs; a page beyond that polls. |
 | `REVERB_APP_RATE_LIMITING_ENABLED`, `REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS` | `true`, `120` | How many messages one socket may send in 60 seconds; a page sends its subscriptions and a keep-alive now and then. |
+| `REVERB_APP_PING_INTERVAL` | `5` | Seconds of silence after which a socket is pinged at the next round (every 60 s); one that has not answered by the round after is closed, so a dead socket is gone after about two minutes. |
+
+The connection limit counts every socket, not per account or address. Somebody who has signed in once knows the app key
+and can hold all of them with sockets that answer the pings. The other pages then poll: updates arrive later, nothing is
+lost. Restarting the `reverb` container closes all sockets; after removing an account you distrust, also set new values
+for `REVERB_APP_KEY` and `REVERB_APP_SECRET` and restart the containers.
 
 The `reverb` container reads the database: before it accepts a subscription it checks that the account may still have the
 channel. Give it the same database settings as the `web` container. It needs nothing else of the secrets: `deploy/compose.yaml`

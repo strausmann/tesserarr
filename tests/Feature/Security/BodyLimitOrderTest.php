@@ -13,9 +13,12 @@ use App\Http\Middleware\LimitRequestAddress;
 use App\Http\Middleware\LimitRequestBody;
 use App\Http\Middleware\NormaliseInput;
 use App\Http\Middleware\RejectInvalidUtf8;
+use App\Http\Middleware\RequireConfirmation;
+use App\Http\Throttle\AddressThrottle;
 use App\Mfa\SecurityAction;
 use App\Models\User;
 use Illuminate\Auth\Middleware\Authenticate;
+use Illuminate\Auth\Middleware\Authorize;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Foundation\Http\Middleware\InvokeDeferredCallbacks;
 use Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance;
@@ -25,11 +28,11 @@ use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Middleware\ValidatePathEncoding;
 use Illuminate\Http\Middleware\ValidatePostSize;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Route;
 use Inertia\Middleware\EnsureDeferredCallbacksRun;
 use Laravel\Sanctum\Sanctum;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
-use Symfony\Component\HttpFoundation\Response;
 use Tests\Support;
 
 /*
@@ -65,7 +68,9 @@ it('lets no middleware that reads the body run before the limit', function () {
     }
 });
 
-it('puts the sign-in check of every route with a larger limit before the limit', function () {
+it('puts the sign-in, the throttle and the permission check of every route with a larger limit before the limit', function () {
+    // Routes of the signed-in account's own data: there is no permission to check.
+    $ownAccount = ['account.pgp-key'];
     $checked = 0;
     foreach (Route::getRoutes()->getRoutes() as $route) {
         $own = LimitRequestBody::ownLimit($route);
@@ -73,18 +78,37 @@ it('puts the sign-in check of every route with a larger limit before the limit',
             continue;
         }
         $stack = array_map(fn ($m) => is_string($m) ? $m : '', app('router')->gatherRouteMiddleware($route));
-        $limit = null;
-        $signIn = null;
-        foreach ($stack as $position => $middleware) {
-            if (str_starts_with($middleware, LimitRequestBody::class.':')) {
-                $limit = $position;
+        $first = function (string ...$classes) use ($stack): ?int {
+            foreach ($stack as $position => $middleware) {
+                foreach ($classes as $class) {
+                    if ($middleware === $class || str_starts_with($middleware, $class.':')) {
+                        return $position;
+                    }
+                }
             }
-            if (str_starts_with($middleware, Authenticate::class)) {
-                $signIn ??= $position;
+
+            return null;
+        };
+        $name = (string) $route->getName();
+        $limit = $first(LimitRequestBody::class);
+        $checks = [
+            'sign-in' => $first(Authenticate::class),
+            'throttle' => $first(AddressThrottle::class, ThrottleRequests::class),
+            'permission' => $first(Authorize::class),
+        ];
+        if (in_array($name, $ownAccount, true)) {
+            unset($checks['permission']);
+        }
+        foreach ($checks as $what => $position) {
+            expect($position)->not->toBeNull("{$name} has no {$what} check")
+                ->and($position)->toBeLessThan($limit, "{$name} decodes before the {$what} check");
+        }
+        // The confirmation admits a held body before it resolves the form request: it must come after the throttle.
+        foreach ($stack as $position => $middleware) {
+            if (str_starts_with($middleware, RequireConfirmation::class.':')) {
+                expect($checks['throttle'])->toBeLessThan($position, "{$name} admits before the throttle");
             }
         }
-        expect($signIn)->not->toBeNull("{$route->getName()} has no sign-in check")
-            ->and($signIn)->toBeLessThan($limit, "{$route->getName()} decodes before the sign-in");
         $checked++;
     }
 
@@ -94,16 +118,6 @@ it('puts the sign-in check of every route with a larger limit before the limit',
 it('uses the request class that holds large bodies back', function () {
     expect((string) file_get_contents(public_path('index.php')))->toContain('IncomingRequest::capture()');
 });
-
-/** The request as public/index.php builds it: the test client would build the framework's own class. */
-function asTheServerBuildsIt(string $method, string $uri, string $content, array $server = []): Response
-{
-    $symfony = SymfonyRequest::create($uri, $method, server: $server + [
-        'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', 'CONTENT_LENGTH' => (string) strlen($content),
-    ], content: $content);
-
-    return app(Kernel::class)->handle(IncomingRequest::createFromBase($symfony));
-}
 
 it('keeps a large JSON body undecoded and empty until it is admitted', function () {
     $large = '{"pad":"'.str_repeat('a', 70_000).'"}';
@@ -155,7 +169,7 @@ it('answers a large body without decoding it wherever it is not allowed', functi
 it('refuses a request address above 8 KiB and drops a long Referer', function () {
     Route::get('/_probe/address', fn (Request $request) => response()->json(['referer' => $request->headers->get('Referer')]));
 
-    $this->get('/_probe/address?x='.str_repeat('a', 9_000))->assertStatus(414)->assertJson(['error' => 'uri_too_long']);
+    $this->getJson('/_probe/address?x='.str_repeat('a', 9_000))->assertStatus(414)->assertJson(['error' => 'uri_too_long']);
     $this->get('/_probe/address?x='.str_repeat('a', 7_000))->assertOk();
     $this->get('/_probe/address', ['Referer' => url('/').'?x='.str_repeat('a', 3_000)])->assertOk()->assertExactJson(['referer' => null]);
     $this->get('/_probe/address', ['Referer' => url('/account')])->assertExactJson(['referer' => url('/account')]);

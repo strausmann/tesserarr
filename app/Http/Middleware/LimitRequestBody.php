@@ -9,6 +9,7 @@ namespace App\Http\Middleware;
 
 use App\Http\IncomingRequest;
 use Closure;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Route;
@@ -40,6 +41,18 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 final class LimitRequestBody
 {
     public const DEFAULT_LIMIT = 65_536;
+
+    /**
+     * Bounds of a body above the default, which only a route with its own limit decodes: nesting, and the number of
+     * objects and lists, each of which costs memory of its own. The largest real bodies (500 folders of an index, a
+     * job result of 256 KiB) nest a few levels and hold some thousand of them.
+     */
+    public const MAX_DEPTH = 32;
+
+    public const MAX_CONTAINERS = 20_000;
+
+    /** Entries of all lists and objects together: a flat list of numbers weighs far more decoded than sent. */
+    public const MAX_ENTRIES = 100_000;
 
     public const ALIAS = 'limit.body';
 
@@ -100,6 +113,11 @@ final class LimitRequestBody
             return self::reject('payload_too_large', Response::HTTP_REQUEST_ENTITY_TOO_LARGE);
         }
 
+        // A held body is checked when it is admitted, behind the sign-in.
+        if (! $ownRoute && $request->isJson() && ! ($request instanceof IncomingRequest && $request->isHeld())) {
+            self::refuseUnreadableJson((string) $request->getContent());
+        }
+
         // Behind the sign-in of the route.
         if ($ownRoute) {
             self::admit($request);
@@ -116,8 +134,37 @@ final class LimitRequestBody
     public static function admit(Request $request): void
     {
         if ($request instanceof IncomingRequest && $request->isHeld()) {
+            if ($request->isJson()) {
+                self::refuseUnreadableJson((string) $request->getContent(), self::MAX_DEPTH, self::MAX_CONTAINERS);
+            }
             $request->admit();
             app(NormaliseInput::class)->handle($request, static fn (): Response => new Response);
+        }
+    }
+
+    /**
+     * A body sent as JSON that is none would read as empty and act with the default of every field: refused before
+     * anything happens. An empty body stays one without fields.
+     *
+     * @param  positive-int  $depth
+     *
+     * @throws HttpResponseException
+     */
+    private static function refuseUnreadableJson(string $content, int $depth = 512, ?int $containers = null): void
+    {
+        $content = trim($content);
+        if ($content === '') {
+            return;
+        }
+        if (($content[0] !== '{' && $content[0] !== '[') || ! json_validate($content, $depth)) {
+            throw new HttpResponseException(self::reject('invalid_json', Response::HTTP_BAD_REQUEST));
+        }
+        if ($containers !== null) {
+            // Brackets inside strings do not count: take the strings out first.
+            $bare = preg_replace('/"(?>[^"\\\\]++|\\\\.)*+"/', '', $content);
+            if ($bare === null || substr_count($bare, '{') + substr_count($bare, '[') > $containers || substr_count($bare, ',') > self::MAX_ENTRIES) {
+                throw new HttpResponseException(self::reject('json_too_complex', Response::HTTP_BAD_REQUEST));
+            }
         }
     }
 

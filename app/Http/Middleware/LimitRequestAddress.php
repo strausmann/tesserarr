@@ -25,7 +25,13 @@ final class LimitRequestAddress
     public function handle(Request $request, Closure $next): Response
     {
         if (strlen($request->getRequestUri()) > self::MAX_URI) {
-            return response()->json(['error' => 'uri_too_long'], Response::HTTP_REQUEST_URI_TOO_LONG);
+            // A browser that opens the address itself gets a sentence, everything else the code.
+            if ($request->is('api/*') || $request->expectsJson() || $request->headers->has('X-Inertia')) {
+                return response()->json(['error' => 'uri_too_long'], Response::HTTP_REQUEST_URI_TOO_LONG);
+            }
+            $text = __('request.address_too_long', [], $request->getPreferredLanguage(['en', 'de']) ?? 'en');
+
+            return response((string) $text, Response::HTTP_REQUEST_URI_TOO_LONG, ['Content-Type' => 'text/plain; charset=utf-8']);
         }
 
         $referer = $request->headers->get('Referer');

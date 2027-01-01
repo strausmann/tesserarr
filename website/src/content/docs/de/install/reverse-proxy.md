@@ -110,6 +110,11 @@ Eine Proxy-Grenze unter 2 MiB schneidet diese ab; eine höhere bewirkt nichts.
 
 Eine Anfrageadresse über 8 KiB wird mit `414` beantwortet, ein `Referer`-Kopf über 2 KiB wird nicht beachtet.
 
+Ein als JSON gesendeter Körper, der keines ist, wird mit `400` (`invalid_json`) abgelehnt, bevor etwas geschieht. Ein
+Körper über 64 KiB auf einer der Routen mit höherer Grenze bekommt auch dann `400`, wenn er tiefer als 32 Ebenen
+verschachtelt ist (`invalid_json`) oder mehr als 20.000 Objekte und Listen oder 100.000 Einträge enthält (`json_too_complex`). In der
+Oberfläche erscheint bei `413`, `414` oder `415` ein kurzer Hinweis, und deine Eingaben bleiben stehen.
+
 ## Prüfe es
 
 ```bash

@@ -91,7 +91,9 @@ return [
                     is_string($named = env('REVERB_ALLOWED_ORIGINS')) ? $named : null,
                     is_string($url = env('APP_URL')) ? $url : null,
                 ),
-                'ping_interval' => env('REVERB_APP_PING_INTERVAL', 60),
+                // A socket silent for this long is pinged at the next round (every 60 s) and closed at the one after when no
+                // answer came: a dead one is gone after about two minutes (60 s would mean up to three).
+                'ping_interval' => env('REVERB_APP_PING_INTERVAL', 5),
                 'activity_timeout' => env('REVERB_APP_ACTIVITY_TIMEOUT', 30),
                 // Enough for a household with many open tabs; the server answers further ones with an error and the page polls.
                 'max_connections' => env('REVERB_APP_MAX_CONNECTIONS', 500),

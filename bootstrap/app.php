@@ -32,6 +32,7 @@ use App\Mfa\KeepRequiredSecondFactor;
 use App\Providers\AppServiceProvider;
 use App\Runtime\InstanceRole;
 use App\Runtime\RoleBoot;
+use Illuminate\Auth\Middleware\Authorize;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Database\QueryException;
@@ -103,6 +104,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(NoteUntrustedProxy::class);
         // Notes requests that arrive as http although APP_URL is https (self-test check "https").
         $middleware->append(NoteInsecureRequest::class);
+
+        // The limit of a route admits a held body (IncomingRequest): behind the sign-in, the throttle and the permission
+        // check of the route (ADR-0044).
+        $middleware->appendToPriorityList(Authorize::class, LimitRequestBody::class);
 
         $middleware->alias([
             // The framework's throttle, keyed by an HMAC of the address for a guest (ADR-0024, point 4).

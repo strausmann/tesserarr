@@ -76,5 +76,7 @@ it('limits the connections and messages of the live-update server unless the env
     expect($app['max_connections'])->toBe(500)
         ->and($app['rate_limiting']['enabled'])->toBeTrue()
         ->and($app['rate_limiting']['max_attempts'])->toBe(120)
-        ->and($app['rate_limiting']['terminate_on_limit'])->toBeFalse();
+        ->and($app['rate_limiting']['terminate_on_limit'])->toBeFalse()
+        // Rounds come every 60 s: ping at one, close at the next, so a dead socket goes after about two minutes.
+        ->and($app['ping_interval'])->toBeLessThanOrEqual(30);
 });
