@@ -13,16 +13,21 @@ declare(strict_types=1);
 | `hang` accepts the connection and never answers; `defer` refuses the recipient with 451 (try again later).
 | `greet421` and `greet554` refuse the session with that code in the greeting. `auth535` and `auth454` offer AUTH
 | and answer every attempt with that code.
-| It binds to a free port on 127.0.0.1 and writes the port to <port file>.
+| It binds to a free port on 127.0.0.1 and writes the port to <port file>. Both files appear with their content
+| complete: the test takes their existence as the sign to read them.
 */
 
 [$self, $portFile, $mode, $outFile] = $argv;
+$publish = function (string $path, string $content): void {
+    file_put_contents($path.'.part', $content);
+    rename($path.'.part', $path);
+};
 $server = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
 if ($server === false) {
     exit(1);
 }
 $name = (string) stream_socket_get_name($server, false);
-file_put_contents($portFile, substr($name, (int) strrpos($name, ':') + 1));
+$publish($portFile, substr($name, (int) strrpos($name, ':') + 1));
 
 $client = @stream_socket_accept($server, 30);
 if ($client === false) {
@@ -45,7 +50,7 @@ while (($line = fgets($client)) !== false) {
     $command = strtoupper(substr(trim($line), 0, 4));
     if ($data !== null) {
         if (rtrim($line, "\r\n") === '.') {
-            file_put_contents($outFile, $data);
+            $publish($outFile, $data);
             $data = null;
             $say('250 2.0.0 queued as EXAMPLE1');
 
