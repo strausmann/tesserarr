@@ -233,6 +233,24 @@ return Application::configure(basePath: dirname(__DIR__))
             return back(303)->withErrors(['busy' => $message]);
         });
 
+        // A statement ran into the time limit of a web request (ADR-0045, SQLSTATE 57014). A page that was only read
+        // answers with a page of its own: going back could lead to itself.
+        $exceptions->render(function (QueryException $e, Request $request) {
+            if ((string) $e->getCode() !== '57014') {
+                return null;
+            }
+            $message = __('request.too_slow');
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return response()->json(['error' => 'too_slow', 'message' => $message], 503, ['Retry-After' => '30']);
+            }
+            if ($request->isMethodSafe()) {
+                return response()->view('errors.too-slow', [], 503, ['Retry-After' => '30']);
+            }
+            Inertia::flash('toast', ['type' => 'error', 'message' => $message]);
+
+            return back(303)->withErrors(['busy' => $message]);
+        });
+
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

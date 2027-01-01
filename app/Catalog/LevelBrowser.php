@@ -131,7 +131,7 @@ final class LevelBrowser
             ? $this->encode('b', $sort, $this->values($first, $order)) : null;
 
         return new LevelPage(
-            $this->entries($share, $path, array_values($rows->all()), $withRules),
+            $this->entries($share, array_values($rows->all()), $withRules),
             $total,
             $nextCursor,
             $previousCursor,
@@ -143,9 +143,9 @@ final class LevelBrowser
      * @param  list<FolderIndex>  $rows
      * @return list<LevelEntry>
      */
-    private function entries(MediaShare $share, string $path, array $rows, bool $withRules): array
+    private function entries(MediaShare $share, array $rows, bool $withRules): array
     {
-        $states = $withRules ? $this->rules->statesFor($share, array_map(fn (FolderIndex $row) => $row->path, $rows), $path) : [];
+        $states = $withRules ? $this->rules->statesFor($share, array_map(fn (FolderIndex $row) => $row->path, $rows)) : [];
         $entries = [];
         foreach ($rows as $row) {
             $full = $row->getAttribute('visibility') === 'full';

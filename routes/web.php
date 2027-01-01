@@ -112,7 +112,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
     // The friend's home: what is shared with them (Friend-Home.dc.html). The
     // shares in it arrive with task 21a; the own tokens are listed by name.
-    Route::get('shared', FriendHomeController::class)->middleware('can:catalog.browse')->name('friend.home');
+    Route::get('shared', FriendHomeController::class)->middleware(['can:catalog.browse', 'throttle:120,1,friend.home'])->name('friend.home');
 
     // My account (Account.dc.html, task 8a): self-service, no permission.
     Route::get('account', [AccountController::class, 'show'])->name('account');

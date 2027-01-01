@@ -27,6 +27,17 @@ description: First checks when something does not work.
 
 This page grows with every release.
 
+## This took too long and was stopped
+
+One statement of a page or API request may take 20 seconds in the database. After that the database stops it and the
+answer is `503` with this message; a form goes back with it. Migrations, restore, queue workers and the scheduler have
+no such limit. If it happens again and again, the database is overloaded or the machine too slow for the size of the
+catalog: look at the log of the `web` container (`SQLSTATE[57014]`) and at what else the database is doing.
+
+Behind PgBouncer the web server cannot connect at first (`unsupported startup parameter in options:
+statement_timeout`, in every pool mode): add `ignore_startup_parameters = statement_timeout` to `pgbouncer.ini`; the
+20-second limit then does not apply there.
+
 ## Check it
 
 ```bash

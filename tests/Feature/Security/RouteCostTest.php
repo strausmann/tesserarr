@@ -72,7 +72,6 @@ const WITHOUT_THROTTLE = [
     'catalog.index' => SHOWS,
     'dashboard' => SHOWS,
     'home' => 'a redirect to the start page of the account',
-    'friend.home' => SHOWS,
     'tokens.index' => SHOWS,
     'setup.wizard' => SHOWS,
     'setup.dismiss' => WRITES,
