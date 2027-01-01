@@ -30,7 +30,7 @@ jobs:
   php:
     name: PHP — lint, static analysis, test
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:18.7-trixie@sha256:c699303802144847d238196173655dbbecf7a96aeca1565f2b02eb671a1f0b6b

@@ -3,13 +3,17 @@
 
 # Tesserarr web server (FrankenPHP = Caddy + PHP).
 #
-# Body limit, first stage: Caddy rejects bodies above 2 MiB with 413 and gives
-# a client 10 s to send the body (against slow-body attacks). The application
-# adds a second, tighter stage for /api/* and /auth/* (LimitRequestBody).
+# Body limit, first stage: Caddy rejects bodies above 1.25 MiB with 413 and gives
+# a client 10 s to send the body. The application adds a second, tighter stage
+# (LimitRequestBody).
+#
+# PHP only works on complete requests and does not wait for the client to take its
+# answer, see "intercept" and "@body_read" at the end.
 #
 # https://frankenphp.dev/docs/config
 # https://caddyserver.com/docs/caddyfile/options#timeouts
 # https://caddyserver.com/docs/caddyfile/directives/request_body
+# https://caddyserver.com/docs/caddyfile/directives/intercept
 
 {
 	skip_install_trust
@@ -44,22 +48,23 @@
 {$SERVER_NAME::8080} {
 	root /app/public
 
-	# max_size cuts the body off at 2 MiB while it is read, but PHP does not
-	# pass that read error on as a status. A declared Content-Length above the
-	# limit is therefore answered here, before PHP starts.
+	# The largest body any route takes is about 1.1 MiB (LimitRequestBody, ADR-0044). Every body
+	# is held in memory while it arrives (see @body_read), so the limit stays close to that.
+	# max_size also catches a body without Content-Length; a declared length above the limit is
+	# answered here without reading anything.
 	request_body {
-		max_size 2MiB
+		max_size 1280KiB
 	}
 
-	@body_too_large expression `{http.request.header.Content-Length} != "" && int({http.request.header.Content-Length}) > 2097152`
+	@body_too_large expression `{http.request.header.Content-Length} != "" && int({http.request.header.Content-Length}) > 1310720`
 	respond @body_too_large "request body too large" 413 {
 		close
 	}
 
 	# read_body cuts the body off after 10 s, but net/http then reads the rest
 	# of an unread body before it writes the response, with the read deadline
-	# already cleared: a client sending one byte per second would hold the
-	# PHP thread until it is done. "Connection: close" makes net/http skip
+	# already cleared: a client sending one byte per second would keep the
+	# connection until it is done. "Connection: close" makes net/http skip
 	# that read and close the connection after the response.
 	@has_body not method GET HEAD OPTIONS
 	header @has_body Connection close
@@ -110,5 +115,29 @@
 
 	{$CADDY_SERVER_EXTRA_DIRECTIVES}
 
-	php_server
+	# A PHP thread serves one request from its first to its last byte, and there are few of them
+	# (two per CPU core). Clients that send or read slowly, or not at all, must not hold them.
+	#
+	# The answer of PHP is collected here and sent once PHP is done with it. Files of public/ are
+	# not collected, they never take a PHP thread; the socket above is a stream.
+	# https://caddyserver.com/docs/caddyfile/directives/intercept
+	@from_php {
+		not path /app /app/*
+		not {
+			file {path}
+			not path *.php
+		}
+	}
+	intercept @from_php {
+		@any status 2xx 3xx 4xx 5xx
+		handle_response @any {
+		}
+	}
+
+	# The request body is read completely before PHP gets the request: {http.request.body} reads it
+	# into memory (at most max_size above, within read_body). The comparison never matches, so
+	# "not" is always true; what counts is that it reads. A body above max_size is a 413 here.
+	# https://caddyserver.com/docs/caddyfile/concepts#placeholders
+	@body_read not vars {http.request.body} "tesserarr:never"
+	php_server @body_read
 }

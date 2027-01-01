@@ -96,11 +96,16 @@ Limits per address count one *source*, and the address is put in one form first:
 
 The counters hold only a keyed hash of the address, never the address itself.
 
-Request bodies are limited twice: the image's web server refuses bodies above 2 MiB, and the application refuses bodies
+Request bodies are limited twice: the image's web server refuses bodies above 1.25 MiB, and the application refuses bodies
 above 64 KiB with `413`, on every address and before it reads them. A few routes take more, each behind its sign-in: an
 invitation or your own PGP key 80 KiB, a satellite's job result 270 000 bytes, the logo of a sign-in provider 272 KiB,
-and index batches, bulk changes of shares and the import from Plex up to about 1.1 MiB. A proxy limit below 2 MiB cuts
+and index batches, bulk changes of shares and the import from Plex up to about 1.1 MiB. A proxy limit below 1.25 MiB cuts
 into these; a higher one has no effect.
+
+The web server reads a request completely before PHP starts on it and collects the answer before sending it, so a slow
+connection does not keep PHP busy. A body has 10 seconds to arrive; if less than the declared length has arrived by then,
+the request is answered with `400` (`incomplete_body`) or the connection is closed. Bodies are held in memory meanwhile,
+so limit the number of connections per client in your proxy if Tesserarr is reachable from the internet.
 
 A request address above 8 KiB is answered with `414`, and a `Referer` header above 2 KiB is ignored.
 

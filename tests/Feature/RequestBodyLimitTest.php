@@ -58,6 +58,27 @@ it('rejects a declared Content-Length above 64 KiB without reading the body', fu
         ->assertStatus(413);
 });
 
+// The web server gives a client 10 s for its body and passes on what arrived by then.
+it('refuses a body that is shorter than it was announced, without acting on it', function (string $type, string $content) {
+    Route::post('/_probe/short', fn () => abort(500, 'must not run'));
+
+    $this->call('POST', '/_probe/short', server: ['CONTENT_TYPE' => $type, 'CONTENT_LENGTH' => '100'], content: $content)
+        ->assertStatus(400)
+        ->assertExactJson(['error' => 'incomplete_body']);
+})->with([
+    'a JSON body that still parses' => ['application/json', '{"a":1}'],
+    'a form' => ['application/x-www-form-urlencoded', 'a=1'],
+    'nothing at all' => ['application/x-www-form-urlencoded', ''],
+]);
+
+it('takes a body without an announced length as it is', function () {
+    Route::post('/_probe/short', fn () => response()->json(['a' => request()->input('a')]));
+
+    $this->call('POST', '/_probe/short', server: ['CONTENT_TYPE' => 'application/json', 'CONTENT_LENGTH' => ''], content: '{"a":1}')
+        ->assertOk()
+        ->assertExactJson(['a' => 1]);
+});
+
 it('applies the 64 KiB limit to /auth paths', function () {
     Route::post('/auth/_probe', fn () => abort(500, 'must not run'));
 

@@ -18,7 +18,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
- * Second stage of the body limit (the first is Caddy's request_body max_size of 2 MiB): 64 KiB for every path and
+ * Second stage of the body limit (the first is Caddy's request_body max_size of 1.25 MiB): 64 KiB for every path and
  * method, and the only larger limits are those a route declares (ADR-0044). It runs before anything that walks or
  * decodes the body.
  *
@@ -113,6 +113,12 @@ final class LimitRequestBody
             return self::reject('payload_too_large', Response::HTTP_REQUEST_ENTITY_TOO_LARGE);
         }
 
+        // The web server gives a client 10 s for its body and passes on what arrived by then. Less than the declared
+        // length is not a body to act on. PHP reads a multipart body itself, so there is nothing to measure.
+        if (! $multipart && $this->shortOfDeclared($request)) {
+            return self::reject('incomplete_body', Response::HTTP_BAD_REQUEST);
+        }
+
         // A held body is checked when it is admitted, behind the sign-in.
         if (! $ownRoute && $request->isJson() && ! ($request instanceof IncomingRequest && $request->isHeld())) {
             self::refuseUnreadableJson((string) $request->getContent());
@@ -191,6 +197,13 @@ final class LimitRequestBody
     private static function declaredLength(Request $request): ?string
     {
         return $request->headers->get('Content-Length');
+    }
+
+    private function shortOfDeclared(Request $request): bool
+    {
+        $declared = self::declaredLength($request);
+
+        return is_numeric($declared) && (int) $declared > 0 && strlen((string) $request->getContent()) < (int) $declared;
     }
 
     private function isMultipart(Request $request): bool

@@ -102,11 +102,17 @@ Grenzen je Adresse zählen eine *Quelle*, und die Adresse wird vorher in eine ei
 
 Die Zähler enthalten nur einen Hash der Adresse mit einem Schlüssel, nie die Adresse selbst.
 
-Anfragekörper sind zweifach begrenzt: Der Webserver im Image weist Körper über 2 MiB ab, die Anwendung Körper über
+Anfragekörper sind zweifach begrenzt: Der Webserver im Image weist Körper über 1,25 MiB ab, die Anwendung Körper über
 64 KiB mit `413`, unter jeder Adresse und bevor sie sie liest. Einige Routen nehmen mehr, jede hinter ihrer Anmeldung:
 eine Einladung oder dein eigener PGP-Schlüssel 80 KiB, das Ergebnis eines Satelliten-Auftrags 270 000 Byte, das Logo
 eines Anmeldeanbieters 272 KiB und Index-Pakete, Sammeländerungen an Freigaben und der Import aus Plex bis etwa 1,1 MiB.
-Eine Proxy-Grenze unter 2 MiB schneidet diese ab; eine höhere bewirkt nichts.
+Eine Proxy-Grenze unter 1,25 MiB schneidet diese ab; eine höhere bewirkt nichts.
+
+Der Webserver liest eine Anfrage vollständig, bevor PHP sie bekommt, und sammelt die Antwort ein, bevor er sie sendet,
+sodass eine langsame Verbindung PHP nicht beschäftigt. Ein Körper hat 10 Sekunden, um anzukommen; ist bis dahin weniger
+als die angekündigte Länge da, wird die Anfrage mit `400` (`incomplete_body`) beantwortet oder die Verbindung
+geschlossen. So lange liegen die Körper im Arbeitsspeicher. Ist Tesserarr aus dem Internet erreichbar, begrenze deshalb
+in deinem Proxy die Zahl der Verbindungen je Client.
 
 Eine Anfrageadresse über 8 KiB wird mit `414` beantwortet, ein `Referer`-Kopf über 2 KiB wird nicht beachtet.
 
