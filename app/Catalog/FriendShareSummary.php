@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  *
  *  - which shares: GrantGate::visibleShares(), once;
  *  - which folders: GrantGate::scopeVisible(), once per share, and the sums
- *    run on that query as a CTE. A folder the account sees by name only
+ *    run on that query as a CTE (its column `rule_root` marks the rule folders). A folder the account sees by name only
  *    (`path`) is not a granted folder: it is not counted and weighs nothing.
  *    The class reads no folder any other way.
  *
@@ -131,18 +131,29 @@ final class FriendShareSummary
             return ['folders' => 0, 'size' => 0, 'new' => 0, 'changed' => null, 'hit' => false];
         }
 
+        // A root of the shared level: a full folder that is the path of a rule, or whose parent the index does not
+        // hold (any other full folder lies inside a full one). The folders inside the roots are counted by one
+        // grouping of both, so the work grows with the folders, not with folders times roots.
         $sql = 'with v as ('.$scoped->toSql().'), '
-            ."r as (select a.path, a.sort_size from v a where a.visibility = 'full' "
-            ."and not exists (select 1 from v p where p.path = a.parent_path and p.visibility = 'full')) "
+            ."f as (select path, parent_path, name, sort_size, sort_mtime, first_seen_at, rule_root from v where visibility = 'full'), "
+            .'r as (select a.path, a.sort_size from f a where a.rule_root or (a.parent_path is not null and not exists '
+            .'(select 1 from folder_index p where p.media_share_id = ? and p.path = a.parent_path))), '
+            .'g as (select count(*) filter (where not u.is_root) as folder_count, '
+            .'count(*) filter (where not u.is_root and u.first_seen_at > ?::timestamptz) as new_count, '
+            ."bool_or(u.name ilike ? escape '\\') filter (where not u.is_root) as name_hit "
+            .'from (select path as folder, true as is_root, null::text as name, null::timestamptz as first_seen_at from r '
+            .'union all select parent_path, false, name, first_seen_at from f where parent_path is not null) u '
+            .'group by u.folder having bool_or(u.is_root)) '
             .'select (select coalesce(sum(sort_size), 0) from r) as total_size, '
-            ."(select max(sort_mtime) from v where visibility = 'full') as last_changed, "
-            .'count(c.path) as folder_count, '
-            .'count(c.path) filter (where c.first_seen_at > ?::timestamptz) as new_count, '
-            ."coalesce(bool_or(c.name ilike ? escape '\\'), false) as name_hit "
-            ."from v c where c.visibility = 'full' and c.parent_path in (select path from r)";
+            .'(select max(sort_mtime) from f) as last_changed, '
+            .'coalesce(sum(folder_count), 0) as folder_count, '
+            .'coalesce(sum(new_count), 0) as new_count, '
+            .'coalesce(bool_or(name_hit), false) as name_hit '
+            .'from g';
 
         $row = DB::selectOne($sql, [
             ...$scoped->getBindings(),
+            $share->getKey(),
             $visited?->utc()->format('Y-m-d H:i:s.uP'),
             $needle === null ? null : '%'.addcslashes($needle, '\\%_').'%',
         ]);
@@ -165,15 +176,18 @@ final class FriendShareSummary
      */
     private function audiences(User $user, array $shareIds): array
     {
-        $rules = Grant::query()
+        $rows = Grant::query()
             ->whereIn('media_share_id', $shareIds)
             ->whereNull('orphaned_at')
             ->where(fn ($who) => $who->whereNull('user_id')->orWhere('user_id', $user->getKey()))
-            ->get(['media_share_id', 'user_id']);
+            ->groupBy('media_share_id')
+            ->selectRaw('media_share_id, bool_or(user_id is null) as for_everyone')
+            ->toBase()
+            ->get();
 
         $audiences = [];
-        foreach ($rules->groupBy('media_share_id') as $shareId => $group) {
-            $audiences[(int) $shareId] = $group->contains(fn (Grant $rule) => $rule->user_id === null) ? 'everyone' : 'only_you';
+        foreach ($rows as $row) {
+            $audiences[(int) $row->media_share_id] = $row->for_everyone ? 'everyone' : 'only_you';
         }
 
         return $audiences;

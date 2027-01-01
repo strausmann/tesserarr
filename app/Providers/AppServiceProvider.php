@@ -22,6 +22,7 @@ use App\Database\Backup\PgRestore;
 use App\Database\MigrationLock;
 use App\Database\MigrationLockGuard;
 use App\Database\PostgresMigrationLock;
+use App\Database\WebStatementTimeout;
 use App\Http\Security\HstsMaxAge;
 use App\Http\Throttle\AddressKey;
 use App\Identity\Header\HeaderAuthConfig;
@@ -109,6 +110,11 @@ class AppServiceProvider extends ServiceProvider
             (array) $this->app->make('config')->get('mail.mailers'),
             array_flip(RequiredMailer::supported($this->app->environment())),
         ));
+
+        // A statement of a web request is stopped after a while (ADR-0045). Set here and not in config/database.php: a
+        // configuration cached on the command line would carry "no limit" into the web server.
+        // @phpstan-ignore disallowed.method (the same for every request of a process)
+        $this->app->make('config')->set('database.connections.pgsql.server_options', WebStatementTimeout::serverOptions(PHP_SAPI));
 
         // Reverb's origin check compares the scheme and the port too (AllowedOrigins).
         $this->app->bind(PusherServer::class, OriginCheckingServer::class);
