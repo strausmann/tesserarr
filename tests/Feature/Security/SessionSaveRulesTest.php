@@ -259,18 +259,20 @@ it('reads again when the row changed between its read and its write', function (
     expect(loadedSession($id)->only(['a', 'b', 'c']))->toEqual(['a' => 1, 'b' => 2] + ($changes ? ['c' => 3] : []));
 })->with([true, false]);
 
-it('is over when the row is destroyed between its read and its write', function () {
+it('is over when the row is destroyed between its read and its write', function (bool $changes) {
     useSessionStorage();
     $id = savedSession(['login_web_x' => 1]);
     $running = loadedSession($id);
     $signOut = loadedSession($id);
-    $running->put('late', 1);
+    if ($changes) {
+        $running->put('late', 1);
+    }
 
     betweenReadAndWrite($running, fn () => $signOut->invalidate());
 
     expect($running->hasEnded())->toBeTrue()
         ->and(DB::table('sessions')->where('id', $id)->exists())->toBeFalse();
-});
+})->with([true, false]);
 
 it('keeps a replaced message expiring when another request ages the old one', function (bool $replacedFirst) {
     useSessionStorage();

@@ -161,13 +161,16 @@ trait MergesOnSave
 
                 return;
             }
-            // A request with nothing of its own is done when another one just wrote: that kept the session alive.
-            if ($this->table()->replace($id, $stored, $this->merged($stored, $mine)) || SessionMerge::same($this->base, $mine)) {
+            // A failed write may mean the row is gone, so it is read again also for a request that changed nothing.
+            if ($this->table()->replace($id, $stored, $this->merged($stored, $mine))) {
                 return;
             }
         } while (++$attempt < self::WRITE_ATTEMPTS || hrtime(true) < $until);
 
-        report(new RuntimeException('A session kept changing while it was saved; this request\'s changes are not stored.'));
+        $this->ended = $this->stored($id) === '';
+        if (! $this->ended && ! SessionMerge::same($this->base, $mine)) {
+            report(new RuntimeException('A session kept changing while it was saved; this request\'s changes are not stored.'));
+        }
     }
 
     /**
