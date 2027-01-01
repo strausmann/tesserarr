@@ -104,7 +104,7 @@ into these; a higher one has no effect.
 
 The web server reads a request completely before PHP starts on it and collects the answer before sending it, so a slow
 connection does not keep PHP busy. A body has 10 seconds to arrive; if less than the declared length has arrived by then,
-the request is answered with `400` (`incomplete_body`) or the connection is closed. Bodies are held in memory meanwhile,
+the request is answered with `408` or the connection is closed. Bodies are held in memory meanwhile,
 so limit the number of connections per client in your proxy if Tesserarr is reachable from the internet.
 
 A request address above 8 KiB is answered with `414`, and a `Referer` header above 2 KiB is ignored.

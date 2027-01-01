@@ -13,7 +13,7 @@
 #   3. body sent at 1 byte/s                -> connection closed within 12 s (read_body 10s
 #                                              plus Connection: close, see docker/Caddyfile)
 #   4. 40 bodies that stop after one byte   (the server runs with 8 PHP threads here) -> /up still gets an answer at once: PHP only gets complete requests
-#   5. one of those bodies after 10 s       -> 400 incomplete_body from the app
+#   5. every one of those bodies after 10 s -> 408 from Caddy
 #   6. a body that reads like the matcher   -> reaches the app like any other
 #   7. chunked body: complete -> app; above 1.25 MiB -> 413; never ended -> 408, not passed on
 #
@@ -117,9 +117,11 @@ echo "ok: /up answers while 40 bodies are on their way"
 
 # 5. What arrived of them is not acted on.
 wait
-grep -q '"error":"incomplete_body"' "$work/held-1.out" \
-    || fail "a body that stopped short: expected incomplete_body, got $(cat "$work/held-1.code") $(cat "$work/held-1.out")"
-echo "ok: a body that stopped short -> 400 incomplete_body"
+for i in $(seq 1 40); do
+    [ "$(cat "$work/held-$i.code")" = 408 ] \
+        || fail "body $i that stopped short: expected 408, got $(cat "$work/held-$i.code") $(cat "$work/held-$i.out")"
+done
+echo "ok: bodies that stopped short -> 408"
 
 
 # 6. The matcher that makes Caddy read the body (@body_read) must let every body through: one that equals

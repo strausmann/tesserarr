@@ -110,7 +110,7 @@ Eine Proxy-Grenze unter 1,25 MiB schneidet diese ab; eine höhere bewirkt nichts
 
 Der Webserver liest eine Anfrage vollständig, bevor PHP sie bekommt, und sammelt die Antwort ein, bevor er sie sendet,
 sodass eine langsame Verbindung PHP nicht beschäftigt. Ein Körper hat 10 Sekunden, um anzukommen; ist bis dahin weniger
-als die angekündigte Länge da, wird die Anfrage mit `400` (`incomplete_body`) beantwortet oder die Verbindung
+als die angekündigte Länge da, wird die Anfrage mit `408` beantwortet oder die Verbindung
 geschlossen. So lange liegen die Körper im Arbeitsspeicher. Ist Tesserarr aus dem Internet erreichbar, begrenze deshalb
 in deinem Proxy die Zahl der Verbindungen je Client.
 
